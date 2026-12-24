@@ -13,15 +13,18 @@ mod tree;
 mod widget;
 
 pub use animation::{
-    Animation, AnimationCondition, AnimationEdit, AnimationError, AnimationFault,
-    AnimationParameter, AnimationState, AnimationTransition, MAX_ANIMATION_PARAMETERS,
-    MAX_ANIMATION_STATES, MAX_ANIMATION_TRANSITIONS, MAX_CROSSFADE, MAX_PLAYER_PATH,
+    Animation, AnimationCondition, AnimationCurve, AnimationEdit, AnimationError, AnimationFault,
+    AnimationLayer, AnimationMotion, AnimationNotify, AnimationParameter, AnimationState,
+    AnimationTransition, BlendAxes, BlendPoint, BlendSpace, CurveKey, LayerWeight,
+    MAX_ANIMATION_CURVES, MAX_ANIMATION_LAYERS, MAX_ANIMATION_NOTIFIES, MAX_ANIMATION_PARAMETERS,
+    MAX_ANIMATION_STATES, MAX_ANIMATION_TRANSITIONS, MAX_BLEND_POINTS, MAX_CROSSFADE,
+    MAX_CURVE_KEYS, MAX_FILTER_TRACKS, MAX_MARK_TIME, MAX_PLAYER_PATH, ParameterValue, RootMotion,
     TransitionDraft,
 };
 pub use widget::{
-    Edges, Extent, Focus, MAX_WIDGET_DEPTH, MAX_WIDGET_NODES, SizeFlags, Sizing, TextureFile,
-    ValueRange, Widget, WidgetClass, WidgetEdit, WidgetError, WidgetFault, WidgetNode,
-    WidgetProperty, WidgetSide, WidgetSignal,
+    Area, Areas, Edges, Extent, Focus, Grip, MAX_WIDGET_DEPTH, MAX_WIDGET_NODES, SizeFlags, Sizing,
+    TextureFile, ThemeFile, ValueRange, Widget, WidgetClass, WidgetEdit, WidgetError, WidgetFault,
+    WidgetGesture, WidgetNode, WidgetProperty, WidgetSide, WidgetSignal,
 };
 
 pub use dialogue::{

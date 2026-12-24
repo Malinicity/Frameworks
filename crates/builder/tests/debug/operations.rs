@@ -2,7 +2,7 @@
 //! macros, recursion and a resumed wait.
 
 use crate::fixture::{Installed, installed, lines_with, log, nodes_at, operations, session};
-use crate::fixture::{continuations, stepped, within};
+use crate::fixture::{continuations, installed_of, stepped, within};
 use crate::support::{Made, Outcome};
 use debugger::{Breakpoint, Frame, Operation, Session, Stop};
 use std::time::Duration;
@@ -214,6 +214,48 @@ fn a_step_over_a_wait_ends_at_its_continuation() -> Outcome {
     assert!(nodes_at(&held, &said)?.is_disjoint(&nodes_at(&held, &next)?));
     assert_eq!(debug.run(WAIT)?, Stop::Exited(0));
     assert!(log(&held.project)?.contains("stage C"));
+    Ok(())
+}
+
+/// A use of a macro that waits is stepped over whole: the step goes on where
+/// each of its continuations does, however deep the wait is.
+#[test]
+fn a_use_that_waits_is_stepped_over_whole_at_any_nesting() -> Outcome {
+    let held = installed_of(crate::napping::program()?, "step-napping", "stages")?;
+    let known = operations(&held);
+    let lines = known.get("src/functions.rs").ok_or("no functions")?;
+    let inner = lines_with(&held, "").into_iter().find(|point| {
+        let held = lines.get(&point.line);
+        held.is_some_and(|held| held.through.len() == 2)
+    });
+    let inner = inner.ok_or("no line of the inner use")?;
+
+    // The outer use: two waits, one of them all of a use inside it.
+    let mut mark = inner.clone();
+    mark.use_depth = Some(0);
+    let (mut debug, frame) = stopped_at(&held, vec![mark])?;
+    debug.link_waits(compiler::WAITS_SYMBOL, continuations(&held));
+    let one = at(&held, &frame)?.through;
+    let next = stepped(debug.step(&files())?)?;
+    let two = at(&held, &next)?.through;
+    assert_eq!(debug.use_depth(), Some(0), "{next:?}");
+    assert_ne!(one.first(), two.first(), "the first use was not left");
+    let said = log(&held.project)?;
+    assert!(said.contains("woke") && said.contains("rested"), "{said}");
+    let after = stepped(debug.step(&files())?)?;
+    assert_eq!(at(&held, &after)?.through, Vec::<u32>::new(), "{after:?}");
+    assert!(!log(&held.project)?.contains("up\n"), "it ran past");
+    assert_eq!(debug.run(WAIT)?, Stop::Exited(0));
+    drop(debug);
+
+    // The use inside it, which is a wait and nothing more.
+    let mut mark = inner;
+    mark.use_depth = Some(1);
+    let (mut debug, _) = stopped_at(&held, vec![mark])?;
+    debug.link_waits(compiler::WAITS_SYMBOL, continuations(&held));
+    let next = stepped(debug.step(&files())?)?;
+    assert_eq!(at(&held, &next)?.through.len(), 1, "{next:?}");
+    assert!(!log(&held.project)?.contains("woke"), "it ran past");
     Ok(())
 }
 

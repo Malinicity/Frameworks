@@ -7,11 +7,13 @@ use super::symbols::identity;
 use super::{admit, reserve};
 use crate::graph::{Float, SymbolId};
 use crate::semantic::{
-    Animation, AnimationCondition, AnimationParameter, AnimationState, AnimationTransition,
-    Content, Edges, Extent, Held, MAX_ANIMATION_PARAMETERS, MAX_ANIMATION_STATES,
-    MAX_ANIMATION_TRANSITIONS, MAX_WIDGET_NODES, PartId, SizeFlags, Sizing, Symbols, TextureFile,
-    ValueRange, Widget, WidgetClass, WidgetNode, WidgetSide, WidgetSignal,
+    Content, Edges, Extent, Held, MAX_WIDGET_NODES, PartId, SizeFlags, Sizing, Symbols,
+    TextureFile, ThemeFile, ValueRange, Widget, WidgetClass, WidgetNode, WidgetSide, WidgetSignal,
 };
+
+mod animation;
+
+pub(super) use animation::animation;
 
 pub(super) fn widget(
     mut head: Line<'_>,
@@ -165,6 +167,12 @@ fn property(
             let path = line.text()?.into();
             node.texture = Some(TextureFile { uid, path });
         }
+        "theme" => {
+            once(11)?;
+            let uid = line.text()?.into();
+            let path = line.text()?.into();
+            node.theme = Some(ThemeFile { uid, path });
+        }
         "range" => {
             once(10)?;
             node.values = ValueRange {
@@ -190,95 +198,4 @@ fn property(
         _ => return Err(malformed),
     }
     Ok(())
-}
-
-pub(super) fn animation(
-    mut head: Line<'_>,
-    lines: &mut Lines<'_>,
-    symbols: &mut Symbols,
-) -> Result<(), FormatError> {
-    let id = identity(&mut head)?;
-    let name = head.text()?.into_boxed_str();
-    let entry = PartId(head.assignment("entry=")?);
-    head.finish()?;
-    let mut held = Animation {
-        states: Vec::new(),
-        transitions: Vec::new(),
-        parameters: Vec::new(),
-        entry,
-        class: None,
-        player: "".into(),
-        issued: 0,
-    };
-    loop {
-        let mut line = lines.required()?;
-        match line.word()? {
-            "ids" => {
-                held.issued = line.parse()?;
-                line.finish()?;
-                break;
-            }
-            "class" if held.class.is_none() => {
-                held.class = Some(SymbolId::new(line.parse()?));
-            }
-            "player" if held.player.is_empty() => {
-                held.player = line.text()?.into();
-            }
-            "state" => {
-                admit(&line, held.states.len(), MAX_ANIMATION_STATES)?;
-                reserve(&mut held.states, line.number())?;
-                held.states.push(AnimationState {
-                    id: part(&mut line)?,
-                    name: line.text()?.into(),
-                    clip: line.text()?.into(),
-                });
-            }
-            "parameter" => {
-                admit(&line, held.parameters.len(), MAX_ANIMATION_PARAMETERS)?;
-                reserve(&mut held.parameters, line.number())?;
-                held.parameters.push(AnimationParameter {
-                    id: part(&mut line)?,
-                    start: line.parse()?,
-                    name: line.text()?.into(),
-                });
-            }
-            "transition" => {
-                admit(&line, held.transitions.len(), MAX_ANIMATION_TRANSITIONS)?;
-                reserve(&mut held.transitions, line.number())?;
-                held.transitions.push(transition(&mut line)?);
-            }
-            _ => return Err(line.fail(Problem::Malformed)),
-        }
-        line.finish()?;
-    }
-    close(lines, "animation")?;
-    reserve(&mut symbols.contents, lines.number())?;
-    let what = Held::Animation(held);
-    symbols.contents.push(Content { id, name, what });
-    Ok(())
-}
-
-fn transition(line: &mut Line<'_>) -> Result<AnimationTransition, FormatError> {
-    let id = part(line)?;
-    let from = part(line)?;
-    let to = part(line)?;
-    let fade: f64 = line.assignment("fade=")?;
-    let fade = Float::new(fade).ok_or(line.fail(Problem::Malformed))?;
-    let priority = line.assignment("priority=")?;
-    let waits = line.word()?;
-    let condition = if waits == "at-end" {
-        AnimationCondition::AtEnd
-    } else {
-        let number = waits.strip_prefix("when=");
-        let number = number.and_then(|number| number.parse().ok());
-        AnimationCondition::Parameter(PartId(number.ok_or(line.fail(Problem::Malformed))?))
-    };
-    Ok(AnimationTransition {
-        id,
-        from,
-        to,
-        fade,
-        priority,
-        condition,
-    })
 }

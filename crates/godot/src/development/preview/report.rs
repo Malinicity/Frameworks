@@ -1,9 +1,11 @@
 //! What the builder reads of a layout: each control where the engine put it, or the refusal.
 //! It is written to a file of the preview's own project, apart from what the class prints.
 
+use super::fonts::Fonts;
 use super::refusal::Refusal;
+use super::{paint, screen};
 use godot::classes::file_access::ModeFlags;
-use godot::classes::{Button, Control, FileAccess, Json, Label, Node, ProgressBar};
+use godot::classes::{Button, Control, FileAccess, Json, Label, Node, ProgressBar, Window};
 use godot::prelude::*;
 
 const ANSWER: &str = "res://frameworks_layout.json";
@@ -15,13 +17,18 @@ pub(super) fn refused(why: &Refusal) -> VarDictionary {
     answer
 }
 
-/// Every control of the tree of `root`, parents before their children.
-pub(super) fn controls(root: &Gd<Control>) -> VarDictionary {
+/// The window `view`, every control of the tree of `root`, parents before their children, and
+/// the fonts their texts are drawn with, whose files are written beside the answer.
+pub(super) fn controls(view: &Gd<Window>, root: &Gd<Control>) -> Result<VarDictionary, String> {
     let mut rows = VarArray::new();
-    walk(root, &root.clone().upcast(), &mut rows);
+    let mut fonts = Fonts::default();
+    let top = root.clone().upcast();
+    walk(root, &top, Color::WHITE, (&mut rows, &mut fonts));
     let mut answer = VarDictionary::new();
+    answer.set("screen", &screen::told(view).to_variant());
     answer.set("controls", &rows.to_variant());
-    answer
+    answer.set("fonts", &fonts.write()?.to_variant());
+    Ok(answer)
 }
 
 /// What the control says: its text, or what a bar writes over itself.
@@ -42,8 +49,15 @@ fn text(control: &Gd<Control>) -> String {
     }
 }
 
-fn walk(root: &Gd<Control>, node: &Gd<Node>, rows: &mut VarArray) {
+fn walk(
+    root: &Gd<Control>,
+    node: &Gd<Node>,
+    mut tint: Color,
+    (rows, fonts): (&mut VarArray, &mut Fonts),
+) {
     if let Ok(control) = node.clone().try_cast::<Control>() {
+        let (passed, own) = paint::tints(&control, tint);
+        tint = passed;
         let rect = control.get_global_rect();
         let path = root.get_path_to(&control).to_string();
         let mut row = VarDictionary::new();
@@ -55,10 +69,11 @@ fn walk(root: &Gd<Control>, node: &Gd<Node>, rows: &mut VarArray) {
         row.set("height", &rect.size.y.to_variant());
         row.set("visible", &control.is_visible_in_tree().to_variant());
         row.set("text", &text(&control).to_variant());
+        row.set("paint", &paint::of(&control, own, fonts).to_variant());
         rows.push(&row.to_variant());
     }
     for child in node.get_children().iter_shared() {
-        walk(root, &child, rows);
+        walk(root, &child, tint, (rows, fonts));
     }
 }
 

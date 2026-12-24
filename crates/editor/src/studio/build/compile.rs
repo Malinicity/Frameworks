@@ -4,7 +4,7 @@ use super::notes::notes;
 use super::place::{machine_part_named, place, state_named};
 use super::project::{Closed, Folder};
 use super::target::target_of;
-use super::worker::Finished;
+use super::worker::{Finished, Native};
 use super::{Level, Line};
 use crate::studio::reference::Shared;
 use compiler::{Generated, Input, Reason, Refusals, Warning, compile};
@@ -57,6 +57,29 @@ pub(super) struct Compiled {
 
 fn failed(text: String) -> Box<Finished> {
     Box::new(Finished::failed(text, None))
+}
+
+/// The engine joined with the classes the project has now. Those of the
+/// documents are left out: the program that is made declares them.
+fn joined(checked: &Catalog, known: Option<&Catalog>, parts: &[Part]) -> Catalog {
+    let ours = |name: &str| {
+        let classes = parts
+            .iter()
+            .flat_map(|part| &part.authoring.symbols().classes);
+        classes.into_iter().any(|class| &*class.name == name)
+    };
+    let owners = checked.owners().iter();
+    let owners = owners.filter(|owner| !ours(&owner.name)).cloned().collect();
+    let domains = checked.domains().to_vec();
+    let kept = Catalog::new(checked.engine(), owners, domains);
+    let checked = match kept {
+        Some(kept) => kept,
+        None => checked.clone(),
+    };
+    match known {
+        Some(known) => checked.joined(known),
+        None => checked,
+    }
 }
 
 pub(super) fn part(
@@ -156,11 +179,29 @@ impl Asked {
         root.is_some_and(|open| open.data.symbols.settings.tool)
     }
 
+    /// The classes a native build of the project is held to, with the
+    /// manifests of its extensions checked against what the engine reports,
+    /// which loads them. Nothing for a build of anything else.
+    fn checked(
+        &self,
+        native: Option<&Native>,
+        cancel: &AtomicBool,
+    ) -> Result<Option<Catalog>, Box<Finished>> {
+        let folder = self.folder.as_ref().filter(|_| self.whole);
+        let Some((native, folder)) = native.zip(folder) else {
+            return Ok(None);
+        };
+        let project = (folder.path(), &[][..]);
+        builder::checked_classes(&native.root, Some(&native.engine), project, cancel)
+            .map_err(|error| failed(error.to_string()))
+    }
+
     pub(super) fn compiled(
         &self,
-        engine: Option<&Catalog>,
+        (engine, native): (Option<&Catalog>, Option<&Native>),
         cancel: &AtomicBool,
     ) -> Result<Compiled, Box<Finished>> {
+        let checked = self.checked(native, cancel)?;
         let mut parts = Vec::new();
         for open in &self.open {
             parts.push(part(Some(open.key), open.name.clone(), &open.data)?);
@@ -189,8 +230,17 @@ impl Asked {
         });
         let admitted = input.and_then(|input| Ok((input, tools.transpose()?)));
         let held = self.reference.as_ref();
-        let reference = held.map(Shared::catalog).or(engine);
-        let exact = held.and_then(|held| Some((held.exact()?, held.holds_classes())));
+        let known = held.map(Shared::catalog).or(engine);
+        let joined = checked.map(|checked| joined(&checked, known, &parts));
+        let reference = joined.as_ref().or(known);
+        // What was just checked is exact, and holds the classes of extensions.
+        let exact = held.and_then(|held| {
+            let catalog = held.exact()?;
+            Some(match &joined {
+                Some(joined) => (joined, true),
+                None => (catalog, held.holds_classes()),
+            })
+        });
         let made = |input: Input<'_>| {
             let input = match exact {
                 Some((catalog, extensions)) => input.agreeing(catalog, extensions)?,

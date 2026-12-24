@@ -1,8 +1,9 @@
 //! The files of the user's project a preview is shown with. The preview project is apart from it,
 //! so each file is copied in with what the engine made of it and what it names, by the copy a
 //! tool's scratch project is made with. The user's project is only read, and nothing that holds
-//! code goes in.
+//! code goes in. What a binary resource uses is asked of the engine.
 
+use super::depends::dependencies;
 use crate::paths;
 use crate::project::{self, SOURCES};
 use crate::resource_tools::scratch::{self, Inventory};
@@ -15,6 +16,9 @@ use std::sync::atomic::AtomicBool;
 /// The identities the engine knows the files of the project by.
 const IDENTITIES: &str = "res://.godot/uid_cache.bin";
 const LARGEST: u64 = 512 << 20;
+/// How a binary resource of the engine starts, and a compressed one.
+const BINARY: &[u8] = b"RSRC";
+const COMPRESSED: &[u8] = b"RSCC";
 
 /// A file a class is shown with, as the document names it.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -55,10 +59,63 @@ impl fmt::Display for Withheld {
     }
 }
 
-/// Copy into the preview project at `preview` the `files` of `project`, and the identities it
-/// knows its files by, so that the engine loads them as the game does. Returns each file the
-/// preview goes without.
+/// Give each file named by its identity alone, as a setting names one, the path the engine
+/// knows it by.
+fn resolve(
+    engine: &Path,
+    preview: &Path,
+    files: &mut [PreviewFile],
+    cancel: &AtomicBool,
+) -> io::Result<()> {
+    let alone = files.iter().filter(|held| held.path.starts_with("uid://"));
+    let alone: Vec<String> = alone.map(|held| held.path.clone()).collect();
+    if alone.is_empty() {
+        return Ok(());
+    }
+    let told = dependencies(engine, preview, &alone, cancel)?;
+    for file in files {
+        if let Some(found) = told.iter().find(|held| held.uid == file.path) {
+            file.clone_from(found);
+        }
+    }
+    Ok(())
+}
+
+/// Take out of the preview each newly copied file that holds code. Returns the binary resources
+/// among the new ones that stay.
+fn sift(
+    preview: &Path,
+    read: &Inventory,
+    sifted: &mut BTreeSet<String>,
+    coded: &mut BTreeSet<String>,
+) -> io::Result<Vec<String>> {
+    let mut binary = Vec::new();
+    for name in read.copied() {
+        if !sifted.insert(name.to_owned()) {
+            continue;
+        }
+        let held = preview.join(name);
+        let Some(bytes) = paths::read(&held, LARGEST)? else {
+            continue;
+        };
+        if code(name, &bytes) {
+            paths::remove_file(&held)?;
+            coded.insert(["res://", name].concat());
+        } else if !name.starts_with(".godot/") && bytes.starts_with(BINARY) {
+            binary.push(["res://", name].concat());
+        }
+    }
+    Ok(binary)
+}
+
+/// Copy into the preview project at `preview` the `files` of `project`, what those use, and the
+/// identities it knows its files by, so that the engine loads them as the game does. Returns
+/// each file the preview goes without.
+///
+/// `preview` has the development library installed: `engine` is run on it to say what a binary
+/// resource uses, so this is for a worker thread.
 pub fn preview_assets(
+    engine: &Path,
     project: Option<&Path>,
     preview: &Path,
     files: &[PreviewFile],
@@ -72,40 +129,45 @@ pub fn preview_assets(
         let absent = files.iter().map(|file| withheld(file, Gap::Absent));
         return Ok(absent.collect());
     };
-    let mut read = Inventory::default();
-    let mut copy = |name: &str| {
+    let copy = |read: &mut Inventory, name: &str| {
         let named = [String::from(name)];
-        scratch::loads(project, preview, &mut read, &named).map_err(io::Error::other)
+        scratch::loads(project, preview, read, &named).map_err(io::Error::other)
     };
-    copy(IDENTITIES)?;
-    let known = if files.iter().any(|file| !file.uid.is_empty()) {
-        project::imported(project, cancel)?
-    } else {
-        Vec::new()
-    };
-    let mut wanted = Vec::new();
-    for file in files {
-        // The engine takes a file by its identity, wherever it was moved to.
-        let moved = known.iter().find(|asset| asset.uid == file.uid);
-        let moved = moved.filter(|_| !file.uid.is_empty());
-        let place = moved.map_or(file.path.as_str(), |asset| asset.path.as_str());
-        // The path too, which an engine that does not know the identity goes by.
-        let copied = copy(place).is_ok() && (place == file.path || copy(&file.path).is_ok());
-        wanted.push((file, place, copied));
-    }
-    let mut coded = BTreeSet::new();
-    for name in read.copied() {
-        let held = preview.join(name);
-        let bytes = paths::read(&held, LARGEST)?;
-        if bytes.is_some_and(|bytes| code(name, &bytes)) {
-            paths::remove_file(&held)?;
-            coded.insert(["res://", name].concat());
+    let mut read = Inventory::default();
+    copy(&mut read, IDENTITIES)?;
+    let (mut sifted, mut coded) = (BTreeSet::new(), BTreeSet::new());
+    let mut waiting = files.to_vec();
+    // Nothing with code is there when the engine is first run.
+    sift(preview, &read, &mut sifted, &mut coded)?;
+    resolve(engine, preview, &mut waiting, cancel)?;
+    let mut known = None;
+    let mut wanted: Vec<(PreviewFile, String, bool)> = Vec::new();
+    while !waiting.is_empty() {
+        if known.is_none() && waiting.iter().any(|file| !file.uid.is_empty()) {
+            known = Some(project::imported(project, cancel)?);
+        }
+        for file in std::mem::take(&mut waiting) {
+            if wanted.iter().any(|(held, ..)| held.path == file.path) {
+                continue;
+            }
+            // The engine takes a file by its identity, wherever it was moved to.
+            let mut assets = known.iter().flatten();
+            let moved = assets.find(|asset| !file.uid.is_empty() && asset.uid == file.uid);
+            let place = moved.map_or_else(|| file.path.clone(), |asset| asset.path.clone());
+            // The path too, which an engine that does not know the identity goes by.
+            let copied = copy(&mut read, &place).is_ok()
+                && (place == file.path || copy(&mut read, &file.path).is_ok());
+            wanted.push((file, place, copied));
+        }
+        let binary = sift(preview, &read, &mut sifted, &mut coded)?;
+        if !binary.is_empty() {
+            waiting = dependencies(engine, preview, &binary, cancel)?;
         }
     }
     let mut found = Vec::new();
     for (file, place, copied) in wanted {
         let inside = place.strip_prefix("res://");
-        let gap = if coded.contains(place) {
+        let gap = if coded.contains(&place) {
             Some(Gap::Code)
         } else if !copied {
             Some(Gap::Unread)
@@ -114,7 +176,7 @@ pub fn preview_assets(
         } else {
             Some(Gap::Absent)
         };
-        found.extend(gap.map(|gap| withheld(file, gap)));
+        found.extend(gap.map(|gap| withheld(&file, gap)));
     }
     Ok(found)
 }
@@ -147,11 +209,14 @@ fn code(name: &str, bytes: &[u8]) -> bool {
         Some("tres" | "tscn") => ["GDScript", "CSharpScript", "Script"]
             .iter()
             .any(|class| holds(&["type=\"", class, "\""].concat())),
-        // A compressed one cannot be looked into; what Godot imported holds no script.
-        Some("res" | "scn") if !name.starts_with(".godot/") => {
-            bytes.starts_with(b"RSCC") || holds("GDScript") || holds("CSharpScript")
+        // What Godot imported holds no script.
+        _ if name.starts_with(".godot/") => false,
+        // A compressed one cannot be looked into; a binary one may have any ending.
+        end => {
+            let resource = matches!(end, Some("res" | "scn")) || bytes.starts_with(BINARY);
+            bytes.starts_with(COMPRESSED)
+                || (resource && (holds("GDScript") || holds("CSharpScript")))
         }
-        _ => false,
     }
 }
 

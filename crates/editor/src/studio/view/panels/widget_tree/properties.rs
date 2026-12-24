@@ -111,6 +111,7 @@ impl Studio {
         let mut fields = column![muted(node.class.engine_class()), general.wrap(), visible]
             .spacing(8)
             .padding([4, 10]);
+        fields = fields.push(self.control_theme(node));
         if node.class == WidgetClass::Button {
             fields = fields.push(toggle("Toggle mode", node.toggle, |toggle| {
                 say(WidgetMsg::Toggle(toggle))
@@ -154,6 +155,19 @@ impl Studio {
         let field = self.control_input(node, words, WidgetTyped::Texture, WIDE);
         let mut held = column![field].spacing(4);
         if let Some(why) = self.texture_trouble(node) {
+            let why = text(why).size(11).color(theme::colors().red);
+            held = held.push(crate::access::status(why));
+        }
+        held.into()
+    }
+
+    /// The theme of the control and of what it holds, and why it is not applied when its
+    /// file is gone.
+    fn control_theme<'a>(&self, node: &WidgetNode) -> Element<'a, Message> {
+        let words = ("Theme", "res://…, or empty for the inherited one");
+        let field = self.control_input(node, words, WidgetTyped::Theme, WIDE);
+        let mut held = column![field].spacing(4);
+        if let Some(why) = self.theme_trouble(node) {
             let why = text(why).size(11).color(theme::colors().red);
             held = held.push(crate::access::status(why));
         }

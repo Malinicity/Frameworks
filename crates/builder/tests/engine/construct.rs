@@ -307,7 +307,8 @@ fn laid(
 ) -> Result<Vec<PreviewControl>, LayoutError> {
     let engine = launch::godot().map_err(|why| LayoutError::Failed(why.to_string()))?;
     let view = ViewSize { width, height };
-    preview_layout(&engine, project, class, view, &AtomicBool::new(false))
+    let laid = preview_layout(&engine, project, class, view, &AtomicBool::new(false))?;
+    Ok(laid.controls)
 }
 
 fn edges(held: [f64; 4]) -> Made<Edges> {

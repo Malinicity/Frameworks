@@ -2,7 +2,7 @@
 
 use super::on_entity;
 use crate::AbilitySystemComponent;
-use crate::report::report;
+use crate::report::{refused as warn, report};
 use gas_core::world::{RestoreError, SaveError};
 use godot::prelude::*;
 
@@ -71,7 +71,7 @@ impl AbilitySystemComponent {
             match world.restore(entity, library.catalog(), &bytes) {
                 Ok(()) => true,
                 Err(error) => {
-                    report(&["GAS_Core: not loaded: ", refused(error)]);
+                    warn(&["GAS_Core: not loaded: ", refused(error)]);
                     false
                 }
             }

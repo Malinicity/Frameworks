@@ -11,8 +11,7 @@ use debugger::Frame;
 use std::sync::mpsc;
 use visual::authoring::Version;
 use visual::document::GraphId;
-use visual::graph::{NodeId, SymbolId};
-use visual::semantic::TreeState;
+use visual::graph::NodeId;
 
 impl Place {
     /// What the status says is held there.
@@ -114,27 +113,13 @@ impl Studio {
     /// Whether the document marks a breakpoint on the node or state of
     /// `target` that is on.
     fn marked(&self, target: Target) -> bool {
-        let (document, graph, node) = match target {
-            Target::Node {
-                document,
-                graph,
-                node,
-            } => (document, graph, node),
-            Target::State {
-                document,
-                symbol,
-                state,
-            } => {
-                let marked = |_: &TreeState, at| u32::try_from(at) == Ok(state);
-                return self.stops_at(document, symbol, marked);
-            }
-            Target::Declaration { .. }
-            | Target::Beat { .. }
-            | Target::Machine { .. }
-            | Target::Part { .. }
-            | Target::Graph { .. } => {
-                return false;
-            }
+        let Target::Node {
+            document,
+            graph,
+            node,
+        } = target
+        else {
+            return self.trigger_at(target).is_some_and(|held| !held.off);
         };
         let node = self.node_at(document, graph, node);
         node.is_some_and(|held| held.properties().breakpoint && !held.trigger().off)
@@ -151,27 +136,6 @@ impl Studio {
         let mut held = documents.filter(|held| held.id().number() == document);
         let session = held.next()?.authoring().session(graph)?;
         session.graph().node(node)
-    }
-
-    /// Whether the tree `symbol` of `document` marks a breakpoint on the state
-    /// that `is` answers for.
-    fn stops_at(
-        &self,
-        document: u128,
-        symbol: SymbolId,
-        is: impl Fn(&TreeState, usize) -> bool,
-    ) -> bool {
-        let documents = self.workspace.documents().iter();
-        let mut held = documents.filter(|held| held.id().number() == document);
-        let symbols = held.next().map(|held| held.authoring().symbols());
-        let contents = symbols.into_iter().flat_map(|held| held.contents.iter());
-        let mut trees = contents.filter(|held| held.id == symbol);
-        let tree = trees.next().and_then(|held| held.state_tree());
-        let states = tree
-            .into_iter()
-            .flat_map(|tree| tree.states.iter().enumerate());
-        let mut states = states.filter(|(at, state)| is(state, *at));
-        states.any(|(_, state)| state.breakpoint)
     }
 
     pub(super) fn report_missing_sites(&mut self, source: &super::Source) {
@@ -284,7 +248,7 @@ impl Studio {
     }
 
     /// The breakpoints the documents hold that are on, each as the lines of
-    /// generated source its node became. What each node's does when reached
+    /// generated source its node or state became. What each does when reached
     /// is told to the judge of the run first.
     pub(super) fn breakpoints(&self) -> Vec<Group> {
         let nodes = self.run.sites.groups(|target| self.marked(target));
@@ -305,14 +269,18 @@ impl Studio {
             rules.extend(trigger.map(|held| Rule::new(target, group.clone(), held)));
             groups.push(group);
         }
+        for (entered, group) in self.run.sites.state_groups(|_| true) {
+            let Some(target) = self.entered_state(entered) else {
+                continue;
+            };
+            let trigger = self.trigger_at(target).into_iter();
+            rules.extend(trigger.map(|held| Rule::new(target, group.clone(), held)));
+            groups.push(group);
+        }
         // A table nobody can take holds the game at every breakpoint.
         if let Ok(mut held) = self.run.rules.lock() {
             held.replace(rules);
         }
-        groups.extend(self.run.sites.state_groups(|entered| {
-            let named = |state: &TreeState, _| state.name == entered.name;
-            self.stops_at(entered.document, entered.symbol, named)
-        }));
         groups
     }
 }

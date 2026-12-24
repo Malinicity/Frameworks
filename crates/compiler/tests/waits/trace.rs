@@ -1,9 +1,11 @@
 //! What a Debug build records of the waits and of what each node costs. The
 //! tables are one for the whole process: every test reads only its own sites.
 
+use super::native::heap;
 use super::support::{Outcome, Tie};
 use super::trace::{self, PASSED, PROFILE, WAITED};
 use super::waits::{End, WAITS, Waits, horizon};
+use std::hint::black_box;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
@@ -120,6 +122,51 @@ fn each_node_and_function_is_counted_and_timed_without_loss() -> Result<(), &'st
     let probe = PROFILE.probe.load(Relaxed);
     assert!(probe > 0 && probe < 100_000, "{probe}");
     Ok(())
+}
+
+/// Allocations and bytes.
+fn asked(cost: &trace::Cost) -> (u64, u64) {
+    (cost.made.load(Relaxed), cost.bytes.load(Relaxed))
+}
+
+#[test]
+fn each_node_and_function_is_told_what_rust_code_asked_of_the_heap() {
+    let activation = trace::enter(5, 50, 51, 9);
+    trace::passed(51, 9);
+    let held = black_box(Vec::<u8>::with_capacity(4096));
+    trace::passed(52, 9);
+    // What the debugger does for itself is nobody's cost.
+    let unseen = heap::unseen();
+    let hidden = black_box(Vec::<u8>::with_capacity(1 << 20));
+    drop(unseen);
+    drop(activation);
+    drop((held, hidden));
+
+    let node = |site: usize| PROFILE.nodes.get(site).map(asked);
+    assert_eq!(node(51), Some((1, 4096)));
+    assert_eq!(node(52), Some((0, 0)));
+    assert_eq!(PROFILE.functions.get(5).map(asked), Some((1, 4096)));
+}
+
+/// What a thread allocates as it goes away is counted by no one and breaks
+/// nothing.
+#[test]
+fn a_thread_that_allocates_while_it_ends_is_counted_without_a_panic() {
+    struct Late;
+    impl Drop for Late {
+        fn drop(&mut self) {
+            drop(black_box(Vec::<u8>::with_capacity(64)));
+        }
+    }
+    thread_local!(static LATE: Late = const { Late });
+    let ended = std::thread::spawn(|| {
+        LATE.with(|_| ());
+        let before = heap::asked();
+        drop(black_box(Vec::<u8>::with_capacity(64)));
+        let after = heap::asked();
+        (after.0 - before.0, after.1 - before.1)
+    });
+    assert!(matches!(ended.join(), Ok((1, 64))));
 }
 
 #[test]

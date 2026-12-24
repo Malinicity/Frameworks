@@ -6,7 +6,8 @@ use visual::authoring::Refactor;
 use visual::catalog::{Availability, Catalog, Owner};
 use visual::graph::{DataType, Float, Literal, SymbolId};
 use visual::semantic::{
-    AnimationCondition, AnimationEdit, Holding, NativeSort, PartId, TransitionDraft,
+    AnimationCondition, AnimationEdit, AnimationMotion, BlendAxes, BlendPoint, BlendSpace, Holding,
+    LayerWeight, NativeSort, ParameterValue, PartId, RootMotion, TransitionDraft,
 };
 
 fn engine() -> Made<Catalog> {
@@ -87,7 +88,7 @@ fn machine(fixture: &mut Fixture) -> Made<Machine> {
     let run = state(fixture, id, "Run")?;
     let parameter = AnimationEdit::AddParameter {
         name: "moving".into(),
-        start: false,
+        start: ParameterValue::Flag(false),
     };
     let moving = made(fixture, id, parameter)?;
     let bound = AnimationEdit::Bind {
@@ -167,7 +168,7 @@ fn a_parameter_is_a_boolean_variable_of_the_class_by_its_name() -> Outcome {
     let held = machine(&mut fixture)?;
     let parameter = AnimationEdit::AddParameter {
         name: "jumping".into(),
-        start: false,
+        start: ParameterValue::Flag(false),
     };
     let part = made(&mut fixture, held.id, parameter)?;
     let refusal = refused(&fixture)?;
@@ -196,7 +197,7 @@ fn a_parameter_is_a_boolean_variable_of_the_class_by_its_name() -> Outcome {
     let held = machine(&mut fixture)?;
     let parameter = AnimationEdit::AddParameter {
         name: "armed".into(),
-        start: true,
+        start: ParameterValue::Flag(true),
     };
     made(&mut fixture, held.id, parameter)?;
     fixture.member(
@@ -209,6 +210,97 @@ fn a_parameter_is_a_boolean_variable_of_the_class_by_its_name() -> Outcome {
         refused(&fixture)?.reason,
         Reason::Animation { .. }
     ));
+    Ok(())
+}
+
+#[test]
+fn blend_spaces_layers_and_root_motion_are_nodes_of_the_engine_tree() -> Outcome {
+    let mut fixture = Fixture::new(0xa7)?;
+    let held = machine(&mut fixture)?;
+    let id = held.id;
+    let speed = AnimationEdit::AddParameter {
+        name: "speed".into(),
+        start: ParameterValue::Number(Float::ZERO),
+    };
+    let speed = made(&mut fixture, id, speed)?;
+    let point = BlendPoint {
+        clip: "walk".into(),
+        x: Float::ONE,
+        y: Float::ZERO,
+    };
+    let space = AnimationMotion::Space(BlendSpace {
+        axes: BlendAxes::One(Some(speed)),
+        points: Vec::from([point]),
+    });
+    let what = AnimationEdit::SetMotion {
+        part: held.walk,
+        motion: space,
+    };
+    edit(&mut fixture, id, what)?;
+    let what = AnimationEdit::AddLayer {
+        name: "Upper".into(),
+    };
+    let layer = made(&mut fixture, id, what)?;
+    let what = AnimationEdit::SetMotion {
+        part: layer,
+        motion: AnimationMotion::Clip("aim".into()),
+    };
+    edit(&mut fixture, id, what)?;
+    let what = AnimationEdit::SetLayer {
+        layer,
+        name: "Upper".into(),
+        additive: false,
+        weight: LayerWeight::Parameter(speed),
+        tracks: Vec::from(["Model:Spine".into()]),
+    };
+    edit(&mut fixture, id, what)?;
+    let root = RootMotion {
+        track: "Model:Root".into(),
+        position: "moved".into(),
+        rotation: "".into(),
+    };
+    edit(&mut fixture, id, AnimationEdit::SetRootMotion(root))?;
+
+    // The number and the variable of the motion must be of their types.
+    let refusal = refused(&fixture)?;
+    assert!(
+        matches!(refusal.reason, Reason::Animation { part, .. } if part == speed.0),
+        "{refusal}"
+    );
+    let zero = Float::ZERO;
+    fixture.member(held.class, "speed", DataType::Float, Literal::Float(zero))?;
+    fixture.member(held.class, "moved", DataType::Float, Literal::Float(zero))?;
+    let refusal = refused(&fixture)?;
+    assert!(
+        matches!(refusal.reason, Reason::Animation { part: 0, .. }),
+        "{refusal}"
+    );
+    let root = RootMotion {
+        track: "Model:Root".into(),
+        ..RootMotion::default()
+    };
+    edit(&mut fixture, id, AnimationEdit::SetRootMotion(root))?;
+
+    let generated = compiled(&fixture)?;
+    let classes = generated.files.iter();
+    let classes = { classes }.find(|file| file.path == "src/classes.rs");
+    let classes = &classes.ok_or("no classes.rs")?.text;
+    let weight = ["parameters/blend", &layer.0.to_string(), "/blend_amount"].concat();
+    for wanted in [
+        "godot::classes::AnimationNodeBlendSpace1D::new_gd()",
+        "add_blend_point(&point, 1.0_f64 as f32)",
+        "godot::classes::AnimationNodeBlendTree::new_gd()",
+        "godot::classes::AnimationNodeBlend2::new_gd()",
+        "set_filter_path(\"Model:Spine\", true)",
+        "tree.set_tree_root(&root)",
+        "set_root_motion_track(\"Model:Root\")",
+        "parameters/states/conditions/moving",
+        "parameters/states/Walk/blend_position",
+        &weight,
+        "has_animation(\"aim\")",
+    ] {
+        position(classes, wanted)?;
+    }
     Ok(())
 }
 
@@ -270,5 +362,43 @@ fn a_machine_that_cannot_be_built_is_refused() -> Outcome {
         refused(&fixture)?.reason,
         Reason::Animation { .. }
     ));
+    Ok(())
+}
+
+#[test]
+fn a_notify_is_a_signal_and_a_curve_a_float_variable_of_the_class() -> Outcome {
+    let mut fixture = Fixture::new(0xa7)?;
+    let held = machine(&mut fixture)?;
+    let what = AnimationEdit::AddNotify {
+        part: held.walk,
+        clip: "walk".into(),
+        name: "stepped".into(),
+    };
+    edit(&mut fixture, held.id, what)?;
+    let at = |refusal: &Refusal, part: PartId| matches!(refusal.reason, Reason::Animation { part: found, .. } if found == part.0);
+    let refusal = refused(&fixture)?;
+    assert!(at(&refusal, held.walk), "{refusal}");
+    fixture.signal(held.class, "stepped", Vec::new())?;
+    let generated = compiled(&fixture)?;
+    let mut files = generated.files.iter();
+    let classes = files.find(|file| file.path == "src/classes.rs");
+    position(&classes.ok_or("no classes.rs")?.text, "emit_signal")?;
+
+    let what = AnimationEdit::AddCurve {
+        part: held.run,
+        clip: "run".into(),
+        name: "glow".into(),
+    };
+    edit(&mut fixture, held.id, what)?;
+    // A boolean of its name is not a float.
+    let refusal = refused(&fixture)?;
+    assert!(at(&refusal, held.run), "{refusal}");
+    fixture.member(
+        held.class,
+        "glow",
+        DataType::Float,
+        Literal::default_of(DataType::Float),
+    )?;
+    compiled(&fixture)?;
     Ok(())
 }

@@ -48,6 +48,12 @@ impl Walk {
         }
     }
 
+    /// Whether the step goes on where the activation it is in cannot: over a
+    /// wait, to its continuation. A step out of a function does not.
+    pub(super) fn goes_on(&self) -> bool {
+        !matches!(self.goal, Goal::Caller)
+    }
+
     /// The step went into a function.
     pub(super) fn entered(&mut self) {
         self.goal = Goal::Any;

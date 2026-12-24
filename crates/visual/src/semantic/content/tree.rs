@@ -18,7 +18,7 @@ pub use variables::{
 };
 
 use super::{Act, Check, ContentError};
-use crate::graph::{Float, SymbolId};
+use crate::graph::{Float, SymbolId, Trigger};
 use std::collections::BTreeSet;
 
 pub const MAX_STATES: usize = 128;
@@ -68,6 +68,9 @@ pub struct TreeState {
     pub runs: Option<TreeLink>,
     /// Whether a debug run stops when it is entered.
     pub breakpoint: bool,
+    /// What that breakpoint does beyond stopping, as a node's does; a value it
+    /// reads is the variable of this tree with that identity.
+    pub trigger: Option<Box<Trigger>>,
     /// Tags the actor holds while the state is active.
     pub tags: Vec<Box<str>>,
     pub tasks: Vec<TreeTask>,

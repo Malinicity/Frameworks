@@ -17,6 +17,8 @@ pub(crate) enum Permission {
     WriteArtifact,
     /// Running code of the project, which also needs its trust grant.
     Execute,
+    /// Writing a game made of the project.
+    Export,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -167,6 +169,12 @@ impl Workspace {
     /// The same, for a file that an edit is going to write.
     pub(crate) fn locate_for_edit(&self, relative: &str) -> Result<PathBuf, Refusal> {
         self.require(Permission::Edit)?;
+        self.locate_for_writing(relative)
+    }
+
+    /// The same, for a file that the session is going to write by whatever
+    /// permission: not in a folder that is left alone.
+    pub(crate) fn locate_for_writing(&self, relative: &str) -> Result<PathBuf, Refusal> {
         let path = self.locate(relative)?;
         // Also under the names the disk has, which a short name is not.
         let there = path

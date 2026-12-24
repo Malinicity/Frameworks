@@ -22,6 +22,7 @@ mod destined;
 mod diagnostics;
 mod export;
 mod filter;
+mod machine;
 mod notes;
 mod place;
 pub(super) mod project;

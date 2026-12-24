@@ -1,7 +1,6 @@
 //! Exporting the game of the project: what is asked first, and what is said
 //! when it ends.
 
-use super::destined::project_file;
 use super::project::Folder;
 use super::release::{self, Making};
 use super::{Level, Line, Msg, worker};
@@ -9,7 +8,7 @@ use crate::storage;
 use crate::studio::files::Dialog;
 use crate::studio::resource_tools::UNIMPORTED;
 use crate::studio::run::project;
-use crate::studio::trust::{self, SAFE_MODE};
+use crate::studio::trust::SAFE_MODE;
 use crate::studio::{DockTab, Message, Studio};
 use builder::{Preset, Profile};
 use iced::Task;
@@ -272,12 +271,8 @@ impl Packaging {
     /// What the worker does. The grant and the project file are asked again
     /// before anything of the project is touched.
     fn run(&self) -> Result<String, String> {
-        trust::check(self.making.warrant.as_ref())?;
-        project_file(&self.making.project)?;
-        // Nothing is exported from a project whose files are not settled.
-        crate::storage::resource_tools::settled(&self.making.state, &self.making.project)?;
         let order = (self.preset.as_str(), self.output.as_path(), self.replace);
-        let (made, receipt) = self.making.export(order, &self.cancel)?;
+        let (made, receipt) = self.making.package(order, &|| Ok(()), &self.cancel)?;
         let mut lines = made.notes;
         lines.push(release::told(&receipt));
         Ok(lines.join("\n"))

@@ -1,11 +1,16 @@
 //! Shows what a class makes of itself, in a project of its own. What is shown is a copy made of
 //! engine types only: nothing generated or scripted enters the tree. Arguments after `--`: the
-//! class, and for a layout the width and height of the view. A layout is not shown: where the
-//! engine put each control is written for the builder, and the run ends.
+//! class, and for a layout the width and height of the window. A layout is not shown: where the
+//! engine put each control and what it draws is written for the builder, and the run ends. With
+//! `--dependencies` and names of files, what those files use is written instead.
 
 mod copy;
+mod depends;
+mod fonts;
+mod paint;
 mod refusal;
 mod report;
+mod screen;
 
 use godot::classes::class_db::ApiType;
 use godot::classes::node::ProcessMode;
@@ -19,6 +24,7 @@ use refusal::Refusal;
 const SETTLE: u8 = 3;
 /// The longest side of a view.
 const SIDE: u32 = 16_384;
+const DEPENDENCIES: &str = "--dependencies";
 
 /// Whether the last call of the engine into the generated code gave up: the library classes
 /// (`RefCounted` ones that have `fault_kind`) tell it.
@@ -124,6 +130,17 @@ impl INode for FrameworksPreview {
             .map(ToString::to_string)
             .collect();
         let done = match arguments.as_slice() {
+            [asked, names @ ..] if asked == DEPENDENCIES => {
+                let status = match report::write(&depends::answer(names)) {
+                    Ok(()) => 0,
+                    Err(why) => {
+                        godot::global::printerr(&[why.to_variant()]);
+                        1
+                    }
+                };
+                self.base().get_tree().quit_ex().exit_code(status).done();
+                return;
+            }
             [class] => self.show(class),
             [class, width, height] => self.lay_out(class, (width, height)),
             _ => Err(Refusal::Arguments),
@@ -148,7 +165,9 @@ impl INode for FrameworksPreview {
             return;
         }
         self.laid = None;
-        let status = match report::write(&report::controls(&root)) {
+        let window = self.base().get_tree().get_root();
+        let told = report::controls(&window, &root);
+        let status = match told.and_then(|answer| report::write(&answer)) {
             Ok(()) => 0,
             Err(why) => {
                 godot::global::printerr(&[why.to_variant()]);
@@ -160,7 +179,8 @@ impl INode for FrameworksPreview {
 }
 
 impl FrameworksPreview {
-    /// Put the copy in a view of that size, for the containers to place what they hold.
+    /// Give the window that size and put the copy in it, for the containers to place what they
+    /// hold. The canvas it is anchored in is the one the stretch of the project makes of it.
     fn lay_out(&mut self, class: &str, (width, height): (&str, &str)) -> Result<(), Refusal> {
         let side = |held: &str| {
             held.parse::<u32>()
@@ -177,12 +197,11 @@ impl FrameworksPreview {
                 return Err(Refusal::NotAControl(class.to_owned()));
             }
         };
-        // The root of a game's view: what its anchors are measured against.
-        let mut view = Control::new_alloc();
-        view.set_process_mode(ProcessMode::DISABLED);
-        view.set_size(Vector2::new(width as f32, height as f32));
-        self.base_mut().add_child(&view);
-        view.add_child(&display);
+        let mut window = self.base().get_tree().get_root();
+        window.set_size(Vector2i::new(width as i32, height as i32));
+        // This node draws nothing, so the control is anchored in the canvas of the window, as
+        // one added to a game is.
+        self.base_mut().add_child(&display);
         self.laid = Some(display);
         Ok(())
     }

@@ -2,7 +2,9 @@
 //! every run is counted, and its duration falls in one of a fixed number of
 //! buckets, so nothing is sampled away and percentiles are within an eighth.
 //! A node lasts from its arrival to the next one in the same activation, or
-//! to the end of that activation; the time of what it calls is part of it.
+//! to the end of that activation; the time of what it calls is part of it,
+//! and so are its allocations. Only those of Rust code in the game library are
+//! counted: what the engine allocates on its side cannot be measured.
 
 use crate::waits::word;
 use std::collections::BTreeMap;
@@ -10,8 +12,9 @@ use std::collections::BTreeMap;
 /// Buckets, sites, functions, the cost of a probe, activations lost and
 /// probes made.
 pub(crate) const HEADER: usize = 48;
-/// Key, calls, total and longest, before the buckets.
-const FIXED: usize = 32;
+/// Key, calls, total, longest, allocations and their bytes, before the
+/// buckets.
+const FIXED: usize = 48;
 /// The most sites or functions a table that is one can hold.
 const MOST: u64 = 1 << 20;
 
@@ -21,6 +24,10 @@ pub struct Cost {
     pub calls: u64,
     pub total_ns: u64,
     pub max_ns: u64,
+    /// Requests of Rust code to its allocator, over every run.
+    pub rust_allocations: u64,
+    /// The bytes those requests asked for.
+    pub rust_bytes: u64,
     buckets: Vec<u64>,
 }
 
@@ -60,6 +67,8 @@ impl Cost {
         self.calls += other.calls;
         self.total_ns += other.total_ns;
         self.max_ns = self.max_ns.max(other.max_ns);
+        self.rust_allocations += other.rust_allocations;
+        self.rust_bytes += other.rust_bytes;
         let more = other.buckets.len().saturating_sub(self.buckets.len());
         self.buckets.extend(std::iter::repeat_n(0, more));
         for (held, added) in self.buckets.iter_mut().zip(&other.buckets) {
@@ -119,9 +128,10 @@ fn field(text: &str) -> String {
     }
 }
 
-fn row(scope: &str, name: &str, sites: [Option<u32>; 2], numbers: [u64; 6]) -> String {
+/// One line of the export. What a row has no measure of is left empty.
+fn row(scope: &str, name: &str, sites: [Option<u32>; 2], numbers: [Option<u64>; 8]) -> String {
     let sites = sites.map(|site| site.map_or_else(String::new, |site| site.to_string()));
-    let numbers = numbers.map(|number| number.to_string());
+    let numbers = numbers.map(|number| number.map_or_else(String::new, |held| held.to_string()));
     let [site, entry] = sites;
     let mut fields = vec![String::from(scope), site, entry, field(name)];
     fields.extend(numbers);
@@ -137,8 +147,11 @@ impl Profile {
     /// The profile as comma separated values, each node and function under the
     /// name `name` gives its site.
     pub fn export(&self, name: impl Fn(u32) -> String) -> String {
-        let mut out =
-            String::from("scope,site,entry,name,calls,total_ns,p50_ns,p95_ns,p99_ns,max_ns\n");
+        // The last two are of Rust code alone; the engine's cannot be seen.
+        let mut out = String::from(
+            "scope,site,entry,name,calls,total_ns,p50_ns,p95_ns,p99_ns,max_ns,\
+             rust_allocations,rust_allocated_bytes\n",
+        );
         let numbers = |cost: &Cost| {
             [
                 cost.calls,
@@ -147,7 +160,10 @@ impl Profile {
                 cost.percentile(95),
                 cost.percentile(99),
                 cost.max_ns,
+                cost.rust_allocations,
+                cost.rust_bytes,
             ]
+            .map(Some)
         };
         for held in &self.functions {
             let sites = [Some(held.site), Some(held.entry)];
@@ -163,10 +179,13 @@ impl Profile {
             out.push_str(&row("node", &name(held.site), sites, numbers(&held.cost)));
         }
         // What measuring cost: probes made, their time and that of one.
-        let probe = self.probe_ns;
-        let sampling = [self.probes, self.overhead_ns(), probe, probe, probe, probe];
+        let probe = Some(self.probe_ns);
+        let [probes, overhead] = [self.probes, self.overhead_ns()].map(Some);
+        let sampling = [probes, overhead, probe, probe, probe, probe, None, None];
         out.push_str(&row("sampling", "", [None, None], sampling));
-        out.push_str(&row("lost", "", [None, None], [self.lost, 0, 0, 0, 0, 0]));
+        let zero = Some(0);
+        let lost = [Some(self.lost), zero, zero, zero, zero, zero, None, None];
+        out.push_str(&row("lost", "", [None, None], lost));
         out
     }
 }
@@ -203,6 +222,8 @@ fn cost(table: &[u8], at: usize, buckets: u64) -> Option<(u64, Cost)> {
         calls,
         total_ns: field(2)?,
         max_ns: field(3)?,
+        rust_allocations: field(4)?,
+        rust_bytes: field(5)?,
         buckets,
     };
     Some((field(0)?, found))
@@ -258,7 +279,8 @@ mod tests {
                 *held = *count;
             }
         }
-        let fixed = [key, calls, total, longest];
+        // Two allocations of 24 bytes for each run.
+        let fixed = [key, calls, total, longest, calls * 2, calls * 48];
         let fixed = fixed.iter().flat_map(|word| word.to_le_bytes());
         fixed
             .chain(buckets.iter().flat_map(|count| count.to_le_bytes()))
@@ -310,14 +332,24 @@ mod tests {
             whole.map(|cost| (cost.calls, cost.total_ns, cost.max_ns)),
             Some((102, 1562, 500))
         );
+        let asked = whole.map(|cost| (cost.rust_allocations, cost.rust_bytes));
+        assert_eq!(asked, Some((204, 4896)));
         let text = profile.export(|site| ["say \"", &site.to_string(), "\", twice"].concat());
         let rows: Vec<&str> = text.lines().collect();
         assert_eq!(rows.len(), 5, "{text}");
         assert_eq!(
             rows.get(2).copied(),
-            Some("node,1,,\"say \"\"1\"\", twice\",100,662,5,21,21,33"),
+            Some("node,1,,\"say \"\"1\"\", twice\",100,662,5,21,21,33,200,4800"),
         );
-        assert_eq!(rows.get(3).copied(), Some("sampling,,,,9,270,30,30,30,30"));
+        let heading = rows
+            .first()
+            .map(|held| held.ends_with(",rust_allocated_bytes"));
+        assert_eq!(heading, Some(true), "{text}");
+        // Sampling has no allocations to tell: empty, not zero.
+        assert_eq!(
+            rows.get(3).copied(),
+            Some("sampling,,,,9,270,30,30,30,30,,")
+        );
         Ok(())
     }
 }

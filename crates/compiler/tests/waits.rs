@@ -64,6 +64,12 @@ mod shows {
     }
 }
 
+/// The boundary of the generated crate, whose allocator counts for the trace:
+/// it is the allocator of this test too.
+#[path = "../src/emit/templates/native.rs.tmpl"]
+#[allow(dead_code)]
+mod native;
+
 #[path = "../src/emit/templates/waits.rs.tmpl"]
 mod waits;
 

@@ -1,17 +1,21 @@
-//! The preview beside the tree of a widget: the size of its view, and the picture Godot made.
+//! The preview beside the tree of a widget: the resolution of its window, the picture Godot
+//! made, and what that picture cannot show.
 
 use super::super::choices::{Offer, choice, input, muted};
 use super::picture::Picture;
-use crate::studio::designer::{Msg, SIZES, Side};
+use crate::studio::designer::{Msg, SIZES, Shown, Side, places};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
-use builder::ViewSize;
-use iced::widget::{canvas, column, row, text};
+use builder::{Screen, ViewSize};
+use iced::widget::{canvas, column, row, scrollable, text};
 use iced::{Element, Fill};
+use std::collections::BTreeMap;
 use visual::semantic::{PartId, Widget};
 
 const FIELD: u32 = 70;
+/// The most the list of what is not drawn takes of the panel.
+const LACKS: f32 = 90.0;
 
 const fn say(message: Msg) -> Message {
     Message::Designer(message)
@@ -19,6 +23,53 @@ const fn say(message: Msg) -> Message {
 
 fn size_name(width: u32, height: u32) -> String {
     [&width.to_string(), " × ", &height.to_string()].concat()
+}
+
+/// How the window and the canvas of a picture stand to each other.
+fn stretched(screen: Screen) -> String {
+    let window = size_name(screen.window.width, screen.window.height);
+    let [width, height] = screen.canvas.map(|side| side.round().to_string());
+    let [across, down] = screen.scale.map(|held| (held * 100.0).round().to_string());
+    let scale = if across == down {
+        [&across, "%"].concat()
+    } else {
+        [&across, "% × ", &down, "%"].concat()
+    };
+    [
+        "Laid out by Godot in a ",
+        &window,
+        " window · canvas ",
+        &width,
+        " × ",
+        &height,
+        " shown at ",
+        &scale,
+    ]
+    .concat()
+}
+
+/// A line for each thing the picture does not draw, and the controls it is of.
+pub(super) fn lacking(shown: &Shown) -> Vec<String> {
+    let mut found: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    for control in shown.controls.iter().filter(|held| held.visible) {
+        let name = match control.path.as_str() {
+            "." => "Root",
+            path => path,
+        };
+        for what in &control.paint.missing {
+            found.entry(what.clone()).or_default().push(name);
+        }
+        let number = control.paint.label.as_ref().and_then(|held| held.font);
+        let face = number.and_then(|number| shown.fonts.get(number));
+        if let Some(face) = face.filter(|face| face.font.is_none()) {
+            let what = ["font ", &face.name, " · the editor cannot load its file"].concat();
+            found.entry(what).or_default().push(name);
+        }
+    }
+    found
+        .into_iter()
+        .map(|(what, names)| [&names.join(", "), ": ", &what].concat())
+        .collect()
 }
 
 impl Studio {
@@ -44,35 +95,54 @@ impl Studio {
             }
             Ok(_) => {}
         }
-        if let Some(held) = picture {
-            let view = size_name(held.view.width, held.view.height);
-            notes = notes.push(muted(["Laid out by Godot at ", &view].concat()));
-            if self.picture_stale() {
-                let why = "This picture is older than the document: build, then Show preview.";
-                notes = notes.push(text(why).size(11).color(theme::colors().accent));
-            }
+        let laid = picture.and_then(|held| held.laid.as_ref().ok());
+        if let Some(shown) = laid {
+            notes = notes.push(muted(stretched(shown.screen)));
+            notes = notes.push(muted(
+                "Text has the theme's font, size and color; the engine's own font is the editor's.",
+            ));
         }
-        notes = notes.push(muted(
-            "The project's theme and stretch settings are not applied.",
-        ));
+        if picture.is_some() && self.picture_stale() {
+            let why = "This picture is older than the document: build, then Show preview.";
+            notes = notes.push(text(why).size(11).color(theme::colors().accent));
+        }
         let mut held = column![self.preview_tools(running, ground.is_ok()), notes]
             .spacing(4)
             .padding([4, 6]);
-        match picture.map(|held| (held.view, &held.laid)) {
-            Some((view, Ok(shown))) => {
+        let built = picture.and_then(|held| held.built.as_ref());
+        let built = match built {
+            Some(built) => built,
+            None => widget,
+        };
+        match picture.map(|held| &held.laid) {
+            Some(Ok(shown)) => {
                 for line in &shown.withheld {
                     let line = text(line.as_str()).size(11).color(theme::colors().red);
                     held = held.push(crate::access::status(line));
                 }
+                let lacks = lacking(shown);
+                if !lacks.is_empty() {
+                    let mut list = column![muted("Not drawn here:")].spacing(2);
+                    for line in lacks {
+                        list = list.push(muted(line));
+                    }
+                    held = held.push(iced::widget::container(scrollable(list)).max_height(LACKS));
+                }
                 let picture = Picture {
-                    view,
+                    screen: shown.screen,
                     controls: &shown.controls,
+                    fonts: &shown.fonts,
                     widget,
                     chosen,
+                    built,
+                    places: places(shown, built, widget),
+                    snap: self.snap,
+                    carried: self.designer.carried,
+                    keys: self.menu.is_none() && self.files.dialog.is_none(),
                 };
                 held = held.push(canvas(picture).width(Fill).height(Fill));
             }
-            Some((_, Err(why))) => {
+            Some(Err(why)) => {
                 let why = text(why.as_str()).size(12).color(theme::colors().red);
                 held = held.push(crate::access::status(why));
             }
@@ -85,13 +155,21 @@ impl Studio {
         let now = self.designer.view;
         let name = size_name(now.width, now.height);
         let open = self.designer.sizes_open;
-        let sizes = choice(open, say(Msg::Sizes), ("View size", &name), || {
-            let offered = SIZES.into_iter().map(|(width, height)| Offer {
-                name: size_name(width, height),
-                chosen: now == ViewSize { width, height },
-                take: say(Msg::Size(ViewSize { width, height })),
+        let project = self.designer.project_window();
+        let sizes = choice(open, say(Msg::Sizes), ("Window size", &name), || {
+            let offer = |name: String, view: ViewSize| Offer {
+                name,
+                chosen: now == view,
+                take: say(Msg::Size(view)),
+            };
+            let own = project.map(|view| {
+                let name = size_name(view.width, view.height);
+                offer(["Project window · ", &name].concat(), view)
             });
-            offered.collect()
+            let offered = SIZES
+                .into_iter()
+                .map(|(width, height)| offer(size_name(width, height), ViewSize { width, height }));
+            own.into_iter().chain(offered).collect()
         });
         let typed = |words, side| {
             let shown = self.designer.shown(side);
@@ -104,8 +182,8 @@ impl Studio {
             action("Show preview", ready.then(|| say(Msg::Show)))
         };
         let line = row![
-            typed(("Width", "View width"), Side::Width),
-            typed(("Height", "View height"), Side::Height),
+            typed(("Width", "Window width"), Side::Width),
+            typed(("Height", "Window height"), Side::Height),
             run,
         ]
         .spacing(6)

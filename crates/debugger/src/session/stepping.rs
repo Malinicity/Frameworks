@@ -118,17 +118,35 @@ impl Session {
             let frame = self.frame()?;
             return Ok(Stop::Stepped { frame });
         }
-        // Nothing of the activation follows a wait: the step goes on where
-        // its continuation does.
-        if matches!(how, Step::Over | Step::Into)
-            && depth.is_none()
-            && let Some(link) = self.wait_at(&start.0, start.1)
-        {
-            return self.step_over_wait(link, &mut selection);
-        }
         let by_operation = !self.operations.is_empty();
         let mut walk = by_operation.then(|| Walk::new(how, from.as_ref(), depth));
+        let mut deadline = deadline;
+        let mut armed = self.wait_at(&start.0, start.1);
         for _ in 0..STEP_LIMIT {
+            // Nothing of the activation follows a wait: a step that goes on
+            // past the line that arms one, a use that holds it included, goes
+            // on where its continuation does.
+            if let Some(link) = armed.take()
+                && walk.as_ref().map_or(
+                    matches!(how, Step::Over | Step::Into) && depth.is_none(),
+                    Walk::goes_on,
+                )
+            {
+                let stop = self.step_over_wait(link, &mut selection)?;
+                let (Some(walk), Stop::Stepped { frame }) = (&mut walk, &stop) else {
+                    return Ok(stop);
+                };
+                let here = frame.file.as_deref().zip(frame.line);
+                let code = here.and_then(|(file, line)| self.operation(file, line));
+                if let Some(depth) = walk.arrive(code) {
+                    self.use_depth = depth;
+                    return Ok(stop);
+                }
+                armed = here.and_then(|(file, line)| self.wait_at(file, line));
+                // The wait lasted as long as it did; the step goes on.
+                deadline = Instant::now() + PATIENCE;
+                continue;
+            }
             let before = self.registers()?;
             let asked = by_operation || matches!(how, Step::Out);
             let leaving = asked && self.is_return(before.rip)?;
@@ -184,6 +202,7 @@ impl Session {
                         let frame = self.frame()?;
                         return Ok(Stop::Stepped { frame });
                     }
+                    armed = self.wait_at(&file, line);
                 }
                 _ => return self.continue_selected(deadline, &mut selection),
             }

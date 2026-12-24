@@ -6,7 +6,7 @@
 use super::assets::{self, Found, NO_PROJECT};
 use super::build::spawn;
 use super::files::Dialog;
-use super::trust::SAFE_MODE;
+use super::trust::{SAFE_MODE, Warrant};
 use super::{Message, Studio};
 use crate::storage::resource_tools::{Aside, Batch};
 use builder::{Chosen, Proposal, ReportRow};
@@ -27,7 +27,7 @@ pub use legacy::Looked;
 #[cfg(test)]
 use preview::granted_preview;
 pub use selection::Picked;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -167,6 +167,28 @@ pub enum Msg {
     Removed(u64, Result<Vec<String>, String>),
     /// The panel that composes a scene.
     Compose(compose::Msg),
+}
+
+/// The preview of the dialog, for a session without a window.
+pub(in crate::studio) fn previewed_for(
+    warrant: Option<&Warrant>,
+    request: &builder::Request<'_>,
+    cancel: &AtomicBool,
+) -> Result<Proposal, builder::ToolError> {
+    preview::granted_preview(warrant, request, cancel)
+}
+
+/// The Apply of the dialog, for a session without a window, where the grant may
+/// be that of one invocation: whether the files were written, and whether the
+/// engine imported them again.
+pub(in crate::studio) fn applied_for(
+    warrant: Option<&Warrant>,
+    (state, project, engine): (&Path, &Path, &Path),
+    proposal: &Proposal,
+) -> (Result<(), String>, Result<(), String>) {
+    let batch = apply::batch_of(proposal);
+    let still = || proposal.unchanged(project);
+    apply::publish(warrant, (state, project, engine), &batch, still)
 }
 
 impl Studio {

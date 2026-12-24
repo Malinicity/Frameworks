@@ -70,13 +70,10 @@ impl Studio {
             does,
             standing,
         } = point;
-        let node = matches!(target, Target::Node { .. });
+        let on = standing != Standing::Off;
+        let toggle = asked(Msg::Switch(target, !on));
         let mut head = row![].spacing(8).align_y(iced::alignment::Vertical::Center);
-        if node {
-            let on = standing != Standing::Off;
-            let toggle = asked(Msg::Switch(target, !on));
-            head = head.push(check("Breakpoint enabled", on, toggle));
-        }
+        head = head.push(check("Breakpoint enabled", on, toggle));
         head = head.push(
             crate::access::button(text(name).size(13))
                 .padding([4, 8])
@@ -88,9 +85,7 @@ impl Studio {
                 })
                 .on_press(asked(Msg::Show(target))),
         );
-        if node {
-            head = head.push(flat("Edit", Some(asked(Msg::Open(target))), false));
-        }
+        head = head.push(flat("Edit", Some(asked(Msg::Open(target))), false));
         head = head.push(flat("Remove", Some(asked(Msg::Remove(target))), false));
         let [label, why] = standing.said();
         let color = match standing {
@@ -107,7 +102,8 @@ impl Studio {
 
     fn form_view<'a>(&'a self, form: &'a Form) -> Column<'a, Message> {
         let choices = self.choices(form.target);
-        let title = self.node_title(form.target).map_or("Node", |held| held);
+        let title = self.point_title(form.target);
+        let title = title.as_deref().map_or("Node", |held| held);
         let mut body = column![text(["Breakpoint of ", title].concat()).size(13)].spacing(8);
 
         body = body.push(text("Condition").size(12));
@@ -142,9 +138,14 @@ impl Studio {
             body = body.push(operators);
             body = body.push(field("Compared with", &form.against, Msg::Against));
         }
-        body = body.push(muted(
-            "A condition reads whole numbers, decimals and booleans that the function holds where the node stops. Text, vectors, objects, collections and other types cannot be used.",
-        ));
+        body = body.push(muted(match form.target {
+            Target::State { .. } => {
+                "A condition reads the flags and numbers of the tree, as they are when the state is entered. Places, actors and what is read from the game cannot be used."
+            }
+            _ => {
+                "A condition reads whole numbers, decimals and booleans that the function holds where the node stops. Text, vectors, objects, collections and other types cannot be used."
+            }
+        }));
 
         body = body.push(text("Hit count").size(12));
         let mut rules = row![].spacing(4);

@@ -3,6 +3,7 @@
 //! Release build has no module, no table and no call. Every table is made
 //! with the library, so nothing here allocates.
 
+use crate::native::heap::{self, Asked};
 use std::cell::Cell;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -58,6 +59,9 @@ pub struct Cost {
     pub calls: AtomicU64,
     pub total: AtomicU64,
     pub longest: AtomicU64,
+    /// Rust allocations and their bytes, over every time it ran.
+    pub made: AtomicU64,
+    pub bytes: AtomicU64,
     pub buckets: [AtomicU32; BUCKETS],
 }
 
@@ -104,6 +108,8 @@ struct Open {
     /// One more than the site of the node it is at; 0 before the first.
     node: Cell<u32>,
     since: Cell<Option<Instant>>,
+    /// What the thread had asked for on arriving at the node.
+    asked: Cell<Asked>,
     instance: Cell<i64>,
     /// The token of the wait whose continuation led here; 0 for none.
     cause: Cell<i64>,
@@ -132,6 +138,7 @@ thread_local! {
 pub struct Entered {
     function: usize,
     began: Instant,
+    asked: Asked,
     at: usize,
 }
 
@@ -165,6 +172,7 @@ pub fn enter(function: usize, site: u32, entry: u32, instance: i64) -> Entered {
     }
     Entered {
         function,
+        asked: heap::asked(),
         began: Instant::now(),
         at,
     }
@@ -174,15 +182,16 @@ impl Drop for Entered {
     fn drop(&mut self) {
         DEPTH.set(self.at);
         let now = Instant::now();
+        let asked = heap::asked();
         let kept = OPEN.with(|open| {
             let Some(held) = open.get(self.at) else {
                 return false;
             };
-            leave(held, now);
+            leave(held, now, asked);
             true
         });
         if kept && let Some(cost) = PROFILE.functions.get(self.function) {
-            record(cost, nanos(now, self.began));
+            record(cost, nanos(now, self.began), spent(asked, self.asked));
         }
     }
 }
@@ -203,24 +212,31 @@ pub fn passed(site: u32, instance: i64) {
         held.store(((number + 1) << 32) | u64::from(site), Ordering::Release);
     }
     let now = Instant::now();
+    let asked = heap::asked();
     OPEN.with(|open| {
         let under = DEPTH.get().checked_sub(1);
         if let Some(held) = under.and_then(|at| open.get(at)) {
-            leave(held, now);
+            leave(held, now, asked);
             held.node.set(site.saturating_add(1));
             held.since.set(Some(now));
+            held.asked.set(asked);
         }
     });
 }
 
 /// The node the activation is at is over.
-fn leave(open: &Open, now: Instant) {
+fn leave(open: &Open, now: Instant, asked: Asked) {
     let node = open.node.replace(0).checked_sub(1);
     let node = node.and_then(|site| usize::try_from(site).ok());
     let cost = node.and_then(|site| PROFILE.nodes.get(site));
     if let (Some(cost), Some(since)) = (cost, open.since.get()) {
-        record(cost, nanos(now, since));
+        record(cost, nanos(now, since), spent(asked, open.asked.get()));
     }
+}
+
+/// What was asked of the allocator from `since` to `now`.
+fn spent(now: Asked, since: Asked) -> Asked {
+    (now.0.wrapping_sub(since.0), now.1.wrapping_sub(since.1))
 }
 
 fn nanos(now: Instant, since: Instant) -> u64 {
@@ -239,17 +255,19 @@ fn bucket(nanos: u64) -> usize {
     usize::try_from(at).map_or(BUCKETS - 1, |at| at.min(BUCKETS - 1))
 }
 
-fn count(cost: &Cost, nanos: u64) {
+fn count(cost: &Cost, nanos: u64, (made, bytes): Asked) {
     cost.calls.fetch_add(1, Ordering::Relaxed);
     cost.total.fetch_add(nanos, Ordering::Relaxed);
     cost.longest.fetch_max(nanos, Ordering::Relaxed);
+    cost.made.fetch_add(made, Ordering::Relaxed);
+    cost.bytes.fetch_add(bytes, Ordering::Relaxed);
     if let Some(held) = cost.buckets.get(bucket(nanos)) {
         held.fetch_add(1, Ordering::Relaxed);
     }
 }
 
-fn record(cost: &Cost, nanos: u64) {
-    count(cost, nanos);
+fn record(cost: &Cost, nanos: u64, asked: Asked) {
+    count(cost, nanos, asked);
     PROFILE.probes.fetch_add(1, Ordering::Relaxed);
 }
 
@@ -259,10 +277,12 @@ fn calibrate() {
     let began = Instant::now();
     for _ in 0..PROBES {
         let since = Instant::now();
-        // What an arrival writes of itself, and then its duration.
+        let asked = heap::asked();
+        // What an arrival writes of itself, and then what it cost.
         let number = SPARE.key.fetch_add(1, Ordering::Relaxed);
         SPARE.longest.store(number, Ordering::Release);
-        count(&SPARE, nanos(Instant::now(), since));
+        let spent = spent(heap::asked(), asked);
+        count(&SPARE, nanos(Instant::now(), since), spent);
     }
     let each = nanos(Instant::now(), began) / u64::from(PROBES);
     PROFILE.probe.store(each.max(1), Ordering::Relaxed);
@@ -354,6 +374,8 @@ impl Cost {
             calls: AtomicU64::new(0),
             total: AtomicU64::new(0),
             longest: AtomicU64::new(0),
+            made: AtomicU64::new(0),
+            bytes: AtomicU64::new(0),
             buckets: [const { AtomicU32::new(0) }; BUCKETS],
         }
     }
@@ -364,6 +386,7 @@ impl Open {
         Self {
             node: Cell::new(0),
             since: Cell::new(None),
+            asked: Cell::new((0, 0)),
             instance: Cell::new(0),
             cause: Cell::new(0),
         }

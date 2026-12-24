@@ -33,6 +33,8 @@ pub enum StoreError {
     /// The engine did not load the library with the surface it promises; the
     /// text is the end of what the engine said.
     Rejected(String),
+    /// A manifest of an extension does not hold; the text names it and why.
+    Manifest(String),
     /// Cargo finished without producing a library. The report holds what
     /// rustc said and `stderr` what Cargo itself wrote.
     Failed {
@@ -373,6 +375,7 @@ impl std::fmt::Display for StoreError {
         match self {
             Self::Io(error) => out.write_str(&error.to_string()),
             Self::Refused(reason) => out.write_str(reason),
+            Self::Manifest(said) => out.write_str(said),
             Self::Rejected(said) => {
                 out.write_str("the engine did not accept the built library\n")?;
                 out.write_str(said)

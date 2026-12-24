@@ -32,6 +32,7 @@ fn sample(kind: Kind) -> Option<Json> {
         Kind::References => "[0]",
         Kind::Lines => r#"["a"]"#,
         Kind::Ports => r#"[{"name":"a"}]"#,
+        Kind::Texts => r#"{"a":"b"}"#,
     };
     parse_json(written)
 }

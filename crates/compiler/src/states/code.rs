@@ -8,6 +8,7 @@ use crate::origin::{Part, PartKind};
 use visual::semantic::{StateTree, TreeState, TreeValue};
 
 mod entries;
+mod reads;
 mod rules;
 mod work;
 
@@ -320,10 +321,17 @@ fn stood_for(lines: Vec<Line>, expanded: &Expanded) -> Vec<Mark> {
 }
 
 /// Write the line every state runs as it is entered, where a debugger stops.
+/// Only a Debug build has it: a Release build neither calls nor holds it.
 fn reached(out: &mut String, expanded: &Expanded) -> Vec<Mark> {
     // A tree of one state has nothing to match.
     let only = expanded.origins.len() == 1;
-    out.push_str("\nfn reached(state: StateId) {\n");
+    out.push_str("\n#[cfg(debug_assertions)]\n");
+    out.push_str(if reads::any(&expanded.tree) {
+        "fn reached(state: StateId, board: &Board) {\n"
+    } else {
+        "fn reached(state: StateId) {\n"
+    });
+    out.push_str(&reads::locals(expanded));
     out.push_str(if only { "" } else { "    match state.0 {\n" });
     let mut marks = Vec::with_capacity(expanded.origins.len());
     for (at, source) in expanded.origins.iter().enumerate() {
@@ -347,6 +355,7 @@ fn reached(out: &mut String, expanded: &Expanded) -> Vec<Mark> {
             what: Marked::State {
                 state: source.state,
                 name: source.name.clone(),
+                reads: reads::offered(expanded, &source.variables),
             },
         });
     }

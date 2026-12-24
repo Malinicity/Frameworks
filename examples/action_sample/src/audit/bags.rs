@@ -161,7 +161,7 @@ pub(super) fn wearing(bag: Gd<Node>) -> Vec<(&'static str, bool)> {
 
 /// What an actor shows of what it wears: the tag and the attribute the sword brings and the
 /// grants of the ability the staff brings.
-fn brought(actor: &mut Gd<Object>) -> (bool, Option<f64>, Option<usize>) {
+pub(super) fn brought(actor: &mut Gd<Object>) -> (bool, Option<f64>, Option<usize>) {
     (
         yes(&actor.call("has_tag", &[name("Gear.Shiny")])),
         actor
@@ -172,7 +172,7 @@ fn brought(actor: &mut Gd<Object>) -> (bool, Option<f64>, Option<usize>) {
     )
 }
 
-fn wear(bag: &mut Gd<Object>, item: &str) -> bool {
+pub(super) fn wear(bag: &mut Gd<Object>, item: &str) -> bool {
     bag.call("add_item", &[name(item), 1.to_variant()]);
     let at = bag.call("find_item", &[name(item)]);
     let hands = PackedStringArray::from(["hand".into()]).to_variant();

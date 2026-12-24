@@ -15,7 +15,7 @@ pub enum Aid {
     Node,
     Environment,
     ClearBreakpoints,
-    /// Every node breakpoint on, or off without letting go of it.
+    /// Every breakpoint on, or off without letting go of it.
     SwitchBreakpoints(bool),
     /// The commands of the menus, found by name.
     Commands,

@@ -1,5 +1,5 @@
-//! What a control shows besides its text: the texture of a `TextureRect` and
-//! the values of a `ProgressBar`.
+//! What a control shows besides its text: the texture of a `TextureRect`, the
+//! values of a `ProgressBar` and the theme any control may be given.
 
 use super::is_short;
 use crate::graph::{Float, MAX_TEXT};
@@ -16,14 +16,35 @@ pub struct TextureFile {
 
 impl TextureFile {
     pub(super) fn is_sound(&self) -> bool {
-        let inside = self.path.strip_prefix("res://");
-        let named = inside.is_some_and(|inside| {
-            !inside.is_empty() && !inside.split(['/', '\\']).any(|part| part == "..")
-        });
-        let one_line = !self.path.chars().any(char::is_control);
-        let known = self.uid.is_empty() || self.uid.starts_with("uid://") && is_short(&self.uid);
-        named && one_line && known && self.path.chars().count() <= MAX_TEXT
+        is_file(&self.uid, &self.path)
     }
+}
+
+/// A theme of the project that a control and what it holds are drawn with,
+/// named as a texture is.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ThemeFile {
+    /// Empty, or `uid://…`.
+    pub uid: Box<str>,
+    /// `res://…`, never empty.
+    pub path: Box<str>,
+}
+
+impl ThemeFile {
+    pub(super) fn is_sound(&self) -> bool {
+        is_file(&self.uid, &self.path)
+    }
+}
+
+/// Whether the two name a file inside the project.
+fn is_file(uid: &str, path: &str) -> bool {
+    let inside = path.strip_prefix("res://");
+    let named = inside.is_some_and(|inside| {
+        !inside.is_empty() && !inside.split(['/', '\\']).any(|part| part == "..")
+    });
+    let one_line = !path.chars().any(char::is_control);
+    let known = uid.is_empty() || uid.starts_with("uid://") && is_short(uid);
+    named && one_line && known && path.chars().count() <= MAX_TEXT
 }
 
 /// Where a bar starts and ends, and where it is. It starts as the engine's does.

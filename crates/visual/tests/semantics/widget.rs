@@ -5,8 +5,9 @@ use visual::authoring::{Code, Refactor, Role};
 use visual::document::{MergeError, Proposal, Reason, Subject, decode, encode};
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
-    ContentError, Edges, Held, PartId, SizeFlags, Sizing, TextureFile, ValueRange, Widget,
-    WidgetClass, WidgetEdit, WidgetError, WidgetFault, WidgetProperty, WidgetSide, WidgetSignal,
+    ContentError, Edges, Held, PartId, SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange,
+    Widget, WidgetClass, WidgetEdit, WidgetError, WidgetFault, WidgetProperty, WidgetSide,
+    WidgetSignal,
 };
 
 fn widget(fixture: &Fixture, id: SymbolId) -> Made<Widget> {
@@ -449,6 +450,47 @@ fn a_toggle_a_texture_and_values_are_kept_and_only_by_their_class() -> Outcome {
     ] {
         assert!(decode(&text.replacen(from, to, 1)).is_err(), "{to}");
     }
+    Ok(())
+}
+
+#[test]
+fn any_control_keeps_a_theme_of_the_project() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let (id, [_, list, ..]) = menu(&mut fixture)?;
+    let theme = |uid: &str, path: &str| ThemeFile {
+        uid: uid.into(),
+        path: path.into(),
+    };
+    let held = theme("uid://c0ffee", "res://ui/menu.tres");
+    set(
+        &mut fixture,
+        id,
+        list,
+        WidgetProperty::Theme(Some(held.clone())),
+    )?;
+    let text = written(&fixture)?;
+    assert!(
+        text.contains("\ntheme \"uid://c0ffee\" \"res://ui/menu.tres\"\n"),
+        "{text}"
+    );
+    assert!(text.starts_with("frameworks-document 17\n"), "{text}");
+    let older = text.replacen("frameworks-document 17", "frameworks-document 16", 1);
+    assert!(decode(&older).is_err(), "a theme under an older header");
+    let node = widget(&fixture, id)?;
+    assert_eq!(
+        node.node(list).and_then(|node| node.theme.clone()),
+        Some(held)
+    );
+    for wrong in [theme("", "ui/menu.tres"), theme("c0ffee", "res://a.tres")] {
+        let what = WidgetEdit::Set {
+            node: list,
+            property: WidgetProperty::Theme(Some(wrong)),
+        };
+        let why = Some(WidgetError::Theme.message());
+        assert_eq!(refused(&fixture, id, what), why);
+    }
+    set(&mut fixture, id, list, WidgetProperty::Theme(None))?;
+    assert!(!written(&fixture)?.contains("\ntheme "));
     Ok(())
 }
 

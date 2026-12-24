@@ -1,25 +1,28 @@
-//! The picture of a widget: where Godot put each control of the class that makes it, in a view of
-//! a chosen size. The engine runs headless, off the interface thread, on a preview project made
-//! from the last build and the files of the user's project the class shows. Nothing here lays
-//! anything out.
+//! The picture of a widget: where Godot put each control of the class that makes it and what
+//! its themes make it draw, in a window of a chosen resolution stretched as the project says.
+//! The engine runs headless, off the interface thread, on a preview project made from the last
+//! build and the files of the user's project the class shows. Nothing here lays anything out.
 
 use super::build::{Product, Source, spawn};
-use super::run::project::{self, Game, Scratch};
-use super::trust::{SAFE_MODE, Warrant};
+use super::trust::SAFE_MODE;
 use super::{Message, Studio};
-use builder::{PreviewControl, PreviewFile, ViewSize};
-use compiler::Generated;
+use builder::{PreviewControl, Screen, ViewSize};
 use iced::Task;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use visual::graph::SymbolId;
-use visual::semantic::{PartId, Widget};
+use visual::semantic::{PartId, Widget, WidgetClass};
 
+mod fonts;
+mod job;
+mod places;
 #[cfg(test)]
 mod tests;
 
-/// The view sizes offered besides the typed one, width by height.
+pub use fonts::Typeface;
+pub(in crate::studio) use places::{GRID, Places, places};
+
+/// The window resolutions offered besides the typed one, width by height.
 pub(in crate::studio) const SIZES: [(u32, u32); 6] = [
     (1920, 1080),
     (1280, 720),
@@ -29,13 +32,13 @@ pub(in crate::studio) const SIZES: [(u32, u32); 6] = [
     (390, 844),
 ];
 
-/// The longest side of a view the engine is asked for.
+/// The longest side of a window the engine is asked for.
 const SIDE: u32 = 16_384;
 
 const UNBUILT: &str = "Build the document to preview this widget";
-const NOT_A_SIDE: &str = "A side of the view is a whole number from 1 to 16384";
+const NOT_A_SIDE: &str = "A side of the window is a whole number from 1 to 16384";
 
-/// A side of the typed view size.
+/// A side of the typed window size.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Side {
     Width,
@@ -46,21 +49,29 @@ pub enum Side {
 pub enum Msg {
     /// Open the list of sizes, or close it.
     Sizes,
-    /// Choose this view and lay the widget out in it.
+    /// Choose this window and lay the widget out in it.
     Size(ViewSize),
     Type(Side, String),
     /// Choose the typed size.
     Apply,
     Show,
     Cancel,
+    /// A class of the list is held, to be dropped on the picture.
+    Carry(WidgetClass),
+    /// It was let go of elsewhere, or given up.
+    Uncarry,
     /// What the run with this token answered.
     Laid(u64, Result<Shown, String>),
 }
 
 /// What a run that laid the widget out told.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Shown {
+    /// The window and the canvas the controls are in.
+    pub screen: Screen,
     pub controls: Vec<PreviewControl>,
+    /// The fonts the texts of the controls name by number.
+    pub fonts: Vec<Typeface>,
     /// A line for each file of the project the picture goes without.
     pub withheld: Vec<String>,
 }
@@ -73,8 +84,9 @@ pub(in crate::studio) struct Picture {
     pub of: Of,
     /// What the build it shows was made from.
     pub source: Source,
-    pub view: ViewSize,
     pub laid: Result<Shown, String>,
+    /// The widget as the build has it, as far as known: what moved since is told from it.
+    pub built: Option<Widget>,
 }
 
 struct Running {
@@ -82,7 +94,7 @@ struct Running {
     cancel: Arc<AtomicBool>,
     of: Of,
     source: Source,
-    view: ViewSize,
+    built: Option<Widget>,
 }
 
 pub struct State {
@@ -90,6 +102,8 @@ pub struct State {
     width: Option<String>,
     height: Option<String>,
     pub(in crate::studio) sizes_open: bool,
+    /// The class being dragged from the list.
+    pub(in crate::studio) carried: Option<WidgetClass>,
     token: u64,
     running: Option<Running>,
     picture: Option<Picture>,
@@ -105,6 +119,7 @@ impl Default for State {
             width: None,
             height: None,
             sizes_open: false,
+            carried: None,
             token: 0,
             running: None,
             picture: None,
@@ -127,6 +142,12 @@ impl State {
         self.picture.as_ref()
     }
 
+    /// The window the project opens by itself, as the last picture was told.
+    pub(in crate::studio) fn project_window(&self) -> Option<ViewSize> {
+        let shown = self.picture.as_ref()?.laid.as_ref().ok()?;
+        Some(shown.screen.project_window)
+    }
+
     /// What the field of `side` shows.
     pub(in crate::studio) fn shown(&self, side: Side) -> String {
         let (typed, held) = match side {
@@ -146,7 +167,7 @@ impl State {
         self.sizes_open = false;
     }
 
-    /// The typed size, when both sides are ones a view can have.
+    /// The typed size, when both sides are ones a window can have.
     fn typed(&self) -> Option<ViewSize> {
         let side = |side| {
             let held = self.shown(side).trim().parse::<u32>().ok();
@@ -166,8 +187,8 @@ impl State {
         true
     }
 
-    /// Take a run of `of` in the chosen view, in place of any in progress.
-    fn begin(&mut self, of: Of, source: Source) -> (u64, Arc<AtomicBool>) {
+    /// Take a run of `of` in the chosen window, in place of any in progress.
+    pub(in crate::studio) fn begin(&mut self, of: Of, source: Source) -> (u64, Arc<AtomicBool>) {
         self.cancel();
         self.token = self.token.wrapping_add(1);
         let cancel = Arc::new(AtomicBool::new(false));
@@ -176,9 +197,23 @@ impl State {
             cancel: Arc::clone(&cancel),
             of,
             source,
-            view: self.view,
+            built: None,
         });
         (self.token, cancel)
+    }
+
+    /// Keep for the run in progress the widget its build has: `current` when the document is
+    /// the built one, or else what a picture of the same build kept.
+    pub(in crate::studio) fn keep(&mut self, current: Widget, unchanged: bool) {
+        let Some(running) = self.running.as_mut() else {
+            return;
+        };
+        let older = self
+            .picture
+            .as_ref()
+            .filter(|held| !unchanged && held.of == running.of && held.source == running.source);
+        let older = older.and_then(|held| held.built.clone());
+        running.built = older.or(Some(current));
     }
 
     fn answered(&mut self, token: u64, laid: Result<Shown, String>) -> bool {
@@ -188,8 +223,8 @@ impl State {
         self.picture = Some(Picture {
             of: running.of,
             source: running.source,
-            view: running.view,
             laid,
+            built: running.built,
         });
         true
     }
@@ -208,80 +243,7 @@ pub(in crate::studio) fn node_at(widget: &Widget, path: &str) -> Option<PartId> 
     })
 }
 
-/// One run of the engine, with all it needs.
-pub(in crate::studio) struct Job {
-    token: u64,
-    engine: PathBuf,
-    dir: PathBuf,
-    generation: builder::Generation,
-    generated: Arc<Generated>,
-    class: String,
-    /// The user's project and the files of it the class shows.
-    project: Option<PathBuf>,
-    files: Vec<PreviewFile>,
-    view: ViewSize,
-    cancel: Arc<AtomicBool>,
-    warrant: Option<Warrant>,
-}
-
-impl Job {
-    #[cfg(test)]
-    fn folder(&self) -> &Path {
-        &self.dir
-    }
-
-    fn run(self) -> Result<Shown, String> {
-        if let Some(warrant) = &self.warrant {
-            warrant.check()?;
-        }
-        // One replaced before its thread started installs nothing.
-        if self.cancel.load(Ordering::Acquire) {
-            return Err(builder::LayoutError::Cancelled.to_string());
-        }
-        // Removed when this returns, after the library in it is let go of.
-        let _scratch = Scratch::new(self.dir.clone());
-        let game = Game::Preview(self.dir.clone());
-        let _installed = project::prepare(&game, &self.generation, &self.generated.contract)
-            .map_err(|error| error.to_string())?;
-        let from = self.project.as_deref();
-        let withheld = builder::preview_assets(from, &self.dir, &self.files, &self.cancel)
-            .map_err(|error| error.to_string())?;
-        let controls = builder::preview_layout(
-            &self.engine,
-            &self.dir,
-            &self.class,
-            self.view,
-            &self.cancel,
-        )
-        .map_err(|error| error.to_string())?;
-        Ok(Shown {
-            controls,
-            withheld: withheld.iter().map(ToString::to_string).collect(),
-        })
-    }
-}
-
 impl Studio {
-    /// The files of the project the class may show: the textures of the widgets of the document,
-    /// and those the build names.
-    pub(in crate::studio) fn preview_files(&self, generated: &Generated) -> Vec<PreviewFile> {
-        let document = self.workspace.document();
-        let symbols = document.map(|held| held.authoring().symbols());
-        let contents = symbols.into_iter().flat_map(|held| held.contents.iter());
-        let widgets = contents.filter_map(|held| held.widget());
-        let nodes = widgets.flat_map(|widget| widget.nodes.iter());
-        let textures = nodes.filter_map(|node| node.texture.as_ref());
-        let textures = textures.map(|held| PreviewFile {
-            uid: held.uid.to_string(),
-            path: held.path.to_string(),
-        });
-        let named = generated.loads.iter().map(|path| PreviewFile {
-            uid: String::new(),
-            path: path.clone(),
-        });
-        textures.chain(named).collect()
-    }
-
     /// The widget the panel is about.
     pub(in crate::studio) fn widget_shown(&self) -> Option<Of> {
         let held = self.content()?;
@@ -340,59 +302,6 @@ impl Studio {
         picture.is_some_and(|held| !self.workspace.unchanged(&held.source))
     }
 
-    /// Take a run for the widget of the panel; `None` when there is none to take.
-    pub(in crate::studio) fn admit_layout(&mut self) -> Option<Job> {
-        let ground = match self.stranger() {
-            Some(_) => Err(SAFE_MODE),
-            None => self.layout_ground(),
-        };
-        let held = ground.and_then(|(product, class)| {
-            let store = self.build.store.as_deref();
-            let state = store.and_then(Path::parent).ok_or(UNBUILT)?;
-            Ok((
-                state.to_path_buf(),
-                product.settings.engine.clone(),
-                product.generation.clone(),
-                Arc::clone(&product.generated),
-                String::from(class),
-                product.source.clone(),
-            ))
-        });
-        let (state, engine, generation, generated, class, source) = match held {
-            Ok(held) => held,
-            Err(why) => {
-                self.status = why;
-                return None;
-            }
-        };
-        let of = self.widget_shown()?;
-        let (token, cancel) = self.designer.begin(of, source);
-        let dir = project::preview_dir(&state, token);
-        let dir = dir.and_then(|dir| std::path::absolute(dir).map_err(|why| why.to_string()));
-        let dir = match dir {
-            Ok(dir) => dir,
-            Err(why) => {
-                self.designer.answered(token, Err(why));
-                return None;
-            }
-        };
-        self.status = "Laying out the widget in Godot…";
-        let folder = self.project_folder();
-        Some(Job {
-            token,
-            engine,
-            dir,
-            generation,
-            files: self.preview_files(&generated),
-            generated,
-            class,
-            project: folder.map(|folder| folder.path().to_path_buf()),
-            view: self.designer.view,
-            cancel,
-            warrant: self.warrant(),
-        })
-    }
-
     fn lay_out(&mut self) -> Task<Message> {
         let Some(job) = self.admit_layout() else {
             return Task::none();
@@ -423,6 +332,8 @@ impl Studio {
                 None => self.status = NOT_A_SIDE,
             },
             Msg::Show => return self.lay_out(),
+            Msg::Carry(class) => self.designer.carried = Some(class),
+            Msg::Uncarry => self.designer.carried = None,
             Msg::Cancel => {
                 if self.designer.cancel() {
                     self.status = "Preview canceled";

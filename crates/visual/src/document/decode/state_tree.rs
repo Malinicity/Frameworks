@@ -3,9 +3,10 @@
 use super::super::{FormatError, Problem};
 use super::dialogue::{self, act, check};
 use super::lines::{Line, Lines};
+use super::node::does;
 use super::symbols::identity;
 use super::{admit, reserve};
-use crate::graph::Float;
+use crate::graph::{Float, Trigger, Watched};
 use crate::semantic::{
     Check, Content, Held, MAX_STATE_RULES, MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES,
     MAX_TREE_VARIABLES, PRIORITIES, REMOVED, StateTree, Symbols, TagAsk, TreeLink, TreeNeed,
@@ -97,6 +98,20 @@ fn state(line: &mut Line<'_>) -> Result<TreeState, FormatError> {
     })
 }
 
+/// What the breakpoint of a state does, in the words of a node's line. A
+/// state reads variables of its tree, and no output of a node.
+fn trigger(line: &mut Line<'_>) -> Result<Option<Box<Trigger>>, FormatError> {
+    let mut trigger = Trigger::default();
+    while !line.is_done() {
+        let word = line.word()?;
+        does(line, word, &mut trigger)?;
+    }
+    let tree_only = |held| matches!(held, Watched::Variable(_));
+    let whole = trigger.admit() && trigger.reads().all(tree_only);
+    let malformed = line.fail(Problem::Malformed);
+    whole.then(|| trigger.boxed()).ok_or(malformed)
+}
+
 fn variable(line: &mut Line<'_>) -> Result<TreeVariable, FormatError> {
     let name = line.text()?.into_boxed_str();
     let start = TreeValue::of(line.word()?).ok_or(line.fail(Problem::Malformed))?;
@@ -177,7 +192,10 @@ fn part(word: &str, line: &mut Line<'_>, state: &mut TreeState) -> Result<(), Fo
                 _ => return Err(line.fail(Problem::Malformed)),
             };
         }
-        "breakpoint" if !state.breakpoint => state.breakpoint = true,
+        "breakpoint" if !state.breakpoint => {
+            state.breakpoint = true;
+            state.trigger = trigger(line)?;
+        }
         "runs" if state.runs.is_none() => {
             let tree = dialogue::target(line)?.ok_or(line.fail(Problem::Malformed))?;
             state.runs = Some(TreeLink::new(tree));

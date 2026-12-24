@@ -19,11 +19,12 @@ const PROJECT: &str = "--project";
 const GODOT: &str = "--godot";
 const TRUST: &str = "--trust";
 /// Each flag that grants one permission, for the invocation it is given to.
-const GRANTS: [(&str, Permission); 4] = [
+const GRANTS: [(&str, Permission); 5] = [
     ("--allow-edit", Permission::Edit),
     ("--allow-compile", Permission::Compile),
     ("--allow-execute", Permission::Execute),
     ("--allow-artifact-write", Permission::WriteArtifact),
+    ("--allow-export", Permission::Export),
 ];
 
 #[cfg(test)]
@@ -34,7 +35,7 @@ pub(super) fn flags() -> impl Iterator<Item = &'static str> {
 
 /// What the interface takes, said here and nowhere else.
 pub(crate) const USAGE: &str = r#"editor api --project DIR [--allow-edit] [--allow-compile] [--allow-execute]
-           [--allow-artifact-write] [--godot EXE] [--trust]
+           [--allow-artifact-write] [--allow-export] [--godot EXE] [--trust]
 
 Reads one request from its input and writes one answer, both as JSON:
   {"version":1,"id":"1","verb":"describe_project"}
@@ -114,9 +115,22 @@ These compile the whole project; their answers end in "failed" when it does not:
   publish                     profile; optional accept_changes, for scenes the
                               new library changes; takes what build takes and
                               --allow-artifact-write. Writes into the project
-build and publish run code of the project: it has to be one that was allowed to
-run in the editor, or --trust has to say so, for this invocation alone. Ctrl+C
-stops the command and what it started.
+  export                      profile, preset (of export_presets.cfg);
+                              optional output (a path in the project, else that
+                              of the preset), replace, accept_changes, dry_run,
+                              content_hash (as compile answers it). Takes what
+                              publish takes and --allow-export
+These are the tools of the editor the project holds:
+  list_tools                  optional offset, limit; takes --allow-compile
+  run_tool                    class, function; optional arguments (object of
+                              texts, by parameter name), scene, nodes, profile,
+                              apply, proposal. Takes --allow-compile,
+                              --allow-execute and --godot. It only says what
+                              the tool would change; apply writes it, takes
+                              --allow-edit and the proposal of that answer
+build, publish, export and run_tool run code of the project: it has to be one
+that was allowed to run in the editor, or --trust has to say so, for this
+invocation alone. Ctrl+C stops the command and what it started.
 Without an --allow flag the command only reads the project. It ends with 0 for a
 receipt, 1 for a refusal or a failure and 2 for a wrong command line.
 "#;

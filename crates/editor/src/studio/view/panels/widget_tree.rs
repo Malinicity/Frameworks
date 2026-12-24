@@ -7,11 +7,15 @@ use crate::studio::contents::{Msg, WidgetMsg, WidgetPick};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
-use iced::widget::{column, container, row, scrollable, space, text};
+use iced::widget::{column, container, mouse_area, row, scrollable, space, text};
 use iced::{Element, Fill, FillPortion};
 use std::collections::BTreeSet;
 use visual::semantic::{PartId, Widget, WidgetClass, WidgetFault, WidgetNode};
 
+mod draw;
+mod gesture;
+mod ghost;
+mod mapping;
 mod picture;
 mod preview;
 mod properties;
@@ -32,6 +36,24 @@ fn classes() -> Vec<Offer> {
         take: say(WidgetMsg::Add(class)),
     });
     offered.collect()
+}
+
+/// The same classes as handles to drag onto the picture.
+fn carried<'a>() -> Element<'a, Message> {
+    let mut held = row![text("Drag onto the picture:").size(11)].spacing(4);
+    for class in WidgetClass::ALL {
+        let name = container(text(class.engine_class()).size(11))
+            .padding([2, 6])
+            .style(container::bordered_box);
+        let take = Message::Designer(crate::studio::designer::Msg::Carry(class));
+        let handle = mouse_area(name)
+            .interaction(iced::mouse::Interaction::Grab)
+            .on_press(take)
+            // Let go where it was taken: nothing is carried on.
+            .on_release(Message::Designer(crate::studio::designer::Msg::Uncarry));
+        held = held.push(handle);
+    }
+    held.wrap().into()
 }
 
 /// The controls `node` can be moved under: all but itself, what it holds, and
@@ -80,7 +102,15 @@ impl Studio {
     ) -> Element<'a, Message> {
         let picking = self.contents.widget.picking;
         let list: Option<Element<'_, Message>> = match picking {
-            Some(WidgetPick::Class) => Some(offers(classes())),
+            Some(WidgetPick::Class) => {
+                let pictured = self
+                    .designer
+                    .picture()
+                    .is_some_and(|held| self.widget_shown() == Some(held.of) && held.laid.is_ok());
+                let handles = pictured.then(carried);
+                let held = column![].push(handles).push(offers(classes()));
+                Some(held.spacing(4).into())
+            }
             Some(WidgetPick::Parent) => {
                 let entries = parents(widget, node).into_iter();
                 let entries = entries.map(|parent| Offer {

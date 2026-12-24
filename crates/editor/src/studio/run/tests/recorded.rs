@@ -245,9 +245,16 @@ fn the_profile_is_told_per_node_function_and_graph_and_outlives_the_run() -> Mad
     held.studio.write_profile(&file);
     let text = std::fs::read_to_string(&file)?;
     assert!(text.starts_with("scope,site,entry,name,calls"), "{text}");
-    assert!(text.contains(",2,900,0,0,0,900\n"), "{text}");
+    assert!(
+        text.contains(",rust_allocations,rust_allocated_bytes\n"),
+        "{text}"
+    );
+    assert!(text.contains(",2,900,0,0,0,900,0,0\n"), "{text}");
     assert!(text.contains(",Await Timer · Class.stage,"), "{text}");
-    assert!(text.contains("sampling,,,,10,200,20,20,20,20"), "{text}");
+    assert!(
+        text.contains("sampling,,,,10,200,20,20,20,20,,\n"),
+        "{text}"
+    );
     // An export is written over; a file of something else is not.
     held.studio.write_profile(&file);
     assert_eq!(held.studio.status, "Profile exported");

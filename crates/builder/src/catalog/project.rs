@@ -4,8 +4,8 @@
 
 use super::extensions;
 use super::extract::{Found, project};
-use super::manifest;
-use super::{BINDING, DAMAGED, FOLDER, ask, text};
+use super::manifest::{self, Manifests};
+use super::{BINDING, DAMAGED, FOLDER, ask, refresh, stored, text};
 use crate::environment::{Engine, Private, last_words};
 use crate::json;
 use crate::paths;
@@ -13,6 +13,7 @@ use crate::run::{Answer, Failure};
 use crate::store::StoreError;
 use compiler::Fnv;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use visual::catalog::{Catalog, READER, read, write};
@@ -23,7 +24,7 @@ mod tests;
 const EXTENSION: &str = "fwproject";
 const SETTINGS: &str = "project.godot";
 /// The way what a project says is read and kept. Another one asks it again.
-const PROJECT_READER: &str = "10";
+const PROJECT_READER: &str = "11";
 /// How the first line of what is kept starts.
 const HEAD: &str = "frameworks-project";
 /// What the engine side prints once it has written its answer.
@@ -73,15 +74,17 @@ fn identity(engine: &str, inputs: u64, manifests: u64) -> String {
     .join(" ")
 }
 
-/// What is kept: what it is good for and the classes, in one text.
-fn entry(identity: &str, catalog: &Catalog) -> String {
-    [identity, "\n", &write(catalog)].concat()
+/// What is kept: what it is good for, the names of the manifests read and the classes, in one
+/// text.
+fn entry(identity: &str, manifests: &[&str], catalog: &Catalog) -> String {
+    [identity, "\n", &manifests.join("\t"), "\n", &write(catalog)].concat()
 }
 
 /// The classes `held` keeps, when they are good for `identity`.
 fn opened(held: &str, identity: &str) -> Option<Catalog> {
-    let (head, body) = held.split_once('\n')?;
+    let (head, rest) = held.split_once('\n')?;
     (head == identity).then_some(())?;
+    let (_, body) = rest.split_once('\n')?;
     read(body).ok()
 }
 
@@ -127,6 +130,68 @@ pub fn stored_classes(
     let good_for = identity(&engine.text(), inputs.digest(), manifests.digest());
     let catalog = opened(&held, &good_for)?;
     Some(without(catalog, ours))
+}
+
+/// The names of the manifests `held` was read with.
+fn manifests_of(held: &str) -> impl Iterator<Item = &str> {
+    let line = held.lines().nth(1).into_iter();
+    let names = line.flat_map(|line| line.split('\t'));
+    names.filter(|name| !name.is_empty())
+}
+
+/// The manifests of `project` as they are now, and what was kept of its classes if they were ever
+/// read. A broken manifest is refused, and so is one that is gone since then.
+fn admitted(
+    root: &Path,
+    project: &Path,
+    cancel: &AtomicBool,
+) -> Result<(Manifests, Option<String>), StoreError> {
+    let manifests = manifest::gather(project, cancel)?;
+    let held = match text(&place(root, project)) {
+        Ok(held) => Some(held),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
+    let there = manifests.names();
+    let before = held.as_deref().into_iter().flat_map(manifests_of);
+    let gone = before.into_iter().find(|name| !there.contains(name));
+    if let Some(gone) = gone.map(str::to_owned) {
+        let why = "a manifest was removed after the classes of the project were read; \
+                   synchronise the catalogue to accept this: ";
+        return Err(StoreError::Manifest([why, &gone].concat()));
+    }
+    Ok((manifests, held))
+}
+
+/// Refuse, without running anything of `project`, a manifest that is broken or that was removed
+/// since its classes were read into the store at `root`.
+pub fn check_manifests(root: &Path, project: &Path, cancel: &AtomicBool) -> Result<(), StoreError> {
+    admitted(root, project, cancel).map(|_| ())
+}
+
+/// The classes a build of `project` is held to, with its manifests checked against what the engine
+/// reports now. What was kept serves only while the engine, the extensions and the manifests are
+/// those it was read with; otherwise the engine is asked again, as by a sync, which loads the
+/// extensions of the project. Nothing when the project has no manifest and was never read.
+pub fn checked_classes(
+    root: &Path,
+    engine: Option<&Path>,
+    (project, ours): (&Path, &[String]),
+    cancel: &AtomicBool,
+) -> Result<Option<Catalog>, StoreError> {
+    let (manifests, held) = admitted(root, project, cancel)?;
+    if held.is_none() && manifests.names().is_empty() {
+        return Ok(None);
+    }
+    if let Some(catalog) = stored_classes(root, (project, ours), engine, cancel) {
+        return Ok(Some(catalog));
+    }
+    let known = match stored(root, engine, cancel).filter(|held| held.current) {
+        Some(held) => held.catalog,
+        None => refresh(root, engine, cancel)?,
+    };
+    let found = refresh_classes(root, engine, (project, ours), &known, cancel)?;
+    Ok(Some(found.catalog))
 }
 
 /// Every name of the engine, for the engine to tell apart what the project adds.
@@ -227,7 +292,7 @@ pub fn refresh_classes(
         ));
     }
     let good_for = identity(&engine.text(), inputs.digest(), manifests.digest());
-    let held = entry(&good_for, &catalog);
+    let held = entry(&good_for, &manifests.names(), &catalog);
     if opened(&held, &good_for).as_ref() != Some(&catalog) {
         return Err(StoreError::Refused("a catalog does not read back"));
     }

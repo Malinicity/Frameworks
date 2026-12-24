@@ -2,13 +2,15 @@
 //! they are read, each after its parent, so a subtree is a run. Nothing here
 //! is run.
 
+mod arrange;
 mod class;
 mod edit;
 mod shown;
 
+pub use arrange::{Area, Areas, Grip, WidgetGesture};
 pub use class::{SizeFlags, Sizing, WidgetClass, WidgetSide, WidgetSignal};
 pub use edit::{WidgetEdit, WidgetProperty};
-pub use shown::{TextureFile, ValueRange};
+pub use shown::{TextureFile, ThemeFile, ValueRange};
 
 use super::PartId;
 use crate::graph::{Float, MAX_TEXT, SymbolId};
@@ -92,6 +94,9 @@ pub struct WidgetNode {
     pub texture: Option<TextureFile>,
     /// The values of a bar; the starting ones for any other class.
     pub values: ValueRange,
+    /// The theme of this control and of what it holds; without one it is
+    /// drawn with that of what holds it, and at last with the project's.
+    pub theme: Option<ThemeFile>,
     /// The theme type variation; empty for that of the class.
     pub variation: Box<str>,
     pub focus: Focus,
@@ -119,6 +124,7 @@ pub enum WidgetError {
     Number,
     Text,
     Variation,
+    Theme,
     Signal,
     Toggle,
     Texture,
@@ -146,6 +152,7 @@ impl WidgetError {
             Self::Variation => {
                 "A theme type variation has at most 64 characters, without control characters."
             }
+            Self::Theme => "A theme is a file of the project: res://…",
             Self::Signal => "The class of this control does not have that signal.",
             Self::Toggle => "Only a Button has a toggle mode.",
             Self::Texture => {
@@ -186,6 +193,7 @@ impl WidgetNode {
             toggle: false,
             texture: None,
             values: ValueRange::default(),
+            theme: None,
             variation: "".into(),
             focus: Focus::default(),
             handlers: BTreeMap::new(),
@@ -209,6 +217,9 @@ impl WidgetNode {
         let shown = self.text.is_empty() || self.class.holds_text();
         if !shown || self.text.chars().count() > MAX_TEXT {
             return Err(WidgetError::Text);
+        }
+        if self.theme.as_ref().is_some_and(|theme| !theme.is_sound()) {
+            return Err(WidgetError::Theme);
         }
         if !is_short(&self.variation) {
             return Err(WidgetError::Variation);

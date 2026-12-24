@@ -1,8 +1,8 @@
 //! The commands on a widget: each leaves it whole, or changes nothing.
 
 use super::{
-    Edges, Extent, MAX_WIDGET_NODES, SizeFlags, TextureFile, ValueRange, Widget, WidgetClass,
-    WidgetError, WidgetNode, WidgetSide, WidgetSignal,
+    Edges, Extent, MAX_WIDGET_NODES, SizeFlags, TextureFile, ThemeFile, ValueRange, Widget,
+    WidgetClass, WidgetError, WidgetNode, WidgetSide, WidgetSignal,
 };
 use crate::graph::{Float, SymbolId};
 use crate::semantic::content::{ContentError, PartId};
@@ -45,6 +45,20 @@ pub enum WidgetEdit {
         node: PartId,
         property: WidgetProperty,
     },
+    /// A new control that starts with `offsets`, in one command.
+    Insert {
+        parent: PartId,
+        at: Option<usize>,
+        class: WidgetClass,
+        offsets: Edges,
+    },
+    /// Move a control under `parent`, with the offsets it takes there when they change.
+    Place {
+        node: PartId,
+        parent: PartId,
+        at: Option<usize>,
+        offsets: Option<Edges>,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -61,6 +75,8 @@ pub enum WidgetProperty {
     Toggle(bool),
     Texture(Option<TextureFile>),
     Values(ValueRange),
+    /// The theme of a control and of what it holds, or none of its own.
+    Theme(Option<ThemeFile>),
     Variation(Box<str>),
     Focus(WidgetSide, Option<PartId>),
     /// The function a signal calls, or none.
@@ -94,6 +110,27 @@ impl Widget {
             WidgetEdit::Rename { node, name } => self.node_mut(*node)?.name = name.clone(),
             WidgetEdit::Duplicate { node } => return self.duplicate(*node).map(Some),
             WidgetEdit::Set { node, property } => self.set(*node, property)?,
+            WidgetEdit::Insert {
+                parent,
+                at,
+                class,
+                offsets,
+            } => {
+                let made = self.add(*parent, *at, *class)?;
+                self.node_mut(made)?.offsets = *offsets;
+                return Ok(Some(made));
+            }
+            WidgetEdit::Place {
+                node,
+                parent,
+                at,
+                offsets,
+            } => {
+                self.put(*node, *parent, *at)?;
+                if let Some(offsets) = offsets {
+                    self.node_mut(*node)?.offsets = *offsets;
+                }
+            }
         }
         Ok(None)
     }
@@ -255,6 +292,7 @@ impl Widget {
             WidgetProperty::Toggle(toggle) => node.toggle = *toggle,
             WidgetProperty::Texture(texture) => node.texture = texture.clone(),
             WidgetProperty::Values(values) => node.values = *values,
+            WidgetProperty::Theme(theme) => node.theme = theme.clone(),
             WidgetProperty::Variation(variation) => node.variation = variation.clone(),
             WidgetProperty::Focus(side, to) => *node.focus.slot(*side) = *to,
             WidgetProperty::Handler(signal, function) => {

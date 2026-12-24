@@ -293,6 +293,7 @@ impl Studio {
         };
         let assets = match game {
             Game::Preview(_) => Assets {
+                engine: product.settings.engine.clone(),
                 project: self.project_folder().map(|held| held.path().to_path_buf()),
                 files: self.preview_files(&product.generated),
             },

@@ -65,7 +65,12 @@ fn target_now(targets: &[Named], to: u16) -> Option<Named> {
 /// The name of a state in the outline, after its marks: where a debug run
 /// stops, and that it points at something removed.
 fn outline_name(state: &TreeState) -> String {
-    let stop = if state.breakpoint { "● " } else { "" };
+    let off = state.trigger.as_ref().is_some_and(|held| held.off);
+    let stop = match state.breakpoint {
+        true if off => "○ ",
+        true => "● ",
+        false => "",
+    };
     let lost = state.lost_target() || state.lost_variable();
     let broken = if lost { "! " } else { "" };
     [stop, broken, &state.name].concat()

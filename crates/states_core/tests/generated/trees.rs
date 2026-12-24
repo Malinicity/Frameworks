@@ -87,6 +87,7 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
         reached(state);
         if state.0 == 3 {
                 board.open(StateId(3), 0, 0);
@@ -169,6 +170,7 @@ fn rules_4_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Op
     None
 }
 
+#[cfg(debug_assertions)]
 fn reached(state: StateId) {
     match state.0 {
         0 => {
@@ -279,6 +281,7 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
         reached(state);
         if state.0 == 2 {
                 board.open_duty(StateId(2), 0);
@@ -319,6 +322,7 @@ fn rules_1_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Op
     None
 }
 
+#[cfg(debug_assertions)]
 fn reached(state: StateId) {
     match state.0 {
         0 => {
@@ -412,6 +416,7 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
         reached(state);
         if state.0 == 0 {
                 board.open_duty(StateId(0), 0);
@@ -430,6 +435,7 @@ fn into_0(_: &Facts<'_>) -> Option<&'static [StateId]> {
     Some(P0)
 }
 
+#[cfg(debug_assertions)]
 fn reached(state: StateId) {
     if state.0 == 0 {
             let _ = core::hint::black_box(0_u16);
@@ -514,6 +520,7 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
         reached(state);
         if state.0 == 0 {
                 board.open_duty(StateId(0), 0);
@@ -532,6 +539,7 @@ fn into_0(_: &Facts<'_>) -> Option<&'static [StateId]> {
     Some(P0)
 }
 
+#[cfg(debug_assertions)]
 fn reached(state: StateId) {
     if state.0 == 0 {
             let _ = core::hint::black_box(0_u16);
@@ -609,8 +617,9 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
         reached(state);
-        let _ = board;
+        let _ = (state, board);
     }
 
     fn tick(&self, state: StateId, level: &mut Level<'_, Failed>, board: &mut Board) {
@@ -630,6 +639,7 @@ fn into_1(_: &Facts<'_>) -> Option<&'static [StateId]> {
     Some(P1)
 }
 
+#[cfg(debug_assertions)]
 fn reached(state: StateId) {
     match state.0 {
         0 => {
@@ -711,8 +721,9 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
         reached(state);
-        let _ = board;
+        let _ = (state, board);
     }
 
     fn tick(&self, state: StateId, level: &mut Level<'_, Failed>, board: &mut Board) {
@@ -724,6 +735,7 @@ fn into_0(_: &Facts<'_>) -> Option<&'static [StateId]> {
     Some(P0)
 }
 
+#[cfg(debug_assertions)]
 fn reached(state: StateId) {
     if state.0 == 0 {
             let _ = core::hint::black_box(0_u16);
@@ -899,6 +911,7 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
         reached(state);
         match state.0 {
             1 => {
@@ -1093,6 +1106,7 @@ fn rules_0_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Op
     None
 }
 
+#[cfg(debug_assertions)]
 fn reached(state: StateId) {
     match state.0 {
         0 => {
@@ -1228,6 +1242,7 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
         reached(state);
         if state.0 == 1 {
                 board.open_duty(StateId(1), 0);
@@ -1268,6 +1283,7 @@ fn rules_0_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Op
     None
 }
 
+#[cfg(debug_assertions)]
 fn reached(state: StateId) {
     match state.0 {
         0 => {
@@ -1371,8 +1387,9 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
         reached(state);
-        let _ = board;
+        let _ = (state, board);
     }
 
     fn tick(&self, state: StateId, level: &mut Level<'_, Failed>, board: &mut Board) {
@@ -1420,6 +1437,7 @@ fn at_once_2_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> 
     None
 }
 
+#[cfg(debug_assertions)]
 fn reached(state: StateId) {
     match state.0 {
         0 => {
@@ -1534,7 +1552,8 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
-        reached(state);
+        #[cfg(debug_assertions)]
+        reached(state, board);
         if state.0 == 4 {
                 board.open_duty(StateId(4), 0);
             }
@@ -1616,7 +1635,20 @@ fn rules_4_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Op
     None
 }
 
-fn reached(state: StateId) {
+#[cfg(debug_assertions)]
+fn reached(state: StateId, board: &Board) {
+    let _held_0 = match board.value(0) {
+        Some(states_core::Value::Whole(held)) => held,
+        _ => 0_i64,
+    };
+    let _held_2 = match board.value(2) {
+        Some(states_core::Value::Flag(held)) => held,
+        _ => false,
+    };
+    let _held_3 = match board.value(3) {
+        Some(states_core::Value::Number(held)) => held,
+        _ => 0.5_f64,
+    };
     match state.0 {
         0 => {
             let _ = core::hint::black_box(0_u16);
@@ -1727,8 +1759,9 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
-        reached(state);
-        let _ = board;
+        #[cfg(debug_assertions)]
+        reached(state, board);
+        let _ = (state, board);
     }
 
     fn tick(&self, state: StateId, level: &mut Level<'_, Failed>, board: &mut Board) {
@@ -1798,7 +1831,16 @@ fn rules_5_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Op
     None
 }
 
-fn reached(state: StateId) {
+#[cfg(debug_assertions)]
+fn reached(state: StateId, board: &Board) {
+    let _held_0 = match board.value(0) {
+        Some(states_core::Value::Number(held)) => held,
+        _ => 1_f64,
+    };
+    let _held_1 = match board.value(1) {
+        Some(states_core::Value::Number(held)) => held,
+        _ => 0_f64,
+    };
     match state.0 {
         0 => {
             let _ = core::hint::black_box(0_u16);
@@ -1906,8 +1948,9 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
-        reached(state);
-        let _ = board;
+        #[cfg(debug_assertions)]
+        reached(state, board);
+        let _ = (state, board);
     }
 
     fn tick(&self, state: StateId, level: &mut Level<'_, Failed>, board: &mut Board) {
@@ -1932,7 +1975,16 @@ fn into_1(_: &Facts<'_>) -> Option<&'static [StateId]> {
     Some(P1)
 }
 
-fn reached(state: StateId) {
+#[cfg(debug_assertions)]
+fn reached(state: StateId, board: &Board) {
+    let _held_0 = match board.value(0) {
+        Some(states_core::Value::Whole(held)) => held,
+        _ => 0_i64,
+    };
+    let _held_1 = match board.value(1) {
+        Some(states_core::Value::Whole(held)) => held,
+        _ => 5_i64,
+    };
     match state.0 {
         0 => {
             let _ = core::hint::black_box(0_u16);
@@ -2024,7 +2076,8 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
-        reached(state);
+        #[cfg(debug_assertions)]
+        reached(state, board);
         if state.0 == 3 {
                 board.put(1, Value::Whole(5_i64));
             }
@@ -2078,7 +2131,16 @@ fn rules_2_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Op
     None
 }
 
-fn reached(state: StateId) {
+#[cfg(debug_assertions)]
+fn reached(state: StateId, board: &Board) {
+    let _held_0 = match board.value(0) {
+        Some(states_core::Value::Whole(held)) => held,
+        _ => 0_i64,
+    };
+    let _held_1 = match board.value(1) {
+        Some(states_core::Value::Whole(held)) if state.0 != 3 => held,
+        _ => 5_i64,
+    };
     match state.0 {
         0 => {
             let _ = core::hint::black_box(0_u16);
@@ -2185,6 +2247,7 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
         reached(state);
         if state.0 == 1 {
                 board.open_duty(StateId(1), 0);
@@ -2222,6 +2285,7 @@ fn rules_2_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Op
     None
 }
 
+#[cfg(debug_assertions)]
 fn reached(state: StateId) {
     match state.0 {
         0 => {
@@ -2312,8 +2376,9 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
         reached(state);
-        let _ = board;
+        let _ = (state, board);
     }
 
     fn tick(&self, state: StateId, level: &mut Level<'_, Failed>, board: &mut Board) {
@@ -2350,6 +2415,7 @@ fn into_4(_: &Facts<'_>) -> Option<&'static [StateId]> {
     Some(P4)
 }
 
+#[cfg(debug_assertions)]
 fn reached(state: StateId) {
     match state.0 {
         0 => {
@@ -2450,8 +2516,9 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
         reached(state);
-        let _ = board;
+        let _ = (state, board);
     }
 
     fn tick(&self, state: StateId, level: &mut Level<'_, Failed>, board: &mut Board) {
@@ -2475,6 +2542,7 @@ fn into_2(_: &Facts<'_>) -> Option<&'static [StateId]> {
     Some(P2)
 }
 
+#[cfg(debug_assertions)]
 fn reached(state: StateId) {
     match state.0 {
         0 => {

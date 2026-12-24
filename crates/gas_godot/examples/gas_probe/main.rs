@@ -3,6 +3,7 @@
 //! `tests/engine.rs` runs it in Godot and reads what it prints.
 
 mod dash;
+mod save;
 mod setup;
 
 use gas_core::world::{ActorInfo, GrantOptions, RemovalPolicy};
@@ -302,6 +303,7 @@ impl INode for GasProbe {
         held &= self.abilities();
         held &= self.turns();
         held &= self.questions();
+        held &= self.records();
         self.expiry();
         self.held = held;
     }

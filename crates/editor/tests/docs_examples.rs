@@ -1,18 +1,21 @@
 //! Every JSON example of `docs/llms.md`, sent in the order it is written to the
 //! program itself, on a new project. An answer has to hold what the document
 //! shows: an object may hold more, a list is compared whole and `"..."` stands
-//! for any value.
+//! for any value. The examples of the section that builds are a session of
+//! their own, run by name with the engine and its export templates.
 
 use builder::{Json, parse_json};
 use std::error::Error;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
 type Outcome = Result<(), Box<dyn Error>>;
 
 const DOCUMENT: &str = include_str!("../../../docs/llms.md");
+/// The heading of the section whose examples need the engine.
+const BUILDS: &str = "## A session with the engine";
 
 /// A fenced JSON block: the words after `json` and what it holds.
 struct Block {
@@ -27,10 +30,15 @@ fn at_line(line: usize, why: &str) -> String {
     ["line ", &line.to_string(), ": ", why].concat()
 }
 
-fn blocks() -> Result<Vec<Block>, Box<dyn Error>> {
+/// The blocks of the section that builds, or with `engine` false all others.
+fn blocks(engine: bool) -> Result<Vec<Block>, Box<dyn Error>> {
     let mut found = Vec::new();
     let mut lines = DOCUMENT.lines().enumerate();
+    let mut building = false;
     while let Some((at, line)) = lines.next() {
+        if line.starts_with("## ") {
+            building = line == BUILDS;
+        }
         let Some(words) = line.strip_prefix("```json") else {
             continue;
         };
@@ -45,12 +53,14 @@ fn blocks() -> Result<Vec<Block>, Box<dyn Error>> {
             .collect();
         let held = parse_json(&body.join("\n"));
         let held = held.ok_or_else(|| at_line(line, "not JSON"))?;
-        found.push(Block {
-            line,
-            kind,
-            flags: words.collect(),
-            held,
-        });
+        if building == engine {
+            found.push(Block {
+                line,
+                kind,
+                flags: words.collect(),
+                held,
+            });
+        }
     }
     Ok(found)
 }
@@ -61,6 +71,8 @@ struct Given {
     first: Option<Json>,
     revision: Option<Json>,
     undo: Option<Json>,
+    hash: Option<Json>,
+    proposal: Option<Json>,
 }
 
 impl Given {
@@ -70,6 +82,8 @@ impl Given {
             Json::Text(word) if word == "$first" => named(&self.first)?,
             Json::Text(word) if word == "$revision" => named(&self.revision)?,
             Json::Text(word) if word == "$undo" => named(&self.undo)?,
+            Json::Text(word) if word == "$hash" => named(&self.hash)?,
+            Json::Text(word) if word == "$proposal" => named(&self.proposal)?,
             Json::List(items) => {
                 let items = items.iter().map(|item| self.filled(item));
                 Json::List(items.collect::<Result<_, _>>()?)
@@ -95,6 +109,15 @@ impl Given {
         let undo = result.and_then(|held| held.get("undo"));
         if let Some(params) = undo.and_then(|held| held.get("params")) {
             self.undo = Some(params.clone());
+        }
+        for (name, kept) in [
+            ("content_hash", &mut self.hash),
+            ("proposal", &mut self.proposal),
+        ] {
+            let held = result.and_then(|held| held.get(name));
+            if let Some(held) = held.filter(|held| **held != Json::Null) {
+                *kept = Some(held.clone());
+            }
         }
     }
 }
@@ -122,38 +145,99 @@ fn differs(shown: &Json, answer: &Json, at: &str) -> Option<String> {
     }
 }
 
-struct Desk(PathBuf);
+/// A project of one session with the state folder and the engine of it.
+struct Desk {
+    root: PathBuf,
+    /// What `$engine` and `$godot` stand for.
+    engine: PathBuf,
+    /// Whether the whole folder goes when the test ends.
+    temporary: bool,
+}
 
 impl Drop for Desk {
     fn drop(&mut self) {
-        drop(fs::remove_dir_all(&self.0));
+        if self.temporary {
+            drop(fs::remove_dir_all(&self.root));
+        }
     }
 }
 
 fn desk() -> Result<Desk, Box<dyn Error>> {
     let id = std::process::id().to_string();
-    let desk = Desk(std::env::temp_dir().join(["frameworks-docs-", &id].concat()));
-    fs::create_dir_all(desk.0.join("game"))?;
-    fs::create_dir_all(desk.0.join("state"))?;
+    let desk = Desk {
+        root: std::env::temp_dir().join(["frameworks-docs-", &id].concat()),
+        // Any file will do for the engine: no example starts it.
+        engine: PathBuf::from(env!("CARGO_BIN_EXE_editor")),
+        temporary: true,
+    };
+    fs::create_dir_all(desk.root.join("game"))?;
+    fs::create_dir_all(desk.root.join("state"))?;
     fs::write(
-        desk.0.join("game").join("project.godot"),
+        desk.root.join("game").join("project.godot"),
         "config_version=5\n",
     )?;
     Ok(desk)
 }
 
+const SETTINGS: &str =
+    "config_version=5\n\n[application]\nconfig/name=\"Docs\"\nrun/main_scene=\"res://main.tscn\"\n";
+const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node\"]\n";
+const PRESET: &str = "[preset.0]\nname=\"Game\"\nplatform=\"Windows Desktop\"\nrunnable=true\nexport_filter=\"all_resources\"\nexport_path=\"build/game.exe\"\nscript_export_mode=2\n\n[preset.0.options]\nbinary_format/architecture=\"x86_64\"\n";
+
+/// A desk that builds. Its folder stays under `target`, so that what Cargo
+/// built is there for the next run; the project in it is new each time. The
+/// engine is a self-contained copy, which keeps what it writes beside it.
+fn building_desk() -> Result<Desk, Box<dyn Error>> {
+    let shared = std::env::var_os("GDRUST_GODOT_BIN").ok_or("GDRUST_GODOT_BIN is not set")?;
+    let target = std::path::absolute(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"))?;
+    let templates = std::env::var_os("FRAMEWORKS_AOT_TEMPLATES");
+    let templates = templates.map_or_else(|| target.join("templates"), PathBuf::from);
+    let root = target.join("editor-docs");
+    let desk = Desk {
+        engine: root.join("engine").join("godot.exe"),
+        root,
+        temporary: false,
+    };
+    let game = desk.root.join("game");
+    if game.exists() {
+        fs::remove_dir_all(&game)?;
+    }
+    fs::create_dir_all(game.join("build"))?;
+    fs::create_dir_all(desk.root.join("state"))?;
+    fs::create_dir_all(desk.root.join("engine"))?;
+    fs::copy(shared, &desk.engine)?;
+    fs::write(desk.root.join("engine").join("._sc_"), "")?;
+    let mut preset = String::from(PRESET);
+    for kind in ["debug", "release"] {
+        let file = templates.join(["windows_", kind, "_x86_64.exe"].concat());
+        if !file.is_file() {
+            return Err("an export template is missing".into());
+        }
+        let file = file.to_string_lossy().replace('\\', "/");
+        preset.extend(["custom_template/", kind, "=\"", &file, "\"\n"]);
+    }
+    for (name, text) in [
+        ("project.godot", SETTINGS),
+        ("main.tscn", SCENE),
+        ("hall.tscn", SCENE),
+        ("Game.fwks", "frameworks-project 1\n"),
+        ("export_presets.cfg", &preset),
+    ] {
+        fs::write(game.join(name), text)?;
+    }
+    Ok(desk)
+}
+
 impl Desk {
     fn start(&self, adapter: &str, flags: &[String]) -> Result<Child, Box<dyn Error>> {
-        let state = self.0.join("state");
-        // Any file will do for the engine: no example starts it.
-        let engine = env!("CARGO_BIN_EXE_editor");
+        let state = self.root.join("state");
         let flags = flags.iter().map(|flag| match flag.as_str() {
-            "$engine" => engine,
-            other => other,
+            "$engine" | "$godot" => self.engine.as_os_str(),
+            other => other.as_ref(),
         });
         let child = Command::new(env!("CARGO_BIN_EXE_editor"))
             .args([adapter, "--project"])
-            .arg(self.0.join("game"))
+            .arg(self.root.join("game"))
             .args(flags)
             .env("FRAMEWORKS_STATE", &state)
             .env("LOCALAPPDATA", &state)
@@ -190,38 +274,56 @@ impl Desk {
         child.wait()?;
         Ok(parse_json(line.trim_end()).ok_or_else(|| line.clone())?)
     }
+
+    /// Send every request of `blocks` and hold each answer to what is shown.
+    fn session(&self, blocks: Vec<Block>) -> Outcome {
+        let mut given = Given::default();
+        let mut blocks = blocks.into_iter();
+        let mut ran = 0;
+        while let Some(asked) = blocks.next() {
+            let line = asked.line;
+            let shown = blocks.next();
+            let shown = shown.ok_or_else(|| at_line(line, "no answer is shown"))?;
+            let request = given.filled(&asked.held)?.write();
+            let request = request.ok_or("the request cannot be written")?;
+            let answer = match (asked.kind.as_str(), shown.kind.as_str()) {
+                ("request", "answer") => {
+                    let (code, answer) = self.api(&asked.flags, &request)?;
+                    let outcome = answer.get("outcome").and_then(Json::text);
+                    let expected = i32::from(outcome != Some("done"));
+                    assert_eq!(code, Some(expected), "line {line}: exit code");
+                    given.keep(&answer);
+                    answer
+                }
+                ("mcp", "mcp-answer") => self.mcp(&asked.flags, &request)?,
+                _ => return Err(at_line(line, "not a request and its answer").into()),
+            };
+            if let Some(why) = differs(&shown.held, &answer, "answer") {
+                let said = answer.write().ok_or("the answer cannot be written")?;
+                return Err(at_line(shown.line, &[&why, "\n", &said].concat()).into());
+            }
+            ran += 1;
+        }
+        assert!(ran > 0, "the document has no example");
+        Ok(())
+    }
 }
 
 #[test]
 fn every_example_of_the_document_is_what_the_program_answers() -> Outcome {
-    let desk = desk()?;
-    let mut given = Given::default();
-    let mut blocks = blocks()?.into_iter();
-    let mut ran = 0;
-    while let Some(asked) = blocks.next() {
-        let line = asked.line;
-        let shown = blocks.next();
-        let shown = shown.ok_or_else(|| at_line(line, "no answer is shown"))?;
-        let request = given.filled(&asked.held)?.write();
-        let request = request.ok_or("the request cannot be written")?;
-        let answer = match (asked.kind.as_str(), shown.kind.as_str()) {
-            ("request", "answer") => {
-                let (code, answer) = desk.api(&asked.flags, &request)?;
-                let outcome = answer.get("outcome").and_then(Json::text);
-                let expected = i32::from(outcome != Some("done"));
-                assert_eq!(code, Some(expected), "line {line}: exit code");
-                given.keep(&answer);
-                answer
-            }
-            ("mcp", "mcp-answer") => desk.mcp(&asked.flags, &request)?,
-            _ => return Err(at_line(line, "not a request and its answer").into()),
-        };
-        if let Some(why) = differs(&shown.held, &answer, "answer") {
-            let said = answer.write().ok_or("the answer cannot be written")?;
-            return Err(at_line(shown.line, &[&why, "\n", &said].concat()).into());
-        }
-        ran += 1;
-    }
-    assert!(ran > 0, "the document has no example");
+    desk()?.session(blocks(false)?)
+}
+
+/// With the real engine, Cargo and the export templates: run by name, it takes
+/// minutes.
+#[test]
+#[ignore = "builds the game library with the engine"]
+fn every_example_that_builds_is_what_the_program_answers() -> Outcome {
+    let desk = building_desk()?;
+    desk.session(blocks(true)?)?;
+    let game = desk.root.join("game");
+    assert!(game.join("frameworks_generated").is_dir());
+    assert!(game.join("build").join("game.exe").is_file());
+    assert!(game.join("lobby.tscn").is_file() && !game.join("hall.tscn").exists());
     Ok(())
 }

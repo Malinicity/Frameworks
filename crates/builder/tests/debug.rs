@@ -12,6 +12,8 @@ mod fixture;
 mod fixtures;
 #[path = "engine/launch.rs"]
 mod launch;
+#[path = "../../compiler/tests/cases/napping.rs"]
+mod napping;
 #[path = "debug/operations.rs"]
 mod operations;
 #[path = "debug/peers.rs"]

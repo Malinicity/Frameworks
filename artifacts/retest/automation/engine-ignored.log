@@ -1,0 +1,17 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.28s
+     Running tests\api_compile.rs (target\debug\build\editor/1598bfa2d2c98588\out\api_compile-1598bfa2d2c98588.exe)
+
+running 2 tests
+test an_untrusted_project_is_not_built_and_a_broken_graph_is_located ... ok
+test a_trusted_project_is_built_and_then_published_by_its_own_step ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 50.97s
+
+     Running tests\docs_examples.rs (target\debug\build\editor/569a7b5987dba3d6\out\docs_examples-569a7b5987dba3d6.exe)
+
+running 2 tests
+test every_example_of_the_document_is_what_the_program_answers ... ok
+test every_example_that_builds_is_what_the_program_answers ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.42s
+

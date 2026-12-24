@@ -12,6 +12,7 @@ use iced::{Element, Fill};
 
 const CALLS: u32 = 70;
 const TIME: u32 = 80;
+const ALLOCS: u32 = 90;
 
 /// A time in the largest unit it has one of, to the hundredth.
 fn duration(ns: u64) -> String {
@@ -21,9 +22,28 @@ fn duration(ns: u64) -> String {
         1_000_000..1_000_000_000 => (1_000_000, " ms"),
         _ => (1_000_000_000, " s"),
     };
-    let hundredths = (ns % unit) * 100 / unit;
+    scaled(ns, unit, name)
+}
+
+/// What the two columns of allocations are, and what they leave out.
+const ALLOCATIONS: &str = "Rust allocations and Rust bytes are what Rust code in the game library asked of its allocator, what it calls included. Allocations of the engine cannot be measured and are not in them.";
+
+/// A number of bytes in the largest unit it has one of, to the hundredth.
+fn size(bytes: u64) -> String {
+    let (unit, name) = match bytes {
+        0..1_024 => return [&bytes.to_string(), " B"].concat(),
+        1_024..1_048_576 => (1_024, " KiB"),
+        1_048_576..1_073_741_824 => (1_048_576, " MiB"),
+        _ => (1_073_741_824, " GiB"),
+    };
+    scaled(bytes, unit, name)
+}
+
+/// `number` in units of `unit`, to the hundredth.
+fn scaled(number: u64, unit: u64, name: &str) -> String {
+    let hundredths = (number % unit) * 100 / unit;
     let zero = if hundredths < 10 { "0" } else { "" };
-    let whole = (ns / unit).to_string();
+    let whole = (number / unit).to_string();
     [&whole, ".", zero, &hundredths.to_string(), name].concat()
 }
 
@@ -59,17 +79,22 @@ impl Studio {
         let mut heading = column![scopes].spacing(4);
         match &traced.profile {
             Some(profile) => {
-                heading = heading.push(said(sampling(profile))).push(
-                    row![
-                        text("Name").size(12).width(Fill),
-                        cell("Calls", CALLS),
-                        cell("Total", TIME),
-                        cell("p50", TIME),
-                        cell("p95", TIME),
-                        cell("p99", TIME),
-                    ]
-                    .spacing(8),
-                );
+                heading = heading
+                    .push(said(sampling(profile)))
+                    .push(said(ALLOCATIONS))
+                    .push(
+                        row![
+                            text("Name").size(12).width(Fill),
+                            cell("Calls", CALLS),
+                            cell("Total", TIME),
+                            cell("p50", TIME),
+                            cell("p95", TIME),
+                            cell("p99", TIME),
+                            cell("Rust allocs", ALLOCS),
+                            cell("Rust bytes", TIME),
+                        ]
+                        .spacing(8),
+                    );
             }
             None => {
                 heading = heading.push(self.nothing_recorded("Nothing has been counted yet."));
@@ -102,6 +127,8 @@ impl Studio {
                 cell(duration(cost.percentile(50)), TIME),
                 cell(duration(cost.percentile(95)), TIME),
                 cell(duration(cost.percentile(99)), TIME),
+                cell(cost.rust_allocations.to_string(), ALLOCS),
+                cell(size(cost.rust_bytes), TIME),
             ]
             .spacing(8)
             .align_y(iced::alignment::Vertical::Center);
@@ -112,7 +139,15 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
-    use super::duration;
+    use super::{duration, size};
+
+    #[test]
+    fn a_size_is_told_in_the_unit_it_has_one_of() {
+        assert_eq!(size(0), "0 B");
+        assert_eq!(size(1_023), "1023 B");
+        assert_eq!(size(1_536), "1.50 KiB");
+        assert_eq!(size(2_621_440), "2.50 MiB");
+    }
 
     #[test]
     fn a_duration_is_told_in_the_unit_it_has_one_of() {

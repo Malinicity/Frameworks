@@ -223,7 +223,7 @@ fn a_project_whose_files_are_not_settled_is_not_imported() -> Outcome {
     });
     assert!(cut.is_err());
     let engine = desk.scratch.file("engine.cmd");
-    let said = import(&warrant, &state, &engine, &project)
+    let said = import(Some(&warrant), &state, &engine, &project)
         .err()
         .ok_or("it was imported")?;
     assert!(said.contains(RECOVERY), "{said}");
@@ -312,7 +312,7 @@ fn a_grant_that_is_withdrawn_stops_an_import_before_the_engine() -> Outcome {
     fs::remove_file(file)?;
     // The engine would be refused by its name: the grant is asked first.
     let engine = desk.scratch.file("no-engine.exe");
-    let said = import(&warrant, &state, &engine, &project);
+    let said = import(Some(&warrant), &state, &engine, &project);
     assert_eq!(said.err().as_deref(), Some(SAFE_MODE));
     // The failed check left the session in Safe Mode.
     assert!(desk.studio.admitted().is_none());

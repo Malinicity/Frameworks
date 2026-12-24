@@ -185,6 +185,10 @@ fn one(w: &mut Writer, held: Given<'_>, class: &Class) -> Result<(), Refusal> {
         starts(w, animations::TREE, String::from("None"));
         let held = ": Option<Gd<godot::classes::AnimationTree>>,";
         w.line(&[animations::TREE, held].concat());
+        for (field, ty, start) in animations::fields(class) {
+            starts(w, &field, String::from(start));
+            w.line(&[&field, ": ", ty, ","].concat());
+        }
     }
     let shown = exported::fields(w, held, class);
     fields.extend(shown);

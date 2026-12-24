@@ -125,6 +125,7 @@ pub fn value<T: Shows + ?Sized>(frame: &Frame, index: u32, held: &T) {
         return;
     }
     swept();
+    let _unseen = crate::native::heap::unseen();
     let mut out = Out::default();
     held.show(&mut out);
     let Some(slot) = slot(frame.id, u64::from(index)) else {

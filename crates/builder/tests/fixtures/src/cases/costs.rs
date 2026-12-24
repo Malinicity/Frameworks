@@ -27,6 +27,15 @@ struct Mark {
 }
 
 #[godot_api]
+impl Mark {
+    /// The one method the extension declares, for a manifest to state its signature.
+    #[func]
+    fn made_count(&self) -> i64 {
+        self.made
+    }
+}
+
+#[godot_api]
 impl INode for Mark {
     fn physics_process(&mut self, _delta: f64) {
         self.at = Time::singleton().get_ticks_usec();

@@ -1,7 +1,7 @@
 //! What a program holds as data: tables, timelines, widget trees and state
 //! machines of animations.
 
-use super::{Const, Qual};
+use super::{Const, Qual, SignalId};
 use crate::origin::SiteId;
 
 /// A table that some node reads.
@@ -50,16 +50,52 @@ pub struct Machine {
     pub states: Vec<visual::semantic::AnimationState>,
     pub entry: visual::semantic::PartId,
     pub transitions: Vec<visual::semantic::AnimationTransition>,
-    pub flags: Vec<Flag>,
+    pub layers: Vec<visual::semantic::AnimationLayer>,
+    pub parameters: Vec<Fed>,
+    pub notifies: Vec<Told>,
+    pub curves: Vec<Curved>,
+    pub root: Option<Root>,
     pub site: SiteId,
+}
+
+/// A notify of a clip that a state or layer plays, and the signal it emits.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Told {
+    pub part: visual::semantic::PartId,
+    pub clip: String,
+    /// Seconds from the start of the clip.
+    pub time: f64,
+    pub signal: SignalId,
+}
+
+/// A curve of a clip and the variable of the class given its blended value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Curved {
+    pub part: visual::semantic::PartId,
+    pub clip: String,
+    pub name: String,
+    /// The times and values of its keys, in order.
+    pub keys: Vec<(f64, f64)>,
+    pub member: Qual,
 }
 
 /// A parameter of a machine and the variable of the class that is its value.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Flag {
+pub struct Fed {
     pub id: visual::semantic::PartId,
     pub name: String,
     pub member: Qual,
+    /// A number; a flag when not.
+    pub number: bool,
+}
+
+/// The root motion of a machine and the variables given it at each step.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Root {
+    /// The track, as the clips name it.
+    pub track: String,
+    pub position: Option<Qual>,
+    pub rotation: Option<Qual>,
 }
 
 /// When a timeline runs something.

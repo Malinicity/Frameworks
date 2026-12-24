@@ -9,11 +9,15 @@ mod cli;
 mod compile;
 mod contract;
 mod edit;
+mod export;
+mod manifests;
 mod params;
 mod project;
 mod query;
+mod refusal;
 #[cfg(test)]
 mod tests;
+mod tools;
 
 pub(crate) use access::{Permissions, Workspace};
 pub(crate) use cli::{USAGE, asked, run};
@@ -66,6 +70,9 @@ fn done(workspace: &Workspace, request: &Request) -> Result<Receipt, Refusal> {
         Verb::Compile => return compile::compile(workspace, params).map(Receipt::Compiled),
         Verb::Build => return compile::build(workspace, params).map(Receipt::Compiled),
         Verb::Publish => return compile::publish(workspace, params).map(Receipt::Compiled),
+        Verb::Export => return export::export(workspace, params).map(Receipt::Compiled),
+        Verb::ListTools => return tools::list(workspace, params).map(Receipt::Compiled),
+        Verb::RunTool => return tools::run(workspace, params).map(Receipt::Compiled),
     };
     let path = params.text("path")?;
     let expected = params.revision()?;

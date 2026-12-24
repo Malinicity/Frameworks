@@ -2,12 +2,13 @@
 //! written, before it is applied as one step.
 
 use crate::studio::build::Target;
+use crate::studio::run::points::readable_variables;
 use crate::studio::{Message, Studio};
 use iced::Task;
 use std::fmt;
 use visual::graph::{
-    Compare, Condition, Constant, DataType, Edit, GraphError, Hits, MAX_LOGGED, Message as Logged,
-    Trigger, ValueType, Watched, can_be_read,
+    Compare, Condition, Constant, DataType, Hits, MAX_LOGGED, Message as Logged, Trigger,
+    ValueType, Watched, can_be_read,
 };
 
 #[derive(Clone, Debug)]
@@ -220,46 +221,24 @@ impl Studio {
     }
 
     fn open_point(&mut self, target: Target) {
-        let Target::Node {
-            document,
-            graph,
-            node,
-        } = target
-        else {
-            return;
-        };
-        let held = self.node_at(document, graph, node);
-        let form = held.map(|held| Form::of(target, held.trigger()));
-        self.run.form = form;
+        let held = self.trigger_at(target);
+        self.run.form = held.map(|held| Form::of(target, &held));
     }
 
     fn apply_point(&mut self) {
         let Some(form) = &self.run.form else {
             return;
         };
-        let Target::Node {
-            document,
-            graph,
-            node,
-        } = form.target
-        else {
-            return;
-        };
-        let Some(held) = self.node_at(document, graph, node) else {
+        let target = form.target;
+        let Some(held) = self.trigger_at(target) else {
             self.run.form = None;
-            self.status = "The node is gone";
+            self.status = "The breakpoint is gone";
             return;
         };
-        let off = held.trigger().off;
         let value = form.value;
-        let ty = value.and_then(|value| self.watched_type(form.target, value));
-        let outcome = form.trigger(off, ty).and_then(|trigger| {
-            let edit = Edit::Trigger(node, Box::new(trigger));
-            match self.edit_at(document, graph, edit) {
-                Ok(()) | Err(GraphError::NoChange) => Ok(()),
-                Err(error) => Err(error.message()),
-            }
-        });
+        let ty = value.and_then(|value| self.watched_type(target, value));
+        let written = form.trigger(held.off, ty);
+        let outcome = written.and_then(|trigger| self.set_trigger(target, trigger));
         match outcome {
             Ok(()) => {
                 self.run.form = None;
@@ -273,9 +252,17 @@ impl Studio {
         }
     }
 
-    /// What a breakpoint of the node at `target` can read: the whole numbers,
-    /// decimals and booleans its graph gives and its function holds.
+    /// What a breakpoint at `target` can read: the whole numbers, decimals and
+    /// booleans its graph gives and its function holds, or those of its tree.
     pub(in crate::studio) fn choices(&self, target: Target) -> Vec<Choice> {
+        if let Some((tree, _)) = self.state_at(target) {
+            let variables = readable_variables(tree);
+            let choices = variables.map(|(id, name)| Choice {
+                watched: Some(Watched::Variable(id)),
+                name: ["Variable · ", name].concat(),
+            });
+            return choices.collect();
+        }
         let Target::Node {
             document, graph, ..
         } = target

@@ -15,8 +15,9 @@ mod widget;
 
 pub use animation::{
     Chosen as MachineChosen, Msg as MachineMsg, Pick as MachinePick, State as Machine,
-    Typed as MachineTyped, flags as machine_flags, issues as machine_issues,
-    part_label as machine_part, state_name as machine_state, when_label as machine_when,
+    Typed as MachineTyped, clips as machine_clips, flags as machine_flags,
+    issues as machine_issues, part_label as machine_part, state_name as machine_state,
+    when_label as machine_when,
 };
 pub use query::{
     Msg as QueryMsg, State as Queried, runs_as as query_runs_as, title as query_title,

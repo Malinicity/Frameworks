@@ -4,6 +4,7 @@ mod absence;
 mod adoption;
 mod analysis;
 mod animation;
+mod animation_marks;
 mod assignment;
 mod branch;
 mod classes;

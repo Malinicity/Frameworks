@@ -6,7 +6,8 @@ use visual::authoring::{Code, Refactor};
 use visual::document::{decode, encode};
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
-    Animation, AnimationCondition, AnimationEdit, AnimationError, AnimationFault, PartId,
+    Animation, AnimationCondition, AnimationEdit, AnimationError, AnimationFault, AnimationMotion,
+    BlendAxes, BlendPoint, BlendSpace, LayerWeight, ParameterValue, PartId, RootMotion,
     TransitionDraft,
 };
 
@@ -85,7 +86,7 @@ fn walker(fixture: &mut Fixture) -> Made<Walker> {
     let run = state(fixture, id, "Run")?;
     let parameter = AnimationEdit::AddParameter {
         name: "moving".into(),
-        start: false,
+        start: ParameterValue::Flag(false),
     };
     let moving = made(fixture, id, parameter)?;
     Ok(Walker {
@@ -161,14 +162,14 @@ fn an_edit_that_would_leave_it_wrong_is_refused() -> Outcome {
         (
             AnimationEdit::AddParameter {
                 name: "moving".into(),
-                start: true,
+                start: ParameterValue::Flag(true),
             },
             AnimationError::RepeatedName,
         ),
         (
             AnimationEdit::AddParameter {
                 name: "is moving".into(),
-                start: true,
+                start: ParameterValue::Flag(true),
             },
             AnimationError::Name,
         ),
@@ -339,6 +340,149 @@ fn a_machine_names_its_class_and_player_and_keeps_them() -> Outcome {
         users.len() > 1,
         "the machine is a user of its class: {users:?}"
     );
+    Ok(())
+}
+
+fn point(clip: &str, x: f64, y: f64) -> Made<BlendPoint> {
+    Ok(BlendPoint {
+        clip: clip.into(),
+        x: Float::new(x).ok_or("not finite")?,
+        y: Float::new(y).ok_or("not finite")?,
+    })
+}
+
+fn number(fixture: &mut Fixture, id: SymbolId, name: &str) -> Made<PartId> {
+    let what = AnimationEdit::AddParameter {
+        name: name.into(),
+        start: ParameterValue::Number(Float::ZERO),
+    };
+    made(fixture, id, what)
+}
+
+#[test]
+fn blend_spaces_layers_and_root_motion_are_kept_checked_and_written() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let held = walker(&mut fixture)?;
+    let id = held.id;
+    let speed = number(&mut fixture, id, "speed")?;
+    let side = number(&mut fixture, id, "side")?;
+    let line = AnimationMotion::Space(BlendSpace {
+        axes: BlendAxes::One(Some(speed)),
+        points: Vec::from([point("walk", 0.0, 0.0)?, point("run", 5.0, 0.0)?]),
+    });
+    let what = AnimationEdit::SetMotion {
+        part: held.walk,
+        motion: line,
+    };
+    edit(&mut fixture, id, what)?;
+    let what = AnimationEdit::AddLayer {
+        name: "Upper".into(),
+    };
+    let layer = made(&mut fixture, id, what)?;
+    // A new layer lacks a clip and says so.
+    assert!(
+        machine(&fixture, id)?
+            .faults()
+            .contains(&AnimationFault::Clip(layer))
+    );
+    let plane = |points| {
+        AnimationMotion::Space(BlendSpace {
+            axes: BlendAxes::Two([Some(speed), Some(side)]),
+            points,
+        })
+    };
+    let in_line = Vec::from([
+        point("a", 0.0, 0.0)?,
+        point("b", 1.0, 1.0)?,
+        point("c", 2.0, 2.0)?,
+    ]);
+    let what = AnimationEdit::SetMotion {
+        part: layer,
+        motion: plane(in_line),
+    };
+    edit(&mut fixture, id, what)?;
+    assert!(
+        machine(&fixture, id)?
+            .faults()
+            .contains(&AnimationFault::Clip(layer))
+    );
+    let corners = Vec::from([
+        point("a", 0.0, 0.0)?,
+        point("b", 1.0, 0.0)?,
+        point("c", 0.0, 1.0)?,
+    ]);
+    let what = AnimationEdit::SetMotion {
+        part: layer,
+        motion: plane(corners),
+    };
+    edit(&mut fixture, id, what)?;
+    let weighed = |weight| AnimationEdit::SetLayer {
+        layer,
+        name: "Upper".into(),
+        additive: true,
+        weight,
+        tracks: Vec::from(["Skeleton3D:Spine".into()]),
+    };
+    edit(&mut fixture, id, weighed(LayerWeight::Parameter(side)))?;
+    let root = RootMotion {
+        track: "Skeleton3D:Root".into(),
+        position: "moved".into(),
+        rotation: "".into(),
+    };
+    edit(&mut fixture, id, AnimationEdit::SetRootMotion(root))?;
+    assert!(machine(&fixture, id)?.faults().is_empty());
+
+    let text = written(&fixture)?;
+    assert!(text.starts_with("frameworks-document 16\n"), "{text}");
+    let older = text.replacen("frameworks-document 16", "frameworks-document 15", 1);
+    assert!(
+        decode(&older).is_err(),
+        "a blend space under an older header"
+    );
+
+    // A flag is no axis and no weight, and a number is not waited for.
+    let shared = AnimationMotion::Space(BlendSpace {
+        axes: BlendAxes::One(Some(held.moving)),
+        points: Vec::new(),
+    });
+    let what = AnimationEdit::SetMotion {
+        part: held.run,
+        motion: shared,
+    };
+    assert_eq!(
+        refused(&fixture, id, what),
+        Some(AnimationError::Missing.message())
+    );
+    let flag = weighed(LayerWeight::Parameter(held.moving));
+    assert_eq!(
+        refused(&fixture, id, flag),
+        Some(AnimationError::Missing.message())
+    );
+    let heavy = weighed(LayerWeight::Fixed(Float::new(2.0).ok_or("not finite")?));
+    assert_eq!(
+        refused(&fixture, id, heavy),
+        Some(AnimationError::Layer.message())
+    );
+    let waits = draft(
+        held.idle,
+        held.walk,
+        0,
+        AnimationCondition::Parameter(speed),
+    )?;
+    assert_eq!(
+        refused(&fixture, id, AnimationEdit::AddTransition(waits)),
+        Some(AnimationError::Missing.message())
+    );
+
+    // What uses a removed parameter stays and says so.
+    edit(&mut fixture, id, AnimationEdit::RemoveParameter(side))?;
+    let now = machine(&fixture, id)?;
+    assert_eq!(now.faults(), [AnimationFault::Parameter(layer)]);
+    written(&fixture)?;
+    edit(&mut fixture, id, AnimationEdit::RemoveLayer(layer))?;
+    assert!(machine(&fixture, id)?.layers.is_empty());
+    fixture.undo()?;
+    assert_eq!(machine(&fixture, id)?, now);
     Ok(())
 }
 

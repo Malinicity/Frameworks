@@ -28,7 +28,8 @@ mod store;
 mod tests;
 
 pub use catalog::{
-    ProjectClasses, Snapshot, last_stored, refresh, refresh_classes, stored, stored_classes,
+    ProjectClasses, Snapshot, check_manifests, checked_classes, last_stored, refresh,
+    refresh_classes, stored, stored_classes,
 };
 pub use development::add_development;
 pub use environment::{
@@ -42,8 +43,9 @@ pub use install::{
 };
 pub use json::{Json, parse as parse_json};
 pub use layout::{
-    Gap, LayoutError, LayoutRefusal, PreviewControl, PreviewFile, ViewRect, ViewSize, Withheld,
-    preview_assets, preview_layout,
+    Along, Gap, Layout, LayoutError, LayoutRefusal, Paint, PaintBox, PaintText, PreviewControl,
+    PreviewFile, PreviewFont, Rgba, Screen, ViewRect, ViewSize, Withheld, preview_assets,
+    preview_layout, preview_settings,
 };
 pub use legacy::{Leftover, Legacy, admit, find, remove, scan};
 pub use paths::{contained, identity as file_identity};

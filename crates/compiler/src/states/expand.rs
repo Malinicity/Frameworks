@@ -18,6 +18,9 @@ pub(super) struct Source {
     pub(super) name: Box<str>,
     pub(super) tasks: Vec<u32>,
     pub(super) rules: Vec<u32>,
+    /// Each variable of its own tree, by identity, and where it is in the
+    /// written one.
+    pub(super) variables: Vec<(u32, u16)>,
 }
 
 /// A tree as it is emitted.
@@ -114,6 +117,9 @@ impl Writing<'_> {
                 name: state.name.clone(),
                 tasks: state.task_ids.clone(),
                 rules: state.rules.iter().map(|rule| rule.id).collect(),
+                variables: (tree.variables.iter().map(|held| held.id))
+                    .zip(ours.iter().copied())
+                    .collect(),
             });
             if let Some(link) = &state.runs {
                 self.call(link, at, &name, ours)?;

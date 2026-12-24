@@ -90,6 +90,15 @@ impl Making {
     /// Build the project and put the library in it. Nothing is asked: what
     /// needs an answer is refused.
     pub fn run(&self, cancel: &Arc<AtomicBool>) -> Result<Made, String> {
+        self.run_while(&|| Ok(()), cancel)
+    }
+
+    /// The same, installing nothing unless `still` holds for what was built.
+    fn run_while(
+        &self,
+        still: &dyn Fn() -> Result<(), String>,
+        cancel: &Arc<AtomicBool>,
+    ) -> Result<Made, String> {
         let named = Some(self.project.as_os_str().to_owned());
         let Game::Own(game) = project::game_of(named, PathBuf::new())? else {
             return Err(String::from(NO_PROJECT));
@@ -104,6 +113,9 @@ impl Making {
             if folder.path().join("frameworks_generated").exists() {
                 return Err(String::from(LEFT));
             }
+            let store = self.state.join("build");
+            builder::check_manifests(&store, folder.path(), cancel)
+                .map_err(|error| error.to_string())?;
             return Ok(Made {
                 generation: None,
                 notes: vec![String::from("The project has no documents")],
@@ -120,6 +132,7 @@ impl Making {
                 said(finished.lines)
             });
         };
+        still()?;
         if !folder.unchanged(&[], &finished.closed, cancel)? {
             return Err(String::from(CHANGED));
         }
@@ -199,14 +212,15 @@ impl Making {
     }
 
     /// Build it, install it and package the game.
-    pub fn export(
+    pub(crate) fn export(
         &self,
         (preset, output, replace): (&str, &Path, bool),
+        still: &dyn Fn() -> Result<(), String>,
         cancel: &Arc<AtomicBool>,
     ) -> Result<(Made, Receipt), String> {
         // What the game is made of besides the documents, as it is now.
         let settings = Settings::of(&self.project)?;
-        let mut made = self.run(cancel)?;
+        let mut made = self.run_while(still, cancel)?;
         let order = Order {
             project: self.project.clone(),
             profile: self.profile,

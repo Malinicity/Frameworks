@@ -125,7 +125,7 @@ pub(crate) fn lines_with(installed: &Installed, needle: &str) -> Vec<Breakpoint>
     found
 }
 
-fn placed(installed: &Installed, position: compiler::Position<'_>) -> Breakpoint {
+pub(crate) fn placed(installed: &Installed, position: compiler::Position<'_>) -> Breakpoint {
     let full = installed.root.join(position.file.replace('/', "\\"));
     Breakpoint {
         file: full.to_string_lossy().into_owned(),

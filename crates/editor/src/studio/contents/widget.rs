@@ -8,9 +8,11 @@ use std::sync::atomic::AtomicBool;
 use visual::authoring::{Outcome, Refactor};
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
-    Edges, PartId, SizeFlags, Sizing, TextureFile, ValueRange, Widget, WidgetClass, WidgetEdit,
-    WidgetNode, WidgetProperty, WidgetSide, WidgetSignal,
+    Edges, PartId, SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange, Widget, WidgetClass,
+    WidgetEdit, WidgetGesture, WidgetNode, WidgetProperty, WidgetSide, WidgetSignal,
 };
+
+mod gesture;
 
 /// A field of the chosen control that is typed in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -24,6 +26,8 @@ pub enum Typed {
     Height,
     /// The `res://` path of the texture, empty for none.
     Texture,
+    /// The `res://` path of the theme of the control, empty for none of its own.
+    Theme,
     Minimum,
     Maximum,
     Value,
@@ -69,6 +73,8 @@ pub enum Msg {
     Handler(WidgetSignal, Option<SymbolId>),
     Type(Typed, String),
     Commit(Typed),
+    /// What was done on the picture.
+    Arrange(WidgetGesture),
 }
 
 const fn side(edges: Edges, side: WidgetSide) -> Float {
@@ -144,6 +150,10 @@ impl State {
                 let shown = held.texture.as_ref();
                 shown.map_or_else(String::new, |texture| texture.path.to_string())
             }
+            Typed::Theme => {
+                let given = held.theme.as_ref();
+                given.map_or_else(String::new, |theme| theme.path.to_string())
+            }
             Typed::Minimum => held.values.minimum.get().to_string(),
             Typed::Maximum => held.values.maximum.get().to_string(),
             Typed::Value => held.values.value.get().to_string(),
@@ -197,6 +207,14 @@ fn written(
             });
             WidgetProperty::Texture(held)
         }
+        Typed::Theme => {
+            let path = text.trim();
+            let held = (!path.is_empty()).then(|| ThemeFile {
+                uid: identity(folder, path).into(),
+                path: path.into(),
+            });
+            WidgetProperty::Theme(held)
+        }
         Typed::Minimum => limited(ValueRange {
             minimum: number(text)?,
             ..values
@@ -219,7 +237,15 @@ impl Studio {
     /// Why the texture of `node` shows nothing: the project has no such file.
     /// Without a project there is nothing to say it against.
     pub(in crate::studio) fn texture_trouble(&self, node: &WidgetNode) -> Option<String> {
-        let path = &node.texture.as_ref()?.path;
+        self.missing_file(&node.texture.as_ref()?.path)
+    }
+
+    /// Why the theme of `node` is not applied: the project has no such file.
+    pub(in crate::studio) fn theme_trouble(&self, node: &WidgetNode) -> Option<String> {
+        self.missing_file(&node.theme.as_ref()?.path)
+    }
+
+    fn missing_file(&self, path: &str) -> Option<String> {
         let inside = path.strip_prefix("res://")?;
         let folder = self.project_folder()?;
         let there = folder.path().join(inside).is_file();
@@ -266,6 +292,7 @@ impl Studio {
             }
             Msg::Type(part, text) => self.contents.widget.typed = Some((part, text)),
             Msg::Commit(part) => self.commit_control(part),
+            Msg::Arrange(gesture) => self.arrange_control(gesture),
             message => {
                 self.contents.widget.picking = None;
                 self.change_control(message);
@@ -354,7 +381,7 @@ impl Studio {
                 let property = WidgetProperty::Handler(signal, function);
                 self.set_widget("Signal connection changed", property);
             }
-            Msg::Open(_) | Msg::Pick(_) | Msg::Type(..) | Msg::Commit(_) => {}
+            Msg::Open(_) | Msg::Pick(_) | Msg::Type(..) | Msg::Commit(_) | Msg::Arrange(_) => {}
         }
     }
 

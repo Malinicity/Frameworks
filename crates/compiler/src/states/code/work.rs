@@ -197,12 +197,19 @@ impl Tree<'_> {
             arms("state.0", counts, "0")
         };
         let uses_board = ticks.iter().any(|(_, body)| body.contains("board"));
+        // A Release build does not call `reached`, so nothing else may use
+        // what it is given.
         let opening = if enters.is_empty() {
-            String::from("        let _ = board;\n")
+            String::from("        let _ = (state, board);\n")
         } else {
             arms("state.0", enters, "{}")
         };
-        let enter = [String::from("        reached(state);\n"), opening].concat();
+        let reached = if super::reads::any(self.tree) {
+            "        #[cfg(debug_assertions)]\n        reached(state, board);\n"
+        } else {
+            "        #[cfg(debug_assertions)]\n        reached(state);\n"
+        };
+        let enter = [String::from(reached), opening].concat();
         let tick = if ticks.is_empty() {
             String::from("        let _ = (state, level, board);\n")
         } else if !uses_board {

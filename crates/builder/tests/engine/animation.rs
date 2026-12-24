@@ -12,8 +12,13 @@ use std::sync::atomic::AtomicBool;
 use visual::authoring::Refactor;
 use visual::graph::{DataType, Float, Kind, Literal, Pin, Refer, SymbolId};
 use visual::semantic::{
-    Animation, AnimationCondition, AnimationEdit, Exported, PartId, TransitionDraft,
+    Animation, AnimationCondition, AnimationEdit, Exported, ParameterValue, PartId, TransitionDraft,
 };
+
+#[path = "animation_blend.rs"]
+mod blend;
+#[path = "animation_marks.rs"]
+mod marks;
 
 /// The flags of the machine, in the order the model is asked about them.
 const FLAGS: [&str; 4] = ["moving", "sprint", "attack", "cycle"];
@@ -84,7 +89,7 @@ fn states(fixture: &mut Fixture, class: SymbolId) -> Made<States> {
     for name in FLAGS {
         let parameter = AnimationEdit::AddParameter {
             name: name.into(),
-            start: false,
+            start: ParameterValue::Flag(false),
         };
         flags.push(AnimationCondition::Parameter(made(fixture, id, parameter)?));
     }
@@ -266,10 +271,10 @@ impl INode for AnimationInspector {
 }
 "#;
 
-fn with_inspector(mut generated: Generated) -> Made<Generated> {
+fn with_inspector(mut generated: Generated, inspector: &str) -> Made<Generated> {
     generated.files.push(SourceFile {
         path: String::from("src/inspector.rs"),
-        text: String::from(INSPECTOR),
+        text: String::from(inspector),
     });
     let lib = generated.files.iter_mut();
     let lib = { lib }.find(|file| file.path == "src/lib.rs");
@@ -280,8 +285,8 @@ fn with_inspector(mut generated: Generated) -> Made<Generated> {
     Ok(generated)
 }
 
-fn project(made: &Generated) -> Made<PathBuf> {
-    let project = repository().join("target/game-project-animation");
+fn project(made: &Generated, name: &str, inspector: &str) -> Made<PathBuf> {
+    let project = repository().join("target").join(name);
     let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
     let store = store_of(Profile::Debug)?;
     let built = store.build(made, Profile::Debug, &AtomicBool::new(false))?;
@@ -291,10 +296,12 @@ fn project(made: &Generated) -> Made<PathBuf> {
         project.join("project.godot"),
         "config_version=5\n\n[application]\nconfig/name=\"animation\"\nrun/main_scene=\"res://main.tscn\"\n",
     )?;
-    std::fs::write(
-        project.join("main.tscn"),
-        "[gd_scene format=3]\n\n[node name=\"Main\" type=\"AnimationInspector\"]\n",
-    )?;
+    let scene = [
+        "[gd_scene format=3]\n\n[node name=\"Main\" type=\"",
+        inspector,
+        "\"]\n",
+    ];
+    std::fs::write(project.join("main.tscn"), scene.concat())?;
     Ok(project)
 }
 
@@ -369,8 +376,9 @@ fn a_class_animates_by_its_machine_and_the_engine_takes_the_winner_of_the_model(
     let expected = expected.ok_or("the model takes nothing somewhere")?;
 
     let input = Input::capture(&fixture.authoring, |_| None)?;
-    let made = with_inspector(compile(&input.against(Some(&engine)))?)?;
-    let said = ran(&project(&made)?)?;
+    let made = with_inspector(compile(&input.against(Some(&engine)))?, INSPECTOR)?;
+    let made = project(&made, "game-project-animation", "AnimationInspector")?;
+    let said = ran(&made)?;
 
     let taken = switches(&said);
     let names: Vec<&str> = taken.iter().map(|(_, to)| to.as_str()).collect();

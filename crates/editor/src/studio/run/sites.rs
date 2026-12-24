@@ -323,7 +323,7 @@ impl Sites {
 
     /// The breakpoints of the states `stops` answers for: every place a state
     /// was written, its own tree and every tree that runs it.
-    pub(super) fn state_groups(&self, stops: impl Fn(&Entered) -> bool) -> Vec<Group> {
+    pub(super) fn state_groups(&self, stops: impl Fn(&Entered) -> bool) -> Vec<(&Entered, Group)> {
         let mut states: BTreeMap<&Entered, Vec<Vec<Breakpoint>>> = BTreeMap::new();
         for ((file, line), entered) in &self.states {
             let Some(path) = self.paths.get(*file).filter(|_| stops(entered)) else {
@@ -336,7 +336,7 @@ impl Sites {
                 use_depth: None,
             }]);
         }
-        states.into_values().collect()
+        states.into_iter().collect()
     }
 
     /// The breakpoints of the nodes `marked` answers for, each with its node.

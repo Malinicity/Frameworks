@@ -156,7 +156,8 @@ fn work(asked: Asked) -> Result<Vec<String>, String> {
     let preset = asked
         .preset
         .ok_or_else(|| wrong(&["--preset is missing"]))?;
-    let (made, receipt) = making.export((&preset, &output, asked.replace), &cancel)?;
+    let wanted = (preset.as_str(), output.as_path(), asked.replace);
+    let (made, receipt) = making.export(wanted, &|| Ok(()), &cancel)?;
     let mut lines = made.notes;
     lines.push(studio::exported(&receipt));
     Ok(lines)

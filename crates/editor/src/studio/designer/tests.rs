@@ -7,7 +7,7 @@ use crate::studio::contents::{Msg as Content, WidgetMsg, WidgetTyped};
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::trust::SAFE_MODE;
 use crate::studio::{Message, Studio};
-use builder::{PreviewControl, ViewRect, ViewSize};
+use builder::{Paint, PreviewControl, Screen, ViewRect, ViewSize};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use visual::graph::GraphError;
@@ -46,13 +46,19 @@ fn control(path: &str, text: &str) -> PreviewControl {
         },
         visible: true,
         text: String::from(text),
+        paint: Paint::default(),
     }
 }
 
 /// An answer of one root control saying `text`.
 fn laid(text: &str) -> Shown {
     Shown {
+        screen: Screen::plain(ViewSize {
+            width: 800,
+            height: 600,
+        }),
         controls: vec![control(".", text)],
+        fonts: Vec::new(),
         withheld: Vec::new(),
     }
 }

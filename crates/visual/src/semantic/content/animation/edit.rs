@@ -1,9 +1,11 @@
 //! The commands on a state machine: each leaves it whole, or changes nothing.
-//! None of them makes a transition name what is not there.
+//! None of them makes a part name what is not there.
 
+use super::marks::renamed;
 use super::{
-    Animation, AnimationCondition, AnimationError, AnimationParameter, AnimationState,
-    AnimationTransition,
+    Animation, AnimationCondition, AnimationCurve, AnimationError, AnimationLayer, AnimationMotion,
+    AnimationNotify, AnimationParameter, AnimationState, AnimationTransition, CurveKey,
+    LayerWeight, ParameterValue, RootMotion,
 };
 use crate::graph::{Float, SymbolId};
 use crate::semantic::content::{ContentError, PartId};
@@ -41,9 +43,15 @@ pub enum AnimationEdit {
         state: PartId,
         name: Box<str>,
     },
+    /// Make the state play one clip.
     SetClip {
         state: PartId,
         clip: Box<str>,
+    },
+    /// What a state or a layer plays.
+    SetMotion {
+        part: PartId,
+        motion: AnimationMotion,
     },
     /// The transitions that name it stay and say so.
     DeleteState(PartId),
@@ -61,15 +69,54 @@ pub enum AnimationEdit {
     RemoveTransition(PartId),
     AddParameter {
         name: Box<str>,
-        start: bool,
+        start: ParameterValue,
     },
     SetParameter {
         parameter: PartId,
         name: Box<str>,
-        start: bool,
+        start: ParameterValue,
     },
-    /// The transitions that wait for it stay and say so.
+    /// What uses it stays and says so.
     RemoveParameter(PartId),
+    /// A layer on top: every track, its whole weight, with no clip yet.
+    AddLayer {
+        name: Box<str>,
+    },
+    SetLayer {
+        layer: PartId,
+        name: Box<str>,
+        additive: bool,
+        weight: LayerWeight,
+        tracks: Vec<Box<str>>,
+    },
+    RemoveLayer(PartId),
+    SetRootMotion(RootMotion),
+    /// A notify at the start of a clip that a state or layer plays.
+    AddNotify {
+        part: PartId,
+        clip: Box<str>,
+        name: Box<str>,
+    },
+    SetNotify {
+        notify: PartId,
+        clip: Box<str>,
+        name: Box<str>,
+        time: Float,
+    },
+    RemoveNotify(PartId),
+    /// A curve on a clip that a state or layer plays, with one key of zero.
+    AddCurve {
+        part: PartId,
+        clip: Box<str>,
+        name: Box<str>,
+    },
+    SetCurve {
+        curve: PartId,
+        clip: Box<str>,
+        name: Box<str>,
+        keys: Vec<CurveKey>,
+    },
+    RemoveCurve(PartId),
 }
 
 /// Take the part that `of` gives the identity `id` out of `items`.
@@ -100,7 +147,7 @@ impl Animation {
                 self.states.push(AnimationState {
                     id,
                     name: name.clone(),
-                    clip: clip.clone(),
+                    motion: AnimationMotion::Clip(clip.clone()),
                 });
                 return Ok(Some(id));
             }
@@ -108,13 +155,16 @@ impl Animation {
                 self.state_mut(*state)?.name = name.clone();
             }
             AnimationEdit::SetClip { state, clip } => {
-                self.state_mut(*state)?.clip = clip.clone();
+                self.state_mut(*state)?;
+                self.set_motion(*state, &AnimationMotion::Clip(clip.clone()))?;
             }
+            AnimationEdit::SetMotion { part, motion } => self.set_motion(*part, motion)?,
             AnimationEdit::DeleteState(state) => {
                 if *state == self.entry {
                     return Err(AnimationError::Entry);
                 }
                 take(&mut self.states, *state, |held| held.id)?;
+                self.unmark(*state);
             }
             AnimationEdit::SetEntry(state) => {
                 self.state(*state).ok_or(AnimationError::Missing)?;
@@ -164,8 +214,121 @@ impl Animation {
             AnimationEdit::RemoveParameter(parameter) => {
                 take(&mut self.parameters, *parameter, |held| held.id)?;
             }
+            AnimationEdit::AddLayer { name } => {
+                let id = self.issue()?;
+                self.layers.push(AnimationLayer {
+                    id,
+                    name: name.clone(),
+                    motion: AnimationMotion::Clip("".into()),
+                    additive: false,
+                    weight: LayerWeight::Fixed(Float::ONE),
+                    tracks: Vec::new(),
+                });
+                return Ok(Some(id));
+            }
+            AnimationEdit::SetLayer {
+                layer,
+                name,
+                additive,
+                weight,
+                tracks,
+            } => {
+                if let LayerWeight::Parameter(id) = *weight {
+                    let kept = self.layer(*layer).map(|held| held.weight);
+                    if !self.is_parameter(id, true) && kept != Some(*weight) {
+                        return Err(AnimationError::Missing);
+                    }
+                }
+                let mut held = self.layers.iter_mut();
+                let held = held.find(|held| held.id == *layer);
+                let held = held.ok_or(AnimationError::Missing)?;
+                held.name = name.clone();
+                held.additive = *additive;
+                held.weight = *weight;
+                held.tracks = tracks.clone();
+            }
+            AnimationEdit::RemoveLayer(layer) => {
+                take(&mut self.layers, *layer, |held| held.id)?;
+                self.unmark(*layer);
+            }
+            AnimationEdit::SetRootMotion(root) => self.root = root.clone(),
+            AnimationEdit::AddNotify { part, clip, name } => {
+                self.check_clip(*part, None, clip)?;
+                let id = self.issue()?;
+                self.notifies.push(AnimationNotify {
+                    id,
+                    part: *part,
+                    clip: clip.clone(),
+                    time: Float::ZERO,
+                    name: name.clone(),
+                });
+                return Ok(Some(id));
+            }
+            AnimationEdit::SetNotify {
+                notify,
+                clip,
+                name,
+                time,
+            } => {
+                let kept = self.notify(*notify).ok_or(AnimationError::Missing)?;
+                self.check_clip(kept.part, Some(&kept.clip), clip)?;
+                let mut held = self.notifies.iter_mut();
+                let held = held.find(|held| held.id == *notify);
+                let held = held.ok_or(AnimationError::Missing)?;
+                held.clip = clip.clone();
+                held.name = name.clone();
+                held.time = *time;
+            }
+            AnimationEdit::RemoveNotify(notify) => {
+                take(&mut self.notifies, *notify, |held| held.id)?;
+            }
+            AnimationEdit::AddCurve { part, clip, name } => {
+                self.check_clip(*part, None, clip)?;
+                let id = self.issue()?;
+                let start = CurveKey {
+                    time: Float::ZERO,
+                    value: Float::ZERO,
+                };
+                self.curves.push(AnimationCurve {
+                    id,
+                    part: *part,
+                    clip: clip.clone(),
+                    name: name.clone(),
+                    keys: Vec::from([start]),
+                });
+                return Ok(Some(id));
+            }
+            AnimationEdit::SetCurve {
+                curve,
+                clip,
+                name,
+                keys,
+            } => {
+                let kept = self.curve(*curve).ok_or(AnimationError::Missing)?;
+                self.check_clip(kept.part, Some(&kept.clip), clip)?;
+                let mut held = self.curves.iter_mut();
+                let held = held.find(|held| held.id == *curve);
+                let held = held.ok_or(AnimationError::Missing)?;
+                held.clip = clip.clone();
+                held.name = name.clone();
+                held.keys = keys.clone();
+            }
+            AnimationEdit::RemoveCurve(curve) => {
+                take(&mut self.curves, *curve, |held| held.id)?;
+            }
         }
         Ok(None)
+    }
+
+    /// A mark may stay on a clip that is no longer played, but not be moved to one.
+    fn check_clip(
+        &self,
+        part: PartId,
+        kept: Option<&str>,
+        clip: &str,
+    ) -> Result<(), AnimationError> {
+        let known = kept == Some(clip) || self.plays(part, clip);
+        known.then_some(()).ok_or(AnimationError::Missing)
     }
 
     fn issue(&mut self) -> Result<PartId, AnimationError> {
@@ -179,6 +342,32 @@ impl Animation {
         found.ok_or(AnimationError::Missing)
     }
 
+    /// An axis may keep a parameter that is gone, but not be given one.
+    fn set_motion(&mut self, part: PartId, motion: &AnimationMotion) -> Result<(), AnimationError> {
+        let kept = self.motion(part).ok_or(AnimationError::Missing)?;
+        let kept = kept.space().map(|space| space.axes.parameters());
+        let named = motion.space().map(|space| space.axes.parameters());
+        let mut named = named.into_iter().flatten().flatten();
+        let known = named.all(|id| {
+            self.is_parameter(id, true) || kept.is_some_and(|held| held.contains(&Some(id)))
+        });
+        if !known {
+            return Err(AnimationError::Missing);
+        }
+        let states = self.states.iter_mut();
+        let states = states.map(|held| (held.id, &mut held.motion));
+        let layers = self.layers.iter_mut();
+        let layers = layers.map(|held| (held.id, &mut held.motion));
+        let mut held = states.chain(layers).filter(|(id, _)| *id == part);
+        let (_, held) = held.next().ok_or(AnimationError::Missing)?;
+        let moved = renamed(held, motion);
+        *held = motion.clone();
+        if let Some(moved) = moved {
+            self.follow(part, moved);
+        }
+        Ok(())
+    }
+
     /// What `draft` names is there, or is what the transition already named.
     fn check(
         &self,
@@ -190,7 +379,7 @@ impl Animation {
         let waits = match draft.condition {
             AnimationCondition::AtEnd => true,
             AnimationCondition::Parameter(id) => {
-                self.parameter(id).is_some() || kept.is_some_and(|k| k.condition == draft.condition)
+                self.is_parameter(id, false) || kept.is_some_and(|k| k.condition == draft.condition)
             }
         };
         (from && to && waits)

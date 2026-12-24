@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::studio::run::points::Standing;
-use visual::graph::{Kind, NodeId, Pin, Position, Properties};
+use visual::graph::{Edit, GraphError, Kind, NodeId, Pin, Position, Properties};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 

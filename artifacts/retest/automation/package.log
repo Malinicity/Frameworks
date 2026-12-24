@@ -1,0 +1,906 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running `target\debug\xtask.exe package`
+Running git rev-parse | HEAD; output: artifacts/local\revision.log
+c5aca5f10f0b8d451e086d467ac26c457f192b7d
+
+STAGE revision PASS 104 ms; log=artifacts/local\revision.log
+Running git status | --short; output: artifacts/local\worktree.log
+ M artifacts/retest/automation/export-gate.log
+ M artifacts/retest/automation/performance-samples.tsv
+ M artifacts/retest/automation/performance-summary.txt
+ M artifacts/retest/automation/performance.log
+ M crates/builder/src/catalog.rs
+ M crates/builder/src/catalog/manifest.rs
+ M crates/builder/src/catalog/project.rs
+ M crates/builder/src/catalog/project/tests.rs
+ M crates/builder/src/layout.rs
+ M crates/builder/src/layout/assets.rs
+ M crates/builder/src/layout/assets/tests.rs
+ M crates/builder/src/lib.rs
+ M crates/builder/src/store.rs
+ M crates/builder/tests/debug.rs
+ M crates/builder/tests/debug/operations.rs
+ M crates/builder/tests/debug/trace.rs
+ M crates/builder/tests/engine/animation.rs
+ M crates/builder/tests/engine/construct.rs
+ M crates/builder/tests/engine/offered.rs
+ M crates/builder/tests/engine/widget.rs
+ M crates/builder/tests/fixtures/src/cases/costs.rs
+ M crates/compiler/src/emit/animations.rs
+ M crates/compiler/src/emit/classes.rs
+ M crates/compiler/src/emit/templates/native.rs.tmpl
+ M crates/compiler/src/emit/templates/shows.rs.tmpl
+ M crates/compiler/src/emit/templates/support.rs.tmpl
+ M crates/compiler/src/emit/templates/timelines.rs.tmpl
+ M crates/compiler/src/emit/templates/trace.rs.tmpl
+ M crates/compiler/src/emit/widgets.rs
+ M crates/compiler/src/ir.rs
+ M crates/compiler/src/ir/contents.rs
+ M crates/compiler/src/link.rs
+ M crates/compiler/src/lower/animations.rs
+ M crates/compiler/src/states.rs
+ M crates/compiler/src/states/code.rs
+ M crates/compiler/src/states/code/work.rs
+ M crates/compiler/src/states/expand.rs
+ M crates/compiler/tests/cases/animations.rs
+ M crates/compiler/tests/cases/main.rs
+ M crates/compiler/tests/cases/trace.rs
+ M crates/compiler/tests/cases/widgets.rs
+ M crates/compiler/tests/waits.rs
+ M crates/compiler/tests/waits/trace.rs
+ M crates/debugger/src/profile.rs
+ M crates/debugger/src/session/stepping.rs
+ M crates/debugger/src/session/walk.rs
+ M crates/editor/src/api/access.rs
+ M crates/editor/src/api/cli.rs
+ M crates/editor/src/api/compile.rs
+ M crates/editor/src/api/contract.rs
+ M crates/editor/src/api/mod.rs
+ M crates/editor/src/api/tests/compile.rs
+ M crates/editor/src/headless.rs
+ M crates/editor/src/mcp/mod.rs
+ M crates/editor/src/mcp/tests.rs
+ M crates/editor/src/mcp/tools.rs
+ M crates/editor/src/storage/tests.rs
+ M crates/editor/src/studio/build.rs
+ M crates/editor/src/studio/build/answer.rs
+ M crates/editor/src/studio/build/compile.rs
+ M crates/editor/src/studio/build/export.rs
+ M crates/editor/src/studio/build/notes.rs
+ M crates/editor/src/studio/build/notes/tests.rs
+ M crates/editor/src/studio/build/publish.rs
+ M crates/editor/src/studio/build/release.rs
+ M crates/editor/src/studio/build/worker.rs
+ M crates/editor/src/studio/contents.rs
+ M crates/editor/src/studio/contents/animation.rs
+ M crates/editor/src/studio/contents/animation/checks.rs
+ M crates/editor/src/studio/contents/tests/animations.rs
+ M crates/editor/src/studio/contents/tree.rs
+ M crates/editor/src/studio/contents/widget.rs
+ M crates/editor/src/studio/designer.rs
+ M crates/editor/src/studio/designer/tests.rs
+ M crates/editor/src/studio/help.rs
+ M crates/editor/src/studio/resource_tools.rs
+ M crates/editor/src/studio/resource_tools/apply.rs
+ M crates/editor/src/studio/resource_tools/compose/flow.rs
+ M crates/editor/src/studio/resource_tools/tests.rs
+ M crates/editor/src/studio/resource_tools/tests/access.rs
+ M crates/editor/src/studio/run/form.rs
+ M crates/editor/src/studio/run/form/tests.rs
+ M crates/editor/src/studio/run/judge.rs
+ M crates/editor/src/studio/run/points.rs
+ M crates/editor/src/studio/run/report.rs
+ M crates/editor/src/studio/run/sites.rs
+ M crates/editor/src/studio/run/tests/recorded.rs
+ M crates/editor/src/studio/run/tests/states.rs
+ M crates/editor/src/studio/run/values.rs
+ M crates/editor/src/studio/view/panels/debugger/breakpoints.rs
+ M crates/editor/src/studio/view/panels/debugger/profiler.rs
+ M crates/editor/src/studio/view/panels/state_machine.rs
+ M crates/editor/src/studio/view/panels/state_machine/fields.rs
+ M crates/editor/src/studio/view/panels/state_tree.rs
+ M crates/editor/src/studio/view/panels/widget_tree.rs
+ M crates/editor/src/studio/view/panels/widget_tree/picture.rs
+ M crates/editor/src/studio/view/panels/widget_tree/preview.rs
+ M crates/editor/src/studio/view/panels/widget_tree/properties.rs
+ M crates/editor/src/studio/view/panels/widget_tree/tests.rs
+ M crates/editor/tests/docs_examples.rs
+ M crates/editor/tests/mcp/main.rs
+ M crates/godot/src/development/preview.rs
+ M crates/godot/src/development/preview/report.rs
+ M crates/states_core/tests/generated/trees.rs
+ M crates/states_godot/examples/states_check/stall.rs
+ M crates/visual/src/authoring/diagnostics/code.rs
+ M crates/visual/src/authoring/diagnostics/screens.rs
+ M crates/visual/src/document/decode/node.rs
+ M crates/visual/src/document/decode/screens.rs
+ M crates/visual/src/document/decode/state_tree.rs
+ M crates/visual/src/document/dialect.rs
+ M crates/visual/src/document/encode/screens.rs
+ M crates/visual/src/document/encode/state_tree.rs
+ M crates/visual/src/semantic/content.rs
+ M crates/visual/src/semantic/content/animation.rs
+ M crates/visual/src/semantic/content/animation/edit.rs
+ M crates/visual/src/semantic/content/tree.rs
+ M crates/visual/src/semantic/content/widget.rs
+ M crates/visual/src/semantic/content/widget/edit.rs
+ M crates/visual/src/semantic/content/widget/shown.rs
+ M crates/visual/src/semantic/mod.rs
+ M crates/visual/tests/document.rs
+ M crates/visual/tests/semantics/animation.rs
+ M crates/visual/tests/semantics/main.rs
+ M crates/visual/tests/semantics/widget.rs
+ M docs/SKILL.md
+ M docs/llms.md
+ M docs/visual-editor-audit.md
+?? artifacts/retest/automation/all-tests.log
+?? artifacts/retest/automation/engine-ignored.log
+?? artifacts/retest/automation/network-graph-transient.log
+?? artifacts/retest/automation/package.log
+?? artifacts/retest/automation/performance-before.txt
+?? crates/builder/src/layout/depends.rs
+?? crates/builder/src/layout/paint.rs
+?? crates/builder/src/layout/settings.rs
+?? crates/builder/tests/engine/animation_blend.rs
+?? crates/builder/tests/engine/animation_marks.rs
+?? crates/builder/tests/engine/widget_theme.rs
+?? crates/compiler/src/emit/animations/
+?? crates/compiler/src/states/code/reads.rs
+?? crates/compiler/tests/cases/napping.rs
+?? crates/editor/src/api/export.rs
+?? crates/editor/src/api/manifests.rs
+?? crates/editor/src/api/refusal.rs
+?? crates/editor/src/api/tools.rs
+?? crates/editor/src/studio/build/machine.rs
+?? crates/editor/src/studio/contents/animation/drafts.rs
+?? crates/editor/src/studio/contents/animation/marks.rs
+?? crates/editor/src/studio/contents/animation/motion.rs
+?? crates/editor/src/studio/contents/widget/
+?? crates/editor/src/studio/designer/fonts.rs
+?? crates/editor/src/studio/designer/job.rs
+?? crates/editor/src/studio/designer/places.rs
+?? crates/editor/src/studio/run/points/
+?? crates/editor/src/studio/view/panels/state_machine/fields/
+?? crates/editor/src/studio/view/panels/widget_tree/draw.rs
+?? crates/editor/src/studio/view/panels/widget_tree/gesture.rs
+?? crates/editor/src/studio/view/panels/widget_tree/gesture/
+?? crates/editor/src/studio/view/panels/widget_tree/ghost.rs
+?? crates/editor/src/studio/view/panels/widget_tree/mapping.rs
+?? crates/godot/src/development/preview/depends.rs
+?? crates/godot/src/development/preview/fonts.rs
+?? crates/godot/src/development/preview/paint.rs
+?? crates/godot/src/development/preview/screen.rs
+?? crates/visual/src/document/decode/screens/
+?? crates/visual/src/document/encode/screens/
+?? crates/visual/src/semantic/content/animation/admit.rs
+?? crates/visual/src/semantic/content/animation/marks.rs
+?? crates/visual/src/semantic/content/animation/motion.rs
+?? crates/visual/src/semantic/content/widget/arrange.rs
+?? crates/visual/src/semantic/content/widget/arrange/
+?? crates/visual/tests/semantics/animation_marks.rs
+
+STAGE worktree PASS 106 ms; log=artifacts/local\worktree.log
+Running rustc -vV; output: artifacts/local\rust.log
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-pc-windows-msvc
+release: 1.100.1
+LLVM version: 23.1.5
+
+STAGE rust PASS 107 ms; log=artifacts/local\rust.log
+Running C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe --version; output: artifacts/local\godot.log
+4.8.stable.steam.6b1d9928d
+
+STAGE godot PASS 104 ms; log=artifacts/local\godot.log
+Running git ls-files | -z | --cached | --others | --exclude-standard; output: artifacts/local\sources.log
+artifacts/retest/automation/all-tests.log artifacts/retest/automation/engine-ignored.log artifacts/retest/automation/network-graph-transient.log artifacts/retest/automation/package.log artifacts/retest/automation/performance-before.txt crates/builder/src/layout/depends.rs crates/builder/src/layout/paint.rs crates/builder/src/layout/settings.rs crates/builder/tests/engine/animation_blend.rs crates/builder/tests/engine/animation_marks.rs crates/builder/tests/engine/widget_theme.rs crates/compiler/src/emit/animations/feed.rs crates/compiler/src/emit/animations/marks.rs crates/compiler/src/emit/animations/motion.rs crates/compiler/src/states/code/reads.rs crates/compiler/tests/cases/napping.rs crates/editor/src/api/export.rs crates/editor/src/api/manifests.rs crates/editor/src/api/refusal.rs crates/editor/src/api/tools.rs crates/editor/src/studio/build/machine.rs crates/editor/src/studio/contents/animation/drafts.rs crates/editor/src/studio/contents/animation/marks.rs crates/editor/src/studio/contents/animation/motion.rs crates/editor/src/studio/contents/widget/gesture.rs crates/editor/src/studio/designer/fonts.rs crates/editor/src/studio/designer/job.rs crates/editor/src/studio/designer/places.rs crates/editor/src/studio/run/points/states.rs crates/editor/src/studio/view/panels/state_machine/fields/marks.rs crates/editor/src/studio/view/panels/state_machine/fields/motion.rs crates/editor/src/studio/view/panels/widget_tree/draw.rs crates/editor/src/studio/view/panels/widget_tree/gesture.rs crates/editor/src/studio/view/panels/widget_tree/gesture/tests.rs crates/editor/src/studio/view/panels/widget_tree/ghost.rs crates/editor/src/studio/view/panels/widget_tree/mapping.rs crates/godot/src/development/preview/depends.rs crates/godot/src/development/preview/fonts.rs crates/godot/src/development/preview/paint.rs crates/godot/src/development/preview/screen.rs crates/visual/src/document/decode/screens/animation.rs crates/visual/src/document/decode/screens/animation/marks.rs crates/visual/src/document/encode/screens/animation.rs crates/visual/src/semantic/content/animation/admit.rs crates/visual/src/semantic/content/animation/marks.rs crates/visual/src/semantic/content/animation/motion.rs crates/visual/src/semantic/content/widget/arrange.rs crates/visual/src/semantic/content/widget/arrange/placed.rs crates/visual/src/semantic/content/widget/arrange/tests.rs crates/visual/tests/semantics/animation_marks.rs .cargo/config.toml .gitattributes .github/ISSUE_TEMPLATE/bug_report.yml .github/ISSUE_TEMPLATE/config.yml .github/ISSUE_TEMPLATE/feature_request.yml .github/PULL_REQUEST_TEMPLATE.md .gitignore CONTRIBUTING.md Cargo.lock Cargo.toml LICENSE README.md THIRD_PARTY.md artifacts/retest/automation/export-gate.log artifacts/retest/automation/performance-samples.tsv artifacts/retest/automation/performance-summary.txt artifacts/retest/automation/performance.log artifacts/retest/gas-perf/allocations.txt artifacts/retest/gas-perf/candidates.txt artifacts/retest/gas-perf/density-after-indexes.txt artifacts/retest/gas-perf/density-samples.tsv artifacts/retest/gas-perf/density.txt artifacts/retest/gas-perf/history.txt artifacts/retest/gas-perf/immunity-samples.tsv artifacts/retest/gas-perf/immunity.txt artifacts/retest/gas-perf/original-89d8295.md artifacts/retest/gas-perf/report-samples.tsv artifacts/retest/gas-perf/report.txt artifacts/retest/gas-perf/requirements-samples.tsv artifacts/retest/gas-perf/requirements.txt artifacts/retest/gas-perf/scans-after-indexes-samples.tsv artifacts/retest/gas-perf/scans-after-indexes.txt artifacts/retest/gas-perf/scans-samples.tsv artifacts/retest/gas-perf/scans.txt artifacts/retest/gas-visual/GrantDemo-routes.fwdoc artifacts/retest/gas-visual/coverage-matrix.tsv artifacts/retest/gas-visual/coverage-run.tsv artifacts/retest/gas-visual/members-by-declaration.txt artifacts/retest/iteration/large-debug-unoptimized-editor.txt artifacts/retest/iteration/release-editor.txt artifacts/retest/iteration/small-medium-debug-release-editor.tsv artifacts/retest/iteration/small-medium-debug-release-editor.txt artifacts/retest/language/engine-costs-history.tsv artifacts/retest/language/engine-costs-retention.tsv artifacts/retest/language/engine-costs-samples.tsv artifacts/retest/language/engine-costs.tsv artifacts/retest/language/growth.tsv artifacts/retest/network-graph/build-graph.log artifacts/retest/network-graph/editor-graph.log artifacts/retest/network-graph/editor-host.log artifacts/retest/network-graph/net-ask.fwdoc artifacts/retest/network-graph/rust-host.log artifacts/retest/network-graph/rust-replica.log artifacts/retest/openrpg-rewrite/bundle-from-graph.jpg artifacts/retest/openrpg-rewrite/compile-final.log artifacts/retest/openrpg-rewrite/end-screen.jpg artifacts/retest/openrpg-rewrite/export-final.log artifacts/retest/openrpg-rewrite/fight-a-trace.log artifacts/retest/openrpg-rewrite/pedestals-solved.jpg artifacts/retest/openrpg-rewrite/sample-audit.log artifacts/retest/openrpg-rewrite/targets-all.jpg artifacts/retest/openrpg-rewrite/wait-mode-after-20s.jpg artifacts/retest/standalone-gui/GrantDemo.fwdoc artifacts/retest/standalone-gui/Tidy.fwdoc artifacts/retest/states-build.log artifacts/retest/states/gate-package-2026-12-23-final.log artifacts/retest/states/gate-package-2026-12-23.log artifacts/retest/states/graph-lit-held-at-breakpoint.jpg artifacts/retest/states/pc-optional-task-and-task-signal.jpg artifacts/retest/states/probes/samples.csv artifacts/retest/states/probes/summary.csv artifacts/retest/welcome-hub/export-3d.jpg artifacts/retest/welcome-hub/gate.log artifacts/retest/welcome-hub/hub.jpg artifacts/retest/welcome-hub/new-project-3d.jpg artifacts/retest/welcome-hub/open-project-chooser.jpg artifacts/retest/welcome-hub/preferences-contrast.jpg artifacts/retest/welcome-hub/recents-locate.jpg artifacts/retest/welcome-hub/repair.jpg artifacts/retest/welcome-hub/run-3d.jpg artifacts/retest/welcome-hub/set-startup.jpg claude.md clippy.toml crates/builder/Cargo.toml crates/builder/src/catalog.rs crates/builder/src/catalog/binding.rs crates/builder/src/catalog/defaults.rs crates/builder/src/catalog/extensions.rs crates/builder/src/catalog/extensions/tests.rs crates/builder/src/catalog/extract.rs crates/builder/src/catalog/extract/members.rs crates/builder/src/catalog/extract/project.rs crates/builder/src/catalog/extract/project/tests.rs crates/builder/src/catalog/manifest.rs crates/builder/src/catalog/manifest/apply.rs crates/builder/src/catalog/manifest/read.rs crates/builder/src/catalog/manifest/tests.rs crates/builder/src/catalog/notes.rs crates/builder/src/catalog/project.rs crates/builder/src/catalog/project/tests.rs crates/builder/src/catalog/tests.rs crates/builder/src/catalog/types.rs crates/builder/src/development.rs crates/builder/src/environment.rs crates/builder/src/environment/approved.lock crates/builder/src/environment/approved_cores.lock crates/builder/src/environment/check.rs crates/builder/src/environment/config.rs crates/builder/src/environment/disk.rs crates/builder/src/environment/findings.rs crates/builder/src/environment/msvc.rs crates/builder/src/environment/setup.rs crates/builder/src/environment/tests.rs crates/builder/src/environment/toolchain.rs crates/builder/src/environment/tools.rs crates/builder/src/export.rs crates/builder/src/export/authoring.rs crates/builder/src/export/declared.rs crates/builder/src/export/place.rs crates/builder/src/export/place/journal.rs crates/builder/src/export/tests.rs crates/builder/src/export/tests/authoring.rs crates/builder/src/export/tests/declared.rs crates/builder/src/export/tests/lock.rs crates/builder/src/export/tests/product.rs crates/builder/src/install.rs crates/builder/src/install/formats.rs crates/builder/src/install/list.rs crates/builder/src/install/project.rs crates/builder/src/install/tests.rs crates/builder/src/install/tests/converted.rs crates/builder/src/install/tests/copies.rs crates/builder/src/install/tests/held.rs crates/builder/src/install/tools.rs crates/builder/src/install/transaction.rs crates/builder/src/json.rs crates/builder/src/layout.rs crates/builder/src/layout/assets.rs crates/builder/src/layout/assets/tests.rs crates/builder/src/legacy.rs crates/builder/src/legacy/inspect.rs crates/builder/src/legacy/migrate.rs crates/builder/src/legacy/migrate/tests.rs crates/builder/src/legacy/tests.rs crates/builder/src/lib.rs crates/builder/src/manifest.rs crates/builder/src/paths.rs crates/builder/src/probe.rs crates/builder/src/probe/load.rs crates/builder/src/probe/load/tests.rs crates/builder/src/project.rs crates/builder/src/project/adopt.rs crates/builder/src/project/adopt/tests.rs crates/builder/src/project/files.rs crates/builder/src/project/import.rs crates/builder/src/project/imported.rs crates/builder/src/project/migrate.rs crates/builder/src/project/scenes.rs crates/builder/src/project/scenes/named.rs crates/builder/src/project/settings.rs crates/builder/src/project/tests.rs crates/builder/src/project/tests/imports.rs crates/builder/src/project/text.rs crates/builder/src/report.rs crates/builder/src/resource_tools.rs crates/builder/src/resource_tools/answer.rs crates/builder/src/resource_tools/answer/tests.rs crates/builder/src/resource_tools/arguments.rs crates/builder/src/resource_tools/compose.rs crates/builder/src/resource_tools/compose/edit.rs crates/builder/src/resource_tools/containers.rs crates/builder/src/resource_tools/moves.rs crates/builder/src/resource_tools/moves/refs.rs crates/builder/src/resource_tools/moves/tests.rs crates/builder/src/resource_tools/scratch.rs crates/builder/src/resource_tools/scratch/tests.rs crates/builder/src/resource_tools/uids.rs crates/builder/src/run.rs crates/builder/src/run/tests.rs crates/builder/src/store.rs crates/builder/src/store/activation.rs crates/builder/src/store/build.rs crates/builder/src/store/layout.rs crates/builder/src/tests.rs crates/builder/tests/cancel.rs crates/builder/tests/cue_hooks.rs crates/builder/tests/debug.rs crates/builder/tests/debug/fixture.rs crates/builder/tests/debug/operations.rs crates/builder/tests/debug/peers.rs crates/builder/tests/debug/stepping.rs crates/builder/tests/debug/trace.rs crates/builder/tests/debug/values.rs crates/builder/tests/engine/animation.rs crates/builder/tests/engine/audio.rs crates/builder/tests/engine/catalog.rs crates/builder/tests/engine/clear.rs crates/builder/tests/engine/compose.rs crates/builder/tests/engine/construct.rs crates/builder/tests/engine/costs.rs crates/builder/tests/engine/costs_hand.rs crates/builder/tests/engine/costs_rank.rs crates/builder/tests/engine/costs_verdict.rs crates/builder/tests/engine/coverage.rs crates/builder/tests/engine/defaults.rs crates/builder/tests/engine/desk.rs crates/builder/tests/engine/fixtures.rs crates/builder/tests/engine/flow.rs crates/builder/tests/engine/growth.rs crates/builder/tests/engine/heirs.rs crates/builder/tests/engine/interface.rs crates/builder/tests/engine/lasting.rs crates/builder/tests/engine/launch.rs crates/builder/tests/engine/listeners.rs crates/builder/tests/engine/members.rs crates/builder/tests/engine/mod.rs crates/builder/tests/engine/moving.rs crates/builder/tests/engine/network.rs crates/builder/tests/engine/offered.rs crates/builder/tests/engine/player.rs crates/builder/tests/engine/project.rs crates/builder/tests/engine/projectile.rs crates/builder/tests/engine/promises.rs crates/builder/tests/engine/properties.rs crates/builder/tests/engine/reports.rs crates/builder/tests/engine/resources.rs crates/builder/tests/engine/sandbox.rs crates/builder/tests/engine/saving.rs crates/builder/tests/engine/services.rs crates/builder/tests/engine/tools.rs crates/builder/tests/engine/travel.rs crates/builder/tests/engine/widget.rs crates/builder/tests/engine/words.rs crates/builder/tests/engine/wrap.rs crates/builder/tests/environment.rs crates/builder/tests/export.rs crates/builder/tests/export/export_presets.cfg crates/builder/tests/export/pack.rs crates/builder/tests/fixtures/Cargo.toml crates/builder/tests/fixtures/src/cases/basic.rs crates/builder/tests/fixtures/src/cases/classes.rs crates/builder/tests/fixtures/src/cases/costs.rs crates/builder/tests/fixtures/src/cases/debugging.rs crates/builder/tests/fixtures/src/cases/engine.rs crates/builder/tests/fixtures/src/cases/flow.rs crates/builder/tests/fixtures/src/cases/lasting.rs crates/builder/tests/fixtures/src/cases/listeners.rs crates/builder/tests/fixtures/src/cases/mod.rs crates/builder/tests/fixtures/src/cases/moving.rs crates/builder/tests/fixtures/src/cases/network.rs crates/builder/tests/fixtures/src/cases/resources.rs crates/builder/tests/fixtures/src/cases/saving.rs crates/builder/tests/fixtures/src/cases/second.rs crates/builder/tests/fixtures/src/cases/services.rs crates/builder/tests/fixtures/src/cases/third.rs crates/builder/tests/fixtures/src/cases/words.rs crates/builder/tests/fixtures/src/delivery.rs crates/builder/tests/fixtures/src/export.rs crates/builder/tests/fixtures/src/lib.rs crates/builder/tests/fixtures/src/ops.rs crates/builder/tests/fixtures/src/plan.rs crates/builder/tests/graph_members.rs crates/builder/tests/graph_members/author.rs crates/builder/tests/graph_members/author/network.rs crates/builder/tests/graph_members/author/results.rs crates/builder/tests/graph_members/project.rs crates/builder/tests/native.rs crates/builder/tests/network_graph.rs crates/builder/tests/perf.rs crates/builder/tests/perf/hand.rs crates/builder/tests/perf/pair.rs crates/builder/tests/perf/report.rs crates/builder/tests/routes.rs crates/builder/tests/safety.rs crates/builder/tests/store.rs crates/compiler/Cargo.toml crates/compiler/build.rs crates/compiler/src/abilities.rs crates/compiler/src/aid.rs crates/compiler/src/attributes.rs crates/compiler/src/browse.rs crates/compiler/src/construct.rs crates/compiler/src/cores.rs crates/compiler/src/dialogue.rs crates/compiler/src/dialogue/offer.rs crates/compiler/src/dialogue/parts.rs crates/compiler/src/dialogue/words.rs crates/compiler/src/emit/animations.rs crates/compiler/src/emit/body.rs crates/compiler/src/emit/classes.rs crates/compiler/src/emit/collect.rs crates/compiler/src/emit/contents.rs crates/compiler/src/emit/continued.rs crates/compiler/src/emit/contract.rs crates/compiler/src/emit/cross.rs crates/compiler/src/emit/engine.rs crates/compiler/src/emit/exported.rs crates/compiler/src/emit/facade.rs crates/compiler/src/emit/fold.rs crates/compiler/src/emit/frame.rs crates/compiler/src/emit/fuse.rs crates/compiler/src/emit/imports.rs crates/compiler/src/emit/lifecycle.rs crates/compiler/src/emit/mod.rs crates/compiler/src/emit/names.rs crates/compiler/src/emit/native.rs crates/compiler/src/emit/number.rs crates/compiler/src/emit/offered.rs crates/compiler/src/emit/positions.rs crates/compiler/src/emit/relied.rs crates/compiler/src/emit/remote.rs crates/compiler/src/emit/saves.rs crates/compiler/src/emit/serve.rs crates/compiler/src/emit/shown.rs crates/compiler/src/emit/signals.rs crates/compiler/src/emit/stmt.rs crates/compiler/src/emit/stores.rs crates/compiler/src/emit/surface.rs crates/compiler/src/emit/templates/Cargo.toml.tmpl crates/compiler/src/emit/templates/collections.rs.tmpl crates/compiler/src/emit/templates/construct.rs.tmpl crates/compiler/src/emit/templates/cross.rs.tmpl crates/compiler/src/emit/templates/lib.rs.tmpl crates/compiler/src/emit/templates/native.rs.tmpl crates/compiler/src/emit/templates/network.rs.tmpl crates/compiler/src/emit/templates/numbers.rs.tmpl crates/compiler/src/emit/templates/ongoing.rs.tmpl crates/compiler/src/emit/templates/plan.rs.tmpl crates/compiler/src/emit/templates/refs.rs.tmpl crates/compiler/src/emit/templates/save_files.rs.tmpl crates/compiler/src/emit/templates/saves.rs.tmpl crates/compiler/src/emit/templates/scenes.rs.tmpl crates/compiler/src/emit/templates/shows.rs.tmpl crates/compiler/src/emit/templates/space.rs.tmpl crates/compiler/src/emit/templates/support.rs.tmpl crates/compiler/src/emit/templates/texts.rs.tmpl crates/compiler/src/emit/templates/ties.rs.tmpl crates/compiler/src/emit/templates/timelines.rs.tmpl crates/compiler/src/emit/templates/trace.rs.tmpl crates/compiler/src/emit/templates/waits.rs.tmpl crates/compiler/src/emit/timelines.rs crates/compiler/src/emit/ty.rs crates/compiler/src/emit/values.rs crates/compiler/src/emit/widgets.rs crates/compiler/src/emit/writer.rs crates/compiler/src/fnv.rs crates/compiler/src/gas.rs crates/compiler/src/host.rs crates/compiler/src/host/kits.rs crates/compiler/src/host/refs.rs crates/compiler/src/host/rewards.rs crates/compiler/src/host/sign.rs crates/compiler/src/identity.rs crates/compiler/src/input.rs crates/compiler/src/ir.rs crates/compiler/src/ir/constant.rs crates/compiler/src/ir/contents.rs crates/compiler/src/ir/program.rs crates/compiler/src/items.rs crates/compiler/src/lib.rs crates/compiler/src/limits.rs crates/compiler/src/limits/tests.rs crates/compiler/src/link.rs crates/compiler/src/live.rs crates/compiler/src/lower/animations.rs crates/compiler/src/lower/classes.rs crates/compiler/src/lower/consts.rs crates/compiler/src/lower/contents.rs crates/compiler/src/lower/control.rs crates/compiler/src/lower/demand.rs crates/compiler/src/lower/doc.rs crates/compiler/src/lower/family.rs crates/compiler/src/lower/flow.rs crates/compiler/src/lower/frames.rs crates/compiler/src/lower/function.rs crates/compiler/src/lower/function/paid.rs crates/compiler/src/lower/function/start.rs crates/compiler/src/lower/gather.rs crates/compiler/src/lower/lazy.rs crates/compiler/src/lower/mod.rs crates/compiler/src/lower/natives.rs crates/compiler/src/lower/number.rs crates/compiler/src/lower/object.rs crates/compiler/src/lower/reach.rs crates/compiler/src/lower/refer.rs crates/compiler/src/lower/rest.rs crates/compiler/src/lower/saves.rs crates/compiler/src/lower/service.rs crates/compiler/src/lower/shared.rs crates/compiler/src/lower/signals.rs crates/compiler/src/lower/split.rs crates/compiler/src/lower/state.rs crates/compiler/src/lower/step.rs crates/compiler/src/lower/values.rs crates/compiler/src/lower/waiting.rs crates/compiler/src/lower/widgets.rs crates/compiler/src/native.rs crates/compiler/src/origin.rs crates/compiler/src/quests.rs crates/compiler/src/readable.rs crates/compiler/src/refusal.rs crates/compiler/src/refusal/gathered.rs crates/compiler/src/rows.rs crates/compiler/src/states.rs crates/compiler/src/states/check.rs crates/compiler/src/states/code.rs crates/compiler/src/states/code/entries.rs crates/compiler/src/states/code/rules.rs crates/compiler/src/states/code/work.rs crates/compiler/src/states/expand.rs crates/compiler/src/states/parts.rs crates/compiler/src/states/query.rs crates/compiler/src/states/record.rs crates/compiler/src/structure.rs crates/compiler/src/structure/dominance.rs crates/compiler/src/structure/prune.rs crates/compiler/src/tools.rs crates/compiler/src/verify.rs crates/compiler/src/verify/collect.rs crates/compiler/src/verify/native.rs crates/compiler/src/verify/operated.rs crates/compiler/src/verify/resume.rs crates/compiler/src/verify/serve.rs crates/compiler/src/verify/tests.rs crates/compiler/src/verify/tests/waits.rs crates/compiler/src/verify/turns.rs crates/compiler/src/written.rs crates/compiler/tests/bounds.rs crates/compiler/tests/branches.rs crates/compiler/tests/cases/animations.rs crates/compiler/tests/cases/below.rs crates/compiler/tests/cases/calls.rs crates/compiler/tests/cases/captures.rs crates/compiler/tests/cases/choices.rs crates/compiler/tests/cases/corpus.rs crates/compiler/tests/cases/development.rs crates/compiler/tests/cases/extensions.rs crates/compiler/tests/cases/first.rs crates/compiler/tests/cases/frames.rs crates/compiler/tests/cases/gate.rs crates/compiler/tests/cases/linked.rs crates/compiler/tests/cases/main.rs crates/compiler/tests/cases/misses.rs crates/compiler/tests/cases/numbers.rs crates/compiler/tests/cases/numeric.rs crates/compiler/tests/cases/owners.rs crates/compiler/tests/cases/passed.rs crates/compiler/tests/cases/picks.rs crates/compiler/tests/cases/project.rs crates/compiler/tests/cases/readable.rs crates/compiler/tests/cases/refusals.rs crates/compiler/tests/cases/relay.rs crates/compiler/tests/cases/reuse.rs crates/compiler/tests/cases/scale.rs crates/compiler/tests/cases/support.rs crates/compiler/tests/cases/terms.rs crates/compiler/tests/cases/trace.rs crates/compiler/tests/cases/variables.rs crates/compiler/tests/cases/widgets.rs crates/compiler/tests/dialogue.rs crates/compiler/tests/gas.rs crates/compiler/tests/golden/bounds.rs crates/compiler/tests/golden/branches.rs crates/compiler/tests/golden/duel.rs crates/compiler/tests/golden/strike.rs crates/compiler/tests/golden/turns.rs crates/compiler/tests/host.rs crates/compiler/tests/items.rs crates/compiler/tests/link.rs crates/compiler/tests/quests.rs crates/compiler/tests/states.rs crates/compiler/tests/tables/mod.rs crates/compiler/tests/waits.rs crates/compiler/tests/waits/trace.rs crates/debugger/Cargo.toml crates/debugger/src/lib.rs crates/debugger/src/other.rs crates/debugger/src/passes.rs crates/debugger/src/profile.rs crates/debugger/src/session.rs crates/debugger/src/session/events.rs crates/debugger/src/session/judge.rs crates/debugger/src/session/shown.rs crates/debugger/src/session/stepping.rs crates/debugger/src/session/traps.rs crates/debugger/src/session/waits.rs crates/debugger/src/session/walk.rs crates/debugger/src/shown.rs crates/debugger/src/sys.rs crates/debugger/src/sys/symbols.rs crates/debugger/src/types.rs crates/debugger/src/waits.rs crates/debugger/src/watch.rs crates/debugger/tests/launch.rs crates/dialogue_core/Cargo.toml crates/dialogue_core/src/bridge.rs crates/dialogue_core/src/ids.rs crates/dialogue_core/src/lib.rs crates/dialogue_core/src/persist.rs crates/dialogue_core/src/prompt.rs crates/dialogue_core/src/run.rs crates/dialogue_core/src/session.rs crates/dialogue_core/src/value.rs crates/dialogue_core/tests/branches.rs crates/dialogue_core/tests/dialogues.rs crates/dialogue_core/tests/gates.rs crates/dialogue_core/tests/generated.rs crates/dialogue_core/tests/scenario.rs crates/editor/Cargo.toml crates/editor/licenses/LICENSE.chromium crates/editor/src/access/bridge.rs crates/editor/src/access/collect.rs crates/editor/src/access/collect/tests.rs crates/editor/src/access/mark.rs crates/editor/src/access/mod.rs crates/editor/src/access/platform.rs crates/editor/src/access/reach.rs crates/editor/src/access/widget.rs crates/editor/src/api/access.rs crates/editor/src/api/check.rs crates/editor/src/api/cli.rs crates/editor/src/api/compile.rs crates/editor/src/api/contract.rs crates/editor/src/api/edit/batch.rs crates/editor/src/api/edit/declare.rs crates/editor/src/api/edit/graphs.rs crates/editor/src/api/edit/imports.rs crates/editor/src/api/edit/mod.rs crates/editor/src/api/edit/nodes.rs crates/editor/src/api/edit/report.rs crates/editor/src/api/edit/restore.rs crates/editor/src/api/edit/signature.rs crates/editor/src/api/edit/symbols.rs crates/editor/src/api/edit/write.rs crates/editor/src/api/mod.rs crates/editor/src/api/params.rs crates/editor/src/api/project.rs crates/editor/src/api/query/define.rs crates/editor/src/api/query/kinds.rs crates/editor/src/api/query/lists.rs crates/editor/src/api/query/mod.rs crates/editor/src/api/query/search.rs crates/editor/src/api/query/symbols.rs crates/editor/src/api/query/words.rs crates/editor/src/api/tests.rs crates/editor/src/api/tests/compile.rs crates/editor/src/api/tests/nodes.rs crates/editor/src/api/tests/query.rs crates/editor/src/graph/arrangement.rs crates/editor/src/graph/arrangement/flow.rs crates/editor/src/graph/arrangement/tests.rs crates/editor/src/graph/context.rs crates/editor/src/graph/coordinates.rs crates/editor/src/graph/frames.rs crates/editor/src/graph/geometry.rs crates/editor/src/graph/geometry/declared.rs crates/editor/src/graph/geometry/placement.rs crates/editor/src/graph/gesture.rs crates/editor/src/graph/gesture/camera.rs crates/editor/src/graph/gesture/edge.rs crates/editor/src/graph/gesture/held.rs crates/editor/src/graph/gesture/hover.rs crates/editor/src/graph/gesture/looking.rs crates/editor/src/graph/gesture/release.rs crates/editor/src/graph/gesture/tests.rs crates/editor/src/graph/gesture/tests/aids.rs crates/editor/src/graph/gesture/tests/hover.rs crates/editor/src/graph/gesture/tests/selection.rs crates/editor/src/graph/gesture/tests/wiring.rs crates/editor/src/graph/gesture/wires.rs crates/editor/src/graph/lit.rs crates/editor/src/graph/mod.rs crates/editor/src/graph/paint.rs crates/editor/src/graph/paint/clip.rs crates/editor/src/graph/paint/layers.rs crates/editor/src/graph/paint/layers/tests.rs crates/editor/src/graph/paint/lit.rs crates/editor/src/graph/paint/order.rs crates/editor/src/graph/paint/overlay.rs crates/editor/src/graph/paint/tests.rs crates/editor/src/graph/paint/trace.rs crates/editor/src/graph/semantics.rs crates/editor/src/graph/shapes.rs crates/editor/src/graph/shapes/pins.rs crates/editor/src/graph/shapes/values.rs crates/editor/src/graph/shapes/wire.rs crates/editor/src/graph/shapes/wire/tests.rs crates/editor/src/headless.rs crates/editor/src/icons.rs crates/editor/src/main.rs crates/editor/src/mcp/edits.rs crates/editor/src/mcp/mod.rs crates/editor/src/mcp/protocol.rs crates/editor/src/mcp/server.rs crates/editor/src/mcp/tests.rs crates/editor/src/mcp/tools.rs crates/editor/src/mcp/wire.rs crates/editor/src/storage/alias.rs crates/editor/src/storage/disk.rs crates/editor/src/storage/draft.rs crates/editor/src/storage/journal.rs crates/editor/src/storage/journal/origin.rs crates/editor/src/storage/journal/recover.rs crates/editor/src/storage/manifest.rs crates/editor/src/storage/manifest/tests.rs crates/editor/src/storage/migration.rs crates/editor/src/storage/mod.rs crates/editor/src/storage/names.rs crates/editor/src/storage/preferences.rs crates/editor/src/storage/preferences/tests.rs crates/editor/src/storage/recent.rs crates/editor/src/storage/recent_projects.rs crates/editor/src/storage/recent_projects/tests.rs crates/editor/src/storage/resource_tools.rs crates/editor/src/storage/resource_tools/aside.rs crates/editor/src/storage/resource_tools/legacy.rs crates/editor/src/storage/resource_tools/record.rs crates/editor/src/storage/resource_tools/rows.rs crates/editor/src/storage/resource_tools/tests.rs crates/editor/src/storage/resource_tools/tests/aside.rs crates/editor/src/storage/resource_tools/tests/recovery.rs crates/editor/src/storage/tests.rs crates/editor/src/storage/tests/journal.rs crates/editor/src/storage/tests/publication.rs crates/editor/src/storage/tests/recovery.rs crates/editor/src/studio.rs crates/editor/src/studio/app.rs crates/editor/src/studio/assets.rs crates/editor/src/studio/assets/dropped.rs crates/editor/src/studio/assets/tests.rs crates/editor/src/studio/assist.rs crates/editor/src/studio/assist/tests.rs crates/editor/src/studio/authoring.rs crates/editor/src/studio/authoring/proof.fwdoc crates/editor/src/studio/authoring/tests.rs crates/editor/src/studio/authoring/tests/with_engine.rs crates/editor/src/studio/authoring/told.rs crates/editor/src/studio/authoring/work.rs crates/editor/src/studio/build.rs crates/editor/src/studio/build/admit.rs crates/editor/src/studio/build/answer.rs crates/editor/src/studio/build/compile.rs crates/editor/src/studio/build/destined.rs crates/editor/src/studio/build/diagnostics.rs crates/editor/src/studio/build/diagnostics/tests.rs crates/editor/src/studio/build/export.rs crates/editor/src/studio/build/export/tests.rs crates/editor/src/studio/build/export/tests/with_engine.rs crates/editor/src/studio/build/filter.rs crates/editor/src/studio/build/notes.rs crates/editor/src/studio/build/notes/tests.rs crates/editor/src/studio/build/place.rs crates/editor/src/studio/build/project.rs crates/editor/src/studio/build/project/tests.rs crates/editor/src/studio/build/publish.rs crates/editor/src/studio/build/release.rs crates/editor/src/studio/build/release/tests.rs crates/editor/src/studio/build/request.rs crates/editor/src/studio/build/request/tests.rs crates/editor/src/studio/build/target.rs crates/editor/src/studio/build/tests.rs crates/editor/src/studio/build/tests/answers.rs crates/editor/src/studio/build/tests/gates.rs crates/editor/src/studio/build/tests/iteration.rs crates/editor/src/studio/build/tests/iteration/demo.fwdoc crates/editor/src/studio/build/tests/iteration/fixtures.rs crates/editor/src/studio/build/tests/iteration/report.rs crates/editor/src/studio/build/tests/iteration/window.rs crates/editor/src/studio/build/tests/pins.rs crates/editor/src/studio/build/tests/refusals.rs crates/editor/src/studio/build/tests/with_engine.rs crates/editor/src/studio/build/tests/with_engine/moved.rs crates/editor/src/studio/build/timing.rs crates/editor/src/studio/build/tools.rs crates/editor/src/studio/build/worker.rs crates/editor/src/studio/commands.rs crates/editor/src/studio/contents.rs crates/editor/src/studio/contents/animation.rs crates/editor/src/studio/contents/animation/checks.rs crates/editor/src/studio/contents/query.rs crates/editor/src/studio/contents/rows.rs crates/editor/src/studio/contents/sheet.rs crates/editor/src/studio/contents/strip.rs crates/editor/src/studio/contents/talk.rs crates/editor/src/studio/contents/tests.rs crates/editor/src/studio/contents/tests/animations.rs crates/editor/src/studio/contents/tests/branches.rs crates/editor/src/studio/contents/tests/chosen.rs crates/editor/src/studio/contents/tests/trees.rs crates/editor/src/studio/contents/tests/widgets.rs crates/editor/src/studio/contents/tree.rs crates/editor/src/studio/contents/widget.rs crates/editor/src/studio/create.rs crates/editor/src/studio/declare.rs crates/editor/src/studio/declare/actions.rs crates/editor/src/studio/declare/borrow.rs crates/editor/src/studio/declare/carry.rs crates/editor/src/studio/declare/classes.rs crates/editor/src/studio/declare/exported.rs crates/editor/src/studio/declare/shape.rs crates/editor/src/studio/declare/state.rs crates/editor/src/studio/declare/tests.rs crates/editor/src/studio/declare/tests/carry.rs crates/editor/src/studio/declare/tests/deletion.rs crates/editor/src/studio/declare/tests/deprecation.rs crates/editor/src/studio/declare/tests/drafts.rs crates/editor/src/studio/declare/tests/interfaces.rs crates/editor/src/studio/declare/tests/natives.rs crates/editor/src/studio/declare/tests/nominal.rs crates/editor/src/studio/declare/tests/purity.rs crates/editor/src/studio/declare/values.rs crates/editor/src/studio/designer.rs crates/editor/src/studio/designer/tests.rs crates/editor/src/studio/draft.rs crates/editor/src/studio/express.rs crates/editor/src/studio/express/tests.rs crates/editor/src/studio/fields.rs crates/editor/src/studio/fields/tests.rs crates/editor/src/studio/files.rs crates/editor/src/studio/files/browse.rs crates/editor/src/studio/files/browse/listing.rs crates/editor/src/studio/files/close.rs crates/editor/src/studio/files/command.rs crates/editor/src/studio/files/compare.rs crates/editor/src/studio/files/connect.rs crates/editor/src/studio/files/content.rs crates/editor/src/studio/files/decide.rs crates/editor/src/studio/files/dialog.rs crates/editor/src/studio/files/diff.rs crates/editor/src/studio/files/diff/facts.rs crates/editor/src/studio/files/focus.rs crates/editor/src/studio/files/graphs.rs crates/editor/src/studio/files/integrate.rs crates/editor/src/studio/files/merge.rs crates/editor/src/studio/files/merge/words.rs crates/editor/src/studio/files/projects.rs crates/editor/src/studio/files/recent.rs crates/editor/src/studio/files/recovery.rs crates/editor/src/studio/files/recovery/restore.rs crates/editor/src/studio/files/report.rs crates/editor/src/studio/files/revert.rs crates/editor/src/studio/files/save.rs crates/editor/src/studio/files/set.rs crates/editor/src/studio/files/startup.rs crates/editor/src/studio/files/submit.rs crates/editor/src/studio/files/submit/template.rs crates/editor/src/studio/files/tests.rs crates/editor/src/studio/files/tests/closing.rs crates/editor/src/studio/files/tests/comparing.rs crates/editor/src/studio/files/tests/conflicts.rs crates/editor/src/studio/files/tests/content.rs crates/editor/src/studio/files/tests/documents.rs crates/editor/src/studio/files/tests/drafts.rs crates/editor/src/studio/files/tests/graphs.rs crates/editor/src/studio/files/tests/hub.rs crates/editor/src/studio/files/tests/hub/entered.rs crates/editor/src/studio/files/tests/hub/recovery.rs crates/editor/src/studio/files/tests/merging.rs crates/editor/src/studio/files/tests/openings.rs crates/editor/src/studio/files/tests/operations.rs crates/editor/src/studio/files/tests/projects.rs crates/editor/src/studio/files/tests/saving.rs crates/editor/src/studio/files/tests/sets.rs crates/editor/src/studio/files/tests/sets/interrupted.rs crates/editor/src/studio/files/tests/spread.rs crates/editor/src/studio/files/tests/startup.rs crates/editor/src/studio/files/tests/tables.rs crates/editor/src/studio/files/tests/templates.rs crates/editor/src/studio/files/tests/unknown.rs crates/editor/src/studio/files/tests/unverified.rs crates/editor/src/studio/files/verify.rs crates/editor/src/studio/frames.rs crates/editor/src/studio/given.rs crates/editor/src/studio/given/tests.rs crates/editor/src/studio/help.rs crates/editor/src/studio/keys.rs crates/editor/src/studio/menu.rs crates/editor/src/studio/menu/command.rs crates/editor/src/studio/menu/context.rs crates/editor/src/studio/menu/keyboard.rs crates/editor/src/studio/menu/palette.rs crates/editor/src/studio/menu/palette/tests.rs crates/editor/src/studio/menu/submenus.rs crates/editor/src/studio/navigate.rs crates/editor/src/studio/navigate/marks.rs crates/editor/src/studio/navigate/search.rs crates/editor/src/studio/navigate/shelf.rs crates/editor/src/studio/navigate/spread.rs crates/editor/src/studio/navigate/tests.rs crates/editor/src/studio/node_palette.rs crates/editor/src/studio/node_palette/collections.rs crates/editor/src/studio/node_palette/objects.rs crates/editor/src/studio/reference.rs crates/editor/src/studio/reference/drift.rs crates/editor/src/studio/reference/fetch.rs crates/editor/src/studio/reference/pick.rs crates/editor/src/studio/reference/scripts.rs crates/editor/src/studio/reference/tests.rs crates/editor/src/studio/reference/tests/project.rs crates/editor/src/studio/resize.rs crates/editor/src/studio/resize/tests.rs crates/editor/src/studio/resource_tools.rs crates/editor/src/studio/resource_tools/apply.rs crates/editor/src/studio/resource_tools/arguments.rs crates/editor/src/studio/resource_tools/compose.rs crates/editor/src/studio/resource_tools/compose/flow.rs crates/editor/src/studio/resource_tools/compose/form.rs crates/editor/src/studio/resource_tools/compose/listing.rs crates/editor/src/studio/resource_tools/compose/tests.rs crates/editor/src/studio/resource_tools/compose/tree.rs crates/editor/src/studio/resource_tools/legacy.rs crates/editor/src/studio/resource_tools/preview.rs crates/editor/src/studio/resource_tools/report.rs crates/editor/src/studio/resource_tools/selection.rs crates/editor/src/studio/resource_tools/tests.rs crates/editor/src/studio/resource_tools/tests/access.rs crates/editor/src/studio/resource_tools/tests/forms.rs crates/editor/src/studio/resource_tools/tests/session.rs crates/editor/src/studio/run.rs crates/editor/src/studio/run/control.rs crates/editor/src/studio/run/faults.rs crates/editor/src/studio/run/form.rs crates/editor/src/studio/run/form/tests.rs crates/editor/src/studio/run/instances.rs crates/editor/src/studio/run/judge.rs crates/editor/src/studio/run/judge/tests.rs crates/editor/src/studio/run/launch.rs crates/editor/src/studio/run/passed.rs crates/editor/src/studio/run/peers.rs crates/editor/src/studio/run/peers/tests.rs crates/editor/src/studio/run/points.rs crates/editor/src/studio/run/profiled.rs crates/editor/src/studio/run/project.rs crates/editor/src/studio/run/report.rs crates/editor/src/studio/run/since.rs crates/editor/src/studio/run/sites.rs crates/editor/src/studio/run/sites/operations.rs crates/editor/src/studio/run/sites/tests.rs crates/editor/src/studio/run/tail.rs crates/editor/src/studio/run/tests.rs crates/editor/src/studio/run/tests/debugged.rs crates/editor/src/studio/run/tests/imports.rs crates/editor/src/studio/run/tests/recorded.rs crates/editor/src/studio/run/tests/states.rs crates/editor/src/studio/run/tests/with_engine.rs crates/editor/src/studio/run/traced.rs crates/editor/src/studio/run/values.rs crates/editor/src/studio/run/worker.rs crates/editor/src/studio/selection.rs crates/editor/src/studio/selection/reveal.rs crates/editor/src/studio/selection/tests.rs crates/editor/src/studio/selection/tests/keyboard.rs crates/editor/src/studio/settings.rs crates/editor/src/studio/settings/tests.rs crates/editor/src/studio/symbols.rs crates/editor/src/studio/tabs.rs crates/editor/src/studio/trust.rs crates/editor/src/studio/trust/tests.rs crates/editor/src/studio/update.rs crates/editor/src/studio/update/held.rs crates/editor/src/studio/update/tests.rs crates/editor/src/studio/view.rs crates/editor/src/studio/view/dialog.rs crates/editor/src/studio/view/dialog/assets.rs crates/editor/src/studio/view/dialog/authoring.rs crates/editor/src/studio/view/dialog/browse.rs crates/editor/src/studio/view/dialog/commands.rs crates/editor/src/studio/view/dialog/diff.rs crates/editor/src/studio/view/dialog/documents.rs crates/editor/src/studio/view/dialog/export.rs crates/editor/src/studio/view/dialog/formula.rs crates/editor/src/studio/view/dialog/graphs.rs crates/editor/src/studio/view/dialog/merge.rs crates/editor/src/studio/view/dialog/migrate.rs crates/editor/src/studio/view/dialog/resource_tools.rs crates/editor/src/studio/view/dialog/resource_tools/arguments.rs crates/editor/src/studio/view/dialog/resource_tools/report.rs crates/editor/src/studio/view/dialog/rows.rs crates/editor/src/studio/view/dialog/settings.rs crates/editor/src/studio/view/dialog/spread.rs crates/editor/src/studio/view/footer.rs crates/editor/src/studio/view/panels.rs crates/editor/src/studio/view/panels/choices.rs crates/editor/src/studio/view/panels/debugger.rs crates/editor/src/studio/view/panels/debugger/breakpoints.rs crates/editor/src/studio/view/panels/debugger/games.rs crates/editor/src/studio/view/panels/debugger/instances.rs crates/editor/src/studio/view/panels/debugger/profiler.rs crates/editor/src/studio/view/panels/debugger/recorded.rs crates/editor/src/studio/view/panels/debugger/trace.rs crates/editor/src/studio/view/panels/debugger/values.rs crates/editor/src/studio/view/panels/declared.rs crates/editor/src/studio/view/panels/declared/classes.rs crates/editor/src/studio/view/panels/declared/contents.rs crates/editor/src/studio/view/panels/declared/deprecation.rs crates/editor/src/studio/view/panels/declared/document.rs crates/editor/src/studio/view/panels/declared/exported.rs crates/editor/src/studio/view/panels/declared/forms.rs crates/editor/src/studio/view/panels/declared/imported.rs crates/editor/src/studio/view/panels/declared/lists.rs crates/editor/src/studio/view/panels/declared/natives.rs crates/editor/src/studio/view/panels/declared/remote.rs crates/editor/src/studio/view/panels/declared/services.rs crates/editor/src/studio/view/panels/declared/signature.rs crates/editor/src/studio/view/panels/declared/types.rs crates/editor/src/studio/view/panels/dialogue.rs crates/editor/src/studio/view/panels/dock.rs crates/editor/src/studio/view/panels/explorer.rs crates/editor/src/studio/view/panels/findings.rs crates/editor/src/studio/view/panels/flow.rs crates/editor/src/studio/view/panels/inspector.rs crates/editor/src/studio/view/panels/listen.rs crates/editor/src/studio/view/panels/offer.rs crates/editor/src/studio/view/panels/output.rs crates/editor/src/studio/view/panels/palette.rs crates/editor/src/studio/view/panels/query.rs crates/editor/src/studio/view/panels/scene_tree.rs crates/editor/src/studio/view/panels/scene_tree/tests.rs crates/editor/src/studio/view/panels/scene_tree/words.rs crates/editor/src/studio/view/panels/search.rs crates/editor/src/studio/view/panels/state_machine.rs crates/editor/src/studio/view/panels/state_machine/fields.rs crates/editor/src/studio/view/panels/state_tree.rs crates/editor/src/studio/view/panels/state_tree/choice.rs crates/editor/src/studio/view/panels/state_tree/link.rs crates/editor/src/studio/view/panels/state_tree/scope.rs crates/editor/src/studio/view/panels/state_tree/tasks.rs crates/editor/src/studio/view/panels/state_tree/tests.rs crates/editor/src/studio/view/panels/state_tree/variables.rs crates/editor/src/studio/view/panels/table.rs crates/editor/src/studio/view/panels/table/tests.rs crates/editor/src/studio/view/panels/timeline.rs crates/editor/src/studio/view/panels/timeline/curve.rs crates/editor/src/studio/view/panels/timeline/strip.rs crates/editor/src/studio/view/panels/timeline/strip/paint.rs crates/editor/src/studio/view/panels/widget_tree.rs crates/editor/src/studio/view/panels/widget_tree/picture.rs crates/editor/src/studio/view/panels/widget_tree/preview.rs crates/editor/src/studio/view/panels/widget_tree/properties.rs crates/editor/src/studio/view/panels/widget_tree/tests.rs crates/editor/src/studio/view/parked.rs crates/editor/src/studio/view/safe.rs crates/editor/src/studio/view/tabs.rs crates/editor/src/studio/view/tests.rs crates/editor/src/studio/view/workspace.rs crates/editor/src/studio/view/zoom.rs crates/editor/src/studio/welcome.rs crates/editor/src/studio/welcome/adopt.rs crates/editor/src/studio/welcome/adopt/commit.rs crates/editor/src/studio/welcome/adopt/commit/tests.rs crates/editor/src/studio/welcome/adopt/plan.rs crates/editor/src/studio/welcome/adopt/plan/classes.rs crates/editor/src/studio/welcome/adopt/plan/tests.rs crates/editor/src/studio/welcome/adopt/report.rs crates/editor/src/studio/welcome/adopt/tests.rs crates/editor/src/studio/welcome/cards.rs crates/editor/src/studio/welcome/choose.rs crates/editor/src/studio/welcome/choose/tests.rs crates/editor/src/studio/welcome/create.rs crates/editor/src/studio/welcome/create/tests.rs crates/editor/src/studio/welcome/document.rs crates/editor/src/studio/welcome/document/tests.rs crates/editor/src/studio/welcome/enter.rs crates/editor/src/studio/welcome/entry.rs crates/editor/src/studio/welcome/flow.rs crates/editor/src/studio/welcome/open.rs crates/editor/src/studio/welcome/open/tests.rs crates/editor/src/studio/welcome/publish.rs crates/editor/src/studio/welcome/publish/tests.rs crates/editor/src/studio/welcome/recents.rs crates/editor/src/studio/welcome/recents/tests.rs crates/editor/src/studio/welcome/route.rs crates/editor/src/studio/welcome/route/tests.rs crates/editor/src/studio/welcome/rows.rs crates/editor/src/studio/welcome/templates.rs crates/editor/src/studio/welcome/templates/tests.rs crates/editor/src/studio/welcome/view.rs crates/editor/src/studio/welcome/view/actions.rs crates/editor/src/studio/welcome/view/choose.rs crates/editor/src/studio/welcome/view/list.rs crates/editor/src/studio/welcome/view/new.rs crates/editor/src/studio/welcome/view/review.rs crates/editor/src/studio/welcome/view/steps.rs crates/editor/src/studio/wires.rs crates/editor/src/studio/wires/settled.rs crates/editor/src/studio/wires/tests.rs crates/editor/src/studio/workspace.rs crates/editor/src/studio/workspace/ancestry.rs crates/editor/src/studio/workspace/declare.rs crates/editor/src/studio/workspace/document.rs crates/editor/src/studio/workspace/sample.rs crates/editor/src/studio/workspace/tests.rs crates/editor/src/studio/workspace/tests/structure.rs crates/editor/src/theme.rs crates/editor/src/theme/tests.rs crates/editor/tests/api.rs crates/editor/tests/api_compile.rs crates/editor/tests/api_edit.rs crates/editor/tests/cli.rs crates/editor/tests/delivery.rs crates/editor/tests/docs_examples.rs crates/editor/tests/mcp/cancel.rs crates/editor/tests/mcp/client.rs crates/editor/tests/mcp/main.rs crates/gas_core/Cargo.toml crates/gas_core/src/attributes/aggregate.rs crates/gas_core/src/attributes/dependencies.rs crates/gas_core/src/attributes/evaluate.rs crates/gas_core/src/attributes/journal.rs crates/gas_core/src/attributes/mod.rs crates/gas_core/src/attributes/rules.rs crates/gas_core/src/attributes/storage.rs crates/gas_core/src/attributes/write.rs crates/gas_core/src/cues/catalog.rs crates/gas_core/src/cues/mod.rs crates/gas_core/src/cues/playbacks.rs crates/gas_core/src/effects/active.rs crates/gas_core/src/effects/capture.rs crates/gas_core/src/effects/component.rs crates/gas_core/src/effects/definition.rs crates/gas_core/src/effects/evaluate.rs crates/gas_core/src/effects/execution.rs crates/gas_core/src/effects/mod.rs crates/gas_core/src/effects/outcome.rs crates/gas_core/src/effects/query.rs crates/gas_core/src/effects/request.rs crates/gas_core/src/effects/rules.rs crates/gas_core/src/effects/spec.rs crates/gas_core/src/identity/entity.rs crates/gas_core/src/identity/handles.rs crates/gas_core/src/identity/mod.rs crates/gas_core/src/lib.rs crates/gas_core/src/library/mod.rs crates/gas_core/src/library/validate.rs crates/gas_core/src/magnitudes/attribute_based.rs crates/gas_core/src/magnitudes/curve.rs crates/gas_core/src/magnitudes/mod.rs crates/gas_core/src/net/authority.rs crates/gas_core/src/net/catalog.rs crates/gas_core/src/net/codec.rs crates/gas_core/src/net/envelope.rs crates/gas_core/src/net/intents.rs crates/gas_core/src/net/journal.rs crates/gas_core/src/net/message.rs crates/gas_core/src/net/mod.rs crates/gas_core/src/net/names.rs crates/gas_core/src/net/notice.rs crates/gas_core/src/net/payload.rs crates/gas_core/src/net/reader.rs crates/gas_core/src/net/records.rs crates/gas_core/src/net/registry.rs crates/gas_core/src/net/replication.rs crates/gas_core/src/net/serialize.rs crates/gas_core/src/net/session/activation.rs crates/gas_core/src/net/session/batch.rs crates/gas_core/src/net/session/cues.rs crates/gas_core/src/net/session/intake.rs crates/gas_core/src/net/session/mod.rs crates/gas_core/src/net/session/receive.rs crates/gas_core/src/net/session/requests.rs crates/gas_core/src/net/session/settle.rs crates/gas_core/src/net/session/states.rs crates/gas_core/src/net/state.rs crates/gas_core/src/net/stream.rs crates/gas_core/src/net/writer.rs crates/gas_core/src/observe/history.rs crates/gas_core/src/observe/mod.rs crates/gas_core/src/signals/context.rs crates/gas_core/src/signals/cue.rs crates/gas_core/src/signals/event.rs crates/gas_core/src/signals/mod.rs crates/gas_core/src/signals/target.rs crates/gas_core/src/tags/counts.rs crates/gas_core/src/tags/declarations.rs crates/gas_core/src/tags/mod.rs crates/gas_core/src/tags/query.rs crates/gas_core/src/tags/table.rs crates/gas_core/src/targeting/filter.rs crates/gas_core/src/targeting/mod.rs crates/gas_core/src/targeting/provider.rs crates/gas_core/src/targeting/report.rs crates/gas_core/src/values/mod.rs crates/gas_core/src/world/ability/activate.rs crates/gas_core/src/world/ability/answers.rs crates/gas_core/src/world/ability/behaviour.rs crates/gas_core/src/world/ability/check.rs crates/gas_core/src/world/ability/commit.rs crates/gas_core/src/world/ability/cooldown.rs crates/gas_core/src/world/ability/cost.rs crates/gas_core/src/world/ability/definition.rs crates/gas_core/src/world/ability/effects.rs crates/gas_core/src/world/ability/end.rs crates/gas_core/src/world/ability/grant.rs crates/gas_core/src/world/ability/group.rs crates/gas_core/src/world/ability/input.rs crates/gas_core/src/world/ability/mod.rs crates/gas_core/src/world/ability/reading.rs crates/gas_core/src/world/ability/registry.rs crates/gas_core/src/world/ability/resume.rs crates/gas_core/src/world/ability/set.rs crates/gas_core/src/world/ability/sync.rs crates/gas_core/src/world/ability/tags.rs crates/gas_core/src/world/ability/task.rs crates/gas_core/src/world/ability/tasks.rs crates/gas_core/src/world/ability/timing.rs crates/gas_core/src/world/ability/trigger.rs crates/gas_core/src/world/ability/watch.rs crates/gas_core/src/world/actor.rs crates/gas_core/src/world/apply.rs crates/gas_core/src/world/chain.rs crates/gas_core/src/world/command.rs crates/gas_core/src/world/command_budget.rs crates/gas_core/src/world/commit.rs crates/gas_core/src/world/cues.rs crates/gas_core/src/world/entity.rs crates/gas_core/src/world/entity_scans.rs crates/gas_core/src/world/hooks.rs crates/gas_core/src/world/inhibition.rs crates/gas_core/src/world/live.rs crates/gas_core/src/world/mod.rs crates/gas_core/src/world/mutations.rs crates/gas_core/src/world/notice.rs crates/gas_core/src/world/persist/load.rs crates/gas_core/src/world/persist/mod.rs crates/gas_core/src/world/persist/pending.rs crates/gas_core/src/world/persist/restore.rs crates/gas_core/src/world/persist/runs.rs crates/gas_core/src/world/persist/save.rs crates/gas_core/src/world/persist/scholar.rs crates/gas_core/src/world/persist/scribe.rs crates/gas_core/src/world/predicted.rs crates/gas_core/src/world/publish.rs crates/gas_core/src/world/removal.rs crates/gas_core/src/world/replicated.rs crates/gas_core/src/world/room.rs crates/gas_core/src/world/schedule.rs crates/gas_core/src/world/scope.rs crates/gas_core/src/world/stack_index.rs crates/gas_core/src/world/stack_index/tests.rs crates/gas_core/src/world/stack_index/tests/order.rs crates/gas_core/src/world/stacking.rs crates/gas_core/src/world/targeting.rs crates/gas_core/tests/allocations.rs crates/gas_core/tests/allocations/costs.rs crates/gas_core/tests/allocations/nested.rs crates/gas_core/tests/allocations/scope.rs crates/gas_core/tests/bounds_rules.rs crates/gas_core/tests/gas/abilities/activation.rs crates/gas_core/tests/gas/abilities/commit.rs crates/gas_core/tests/gas/abilities/effects.rs crates/gas_core/tests/gas/abilities/fixture.rs crates/gas_core/tests/gas/abilities/granting.rs crates/gas_core/tests/gas/abilities/input.rs crates/gas_core/tests/gas/abilities/mod.rs crates/gas_core/tests/gas/abilities/pricing.rs crates/gas_core/tests/gas/abilities/receipts.rs crates/gas_core/tests/gas/abilities/sets.rs crates/gas_core/tests/gas/abilities/tags.rs crates/gas_core/tests/gas/abilities/tasks.rs crates/gas_core/tests/gas/abilities/triggers.rs crates/gas_core/tests/gas/attributes/aggregation.rs crates/gas_core/tests/gas/attributes/captures.rs crates/gas_core/tests/gas/attributes/dependencies.rs crates/gas_core/tests/gas/attributes/fixture.rs crates/gas_core/tests/gas/attributes/mod.rs crates/gas_core/tests/gas/attributes/rollback.rs crates/gas_core/tests/gas/attributes/storage.rs crates/gas_core/tests/gas/cues/mod.rs crates/gas_core/tests/gas/entity/mod.rs crates/gas_core/tests/gas/identity.rs crates/gas_core/tests/gas/library.rs crates/gas_core/tests/gas/magnitudes.rs crates/gas_core/tests/gas/main.rs crates/gas_core/tests/gas/net/envelope.rs crates/gas_core/tests/gas/net/mod.rs crates/gas_core/tests/gas/net/replication.rs crates/gas_core/tests/gas/net/session.rs crates/gas_core/tests/gas/net/wire.rs crates/gas_core/tests/gas/observe.rs crates/gas_core/tests/gas/persist.rs crates/gas_core/tests/gas/persist_runs.rs crates/gas_core/tests/gas/signals.rs crates/gas_core/tests/gas/tag_counts.rs crates/gas_core/tests/gas/tags.rs crates/gas_core/tests/gas/targeting/mod.rs crates/gas_core/tests/gas/values.rs crates/gas_core/tests/gas/world/clocks.rs crates/gas_core/tests/gas/world/commands.rs crates/gas_core/tests/gas/world/computed.rs crates/gas_core/tests/gas/world/fixture.rs crates/gas_core/tests/gas/world/hooks.rs crates/gas_core/tests/gas/world/mod.rs crates/gas_core/tests/gas/world/queries.rs crates/gas_core/tests/gas/world/requirements.rs crates/gas_core/tests/gas/world/scope.rs crates/gas_core/tests/gas/world/stacking.rs crates/gas_core/tests/generated.rs crates/gas_core/tests/perf.rs crates/gas_core/tests/perf/crowd.rs crates/gas_core/tests/perf/report.rs crates/gas_core/tests/turn_rules.rs crates/gas_godot/Cargo.toml crates/gas_godot/examples/cue_host/allocations.rs crates/gas_godot/examples/cue_host/main.rs crates/gas_godot/examples/gas_probe/dash.rs crates/gas_godot/examples/gas_probe/main.rs crates/gas_godot/examples/gas_probe/setup.rs crates/gas_godot/src/animation/claim.rs crates/gas_godot/src/animation/mod.rs crates/gas_godot/src/animation/surface.rs crates/gas_godot/src/component.rs crates/gas_godot/src/cues/args.rs crates/gas_godot/src/cues/effects.rs crates/gas_godot/src/cues/hooks.rs crates/gas_godot/src/cues/mod.rs crates/gas_godot/src/cues/notify.rs crates/gas_godot/src/cues/present.rs crates/gas_godot/src/cues/spawn.rs crates/gas_godot/src/cues/stage.rs crates/gas_godot/src/debug/mod.rs crates/gas_godot/src/debug/overlay.rs crates/gas_godot/src/debug/pages.rs crates/gas_godot/src/debug/tests.rs crates/gas_godot/src/facade.rs crates/gas_godot/src/facade/grants.rs crates/gas_godot/src/facade/net.rs crates/gas_godot/src/facade/save.rs crates/gas_godot/src/failure.rs crates/gas_godot/src/host.rs crates/gas_godot/src/lib.rs crates/gas_godot/src/locator.rs crates/gas_godot/src/net/mod.rs crates/gas_godot/src/net/said.rs crates/gas_godot/src/net/trace.rs crates/gas_godot/src/net/transport.rs crates/gas_godot/src/relay.rs crates/gas_godot/src/report.rs crates/gas_godot/src/scene.rs crates/gas_godot/src/targeting/aim.rs crates/gas_godot/src/targeting/mod.rs crates/gas_godot/src/targeting/preset.rs crates/gas_godot/src/targeting/request.rs crates/gas_godot/src/targeting/reticle.rs crates/gas_godot/src/targeting/service.rs crates/gas_godot/src/tasks/animation.rs crates/gas_godot/src/tasks/mod.rs crates/gas_godot/src/tasks/motion.rs crates/gas_godot/src/tasks/spawn.rs crates/gas_godot/src/tasks/visualize.rs crates/gas_godot/src/values.rs crates/gas_godot/tests/engine.rs crates/godot/Cargo.toml crates/godot/src/bridge.rs crates/godot/src/development/catalog.rs crates/godot/src/development/catalog/tests.rs crates/godot/src/development/contract.rs crates/godot/src/development/contract/tests.rs crates/godot/src/development/dict.rs crates/godot/src/development/mod.rs crates/godot/src/development/preview.rs crates/godot/src/development/preview/copy.rs crates/godot/src/development/preview/refusal.rs crates/godot/src/development/preview/report.rs crates/godot/src/development/proof.rs crates/godot/src/development/sandbox.rs crates/godot/src/development/tool.rs crates/godot/src/development/tool/arguments.rs crates/godot/src/development/tool/compose.rs crates/godot/src/development/tool/compose/act.rs crates/godot/src/development/tool/depends.rs crates/godot/src/development/tool/owners.rs crates/godot/src/development/tool/refs.rs crates/godot/src/development/tool/sets.rs crates/godot/src/lib.rs crates/inventory_core/Cargo.toml crates/inventory_core/src/catalog.rs crates/inventory_core/src/equipment/grants.rs crates/inventory_core/src/equipment/kit.rs crates/inventory_core/src/equipment/mod.rs crates/inventory_core/src/equipment/persist.rs crates/inventory_core/src/equipment/wear.rs crates/inventory_core/src/error.rs crates/inventory_core/src/ids.rs crates/inventory_core/src/inventory/add.rs crates/inventory_core/src/inventory/bundle.rs crates/inventory_core/src/inventory/edit.rs crates/inventory_core/src/inventory/grid.rs crates/inventory_core/src/inventory/mod.rs crates/inventory_core/src/inventory/persist.rs crates/inventory_core/src/inventory/sort.rs crates/inventory_core/src/lib.rs crates/inventory_core/tests/equipment.rs crates/inventory_core/tests/grants.rs crates/inventory_core/tests/inventory.rs crates/inventory_core/tests/load.rs crates/quest_core/Cargo.toml crates/quest_core/src/book.rs crates/quest_core/src/gas.rs crates/quest_core/src/ids.rs crates/quest_core/src/lib.rs crates/quest_core/src/log/flow.rs crates/quest_core/src/log/input.rs crates/quest_core/src/log/mod.rs crates/quest_core/src/log/persist.rs crates/quest_core/src/reward.rs crates/quest_core/tests/integrated.rs crates/quest_core/tests/late.rs crates/quest_core/tests/quests.rs crates/rpg_godot/Cargo.toml crates/rpg_godot/src/act.rs crates/rpg_godot/src/bag.rs crates/rpg_godot/src/bag/bundle.rs crates/rpg_godot/src/bag/reads.rs crates/rpg_godot/src/content.rs crates/rpg_godot/src/gear.rs crates/rpg_godot/src/journal.rs crates/rpg_godot/src/journal/watch.rs crates/rpg_godot/src/lib.rs crates/rpg_godot/src/talk.rs crates/rpg_godot/src/talk/actions.rs crates/rpg_godot/src/talk/cues.rs crates/rpg_godot/src/talk/memory.rs crates/rpg_godot/src/talk/text.rs crates/snapshot/Cargo.toml crates/snapshot/src/lib.rs crates/snapshot/tests/round_trip.rs crates/states_core/Cargo.toml crates/states_core/src/compiled.rs crates/states_core/src/compiled/board.rs crates/states_core/src/compiled/observed.rs crates/states_core/src/compiled/value.rs crates/states_core/src/events.rs crates/states_core/src/gas.rs crates/states_core/src/instance.rs crates/states_core/src/instance/commit.rs crates/states_core/src/instance/persist.rs crates/states_core/src/level.rs crates/states_core/src/lib.rs crates/states_core/src/query.rs crates/states_core/src/query/generate.rs crates/states_core/src/query/job.rs crates/states_core/src/query/replay.rs crates/states_core/src/query/service.rs crates/states_core/src/scope.rs crates/states_core/src/select.rs crates/states_core/src/tree.rs crates/states_core/tests/compiled.rs crates/states_core/tests/duties.rs crates/states_core/tests/eligibility.rs crates/states_core/tests/generated/trees.rs crates/states_core/tests/lifecycle.rs crates/states_core/tests/persist.rs crates/states_core/tests/query.rs crates/states_core/tests/replay.rs crates/states_core/tests/scope.rs crates/states_core/tests/selection.rs crates/states_core/tests/support/mod.rs crates/states_core/tests/tasks.rs crates/states_core/tests/written.rs crates/states_godot/Cargo.toml crates/states_godot/examples/states_check/cost.rs crates/states_godot/examples/states_check/cost/arena.rs crates/states_godot/examples/states_check/cost/points.rs crates/states_godot/examples/states_check/drive.rs crates/states_godot/examples/states_check/look.rs crates/states_godot/examples/states_check/main.rs crates/states_godot/examples/states_check/replaced.rs crates/states_godot/examples/states_check/reports.rs crates/states_godot/examples/states_check/seeded.rs crates/states_godot/examples/states_check/stall.rs crates/states_godot/examples/states_check/trade.rs crates/states_godot/examples/states_check/trade/gossip.rs crates/states_godot/examples/states_check/trade/talks.rs crates/states_godot/src/announce.rs crates/states_godot/src/duties.rs crates/states_godot/src/halt.rs crates/states_godot/src/lib.rs crates/states_godot/src/maps.rs crates/states_godot/src/measure.rs crates/states_godot/src/probe.rs crates/states_godot/src/queries.rs crates/states_godot/src/runner.rs crates/states_godot/src/save.rs crates/states_godot/src/seek.rs crates/states_godot/src/show.rs crates/states_godot/src/variables.rs crates/states_godot/tests/engine.rs crates/visual/Cargo.toml crates/visual/src/authoring/actions.rs crates/visual/src/authoring/borrowing.rs crates/visual/src/authoring/carry.rs crates/visual/src/authoring/classes.rs crates/visual/src/authoring/contents.rs crates/visual/src/authoring/diagnostics.rs crates/visual/src/authoring/diagnostics/calls.rs crates/visual/src/authoring/diagnostics/code.rs crates/visual/src/authoring/diagnostics/cycles.rs crates/visual/src/authoring/diagnostics/declarations.rs crates/visual/src/authoring/diagnostics/flow.rs crates/visual/src/authoring/diagnostics/flow/assignment.rs crates/visual/src/authoring/diagnostics/flow/dominance.rs crates/visual/src/authoring/diagnostics/flow/passage.rs crates/visual/src/authoring/diagnostics/flow/pending.rs crates/visual/src/authoring/diagnostics/screens.rs crates/visual/src/authoring/editing.rs crates/visual/src/authoring/error.rs crates/visual/src/authoring/expand.rs crates/visual/src/authoring/express.rs crates/visual/src/authoring/extract.rs crates/visual/src/authoring/extract/cut.rs crates/visual/src/authoring/formula.rs crates/visual/src/authoring/functions.rs crates/visual/src/authoring/game.rs crates/visual/src/authoring/graphs.rs crates/visual/src/authoring/history.rs crates/visual/src/authoring/history/tests.rs crates/visual/src/authoring/imports.rs crates/visual/src/authoring/interfaces.rs crates/visual/src/authoring/lending.rs crates/visual/src/authoring/macros.rs crates/visual/src/authoring/merging.rs crates/visual/src/authoring/mod.rs crates/visual/src/authoring/natives.rs crates/visual/src/authoring/overrides.rs crates/visual/src/authoring/paste.rs crates/visual/src/authoring/place.rs crates/visual/src/authoring/plan.rs crates/visual/src/authoring/plan/consequences.rs crates/visual/src/authoring/plan/draft.rs crates/visual/src/authoring/plan/refactor.rs crates/visual/src/authoring/promises.rs crates/visual/src/authoring/references.rs crates/visual/src/authoring/removal.rs crates/visual/src/authoring/replacing.rs crates/visual/src/authoring/retarget.rs crates/visual/src/authoring/stated.rs crates/visual/src/authoring/taken.rs crates/visual/src/authoring/types.rs crates/visual/src/authoring/variables.rs crates/visual/src/catalog/describe.rs crates/visual/src/catalog/mod.rs crates/visual/src/catalog/offer.rs crates/visual/src/catalog/search.rs crates/visual/src/catalog/text.rs crates/visual/src/catalog/text/read.rs crates/visual/src/document/connections.rs crates/visual/src/document/decode.rs crates/visual/src/document/decode/classes.rs crates/visual/src/document/decode/contents.rs crates/visual/src/document/decode/deprecated.rs crates/visual/src/document/decode/dialogue.rs crates/visual/src/document/decode/exports.rs crates/visual/src/document/decode/interfaces.rs crates/visual/src/document/decode/lines.rs crates/visual/src/document/decode/natives.rs crates/visual/src/document/decode/node.rs crates/visual/src/document/decode/query.rs crates/visual/src/document/decode/remote.rs crates/visual/src/document/decode/screens.rs crates/visual/src/document/decode/settings.rs crates/visual/src/document/decode/state_tree.rs crates/visual/src/document/decode/symbols.rs crates/visual/src/document/dialect.rs crates/visual/src/document/encode.rs crates/visual/src/document/encode/breakpoint.rs crates/visual/src/document/encode/contents.rs crates/visual/src/document/encode/declaration.rs crates/visual/src/document/encode/deprecated.rs crates/visual/src/document/encode/dialogue.rs crates/visual/src/document/encode/exports.rs crates/visual/src/document/encode/interfaces.rs crates/visual/src/document/encode/query.rs crates/visual/src/document/encode/remote.rs crates/visual/src/document/encode/screens.rs crates/visual/src/document/encode/state_tree.rs crates/visual/src/document/explain.rs crates/visual/src/document/merge.rs crates/visual/src/document/merge/natives.rs crates/visual/src/document/merge/rebase.rs crates/visual/src/document/merge/subjects.rs crates/visual/src/document/mod.rs crates/visual/src/document/names.rs crates/visual/src/document/names/content.rs crates/visual/src/document/names/flow.rs crates/visual/src/document/names/gather.rs crates/visual/src/document/names/listen.rs crates/visual/src/document/names/refer.rs crates/visual/src/document/names/service.rs crates/visual/src/document/values.rs crates/visual/src/document/words.rs crates/visual/src/graph/builtin.rs crates/visual/src/graph/contract.rs crates/visual/src/graph/document.rs crates/visual/src/graph/flow.rs crates/visual/src/graph/fragment.rs crates/visual/src/graph/frame.rs crates/visual/src/graph/gather.rs crates/visual/src/graph/given.rs crates/visual/src/graph/history.rs crates/visual/src/graph/kind.rs crates/visual/src/graph/kind/about.rs crates/visual/src/graph/listen.rs crates/visual/src/graph/literal.rs crates/visual/src/graph/mod.rs crates/visual/src/graph/node.rs crates/visual/src/graph/nominals.rs crates/visual/src/graph/operation.rs crates/visual/src/graph/operator.rs crates/visual/src/graph/refer.rs crates/visual/src/graph/relation.rs crates/visual/src/graph/send.rs crates/visual/src/graph/service.rs crates/visual/src/graph/service/parts.rs crates/visual/src/graph/service/words.rs crates/visual/src/graph/session.rs crates/visual/src/graph/session/breakpoints.rs crates/visual/src/graph/session/compound.rs crates/visual/src/graph/session/error.rs crates/visual/src/graph/session/frame.rs crates/visual/src/graph/session/group.rs crates/visual/src/graph/session/import.rs crates/visual/src/graph/session/links.rs crates/visual/src/graph/session/rewrite.rs crates/visual/src/graph/session/rewrite/admission.rs crates/visual/src/graph/session/rewrite/tests.rs crates/visual/src/graph/session/snapshot.rs crates/visual/src/graph/session/unresolved.rs crates/visual/src/graph/slots.rs crates/visual/src/graph/trigger.rs crates/visual/src/graph/value.rs crates/visual/src/lib.rs crates/visual/src/semantic/admission.rs crates/visual/src/semantic/admission/names.rs crates/visual/src/semantic/classes.rs crates/visual/src/semantic/completeness.rs crates/visual/src/semantic/content.rs crates/visual/src/semantic/content/animation.rs crates/visual/src/semantic/content/animation/edit.rs crates/visual/src/semantic/content/dialogue.rs crates/visual/src/semantic/content/dialogue/act.rs crates/visual/src/semantic/content/dialogue/edit.rs crates/visual/src/semantic/content/dialogue/edit/check.rs crates/visual/src/semantic/content/dialogue/edit/offer.rs crates/visual/src/semantic/content/dialogue/edit/trade.rs crates/visual/src/semantic/content/dialogue/runs.rs crates/visual/src/semantic/content/query.rs crates/visual/src/semantic/content/query/edit.rs crates/visual/src/semantic/content/query/identity.rs crates/visual/src/semantic/content/sheet.rs crates/visual/src/semantic/content/timeline.rs crates/visual/src/semantic/content/tree.rs crates/visual/src/semantic/content/tree/choose.rs crates/visual/src/semantic/content/tree/edit.rs crates/visual/src/semantic/content/tree/fields.rs crates/visual/src/semantic/content/tree/identity.rs crates/visual/src/semantic/content/tree/link.rs crates/visual/src/semantic/content/tree/tasks.rs crates/visual/src/semantic/content/tree/variables.rs crates/visual/src/semantic/content/widget.rs crates/visual/src/semantic/content/widget/class.rs crates/visual/src/semantic/content/widget/edit.rs crates/visual/src/semantic/content/widget/shown.rs crates/visual/src/semantic/every.rs crates/visual/src/semantic/exported.rs crates/visual/src/semantic/interface.rs crates/visual/src/semantic/mod.rs crates/visual/src/semantic/native.rs crates/visual/src/semantic/notation.rs crates/visual/src/semantic/promises.rs crates/visual/src/semantic/receivers.rs crates/visual/src/semantic/remote.rs crates/visual/src/semantic/resolve.rs crates/visual/src/semantic/resolve/collections.rs crates/visual/src/semantic/resolve/contents.rs crates/visual/src/semantic/resolve/flow.rs crates/visual/src/semantic/resolve/gather.rs crates/visual/src/semantic/resolve/refer.rs crates/visual/src/semantic/resolve/service.rs crates/visual/src/semantic/resolve/signals.rs crates/visual/src/semantic/resolve/values.rs crates/visual/src/semantic/settings.rs crates/visual/src/semantic/source.rs crates/visual/src/semantic/types.rs crates/visual/src/semantic/unknown.rs crates/visual/src/semantic/values.rs crates/visual/tests/admission.rs crates/visual/tests/alloc.rs crates/visual/tests/authoring.rs crates/visual/tests/breakpoints.rs crates/visual/tests/broken.rs crates/visual/tests/clipboard.rs crates/visual/tests/connections.rs crates/visual/tests/declarations.rs crates/visual/tests/document.rs crates/visual/tests/expression.rs crates/visual/tests/frame.rs crates/visual/tests/graph.rs crates/visual/tests/group.rs crates/visual/tests/integrity.rs crates/visual/tests/limits.rs crates/visual/tests/planning.rs crates/visual/tests/properties.rs crates/visual/tests/schema.rs crates/visual/tests/semantics/absence.rs crates/visual/tests/semantics/adoption.rs crates/visual/tests/semantics/analysis.rs crates/visual/tests/semantics/animation.rs crates/visual/tests/semantics/assignment.rs crates/visual/tests/semantics/branch.rs crates/visual/tests/semantics/classes.rs crates/visual/tests/semantics/clipboard.rs crates/visual/tests/semantics/collections.rs crates/visual/tests/semantics/consequences.rs crates/visual/tests/semantics/contents.rs crates/visual/tests/semantics/dangling.rs crates/visual/tests/semantics/deprecation.rs crates/visual/tests/semantics/dialogue.rs crates/visual/tests/semantics/engine.rs crates/visual/tests/semantics/expansion.rs crates/visual/tests/semantics/exports.rs crates/visual/tests/semantics/flows.rs crates/visual/tests/semantics/given.rs crates/visual/tests/semantics/identities.rs crates/visual/tests/semantics/imports.rs crates/visual/tests/semantics/interfaces.rs crates/visual/tests/semantics/items.rs crates/visual/tests/semantics/joins.rs crates/visual/tests/semantics/lending.rs crates/visual/tests/semantics/macros.rs crates/visual/tests/semantics/main.rs crates/visual/tests/semantics/members.rs crates/visual/tests/semantics/merging.rs crates/visual/tests/semantics/natives.rs crates/visual/tests/semantics/nesting.rs crates/visual/tests/semantics/nominal.rs crates/visual/tests/semantics/overrides.rs crates/visual/tests/semantics/passage.rs crates/visual/tests/semantics/paths.rs crates/visual/tests/semantics/persistence.rs crates/visual/tests/semantics/purity.rs crates/visual/tests/semantics/query.rs crates/visual/tests/semantics/rebasing.rs crates/visual/tests/semantics/receivers.rs crates/visual/tests/semantics/recursion.rs crates/visual/tests/semantics/remote.rs crates/visual/tests/semantics/replacing.rs crates/visual/tests/semantics/retarget.rs crates/visual/tests/semantics/rewiring.rs crates/visual/tests/semantics/settings.rs crates/visual/tests/semantics/standing.rs crates/visual/tests/semantics/state_tree.rs crates/visual/tests/semantics/stated.rs crates/visual/tests/semantics/subtyping.rs crates/visual/tests/semantics/support.rs crates/visual/tests/semantics/suspension.rs crates/visual/tests/semantics/travel.rs crates/visual/tests/semantics/unknown.rs crates/visual/tests/semantics/waiting.rs crates/visual/tests/semantics/widget.rs docs/Compiler_Semantics_ADR.md docs/Development.md docs/Editor_Audit.md docs/Editor_Retest.md docs/Frameworks_Canon.md docs/Frameworks_Mockup.html docs/GAS_Core_API.md docs/GAS_Migration.md docs/GAS_Port_Map.md docs/GAS_Port_Plan.md docs/General_Language.md docs/RPG_Cores_Plan.md docs/SKILL.md docs/States_Core_Design_ADR.md docs/Status.md docs/editor-design.md docs/llms.md docs/native-boundary.md docs/visual-editor-audit.md examples/action_sample/Cargo.toml examples/action_sample/generated/content.rs examples/action_sample/project/action_sample.gdextension examples/action_sample/project/action_sample.gdextension.uid examples/action_sample/project/main.tscn examples/action_sample/project/project.godot examples/action_sample/smith.fwdoc examples/action_sample/src/ask.rs examples/action_sample/src/audit.rs examples/action_sample/src/audit/bags.rs examples/action_sample/src/audit/bundles.rs examples/action_sample/src/audit/journals.rs examples/action_sample/src/audit/lost.rs examples/action_sample/src/audit/rebag.rs examples/action_sample/src/audit/sessions.rs examples/action_sample/src/audit/trade.rs examples/action_sample/src/bag.rs examples/action_sample/src/cues.rs examples/action_sample/src/exclusion.rs examples/action_sample/src/extra.rs examples/action_sample/src/journal.rs examples/action_sample/src/lib.rs examples/action_sample/src/listen.rs examples/action_sample/src/network.rs examples/action_sample/src/nodes.rs examples/action_sample/src/rules.rs examples/action_sample/src/speech.rs project/addons/frameworks/frameworks.gdextension project/addons/frameworks/frameworks.gdextension.uid project/project.godot project/run.tscn project/runtime.tscn rust-toolchain.toml xtask/Cargo.toml xtask/src/consumer.rs xtask/src/main.rs xtask/src/native.rs xtask/src/package.rs xtask/src/process.rs xtask/src/sources.rs  align project instructions with Canon 5.14 
+STAGE sources PASS 103 ms; log=artifacts/local\sources.log
+Running C:\Users\Edward\.rustup\toolchains\1.100.1-x86_64-pc-windows-msvc\bin\cargo.exe build | --locked | -p | editor | --release | --target | x86_64-pc-windows-msvc | --target-dir | target/package/build; output: artifacts/local\package-build.log
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling libm v0.2.16
+   Compiling autocfg v1.5.2
+   Compiling bitflags v2.13.2
+   Compiling windows-link v0.2.1
+   Compiling foldhash v0.2.0
+   Compiling cfg_aliases v0.2.2
+   Compiling thiserror v2.0.21
+   Compiling log v0.4.35
+   Compiling windows_x86_64_msvc v0.52.6
+   Compiling smallvec v1.16.6
+   Compiling cfg-if v1.0.5
+   Compiling arrayvec v0.7.9
+   Compiling once_cell v1.21.4
+   Compiling zerocopy v0.8.66
+   Compiling khronos_api v3.1.0
+   Compiling raw-window-handle v0.6.2
+   Compiling pin-project-lite v0.2.19
+   Compiling smol_str v0.2.2
+   Compiling rustc-hash v1.1.0
+   Compiling futures-core v0.3.34
+   Compiling futures-sink v0.3.34
+   Compiling futures-io v0.3.34
+   Compiling slab v0.4.12
+   Compiling equivalent v1.0.3
+   Compiling futures-task v0.3.34
+   Compiling version_check v0.9.5
+   Compiling xml-rs v0.8.29
+   Compiling stable_deref_trait v1.2.1
+   Compiling memchr v2.8.4
+   Compiling hashbrown v0.17.2
+   Compiling rustc-hash v2.1.4
+   Compiling libc v0.2.191
+   Compiling web-time v1.1.0
+   Compiling futures-channel v0.3.34
+   Compiling parking_lot_core v0.9.12
+   Compiling thiserror v1.0.69
+   Compiling lilt v0.8.2
+   Compiling windows-targets v0.52.6
+   Compiling naga v27.0.3
+   Compiling libloading v0.8.9
+   Compiling ash v0.38.0+1.3.281
+   Compiling bytes v1.12.2
+   Compiling scopeguard v1.2.0
+   Compiling glam v0.25.0
+   Compiling foldhash v0.1.5
+   Compiling khronos-egl v6.0.0
+   Compiling windows-result v0.2.0
+   Compiling bit-vec v0.8.0
+   Compiling unicode-width v0.2.3
+   Compiling slotmap v1.1.1
+   Compiling lock_api v0.4.14
+   Compiling gpu-descriptor-types v0.2.0
+   Compiling spirv v0.3.0+sdk-1.3.268.0
+   Compiling num-traits v0.2.19
+   Compiling gpu-alloc-types v0.3.1
+   Compiling hashbrown v0.15.5
+   Compiling hashbrown v0.16.1
+   Compiling wgpu-hal v27.0.4
+   Compiling hexf-parse v0.2.1
+   Compiling windows-strings v0.1.0
+   Compiling bit-set v0.8.0
+   Compiling zeno v0.3.3
+   Compiling codespan-reporting v0.12.0
+   Compiling memmap2 v0.9.12
+   Compiling presser v0.3.1
+   Compiling yazi v0.2.2
+   Compiling unicode-segmentation v1.14.0
+   Compiling tinyvec v1.13.3
+   Compiling gpu-alloc v0.6.2
+   Compiling sys-locale v0.3.2
+   Compiling rangemap v1.9.0
+   Compiling linebender_resource_handle v0.1.1
+   Compiling gl_generator v0.14.0
+   Compiling parking_lot v0.12.5
+   Compiling syn v3.0.10
+   Compiling syn v2.0.119
+   Compiling indexmap v2.15.0
+   Compiling unicode-linebreak v0.1.5
+   Compiling range-alloc v0.1.5
+   Compiling unicode-script v0.5.9
+   Compiling profiling v1.0.18
+   Compiling renderdoc-sys v1.1.0
+   Compiling unicode-bidi v0.3.18
+   Compiling glow v0.16.0
+   Compiling self_cell v1.3.0
+   Compiling gpu-descriptor v0.3.2
+   Compiling wgpu-core v27.0.3
+   Compiling litrs v1.1.0
+   Compiling wgpu v27.0.1
+   Compiling static_assertions v1.1.0
+   Compiling svg_fmt v0.4.5
+   Compiling windows-result v0.4.1
+   Compiling windows-strings v0.5.1
+   Compiling float_next_after v1.0.0
+   Compiling typenum v1.20.1
+   Compiling lru v0.16.4
+   Compiling glutin_wgl_sys v0.6.1
+   Compiling winit v0.30.13
+   Compiling tracing-core v0.1.37
+   Compiling cpufeatures v0.3.2
+   Compiling error-code v3.4.0
+   Compiling windows-sys v0.52.0
+   Compiling windows-threading v0.2.1
+   Compiling uuid v1.29.3
+   Compiling dpi v0.1.2
+   Compiling winnow v1.0.5
+   Compiling compiler v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\compiler)
+   Compiling clipboard-win v5.5.0
+   Compiling cursor-icon v1.2.0
+   Compiling windows-sys v0.61.2
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling visual v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\visual)
+   Compiling debugger v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\debugger)
+   Compiling document-features v0.2.12
+   Compiling accesskit v0.25.2
+   Compiling hybrid-array v0.4.16
+   Compiling accesskit_consumer v0.39.3
+   Compiling core_maths v0.1.1
+   Compiling ttf-parser v0.25.1
+   Compiling winapi-util v0.1.11
+   Compiling block-buffer v0.12.3
+   Compiling crypto-common v0.2.2
+   Compiling toml_parser v1.1.7+spec-1.1.0
+   Compiling euclid v0.22.14
+   Compiling ordered-float v5.5.1
+   Compiling toml_edit v0.25.21+spec-1.1.0
+   Compiling digest v0.11.3
+   Compiling zerocopy-derive v0.8.66
+   Compiling windows-implement v0.58.0
+   Compiling windows-interface v0.58.0
+   Compiling thiserror-impl v1.0.69
+   Compiling windows-interface v0.59.3
+   Compiling windows-implement v0.60.2
+   Compiling sha2 v0.11.3
+   Compiling lyon_geom v1.0.20
+   Compiling etagere v0.2.15
+   Compiling guillotiere v0.6.2
+   Compiling windows-core v0.58.0
+   Compiling windows-core v0.62.2
+   Compiling synstructure v0.14.0
+   Compiling lyon_path v1.0.19
+   Compiling windows-numerics v0.3.1
+   Compiling windows-collections v0.3.2
+   Compiling windows-future v0.3.2
+   Compiling windows v0.58.0
+   Compiling bytemuck_derive v1.12.1
+   Compiling thiserror-impl v2.0.21
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling futures-macro v0.3.34
+   Compiling tracing-attributes v0.1.32
+   Compiling lyon_tessellation v1.0.23
+   Compiling lyon_algorithms v1.0.22
+   Compiling fontdb v0.23.0
+   Compiling futures-util v0.3.34
+   Compiling windows v0.62.2
+   Compiling zerofrom v0.1.8
+   Compiling lyon v1.0.19
+   Compiling bytemuck v1.25.2
+   Compiling tracing v0.1.45
+   Compiling yoke v0.8.4
+   Compiling iced_core v0.14.0
+   Compiling window_clipboard v0.5.1
+   Compiling font-types v0.12.7
+   Compiling font-types v0.10.1
+   Compiling wgpu-types v27.0.1
+   Compiling read-fonts v0.35.0
+   Compiling read-fonts v0.47.0
+   Compiling half v2.7.1
+   Compiling futures-executor v0.3.34
+   Compiling futures v0.3.34
+   Compiling iced_futures v0.14.0
+   Compiling iced_debug v0.14.0
+   Compiling iced_runtime v0.14.0
+   Compiling harfrust v0.3.2
+   Compiling skrifa v0.37.0
+   Compiling gpu-allocator v0.27.0
+   Compiling accesskit_windows v0.35.3
+   Compiling builder v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\builder)
+   Compiling skrifa v0.50.0
+   Compiling wgpu-core-deps-windows-linux-android v27.0.0
+   Compiling swash v0.2.11
+   Compiling cosmic-text v0.15.0
+   Compiling iced_graphics v0.14.0
+   Compiling iced_program v0.14.0
+   Compiling iced_winit v0.14.1
+   Compiling cryoglyph v0.1.0
+   Compiling iced_wgpu v0.14.0
+   Compiling iced_renderer v0.14.0
+   Compiling iced_widget v0.14.2
+   Compiling iced v0.14.0
+   Compiling editor v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\editor)
+    Finished `release` profile [optimized] target(s) in 1m 12s
+
+STAGE package-build PASS 72394 ms; log=artifacts/local\package-build.log
+Running C:\Users\Edward\.rustup\toolchains\1.100.1-x86_64-pc-windows-msvc\bin\cargo.exe build | --locked | -p | godot_adapter | --no-default-features | --features | development | --release | --target | x86_64-pc-windows-msvc | --target-dir | target/package/build; output: artifacts/local\package-development.log
+   Compiling regex-syntax v0.8.12
+   Compiling godot-bindings v0.5.6
+   Compiling which v8.0.7
+   Compiling gdextension-api v0.5.1
+   Compiling nanoserde-derive v0.2.1
+   Compiling heck v0.5.0
+   Compiling godot-cell v0.5.6
+   Compiling glam v0.32.1
+   Compiling venial v0.6.1
+   Compiling nanoserde v0.2.1
+   Compiling regex-automata v0.4.19
+   Compiling regex v1.13.2
+   Compiling godot-codegen v0.5.6
+   Compiling godot-macros v0.5.6
+   Compiling godot-ffi v0.5.6
+   Compiling godot-core v0.5.6
+   Compiling godot v0.5.6
+   Compiling godot_adapter v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\godot)
+    Finished `release` profile [optimized] target(s) in 1m 04s
+
+STAGE package-development PASS 64786 ms; log=artifacts/local\package-development.log
+Running C:\Users\Edward\.rustup\toolchains\1.100.1-x86_64-pc-windows-msvc\bin\cargo.exe tree | --locked | -p | editor | -e | normal | --target | x86_64-pc-windows-msvc | --prefix | none | -f | {p}|{l}; output: artifacts/local\package-crates.log
+editor v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\editor)|MPL-2.0
+accesskit v0.25.2|MIT OR Apache-2.0
+uuid v1.29.3|Apache-2.0 OR MIT
+accesskit_windows v0.35.3|MIT OR Apache-2.0
+accesskit v0.25.2|MIT OR Apache-2.0 (*)
+accesskit_consumer v0.39.3|MIT OR Apache-2.0
+accesskit v0.25.2|MIT OR Apache-2.0 (*)
+hashbrown v0.17.2|MIT OR Apache-2.0
+foldhash v0.2.0|Zlib
+hashbrown v0.17.2|MIT OR Apache-2.0 (*)
+static_assertions v1.1.0|MIT OR Apache-2.0
+windows v0.62.2|MIT OR Apache-2.0
+windows-collections v0.3.2|MIT OR Apache-2.0
+windows-core v0.62.2|MIT OR Apache-2.0
+windows-implement v0.60.2 (proc-macro)|MIT OR Apache-2.0
+proc-macro2 v1.0.107|MIT OR Apache-2.0
+unicode-ident v1.0.27|(MIT OR Apache-2.0) AND Unicode-3.0
+quote v1.0.47|MIT OR Apache-2.0
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+syn v2.0.119|MIT OR Apache-2.0
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+quote v1.0.47|MIT OR Apache-2.0 (*)
+unicode-ident v1.0.27|(MIT OR Apache-2.0) AND Unicode-3.0
+windows-interface v0.59.3 (proc-macro)|MIT OR Apache-2.0
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+quote v1.0.47|MIT OR Apache-2.0 (*)
+syn v2.0.119|MIT OR Apache-2.0 (*)
+windows-link v0.2.1|MIT OR Apache-2.0
+windows-result v0.4.1|MIT OR Apache-2.0
+windows-link v0.2.1|MIT OR Apache-2.0
+windows-strings v0.5.1|MIT OR Apache-2.0
+windows-link v0.2.1|MIT OR Apache-2.0
+windows-core v0.62.2|MIT OR Apache-2.0 (*)
+windows-future v0.3.2|MIT OR Apache-2.0
+windows-core v0.62.2|MIT OR Apache-2.0 (*)
+windows-link v0.2.1|MIT OR Apache-2.0
+windows-threading v0.2.1|MIT OR Apache-2.0
+windows-link v0.2.1|MIT OR Apache-2.0
+windows-numerics v0.3.1|MIT OR Apache-2.0
+windows-core v0.62.2|MIT OR Apache-2.0 (*)
+windows-link v0.2.1|MIT OR Apache-2.0
+windows-core v0.62.2|MIT OR Apache-2.0 (*)
+builder v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\builder)|MPL-2.0
+compiler v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\compiler)|MPL-2.0
+visual v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\visual)|MPL-2.0
+sha2 v0.11.3|MIT OR Apache-2.0
+cfg-if v1.0.5|MIT OR Apache-2.0
+cpufeatures v0.3.2|MIT OR Apache-2.0
+digest v0.11.3|MIT OR Apache-2.0
+block-buffer v0.12.3|MIT OR Apache-2.0
+hybrid-array v0.4.16|MIT OR Apache-2.0
+typenum v1.20.1|MIT OR Apache-2.0
+crypto-common v0.2.2|MIT OR Apache-2.0
+hybrid-array v0.4.16|MIT OR Apache-2.0 (*)
+toml_edit v0.25.21+spec-1.1.0|MIT OR Apache-2.0
+indexmap v2.15.0|Apache-2.0 OR MIT
+equivalent v1.0.3|Apache-2.0 OR MIT
+hashbrown v0.17.2|MIT OR Apache-2.0 (*)
+toml_datetime v1.1.3+spec-1.1.0|MIT OR Apache-2.0
+toml_parser v1.1.7+spec-1.1.0|MIT OR Apache-2.0
+winnow v1.0.5|MIT
+winnow v1.0.5|MIT
+visual v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\visual)|MPL-2.0
+winapi-util v0.1.11|Unlicense OR MIT
+windows-sys v0.61.2|MIT OR Apache-2.0
+windows-link v0.2.1|MIT OR Apache-2.0
+compiler v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\compiler)|MPL-2.0 (*)
+debugger v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\debugger)|MPL-2.0
+iced v0.14.0|MIT
+iced_core v0.14.0|MIT
+bitflags v2.13.2|MIT OR Apache-2.0
+bytes v1.12.2|MIT
+glam v0.25.0|MIT OR Apache-2.0
+lilt v0.8.2|MIT
+web-time v1.1.0|MIT OR Apache-2.0
+log v0.4.35|MIT OR Apache-2.0
+num-traits v0.2.19|MIT OR Apache-2.0
+libm v0.2.16|MIT
+rustc-hash v2.1.4|Apache-2.0 OR MIT
+smol_str v0.2.2|MIT OR Apache-2.0
+thiserror v2.0.21|MIT OR Apache-2.0
+thiserror-impl v2.0.21 (proc-macro)|MIT OR Apache-2.0
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+quote v1.0.47|MIT OR Apache-2.0 (*)
+syn v3.0.10|MIT OR Apache-2.0
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+quote v1.0.47|MIT OR Apache-2.0 (*)
+unicode-ident v1.0.27|(MIT OR Apache-2.0) AND Unicode-3.0
+web-time v1.1.0|MIT OR Apache-2.0
+iced_debug v0.14.0|MIT
+iced_core v0.14.0|MIT (*)
+iced_futures v0.14.0|MIT
+futures v0.3.34|MIT OR Apache-2.0
+futures-channel v0.3.34|MIT OR Apache-2.0
+futures-core v0.3.34|MIT OR Apache-2.0
+futures-sink v0.3.34|MIT OR Apache-2.0
+futures-core v0.3.34|MIT OR Apache-2.0
+futures-executor v0.3.34|MIT OR Apache-2.0
+futures-core v0.3.34|MIT OR Apache-2.0
+futures-task v0.3.34|MIT OR Apache-2.0
+futures-util v0.3.34|MIT OR Apache-2.0
+futures-channel v0.3.34|MIT OR Apache-2.0 (*)
+futures-core v0.3.34|MIT OR Apache-2.0
+futures-io v0.3.34|MIT OR Apache-2.0
+futures-macro v0.3.34 (proc-macro)|MIT OR Apache-2.0
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+quote v1.0.47|MIT OR Apache-2.0 (*)
+syn v3.0.10|MIT OR Apache-2.0 (*)
+futures-sink v0.3.34|MIT OR Apache-2.0
+futures-task v0.3.34|MIT OR Apache-2.0
+memchr v2.8.4|Unlicense OR MIT
+pin-project-lite v0.2.19|Apache-2.0 OR MIT
+slab v0.4.12|MIT
+futures-io v0.3.34|MIT OR Apache-2.0
+futures-sink v0.3.34|MIT OR Apache-2.0
+futures-task v0.3.34|MIT OR Apache-2.0
+futures-util v0.3.34|MIT OR Apache-2.0 (*)
+iced_core v0.14.0|MIT (*)
+log v0.4.35|MIT OR Apache-2.0
+rustc-hash v2.1.4|Apache-2.0 OR MIT
+log v0.4.35|MIT OR Apache-2.0
+iced_futures v0.14.0|MIT (*)
+iced_renderer v0.14.0|MIT
+iced_graphics v0.14.0|MIT
+bitflags v2.13.2|MIT OR Apache-2.0
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT
+bytemuck_derive v1.12.1 (proc-macro)|Zlib OR Apache-2.0 OR MIT
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+quote v1.0.47|MIT OR Apache-2.0 (*)
+syn v3.0.10|MIT OR Apache-2.0 (*)
+cosmic-text v0.15.0|MIT OR Apache-2.0
+bitflags v2.13.2|MIT OR Apache-2.0
+fontdb v0.23.0|MIT
+log v0.4.35|MIT OR Apache-2.0
+memmap2 v0.9.12|MIT OR Apache-2.0
+slotmap v1.1.1|Zlib
+tinyvec v1.13.3|Zlib OR Apache-2.0 OR MIT
+ttf-parser v0.25.1|MIT OR Apache-2.0
+core_maths v0.1.1|MIT
+libm v0.2.16|MIT
+harfrust v0.3.2|MIT
+bitflags v2.13.2|MIT OR Apache-2.0
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT (*)
+core_maths v0.1.1|MIT (*)
+read-fonts v0.35.0|MIT OR Apache-2.0
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT (*)
+core_maths v0.1.1|MIT (*)
+font-types v0.10.1|MIT OR Apache-2.0
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT (*)
+smallvec v1.16.6|MIT OR Apache-2.0
+linebender_resource_handle v0.1.1|Apache-2.0 OR MIT
+log v0.4.35|MIT OR Apache-2.0
+rangemap v1.9.0|MIT/Apache-2.0
+rustc-hash v1.1.0|Apache-2.0/MIT
+self_cell v1.3.0|Apache-2.0 OR GPL-2.0-only
+skrifa v0.37.0|MIT OR Apache-2.0
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT (*)
+read-fonts v0.35.0|MIT OR Apache-2.0 (*)
+smol_str v0.2.2|MIT OR Apache-2.0
+swash v0.2.11|Apache-2.0 OR MIT
+skrifa v0.50.0|MIT OR Apache-2.0
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT (*)
+once_cell v1.21.4|MIT OR Apache-2.0
+read-fonts v0.47.0|MIT OR Apache-2.0
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT (*)
+foldhash v0.2.0|Zlib
+font-types v0.12.7|MIT OR Apache-2.0
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT (*)
+once_cell v1.21.4|MIT OR Apache-2.0
+smallvec v1.16.6|MIT OR Apache-2.0
+yoke v0.8.4|Unicode-3.0
+stable_deref_trait v1.2.1|MIT OR Apache-2.0
+yoke-derive v0.8.4 (proc-macro)|Unicode-3.0
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+quote v1.0.47|MIT OR Apache-2.0 (*)
+syn v3.0.10|MIT OR Apache-2.0 (*)
+synstructure v0.14.0|MIT
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+quote v1.0.47|MIT OR Apache-2.0 (*)
+syn v3.0.10|MIT OR Apache-2.0 (*)
+zerofrom v0.1.8|Unicode-3.0
+zerofrom-derive v0.1.8 (proc-macro)|Unicode-3.0
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+quote v1.0.47|MIT OR Apache-2.0 (*)
+syn v3.0.10|MIT OR Apache-2.0 (*)
+synstructure v0.14.0|MIT (*)
+smallvec v1.16.6|MIT OR Apache-2.0
+yoke v0.8.4|Unicode-3.0 (*)
+yazi v0.2.2|Apache-2.0 OR MIT
+zeno v0.3.3|Apache-2.0 OR MIT
+sys-locale v0.3.2|MIT OR Apache-2.0
+unicode-bidi v0.3.18|MIT OR Apache-2.0
+unicode-linebreak v0.1.5|Apache-2.0
+unicode-script v0.5.9|MIT OR Apache-2.0
+unicode-segmentation v1.14.0|MIT OR Apache-2.0
+half v2.7.1|MIT OR Apache-2.0
+cfg-if v1.0.5|MIT OR Apache-2.0
+num-traits v0.2.19|MIT OR Apache-2.0 (*)
+zerocopy v0.8.66|BSD-2-Clause OR Apache-2.0 OR MIT
+zerocopy-derive v0.8.66 (proc-macro)|BSD-2-Clause OR Apache-2.0 OR MIT
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+quote v1.0.47|MIT OR Apache-2.0 (*)
+syn v2.0.119|MIT OR Apache-2.0 (*)
+iced_core v0.14.0|MIT (*)
+iced_futures v0.14.0|MIT (*)
+log v0.4.35|MIT OR Apache-2.0
+lyon_path v1.0.19|MIT OR Apache-2.0
+lyon_geom v1.0.20|MIT OR Apache-2.0
+arrayvec v0.7.9|MIT OR Apache-2.0
+euclid v0.22.14|MIT OR Apache-2.0
+num-traits v0.2.19|MIT OR Apache-2.0 (*)
+num-traits v0.2.19|MIT OR Apache-2.0 (*)
+num-traits v0.2.19|MIT OR Apache-2.0 (*)
+raw-window-handle v0.6.2|MIT OR Apache-2.0 OR Zlib
+rustc-hash v2.1.4|Apache-2.0 OR MIT
+thiserror v2.0.21|MIT OR Apache-2.0 (*)
+unicode-segmentation v1.14.0|MIT OR Apache-2.0
+iced_wgpu v0.14.0|MIT
+bitflags v2.13.2|MIT OR Apache-2.0
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT (*)
+cryoglyph v0.1.0|MIT OR Apache-2.0 OR Zlib
+cosmic-text v0.15.0|MIT OR Apache-2.0 (*)
+etagere v0.2.15|MIT/Apache-2.0
+euclid v0.22.14|MIT OR Apache-2.0 (*)
+svg_fmt v0.4.5|MIT/Apache-2.0
+lru v0.16.4|MIT
+rustc-hash v2.1.4|Apache-2.0 OR MIT
+wgpu v27.0.1|MIT OR Apache-2.0
+arrayvec v0.7.9|MIT OR Apache-2.0
+bitflags v2.13.2|MIT OR Apache-2.0
+cfg-if v1.0.5|MIT OR Apache-2.0
+document-features v0.2.12 (proc-macro)|MIT OR Apache-2.0
+litrs v1.1.0|MIT OR Apache-2.0
+hashbrown v0.16.1|MIT OR Apache-2.0
+foldhash v0.2.0|Zlib
+log v0.4.35|MIT OR Apache-2.0
+parking_lot v0.12.5|MIT OR Apache-2.0
+lock_api v0.4.14|MIT OR Apache-2.0
+scopeguard v1.2.0|MIT OR Apache-2.0
+parking_lot_core v0.9.12|MIT OR Apache-2.0
+cfg-if v1.0.5|MIT OR Apache-2.0
+smallvec v1.16.6|MIT OR Apache-2.0
+windows-link v0.2.1|MIT OR Apache-2.0
+profiling v1.0.18|MIT OR Apache-2.0
+raw-window-handle v0.6.2|MIT OR Apache-2.0 OR Zlib
+smallvec v1.16.6|MIT OR Apache-2.0
+static_assertions v1.1.0|MIT OR Apache-2.0
+wgpu-core v27.0.3|MIT OR Apache-2.0
+arrayvec v0.7.9|MIT OR Apache-2.0
+bit-set v0.8.0|Apache-2.0 OR MIT
+bit-vec v0.8.0|Apache-2.0 OR MIT
+bit-vec v0.8.0|Apache-2.0 OR MIT
+bitflags v2.13.2|MIT OR Apache-2.0
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT (*)
+document-features v0.2.12 (proc-macro)|MIT OR Apache-2.0 (*)
+hashbrown v0.16.1|MIT OR Apache-2.0 (*)
+indexmap v2.15.0|Apache-2.0 OR MIT (*)
+log v0.4.35|MIT OR Apache-2.0
+naga v27.0.3|MIT OR Apache-2.0
+arrayvec v0.7.9|MIT OR Apache-2.0
+bit-set v0.8.0|Apache-2.0 OR MIT (*)
+bitflags v2.13.2|MIT OR Apache-2.0
+cfg-if v1.0.5|MIT OR Apache-2.0
+codespan-reporting v0.12.0|Apache-2.0
+unicode-width v0.2.3|MIT OR Apache-2.0
+half v2.7.1|MIT OR Apache-2.0 (*)
+hashbrown v0.16.1|MIT OR Apache-2.0 (*)
+hexf-parse v0.2.1|CC0-1.0
+indexmap v2.15.0|Apache-2.0 OR MIT (*)
+libm v0.2.16|MIT
+log v0.4.35|MIT OR Apache-2.0
+num-traits v0.2.19|MIT OR Apache-2.0 (*)
+once_cell v1.21.4|MIT OR Apache-2.0
+rustc-hash v1.1.0|Apache-2.0/MIT
+spirv v0.3.0+sdk-1.3.268.0|Apache-2.0
+bitflags v2.13.2|MIT OR Apache-2.0
+thiserror v2.0.21|MIT OR Apache-2.0 (*)
+unicode-ident v1.0.27|(MIT OR Apache-2.0) AND Unicode-3.0
+once_cell v1.21.4|MIT OR Apache-2.0
+parking_lot v0.12.5|MIT OR Apache-2.0 (*)
+profiling v1.0.18|MIT OR Apache-2.0
+raw-window-handle v0.6.2|MIT OR Apache-2.0 OR Zlib
+rustc-hash v1.1.0|Apache-2.0/MIT
+smallvec v1.16.6|MIT OR Apache-2.0
+thiserror v2.0.21|MIT OR Apache-2.0 (*)
+wgpu-core-deps-windows-linux-android v27.0.0|MIT OR Apache-2.0
+wgpu-hal v27.0.4|MIT OR Apache-2.0
+arrayvec v0.7.9|MIT OR Apache-2.0
+ash v0.38.0+1.3.281|MIT OR Apache-2.0
+libloading v0.8.9|ISC
+windows-link v0.2.1|MIT OR Apache-2.0
+bit-set v0.8.0|Apache-2.0 OR MIT (*)
+bitflags v2.13.2|MIT OR Apache-2.0
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT (*)
+cfg-if v1.0.5|MIT OR Apache-2.0
+glow v0.16.0|MIT OR Apache-2.0 OR Zlib
+glutin_wgl_sys v0.6.1|Apache-2.0
+gpu-alloc v0.6.2|MIT OR Apache-2.0
+bitflags v2.13.2|MIT OR Apache-2.0
+gpu-alloc-types v0.3.1|MIT OR Apache-2.0
+bitflags v2.13.2|MIT OR Apache-2.0
+gpu-allocator v0.27.0|MIT OR Apache-2.0
+log v0.4.35|MIT OR Apache-2.0
+presser v0.3.1|MIT OR Apache-2.0
+thiserror v1.0.69|MIT OR Apache-2.0
+thiserror-impl v1.0.69 (proc-macro)|MIT OR Apache-2.0
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+quote v1.0.47|MIT OR Apache-2.0 (*)
+syn v2.0.119|MIT OR Apache-2.0 (*)
+windows v0.58.0|MIT OR Apache-2.0
+windows-core v0.58.0|MIT OR Apache-2.0
+windows-implement v0.58.0 (proc-macro)|MIT OR Apache-2.0
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+quote v1.0.47|MIT OR Apache-2.0 (*)
+syn v2.0.119|MIT OR Apache-2.0 (*)
+windows-interface v0.58.0 (proc-macro)|MIT OR Apache-2.0
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+quote v1.0.47|MIT OR Apache-2.0 (*)
+syn v2.0.119|MIT OR Apache-2.0 (*)
+windows-result v0.2.0|MIT OR Apache-2.0
+windows-targets v0.52.6|MIT OR Apache-2.0
+windows_x86_64_msvc v0.52.6|MIT OR Apache-2.0
+windows-strings v0.1.0|MIT OR Apache-2.0
+windows-result v0.2.0|MIT OR Apache-2.0 (*)
+windows-targets v0.52.6|MIT OR Apache-2.0 (*)
+windows-targets v0.52.6|MIT OR Apache-2.0 (*)
+windows-targets v0.52.6|MIT OR Apache-2.0 (*)
+gpu-descriptor v0.3.2|MIT OR Apache-2.0
+bitflags v2.13.2|MIT OR Apache-2.0
+gpu-descriptor-types v0.2.0|MIT OR Apache-2.0
+bitflags v2.13.2|MIT OR Apache-2.0
+hashbrown v0.15.5|MIT OR Apache-2.0
+foldhash v0.1.5|Zlib
+hashbrown v0.16.1|MIT OR Apache-2.0 (*)
+khronos-egl v6.0.0|MIT/Apache-2.0
+libc v0.2.191|MIT OR Apache-2.0
+libloading v0.8.9|ISC (*)
+libloading v0.8.9|ISC (*)
+log v0.4.35|MIT OR Apache-2.0
+naga v27.0.3|MIT OR Apache-2.0 (*)
+once_cell v1.21.4|MIT OR Apache-2.0
+ordered-float v5.5.1|MIT
+num-traits v0.2.19|MIT OR Apache-2.0 (*)
+parking_lot v0.12.5|MIT OR Apache-2.0 (*)
+profiling v1.0.18|MIT OR Apache-2.0
+range-alloc v0.1.5|MIT OR Apache-2.0
+raw-window-handle v0.6.2|MIT OR Apache-2.0 OR Zlib
+renderdoc-sys v1.1.0|MIT OR Apache-2.0
+smallvec v1.16.6|MIT OR Apache-2.0
+thiserror v2.0.21|MIT OR Apache-2.0 (*)
+wgpu-types v27.0.1|MIT OR Apache-2.0
+bitflags v2.13.2|MIT OR Apache-2.0
+bytemuck v1.25.2|Zlib OR Apache-2.0 OR MIT (*)
+log v0.4.35|MIT OR Apache-2.0
+thiserror v2.0.21|MIT OR Apache-2.0 (*)
+windows v0.58.0|MIT OR Apache-2.0 (*)
+windows-core v0.58.0|MIT OR Apache-2.0 (*)
+wgpu-hal v27.0.4|MIT OR Apache-2.0 (*)
+wgpu-types v27.0.1|MIT OR Apache-2.0 (*)
+wgpu-hal v27.0.4|MIT OR Apache-2.0 (*)
+wgpu-types v27.0.1|MIT OR Apache-2.0 (*)
+futures v0.3.34|MIT OR Apache-2.0 (*)
+glam v0.25.0|MIT OR Apache-2.0
+guillotiere v0.6.2|MIT/Apache-2.0
+euclid v0.22.14|MIT OR Apache-2.0 (*)
+svg_fmt v0.4.5|MIT/Apache-2.0
+iced_debug v0.14.0|MIT (*)
+iced_graphics v0.14.0|MIT (*)
+log v0.4.35|MIT OR Apache-2.0
+lyon v1.0.19|MIT OR Apache-2.0
+lyon_algorithms v1.0.22|MIT OR Apache-2.0
+lyon_path v1.0.19|MIT OR Apache-2.0 (*)
+num-traits v0.2.19|MIT OR Apache-2.0 (*)
+lyon_tessellation v1.0.23|MIT OR Apache-2.0
+float_next_after v1.0.0|MIT
+lyon_path v1.0.19|MIT OR Apache-2.0 (*)
+num-traits v0.2.19|MIT OR Apache-2.0 (*)
+rustc-hash v2.1.4|Apache-2.0 OR MIT
+thiserror v2.0.21|MIT OR Apache-2.0 (*)
+wgpu v27.0.1|MIT OR Apache-2.0 (*)
+log v0.4.35|MIT OR Apache-2.0
+thiserror v2.0.21|MIT OR Apache-2.0 (*)
+iced_runtime v0.14.0|MIT
+bytes v1.12.2|MIT
+iced_core v0.14.0|MIT (*)
+iced_futures v0.14.0|MIT (*)
+raw-window-handle v0.6.2|MIT OR Apache-2.0 OR Zlib
+thiserror v2.0.21|MIT OR Apache-2.0 (*)
+iced_widget v0.14.2|MIT
+iced_renderer v0.14.0|MIT (*)
+log v0.4.35|MIT OR Apache-2.0
+num-traits v0.2.19|MIT OR Apache-2.0 (*)
+rustc-hash v2.1.4|Apache-2.0 OR MIT
+thiserror v2.0.21|MIT OR Apache-2.0 (*)
+unicode-segmentation v1.14.0|MIT OR Apache-2.0
+iced_winit v0.14.1|MIT
+iced_debug v0.14.0|MIT (*)
+iced_program v0.14.0|MIT
+iced_graphics v0.14.0|MIT (*)
+iced_runtime v0.14.0|MIT (*)
+log v0.4.35|MIT OR Apache-2.0
+rustc-hash v2.1.4|Apache-2.0 OR MIT
+thiserror v2.0.21|MIT OR Apache-2.0 (*)
+tracing v0.1.45|MIT
+pin-project-lite v0.2.19|Apache-2.0 OR MIT
+tracing-attributes v0.1.32 (proc-macro)|MIT
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+quote v1.0.47|MIT OR Apache-2.0 (*)
+syn v3.0.10|MIT OR Apache-2.0 (*)
+tracing-core v0.1.37|MIT
+window_clipboard v0.5.1|MIT
+clipboard-win v5.5.0|BSL-1.0
+error-code v3.4.0|BSL-1.0
+raw-window-handle v0.6.2|MIT OR Apache-2.0 OR Zlib
+thiserror v2.0.21|MIT OR Apache-2.0 (*)
+winit v0.30.13|Apache-2.0
+bitflags v2.13.2|MIT OR Apache-2.0
+cursor-icon v1.2.0|MIT OR Apache-2.0 OR Zlib
+dpi v0.1.2|Apache-2.0 AND MIT
+raw-window-handle v0.6.2|MIT OR Apache-2.0 OR Zlib
+smol_str v0.2.2|MIT OR Apache-2.0
+tracing v0.1.45|MIT (*)
+unicode-segmentation v1.14.0|MIT OR Apache-2.0
+windows-sys v0.52.0|MIT OR Apache-2.0
+windows-targets v0.52.6|MIT OR Apache-2.0 (*)
+thiserror v2.0.21|MIT OR Apache-2.0 (*)
+visual v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\visual)|MPL-2.0
+
+STAGE package-crates PASS 203 ms; log=artifacts/local\package-crates.log
+Running C:\Users\Edward\.rustup\toolchains\1.100.1-x86_64-pc-windows-msvc\bin\cargo.exe tree | --locked | -p | godot_adapter | --no-default-features | --features | development | -e | normal | --target | x86_64-pc-windows-msvc | --prefix | none | -f | {p}|{l}; output: artifacts/local\package-crates.log
+godot_adapter v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\godot)|MPL-2.0
+godot v0.5.6|MPL-2.0
+godot-core v0.5.6|MPL-2.0
+glam v0.32.1|MIT OR Apache-2.0
+godot-cell v0.5.6|MPL-2.0
+godot-ffi v0.5.6|MPL-2.0
+godot-macros v0.5.6 (proc-macro)|MPL-2.0
+proc-macro2 v1.0.107|MIT OR Apache-2.0
+unicode-ident v1.0.27|(MIT OR Apache-2.0) AND Unicode-3.0
+quote v1.0.47|MIT OR Apache-2.0
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+venial v0.6.1|MIT
+proc-macro2 v1.0.107|MIT OR Apache-2.0 (*)
+quote v1.0.47|MIT OR Apache-2.0 (*)
+
+STAGE package-crates PASS 103 ms; log=artifacts/local\package-crates.log
+Running certutil -hashfile | target/package/frameworks-editor\editor.exe | SHA256; output: artifacts/local\package-sums.log
+SHA256 hash of target/package/frameworks-editor\editor.exe:
+d494cdf32e83c5323c6118981ee9b74d55c1023aed2b946521b7504164a49827
+CertUtil: -hashfile command completed successfully.
+
+STAGE package-sums PASS 106 ms; log=artifacts/local\package-sums.log
+Running certutil -hashfile | target/package/frameworks-editor\frameworks_development.dll | SHA256; output: artifacts/local\package-sums.log
+SHA256 hash of target/package/frameworks-editor\frameworks_development.dll:
+425f85872229032dbd11e533b9b84589f7b041a7d6a10bc3309b1b4b090a19d7
+CertUtil: -hashfile command completed successfully.
+
+STAGE package-sums PASS 104 ms; log=artifacts/local\package-sums.log
+Running certutil -hashfile | target/package/frameworks-editor\LICENSE | SHA256; output: artifacts/local\package-sums.log
+SHA256 hash of target/package/frameworks-editor\LICENSE:
+3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04
+CertUtil: -hashfile command completed successfully.
+
+STAGE package-sums PASS 109 ms; log=artifacts/local\package-sums.log
+Running certutil -hashfile | target/package/frameworks-editor\THIRD_PARTY.md | SHA256; output: artifacts/local\package-sums.log
+SHA256 hash of target/package/frameworks-editor\THIRD_PARTY.md:
+80546ab2dd3f4df9b8a1b6ec7b2b617979e6b003604c0e01ae22ebe6be973f1e
+CertUtil: -hashfile command completed successfully.
+
+STAGE package-sums PASS 107 ms; log=artifacts/local\package-sums.log
+Running certutil -hashfile | target/package/frameworks-editor\NOTICES.txt | SHA256; output: artifacts/local\package-sums.log
+SHA256 hash of target/package/frameworks-editor\NOTICES.txt:
+ce35d642d4e65c885758df69c2b81fa6148f6b72763cd44b9c13d56fdd723b26
+CertUtil: -hashfile command completed successfully.
+
+STAGE package-sums PASS 104 ms; log=artifacts/local\package-sums.log
+Running certutil -hashfile | target/package/frameworks-editor\REQUIRES.txt | SHA256; output: artifacts/local\package-sums.log
+SHA256 hash of target/package/frameworks-editor\REQUIRES.txt:
+3f7fc6519eb46c2d155d75cb8af49351ab968736ab8e8f5c921a6154c7dbe4a4
+CertUtil: -hashfile command completed successfully.
+
+STAGE package-sums PASS 105 ms; log=artifacts/local\package-sums.log
+Packaged in target/package/frameworks-editor · 191 crates
+FRAMEWORKS_PACKAGE_PASS (verification NOT_RUN)
+TOTAL PASS 143251 ms

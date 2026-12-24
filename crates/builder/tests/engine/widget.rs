@@ -20,6 +20,9 @@ use visual::semantic::{
     WidgetProperty, WidgetSide, WidgetSignal,
 };
 
+#[path = "widget_theme.rs"]
+mod theme;
+
 fn taken(fixture: &mut Fixture, engine: &Catalog, name: &str) -> Made<SymbolId> {
     let offer = engine.offer_class(name).ok_or("no class")?;
     fixture.declare(&Refactor::Take(Box::new(offer)))
@@ -545,7 +548,12 @@ fn a_class_builds_the_controls_of_its_widget_and_their_signals_call_its_function
     };
     let cancel = AtomicBool::new(false);
     let laid = builder::preview_layout(&launch::godot()?, &project, "Card", view, &cancel)?;
-    let charge = laid.iter().find(|control| control.path == "Charge");
+    // Without stretch settings the canvas is the window.
+    assert_eq!(laid.screen.canvas, [800.0, 600.0]);
+    let charge = laid
+        .controls
+        .iter()
+        .find(|control| control.path == "Charge");
     assert_eq!(charge.map(|control| control.text.as_str()), Some("40%"));
     a_preview_apart_from_the_game_takes_its_files(&made, &project)
 }
@@ -584,7 +592,8 @@ fn a_preview_apart_from_the_game_takes_its_files(made: &Generated, game: &Path) 
         path: String::from("res://face.res"),
     };
     let cancel = AtomicBool::new(false);
-    let withheld = builder::preview_assets(Some(game), &apart, &[face], &cancel)?;
+    let engine = launch::godot()?;
+    let withheld = builder::preview_assets(&engine, Some(game), &apart, &[face], &cancel)?;
     assert_eq!(withheld, []);
     let shown = ran(&apart, &["res://preview.tscn", "--", "Hud"])?;
     assert!(shown.contains("Construction of Hud made"), "{shown}");

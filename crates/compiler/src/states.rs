@@ -4,6 +4,7 @@
 use crate::dialogue::words::{action, upper};
 use crate::emit::quoted;
 use crate::origin::Part;
+use crate::readable::Scalar;
 use crate::written::Wrong;
 use std::collections::{BTreeMap, BTreeSet};
 use visual::graph::SymbolId;
@@ -36,9 +37,24 @@ pub(crate) struct Mark {
 #[derive(Clone, Debug)]
 pub(crate) enum Marked {
     /// The line that runs when the state at this place is entered.
-    State { state: u16, name: Box<str> },
+    State {
+        state: u16,
+        name: Box<str>,
+        /// What the frame holds there.
+        reads: Vec<Read>,
+    },
     /// A line of a rule, a task or a query test.
     Part(Part),
+}
+
+/// A variable a debugger reads where a state is entered.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Read {
+    /// Its identity in the tree of the state.
+    pub(crate) identity: u32,
+    /// Its place in the written tree, which names the local.
+    pub(crate) board: u16,
+    pub(crate) scalar: Scalar,
 }
 
 /// Marks of a text that was put after `before` bytes of another.

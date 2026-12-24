@@ -5545,3 +5545,37 @@ References (canon §2.5), as inspected by the subagent of each area. Unreal `3ef
 |---|---|
 | `cargo xtask export --templates target/templates` | `PASS`: 2605 tests, 0 failed, 22 ignored; sample exported and run in Debug and Release; GUI `NOT_RUN`. Log: `artifacts/retest/automation/export-gate.log` |
 | Any trial on the PC, a real MCP client, a cancelled real engine build through MCP | `NOT_RUN` |
+
+## Gaps of the record above (2026-12-24, base `c5aca5f` with local changes)
+
+The owner listed what that record left out and asked for it to be completed, with subagents. PC trials stayed paused, so every behaviour on screen is `NOT_RUN`. Choices taken without the owner: notifies are signals and curves are variables of the class; the widget preview keeps showing the built class; textured style boxes wait for the owner, since drawing them needs an Iced feature that adds a crate to `Cargo.lock`.
+
+| Gap | Now | Still out |
+|---|---|---|
+| `editor api` and `editor mcp` could not export or run editor tools; no verified build and publish example | `export`, `list_tools` and `run_tool` (preview, then apply), each behind its permission; `docs/llms.md` builds and publishes against the real engine | `build` and `publish` take no expected revision or dry run; no headless import or undo |
+| Extension manifests were checked at sync only | Editor builds, exports and every API compile check them; a changed engine, extension or manifest is read again | — |
+| State breakpoints had no condition, hit count, logpoint or switch | The node mechanism, for states; nothing of it in Release | Reading a tree's values from a game had no engine test; added below |
+| Profiler without allocations; waits inside macros unlinked | Rust allocations per node, function and graph, counted by a Debug-only allocator; waits followed through macros | Allocations of the engine |
+| State machines without blend spaces, notifies, curves, layers or root motion | All five, compiled to `AnimationTree` (document schema 17) | Blend space grid and smoothing, weights per bone, linked layers, sync groups, root scale |
+| Widget preview without theme or stretch; no drag surface | Theme values and fonts from Godot, the project's stretch and resolutions; move, resize, reorder, reparent and list drag | Textures and textured style boxes, icons, outlines, shadows; the picture is of the last build |
+| `visual-editor-audit.md` and `Status.md` behind | Brought up to these surfaces | — |
+
+Found on the way and fixed: since `4c59625` generated bodies were `#[inline]` and the activation guard was not, so a call across crates cost 1.29 times the handwritten equivalent, over the budget of canon 20.3; the performance test only fails on allocations, which is why it had passed. The guard is inline again. The editor's apply of a tool and that of the headless tools are one function.
+
+References (canon §2.5), Unreal `3eff67728f3a`: `BlendSpace.h`, `AnimNode_LayeredBoneBlend.h`, `AnimNode_ApplyAdditive.h`, `AnimEnums.h`, `AnimSequenceBase.cpp`, `AnimNotifyQueue.cpp`, `AnimCurveTypes.h`, `MemoryTrace.cpp`, `KismetDebugUtilities.cpp`, `SDesignerView.cpp`. Orchestrator was not looked up for these: `NOT_RUN`.
+
+| Check | Result |
+|---|---|
+| `cargo xtask export --templates target/templates` | `PASS`: 2639 tests, 0 failed, 24 ignored; sample exported and run in Debug and Release; GUI `NOT_RUN`. Log: `artifacts/retest/automation/export-gate.log` |
+| `cargo test -p builder --test perf -- --ignored` | `PASS`: every series with the same checks on both sides within +5 % median and +10 % p95; `calls` 2.29 ns against 2.67 ns (`performance-before.txt` holds the 1.29 run) |
+| `cargo test -p editor --test docs_examples --test api_compile -- --include-ignored` | `PASS`: 4 tests, with the engine |
+| `cargo xtask package` | `PASS`: `target/package/frameworks-editor`; its launch is `NOT_RUN` |
+| Allocations of the frame code of notifies and curves | `NOT_RUN`: read only |
+
+A first gate run failed once on `builder --test network_graph`, emptying its folder (`os error 145`); three runs alone and the two full runs after it passed. Log: `artifacts/retest/automation/network-graph-transient.log`.
+
+**Snapshot of an entity in Godot** (the "Godot trial" left `NOT_RUN` on 2026-12-23), added after the gate above. `gas_probe` now saves one `AbilitySystemComponent` and puts the record on another: base value, loose tag, turns left and a scene ability come back, and half a record is refused with the entity as it was. The refusal was raised as an engine error; it is a warning now, like the bag's and every other request the component answers with `false`. `cargo test --locked -p gas_godot --all-features` (9 passed), `cargo lint` and `cargo fmt --check`: `PASS`; the export gate was not repeated for this change. Then the worn bag with its entity, in the engine: the sample's audit (`examples/action_sample/src/audit/saves.rs`) saves both while a sword and then a staff are worn. The entity's record loads with none of the tag, attribute or ability they bring, and the bag's record brings them back once. `PASS`: the sample's library in headless Godot 4.8, 239 `ok`, `action_sample_passed` (`artifacts/retest/automation/sample-audit.log`), `cargo lint`, `cargo fmt --check`; debug only, not exported. Still `NOT_RUN`: save and load while playing.
+
+**A state tree read from a running game.** New engine test `the_variables_of_a_tree_are_read_where_a_state_is_entered` (`builder/tests/debug/values.rs`): a headless Debug game stops at three state entries and a flag, a whole and a number read as declared and then as written, with the locals and sizes the editor uses. No production change. `PASS`: the test (run by its author and again here), `cargo lint`, `cargo fmt --check`. The editor's judging of a state condition has its own tests (`studio/run/tests/states.rs`); the two were not joined in one run. The allocations of the notify and curve frame code stay `NOT_RUN`: the performance test compares code without an engine, and counting them would take a new harness.
+
+Phase 11 was not started: its entry needs the earlier deliveries closed, which needs the owner's visual approval, the observation of Unreal and the trials on the PC.

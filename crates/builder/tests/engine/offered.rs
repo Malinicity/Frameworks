@@ -66,6 +66,70 @@ pub fn offers_no_scripting(catalog: &Catalog) -> Outcome {
     Ok(())
 }
 
+/// What a build is held to after the classes were read: the manifests are those of now, checked
+/// against what the engine reports of the extensions as they are now.
+#[test]
+#[ignore = "asks the engine what the extensions of a project add"]
+fn a_build_refuses_manifests_that_no_longer_hold() -> Outcome {
+    let project = root().join("manifest-build");
+    crate::launch::clear(&project)?;
+    fs::create_dir_all(&project)?;
+    fs::write(project.join("project.godot"), "config_version=5\n")?;
+    crate::fixtures::place(&project)?;
+    fs::remove_dir_all(project.join(".godot"))?;
+    let store = root().join("manifest-build-store");
+    crate::launch::clear(&store)?;
+    let idle = AtomicBool::new(false);
+    let asked = (project.as_path(), [].as_slice());
+    let checked = || builder::checked_classes(&store, None, asked, &idle);
+    let stored = || builder::stored_classes(&store, asked, None, &idle);
+    let manifest = project.join("fixtures/frameworks_fixtures.fwext");
+    let head = "[extension]\nidentity=\"frameworks.fixtures\"\nprovenance=\"tests\"\nversion=\"1\"\ncompatibility_minimum=\"4.8\"\n";
+    let member = "[member class=\"Mark\" name=\"made_count\"]\nsignature=";
+    let declared = [head, member, "\"() -> i64\"\n"].concat();
+    let refused = |what: &str| -> Outcome {
+        let why = checked().err().ok_or("nothing was refused")?.to_string();
+        assert!(why.contains(what), "{why}");
+        assert!(why.contains("frameworks_fixtures.fwext"), "{why}");
+        Ok(())
+    };
+    // Never synchronised: the engine is asked, and what holds passes and is kept.
+    fs::write(&manifest, &declared)?;
+    let first = checked()?.ok_or("no classes")?;
+    assert!(first.owner("Mark").is_some());
+    assert!(stored().as_ref() == Some(&first));
+    // Unchanged passes.
+    assert!(checked()?.as_ref() == Some(&first));
+    // Changed to what the engine does not report, twice: a refusal is not kept.
+    fs::write(&manifest, [head, member, "\"() -> bool\"\n"].concat())?;
+    refused("the signature of Mark.made_count")?;
+    refused("the engine reports () -> i64")?;
+    let unknown = [head, "[member class=\"Mark\" name=\"missing\"]\n"].concat();
+    fs::write(&manifest, unknown)?;
+    refused("unknown member Mark.missing")?;
+    fs::write(&manifest, [declared.as_str(), "[nonsense]\n"].concat())?;
+    refused("frameworks_fixtures.fwext:8")?;
+    // Removed after the classes were read, until a synchronisation accepts it.
+    fs::remove_file(&manifest)?;
+    refused("removed")?;
+    let engine = catalog()?;
+    builder::refresh_classes(&store, None, asked, &engine, &idle)?;
+    assert!(checked()?.is_some());
+    // Another library under the same name is asked again before its manifest is believed.
+    fs::write(&manifest, &declared)?;
+    let library = project.join("fixtures/frameworks_fixtures.dll");
+    let mut bytes = fs::read(&library)?;
+    bytes.push(0);
+    fs::write(&library, bytes)?;
+    assert!(stored().is_none());
+    assert!(checked()?.is_some());
+    assert!(stored().is_some());
+    fs::write(&library, "not a library")?;
+    let why = checked().err().ok_or("nothing was refused")?.to_string();
+    assert!(why.contains("did not load"), "{why}");
+    Ok(())
+}
+
 /// The catalog operation on a real project: the classes its libraries add are
 /// read, those of the adapter and of the document are not, and the project is
 /// never opened.

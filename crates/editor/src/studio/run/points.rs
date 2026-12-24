@@ -5,12 +5,14 @@ use super::judge::found;
 use crate::studio::build::Target;
 use crate::studio::{Message, Studio};
 use iced::Task;
-use visual::authoring::Refactor;
 use visual::document::GraphId;
 use visual::graph::{
     DataType, Edit, GraphError, NodeId, SymbolId, Trigger, ValueType, Watched, can_be_read,
 };
-use visual::semantic::Held;
+
+mod states;
+
+pub(in crate::studio) use states::{does_of, readable_variables};
 
 /// Whether a breakpoint stops, as far as the editor can tell.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -80,10 +82,11 @@ impl Studio {
             for content in &authoring.symbols().contents {
                 let states = content.state_tree().into_iter();
                 let states = states.flat_map(|tree| tree.states.iter().enumerate());
-                for (at, _) in states.filter(|(_, state)| state.breakpoint) {
+                for (at, held) in states.filter(|(_, state)| state.breakpoint) {
                     let Ok(state) = u32::try_from(at) else {
                         continue;
                     };
+                    let trigger = does_of(held);
                     let target = Target::State {
                         document: number,
                         symbol: content.id,
@@ -96,8 +99,8 @@ impl Studio {
                     points.push(Point {
                         target,
                         name,
-                        does: String::from("stops at the state"),
-                        standing: self.state_standing(content.id, number),
+                        does: self.does(target, &trigger),
+                        standing: self.standing(target, &trigger),
                     });
                 }
             }
@@ -105,7 +108,7 @@ impl Studio {
         points
     }
 
-    /// What the breakpoint of the node at `target` does, in one line.
+    /// What the breakpoint at `target` does, in one line.
     fn does(&self, target: Target, trigger: &Trigger) -> String {
         let mut said = Vec::new();
         if let Some(condition) = trigger.condition {
@@ -135,6 +138,13 @@ impl Studio {
         target: Target,
         watched: Watched,
     ) -> Option<DataType> {
+        if let Target::State { .. } = target {
+            let Watched::Variable(id) = watched else {
+                return None;
+            };
+            let variable = self.tree_variable(target, id)?;
+            return Some(states::held_type(variable.start));
+        }
         let mut documents = self.workspace.documents().iter();
         let document = documents.find(|held| held.id().number() == target.document())?;
         let authoring = document.authoring();
@@ -179,7 +189,7 @@ impl Studio {
             node,
         } = target
         else {
-            return Standing::Unchecked;
+            return self.state_standing(target, trigger);
         };
         if !self.run.sites.mapped().contains(&(document, graph, node)) {
             return if self.run.since.stale(target) {
@@ -208,20 +218,6 @@ impl Studio {
             return Standing::Invalid(NOT_HELD);
         }
         Standing::Ready
-    }
-
-    fn state_standing(&self, symbol: SymbolId, document: u128) -> Standing {
-        if self.run.built.is_none() {
-            return Standing::Unchecked;
-        }
-        let written = self
-            .run
-            .sites
-            .state_groups(|entered| entered.document == document && entered.symbol == symbol);
-        match (written.is_empty(), self.run.active()) {
-            (true, true) => Standing::NotBuilt(ADDED),
-            _ => Standing::Ready,
-        }
     }
 
     /// The breakpoint of the list after, or before, the one last gone to.
@@ -265,27 +261,68 @@ impl Studio {
         Ok(())
     }
 
-    /// Turn one node breakpoint on, or off without letting go of it.
+    /// What the breakpoint of the node or state at `target` does; none when
+    /// there is nothing there that could have one.
+    pub(in crate::studio) fn trigger_at(&self, target: Target) -> Option<Trigger> {
+        match target {
+            Target::Node {
+                document,
+                graph,
+                node,
+            } => {
+                let held = self.node_at(document, graph, node);
+                held.map(|held| held.trigger().clone())
+            }
+            Target::State { .. } => {
+                let (_, state) = self.state_at(target)?;
+                state.breakpoint.then(|| does_of(state))
+            }
+            _ => None,
+        }
+    }
+
+    /// Give the breakpoint at `target` what it does, as one step of history.
+    pub(in crate::studio) fn set_trigger(
+        &mut self,
+        target: Target,
+        trigger: Trigger,
+    ) -> Result<(), &'static str> {
+        match target {
+            Target::Node {
+                document,
+                graph,
+                node,
+            } => {
+                let edit = Edit::Trigger(node, Box::new(trigger));
+                match self.edit_at(document, graph, edit) {
+                    Ok(()) | Err(GraphError::NoChange) => Ok(()),
+                    Err(error) => Err(error.message()),
+                }
+            }
+            Target::State {
+                document,
+                symbol,
+                state,
+            } => self.alter_states(document, symbol, |tree| {
+                let at = usize::try_from(state).ok();
+                if let Some(held) = at.and_then(|at| tree.states.get_mut(at)) {
+                    held.trigger = trigger.boxed();
+                }
+            }),
+            _ => Err("Nothing stops there"),
+        }
+    }
+
+    /// Turn one breakpoint on, or off without letting go of it.
     pub(in crate::studio) fn switch_point(&mut self, target: Target, on: bool) {
-        let Target::Node {
-            document,
-            graph,
-            node,
-        } = target
-        else {
-            self.status = "A state breakpoint is on or taken out";
+        let Some(mut trigger) = self.trigger_at(target) else {
             return;
         };
-        let Some(held) = self.node_at(document, graph, node) else {
-            return;
-        };
-        let mut trigger = held.trigger().clone();
         trigger.off = !on;
-        let edit = Edit::Trigger(node, Box::new(trigger));
-        self.status = match self.edit_at(document, graph, edit) {
+        self.status = match self.set_trigger(target, trigger) {
             Ok(()) if on => "Breakpoint enabled",
             Ok(()) => "Breakpoint disabled",
-            Err(error) => error.message(),
+            Err(why) => why,
         };
     }
 
@@ -325,34 +362,16 @@ impl Studio {
         symbol: SymbolId,
         which: impl Fn(usize) -> bool,
     ) {
-        let mut documents = self.workspace.documents().iter();
-        let Some(held) = documents.find(|held| held.id().number() == document) else {
-            return;
-        };
-        let key = held.key();
-        let content = held.authoring().symbols().content(symbol);
-        let Some(mut what) = content.map(|held| held.what.clone()) else {
-            return;
-        };
-        let Held::StateTree(tree) = &mut what else {
-            return;
-        };
-        let states = tree.states.iter_mut().enumerate();
-        for (_, state) in states.filter(|(at, _)| which(*at)) {
-            state.breakpoint = false;
-        }
-        let refactor = Refactor::SetContent {
-            id: symbol,
-            what: Box::new(what),
-        };
-        let held = self.workspace.get(key);
-        let Some(Ok(plan)) = held.map(|held| held.plan(&refactor)) else {
-            self.status = "The state breakpoint could not be removed";
-            return;
-        };
-        self.status = match self.workspace.commit(key, plan) {
-            Ok(_) => "Breakpoint removed",
-            Err(error) => error.message(),
+        let removed = self.alter_states(document, symbol, |tree| {
+            let states = tree.states.iter_mut().enumerate();
+            for (_, state) in states.filter(|(at, _)| which(*at)) {
+                state.breakpoint = false;
+                state.trigger = None;
+            }
+        });
+        self.status = match removed {
+            Ok(()) => "Breakpoint removed",
+            Err(why) => why,
         };
     }
 
@@ -381,15 +400,39 @@ impl Studio {
         };
     }
 
-    /// Turn every node breakpoint on, or off without letting go of it. A
-    /// state breakpoint has no off.
+    /// Turn every breakpoint on, or off without letting go of it: those of
+    /// each graph, and of each tree, as one step of its history.
     pub(in crate::studio) fn switch_every_point(&mut self, on: bool) {
-        self.status = match self.workspace.every_breakpoint(Some(on)) {
-            Ok(0) if on => "No node breakpoint is disabled",
-            Ok(0) => "No node breakpoint is enabled",
-            Ok(_) if on => "Node breakpoints enabled in the open documents",
-            Ok(_) => "Node breakpoints disabled in the open documents",
-            Err(error) => error.message(),
+        let mut trees: Vec<(u128, SymbolId)> = Vec::new();
+        for point in self.points() {
+            let Target::State {
+                document, symbol, ..
+            } = point.target
+            else {
+                continue;
+            };
+            let off = self.trigger_at(point.target).is_some_and(|held| held.off);
+            if off == on && !trees.contains(&(document, symbol)) {
+                trees.push((document, symbol));
+            }
+        }
+        let nodes = self.workspace.every_breakpoint(Some(on));
+        let states = trees.iter().try_for_each(|(document, symbol)| {
+            self.alter_states(*document, *symbol, |tree| {
+                for state in tree.states.iter_mut().filter(|state| state.breakpoint) {
+                    let mut trigger = does_of(state);
+                    trigger.off = !on;
+                    state.trigger = trigger.boxed();
+                }
+            })
+        });
+        self.status = match (nodes, states) {
+            (Err(error), _) => error.message(),
+            (_, Err(why)) => why,
+            (Ok(0), Ok(())) if trees.is_empty() && on => "No breakpoint is disabled",
+            (Ok(0), Ok(())) if trees.is_empty() => "No breakpoint is enabled",
+            (Ok(_), Ok(())) if on => "Breakpoints enabled in the open documents",
+            (Ok(_), Ok(())) => "Breakpoints disabled in the open documents",
         };
     }
 }

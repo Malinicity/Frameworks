@@ -219,7 +219,7 @@ impl Studio {
         spawn(
             move || {
                 let still = || proposal.unchanged(&project);
-                publish(&warrant, (&state, &project, &engine), &batch, still)
+                publish(Some(&warrant), (&state, &project, &engine), &batch, still)
             },
             move |answer| answered(operation, answer),
         )

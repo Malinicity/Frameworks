@@ -12,11 +12,11 @@ use visual::authoring::{Asset, Placing, Refactor, Usage, Use, Whose};
 use visual::catalog::Catalog;
 use visual::graph::{Builtin, DataType, Edit, Endpoint, Kind, Literal, Parts, Pin, Position};
 use visual::semantic::{
-    Held, PartId, Row, Table, TextureFile, WidgetClass, WidgetEdit, WidgetProperty,
+    Held, PartId, Row, Table, TextureFile, ThemeFile, WidgetClass, WidgetEdit, WidgetProperty,
 };
 
 #[test]
-fn a_missing_texture_of_a_widget_is_warned_of() -> Result<(), Box<dyn Error>> {
+fn a_missing_texture_or_theme_of_a_widget_is_warned_of() -> Result<(), Box<dyn Error>> {
     let scratch = Scratch::new()?;
     fs::write(scratch.file("project.godot"), "config_version=5\n")?;
     fs::write(scratch.file("there.svg"), "<svg/>")?;
@@ -45,6 +45,19 @@ fn a_missing_texture_of_a_widget_is_warned_of() -> Result<(), Box<dyn Error>> {
         };
         studio.refactor(&Refactor::EditWidget { id, edit: set }, "");
     }
+    // The second control takes a theme that is not there either.
+    let symbols = studio.authoring().ok_or("no document")?.symbols();
+    let widget = symbols.content(id).and_then(|held| held.widget());
+    let node = widget.and_then(|held| held.nodes.last()).ok_or("none")?;
+    let theme = ThemeFile {
+        uid: "".into(),
+        path: "res://gone.theme".into(),
+    };
+    let set = WidgetEdit::Set {
+        node: node.id,
+        property: WidgetProperty::Theme(Some(theme)),
+    };
+    studio.refactor(&Refactor::EditWidget { id, edit: set }, "");
     let held = studio.authoring().into_iter();
     let mut lines = notes(&folder, held, &AtomicBool::new(false));
     let data = studio.authoring().ok_or("no document")?.snapshot();
@@ -52,8 +65,15 @@ fn a_missing_texture_of_a_widget_is_warned_of() -> Result<(), Box<dyn Error>> {
     let document = part(None, String::from("menu.fwdoc"), &data);
     placed(&[document.map_err(|_| "not restored")?], &mut lines);
     let said: Vec<_> = lines.iter().map(|line| line.text.as_str()).collect();
-    let missing = "Control TextureRect2: The project has no res://gone.png · menu.fwdoc · Widget";
-    assert_eq!(said, [missing]);
+    let missing = ["gone.png", "gone.theme"].map(|name| {
+        [
+            "Control TextureRect2: The project has no res://",
+            name,
+            " · menu.fwdoc · Widget",
+        ]
+        .concat()
+    });
+    assert_eq!(said, missing);
     Ok(())
 }
 

@@ -113,6 +113,19 @@ fn waits_tell_their_causality_and_each_node_is_counted_and_timed() -> Outcome {
         .map(|held| held.cost.calls)
         .collect();
     assert_eq!(staged, [1, 1], "{resumes:?}");
+    // Each of them makes the text it prints, seven bytes of Rust's own.
+    let printing = profile
+        .functions
+        .iter()
+        .filter(|held| resumes.contains(&held.entry));
+    for held in printing {
+        assert!(held.cost.rust_allocations >= 1, "{held:?}");
+        assert!(held.cost.rust_bytes >= 7, "{held:?}");
+    }
+    assert!(
+        profile.nodes.iter().any(|held| held.cost.rust_bytes >= 7),
+        "no node was told what it asked for"
+    );
     for held in &profile.functions {
         assert!(graph_of(held.entry).is_some(), "{held:?}");
         let cost = &held.cost;

@@ -24,7 +24,7 @@ impl Authoring {
                 Held::Animation(animation) => {
                     let faults = animation.faults().into_iter();
                     let codes = faults.map(|fault| match fault {
-                        AnimationFault::Clip(_) => Code::MissingClip,
+                        AnimationFault::Clip(_) | AnimationFault::Mark(_) => Code::MissingClip,
                         AnimationFault::Source(_) | AnimationFault::Target(_) => {
                             Code::MissingAnimationState
                         }

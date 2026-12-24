@@ -285,7 +285,7 @@ impl Studio {
     }
 
     /// The open document that has the number `document`.
-    fn open_authoring(&self, document: u128) -> Option<&visual::authoring::Authoring> {
+    pub(super) fn open_authoring(&self, document: u128) -> Option<&visual::authoring::Authoring> {
         let held = self.workspace.documents().iter();
         let mut held = held;
         let found = held.find(|held| held.id().number() == document)?;
@@ -357,12 +357,16 @@ impl Studio {
         self.watched_name(reading.target, watched)
     }
 
-    /// The name of what a breakpoint of the node at `target` reads.
+    /// The name of what a breakpoint of the node or state at `target` reads.
     pub(in crate::studio) fn watched_name(
         &self,
         target: Target,
         watched: Watched,
     ) -> Option<String> {
+        if let (Target::State { .. }, Watched::Variable(id)) = (target, watched) {
+            let variable = self.tree_variable(target, id)?;
+            return Some(variable.name.to_string());
+        }
         let authoring = self.open_authoring(target.document())?;
         match watched {
             Watched::Variable(id) => {

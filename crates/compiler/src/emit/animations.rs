@@ -1,23 +1,33 @@
 //! The `AnimationTree` a class makes of its state machine: direct calls of the
-//! engine that build an `AnimationNodeStateMachine` over the clips of the
-//! author's player. The engine runs it; nothing of it is run here.
+//! engine that build an `AnimationNodeStateMachine` over the clips and blend
+//! spaces of the author's player, under an `AnimationNodeBlendTree` when layers
+//! lie over it. The engine runs it; nothing of it is run here.
 //!
 //! The tree is made once, when the instance is ready and after its
 //! `Construction`. At each step the parameters are given the values of the
-//! variables of their names.
+//! variables of their names and the root motion is taken.
 //!
 //! The engine takes, of the transitions that could be, the one with the lowest
 //! priority number and, of those with the same, the one added last: they are
 //! added newest first, so that the oldest wins. It chooses before it looks at
 //! the switch mode, so one that waits for the end would keep a flag from being
 //! heard until then: those are numbered after every one that waits for a flag.
+//!
+//! The notifies and curves of its clips are in `marks`.
 
 use super::imports::Need;
 use super::names::Names;
 use super::ty;
 use super::writer::Writer;
-use crate::ir::{Class, Flag, Machine};
+use crate::ir::{Class, Machine};
 use visual::semantic::{AnimationCondition, AnimationState, AnimationTransition, PartId};
+
+mod feed;
+mod marks;
+mod motion;
+
+pub(super) use feed::{feed, is_fed};
+pub(super) use marks::fields;
 
 /// The field that keeps the tree once it is made.
 pub(super) const TREE: &str = "animation_tree";
@@ -35,51 +45,7 @@ pub(super) fn call(names: &Names<'_>, class: &Class) -> String {
     [&names.machine(class.id), "(&this);"].concat()
 }
 
-/// Whether the tree of `class` has parameters to be given at each step.
-pub(super) fn is_fed(class: &Class) -> bool {
-    class
-        .machine
-        .as_ref()
-        .is_some_and(|held| !held.flags.is_empty())
-}
-
-/// The variable of the engine's tree that a parameter is.
-fn condition(flag: &Flag) -> String {
-    ty::quoted(&["parameters/conditions/", &flag.name].concat())
-}
-
-/// The lines that give the tree of `class` the values of its parameters.
-pub(super) fn feed(w: &mut Writer, names: &Names<'_>, class: &Class) {
-    let Some(machine) = class.machine.as_ref().filter(|_| is_fed(class)) else {
-        return;
-    };
-    w.require(Need::Support);
-    let values = machine.flags.iter();
-    let values = values.map(|flag| ["held.", &names.member(class.id, flag.member)].concat());
-    let values: Vec<String> = values.collect();
-    w.open("let fed = {");
-    w.line("let held = this.bind();");
-    let tree = [
-        "held.",
-        TREE,
-        ".clone().map(|tree| (tree, [",
-        &values.join(", "),
-        "]))",
-    ];
-    w.line(&tree.concat());
-    w.close("};");
-    w.open("if let Some((mut tree, values)) = fed {");
-    let paths = machine.flags.iter();
-    let paths = paths.map(|flag| ["support::name(", &condition(flag), ")"].concat());
-    let paths: Vec<String> = paths.collect();
-    let each = ["for (name, value) in [", &paths.join(", "), "]"];
-    w.open(&[&each.concat(), ".iter().zip(values) {"].concat());
-    w.line("tree.set(name, &value.to_variant());");
-    w.close("}");
-    w.close("}");
-}
-
-fn found(w: &mut Writer, machine: &Machine) {
+fn found(w: &mut Writer, machine: &Machine, marks: &[marks::Marked<'_>]) {
     let site = machine.site.number().to_string();
     let path = ty::quoted(&machine.player);
     let lost = ["There is no AnimationPlayer at ", &machine.player, "."].concat();
@@ -94,23 +60,33 @@ fn found(w: &mut Writer, machine: &Machine) {
     w.close("};");
     // Every clip that is missing is told, and then no tree is made.
     w.line("let mut whole = true;");
-    for state in &machine.states {
-        let clip = ty::quoted(&state.clip);
-        w.open(&["if !player.has_animation(", &clip, ") {"].concat());
-        let lost = [
-            "The AnimationPlayer has no clip ",
-            &state.clip,
-            " of the state ",
-            &state.name,
-            ".",
-        ];
-        report(w, &lost.concat(), &site);
-        w.line("whole = false;");
-        w.close("}");
+    let states = machine.states.iter();
+    let states = states.map(|held| ("state", &held.name, &held.motion));
+    let layers = machine.layers.iter();
+    let layers = layers.map(|held| ("layer", &held.name, &held.motion));
+    for (kind, name, motion) in states.chain(layers) {
+        for clip in motion.clips() {
+            let quoted = ty::quoted(clip);
+            w.open(&["if !player.has_animation(", &quoted, ") {"].concat());
+            let lost = [
+                "The AnimationPlayer has no clip ",
+                clip,
+                " of the ",
+                kind,
+                " ",
+                name,
+                ".",
+            ];
+            report(w, &lost.concat(), &site);
+            w.line("whole = false;");
+            w.close("}");
+        }
     }
+    marks::checks(w, marks, &site);
     w.open("if !whole {");
     w.line("return;");
     w.close("}");
+    marks::copies(w, marks, &site);
 }
 
 fn report(w: &mut Writer, told: &str, site: &str) {
@@ -118,11 +94,11 @@ fn report(w: &mut Writer, told: &str, site: &str) {
     w.line(&["support::report(", &fault.concat(), ");"].concat());
 }
 
-fn state(w: &mut Writer, held: &AnimationState) {
+fn state(w: &mut Writer, held: &AnimationState, marks: &[marks::Marked<'_>]) {
     let local = ["s", &held.id.0.to_string()].concat();
-    w.line(&["let mut ", &local, " = ", CLIP, "::new_gd();"].concat());
-    let clip = ty::quoted(&held.clip);
-    w.line(&[&local, ".set_animation(", &clip, ");"].concat());
+    motion::node(w, &local, &held.motion, &|point, clip| {
+        marks::played(marks, held.id, point, clip)
+    });
     let name = ty::quoted(&held.name);
     w.line(&["machine.add_node(", &name, ", &", &local, ");"].concat());
 }
@@ -156,7 +132,7 @@ fn transition(w: &mut Writer, machine: &Machine, held: &AnimationTransition) {
     let priority = i32::from(held.priority);
     let priority = match held.condition {
         AnimationCondition::Parameter(id) => {
-            let flag = machine.flags.iter().find(|flag| flag.id == id);
+            let flag = machine.parameters.iter().find(|flag| flag.id == id);
             let Some(flag) = flag else {
                 return;
             };
@@ -197,10 +173,11 @@ pub(super) fn write(w: &mut Writer, names: &Names<'_>, class: &Class) {
     w.open(&["if this.bind().", TREE, ".is_some() {"].concat());
     w.line("return;");
     w.close("}");
-    found(w, machine);
+    let marks = marks::marked(machine);
+    found(w, machine, &marks);
     w.line(&["let mut machine = ", NEW, "::new_gd();"].concat());
     for held in &machine.states {
-        state(w, held);
+        state(w, held, &marks);
     }
     join(w, ("Start", entry), &[]);
     // Newest first: see the head of this module.
@@ -209,12 +186,22 @@ pub(super) fn write(w: &mut Writer, names: &Names<'_>, class: &Class) {
     }
     w.line("let mut tree = godot::classes::AnimationTree::new_alloc();");
     w.line("tree.set_name(\"AnimationTree\");");
-    w.line("tree.set_tree_root(&machine);");
+    if machine.layers.is_empty() {
+        w.line("tree.set_tree_root(&machine);");
+    } else {
+        motion::layers(w, machine, &marks);
+        w.line("tree.set_tree_root(&root);");
+    }
+    if let Some(root) = &machine.root {
+        let track = ty::quoted(&root.track);
+        w.line(&["tree.set_root_motion_track(", &track, ");"].concat());
+    }
     w.line("this.clone().add_child(&tree);");
-    w.line("let path = tree.get_path_to(&player);");
-    w.line("tree.set_animation_player(&path);");
+    marks::libraries(w, &marks, &machine.site.number().to_string());
     w.line("tree.set_active(true);");
+    motion::weights(w, machine);
     w.line(&["this.clone().bind_mut().", TREE, " = Some(tree);"].concat());
+    marks::keep(w, &marks);
     w.close("}");
     w.line("");
 }

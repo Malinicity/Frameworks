@@ -3,8 +3,13 @@
 //! has prepared, and the node of the preview answers in a file of that project.
 
 mod assets;
+mod depends;
+mod paint;
+mod settings;
 
 pub use assets::{Gap, PreviewFile, Withheld, preview_assets};
+pub use paint::{Along, Paint, PaintBox, PaintText, Rgba, Screen};
+pub use settings::preview_settings;
 
 use crate::json::{self, Json};
 use crate::paths;
@@ -12,24 +17,28 @@ use crate::run::{Failure, capture, tail};
 use std::fmt;
 use std::path::Path;
 use std::process::Command;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 /// The file the node of the preview writes at the root of its project.
 const ANSWER: &str = "frameworks_layout.json";
 const BYTES: u64 = 4 << 20;
+/// The file the node writes each font of a layout in, before its number.
+const FONT: &str = "frameworks_font_";
+const LARGEST_FONT: u64 = 64 << 20;
 const LIMIT: Duration = Duration::from_secs(60);
 /// The longest side of a view.
 const SIDE: u32 = 16_384;
 
-/// The size of the view a class is laid out in, each side from 1 to 16384.
+/// The size of the window a class is laid out in, each side from 1 to 16384.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ViewSize {
     pub width: u32,
     pub height: u32,
 }
 
-/// Where a control is in the view, from its top left corner.
+/// Where a control is in the canvas, from its top left corner.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ViewRect {
     pub x: f64,
@@ -51,6 +60,25 @@ pub struct PreviewControl {
     /// The text of a button or a label, or the percentage a progress bar writes over itself;
     /// empty for any other, and for a bar that writes none.
     pub text: String,
+    /// What it draws of itself, as its themes say.
+    pub paint: Paint,
+}
+
+/// A font a text of the layout is drawn with, as the file the engine holds.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PreviewFont {
+    /// The family the engine reads in it.
+    pub name: String,
+    pub data: Arc<[u8]>,
+}
+
+/// What a preview tells: the window and its canvas, the controls in the canvas, and the fonts
+/// their texts name by number.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layout {
+    pub screen: Screen,
+    pub controls: Vec<PreviewControl>,
+    pub fonts: Vec<PreviewFont>,
 }
 
 /// Why the preview tells nothing of a class.
@@ -119,19 +147,20 @@ impl From<std::io::Error> for LayoutError {
     }
 }
 
-/// The controls `class` makes of itself, parents before their children, in a view of `view`.
+/// The controls `class` makes of itself, parents before their children, in a window of `view`.
 ///
 /// `project` is a preview project: a built generation is installed in it, the development library
-/// is added to it and `preview.tscn` holds one `FrameworksPreview`; [`preview_assets`] copies in
-/// the files of the user's project it is shown with. `engine` is run headless and waited for, so
-/// this is for a worker thread.
+/// is added to it and `preview.tscn` holds one `FrameworksPreview`; [`preview_settings`] gives it
+/// the stretch and theme settings of the user's project and [`preview_assets`] copies in the
+/// files of it the class is shown with.
+/// `engine` is run headless and waited for, so this is for a worker thread.
 pub fn preview_layout(
     engine: &Path,
     project: &Path,
     class: &str,
     view: ViewSize,
     cancel: &AtomicBool,
-) -> Result<Vec<PreviewControl>, LayoutError> {
+) -> Result<Layout, LayoutError> {
     let sides = 1..=SIDE;
     if class.is_empty() || !sides.contains(&view.width) || !sides.contains(&view.height) {
         return Err(LayoutError::Refused {
@@ -139,6 +168,71 @@ pub fn preview_layout(
             message: String::from("A preview needs a class and a view of 1 to 16384 a side"),
         });
     }
+    let asked = [
+        class.to_owned(),
+        view.width.to_string(),
+        view.height.to_string(),
+    ];
+    let told = ask(engine, project, &asked, cancel)?;
+    let unread = || told.unread();
+    let held = &told.answer;
+    if let Some(word) = held.get("refusal").and_then(Json::text) {
+        let refusal = LayoutRefusal::of(word).ok_or_else(unread)?;
+        let message = held.get("message").and_then(Json::text);
+        let message = message.ok_or_else(unread)?.to_owned();
+        return Err(LayoutError::Refused { refusal, message });
+    }
+    let rows = held.get("controls").filter(|_| told.success);
+    let rows = rows.ok_or_else(unread)?.list();
+    let controls: Option<Vec<PreviewControl>> = rows.iter().map(control).collect();
+    let screen = held.get("screen").and_then(paint::screen);
+    let mut fonts = Vec::new();
+    for (number, name) in held
+        .get("fonts")
+        .ok_or_else(unread)?
+        .list()
+        .iter()
+        .enumerate()
+    {
+        let file = project.join([FONT, &number.to_string()].concat());
+        let data = paths::read(&file, LARGEST_FONT)?.ok_or_else(unread)?;
+        fonts.push(PreviewFont {
+            name: name.text().ok_or_else(unread)?.to_owned(),
+            data: data.into(),
+        });
+    }
+    Ok(Layout {
+        screen: screen.ok_or_else(unread)?,
+        controls: controls.ok_or_else(unread)?,
+        fonts,
+    })
+}
+
+/// What a run of the node of the preview answered.
+struct Answered {
+    answer: Json,
+    success: bool,
+    stderr: String,
+}
+
+impl Answered {
+    fn unread(&self) -> LayoutError {
+        unanswered(&self.stderr)
+    }
+}
+
+fn unanswered(stderr: &str) -> LayoutError {
+    let said = tail(stderr);
+    LayoutError::Failed(["the preview told no layout: ", &said].concat())
+}
+
+/// Run the node of the preview project at `project` headless with `asked` and read its answer.
+fn ask(
+    engine: &Path,
+    project: &Path,
+    asked: &[String],
+    cancel: &AtomicBool,
+) -> Result<Answered, LayoutError> {
     let answer = project.join(ANSWER);
     if paths::present(&answer)? {
         paths::remove_file(&answer)?;
@@ -147,32 +241,20 @@ pub fn preview_layout(
     command
         .args(["--headless", "--quit-after", "600", "--path"])
         .arg(project)
-        .args(["res://preview.tscn", "--", class])
-        .arg(view.width.to_string())
-        .arg(view.height.to_string());
+        .args(["res://preview.tscn", "--"])
+        .args(asked);
     let ran = capture(command, cancel, LIMIT).map_err(|failure| match failure {
         Failure::Cancelled => LayoutError::Cancelled,
         Failure::Process(error) => error.into(),
     })?;
-    let unread = || {
-        let said = tail(&ran.stderr);
-        LayoutError::Failed(["the preview told no layout: ", &said].concat())
-    };
-    let held = paths::read(&answer, BYTES)?.ok_or_else(unread)?;
-    let held = String::from_utf8(held).ok();
-    let held = held
-        .and_then(|text| json::parse(&text))
-        .ok_or_else(unread)?;
-    if let Some(word) = held.get("refusal").and_then(Json::text) {
-        let refusal = LayoutRefusal::of(word).ok_or_else(unread)?;
-        let message = held.get("message").and_then(Json::text);
-        let message = message.ok_or_else(unread)?.to_owned();
-        return Err(LayoutError::Refused { refusal, message });
-    }
-    let rows = held.get("controls").filter(|_| ran.success);
-    let rows = rows.ok_or_else(unread)?.list();
-    let controls: Option<Vec<PreviewControl>> = rows.iter().map(control).collect();
-    controls.ok_or_else(unread)
+    let held = paths::read(&answer, BYTES)?;
+    let held = held.and_then(|held| String::from_utf8(held).ok());
+    let held = held.and_then(|text| json::parse(&text));
+    Ok(Answered {
+        answer: held.ok_or_else(|| unanswered(&ran.stderr))?,
+        success: ran.success,
+        stderr: ran.stderr,
+    })
 }
 
 fn control(row: &Json) -> Option<PreviewControl> {
@@ -192,5 +274,6 @@ fn control(row: &Json) -> Option<PreviewControl> {
         },
         visible: row.get("visible").and_then(Json::boolean)?,
         text: text("text")?,
+        paint: paint::paint(row.get("paint")?)?,
     })
 }

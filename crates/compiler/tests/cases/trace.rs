@@ -70,7 +70,18 @@ fn a_release_build_has_no_call_no_table_and_no_module_of_the_trace() -> Outcome 
         }
         named += file.text.matches("trace::").count();
         let kept = release(&file.text);
-        for gone in ["trace::", "PASSED", "WAITED", "PROFILE", "shows::", "_gone"] {
+        for gone in [
+            "trace::",
+            "PASSED",
+            "WAITED",
+            "PROFILE",
+            "shows::",
+            "_gone",
+            "heap::",
+            "mod heap",
+            "GlobalAlloc",
+            "#[global_allocator]",
+        ] {
             assert!(!kept.contains(gone), "{gone} in {}:\n{kept}", file.path);
         }
     }
@@ -97,6 +108,17 @@ fn each_function_is_timed_and_the_tables_have_a_place_for_it_and_each_site() -> 
     for size in sizes {
         assert!(trace.contains(&size), "{size}");
     }
+    Ok(())
+}
+
+/// Each use of a macro writes its waits again, and each writing is linked.
+#[test]
+fn a_wait_inside_a_use_of_a_macro_is_linked_at_any_nesting() -> Outcome {
+    let generated = super::napping::program()?;
+    let functions = text(&generated, "src/functions.rs")?;
+    let armed = functions.matches(".arm(").count();
+    assert!(armed >= 4, "{functions}");
+    assert_eq!(generated.continuations().len(), armed, "{functions}");
     Ok(())
 }
 

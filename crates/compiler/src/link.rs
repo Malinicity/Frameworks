@@ -4,9 +4,12 @@
 
 use crate::cores;
 use crate::emit::{Generated, SourceFile};
-use crate::origin::{Origin, ReceiverRole, Span};
-use crate::states::{Mark, Marked};
+use crate::origin::{Origin, ReceiverRole, SiteId, Span};
+use crate::readable::{Label, Readable, Scalar, Value};
+use crate::states::{Mark, Marked, Read};
 use crate::written::Install;
+use std::collections::BTreeMap;
+use visual::graph::SymbolId;
 
 /// Where the content of the document is written.
 const CONTENT: &str = "src/content.rs";
@@ -149,6 +152,31 @@ pub(crate) fn apply(generated: &mut Generated, content: &str, install: Install, 
     generated.cores = cores::files();
 }
 
+/// What a debugger reads at the line, from `start` to `end`, where the state
+/// of `site` is entered.
+fn readable(file: u32, (start, end): (u32, u32), site: SiteId, reads: &[Read]) -> Readable {
+    let values = reads.iter().map(|read| Value {
+        site,
+        label: Label::Variable(SymbolId::new(read.identity)),
+        local: ["_held_", &read.board.to_string()].concat(),
+        scalar: Some(read.scalar),
+        ty: String::from(match read.scalar {
+            Scalar::Integer => "int",
+            Scalar::Float => "float",
+            Scalar::Boolean => "bool",
+        }),
+    });
+    let values: Vec<Value> = values.collect();
+    let every = (0u32..).zip(&values).map(|(at, _)| at).collect();
+    Readable {
+        file,
+        start,
+        end,
+        stops: BTreeMap::from([(site, every)]),
+        values,
+    }
+}
+
 /// Map the lines of the content where states are entered, so that a debugger
 /// stops there, and those of rules, tasks and query tests, so that one there
 /// names them. Must follow [`apply`], whose last file is the content.
@@ -163,23 +191,39 @@ pub(crate) fn mark(generated: &mut Generated, document: u128, marks: Vec<Mark>) 
     };
     for (occurrence, held) in (0u32..).zip(marks) {
         let symbol = held.tree;
+        let (start, end) = (
+            crate::origin::number(held.at.start),
+            crate::origin::number(held.at.end),
+        );
+        let mut reads = Vec::new();
         let site = generated.map.sites.intern(match held.what {
-            Marked::State { state, name } => Origin::State {
-                document,
-                symbol,
+            Marked::State {
                 state,
                 name,
-            },
+                reads: offered,
+            } => {
+                reads = offered;
+                Origin::State {
+                    document,
+                    symbol,
+                    state,
+                    name,
+                }
+            }
             Marked::Part(part) => Origin::Part {
                 document,
                 symbol,
                 part,
             },
         });
+        if !reads.is_empty() {
+            let found = readable(file, (start, end), site, &reads);
+            generated.map.readable.push(found);
+        }
         generated.map.spans.push(Span {
             file,
-            start: crate::origin::number(held.at.start),
-            end: crate::origin::number(held.at.end),
+            start,
+            end,
             site,
             role: ReceiverRole::Free,
             stop: true,

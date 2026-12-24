@@ -1,32 +1,53 @@
-//! The states, transitions and parameters of a state machine of animations.
-//! Each change is one edit of the machine, so each is one step of history.
+//! The states, layers, transitions and parameters of a state machine of
+//! animations. Each change is one edit of the machine, so each is one step of
+//! history.
 
-use super::number;
 use crate::studio::{DockTab, Studio};
+use drafts::{draft, free, joining, written};
 use visual::authoring::{Outcome, Refactor};
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
-    Animation, AnimationCondition, AnimationEdit, AnimationParameter, AnimationState,
-    AnimationTransition, PartId, TransitionDraft,
+    Animation, AnimationCondition, AnimationEdit, AnimationLayer, AnimationParameter,
+    AnimationState, AnimationTransition, ParameterValue, PartId, TransitionDraft,
 };
 
 mod checks;
+mod drafts;
+mod marks;
+mod motion;
 
 pub use checks::{Flag, flags, issues, part_label, state_name, when_label};
-
-/// The crossfade a new transition has, in seconds.
-const FADE: f64 = 0.2;
-const NOT_A_PRIORITY: &str = "Write a whole number from 0 to 255";
+pub use marks::clips;
 
 /// A field of the chosen part that is typed in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Typed {
     Player,
     StateName,
+    /// The one clip of a state or layer.
     Clip,
+    /// The clip and the place of a point of a blend space.
+    PointClip(u8),
+    PointX(u8),
+    PointY(u8),
+    LayerName,
+    Weight,
+    /// The tracks of a layer, separated by commas.
+    Tracks,
+    RootTrack,
+    RootPosition,
+    RootRotation,
     Fade,
     Priority,
     ParameterName,
+    /// What a number parameter starts with.
+    ParameterStart,
+    /// The signal of a notify or the variable of a curve.
+    MarkName(PartId),
+    /// The time of a notify, in seconds.
+    NotifyTime(PartId),
+    /// The keys of a curve, as `time:value` separated by commas.
+    CurveKeys(PartId),
 }
 
 /// A list of choices that opens under its button.
@@ -40,6 +61,14 @@ pub enum Pick {
     From,
     To,
     Condition,
+    /// Whether a state or layer plays a clip or a blend space.
+    Plays,
+    /// The parameter of an axis of a blend space.
+    Axis(u8),
+    /// What says the weight of a layer.
+    Weighed,
+    /// The clip of a notify or curve.
+    MarkClip(PartId),
 }
 
 #[derive(Clone, Debug)]
@@ -50,16 +79,37 @@ pub enum Msg {
     Pick(Pick),
     Class(Option<SymbolId>),
     AddState,
+    AddLayer,
     Entry,
     AddTransition,
     From(PartId),
     To(PartId),
     Condition(AnimationCondition),
-    /// A parameter for this variable, or one of a new name.
+    /// A parameter for this variable, or a flag of a new name.
     AddParameter(Option<Flag>),
+    /// A number parameter of a new name.
+    AddNumber,
     /// Make the chosen parameter the one of this variable.
     Variable(Flag),
     Starts(bool),
+    /// Play a clip, or a blend space of one or two axes.
+    Plays(usize),
+    /// Give this axis of the blend space this parameter.
+    Axis(usize, PartId),
+    AddPoint,
+    RemovePoint(u8),
+    /// Whether the layer is added to what is below instead of replacing it.
+    Additive(bool),
+    /// The parameter that weighs the layer; none for a fixed weight.
+    Weighed(Option<PartId>),
+    /// A notify on the first clip of the chosen state or layer.
+    AddNotify,
+    /// A curve on the first clip of the chosen state or layer.
+    AddCurve,
+    /// Delete a notify or a curve.
+    RemoveMark(PartId),
+    /// Put a notify or curve on another clip.
+    MarkClip(PartId, Box<str>),
     /// Delete the chosen part.
     Delete,
     Type(Typed, String),
@@ -71,6 +121,7 @@ pub enum Msg {
 pub enum Chosen<'a> {
     Machine,
     State(&'a AnimationState),
+    Layer(&'a AnimationLayer),
     Transition(&'a AnimationTransition),
     Parameter(&'a AnimationParameter),
 }
@@ -80,6 +131,7 @@ impl Chosen<'_> {
         match self {
             Self::Machine => None,
             Self::State(held) => Some(held.id),
+            Self::Layer(held) => Some(held.id),
             Self::Transition(held) => Some(held.id),
             Self::Parameter(held) => Some(held.id),
         }
@@ -101,6 +153,9 @@ impl State {
         };
         if let Some(held) = machine.state(id) {
             return Chosen::State(held);
+        }
+        if let Some(held) = machine.layer(id) {
+            return Chosen::Layer(held);
         }
         if let Some(held) = machine.transition(id) {
             return Chosen::Transition(held);
@@ -124,104 +179,32 @@ impl State {
         {
             return text.clone();
         }
-        match (part, self.chosen(machine)) {
+        let chosen = self.chosen(machine);
+        match (part, chosen) {
             (Typed::Player, _) => machine.player.to_string(),
+            (Typed::RootTrack, _) => machine.root.track.to_string(),
+            (Typed::RootPosition, _) => machine.root.position.to_string(),
+            (Typed::RootRotation, _) => machine.root.rotation.to_string(),
             (Typed::StateName, Chosen::State(held)) => held.name.to_string(),
-            (Typed::Clip, Chosen::State(held)) => held.clip.to_string(),
+            (Typed::LayerName, Chosen::Layer(held)) => held.name.to_string(),
+            (Typed::Weight, Chosen::Layer(held)) => match held.weight {
+                visual::semantic::LayerWeight::Fixed(weight) => weight.get().to_string(),
+                visual::semantic::LayerWeight::Parameter(_) => String::new(),
+            },
+            (Typed::Tracks, Chosen::Layer(held)) => held.tracks.join(", "),
             (Typed::Fade, Chosen::Transition(held)) => held.fade.get().to_string(),
             (Typed::Priority, Chosen::Transition(held)) => held.priority.to_string(),
             (Typed::ParameterName, Chosen::Parameter(held)) => held.name.to_string(),
-            _ => String::new(),
+            (Typed::ParameterStart, Chosen::Parameter(held)) => match held.start {
+                ParameterValue::Number(start) => start.get().to_string(),
+                ParameterValue::Flag(_) => String::new(),
+            },
+            (Typed::MarkName(_) | Typed::NotifyTime(_) | Typed::CurveKeys(_), _) => {
+                marks::shown(part, machine)
+            }
+            _ => motion::shown(part, chosen),
         }
     }
-}
-
-const fn draft(held: &AnimationTransition) -> TransitionDraft {
-    TransitionDraft {
-        from: held.from,
-        to: held.to,
-        fade: held.fade,
-        priority: held.priority,
-        condition: held.condition,
-    }
-}
-
-/// `base`, or `base` with the first number that no name of `taken` has.
-fn free<'a>(base: &str, taken: impl Iterator<Item = &'a str> + Clone) -> Box<str> {
-    let mut name = String::from(base);
-    let mut number = 1_usize;
-    while taken.clone().any(|held| held == name) {
-        number = number.saturating_add(1);
-        name = [base, &number.to_string()].concat();
-    }
-    name.into()
-}
-
-/// The transition a new one starts as: from the chosen state, to the first it
-/// does not lead to yet, at the end of the clip.
-fn joining(machine: &Animation, chosen: Chosen<'_>) -> Option<TransitionDraft> {
-    let from = match chosen {
-        Chosen::State(held) => held.id,
-        Chosen::Transition(held) if machine.state(held.from).is_some() => held.from,
-        _ => machine.entry,
-    };
-    let others = || machine.states.iter().filter(|state| state.id != from);
-    let joined = |to| {
-        let mut held = machine.transitions.iter();
-        held.any(|held| held.from == from && held.to == to)
-    };
-    let to = others().find(|state| !joined(state.id));
-    let to = to.or_else(|| others().next())?.id;
-    Some(TransitionDraft {
-        from,
-        to,
-        fade: Float::new(FADE)?,
-        priority: 0,
-        condition: AnimationCondition::AtEnd,
-    })
-}
-
-/// The edit that writes `text` in the field `part`, if it is one of `chosen`.
-fn written(
-    part: Typed,
-    text: &str,
-    machine: &Animation,
-    chosen: Chosen<'_>,
-) -> Result<Option<AnimationEdit>, &'static str> {
-    Ok(Some(match (part, chosen) {
-        (Typed::Player, Chosen::Machine) => AnimationEdit::Bind {
-            class: machine.class,
-            player: text.trim().into(),
-        },
-        (Typed::StateName, Chosen::State(held)) => AnimationEdit::RenameState {
-            state: held.id,
-            name: text.trim().into(),
-        },
-        (Typed::Clip, Chosen::State(held)) => AnimationEdit::SetClip {
-            state: held.id,
-            clip: text.trim().into(),
-        },
-        (Typed::Fade, Chosen::Transition(held)) => AnimationEdit::SetTransition {
-            transition: held.id,
-            draft: TransitionDraft {
-                fade: number(text)?,
-                ..draft(held)
-            },
-        },
-        (Typed::Priority, Chosen::Transition(held)) => AnimationEdit::SetTransition {
-            transition: held.id,
-            draft: TransitionDraft {
-                priority: text.trim().parse().map_err(|_| NOT_A_PRIORITY)?,
-                ..draft(held)
-            },
-        },
-        (Typed::ParameterName, Chosen::Parameter(held)) => AnimationEdit::SetParameter {
-            parameter: held.id,
-            name: text.trim().into(),
-            start: held.start,
-        },
-        _ => return Ok(None),
-    }))
 }
 
 impl Studio {
@@ -275,6 +258,13 @@ impl Studio {
             return;
         };
         let chosen = self.contents.animation.chosen(machine);
+        let found = motion::changed(&message, machine, chosen)
+            .or_else(|| marks::changed(&message, machine, chosen));
+        if let Some((status, edit)) = found {
+            self.edit_machine(status, edit);
+            return;
+        }
+        let taken = || machine.parameters.iter().map(|held| &*held.name);
         let (status, edit) = match (message, chosen) {
             (Msg::Class(class), _) => {
                 let player = machine.player.clone();
@@ -288,6 +278,12 @@ impl Studio {
                 };
                 return self.make_part("State added", edit);
             }
+            (Msg::AddLayer, _) => {
+                let taken = machine.layers.iter().map(|held| &*held.name);
+                let name = free("Layer", taken);
+                let edit = AnimationEdit::AddLayer { name };
+                return self.make_part("Layer added", edit);
+            }
             (Msg::AddTransition, _) => {
                 let Some(draft) = joining(machine, chosen) else {
                     return;
@@ -296,12 +292,18 @@ impl Studio {
                 return self.make_part("Transition added", edit);
             }
             (Msg::AddParameter(flag), _) => {
-                let taken = machine.parameters.iter().map(|held| &*held.name);
                 let (name, start) = match flag {
                     Some(flag) => (flag.name, flag.start),
-                    None => (free("parameter", taken), false),
+                    None => (free("parameter", taken()), ParameterValue::Flag(false)),
                 };
                 let edit = AnimationEdit::AddParameter { name, start };
+                return self.make_part("Parameter added", edit);
+            }
+            (Msg::AddNumber, _) => {
+                let edit = AnimationEdit::AddParameter {
+                    name: free("number", taken()),
+                    start: ParameterValue::Number(Float::ZERO),
+                };
                 return self.make_part("Parameter added", edit);
             }
             (Msg::Entry, Chosen::State(held)) => {
@@ -337,7 +339,7 @@ impl Studio {
                 let edit = AnimationEdit::SetParameter {
                     parameter: held.id,
                     name: held.name.clone(),
-                    start,
+                    start: ParameterValue::Flag(start),
                 };
                 ("Parameter changed", edit)
             }
@@ -354,6 +356,7 @@ impl Studio {
         let (edit, next) = match self.contents.animation.chosen(machine) {
             Chosen::Machine => return,
             Chosen::State(held) => (AnimationEdit::DeleteState(held.id), Some(machine.entry)),
+            Chosen::Layer(held) => (AnimationEdit::RemoveLayer(held.id), None),
             Chosen::Transition(held) => {
                 let from = machine.state(held.from).map(|state| state.id);
                 (AnimationEdit::RemoveTransition(held.id), from)

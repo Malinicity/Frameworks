@@ -1,5 +1,6 @@
-//! The one place the generated crate asks the operating system a question.
-//! Everything else in the crate, and every line a node produced, is safe Rust.
+//! The one place the generated crate asks the operating system a question, and
+//! where a Debug build stands between Rust and its allocator. Everything else
+//! in the crate, and every line a node produced, is safe Rust.
 
 /// Whether the system can say what the stack of a thread is.
 pub const KNOWS_STACK: bool = cfg!(windows);
@@ -20,4 +21,86 @@ pub fn stack_low() -> Option<(usize, usize)> {
 #[cfg(not(windows))]
 pub fn stack_low() -> Option<(usize, usize)> {
     None
+}
+
+// What Rust code asks of the allocator, counted for the profiler. A Release
+// build has no allocator of its own and no counter. The engine allocates on
+// its side, where nothing here sees it. This is the only global allocator of
+// the library: the crates it links declare none.
+#[cfg(debug_assertions)]
+pub mod heap {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+
+    /// Allocations asked for, and their bytes.
+    pub type Asked = (u64, u64);
+
+    thread_local! {
+        /// What this thread has asked for. A constant with nothing to drop:
+        /// using it allocates nothing, at any time of the thread's life.
+        static ASKED: Cell<Asked> = const { Cell::new((0, 0)) };
+    }
+
+    struct Counting;
+
+    // SAFETY: every request goes to the system's allocator as it came; what is
+    // added only writes the counters of the calling thread, without
+    // allocating or panicking.
+    unsafe impl GlobalAlloc for Counting {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            count(layout.size());
+            // SAFETY: the caller keeps the obligations of `System`.
+            unsafe { System.alloc(layout) }
+        }
+
+        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+            count(layout.size());
+            // SAFETY: the caller keeps the obligations of `System`.
+            unsafe { System.alloc_zeroed(layout) }
+        }
+
+        unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+            count(size);
+            // SAFETY: the caller keeps the obligations of `System`.
+            unsafe { System.realloc(pointer, layout, size) }
+        }
+
+        unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+            // SAFETY: the caller keeps the obligations of `System`.
+            unsafe { System.dealloc(pointer, layout) }
+        }
+    }
+
+    #[global_allocator]
+    static COUNTING: Counting = Counting;
+
+    fn count(bytes: usize) {
+        // A thread whose counters are gone counts nothing.
+        _ = ASKED.try_with(|held| {
+            let (made, total) = held.get();
+            held.set((made.wrapping_add(1), total.wrapping_add(bytes as u64)));
+        });
+    }
+
+    /// What this thread has asked for so far.
+    pub fn asked() -> Asked {
+        let mut found = (0, 0);
+        _ = ASKED.try_with(|held| found = held.get());
+        found
+    }
+
+    /// While held, what this thread asks for is the debugger's own work and
+    /// is not counted.
+    #[must_use]
+    pub struct Unseen(Asked);
+
+    pub fn unseen() -> Unseen {
+        Unseen(asked())
+    }
+
+    impl Drop for Unseen {
+        fn drop(&mut self) {
+            _ = ASKED.try_with(|held| held.set(self.0));
+        }
+    }
 }

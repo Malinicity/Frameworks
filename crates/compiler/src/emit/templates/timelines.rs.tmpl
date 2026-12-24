@@ -3,9 +3,144 @@
 //! What a timeline holds is constant; an object keeps only where it is and
 //! where it goes. A step is taken in parts, one for each thing that happens
 //! in it, so nothing is borrowed while what happens runs.
+//!
+//! A clip of an animation tree is moved by the engine; `Clip` only keeps where
+//! it was, to say which of its marks the last step passed.
 
-use crate::support::{Fault, FaultKind, Outcome};
-use godot::prelude::{Color, Vector2, Vector3};
+use crate::support::{self, Fault, FaultKind, Outcome};
+use godot::prelude::{Color, Variant, Vector2, Vector3};
+
+/// The least of a clip that is seen for it to count as playing.
+const HEARD: f64 = 0.0001;
+/// How far apart two places of a clip can be and still be the same one.
+const SLACK: f64 = 0.0001;
+
+/// How a clip goes on past its end.
+#[derive(Clone, Copy)]
+pub enum Looping {
+    Once,
+    Around,
+    /// There and back.
+    Turning,
+}
+
+/// Where one clip of an animation tree was at its last step.
+#[derive(Clone, Copy)]
+pub struct Clip {
+    looping: Looping,
+    /// Its place, which of a turning loop counts both ways.
+    at: f64,
+    played: bool,
+}
+
+/// What a step went over in a clip.
+#[derive(Clone, Copy)]
+pub struct Went {
+    after: f64,
+    upto: f64,
+    /// How often it began again from its start on the way.
+    laps: u32,
+    /// Whether it began in this step, so that its start is passed too.
+    began: bool,
+    period: f64,
+    turns: bool,
+}
+
+impl Clip {
+    pub const fn new(looping: Looping) -> Self {
+        Self {
+            looping,
+            at: 0.0,
+            played: false,
+        }
+    }
+
+    /// Take in how much the clip is seen and where the engine says it is after
+    /// a step of `delta`. What it went over, if it plays.
+    pub fn step(&mut self, weight: f64, [position, delta, length]: [f64; 3]) -> Option<Went> {
+        let (period, turns) = match self.looping {
+            Looping::Once => (0.0, false),
+            Looping::Around => (length, false),
+            Looping::Turning => (2.0 * length, true),
+        };
+        let expected = self.at + delta;
+        let back = turns && expected.rem_euclid(period) > length;
+        let at = if back {
+            (period - position).rem_euclid(period)
+        } else {
+            position
+        };
+        let laps = if period > 0.0 {
+            ((expected - at) / period).round().max(0.0)
+        } else {
+            0.0
+        };
+        let follows = delta >= 0.0
+            && if period > 0.0 {
+                (expected - at - laps * period).abs() < SLACK
+            } else {
+                at >= self.at
+            };
+        // A state entered again starts over.
+        let began = !follows || (!self.played && position == 0.0);
+        let (after, upto, laps) = if began {
+            (0.0, position, 0)
+        } else {
+            (self.at, at, (laps as u32).min(TURNS))
+        };
+        self.at = if began { position } else { at };
+        self.played = weight > HEARD;
+        self.played.then_some(Went {
+            after,
+            upto,
+            laps,
+            began,
+            period,
+            turns,
+        })
+    }
+}
+
+type Marks<'a> = &'a [(f64, &'static str)];
+
+impl Went {
+    /// The names of `marks`, which are in the order of their times, as often
+    /// as the step passed each and in the order it did.
+    pub fn over(self, marks: Marks<'_>) -> impl Iterator<Item = &'static str> {
+        let ways = if self.turns { 2 } else { 1 };
+        let count = marks.len() * ways;
+        (0..=self.laps)
+            .flat_map(move |lap| (0..count).filter_map(move |at| self.told(marks, lap, at)))
+    }
+
+    fn told(self, marks: Marks<'_>, lap: u32, at: usize) -> Option<&'static str> {
+        let (place, name) = match at.checked_sub(marks.len()) {
+            None => marks.get(at).copied()?,
+            // The way back of a turning clip, whose two ends are passed once.
+            Some(back) => {
+                let (time, name) = marks.iter().rev().nth(back).copied()?;
+                if time <= 0.0 || time >= self.period / 2.0 {
+                    return None;
+                }
+                (self.period - time, name)
+            }
+        };
+        let started = lap > 0 || place > self.after || (self.began && place >= self.after);
+        let reached = lap < self.laps || place <= self.upto;
+        (started && reached).then_some(name)
+    }
+}
+
+/// A number the tree of animations keeps, read from the engine.
+pub fn animated(held: &Variant, site: u32) -> f64 {
+    match held.try_to::<f64>() {
+        Ok(held) => held,
+        Err(_) => {
+            support::report(support::failed("An animation value is not a number.", site));
+            0.0
+        }
+    }
+}
 
 /// Most turns of a loop that one step goes through. What is left of a longer
 /// step is gone through in the next ones.

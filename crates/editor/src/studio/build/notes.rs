@@ -124,18 +124,20 @@ fn declared(authoring: &Authoring) -> impl Iterator<Item = Named<'_>> {
         })
 }
 
-/// The textures that the controls of the widgets of a document show.
-fn textured(authoring: &Authoring) -> impl Iterator<Item = Named<'_>> {
+/// The textures and themes that the controls of the widgets of a document show.
+fn dressed(authoring: &Authoring) -> impl Iterator<Item = Named<'_>> {
     let contents = authoring.symbols().contents.iter();
     contents.flat_map(move |held| {
         let nodes = held.widget().into_iter().flat_map(|widget| &widget.nodes);
-        nodes.filter_map(move |node| {
-            let texture = node.texture.as_ref()?;
-            Some(Named {
+        nodes.flat_map(move |node| {
+            let texture = node.texture.as_ref().map(|held| (&held.uid, &held.path));
+            let theme = node.theme.as_ref().map(|held| (&held.uid, &held.path));
+            let named = texture.into_iter().chain(theme);
+            named.map(move |(uid, path)| Named {
                 origin: Origin::declaration(authoring.id(), held.id),
                 inside: ["Control ", &node.name, ": "].concat(),
-                uid: &texture.uid,
-                path: &texture.path,
+                uid,
+                path,
             })
         })
     })
@@ -189,7 +191,7 @@ pub(super) fn notes<'a>(
         }
     }
     let mut references = documents
-        .flat_map(|held| stored(held).chain(declared(held)).chain(textured(held)))
+        .flat_map(|held| stored(held).chain(declared(held)).chain(dressed(held)))
         .peekable();
     if references.peek().is_some() {
         match Places::read(folder, cancel) {

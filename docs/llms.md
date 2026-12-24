@@ -1,6 +1,6 @@
 # Driving Frameworks from a script or an AI agent
 
-`editor api` and `editor mcp` let a program query, edit, compile, build and publish the documents (`.fwdoc`) of one project without a window. Both are adapters of one interface, version 1: the same verbs, parameters, permissions, receipts and refusals. Build the editor first (see [Developing Frameworks](Development.md)); `editor` below is that program.
+`editor api` and `editor mcp` let a program query, edit, compile, build, publish and export the documents (`.fwdoc`) of one project, and run its editor tools, without a window. Both are adapters of one interface, version 1: the same verbs, parameters, permissions, receipts and refusals. Build the editor first (see [Developing Frameworks](Development.md)); `editor` below is that program.
 
 ## Rules
 
@@ -16,7 +16,7 @@
 
 ```text
 editor api --project DIR [--allow-edit] [--allow-compile] [--allow-execute]
-           [--allow-artifact-write] [--godot EXE] [--trust]
+           [--allow-artifact-write] [--allow-export] [--godot EXE] [--trust]
 ```
 
 `DIR` is a folder that holds `project.godot`. One invocation reads one request from its input until the input ends and writes one answer. The exit code is 0 for a `done` answer, 1 for `refused` or `failed`, and 2 for a wrong command line, which prints the usage and reads nothing.
@@ -38,13 +38,13 @@ A name that is given twice, a member that is not in this table and a parameter t
 |---|---|
 | `version` | `1` |
 | `id` | The id of the request, or `null` when none could be read |
-| `outcome` | `done`, `failed` (a `compile`, `build` or `publish` that did not come about) or `refused` |
+| `outcome` | `done`, `failed` (a `compile`, `build`, `publish`, `export`, `list_tools` or `run_tool` that did not come about) or `refused` |
 | `receipt` | With `done` and `failed`: `{ verb, result }` |
 | `refusal` | With `refused`: `{ code, message }` |
 
 ## Examples
 
-The examples from here on are one session, in order, on a project that starts with `project.godot` and nothing else. The words after `json` on the fence are the flags of that invocation. An answer shows the members that matter: an object may hold more, a list is shown whole, and `"..."` stands for a value that varies. In a request, `"$revision"` is the revision of the last answer about the document, `"$first"` that of the first one, `"$undo"` the `params` of the last `undo` a receipt gave, and `$engine` the path of an engine executable. `crates/editor/tests/docs_examples.rs` runs all of them against the built editor.
+The examples from here on are one session, in order, on a project that starts with `project.godot` and nothing else, except those of [A session with the engine](#a-session-with-the-engine), which are a session of their own. The words after `json` on the fence are the flags of that invocation. An answer shows the members that matter: an object may hold more, a list is shown whole, and `"..."` stands for a value that varies. In a request, `"$revision"` is the revision of the last answer about a document, `"$first"` that of the first one, `"$undo"` the `params` of the last `undo` a receipt gave, `"$hash"` the last `content_hash`, `"$proposal"` the last `proposal`, and `$engine` or `$godot` the path of an engine executable. `crates/editor/tests/docs_examples.rs` runs all of them against the built editor; the session with the engine is run by name, with `GDRUST_GODOT_BIN` and the export templates.
 
 ```json request
 { "version": 1, "id": "1", "verb": "describe_project" }
@@ -67,6 +67,9 @@ Reading is always granted. Each other permission comes from its own flag, for th
 | `compile` | `--allow-compile` |
 | `build` | `--allow-compile`, `--allow-execute`, and `--godot EXE` |
 | `publish` | those of `build` and `--allow-artifact-write` |
+| `export` | those of `publish` and `--allow-export` |
+| `list_tools` | `--allow-compile` |
+| `run_tool` | those of `build`; with `apply`, also `--allow-edit` |
 
 ```json request
 { "version": 1, "id": "2", "verb": "create_document", "params": { "path": "doors.fwdoc" } }
@@ -76,7 +79,7 @@ Reading is always granted. Each other permission comes from its own flag, for th
 { "id": "2", "outcome": "refused", "refusal": { "code": "permission_denied" } }
 ```
 
-`build` and `publish` also run code of the project (Cargo build scripts, procedural macros, native libraries). The project must have been allowed to run in the editor, or the invocation must state `--trust`, which is never written anywhere. A permission is not trust and trust is not a permission. The interface cannot grant, store or withdraw the grant of the editor. It does not sandbox anything.
+`build`, `publish`, `export` and `run_tool` also run code of the project (Cargo build scripts, procedural macros, native libraries, tools). The project must have been allowed to run in the editor, or the invocation must state `--trust`, which is never written anywhere. The grant is asked again before each step that runs code. A permission is not trust and trust is not a permission. The interface cannot grant, store or withdraw the grant of the editor. It does not sandbox anything.
 
 `path` is relative to the project, made of ordinary names, with no link or junction on the way. Edits are refused in `addons/` and `frameworks/` at the root of the project, in any `frameworks_generated` folder and in hidden folders.
 
@@ -86,7 +89,7 @@ Every query reads the files as they are on disk and answers with a detached copy
 
 `edit_document` requires `revision`. The queries of one document and `validate` accept it too: give it to every page of a list so that all pages come from one state. A document that changed is refused with `stale_revision`, and an edit checks again when it writes the file. Read again, look at what changed and then send a new request.
 
-There is no revision for the project as a whole. `compile` reads all documents at the time it runs.
+There is no revision for the project as a whole. `compile` reads all documents at the time it runs, and its `content_hash` names what they compile to: `export` takes it as `content_hash` and is refused with `stale_revision` when the documents compile to something else. `build` and `publish` take no expected revision and no `dry_run`; `compile` and `build` are how to look before publishing.
 
 ## Creating and editing
 
@@ -541,6 +544,185 @@ The project below was never allowed to run, so it is refused before the engine i
 { "outcome": "refused", "refusal": { "code": "protected_path" } }
 ```
 
+### Exporting
+
+`export` does what Export does in the editor: it builds the project, installs its library and packages the game by a Windows Desktop preset of `export_presets.cfg`. The folder has to hold one project file (`.fwks`), else the answer is `not_a_project`. It takes `profile`, `preset`, and optionally `output`, `replace`, `accept_changes` (as `publish`), `dry_run` and `content_hash`. `output` is relative to the project, outside protected folders, ends in `.exe` and defaults to that of the preset; its folder has to exist. Unlike `editor export`, this interface writes no game outside the project. A file that is there is only replaced with `"replace": true`, else the answer is `confirmation_required`. `dry_run` asks for the same permissions and trust, checks the preset, the output and the documents, builds nothing and writes nothing; it does not settle a change of files that was cut off. The answer holds `profile`, `preset`, `file`, `replaces`, `dry_run`, `compiles`, `content_hash`, `refusals`, `warnings`, `output`, `built`, `files` (what the export wrote) and `exported`.
+
+### Editor tools
+
+A tool is a function of a document configured with `tool`, as Tools > Resource Tools runs it. `list_tools` (`offset?`, `limit?`) compiles them in memory and answers `tools`, each with `class`, `function` and `params`: `name`, `type` (`bool`, `int`, `float`, `text`, `resource`), `class` and `stored` for a resource, and `default`.
+
+`run_tool` takes `class`, `function`, and optionally `arguments` (an object of texts by parameter name; a parameter that is not named takes its default), `scene` (`res://…`), `nodes` (paths in that scene, `.` for its root), `profile` (`debug` if not given), `apply` and `proposal`. It builds the project and runs the tool on a copy, so it changes nothing, and answers `title`, `sets`, `files`, `moves`, `reports` (each with its `_total`) and `proposal`. With `"apply": true` and that `proposal` it runs the tool again and writes exactly what it proposes, or refuses with `stale_revision` when it proposes something else. Files that move are imported again by the engine; `applied` says the files were written and `import_error` why the import failed. The interface cannot undo it.
+
+## A session with the engine
+
+This session starts with a project that has `project.godot`, a project file `Game.fwks` that holds `frameworks-project 1`, a main scene `main.tscn`, a second scene `hall.tscn` and `export_presets.cfg` with a Windows Desktop preset `Game` that names `build/game.exe`, in a folder `build` that is there. `--trust` is given because the project is our own.
+
+First a document with a class, which the game is built of.
+
+```json request --allow-edit
+{ "version": 1, "id": "1", "verb": "create_document",
+  "params": { "path": "doors.fwdoc", "graph": "Main" } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "result": { "written": true } } }
+```
+
+```json request --allow-edit
+{ "version": 1, "id": "2", "verb": "edit_document", "params": {
+  "path": "doors.fwdoc", "revision": "$revision", "upgrade": true, "edits": [
+    { "op": "configure", "library": "Doors" },
+    { "op": "add_symbol", "sort": "class", "name": "Door", "as": "door" },
+    { "op": "add_symbol", "sort": "variable", "name": "count", "type": "i64", "value": "i64 3", "owner": "@door", "as": "count" },
+    { "op": "add_symbol", "sort": "function", "name": "open", "owner": "@door", "as": "open" },
+    { "op": "add_node", "graph": "@open", "kind": "set=@count", "x": 360, "y": 120, "as": "write" },
+    { "op": "connect", "graph": "@open", "from": { "node": 0, "pin": "next" }, "to": { "node": "@write", "pin": "enter" } },
+    { "op": "set_input", "graph": "@open", "node": "@write", "pin": "value", "value": "i64 7" } ] } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "result": { "written": true, "diagnostics": [] } } }
+```
+
+Then a document of tools, with one that moves a scene and says so.
+
+```json request --allow-edit
+{ "version": 1, "id": "3", "verb": "create_document",
+  "params": { "path": "moves.fwdoc", "graph": "Main" } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "result": { "written": true } } }
+```
+
+```json request --allow-edit
+{ "version": 1, "id": "4", "verb": "edit_document", "params": {
+  "path": "moves.fwdoc", "revision": "$revision", "upgrade": true, "edits": [
+    { "op": "configure", "library": "Moves", "tool": true },
+    { "op": "add_symbol", "sort": "function", "name": "move_scene", "as": "move" },
+    { "op": "set_signature", "symbol": "@move", "inputs": [
+      { "name": "from", "type": "string" },
+      { "name": "to", "type": "string" } ] },
+    { "op": "add_node", "graph": "@move", "kind": "do:rename-file", "x": 360, "y": 120, "as": "rename" },
+    { "op": "add_node", "graph": "@move", "kind": "do:report-info", "x": 720, "y": 120, "as": "say" },
+    { "op": "connect", "graph": "@move", "from": { "node": 0, "pin": "next" }, "to": { "node": "@rename", "pin": "enter" } },
+    { "op": "connect", "graph": "@move", "from": { "node": "@rename", "pin": "next" }, "to": { "node": "@say", "pin": "enter" } },
+    { "op": "connect", "graph": "@move", "from": { "node": 0, "pin": "p1" }, "to": { "node": "@rename", "pin": "#0" } },
+    { "op": "connect", "graph": "@move", "from": { "node": 0, "pin": "p2" }, "to": { "node": "@rename", "pin": "#1" } },
+    { "op": "connect", "graph": "@move", "from": { "node": 0, "pin": "p2" }, "to": { "node": "@say", "pin": "#1" } } ] } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "result": { "written": true, "diagnostics": [] } } }
+```
+
+### A build and a publication that succeed
+
+```json request --allow-compile --allow-execute --godot $godot --trust
+{ "version": 1, "id": "5", "verb": "build", "params": { "profile": "debug" } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "verb": "build", "result": {
+  "profile": "debug", "compiles": true, "content_hash": "...", "refusals": [],
+  "built": { "generation": "...", "identity": "...", "library": "..." }, "published": false } } }
+```
+
+```json request --allow-compile --allow-execute --allow-artifact-write --godot $godot --trust
+{ "version": 1, "id": "6", "verb": "publish", "params": { "profile": "debug" } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "verb": "publish", "result": {
+  "profile": "debug", "compiles": true, "refusals": [],
+  "built": { "generation": "...", "identity": "...", "library": "..." }, "published": true } } }
+```
+
+### An export
+
+```json request --allow-compile
+{ "version": 1, "id": "7", "verb": "compile", "params": { "limit": 1 } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "result": { "compiles": true, "content_hash": "...", "refusals": [] } } }
+```
+
+```json mcp --allow-compile --allow-execute --allow-artifact-write --allow-export --godot $godot --trust
+{ "jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {
+  "name": "export", "arguments": { "profile": "debug", "preset": "Game", "dry_run": true },
+  "_meta": {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientCapabilities": {} } } }
+```
+
+```json mcp-answer
+{ "id": 8, "result": { "content": [ { "type": "text", "text": "..." } ], "isError": false } }
+```
+
+```json request --allow-compile --allow-execute --allow-artifact-write --allow-export --godot $godot --trust
+{ "version": 1, "id": "9", "verb": "export",
+  "params": { "profile": "debug", "preset": "Game", "content_hash": "$hash" } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "verb": "export", "result": {
+  "preset": "Game", "file": "build/game.exe", "replaces": false, "dry_run": false,
+  "compiles": true, "files": "...", "exported": true } } }
+```
+
+The game is there now, so it is only replaced when the request says so.
+
+```json request --allow-compile --allow-execute --allow-artifact-write --allow-export --godot $godot --trust
+{ "version": 1, "id": "10", "verb": "export", "params": { "profile": "debug", "preset": "Game" } }
+```
+
+```json answer
+{ "outcome": "refused", "refusal": { "code": "confirmation_required" } }
+```
+
+### A tool of the project
+
+```json request --allow-compile
+{ "version": 1, "id": "11", "verb": "list_tools" }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "verb": "list_tools", "result": {
+  "compiles": true, "total": 1, "tools": [
+    { "class": "Moves", "function": "move_scene", "params": [
+      { "name": "from", "type": "text", "default": "" },
+      { "name": "to", "type": "text", "default": "" } ] } ] } } }
+```
+
+A preview changes nothing. The paths are given as arguments: a file that a document of the project names is not moved.
+
+```json request --allow-compile --allow-execute --godot $godot --trust
+{ "version": 1, "id": "12", "verb": "run_tool",
+  "params": { "class": "Moves", "function": "move_scene",
+    "arguments": { "from": "res://hall.tscn", "to": "res://lobby.tscn" } } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "verb": "run_tool", "result": {
+  "compiles": true, "moves": [ { "from": "hall.tscn", "to": "lobby.tscn" } ],
+  "reports": [ { "severity": "info", "message": "res://lobby.tscn" } ],
+  "proposal": "...", "applied": false } } }
+```
+
+```json request --allow-compile --allow-execute --allow-edit --godot $godot --trust
+{ "version": 1, "id": "13", "verb": "run_tool",
+  "params": { "class": "Moves", "function": "move_scene",
+    "arguments": { "from": "res://hall.tscn", "to": "res://lobby.tscn" },
+    "apply": true, "proposal": "$proposal" } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "verb": "run_tool", "result": {
+  "applied": true, "import_error": null } } }
+```
+
 ## Model Context Protocol
 
 `editor mcp` takes the flags of `editor api` and serves the same interface over its input and output: JSON-RPC 2.0, one message per line. It serves one project and ends when its input ends, which also stops what is running, so keep the input open until the answers arrive.
@@ -631,19 +813,22 @@ An answer over its limit is replaced by `payload_too_large`. What the request di
 | `not_a_project` | No `project.godot`, or more than one project manifest |
 | `not_found` | No such file, graph, node, declaration or port; also `build` without `--godot` |
 | `unreadable` | A file or document could not be read |
-| `stale_revision` | The document changed |
+| `stale_revision` | The document, what the project compiles to or what a tool proposes changed |
 | `untrusted_project` | The project was not allowed to run |
 | `edit_refused` | The document does not admit the edit |
 | `already_exists` | The file is there |
-| `confirmation_required` | Needs `confirm`, `upgrade` or `accept_changes`; the message says which |
+| `confirmation_required` | Needs `confirm`, `upgrade`, `accept_changes`, `replace` or `proposal`; the message says which |
 | `write_failed` | The file could not be written |
 | `cancelled` | The work was stopped |
-| `build_failed` | The build or publication ended without what was asked |
+| `build_failed` | The build, publication or export ended without what was asked |
+| `recovery_required` | An earlier change of files was cut off and cannot be settled |
+| `tool_failed` | The tool ended without a proposal |
+| `invalid_manifest` | A manifest of an extension (`.fwext`) is broken or was removed since its classes were read |
 
 ## What the interface cannot do
 
 - Run or debug the game, stop at breakpoints or watch values.
-- Export or package a game. Those are terminal commands of their own, see [Developing Frameworks](Development.md).
+- Write a game outside the project, or undo what a publication, an export or a tool wrote.
 - Delete, rename or move a document, create a project or edit its manifest.
 - Change more than one document in one transaction.
 - List the engine catalog, or add a member of the engine or of the project catalog to a document. Declarations a document already holds can be used.

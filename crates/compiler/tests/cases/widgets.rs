@@ -6,8 +6,8 @@ use visual::authoring::Refactor;
 use visual::catalog::{Availability, Catalog, Owner};
 use visual::graph::{DataType, Float, Literal, Pin, SymbolId};
 use visual::semantic::{
-    Edges, Holding, NativeSort, PartId, SizeFlags, Sizing, TextureFile, ValueRange, WidgetClass,
-    WidgetEdit, WidgetProperty, WidgetSide, WidgetSignal,
+    Edges, Holding, NativeSort, PartId, SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange,
+    WidgetClass, WidgetEdit, WidgetProperty, WidgetSide, WidgetSignal,
 };
 
 fn owner(name: &str, holding: Holding, lineage: &[&str]) -> Owner {
@@ -279,10 +279,15 @@ fn a_toggle_a_texture_and_values_are_given_by_direct_calls() -> Outcome {
         maximum: real(250.0)?,
         value: real(62.0)?,
     };
+    let theme = ThemeFile {
+        uid: "".into(),
+        path: "res://ui/menu.tres".into(),
+    };
     for (node, property) in [
         (menu.play, WidgetProperty::Toggle(true)),
         (face, WidgetProperty::Texture(Some(texture))),
         (bar, WidgetProperty::Values(values)),
+        (menu.root, WidgetProperty::Theme(Some(theme))),
     ] {
         set(&mut fixture, menu.widget, node, property)?;
     }
@@ -299,6 +304,9 @@ fn a_toggle_a_texture_and_values_are_given_by_direct_calls() -> Outcome {
             "set_min(0.0_f64);",
             "set_max(250.0_f64);",
             "set_value(62.0_f64);",
+            "try_load::<godot::classes::Theme>(place)",
+            ".set_theme(&theme),",
+            "\"Frameworks: the project has no theme res://ui/menu.tres\"",
         ],
     );
     Ok(())

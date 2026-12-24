@@ -6,6 +6,7 @@ mod bundles;
 mod journals;
 pub mod lost;
 mod rebag;
+mod saves;
 mod sessions;
 mod trade;
 
@@ -53,6 +54,7 @@ pub fn all(
     receipts.extend(bags::transfers(bag.clone(), chest));
     receipts.extend(bags::positions(foe.clone()));
     receipts.extend(bags::leaving(foe.clone()));
+    receipts.extend(saves::worn(foe.clone()));
     receipts.extend(notices(foe.clone()));
     receipts.extend(grants(foe.clone(), hero.clone()));
     receipts.extend(journals::journals(hero.clone(), owner.clone(), bag.clone()));

@@ -6,6 +6,7 @@
 use super::access::Workspace;
 use super::check::{located, place, refusals_of};
 use super::contract::{Code, Refusal, Revision, Verb, hex, identity, number, object, text};
+use super::manifests::manifests;
 use super::params::{Params, Window, wrong};
 use super::project::{going_on, whole};
 use super::query::{count, graph_json, symbol_json};
@@ -17,16 +18,24 @@ use compiler::{Generated, Input, compile as compiled};
 use visual::authoring::Authoring;
 use visual::document::DocumentId;
 
-/// What one of the compilation verbs came to.
+/// What a verb that compiles the project came to.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Compiled {
     pub(crate) verb: Verb,
-    /// The project does not compile or build.
+    /// What was asked did not come about, as the result says.
     pub(crate) failed: bool,
     result: Vec<(&'static str, Json)>,
 }
 
 impl Compiled {
+    pub(super) const fn of(verb: Verb, failed: bool, result: Vec<(&'static str, Json)>) -> Self {
+        Self {
+            verb,
+            failed,
+            result,
+        }
+    }
+
     pub(crate) fn json(&self) -> Json {
         let members = self.result.iter();
         Json::Object(
@@ -38,10 +47,10 @@ impl Compiled {
 }
 
 /// What the compiler makes of the documents, and where it says so.
-struct Program {
-    generated: Option<Generated>,
-    refusals: Vec<Json>,
-    warnings: Vec<Json>,
+pub(super) struct Program {
+    pub(super) generated: Option<Generated>,
+    pub(super) refusals: Vec<Json>,
+    pub(super) warnings: Vec<Json>,
 }
 
 fn absent(what: &str) -> Refusal {
@@ -50,7 +59,12 @@ fn absent(what: &str) -> Refusal {
 }
 
 /// The library of the game, or with `tools` the tools of the Godot editor.
-fn program(workspace: &Workspace, held: &[Authoring], tools: bool) -> Result<Program, Refusal> {
+pub(super) fn program(
+    workspace: &Workspace,
+    held: &[Authoring],
+    tools: bool,
+) -> Result<Program, Refusal> {
+    manifests(workspace)?;
     let input = if tools {
         Input::tools(held).ok_or_else(|| absent("documents of tools"))?
     } else if held.is_empty() {
@@ -73,7 +87,7 @@ fn program(workspace: &Workspace, held: &[Authoring], tools: bool) -> Result<Pro
     })
 }
 
-fn content_hash(generated: Option<&Generated>) -> Json {
+pub(super) fn content_hash(generated: Option<&Generated>) -> Json {
     generated.map_or(Json::Null, |held| {
         Json::Text(hex(u128::from(held.identity()), 16))
     })
@@ -157,15 +171,19 @@ pub(crate) fn compile(workspace: &Workspace, mut params: Params) -> Result<Compi
     })
 }
 
-fn profile(params: &mut Params) -> Result<Profile, Refusal> {
-    match params.text("profile")?.as_str() {
+pub(super) fn profile(params: &mut Params) -> Result<Profile, Refusal> {
+    profile_named(&params.text("profile")?)
+}
+
+pub(super) fn profile_named(name: &str) -> Result<Profile, Refusal> {
+    match name {
         "debug" => Ok(Profile::Debug),
         "release" => Ok(Profile::Release),
         _ => Err(wrong("profile", "\"debug\" or \"release\"")),
     }
 }
 
-const fn named(profile: Profile) -> &'static str {
+pub(super) const fn named(profile: Profile) -> &'static str {
     match profile {
         Profile::Debug => "debug",
         Profile::Release => "release",
@@ -174,7 +192,11 @@ const fn named(profile: Profile) -> &'static str {
 
 /// What the headless commands admit to be built, under their trust: the stored
 /// grant of the project, or `--trust` for this invocation.
-fn admitted(workspace: &Workspace, profile: Profile, accept: bool) -> Result<Making, Refusal> {
+pub(super) fn admitted(
+    workspace: &Workspace,
+    profile: Profile,
+    accept: bool,
+) -> Result<Making, Refusal> {
     let toolchain = workspace.toolchain();
     let Some(godot) = toolchain.godot.clone() else {
         let why = "The command was not given the engine with --godot";
@@ -209,7 +231,7 @@ fn admitted(workspace: &Workspace, profile: Profile, accept: bool) -> Result<Mak
 
 /// Why work that was admitted did not end: cancelled, no longer trusted or
 /// failed, in that order.
-fn stopped(workspace: &Workspace, making: &Making, why: String) -> Refusal {
+pub(super) fn stopped(workspace: &Workspace, making: &Making, why: String) -> Refusal {
     if let Err(cancelled) = going_on(workspace) {
         return cancelled;
     }
@@ -228,7 +250,7 @@ fn stopped(workspace: &Workspace, making: &Making, why: String) -> Refusal {
 }
 
 /// A line of the build and the place it leads to.
-fn line(level: Level, message: &str, target: Option<Target>) -> Json {
+pub(super) fn line(level: Level, message: &str, target: Option<Target>) -> Json {
     let (mut document, mut graph, mut node, mut symbol) =
         (Json::Null, Json::Null, Json::Null, Json::Null);
     let named = |held: u128| identity(DocumentId::new(held));
@@ -296,7 +318,7 @@ fn line(level: Level, message: &str, target: Option<Target>) -> Json {
     ])
 }
 
-fn artifact(generation: &builder::Generation) -> Json {
+pub(super) fn artifact(generation: &builder::Generation) -> Json {
     let library = crate::storage::display(generation.library());
     object([
         ("generation", number(generation.number())),

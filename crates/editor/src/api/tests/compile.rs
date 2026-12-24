@@ -71,6 +71,38 @@ fn whole(sound: bool) -> Made<Door> {
 }
 
 #[test]
+fn a_broken_manifest_refuses_an_api_compile_and_an_editor_build() -> Outcome {
+    let door = whole(true)?;
+    fs::write(door.scratch.file("items.gdextension"), "")?;
+    fs::write(door.scratch.file("items.fwext"), "no manifest\n")?;
+    let code = refused(&compiler(&door.scratch)?, &request("compile", "{}"));
+    assert_eq!(code.as_deref(), Some("invalid_manifest"));
+
+    // The build of the editor stops at it before the engine is asked anything.
+    let making = crate::studio::Making {
+        state: door.scratch.file("state"),
+        project: door.scratch.path().to_path_buf(),
+        engine: door.scratch.file("no-engine.exe"),
+        profile: builder::Profile::Debug,
+        accept_changes: false,
+        warrant: None,
+    };
+    let folder = crate::studio::Folder::of(&making.project).ok_or("no folder")?;
+    let finished = making.built(&folder, &Arc::default())?;
+    assert!(finished.candidate.is_none());
+    let said: Vec<_> = finished
+        .lines
+        .iter()
+        .map(|line| line.text.as_str())
+        .collect();
+    assert!(
+        said.iter().any(|line| line.contains("items.fwext")),
+        "{said:?}"
+    );
+    Ok(())
+}
+
+#[test]
 fn each_verb_takes_the_permissions_of_what_it_does() -> Outcome {
     let scratch = project()?;
     let cases: [(&str, &[Permission]); 3] = [

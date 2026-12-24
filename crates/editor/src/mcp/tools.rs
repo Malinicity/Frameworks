@@ -31,6 +31,8 @@ pub(super) enum Kind {
     /// The ports of one side of a signature.
     Ports,
     Edits,
+    /// An object of texts, by name.
+    Texts,
 }
 
 #[derive(Clone, Copy)]
@@ -121,6 +123,34 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
         }
         Verb::Build => &[PROFILE],
         Verb::Publish => &const { [PROFILE, optional("accept_changes", Kind::Flag)] },
+        Verb::Export => {
+            &const {
+                [
+                    PROFILE,
+                    needed("preset", Kind::Text),
+                    optional("output", Kind::Text),
+                    optional("replace", Kind::Flag),
+                    optional("accept_changes", Kind::Flag),
+                    optional("dry_run", Kind::Flag),
+                    optional("content_hash", Kind::Text),
+                ]
+            }
+        }
+        Verb::ListTools => &[OFFSET, LIMIT],
+        Verb::RunTool => {
+            &const {
+                [
+                    needed("class", Kind::Text),
+                    needed("function", Kind::Text),
+                    optional("arguments", Kind::Texts),
+                    optional("scene", Kind::Text),
+                    optional("nodes", Kind::Lines),
+                    optional("profile", Kind::OneOf(&["debug", "release"])),
+                    optional("apply", Kind::Flag),
+                    optional("proposal", Kind::Text),
+                ]
+            }
+        }
     }
 }
 
@@ -145,6 +175,13 @@ const fn about(verb: Verb) -> &'static str {
         Verb::Compile => "Compile the whole project in memory. Nothing runs or is written.",
         Verb::Build => "Build the library of the project with Cargo and the engine.",
         Verb::Publish => "Build the project and write its library into it.",
+        Verb::Export => {
+            "Build the project, write its library into it and package the game by one of its export presets, into a file of the project. replace says a file there may be replaced; dry_run writes nothing."
+        }
+        Verb::ListTools => "The tools of the editor the project holds, with their parameters.",
+        Verb::RunTool => {
+            "Build the tools of the project and say what one would change. It changes nothing unless apply is true, which also takes the proposal of that answer and cannot be undone."
+        }
     }
 }
 
@@ -249,6 +286,10 @@ fn schema(kind: Kind, most: usize) -> Json {
         }
         Kind::References => list(schema(Kind::Reference, most)),
         Kind::Lines => list(typed("string")),
+        Kind::Texts => object([
+            ("type", text("object")),
+            ("additionalProperties", typed("string")),
+        ]),
         Kind::Ports => {
             let (properties, required) = taking(&PORT, most);
             list(Json::Object(closed(properties, &required)))

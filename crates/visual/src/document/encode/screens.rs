@@ -1,11 +1,8 @@
-//! The records of a widget and of an animation state machine. A property of a
-//! control is written only when it is not the one it starts with.
+//! The records of a widget. A property of a control is written only when it is
+//! not the one it starts with. Those of a state machine are in `animation`.
 
 use super::Writer;
-use crate::semantic::{
-    Animation, AnimationCondition, Edges, Extent, SizeFlags, ValueRange, Widget, WidgetNode,
-    WidgetSide,
-};
+use crate::semantic::{Edges, Extent, SizeFlags, ValueRange, Widget, WidgetNode, WidgetSide};
 
 impl Writer {
     pub(super) fn widget(&mut self, held: &Widget) {
@@ -52,6 +49,10 @@ impl Writer {
             self.word(" ").number(values.maximum.get());
             self.word(" ").number(values.value.get()).line();
         }
+        if let Some(theme) = &node.theme {
+            self.word("theme ").text(&theme.uid).word(" ");
+            self.text(&theme.path).line();
+        }
         if !node.variation.is_empty() {
             self.word("variation ").text(&node.variation).line();
         }
@@ -88,37 +89,6 @@ impl Writer {
         }
         self.line();
     }
-
-    pub(super) fn animation(&mut self, held: &Animation) {
-        self.word(" entry=").number(held.entry.0).line();
-        if let Some(class) = held.class {
-            self.word("class ").number(class.number()).line();
-        }
-        if !held.player.is_empty() {
-            self.word("player ").text(&held.player).line();
-        }
-        for state in &held.states {
-            self.word("state ").number(state.id.0).word(" ");
-            self.text(&state.name).word(" ").text(&state.clip).line();
-        }
-        for parameter in &held.parameters {
-            self.word("parameter ").number(parameter.id.0);
-            self.word(" ").number(parameter.start).word(" ");
-            self.text(&parameter.name).line();
-        }
-        for transition in &held.transitions {
-            self.word("transition ").number(transition.id.0);
-            self.word(" ").number(transition.from.0);
-            self.word(" ").number(transition.to.0);
-            self.word(" fade=").number(transition.fade.get());
-            self.word(" priority=").number(transition.priority);
-            match transition.condition {
-                AnimationCondition::AtEnd => self.word(" at-end"),
-                AnimationCondition::Parameter(id) => self.word(" when=").number(id.0),
-            };
-            self.line();
-        }
-        self.word("ids ").number(held.issued).line();
-        self.word("end animation").line();
-    }
 }
+
+mod animation;

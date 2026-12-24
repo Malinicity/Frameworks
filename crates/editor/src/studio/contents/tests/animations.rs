@@ -5,7 +5,9 @@ use crate::studio::build::{Msg as Build, Target};
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::{DockTab, Message, Studio};
 use visual::graph::{DataType, GraphError, SymbolId};
-use visual::semantic::{Animation, AnimationCondition, PartId};
+use visual::semantic::{
+    Animation, AnimationCondition, AnimationMotion, BlendAxes, LayerWeight, ParameterValue, PartId,
+};
 
 fn say(studio: &mut Studio, message: MachineMsg) {
     drop(studio.update(Message::Content(Msg::Machine(message))));
@@ -123,6 +125,146 @@ fn states_and_transitions_are_made_in_the_panel_and_each_gesture_is_one_step()
 }
 
 #[test]
+fn blend_spaces_layers_and_root_motion_are_authored_in_the_panel() -> Result<(), GraphError> {
+    let mut studio = made()?;
+    let idle = held(&studio)?.entry;
+    say(&mut studio, MachineMsg::AddNumber);
+    let speed = chosen(&studio)?;
+    write(&mut studio, MachineTyped::ParameterName, "speed");
+    write(&mut studio, MachineTyped::ParameterStart, "2");
+    let start = held(&studio)?.parameter(speed).map(|held| held.start);
+    let two = visual::graph::Float::new(2.0).map(ParameterValue::Number);
+    assert_eq!(start, two);
+
+    // A clip becomes the first point of a blend space over the number.
+    say(&mut studio, MachineMsg::Open(Some(idle)));
+    write(&mut studio, MachineTyped::Clip, "idle");
+    say(&mut studio, MachineMsg::Plays(1));
+    say(&mut studio, MachineMsg::AddPoint);
+    write(&mut studio, MachineTyped::PointClip(1), "run");
+    write(&mut studio, MachineTyped::PointX(1), "6");
+    let space = |studio: &Studio, part| -> Result<_, GraphError> {
+        let motion = held(studio)?.motion(part).and_then(AnimationMotion::space);
+        motion.cloned().ok_or(GraphError::Unresolved)
+    };
+    let line = space(&studio, idle)?;
+    assert_eq!(line.axes, BlendAxes::One(Some(speed)));
+    let places: Vec<_> = line
+        .points
+        .iter()
+        .map(|point| (&*point.clip, point.x.get()))
+        .collect();
+    assert_eq!(places, [("idle", 0.0), ("run", 6.0)]);
+    assert!(said(&studio, Some(idle))?.is_empty());
+
+    // Two axes need a second number and three points not in a line.
+    say(&mut studio, MachineMsg::Plays(2));
+    assert_eq!(said(&studio, Some(idle))?.len(), 2);
+    say(&mut studio, MachineMsg::AddNumber);
+    let side = chosen(&studio)?;
+    say(&mut studio, MachineMsg::Open(Some(idle)));
+    say(&mut studio, MachineMsg::Axis(1, side));
+    say(&mut studio, MachineMsg::AddPoint);
+    write(&mut studio, MachineTyped::PointClip(2), "walk");
+    assert!(said(&studio, Some(idle))?.is_empty());
+    say(&mut studio, MachineMsg::RemovePoint(2));
+    assert_eq!(space(&studio, idle)?.points.len(), 2);
+    drop(studio.update(Message::Undo));
+    assert_eq!(space(&studio, idle)?.points.len(), 3);
+
+    say(&mut studio, MachineMsg::AddLayer);
+    let layer = chosen(&studio)?;
+    assert_eq!(said(&studio, Some(layer))?, ["This layer has no clip."]);
+    write(&mut studio, MachineTyped::Clip, "aim");
+    write(&mut studio, MachineTyped::LayerName, "Upper");
+    write(
+        &mut studio,
+        MachineTyped::Tracks,
+        "Skeleton3D:Spine, Arm:position",
+    );
+    say(&mut studio, MachineMsg::Additive(true));
+    write(&mut studio, MachineTyped::Weight, "2");
+    assert!(studio.declarations.error.is_some());
+    write(&mut studio, MachineTyped::Weight, "0.25");
+    say(&mut studio, MachineMsg::Weighed(Some(side)));
+    let now = held(&studio)?.layer(layer).cloned();
+    let now = now.ok_or(GraphError::Unresolved)?;
+    assert_eq!((&*now.name, now.additive), ("Upper", true));
+    assert_eq!(now.weight, LayerWeight::Parameter(side));
+    let tracks: Vec<&str> = now.tracks.iter().map(|track| &**track).collect();
+    assert_eq!(tracks, ["Skeleton3D:Spine", "Arm:position"]);
+
+    say(&mut studio, MachineMsg::Open(None));
+    write(&mut studio, MachineTyped::RootPosition, "moved");
+    assert!(
+        said(&studio, None)?
+            .contains(&"Say which track is the root motion before giving it to a variable.")
+    );
+    write(&mut studio, MachineTyped::RootTrack, "Skeleton3D:Root");
+    assert_eq!(&*held(&studio)?.root.track, "Skeleton3D:Root");
+
+    // The panel is built for every new part, with each of its lists open.
+    let lists = [
+        (Some(idle), MachinePick::Plays),
+        (Some(idle), MachinePick::Axis(1)),
+        (Some(layer), MachinePick::Weighed),
+        (Some(side), MachinePick::NewParameter),
+    ];
+    for (part, list) in lists {
+        say(&mut studio, MachineMsg::Open(part));
+        say(&mut studio, MachineMsg::Pick(list));
+        drop(studio.view());
+    }
+    say(&mut studio, MachineMsg::Open(Some(layer)));
+    say(&mut studio, MachineMsg::Delete);
+    assert!(held(&studio)?.layers.is_empty());
+    Ok(())
+}
+
+#[test]
+fn notifies_and_curves_are_keyed_in_the_panel() -> Result<(), GraphError> {
+    let mut studio = made()?;
+    let idle = held(&studio)?.entry;
+    say(&mut studio, MachineMsg::Open(Some(idle)));
+    write(&mut studio, MachineTyped::Clip, "idle");
+    say(&mut studio, MachineMsg::AddNotify);
+    say(&mut studio, MachineMsg::AddCurve);
+    let now = held(&studio)?;
+    let notify = now.notifies.first().ok_or(GraphError::Unresolved)?.id;
+    let curve = now.curves.first().ok_or(GraphError::Unresolved)?.id;
+    write(&mut studio, MachineTyped::MarkName(notify), "step");
+    write(&mut studio, MachineTyped::NotifyTime(notify), "0.5");
+    write(&mut studio, MachineTyped::MarkName(curve), "glow");
+    write(&mut studio, MachineTyped::CurveKeys(curve), "0.5");
+    assert!(studio.declarations.error.is_some());
+    write(&mut studio, MachineTyped::CurveKeys(curve), "0:1, 0.5:-2");
+    let shown = |studio: &Studio, part| -> Result<String, GraphError> {
+        Ok(studio.contents.animation.text(part, held(studio)?))
+    };
+    assert_eq!(shown(&studio, MachineTyped::MarkName(notify))?, "step");
+    assert_eq!(shown(&studio, MachineTyped::NotifyTime(notify))?, "0.5");
+    assert_eq!(
+        shown(&studio, MachineTyped::CurveKeys(curve))?,
+        "0:1, 0.5:-2"
+    );
+    say(&mut studio, MachineMsg::Pick(MachinePick::MarkClip(notify)));
+    drop(studio.view());
+
+    // Renaming the clip takes them along.
+    write(&mut studio, MachineTyped::Clip, "stride");
+    let clips = held(&studio)?.notifies.first().map(|held| &*held.clip);
+    assert_eq!(clips, Some("stride"));
+    assert!(said(&studio, Some(idle))?.is_empty());
+    say(&mut studio, MachineMsg::RemoveMark(notify));
+    say(&mut studio, MachineMsg::RemoveMark(curve));
+    let now = held(&studio)?;
+    assert!(now.notifies.is_empty() && now.curves.is_empty());
+    drop(studio.update(Message::Undo));
+    assert_eq!(held(&studio)?.curves.len(), 1);
+    Ok(())
+}
+
+#[test]
 fn the_parameters_are_the_boolean_variables_of_the_class_that_builds_it() -> Result<(), GraphError>
 {
     let mut studio = Studio::new()?;
@@ -149,7 +291,10 @@ fn the_parameters_are_the_boolean_variables_of_the_class_that_builds_it() -> Res
     let flags = flags.map(|held| super::super::machine_flags(held.authoring().symbols(), class));
     let flags = flags.ok_or(GraphError::Unresolved)?;
     let flag = flags.first().cloned().ok_or(GraphError::Unresolved)?;
-    assert_eq!((&flag.name, flag.start), (&name, true));
+    assert_eq!(
+        (&flag.name, flag.start),
+        (&name, ParameterValue::Flag(true))
+    );
     say(&mut studio, MachineMsg::AddParameter(Some(flag.clone())));
     let parameter = chosen(&studio)?;
     assert!(said(&studio, Some(parameter))?.is_empty());

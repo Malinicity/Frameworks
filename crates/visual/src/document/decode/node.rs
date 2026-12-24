@@ -78,7 +78,11 @@ pub(super) fn node(line: &mut Line<'_>, dialect: Dialect) -> Result<NodeRecord, 
 
 /// One thing the breakpoint does, said after `word`. Each is said once, but
 /// for the values of a message.
-fn does(line: &mut Line<'_>, word: &str, trigger: &mut Trigger) -> Result<(), FormatError> {
+pub(super) fn does(
+    line: &mut Line<'_>,
+    word: &str,
+    trigger: &mut Trigger,
+) -> Result<(), FormatError> {
     let malformed = line.fail(Problem::Malformed);
     match word {
         "off" if !trigger.off => trigger.off = true,

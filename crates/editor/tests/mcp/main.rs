@@ -23,12 +23,15 @@ const READS: [&str; 12] = [
     "read_diagnostics",
     "validate",
 ];
-const WRITES: [&str; 5] = [
+const WRITES: [&str; 8] = [
     "create_document",
     "edit_document",
     "compile",
     "build",
     "publish",
+    "export",
+    "list_tools",
+    "run_tool",
 ];
 
 /// The names of the tools a list holds, each with a closed, versioned schema.
@@ -126,6 +129,7 @@ fn every_tool_is_listed_to_a_session_that_was_given_everything() -> Outcome {
         "--allow-compile",
         "--allow-execute",
         "--allow-artifact-write",
+        "--allow-export",
     ])?;
     let listed = server.ask(1, "tools/list", "")?;
     assert_eq!(tools(&listed)?, [&READS[..], &WRITES[..]].concat());

@@ -4,7 +4,8 @@ use super::names::wide;
 use super::{DocumentData, NamedGraph};
 use crate::graph::{DataType, Kind, Literal, Pin};
 use crate::semantic::{
-    Act, Beat, Check, ClassSort, Dispatch, Held, Purity, Receiver, Scope, Visibility,
+    Act, Animation, Beat, Check, ClassSort, Content, Dispatch, Held, Purity, Receiver, Scope,
+    Visibility,
 };
 
 /// Newest schema this build reads. Schema 2 adds the graph identity counter,
@@ -19,9 +20,13 @@ use crate::semantic::{
 /// form, or the identities of a query that its places do not tell, and schema 14
 /// the dialogue branch and the condition that holds a tag, and schema 15 widget
 /// trees and animation state machines, and what a breakpoint does beyond
-/// stopping.
+/// stopping, and schema 16 the blend spaces, number parameters, layers and root
+/// motion of a state machine, and schema 17 its notifies and curves and the
+/// theme a widget gives a control.
 /// Content is written in the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 15;
+pub const SCHEMA_VERSION: u32 = 17;
+pub(super) const MARKS_SCHEMA: u32 = 17;
+pub(super) const MOTION_SCHEMA: u32 = 16;
 pub(super) const SCREEN_SCHEMA: u32 = 15;
 pub(super) const BRANCH_SCHEMA: u32 = 14;
 pub(super) const WIDER_STATES_SCHEMA: u32 = 13;
@@ -116,7 +121,11 @@ impl Dialect {
 impl DocumentData {
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.uses_screens() || self.uses_triggers() {
+        if self.uses_marks() || self.themes_widgets() {
+            MARKS_SCHEMA
+        } else if self.uses_motions() {
+            MOTION_SCHEMA
+        } else if self.uses_screens() || self.uses_triggers() {
             SCREEN_SCHEMA
         } else if self.uses_branches() {
             BRANCH_SCHEMA
@@ -254,17 +263,43 @@ impl DocumentData {
 
     /// Whether it holds what a document of this schema could not say.
     pub(super) fn outgrows(&self, schema: u32) -> bool {
-        (schema < SCREEN_SCHEMA && (self.uses_screens() || self.uses_triggers()))
+        (schema < MARKS_SCHEMA && (self.uses_marks() || self.themes_widgets()))
+            || (schema < MOTION_SCHEMA && self.uses_motions())
+            || (schema < SCREEN_SCHEMA && (self.uses_screens() || self.uses_triggers()))
             || (schema < BRANCH_SCHEMA && self.uses_branches())
             || (schema < WIDER_STATES_SCHEMA && self.widens_states())
             || (schema < TRADE_SCHEMA && self.uses_trade())
     }
 
     fn uses_triggers(&self) -> bool {
-        self.graphs.iter().any(|graph| {
-            let mut nodes = graph.data.nodes.iter();
-            nodes.any(|node| node.properties.breakpoint && node.trigger.is_some())
-        })
+        let mut contents = self.symbols.contents.iter();
+        let states = contents.any(|held| match &held.what {
+            Held::StateTree(tree) => tree.states.iter().any(|state| state.trigger.is_some()),
+            _ => false,
+        });
+        states
+            || self.graphs.iter().any(|graph| {
+                let mut nodes = graph.data.nodes.iter();
+                nodes.any(|node| node.properties.breakpoint && node.trigger.is_some())
+            })
+    }
+
+    /// Whether a state machine keys anything over its clips.
+    fn uses_marks(&self) -> bool {
+        let mut held = self.symbols.contents.iter().filter_map(Content::animation);
+        held.any(|held| !held.notifies.is_empty() || !held.curves.is_empty())
+    }
+
+    /// Whether a widget gives one of its controls a theme.
+    fn themes_widgets(&self) -> bool {
+        let mut held = self.symbols.contents.iter().filter_map(Content::widget);
+        held.any(|held| held.nodes.iter().any(|node| node.theme.is_some()))
+    }
+
+    /// Whether a state machine says more than clips, flags and one machine.
+    fn uses_motions(&self) -> bool {
+        let mut contents = self.symbols.contents.iter();
+        contents.any(|held| held.animation().is_some_and(Animation::is_mixed))
     }
 
     /// Whether a dialogue branches, or asks whether a tag is held.

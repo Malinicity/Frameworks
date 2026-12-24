@@ -1,0 +1,120 @@
+//! The records of an animation state machine. What it does not use is not
+//! written, so a machine of the older form stays in its older schema.
+
+use crate::document::encode::Writer;
+use crate::semantic::{
+    Animation, AnimationCondition, AnimationMotion, BlendAxes, LayerWeight, ParameterValue, PartId,
+    RootMotion,
+};
+
+impl Writer {
+    pub(in crate::document::encode) fn animation(&mut self, held: &Animation) {
+        self.word(" entry=").number(held.entry.0).line();
+        if let Some(class) = held.class {
+            self.word("class ").number(class.number()).line();
+        }
+        if !held.player.is_empty() {
+            self.word("player ").text(&held.player).line();
+        }
+        if held.root != RootMotion::default() {
+            self.word("root ").text(&held.root.track).word(" ");
+            self.text(&held.root.position).word(" ");
+            self.text(&held.root.rotation).line();
+        }
+        for state in &held.states {
+            self.word("state ").number(state.id.0).word(" ");
+            self.text(&state.name).word(" ");
+            self.text(one_clip(&state.motion)).line();
+            self.space(state.id, &state.motion);
+        }
+        for layer in &held.layers {
+            self.word("layer ").number(layer.id.0).word(" ");
+            self.text(&layer.name);
+            self.word(if layer.additive { " add" } else { " replace" });
+            match layer.weight {
+                LayerWeight::Fixed(weight) => self.word(" fixed=").number(weight.get()),
+                LayerWeight::Parameter(id) => self.word(" by=").number(id.0),
+            };
+            self.word(" ").text(one_clip(&layer.motion)).line();
+            self.space(layer.id, &layer.motion);
+            for track in &layer.tracks {
+                self.word("track ").number(layer.id.0).word(" ");
+                self.text(track).line();
+            }
+        }
+        for parameter in &held.parameters {
+            match parameter.start {
+                ParameterValue::Flag(start) => {
+                    self.word("parameter ").number(parameter.id.0);
+                    self.word(" ").number(start);
+                }
+                ParameterValue::Number(start) => {
+                    self.word("number ").number(parameter.id.0);
+                    self.word(" ").number(start.get());
+                }
+            }
+            self.word(" ").text(&parameter.name).line();
+        }
+        for transition in &held.transitions {
+            self.word("transition ").number(transition.id.0);
+            self.word(" ").number(transition.from.0);
+            self.word(" ").number(transition.to.0);
+            self.word(" fade=").number(transition.fade.get());
+            self.word(" priority=").number(transition.priority);
+            match transition.condition {
+                AnimationCondition::AtEnd => self.word(" at-end"),
+                AnimationCondition::Parameter(id) => self.word(" when=").number(id.0),
+            };
+            self.line();
+        }
+        for notify in &held.notifies {
+            self.word("notify ").number(notify.id.0);
+            self.word(" ").number(notify.part.0);
+            self.word(" ").number(notify.time.get());
+            self.word(" ").text(&notify.name);
+            self.word(" ").text(&notify.clip).line();
+        }
+        for curve in &held.curves {
+            self.word("curve ").number(curve.id.0);
+            self.word(" ").number(curve.part.0);
+            self.word(" ").text(&curve.name);
+            self.word(" ").text(&curve.clip).line();
+            for key in &curve.keys {
+                self.word("key ").number(curve.id.0);
+                self.word(" ").number(key.time.get());
+                self.word(" ").number(key.value.get()).line();
+            }
+        }
+        self.word("ids ").number(held.issued).line();
+        self.word("end animation").line();
+    }
+
+    /// The blend space that `part` plays, if it plays one.
+    fn space(&mut self, part: PartId, motion: &AnimationMotion) {
+        let Some(space) = motion.space() else {
+            return;
+        };
+        let axis = |id: Option<PartId>| id.map_or(0, |id| id.0);
+        self.word("space ").number(part.0);
+        match space.axes {
+            BlendAxes::One(x) => self.word(" 1 ").number(axis(x)),
+            BlendAxes::Two([x, y]) => self.word(" 2 ").number(axis(x)).word(" ").number(axis(y)),
+        };
+        self.line();
+        for point in &space.points {
+            self.word("point ").number(part.0);
+            self.word(" ").number(point.x.get());
+            self.word(" ").number(point.y.get());
+            self.word(" ").text(&point.clip).line();
+        }
+    }
+}
+
+/// The clip of the record of a state or layer: empty for a blend space, whose
+/// records follow.
+fn one_clip(motion: &AnimationMotion) -> &str {
+    match motion {
+        AnimationMotion::Clip(clip) => clip,
+        AnimationMotion::Space(_) => "",
+    }
+}

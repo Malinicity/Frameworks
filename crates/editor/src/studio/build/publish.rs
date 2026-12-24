@@ -12,6 +12,8 @@ use std::sync::atomic::AtomicBool;
 /// The files of the project a preview is shown with: it has none of its own.
 #[derive(Debug, Default)]
 pub(in crate::studio) struct Assets {
+    /// The engine, which says what a binary resource among the files uses.
+    pub engine: PathBuf,
     /// The project chosen in Preferences.
     pub project: Option<PathBuf>,
     pub files: Vec<PreviewFile>,
@@ -75,8 +77,13 @@ impl Publication<'_> {
             .map_err(|error| error.to_string())?;
         let mut withheld = Vec::new();
         if let Some((dir, _)) = &preview {
-            let Assets { project, files } = self.assets;
-            let without = builder::preview_assets(project.as_deref(), dir, files, self.cancel)
+            let Assets {
+                engine,
+                project,
+                files,
+            } = self.assets;
+            let project = project.as_deref();
+            let without = builder::preview_assets(engine, project, dir, files, self.cancel)
                 .map_err(|error| error.to_string())?;
             withheld.extend(without.iter().map(ToString::to_string));
         }

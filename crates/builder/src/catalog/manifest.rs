@@ -72,7 +72,7 @@ struct Place {
 impl Place {
     fn refuse(&self, why: &[&str]) -> StoreError {
         let line = self.line.to_string();
-        StoreError::Rejected([&why.concat(), ": ", &self.file, ":", &line].concat())
+        StoreError::Manifest([&why.concat(), ": ", &self.file, ":", &line].concat())
     }
 }
 
@@ -136,7 +136,7 @@ pub(super) struct Manifests {
 fn source(root: &Path, path: &Path) -> Result<(String, String), StoreError> {
     let inside = path.strip_prefix(root).map_or(path, |held| held);
     let name = inside.to_string_lossy().replace('\\', "/");
-    let refuse = |why: &str| StoreError::Rejected([why, ": ", &name].concat());
+    let refuse = |why: &str| StoreError::Manifest([why, ": ", &name].concat());
     paths::ordinary(path, false).map_err(|_| refuse("a manifest is not a plain file"))?;
     if !path.with_extension(DESCRIPTOR).is_file() {
         return Err(refuse(
@@ -208,6 +208,15 @@ pub(super) fn gather(root: &Path, cancel: &AtomicBool) -> Result<Manifests, Stor
 impl Manifests {
     pub fn digest(&self) -> u64 {
         self.digest
+    }
+
+    /// The files read, as named inside the project.
+    pub fn names(&self) -> Vec<&str> {
+        let names = self
+            .held
+            .iter()
+            .map(|manifest| manifest.place.file.as_str());
+        names.collect()
     }
 
     /// Refuse an `engine`, as a catalog names what made it, that a manifest does not work with.

@@ -230,7 +230,7 @@ impl Work {
         let known = engine.as_ref().ok().and_then(Option::as_ref);
         let outcome = self
             .asked
-            .compiled(known, &self.cancel)
+            .compiled((known, self.native.as_ref()), &self.cancel)
             .and_then(|held| match engine {
                 Ok(_) => Ok(held),
                 Err(why) => Err(Box::new(Finished::failed(why, None))),

@@ -12,15 +12,19 @@ use crate::theme;
 use iced::Element;
 use iced::widget::{column, row, text};
 use visual::semantic::{
-    Animation, AnimationCondition, AnimationParameter, AnimationState, AnimationTransition, PartId,
-    Symbols,
+    Animation, AnimationCondition, AnimationParameter, AnimationState, AnimationTransition,
+    ParameterValue, PartId, Symbols,
 };
+
+mod marks;
+mod motion;
 
 const WIDE: u32 = 260;
 const NARROW: u32 = 130;
 
-const PARAMETERS: &str = "A parameter is the boolean variable of the class with the same name: logic sets it with that variable's Set node, and both start with the same value.";
+const PARAMETERS: &str = "A parameter is the variable of the class with the same name, boolean for a flag and float for a number: logic sets it with that variable's Set node, and both start with the same value.";
 const PRIORITY: &str = "Of the transitions that are ready, the one with the lowest priority number is taken; of equal numbers, the one made first.";
+const ROOT: &str = "Root motion takes the movement of one track out of the clips. At each step the Vector3 and Quaternion variables named here are given how far it moved and turned, to read with their Get nodes.";
 
 fn section<'a>(name: &'static str) -> Element<'a, Message> {
     text(name).size(12).into()
@@ -62,7 +66,7 @@ impl Studio {
         if self.contents.animation.picking == Some(MachinePick::NewParameter) {
             fields = fields
                 .push(section(
-                    "Add a parameter for a boolean variable of the class",
+                    "Add a parameter for a boolean or float variable of the class",
                 ))
                 .push(offers(new_parameters(symbols, machine)));
         }
@@ -76,6 +80,7 @@ impl Studio {
         let own = match chosen {
             MachineChosen::Machine => self.whole_fields(symbols, machine),
             MachineChosen::State(held) => self.animation_state_fields(machine, held),
+            MachineChosen::Layer(held) => self.layer_fields(machine, held),
             MachineChosen::Transition(held) => self.crossfade_fields(machine, held),
             MachineChosen::Parameter(held) => self.flag_fields(symbols, machine, held),
         };
@@ -101,11 +106,22 @@ impl Studio {
             offered.collect()
         });
         let path = ("AnimationPlayer path", "Path to the AnimationPlayer");
+        let track = ("Root motion track", "Root motion track");
+        let position = ("Movement variable", "Variable given the root motion");
+        let rotation = ("Turn variable", "Variable given the root turn");
         column![
             class,
             self.part_input(machine, path, MachineTyped::Player, WIDE),
             muted("The path is from an instance of the class to the player with the clips."),
             muted(PARAMETERS),
+            self.part_input(machine, track, MachineTyped::RootTrack, WIDE),
+            row![
+                self.part_input(machine, position, MachineTyped::RootPosition, WIDE),
+                self.part_input(machine, rotation, MachineTyped::RootRotation, WIDE),
+            ]
+            .spacing(8)
+            .wrap(),
+            muted(ROOT),
         ]
         .spacing(8)
         .into()
@@ -123,18 +139,14 @@ impl Studio {
             action("Set as entry", Some(say(MachineMsg::Entry))).into()
         };
         column![
-            row![
-                self.part_input(
-                    machine,
-                    ("Name", "State name"),
-                    MachineTyped::StateName,
-                    WIDE
-                ),
-                self.part_input(machine, ("Clip", "Clip name"), MachineTyped::Clip, WIDE),
-            ]
-            .spacing(8)
-            .wrap(),
-            muted("The clip is the name of an animation of the AnimationPlayer."),
+            self.part_input(
+                machine,
+                ("Name", "State name"),
+                MachineTyped::StateName,
+                WIDE
+            ),
+            self.motion_fields(machine, &held.motion),
+            self.mark_fields(machine, MachineChosen::State(held)),
             entry,
         ]
         .spacing(8)
@@ -169,7 +181,9 @@ impl Studio {
         let words = ("When", machine_when(machine, held.condition));
         let when = self.part_choice(MachinePick::Condition, words, || {
             let end = (AnimationCondition::AtEnd, String::from("clip end"));
-            let parameters = machine.parameters.iter().map(|parameter| {
+            let flags = machine.parameters.iter();
+            let flags = flags.filter(|held| matches!(held.start, ParameterValue::Flag(_)));
+            let parameters = flags.map(|parameter| {
                 let name = [&parameter.name, " is true"].concat();
                 (AnimationCondition::Parameter(parameter.id), name)
             });
@@ -221,12 +235,19 @@ impl Studio {
             offered.collect()
         });
         let name = ("Name", "Parameter name");
+        let start = match held.start {
+            ParameterValue::Flag(start) => {
+                toggle("Starts true", start, |start| say(MachineMsg::Starts(start)))
+            }
+            ParameterValue::Number(_) => {
+                let words = ("Starts at", "Value the parameter starts with");
+                self.part_input(machine, words, MachineTyped::ParameterStart, NARROW)
+            }
+        };
         column![
             self.part_input(machine, name, MachineTyped::ParameterName, WIDE),
             variable,
-            toggle("Starts true", held.start, |start| {
-                say(MachineMsg::Starts(start))
-            }),
+            start,
             muted(PARAMETERS),
         ]
         .spacing(8)
@@ -246,10 +267,14 @@ fn new_parameters(symbols: &Symbols, machine: &Animation) -> Vec<Offer> {
         chosen: false,
         take: say(MachineMsg::AddParameter(Some(flag))),
     });
-    let new = Offer {
-        name: String::from("New name"),
+    let new = [
+        ("New flag", MachineMsg::AddParameter(None)),
+        ("New number", MachineMsg::AddNumber),
+    ];
+    let new = new.map(|(name, take)| Offer {
+        name: String::from(name),
         chosen: false,
-        take: say(MachineMsg::AddParameter(None)),
-    };
-    offered.chain(std::iter::once(new)).collect()
+        take: say(take),
+    });
+    offered.chain(new).collect()
 }

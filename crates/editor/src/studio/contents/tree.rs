@@ -379,6 +379,7 @@ impl Studio {
             Msg::Breakpoint(stop) => {
                 self.alter_state("Breakpoint changed", |state| {
                     state.breakpoint = stop;
+                    state.trigger = state.trigger.take().filter(|_| stop);
                     Ok(())
                 });
             }

@@ -12,7 +12,7 @@ use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{column, container, row, scrollable, space, text};
 use iced::{Element, Fill};
-use visual::semantic::{Animation, PartId, Symbols};
+use visual::semantic::{Animation, ParameterValue, PartId, Symbols};
 
 mod fields;
 
@@ -86,6 +86,7 @@ impl Studio {
         let (delete, deletes) = match chosen {
             MachineChosen::Machine => ("Delete", false),
             MachineChosen::State(held) => ("Delete state", held.id != machine.entry),
+            MachineChosen::Layer(_) => ("Delete layer", true),
             MachineChosen::Transition(_) => ("Delete transition", true),
             MachineChosen::Parameter(_) => ("Delete parameter", true),
         };
@@ -93,6 +94,7 @@ impl Studio {
             action("+  State", Some(say(MachineMsg::AddState))),
             action("+  Transition", joins),
             action("+  Parameter…", Some(say(MachineMsg::Pick(open)))),
+            action("+  Layer", Some(say(MachineMsg::AddLayer))),
             action(delete, deletes.then(|| say(MachineMsg::Delete))),
             space::horizontal(),
             muted("The game builds an AnimationTree of these; there is no preview here yet."),
@@ -142,12 +144,23 @@ impl Studio {
         }
         outline = outline.push(muted("Parameters"));
         for held in &machine.parameters {
-            let starts = if held.start {
-                "  · starts true"
-            } else {
-                "  · starts false"
+            let starts = match held.start {
+                ParameterValue::Flag(true) => String::from("true"),
+                ParameterValue::Flag(false) => String::from("false"),
+                ParameterValue::Number(start) => start.get().to_string(),
             };
-            let name = line_of(broken(Some(held.id)), &[&held.name, starts]);
+            let parts = [&*held.name, "  · starts ", &starts];
+            let name = line_of(broken(Some(held.id)), &parts);
+            outline = outline.push(entry(name, Some(held.id), chosen));
+        }
+        outline = outline.push(muted("Layers, the lowest first"));
+        for held in &machine.layers {
+            let blend = if held.additive {
+                "  · adds"
+            } else {
+                "  · replaces"
+            };
+            let name = line_of(broken(Some(held.id)), &[&held.name, blend]);
             outline = outline.push(entry(name, Some(held.id), chosen));
         }
         outline.into()

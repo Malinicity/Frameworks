@@ -13,7 +13,7 @@ use super::writer::Writer;
 use crate::ir::{Class, Function, Program, Widget, WidgetCall};
 use std::collections::BTreeSet;
 use visual::semantic::{
-    Edges, PartId, SizeFlags, Sizing, TextureFile, ValueRange, WidgetNode, WidgetSide,
+    Edges, PartId, SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange, WidgetNode, WidgetSide,
 };
 
 /// The field that says the tree was made.
@@ -143,27 +143,71 @@ fn properties(node: &WidgetNode) -> Vec<String> {
     out
 }
 
-/// Give the control `name` its texture: by the identity of the file when the
-/// engine knows it, else by its path. A file that is not there is told, and
-/// the control shows nothing.
-fn texture(w: &mut Writer, name: &str, held: &TextureFile) {
-    let path = ty::quoted(&held.path);
+/// A file of the project a control is given.
+struct Given<'a> {
+    uid: &'a str,
+    path: &'a str,
+    /// The class of the engine it is loaded as.
+    class: &'static str,
+    /// The method of the control that takes it.
+    set: &'static str,
+    /// What it is called when it is not there.
+    what: &'static str,
+}
+
+impl<'a> From<&'a TextureFile> for Given<'a> {
+    fn from(held: &'a TextureFile) -> Self {
+        Self {
+            uid: &held.uid,
+            path: &held.path,
+            class: "Texture2D",
+            set: "set_texture",
+            what: "texture",
+        }
+    }
+}
+
+impl<'a> From<&'a ThemeFile> for Given<'a> {
+    fn from(held: &'a ThemeFile) -> Self {
+        Self {
+            uid: &held.uid,
+            path: &held.path,
+            class: "Theme",
+            set: "set_theme",
+            what: "theme",
+        }
+    }
+}
+
+/// Give the control `name` a file: by the identity of the file when the engine
+/// knows it, else by its path. A file that is not there is told, and the
+/// control goes without it.
+fn given(w: &mut Writer, name: &str, held: Given<'_>) {
+    let path = ty::quoted(held.path);
     w.open("{");
     w.line("let mut loader = godot::classes::ResourceLoader::singleton();");
     if held.uid.is_empty() {
         w.line(&["let place = ", &path, ";"].concat());
     } else {
-        let uid = ty::quoted(&held.uid);
+        let uid = ty::quoted(held.uid);
         w.line("let uids = godot::classes::ResourceUid::singleton();");
         let known = ["uids.has_id(uids.text_to_id(", &uid, "))"].concat();
         let place = [&known, " { ", &uid, " } else { ", &path, " };"].concat();
         w.line(&["let place = if ", &place].concat());
     }
-    let load = "godot::tools::try_load::<godot::classes::Texture2D>(place).ok()";
+    let load = [
+        "godot::tools::try_load::<godot::classes::",
+        held.class,
+        ">(place).ok()",
+    ]
+    .concat();
     w.line("let there = loader.exists(place);");
-    w.open(&["match there.then(|| ", load, ").flatten() {"].concat());
-    w.line(&["Some(texture) => ", name, ".set_texture(&texture),"].concat());
-    let told = ["Frameworks: the project has no texture ", &held.path].concat();
+    w.open(&["match there.then(|| ", &load, ").flatten() {"].concat());
+    let found = [
+        "Some(", held.what, ") => ", name, ".", held.set, "(&", held.what, "),",
+    ];
+    w.line(&found.concat());
+    let told = ["Frameworks: the project has no ", held.what, " ", held.path].concat();
     let told = ["godot::builtin::Variant::from(", &ty::quoted(&told), ")"].concat();
     w.line(&["None => godot::global::push_warning(&[", &told, "]),"].concat());
     w.close("}");
@@ -189,7 +233,8 @@ fn has_focus(node: &WidgetNode) -> bool {
 fn root(w: &mut Writer, widget: &Widget, root: &WidgetNode) {
     let under = widget.nodes.iter().any(|node| node.parent == Some(root.id));
     let set = properties(root);
-    let changed = under || !set.is_empty() || has_focus(root) || root.texture.is_some();
+    let file = root.texture.is_some() || root.theme.is_some();
+    let changed = under || !set.is_empty() || has_focus(root) || file;
     let heard = widget.calls.iter().any(|call| call.node == root.id);
     let aimed = widget.nodes.iter().any(|node| {
         WidgetSide::ALL
@@ -212,8 +257,16 @@ fn root(w: &mut Writer, widget: &Widget, root: &WidgetNode) {
     for held in set {
         w.line(&[&name, ".", &held].concat());
     }
-    if let Some(held) = &root.texture {
-        texture(w, &name, held);
+    files(w, &name, root);
+}
+
+/// The files the control `name` is given.
+fn files(w: &mut Writer, name: &str, node: &WidgetNode) {
+    if let Some(held) = &node.texture {
+        given(w, name, held.into());
+    }
+    if let Some(held) = &node.theme {
+        given(w, name, held.into());
     }
 }
 
@@ -254,9 +307,7 @@ pub(super) fn write(w: &mut Writer, (program, names): (&Program, &Names<'_>), cl
         for held in properties(node) {
             w.line(&[&name, ".", &held].concat());
         }
-        if let Some(held) = &node.texture {
-            texture(w, &name, held);
-        }
+        files(w, &name, node);
         if let Some(parent) = node.parent {
             w.line(&[&local(parent), ".add_child(&", &name, ");"].concat());
         }

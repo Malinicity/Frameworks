@@ -20,7 +20,7 @@ use visual::graph::{Constant, Float, Trigger, Watched};
 /// oldest are let go.
 const KEPT: usize = 500;
 
-/// A node breakpoint as the running game holds it.
+/// The breakpoint of a node or of a state as the running game holds it.
 pub(super) struct Rule {
     target: Target,
     /// Its lines, as the session was given them.
@@ -91,8 +91,7 @@ pub(super) struct Said {
     values: Vec<(Watched, Option<String>)>,
 }
 
-/// What the node breakpoints of a run do, shared with the thread of its
-/// session.
+/// What the breakpoints of a run do, shared with the thread of its session.
 #[derive(Default)]
 pub(super) struct Rules {
     held: Vec<Rule>,
@@ -107,7 +106,12 @@ impl Rules {
     /// the session may reach it before it hears of that.
     pub(super) fn replace(&mut self, mut next: Vec<Rule>) {
         for old in std::mem::take(&mut self.held) {
-            let same = next.iter_mut().find(|held| held.target == old.target);
+            // A state is known by its lines: its place moves as its tree is
+            // edited.
+            let same = next.iter_mut().find(|held| match old.target {
+                Target::State { .. } => held.group == old.group,
+                _ => held.target == old.target,
+            });
             match same {
                 Some(held) if held.trigger == old.trigger => held.reached = old.reached,
                 Some(_) => {}
@@ -130,7 +134,7 @@ impl Rules {
     }
 
     /// Whether the game is held at a place where `points` stand. One that has
-    /// no rule, such as that of a state, holds it.
+    /// no rule holds it.
     fn judge(
         &mut self,
         points: &[&Group],
@@ -212,12 +216,12 @@ pub(super) fn found<'a>(
     target: Target,
     watched: Watched,
 ) -> Option<(&'a str, Scalar)> {
-    let Target::Node {
-        document, graph, ..
-    } = target
-    else {
-        return None;
+    // A state reads variables of its tree and has no graph.
+    let within = match target {
+        Target::Node { graph, .. } => Some(graph),
+        _ => None,
     };
+    let document = target.document();
     let asked = sites.asked(file, line);
     // Of two expansions written on one line, the last is the one worked out last.
     let found = asked.into_iter().rev().find(|asked| {
@@ -225,8 +229,8 @@ pub(super) fn found<'a>(
         match (watched, asked.label) {
             (Watched::Output { node, pin }, Label::Output(held)) => {
                 pin == held
-                    && matches!(at, Some(Target::Node { document: of, graph: within, node: from })
-                        if of == document && within == graph && from.number() == node)
+                    && matches!(at, Some(Target::Node { document: of, graph, node: from })
+                        if of == document && within == Some(graph) && from.number() == node)
             }
             (Watched::Variable(wanted), Label::Variable(held)) => {
                 wanted == held && at.is_some_and(|at| at.document() == document)
@@ -277,8 +281,9 @@ impl Studio {
     }
 
     fn log_line(&self, said: Said) -> Line {
-        let title = self.node_title(said.target);
-        let mut text = ["Log · ", title.map_or("Node", |held| held)].concat();
+        let title = self.point_title(said.target);
+        let title = title.as_deref().map_or("Node", |held| held);
+        let mut text = ["Log · ", title].concat();
         text = [&text, " · ", &said.text].concat();
         for (watched, value) in said.values {
             let name = self.watched_name(said.target, watched);

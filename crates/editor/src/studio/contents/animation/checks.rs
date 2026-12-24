@@ -2,14 +2,18 @@
 //! its class that can be its parameters. The compiler refuses the same; these
 //! say it in the panel before anything is compiled.
 
-use visual::graph::{DataType, Literal, SymbolId};
-use visual::semantic::{Animation, AnimationCondition, AnimationFault, PartId, Scope, Symbols};
+use visual::graph::{Builtin, DataType, Literal, SymbolId};
+use visual::semantic::{
+    Animation, AnimationCondition, AnimationFault, AnimationMotion, ParameterValue, PartId, Scope,
+    Symbols,
+};
 
-/// A boolean variable of a class, with what an instance of it starts with.
+/// A variable of a class that can be a parameter, with what an instance of it
+/// starts with.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Flag {
     pub name: Box<str>,
-    pub start: bool,
+    pub start: ParameterValue,
 }
 
 /// Something wrong with a part of a machine, or with the machine itself.
@@ -22,8 +26,8 @@ pub struct Issue {
 /// The states the engine's machine has of its own.
 const TAKEN: [&str; 2] = ["Start", "End"];
 
-/// The boolean variables instances of `class` have, its own and inherited.
-pub fn flags(symbols: &Symbols, class: SymbolId) -> Vec<Flag> {
+/// The variables instances of `class` have, its own and inherited.
+fn variables(symbols: &Symbols, class: SymbolId) -> Vec<(SymbolId, &str)> {
     let lineage: Vec<SymbolId> = symbols.lineage(class).collect();
     let declared = symbols.variables.iter();
     let declared = declared.filter(|held| match held.scope {
@@ -31,20 +35,36 @@ pub fn flags(symbols: &Symbols, class: SymbolId) -> Vec<Flag> {
         Scope::Member | Scope::Local(_) => false,
     });
     let declared = declared.map(|held| (held.id, &*held.name));
-    let mut found: Vec<Flag> = Vec::new();
+    let mut found: Vec<(SymbolId, &str)> = Vec::new();
     for (id, name) in declared.chain(symbols.inherited_variables(class)) {
-        if symbols.variable_type(id) != Some(DataType::Boolean)
-            || found.iter().any(|flag| &*flag.name == name)
-        {
-            continue;
+        if !found.iter().any(|(_, held)| *held == name) {
+            found.push((id, name));
         }
-        let start = matches!(symbols.start(class, id), Some(Literal::Boolean(true)));
-        found.push(Flag {
-            name: name.into(),
-            start,
-        });
     }
     found
+}
+
+/// The boolean and float variables of `class`.
+pub fn flags(symbols: &Symbols, class: SymbolId) -> Vec<Flag> {
+    let found = variables(symbols, class).into_iter();
+    let found = found.filter_map(|(id, name)| {
+        let start = symbols.start(class, id);
+        let start = match symbols.variable_type(id)? {
+            DataType::Boolean => {
+                ParameterValue::Flag(matches!(start, Some(Literal::Boolean(true))))
+            }
+            DataType::Float => ParameterValue::Number(match start {
+                Some(Literal::Float(held)) => *held,
+                _ => Default::default(),
+            }),
+            _ => return None,
+        };
+        Some(Flag {
+            name: name.into(),
+            start,
+        })
+    });
+    found.collect()
 }
 
 /// What the class and the player of `machine` lack.
@@ -67,22 +87,85 @@ fn bound(symbols: &Symbols, machine: &Animation, found: &mut Vec<Issue>) {
     }
 }
 
+/// What the root motion names that the class does not have.
+fn rooted(symbols: &Symbols, machine: &Animation, found: &mut Vec<Issue>) {
+    let mut say = |why| found.push(Issue { part: None, why });
+    let root = &machine.root;
+    let named = [
+        (
+            &root.position,
+            Builtin::Vector3,
+            "The class has no Vector3 variable with the name given for the root motion.",
+        ),
+        (
+            &root.rotation,
+            Builtin::Quaternion,
+            "The class has no Quaternion variable with the name given for the root turn.",
+        ),
+    ];
+    if root.track.is_empty() {
+        if named.iter().any(|(name, ..)| !name.is_empty()) {
+            say("Say which track is the root motion before giving it to a variable.");
+        }
+        return;
+    }
+    let Some(class) = machine.class else {
+        return;
+    };
+    let held = variables(symbols, class);
+    for (name, of, why) in named {
+        let fits = held.iter().any(|(id, held)| {
+            *held == &**name && symbols.variable_type(*id) == Some(DataType::Builtin(of))
+        });
+        if !name.is_empty() && !fits {
+            say(why);
+        }
+    }
+}
+
+/// Why the state or layer `part` has nothing to play.
+fn silent(machine: &Animation, part: PartId) -> &'static str {
+    match machine.motion(part) {
+        Some(AnimationMotion::Space(_)) => {
+            "The blend space lacks points or clips: one point on a line, three that are not in a line on a plane, each with a clip."
+        }
+        _ if machine.layer(part).is_some() => "This layer has no clip.",
+        _ => "This state has no clip.",
+    }
+}
+
+/// Why the part `part` lacks a parameter.
+fn unfed(machine: &Animation, part: PartId) -> &'static str {
+    let Some(held) = machine.transition(part) else {
+        return "It needs a number parameter that is not chosen, is gone or is a flag.";
+    };
+    match held.condition {
+        AnimationCondition::Parameter(id) if machine.parameter(id).is_some() => {
+            "It waits for a parameter that is a number, not a flag."
+        }
+        _ => "It waits for a parameter that is gone.",
+    }
+}
+
 /// Everything wrong with `machine`, the machine's own first.
 pub fn issues(symbols: &Symbols, machine: &Animation) -> Vec<Issue> {
     let mut found = Vec::new();
     bound(symbols, machine, &mut found);
+    rooted(symbols, machine, &mut found);
     let mut say = |part, why| {
         let part = Some(part);
         found.push(Issue { part, why });
     };
     for fault in machine.faults() {
         match fault {
-            AnimationFault::Clip(state) => say(state, "This state has no clip."),
+            AnimationFault::Clip(part) => say(part, silent(machine, part)),
             AnimationFault::Source(held) => say(held, "It leads from a state that is gone."),
             AnimationFault::Target(held) => say(held, "It leads to a state that is gone."),
-            AnimationFault::Parameter(held) => {
-                say(held, "It waits for a parameter that is gone.");
-            }
+            AnimationFault::Parameter(part) => say(part, unfed(machine, part)),
+            AnimationFault::Mark(part) => say(
+                part,
+                "A notify or curve here is on a clip that this no longer plays.",
+            ),
         }
     }
     for state in &machine.states {
@@ -97,7 +180,16 @@ pub fn issues(symbols: &Symbols, machine: &Animation) -> Vec<Issue> {
     if let Some(class) = class {
         let flags = flags(symbols, class);
         for parameter in &machine.parameters {
-            match flags.iter().find(|flag| flag.name == parameter.name) {
+            let number = matches!(parameter.start, ParameterValue::Number(_));
+            let fits = |flag: &&Flag| {
+                flag.name == parameter.name
+                    && number == matches!(flag.start, ParameterValue::Number(_))
+            };
+            match flags.iter().find(fits) {
+                None if number => say(
+                    parameter.id,
+                    "The class has no float variable with the name of this parameter.",
+                ),
                 None => say(
                     parameter.id,
                     "The class has no boolean variable with the name of this parameter.",
@@ -109,8 +201,44 @@ pub fn issues(symbols: &Symbols, machine: &Animation) -> Vec<Issue> {
                 Some(_) => {}
             }
         }
+        let heard = heard(symbols, class);
+        for held in &machine.notifies {
+            if heard
+                .as_ref()
+                .is_some_and(|heard| !heard.contains(&&*held.name))
+            {
+                say(
+                    held.part,
+                    "The class has no signal without parameters with the name of a notify here.",
+                );
+            }
+        }
+        for held in &machine.curves {
+            let fits = |flag: &Flag| {
+                flag.name == held.name && matches!(flag.start, ParameterValue::Number(_))
+            };
+            if !flags.iter().any(fits) {
+                say(
+                    held.part,
+                    "The class has no float variable with the name of a curve here.",
+                );
+            }
+        }
     }
     found
+}
+
+/// The signals without parameters of `class`, its own and inherited; none when
+/// a class it inherits is not of this document and so cannot be read here.
+fn heard(symbols: &Symbols, class: SymbolId) -> Option<Vec<&str>> {
+    let lineage: Vec<SymbolId> = symbols.lineage(class).collect();
+    if lineage.iter().any(|held| symbols.class(*held).is_none()) {
+        return None;
+    }
+    let signals = symbols.signals.iter().filter(|held| {
+        held.parameters.is_empty() && held.owner.is_some_and(|owner| lineage.contains(&owner))
+    });
+    Some(signals.map(|held| &*held.name).collect())
 }
 
 /// The name of the state `id`, as a transition says it.
@@ -134,6 +262,9 @@ pub fn when_label(machine: &Animation, condition: AnimationCondition) -> &str {
 pub fn part_label(machine: &Animation, id: PartId) -> Option<String> {
     if let Some(state) = machine.state(id) {
         return Some(state.name.to_string());
+    }
+    if let Some(held) = machine.layer(id) {
+        return Some(held.name.to_string());
     }
     if let Some(held) = machine.transition(id) {
         let from = state_name(machine, held.from);

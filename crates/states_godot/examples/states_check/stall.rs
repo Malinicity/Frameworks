@@ -155,6 +155,7 @@ impl TreeCode for Tree {
     }
 
     fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
         reached(state);
         match state.0 {
             1 => {
@@ -228,6 +229,7 @@ fn rules_3_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Op
     None
 }
 
+#[cfg(debug_assertions)]
 fn reached(state: StateId) {
     match state.0 {
         0 => {

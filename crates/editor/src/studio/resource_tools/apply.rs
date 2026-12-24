@@ -4,7 +4,7 @@
 use super::{Msg, NEEDS_ENGINE, STALE, Stage};
 use crate::storage::resource_tools::{Batch, RECOVERY, Step, apply, settled};
 use crate::studio::build::{Line, spawn};
-use crate::studio::trust::{SAFE_MODE, Warrant};
+use crate::studio::trust::{self, SAFE_MODE, Warrant};
 use crate::studio::{Message, Studio};
 use builder::{Level, Proposal};
 use iced::Task;
@@ -33,15 +33,15 @@ pub(super) fn batch_of(proposal: &Proposal) -> Batch {
 }
 
 /// Have the engine import a project again, when its files are settled and its author still allows
-/// it to run.
+/// it to run. No warrant is the grant of one invocation, which nothing withdraws.
 pub(super) fn import(
-    warrant: &Warrant,
+    warrant: Option<&Warrant>,
     state: &Path,
     engine: &Path,
     project: &Path,
 ) -> Result<(), String> {
     settled(state, project)?;
-    warrant.check()?;
+    trust::check(warrant)?;
     let imported = builder::import(engine, project, &AtomicBool::new(false));
     imported.map_err(|error| error.to_string())
 }
@@ -49,12 +49,12 @@ pub(super) fn import(
 /// Publish a batch and, when files moved, have the engine import the project again. The grant and
 /// `still` are asked before anything and once the storage is about to write its first row.
 pub(super) fn publish(
-    warrant: &Warrant,
+    warrant: Option<&Warrant>,
     (state, project, engine): (&Path, &Path, &Path),
     batch: &Batch,
     still: impl Fn() -> Result<(), String>,
 ) -> (Result<(), String>, Result<(), String>) {
-    let admitted = || warrant.check().and_then(|()| still());
+    let admitted = || trust::check(warrant).and_then(|()| still());
     if let Err(why) = admitted() {
         return (Err(why), Ok(()));
     }
@@ -136,7 +136,7 @@ impl Studio {
         spawn(
             move || {
                 let still = || proposal.unchanged(&project);
-                publish(&warrant, (&state, &project, &engine), &batch, still)
+                publish(Some(&warrant), (&state, &project, &engine), &batch, still)
             },
             move |answer| answered(operation, answer),
         )
@@ -173,7 +173,7 @@ impl Studio {
         };
         let operation = self.begin_write(project.clone(), Some((batch, direction)));
         spawn(
-            move || publish(&warrant, (&state, &project, &engine), &run, || Ok(())),
+            move || publish(Some(&warrant), (&state, &project, &engine), &run, || Ok(())),
             move |answer| answered(operation, answer),
         )
     }
@@ -196,7 +196,7 @@ impl Studio {
         };
         let operation = self.begin_write(project.clone(), None);
         spawn(
-            move || (Ok(()), import(&warrant, &state, &engine, &project)),
+            move || (Ok(()), import(Some(&warrant), &state, &engine, &project)),
             move |answer| answered(operation, answer),
         )
     }

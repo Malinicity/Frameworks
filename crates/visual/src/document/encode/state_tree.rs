@@ -63,7 +63,13 @@ impl Writer {
                 }
             }
             if state.breakpoint {
-                self.word("breakpoint").line();
+                self.word("breakpoint");
+                if let Some(held) = &state.trigger {
+                    // A state reads variables of its tree and nothing else,
+                    // and a variable is always written.
+                    self.trigger(held);
+                }
+                self.line();
             }
             if let Some(link) = &state.runs {
                 self.word("runs ").number(link.tree.number()).line();
