@@ -4,6 +4,7 @@
 //! say why. Nothing of the project changes until the author applies exactly what was shown.
 
 mod answer;
+mod arguments;
 mod compose;
 mod containers;
 mod moves;
@@ -23,6 +24,8 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+pub use answer::ReportRow;
+pub use arguments::{Argument, BadArgument};
 pub use compose::{ComposeError, Composition, Refusal, SceneEdit, compose};
 pub use moves::{Row, expand, ready};
 
@@ -49,6 +52,8 @@ pub struct Request<'a> {
     pub generation: &'a Generation,
     pub class: &'a str,
     pub function: &'a str,
+    /// What the function takes, in its order.
+    pub arguments: &'a [Argument],
     /// The scene the tool looks at, as `res://…`, and the nodes chosen in it.
     pub scene: Option<(&'a str, &'a [Chosen])>,
     /// The files the tool names, which it may read.
@@ -80,6 +85,8 @@ pub struct Proposal {
     pub sets: Vec<SetRow>,
     pub files: Vec<Replace>,
     pub moves: Vec<Row>,
+    /// What the tool says about the project, in its order. It changes nothing.
+    pub reports: Vec<ReportRow>,
     /// What the tool was given of the project: applying asks that it still is so.
     inputs: scratch::Inventory,
 }
@@ -114,6 +121,8 @@ fn quote(text: &str) -> String {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
             held if held.is_control() => out.push(' '),
             held => out.push(held),
         }
@@ -130,6 +139,7 @@ fn asked(token: &str, request: &Request<'_>, models: &str) -> String {
         .iter()
         .map(|held| ["[", &quote(&held.node), ",", &quote(&held.class), "]"].concat())
         .collect();
+    let arguments: Vec<String> = request.arguments.iter().map(Argument::said).collect();
     [
         "{\"version\":",
         &VERSION.to_string(),
@@ -139,7 +149,9 @@ fn asked(token: &str, request: &Request<'_>, models: &str) -> String {
         &quote(request.class),
         ",\"function\":",
         &quote(request.function),
-        ",\"scene\":",
+        ",\"arguments\":[",
+        &arguments.join(","),
+        "],\"scene\":",
         &quote(scene),
         ",\"has_scene\":",
         if request.scene.is_some() {
@@ -201,7 +213,8 @@ fn run(request: &Request<'_>, cancel: &AtomicBool) -> Result<Proposal, StoreErro
         Some((scene, _)) => scratch::scene(request.project, &scratch, scene)?,
         None => scratch::Inventory::default(),
     };
-    scratch::loads(request.project, &scratch, &mut inputs, request.loads)?;
+    let loads = needed(request)?;
+    scratch::loads(request.project, &scratch, &mut inputs, &loads)?;
     // A copy of the scene may not be laid over what the library or the engine put there.
     scratch::lay(
         request.project,
@@ -219,6 +232,24 @@ fn run(request: &Request<'_>, cancel: &AtomicBool) -> Result<Proposal, StoreErro
     let held = answered(&engine, private.path(), &scratch, cancel)?;
     let asked = (request.project, request.function);
     answer::read(&held, &token, asked, &scratch, inputs, cancel)
+}
+
+/// The files the run is given: those the tools name and those chosen for this one, which must
+/// be there.
+fn needed(request: &Request<'_>) -> Result<Vec<String>, StoreError> {
+    let mut loads = request.loads.to_vec();
+    for argument in request.arguments {
+        if let Argument::Asset { path, .. } = argument {
+            let relative = scratch::relative(path)?;
+            if !paths::present(&request.project.join(relative))? {
+                return Err(StoreError::Rejected(
+                    [path, " is not in the project"].concat(),
+                ));
+            }
+            loads.push(path.clone());
+        }
+    }
+    Ok(loads)
 }
 
 /// Start the engine on the temporary project laid out in `scratch` and read what it answered.

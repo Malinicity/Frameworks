@@ -243,6 +243,7 @@ pub fn compose(request: &Composition<'_>, cancel: &AtomicBool) -> Result<Proposa
         sets,
         files,
         moves: Vec::new(),
+        reports: Vec::new(),
         inputs,
     })
 }

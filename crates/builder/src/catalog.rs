@@ -9,6 +9,7 @@ mod binding;
 mod defaults;
 pub(crate) mod extensions;
 mod extract;
+mod manifest;
 mod notes;
 mod project;
 #[cfg(test)]

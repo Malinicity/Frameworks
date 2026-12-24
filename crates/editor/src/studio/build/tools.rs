@@ -2,8 +2,8 @@
 
 use super::Stage;
 use crate::studio::Studio;
-use builder::{Generation, offered_tools};
-use compiler::Generated;
+use builder::Generation;
+use compiler::{Generated, Tool};
 use std::sync::Arc;
 
 /// What a request knows of the tools of its project.
@@ -34,10 +34,10 @@ impl Kit {
         }
     }
 
-    /// The tools a build offers, as class and function, in a stable order.
-    pub fn offered(&self) -> Vec<(String, String)> {
+    /// The tools a build offers, with what each asks for, in a stable order.
+    pub fn offered(&self) -> Vec<Tool> {
         match self {
-            Self::Built(_, generated) => offered_tools(generated),
+            Self::Built(_, generated) => generated.offered.clone(),
             Self::Unknown | Self::None => Vec::new(),
         }
     }

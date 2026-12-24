@@ -105,10 +105,18 @@ fn checked(change: &VarArray, root: Option<&Gd<Node>>, scene: &str) -> Result<Se
     })
 }
 
+/// A row of the report: how much it matters, what it is about and what it says.
+pub(super) struct Report {
+    pub(super) severity: String,
+    pub(super) asset: String,
+    pub(super) message: String,
+}
+
 /// Everything the tool said, ready to be done.
 pub(super) struct Plan {
     pub(super) sets: Vec<Set>,
     pub(super) moves: Vec<(String, String)>,
+    pub(super) reports: Vec<Report>,
 }
 
 pub(super) fn planned(
@@ -120,7 +128,7 @@ pub(super) fn planned(
         .get(1)
         .and_then(|value| value.try_to::<VarArray>().ok())
         .ok_or_else(|| String::from("The tool left a plan that is not well formed"))?;
-    let (mut sets, mut moves) = (Vec::new(), Vec::new());
+    let (mut sets, mut moves, mut reports) = (Vec::new(), Vec::new(), Vec::new());
     for change in list.iter_shared() {
         let change: VarArray = change
             .try_to()
@@ -138,10 +146,26 @@ pub(super) fn planned(
                 };
                 moves.push((from, to));
             }
+            Some("report") => {
+                let at =
+                    |index: usize| change.get(index).map(|value| value.stringify().to_string());
+                let (Some(severity), Some(asset), Some(message)) = (at(1), at(2), at(3)) else {
+                    return Err(String::from("The tool made a row that is not well formed"));
+                };
+                reports.push(Report {
+                    severity,
+                    asset,
+                    message,
+                });
+            }
             _ => return Err(String::from("The tool planned something it cannot do")),
         }
     }
-    Ok(Plan { sets, moves })
+    Ok(Plan {
+        sets,
+        moves,
+        reports,
+    })
 }
 
 /// Set every property, and read each back. What cannot be set whole stays a refusal: the copy is

@@ -14,6 +14,8 @@ mod fixtures;
 mod launch;
 #[path = "debug/operations.rs"]
 mod operations;
+#[path = "debug/peers.rs"]
+mod peers;
 #[path = "debug/stepping.rs"]
 mod stepping;
 #[path = "../../compiler/tests/cases/support.rs"]

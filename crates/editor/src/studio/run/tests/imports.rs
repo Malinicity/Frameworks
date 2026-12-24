@@ -58,6 +58,7 @@ fn played_to(
         None,
         Before {
             import,
+            shared: false,
             warrant: None,
         },
         None,
@@ -117,6 +118,7 @@ fn a_project_that_cannot_be_imported_is_reported_and_its_game_does_not_start() -
         None,
         Before {
             import: Some(project.clone()),
+            shared: false,
             warrant: None,
         },
         None,

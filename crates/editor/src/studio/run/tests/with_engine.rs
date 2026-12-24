@@ -180,6 +180,7 @@ fn a_session_judges_its_breakpoints_and_reads_the_game_until_it_closes() -> Outc
     studio.run.traced = traced;
     let sites = Arc::clone(&studio.run.sites);
     let before = Before::default();
+    let library_again = Arc::clone(&library);
     let worker = Handle::start(launch, points, sites, Some(library), before, Some(records))?;
     let next = || -> Result<Event, Box<dyn Error>> {
         let (send, receive) = oneshot::channel();
@@ -237,6 +238,46 @@ fn a_session_judges_its_breakpoints_and_reads_the_game_until_it_closes() -> Outc
         format_targets(found.as_slice()).contains(&program.after)
     });
     assert_eq!(last.map(|held| held.cost.calls), Some(1), "{profile:?}");
+    drop(worker);
+    games_start_apart(&mut studio, library_again, &state)
+}
+
+/// Run starts each game it was asked for, numbered, under a session of its
+/// own and with its own arguments. A script stands for the engine: it says
+/// what it was started with, and opens no window.
+fn games_start_apart(studio: &mut Studio, library: Arc<Library>, state: &Path) -> Outcome {
+    let engine = state.join("arguments.cmd");
+    std::fs::write(&engine, "@echo %*\r\n")?;
+    let product = studio.build.product.as_mut().ok_or("nothing was built")?;
+    product.settings.engine = engine;
+    studio.run.launches = vec![String::from("--server"), String::from("--client \"a b\"")];
+    studio.run.start_waiting();
+    drop(studio.launch_run(library));
+    let games = studio.run.games();
+    let numbered: Vec<_> = games
+        .iter()
+        .map(|game| (game.number, game.selected))
+        .collect();
+    assert_eq!(numbered, [(1, true), (2, false)]);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    // Each log is made by the thread of its game, once that one starts it.
+    let said = |name: &str| match std::fs::read_to_string(state.join(name)) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        held => held,
+    };
+    loop {
+        let (first, second) = (said("engine.log")?, said("engine-2.log")?);
+        if first.contains("--server") && second.contains("--client") {
+            assert!(first.contains(" -- --server"), "{first}");
+            assert!(!first.contains("--client"), "{first}");
+            assert!(second.contains(" -- --client \"a b\""), "{second}");
+            break;
+        }
+        assert!(std::time::Instant::now() < until, "{first} / {second}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    drop(studio.update(Message::Run(Msg::Stop)));
+    assert!(!studio.run.active());
     Ok(())
 }
 

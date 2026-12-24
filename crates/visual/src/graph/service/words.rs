@@ -1,7 +1,7 @@
 //! What each of the frequent jobs is called and what it does, as an author
 //! reads it.
 
-use super::{Link, Moved, Service, Space, Until};
+use super::{Link, Moved, Service, Severity, Space, Until};
 
 impl Service {
     pub const fn category(self) -> &'static str {
@@ -18,7 +18,7 @@ impl Service {
             Self::Save | Self::Restore => "Saving",
             Self::Host(_) | Self::Join(_) | Self::Leave => "Network",
             Self::Sender | Self::Peer | Self::Rules | Self::Entrust => "Network",
-            Self::Selected | Self::Rename => "Editor",
+            Self::Selected | Self::Rename | Self::Report(_) => "Editor",
         }
     }
 
@@ -72,6 +72,9 @@ impl Service {
             Self::Entrust => "Set Authority",
             Self::Selected => "Selected Nodes",
             Self::Rename => "Rename File",
+            Self::Report(Severity::Info) => "Report Info",
+            Self::Report(Severity::Warning) => "Report Warning",
+            Self::Report(Severity::Error) => "Report Error",
         }
     }
 
@@ -170,6 +173,9 @@ impl Service {
             }
             Self::Rename => {
                 "Plans another name or folder for a file of the project, with what Godot keeps beside it. It happens when the change is applied, and undoing it brings the file back."
+            }
+            Self::Report(_) => {
+                "Adds a row to the report that Resource Tools shows, about a file of the project written as res://. Left empty, the row is about the scene the tool looks at. A report changes nothing."
             }
         }
     }

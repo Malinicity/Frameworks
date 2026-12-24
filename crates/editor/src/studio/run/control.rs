@@ -2,7 +2,7 @@
 
 use super::worker::{Command, Event};
 use super::{DebugView, Target};
-use super::{Held, Msg, NOT_STARTED, PREPARING, Standing};
+use super::{GAMES, Held, Msg, PREPARING, Standing};
 use crate::studio::build::Line;
 use crate::studio::files::Purpose;
 use crate::studio::{DockTab, Message, Studio};
@@ -34,7 +34,12 @@ impl Studio {
                     self.status = "A build is running · press Run when it is done";
                     Task::none()
                 }
+                Standing::Idle if self.run.others_active() => {
+                    self.status = "Other games are still running · Stop ends them all";
+                    Task::none()
+                }
                 Standing::Idle => {
+                    self.run.forget_games();
                     self.run.standing = Standing::Building;
                     self.status = "Building to run…";
                     self.build_front()
@@ -47,22 +52,40 @@ impl Studio {
                     self.run.give_up();
                     return self.build_message(crate::studio::build::Msg::Cancel);
                 }
-                if self.run.active() {
-                    self.run.end();
-                    let (status, note) = match self.run.waited.take() {
-                        Some(_) => (NOT_STARTED, "The run was stopped before the game started"),
-                        None => (
-                            "Stopped · the game was ended · see Output",
-                            "The game was stopped",
-                        ),
-                    };
-                    self.status = status;
-                    self.said(note);
+                self.stop_games();
+                Task::none()
+            }
+            Msg::StopGame => self.stop_game(),
+            Msg::Game(number) => {
+                let select = self.select_game(number);
+                Task::batch([select, self.reset_dock_scroll()])
+            }
+            Msg::AddGame => {
+                if self.run.launches.len() < GAMES {
+                    self.run.launches.push(String::new());
+                }
+                Task::none()
+            }
+            Msg::RemoveGame(at) => {
+                if self.run.launches.len() > 1 && at < self.run.launches.len() {
+                    self.run.launches.remove(at);
+                }
+                Task::none()
+            }
+            Msg::Arguments(at, written) => {
+                if let Some(held) = self.run.launches.get_mut(at) {
+                    *held = written;
                 }
                 Task::none()
             }
             Msg::Pause => {
-                if let Some(worker) = self.run.worker.as_ref().filter(|_| self.run.running()) {
+                // A release game is run and ended, and nothing of it is read.
+                if !self.run.traced.recorded {
+                    if self.run.running() {
+                        self.status = "A release build is not debugged";
+                    }
+                } else if let Some(worker) = self.run.worker.as_ref().filter(|_| self.run.running())
+                {
                     worker.pause();
                 }
                 Task::none()
@@ -95,26 +118,19 @@ impl Studio {
                 }
                 Task::none()
             }
-            Msg::Event(token, event) => {
-                if token == self.run.token && self.run.worker.is_some() {
-                    return self.heard(*event);
-                }
-                Task::none()
-            }
+            Msg::Event(token, event) => self.heard_of(token, *event),
             Msg::Printed(token, printed) => {
-                if token == self.run.token {
-                    let held = self.run.waited.take();
-                    if let Some(status) = held.filter(|_| self.status == PREPARING) {
-                        self.status = status;
+                self.for_session(token, |studio| {
+                    let held = studio.run.waited.take();
+                    if let Some(status) = held.filter(|_| studio.status == PREPARING) {
+                        studio.status = status;
                     }
-                    self.printed(printed);
-                }
+                    studio.printed(printed);
+                });
                 Task::none()
             }
             Msg::Passed(token, passage) => {
-                if token == self.run.token {
-                    self.lit_by(&passage);
-                }
+                self.for_session(token, |studio| studio.lit_by(&passage));
                 Task::none()
             }
             Msg::Fade(fade) => {
@@ -124,12 +140,8 @@ impl Studio {
                 Task::none()
             }
             Msg::View(view) => self.show_debugger(view),
-            // A run that was stopped still sends what it read last.
             Msg::Traced(token) => {
-                if token == self.run.traced.token {
-                    self.run.traced.take(&self.run.sites);
-                    self.take_logged();
-                }
+                self.traced_of(token);
                 Task::none()
             }
             Msg::Follow(token) => {
@@ -246,11 +258,19 @@ impl Studio {
             Event::Failed(text) => {
                 self.run.end();
                 self.status = "The debugging session failed · see Output";
-                self.build.lines = vec![Line {
+                // With several games, what the others said stays.
+                let text = if self.run.several() {
+                    self.run.told = true;
+                    ["Game ", &self.run.number.to_string(), " · ", &text].concat()
+                } else {
+                    self.build.lines.clear();
+                    text
+                };
+                self.build.lines.push(Line {
                     level: Level::Error,
                     text,
                     target: None,
-                }];
+                });
                 Task::none()
             }
         }

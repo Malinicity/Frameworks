@@ -128,16 +128,30 @@ impl Handle {
 
     /// End the game and the session.
     pub(super) fn end(self) {
+        drop(self);
+    }
+}
+
+/// A session nobody can ask any more ends its game, running or held.
+impl Drop for Handle {
+    fn drop(&mut self) {
         self.ending.store(true, Ordering::Release);
         self.pause.store(true, Ordering::Release);
     }
 }
+
+/// Held while a game imports the files of its project: the games of one run
+/// start together, and only one of them may write there.
+static IMPORTING: Mutex<()> = Mutex::new(());
 
 /// What is asked and done before the game starts.
 #[derive(Default)]
 pub(super) struct Before {
     /// The project whose files Godot has to import first.
     pub(super) import: Option<PathBuf>,
+    /// Whether other games of the run are started on that project, one of
+    /// which may have imported it by the time this one can.
+    pub(super) shared: bool,
     /// Asked again before the import and before the game, when they are of a
     /// project.
     pub(super) warrant: Option<Warrant>,
@@ -262,7 +276,8 @@ fn with_uses(session: &mut Session, sites: &Sites, calls: Vec<Call>) -> Vec<Call
 
 fn work(mut job: Work) {
     let records = job.records.take();
-    let validated = match (&job.installed, &job.launch.library) {
+    // Each game is checked against the library that was built, for itself.
+    let exact = || match (&job.installed, &job.launch.library) {
         (Some(ready), Some(path)) if ready.installed.library() == path => ready.installed.check(),
         (None, None) => Ok(()),
         _ => Err(io::Error::other("missing project lease")),
@@ -270,13 +285,24 @@ fn work(mut job: Work) {
     let warrant = job.before.warrant.as_ref();
     let admitted = || trust::check(warrant).map_err(io::Error::other);
     // Stop ends an import as it ends the game that would follow it.
-    let ready = validated.and_then(|()| match &job.before.import {
+    let ready = exact().and_then(|()| match &job.before.import {
         Some(project) => {
+            // One that a thread died holding guards no data.
+            let _turn = match IMPORTING.lock() {
+                Ok(held) => held,
+                Err(left) => left.into_inner(),
+            };
             admitted()?;
-            builder::import(&job.launch.program, project, &job.ending)
+            if job.before.shared && !builder::import_due(project, &job.ending)? {
+                Ok(())
+            } else {
+                builder::import(&job.launch.program, project, &job.ending)
+            }
         }
         None => Ok(()),
     });
+    // An import, and the wait for one, take long enough for it to change.
+    let ready = ready.and_then(|()| exact());
     if job.ending.load(Ordering::Acquire) {
         return;
     }

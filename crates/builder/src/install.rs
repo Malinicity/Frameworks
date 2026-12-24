@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 mod project;
 mod tools;
 pub use project::{Installed, Project};
-pub use tools::{has_legacy_tools, offered_tools, remove_legacy_tools};
+pub use tools::{has_legacy_tools, remove_legacy_tools};
 pub(crate) use tools::{inventory, legacy_entry};
 pub(crate) use transaction::Step;
 

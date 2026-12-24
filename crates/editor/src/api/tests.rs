@@ -11,6 +11,7 @@ use visual::document::{DocumentData, DocumentId, GraphId, NamedGraph, encode};
 use visual::graph::GraphData;
 
 mod compile;
+mod nodes;
 mod query;
 
 type Outcome = Result<(), Box<dyn Error>>;

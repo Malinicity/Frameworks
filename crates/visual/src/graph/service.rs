@@ -41,6 +41,31 @@ pub enum Moved {
     Color,
 }
 
+/// How much a row of the report of a tool matters.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Severity {
+    Info,
+    Warning,
+    Error,
+}
+
+impl Severity {
+    pub const ALL: [Self; 3] = [Self::Info, Self::Warning, Self::Error];
+
+    /// The word a run of a tool answers it with.
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Info => "info",
+            Self::Warning => "warning",
+            Self::Error => "error",
+        }
+    }
+
+    pub fn of(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|held| held.word() == word)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Service {
     /// A node of the class by its path from this one.
@@ -96,6 +121,8 @@ pub enum Service {
     Selected,
     /// Gives a file of the project another name or place.
     Rename,
+    /// Adds a row to the report of a tool.
+    Report(Severity),
 }
 
 /// What a value of one of these nodes is.
@@ -150,7 +177,7 @@ pub const DAMAGED: Pin = Pin::Slot(11);
 pub const NEWER: Pin = Pin::Slot(12);
 
 impl Service {
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 51] = [
         Self::Find,
         Self::Spawn,
         Self::Load,
@@ -199,6 +226,9 @@ impl Service {
         Self::Entrust,
         Self::Selected,
         Self::Rename,
+        Self::Report(Severity::Info),
+        Self::Report(Severity::Warning),
+        Self::Report(Severity::Error),
     ];
 
     pub const fn about(self) -> About {
@@ -318,6 +348,6 @@ impl Service {
 
     /// Whether it works in the Godot editor and nowhere else.
     pub const fn is_tool(self) -> bool {
-        matches!(self, Self::Selected | Self::Rename)
+        matches!(self, Self::Selected | Self::Rename | Self::Report(_))
     }
 }

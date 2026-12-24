@@ -2,8 +2,9 @@
 //! change: each is performed as a single step, after a choice where there is
 //! one to make.
 
+use super::node_palette;
 use super::reference::{Deed, Pick, Seen, picks};
-use super::view::panels::{answers, value_kinds};
+use super::view::panels::answers;
 use super::{GraphTab, RightTab, Studio};
 use iced::Point;
 use visual::graph::{
@@ -205,10 +206,7 @@ impl Studio {
         };
         let authoring = document.authoring();
         let graph = self.workspace.active.graph();
-        let catalog = Kind::OFFERED.into_iter().chain(Kind::GENERAL);
-        let catalog = catalog.map(|kind| (String::from(kind.contract().title()), kind));
-        let values = value_kinds(authoring.symbols());
-        let kinds = catalog.chain(self.declared_kinds(authoring)).chain(values);
+        let kinds = node_palette::palette(authoring, graph).into_iter();
         kinds
             .filter(|(_, kind)| admits(authoring, graph, *kind))
             .collect()

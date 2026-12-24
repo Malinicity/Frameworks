@@ -124,9 +124,13 @@ pub(super) fn write(
     (what, class, dsts): (Aid, Option<Qual>, &[Option<LocalId>]),
     (atoms, live, site): (&[Atom], &Set, SiteId),
 ) -> Result<(), Refusal> {
+    // What a tool warns of is a row of its report: printed, the warning would be lost, and the
+    // error would refuse the whole preview.
+    let told = matches!(what, Aid::Warn | Aid::Complain);
+    let planned = what.is_tool() || (cx.program.tools && told);
     // A tool is called by its full path: it names the game support only where it
     // checks the class of an object, below.
-    if !what.is_tool() {
+    if !planned {
         w.require(Need::Support);
     }
     if what == Aid::Make {
@@ -181,7 +185,7 @@ pub(super) fn write(
     } else {
         ")?;"
     };
-    let home = if what.is_tool() {
+    let home = if planned {
         "crate::plan::"
     } else {
         "support::"

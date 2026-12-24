@@ -2,7 +2,6 @@ use super::{flat, icon_action, line};
 mod choices;
 mod debugger;
 mod declared;
-pub(in crate::studio) use declared::value_kinds;
 mod dialogue;
 mod dock;
 mod explorer;
@@ -27,6 +26,7 @@ use explorer::document_row;
 use crate::access::button;
 use crate::storage::preferences::Favorite;
 use crate::studio::files::{Action, FileCommand, GraphCommand};
+use crate::studio::node_palette;
 use crate::studio::reference::Msg;
 use crate::studio::resize::Edge;
 use crate::studio::symbols::Group;
@@ -192,8 +192,7 @@ impl Studio {
 
     /// The nodes of the language the palette shows, the favorite ones or the others.
     fn plain_kinds(&self, kept: bool) -> impl Iterator<Item = Kind> + '_ {
-        let kinds = Kind::OFFERED.into_iter().chain(Kind::GENERAL);
-        kinds.filter(move |kind| {
+        node_palette::plain().filter(move |kind| {
             let entry = Favorite::new("", kind.title());
             self.prefs.favorites.contains(&entry) == kept
                 && answers(kind.title(), kind.category(), &self.search)

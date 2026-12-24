@@ -94,11 +94,19 @@ impl Studio {
     /// build said but for its warnings, after what the logpoints wrote.
     pub(super) fn said(&mut self, ended: &str) {
         self.take_logged();
-        let output = self.engine_lines(ended);
+        let named = if self.run.several() {
+            ["Game ", &self.run.number.to_string(), " · ", ended].concat()
+        } else {
+            String::from(ended)
+        };
+        let output = self.engine_lines(&named);
         self.run.live.clear();
-        self.build
-            .lines
-            .retain(|line| matches!(line.level, Level::Warning));
+        // What another game of this run said as it ended stays with it.
+        if !std::mem::replace(&mut self.run.told, true) {
+            self.build
+                .lines
+                .retain(|line| matches!(line.level, Level::Warning));
+        }
         self.build.lines.extend(self.run.logged.drain(..));
         self.build.lines.extend(output);
     }
@@ -217,9 +225,16 @@ impl Studio {
         self.watch_drafts()
     }
 
-    /// Give the running game the breakpoints the documents hold now, when
+    /// Give each running game the breakpoints the documents hold now, when
     /// they are no longer the ones it was given.
     pub(in crate::studio) fn arm_breakpoints(&mut self) {
+        self.arm_selected();
+        for at in 0..self.run.parked.len() {
+            self.on_kept(at, Self::arm_selected);
+        }
+    }
+
+    fn arm_selected(&mut self) {
         let worker = self.run.worker.as_mut();
         let Some(mut marks) = worker.and_then(|worker| worker.marks.take()) else {
             return;

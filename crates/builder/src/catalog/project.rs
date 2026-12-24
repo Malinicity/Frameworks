@@ -1,9 +1,10 @@
 //! The classes the extensions of a project add, asked of the engine itself.
 //! Loading a library runs code of it, so this is done only when the author asks
-//! for it.
+//! for it. What the manifests of its extensions say is checked and added here.
 
 use super::extensions;
 use super::extract::{Found, project};
+use super::manifest;
 use super::{BINDING, DAMAGED, FOLDER, ask, text};
 use crate::environment::{Engine, Private, last_words};
 use crate::json;
@@ -22,7 +23,7 @@ mod tests;
 const EXTENSION: &str = "fwproject";
 const SETTINGS: &str = "project.godot";
 /// The way what a project says is read and kept. Another one asks it again.
-const PROJECT_READER: &str = "9";
+const PROJECT_READER: &str = "10";
 /// How the first line of what is kept starts.
 const HEAD: &str = "frameworks-project";
 /// What the engine side prints once it has written its answer.
@@ -54,10 +55,10 @@ fn place(root: &Path, project: &Path) -> PathBuf {
     root.join(FOLDER).join(name)
 }
 
-/// What an answer is good for: this reader, this engine and binding, these extensions and the
-/// native code of the cores, whose library is not among the inputs.
-fn identity(engine: &str, inputs: u64) -> String {
-    let inputs = inputs.to_string();
+/// What an answer is good for: this reader, this engine and binding, these extensions, their
+/// manifests and the native code of the cores, whose library is not among the inputs.
+fn identity(engine: &str, inputs: u64, manifests: u64) -> String {
+    let (inputs, manifests) = (inputs.to_string(), manifests.to_string());
     let cores = compiler::cores_digest().to_string();
     [
         HEAD,
@@ -66,6 +67,7 @@ fn identity(engine: &str, inputs: u64) -> String {
         BINDING,
         READER,
         inputs.as_str(),
+        manifests.as_str(),
         cores.as_str(),
     ]
     .join(" ")
@@ -111,7 +113,7 @@ fn without(catalog: Catalog, ours: &[String]) -> Catalog {
 }
 
 /// What was known of `project` the last time it was asked, when that was with this `engine` and
-/// the extensions it has now. The classes named in `ours` are of its documents.
+/// the extensions and manifests it has now. The classes named in `ours` are of its documents.
 pub fn stored_classes(
     root: &Path,
     (project, ours): (&Path, &[String]),
@@ -120,8 +122,10 @@ pub fn stored_classes(
 ) -> Option<Catalog> {
     let held = text(&place(root, project)).ok()?;
     let inputs = extensions::gather(project, cancel, &[]).ok()?;
+    let manifests = manifest::gather(project, cancel).ok()?;
     let engine = Engine::capture(engine, cancel).ok()?;
-    let catalog = opened(&held, &identity(&engine.text(), inputs.digest()))?;
+    let good_for = identity(&engine.text(), inputs.digest(), manifests.digest());
+    let catalog = opened(&held, &good_for)?;
     Some(without(catalog, ours))
 }
 
@@ -180,6 +184,9 @@ pub fn refresh_classes(
         ));
     }
     crate::legacy::admit(path, cancel).map_err(StoreError::Rejected)?;
+    // What the manifests alone tell is refused before any library is loaded.
+    let manifests = manifest::gather(path, cancel)?;
+    manifests.admit(known.engine())?;
     let engine = Engine::capture(engine, cancel)?;
     let folder = root.join(FOLDER);
     fs::create_dir_all(&folder)?;
@@ -210,13 +217,16 @@ pub fn refresh_classes(
     let found = text(&answer)?;
     let found = json::parse(&found).ok_or(DAMAGED)?;
     let Found { catalog, broken } = project(&found, known).ok_or(DAMAGED)?;
-    // The answer is kept only for the extensions it was asked with.
-    if extensions::gather(path, cancel, &[])?.digest() != inputs.digest() {
+    let catalog = manifests.annotate(catalog)?;
+    // The answer is kept only for the extensions and manifests it was asked with.
+    if extensions::gather(path, cancel, &[])?.digest() != inputs.digest()
+        || manifest::gather(path, cancel)?.digest() != manifests.digest()
+    {
         return Err(StoreError::Refused(
             "an extension of the project changed while it was being looked at",
         ));
     }
-    let good_for = identity(&engine.text(), inputs.digest());
+    let good_for = identity(&engine.text(), inputs.digest(), manifests.digest());
     let held = entry(&good_for, &catalog);
     if opened(&held, &good_for).as_ref() != Some(&catalog) {
         return Err(StoreError::Refused("a catalog does not read back"));

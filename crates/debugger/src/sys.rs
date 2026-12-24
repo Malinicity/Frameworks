@@ -13,12 +13,26 @@
 use std::ffi::c_void;
 use std::io;
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
 
 mod symbols;
 pub use symbols::{
     address_of, function_at, line_at, local, module_of, symbol_address, symbols_load,
     symbols_start, symbols_stop,
 };
+
+/// `dbghelp` allows one caller at a time, whatever process each asks about, and
+/// every session has a thread of its own. Each function of `symbols` holds this
+/// for as long as it is inside the library or reads what the library owns.
+static DBGHELP: Mutex<()> = Mutex::new(());
+
+fn alone() -> MutexGuard<'static, ()> {
+    // The lock guards no data, so one left by a thread that died is as good.
+    match DBGHELP.lock() {
+        Ok(held) => held,
+        Err(left) => left.into_inner(),
+    }
+}
 
 type Handle = *mut c_void;
 

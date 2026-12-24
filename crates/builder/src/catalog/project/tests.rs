@@ -25,21 +25,25 @@ fn folder(name: &str) -> std::io::Result<PathBuf> {
 
 #[test]
 fn another_engine_or_other_extensions_do_not_take_what_was_kept() -> Outcome {
-    let held = entry(&identity("engine-a", 7), &catalog("4.8")?);
-    assert!(opened(&held, &identity("engine-a", 7)).is_some());
-    assert!(opened(&held, &identity("engine-b", 7)).is_none());
-    assert!(opened(&held, &identity("engine-a", 8)).is_none());
+    let held = entry(&identity("engine-a", 7, 1), &catalog("4.8")?);
+    assert!(opened(&held, &identity("engine-a", 7, 1)).is_some());
+    assert!(opened(&held, &identity("engine-b", 7, 1)).is_none());
+    assert!(opened(&held, &identity("engine-a", 8, 1)).is_none());
+    assert!(
+        opened(&held, &identity("engine-a", 7, 2)).is_none(),
+        "manifests"
+    );
     // What an earlier reader kept is not read.
-    assert!(opened(&write(&catalog("4.8")?), &identity("engine-a", 7)).is_none());
+    assert!(opened(&write(&catalog("4.8")?), &identity("engine-a", 7, 1)).is_none());
     Ok(())
 }
 
 #[test]
 fn what_was_kept_without_saying_its_native_code_is_not_taken() -> Outcome {
     // The library of the game holds the classes of the cores and is not among the inputs.
-    let unsaid = [HEAD, PROJECT_READER, "engine", BINDING, READER, "7"].join(" ");
+    let unsaid = [HEAD, PROJECT_READER, "engine", BINDING, READER, "7", "1"].join(" ");
     let held = entry(&unsaid, &catalog("4.8")?);
-    assert!(opened(&held, &identity("engine", 7)).is_none());
+    assert!(opened(&held, &identity("engine", 7, 1)).is_none());
     Ok(())
 }
 
@@ -47,8 +51,8 @@ fn what_was_kept_without_saying_its_native_code_is_not_taken() -> Outcome {
 fn two_writers_leave_one_whole_answer_with_its_own_identity() -> Outcome {
     let root = folder("writers")?;
     let kept = root.join("kept");
-    let first = entry(&identity("engine", 1), &catalog("one")?);
-    let second = entry(&identity("engine", 2), &catalog("two")?);
+    let first = entry(&identity("engine", 1, 1), &catalog("one")?);
+    let second = entry(&identity("engine", 2, 1), &catalog("two")?);
     let idle = AtomicBool::new(false);
     let (a, b) = (root.join("a"), root.join("b"));
     thread::scope(|scope| {

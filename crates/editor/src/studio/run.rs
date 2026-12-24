@@ -13,6 +13,7 @@ mod instances;
 mod judge;
 mod launch;
 mod passed;
+mod peers;
 pub(in crate::studio) mod points;
 mod profiled;
 pub(super) mod project;
@@ -30,6 +31,8 @@ use super::build::{Line, Source, Target};
 use super::workspace::Workspace;
 use crate::graph::{Bubble, Lit};
 use crate::storage::preferences::Fade;
+pub(in crate::studio) use peers::GAMES;
+use peers::Peer;
 use since::Since;
 use sites::Sites;
 use std::collections::{BTreeMap, VecDeque};
@@ -82,7 +85,18 @@ pub enum Msg {
     Preview(String),
     /// The folder of a preview could not be removed.
     Kept(PathBuf),
+    /// End every game.
     Stop,
+    /// End the selected game and no other.
+    StopGame,
+    /// Select the game of this number.
+    Game(u32),
+    /// Start one more game from the next Run.
+    AddGame,
+    /// Start one game fewer: the one at this place.
+    RemoveGame(usize),
+    /// The arguments the game at this place is started with.
+    Arguments(usize, String),
     Pause,
     Resume,
     StepOver,
@@ -118,8 +132,9 @@ pub enum Msg {
     Points(form::Msg),
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 enum Standing {
+    #[default]
     Idle,
     /// Waiting for the build that Run asked for.
     Building,
@@ -196,6 +211,16 @@ pub struct State {
     pub(in crate::studio) traced: Traced,
     /// What was edited since that run was built.
     pub(in crate::studio) since: Since,
+    /// The number of the selected game, among those of the run.
+    number: u32,
+    /// The other games of the run.
+    parked: Vec<Peer>,
+    /// The last number given to a session or its record.
+    issued: u64,
+    /// The arguments of each game Run starts.
+    pub(in crate::studio) launches: Vec<String>,
+    /// Whether the output of a game of this run that ended is shown.
+    told: bool,
 }
 
 const PREPARING: &str = "Running your project · Godot is preparing its files";
@@ -235,6 +260,11 @@ impl State {
             scope: Scope::default(),
             traced: Traced::default(),
             since: Since::default(),
+            number: 1,
+            parked: Vec::new(),
+            issued: 0,
+            launches: vec![String::new()],
+            told: false,
         }
     }
 
@@ -247,7 +277,13 @@ impl State {
         }
     }
 
+    /// Whether any game of the run has not ended.
     pub(in crate::studio) fn active(&self) -> bool {
+        self.active_here() || self.others_active()
+    }
+
+    /// Whether the selected game has not ended.
+    pub(in crate::studio) fn active_here(&self) -> bool {
         self.standing != Standing::Idle
     }
 
@@ -297,8 +333,9 @@ impl State {
     }
 
     /// What the toolbar says about the engine.
-    pub(in crate::studio) const fn engine_label(&self) -> &'static str {
+    pub(in crate::studio) fn engine_label(&self) -> &'static str {
         match self.standing {
+            Standing::Idle if self.others_active() => "Godot 4.8 (Running)",
             Standing::Idle => "Godot 4.8 (Not running)",
             Standing::Building => "Godot 4.8 (Starting)",
             Standing::Running => "Godot 4.8 (Running)",
@@ -311,7 +348,7 @@ impl State {
             worker.end();
         }
         self.ended.store(true, Ordering::Release);
-        self.token += 1;
+        self.token = self.issue();
         self.standing = Standing::Idle;
         self.lit.clear();
         self.held = Held::default();

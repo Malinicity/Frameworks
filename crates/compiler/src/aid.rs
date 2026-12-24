@@ -4,7 +4,7 @@
 //! what its author wrote and then added to the game.
 
 use crate::ir::Ty;
-use visual::graph::{Audience, Builtin, Carrier, Moved, Space};
+use visual::graph::{Audience, Builtin, Carrier, Moved, Severity, Space};
 use visual::semantic::{Command, Holding, TrackSort};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -58,6 +58,8 @@ pub enum Aid {
     Selected,
     /// Plan another name for a file.
     Rename,
+    /// Add a row to the report of a tool.
+    Report(Severity),
     /// Ask others to run a function of an object, by its name. What the
     /// function takes comes after what is stated here.
     Send(Audience),
@@ -120,6 +122,9 @@ impl Aid {
             Self::Entrust => "entrust",
             Self::Selected => "selected",
             Self::Rename => "plan_rename",
+            Self::Report(Severity::Info) => "report_info",
+            Self::Report(Severity::Warning) => "report_warning",
+            Self::Report(Severity::Error) => "report_error",
             Self::Send(Audience::Everyone) => "send_all",
             Self::Send(Audience::One) => "send_one",
         }
@@ -161,7 +166,7 @@ impl Aid {
 
     /// Whether it works in the Godot editor and nowhere else.
     pub const fn is_tool(self) -> bool {
-        matches!(self, Self::Selected | Self::Rename)
+        matches!(self, Self::Selected | Self::Rename | Self::Report(_))
     }
 
     /// Whether it can run other code, which may free who asked for it.
@@ -253,7 +258,7 @@ impl Aid {
             Self::Leave | Self::Sender | Self::Peer | Self::Rules => vec![None],
             Self::Entrust => vec![None, Some(Ty::Int), Some(Ty::Bool)],
             Self::Selected => Vec::new(),
-            Self::Rename => vec![Some(Ty::Text), Some(Ty::Text)],
+            Self::Rename | Self::Report(_) => vec![Some(Ty::Text), Some(Ty::Text)],
         }
     }
 
@@ -297,6 +302,7 @@ impl Aid {
             | Self::Leave
             | Self::Entrust
             | Self::Rename
+            | Self::Report(_)
             | Self::End
             | Self::Warn
             | Self::Complain

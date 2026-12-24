@@ -20,6 +20,7 @@ mod lifecycle;
 mod names;
 mod native;
 mod number;
+mod offered;
 mod positions;
 mod relied;
 mod remote;
@@ -37,6 +38,8 @@ mod widgets;
 mod writer;
 
 pub use contract::{BoundaryType, Export};
+pub(crate) use offered::offered;
+pub use offered::{ParamKind, Tool, ToolParam};
 pub use positions::{Position, Resumption};
 pub use relied::{Contract, Declared, Kept, Relied, Seen, Sort};
 pub(crate) use ty::quoted;
@@ -115,6 +118,8 @@ pub struct Generated {
     pub tools: bool,
     /// The files a tool names, to be read where it runs.
     pub loads: Vec<String>,
+    /// The functions of a build of tools that can be run, with what each asks for.
+    pub offered: Vec<Tool>,
     /// What the author should look at in a program that was accepted.
     pub warnings: Vec<crate::refusal::Warning>,
     /// What the built library registers with the engine.
@@ -289,6 +294,7 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
         map,
         tools: program.tools,
         loads: names.files_named(),
+        offered: Vec::new(),
         warnings,
         api: contract::exports(program, &names),
         contract: relied::contract(program, &names),

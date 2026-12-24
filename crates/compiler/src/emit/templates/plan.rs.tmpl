@@ -18,6 +18,11 @@ enum Change {
         from: GString,
         to: GString,
     },
+    Report {
+        severity: &'static str,
+        asset: GString,
+        message: GString,
+    },
 }
 
 #[derive(Default)]
@@ -99,6 +104,40 @@ pub fn plan_rename(from: &str, to: &str, _site: u32) -> Outcome<()> {
     Ok(())
 }
 
+/// Add a row to the report. No asset is the scene the tool looks at.
+fn report(severity: &'static str, asset: &str, message: &str) -> Outcome<()> {
+    let (asset, message) = (GString::from(asset), GString::from(message));
+    PLAN.with_borrow_mut(|plan| {
+        plan.changes.push(Change::Report {
+            severity,
+            asset,
+            message,
+        });
+    });
+    Ok(())
+}
+
+pub fn report_info(asset: &str, message: &str, _site: u32) -> Outcome<()> {
+    report("info", asset, message)
+}
+
+pub fn report_warning(asset: &str, message: &str, _site: u32) -> Outcome<()> {
+    report("warning", asset, message)
+}
+
+pub fn report_error(asset: &str, message: &str, _site: u32) -> Outcome<()> {
+    report("error", asset, message)
+}
+
+/// What the graph warns of is a row of the report too.
+pub fn warn(text: &str, site: u32) -> Outcome<()> {
+    report("warning", "", &[text, " (site ", &site.to_string(), ")"].concat())
+}
+
+pub fn complain(text: &str, site: u32) -> Outcome<()> {
+    report("error", "", &[text, " (site ", &site.to_string(), ")"].concat())
+}
+
 /// Everything planned since the last time: the selection or nothing, and the
 /// changes in the order they were said.
 pub fn take() -> VarArray {
@@ -112,6 +151,11 @@ pub fn take() -> VarArray {
             after,
         } => varray!["set", &object, name, &before, &after].to_variant(),
         Change::Move { from, to } => varray!["move", &from, &to].to_variant(),
+        Change::Report {
+            severity,
+            asset,
+            message,
+        } => varray!["report", severity, &asset, &message].to_variant(),
     });
     let changes: VarArray = changes.collect();
     let chosen = plan.chosen.map_or_else(Variant::nil, |held| held.to_variant());

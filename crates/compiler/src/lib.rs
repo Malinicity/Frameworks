@@ -48,8 +48,8 @@ pub use browse::browse;
 pub use cores::cores_digest;
 pub use dialogue::WRITTEN;
 pub use emit::{
-    BoundaryType, Contract, Declared, Export, Generated, Kept, Position, Relied, Resumption,
-    SOURCES, Seen, Sort, SourceFile,
+    BoundaryType, Contract, Declared, Export, Generated, Kept, ParamKind, Position, Relied,
+    Resumption, SOURCES, Seen, Sort, SourceFile, Tool, ToolParam,
 };
 pub use fnv::Fnv;
 pub use identity::{CATALOG, SCHEMA, VERSION};
@@ -91,7 +91,11 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
                 construct::check(&program, &mut found);
                 found.finish()?;
                 verify::program(&program)?;
-                emit::program(&program).map_err(Refusals::from)
+                let mut generated = emit::program(&program).map_err(Refusals::from)?;
+                if program.tools {
+                    generated.offered = emit::offered(input, &program);
+                }
+                Ok::<_, Refusals>(generated)
             });
         match worker {
             Ok(running) => match running.join() {

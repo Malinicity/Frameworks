@@ -2,6 +2,7 @@
 //! what its waits did and what its nodes cost.
 
 mod breakpoints;
+mod games;
 mod instances;
 mod profiler;
 mod recorded;
@@ -28,6 +29,11 @@ impl Studio {
             let choose = Message::Run(Msg::View(view));
             views = views.push(flat(view.label(), Some(choose), view == self.run.view));
         }
+        // What every view shows is of one game.
+        let mut views = column![views].spacing(6);
+        if let Some(games) = self.game_choice() {
+            views = views.push(games);
+        }
         let shown = match self.run.view {
             DebugView::Execution => return self.execution_view(views.into()),
             DebugView::Trace => self.trace_view(),
@@ -46,12 +52,24 @@ impl Studio {
                 "Run",
                 Command::Run.message(self).filter(|_| !self.run.running())
             ),
-            action("Pause", Command::PauseRun.message(self)),
+            action(
+                "Pause",
+                Command::PauseRun
+                    .message(self)
+                    .filter(|_| self.run.traced.recorded)
+            ),
             action("Continue", Command::ContinueRun.message(self)),
             action("Step into", Command::StepInto.message(self)),
             action("Step over", Command::StepOver.message(self)),
             action("Step out", Command::StepOut.message(self)),
-            action("Stop", Command::StopRun.message(self)),
+            action(
+                if self.run.games().len() > 1 {
+                    "Stop all"
+                } else {
+                    "Stop"
+                },
+                Command::StopRun.message(self)
+            ),
         ]
         .spacing(6)
         .wrap()
@@ -114,6 +132,7 @@ impl Studio {
                 );
             }
         }
+        body = body.push(self.launch_list());
         body = body.push(self.instances_view());
         body = body.push(self.highlight_view());
         let panes = row![

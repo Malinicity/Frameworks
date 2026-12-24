@@ -2,9 +2,10 @@
 //! away, what is wrong with the outcome and how to take it back.
 
 use super::super::access::Workspace;
+use super::super::check::judge;
 use super::super::contract::{DocumentStamp, Refusal, Revision, number, object, text};
 use super::super::project::Listed;
-use super::super::query::{count, finding, graph_json, opened, pin_json, symbol_json};
+use super::super::query::{count, graph_json, opened, pin_json, symbol_json};
 use super::batch::Batch;
 use crate::storage::Base;
 use builder::Json;
@@ -81,22 +82,15 @@ pub(super) fn outcome(
     let changes = changes.iter().take(most);
     let changes = changes.map(|held_change| difference(held_change, held.symbols()));
     let (others, unread) = opened(workspace, home, held)?;
-    let found = held.diagnostics_with(|id| {
-        if id == held.id() {
-            Some(held)
-        } else {
-            others.iter().find(|other| other.id() == id)
-        }
-    });
+    let mut found = judge(held, &others).found;
     let found_total = count(found.len());
-    let found = found.iter().take(most);
-    let found = found.map(|held_finding| finding(held_finding, held.symbols()));
+    found.truncate(most);
     let unread = unread.iter().map(Listed::json);
     let members = [
         ("changes_total", total),
         ("changes", Json::List(changes.collect())),
         ("diagnostics_total", found_total),
-        ("diagnostics", Json::List(found.collect())),
+        ("diagnostics", Json::List(found)),
         ("unread", Json::List(unread.collect())),
     ];
     let members = members.into_iter();

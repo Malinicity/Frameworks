@@ -6,6 +6,12 @@
 //! what basic debugging needs: breakpoints at generated source lines, pause,
 //! continue, step, and the context of the stop. It is not a debug protocol.
 //!
+//! Several games can be debugged at once, each through a [`Session`] of its
+//! own that is started and driven by a thread of its own: the system hands a
+//! process's events only to the thread that started it, so what one session
+//! holds, steps or ends is never another's. A session reaches only the process
+//! it started on this machine; nothing listens and nothing can attach to it.
+//!
 //! All operating-system access lives in `sys`, the only module with `unsafe`
 //! code; everything built on it is safe Rust. On targets other than Windows
 //! x86_64 a session cannot be started and says so.

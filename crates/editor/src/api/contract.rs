@@ -25,6 +25,8 @@ pub(crate) enum Verb {
     ListGraphs,
     ListSymbols,
     ListNodes,
+    /// What can be added to a graph, as the editor's Palette holds it.
+    ListNodeKinds,
     ListPins,
     ListEdges,
     DescribeNode,
@@ -43,11 +45,12 @@ pub(crate) enum Verb {
 }
 
 impl Verb {
-    pub(crate) const ALL: [Self; 16] = [
+    pub(crate) const ALL: [Self; 17] = [
         Self::DescribeProject,
         Self::ListGraphs,
         Self::ListSymbols,
         Self::ListNodes,
+        Self::ListNodeKinds,
         Self::ListPins,
         Self::ListEdges,
         Self::DescribeNode,
@@ -68,6 +71,7 @@ impl Verb {
             Self::ListGraphs => "list_graphs",
             Self::ListSymbols => "list_symbols",
             Self::ListNodes => "list_nodes",
+            Self::ListNodeKinds => "list_node_kinds",
             Self::ListPins => "list_pins",
             Self::ListEdges => "list_edges",
             Self::DescribeNode => "describe_node",
@@ -90,6 +94,7 @@ impl Verb {
             | Self::ListGraphs
             | Self::ListSymbols
             | Self::ListNodes
+            | Self::ListNodeKinds
             | Self::ListPins
             | Self::ListEdges
             | Self::DescribeNode

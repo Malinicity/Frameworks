@@ -8,7 +8,7 @@ use super::params::Params;
 use super::project::{Listed, read_document};
 use super::query::{count, finding, graph_json, opened, pin_json, restore, symbol_json};
 use builder::Json;
-use compiler::{Input, Origin, Reason, Refusals, Warning, compile};
+use compiler::{Generated, Input, Origin, Reason, Refusals, Warning, compile};
 use visual::authoring::Authoring;
 use visual::document::DocumentId;
 
@@ -120,6 +120,69 @@ pub(super) fn refusals_of<'a>(
     located((refused.all(), refused.warnings()), most, documents)
 }
 
+/// The document of `held` and `others` that has an identity.
+fn among<'a>(
+    held: &'a Authoring,
+    others: &'a [Authoring],
+) -> impl Fn(DocumentId) -> Option<&'a Authoring> {
+    move |id| {
+        let mut all = std::iter::once(held).chain(others);
+        all.find(|document| document.id() == id)
+    }
+}
+
+/// What is wrong with a document and what the compiler makes of it.
+pub(super) struct Judged {
+    /// The findings of the analysis, followed by what only the compiler
+    /// refuses in this document, stated the same way.
+    pub(super) found: Vec<Json>,
+    made: Result<Generated, Refusals>,
+}
+
+/// One refusal of the compiler as a finding of `held`, unless the analysis
+/// says it already or it is about another document.
+fn only_compiled<'a>(
+    refusal: &compiler::Refusal,
+    held: &Authoring,
+    documents: &Documents<'a>,
+) -> Option<Json> {
+    if matches!(refusal.reason, Reason::Finding(_) | Reason::StaleInterface) {
+        return None;
+    }
+    let origin = refusal.origin.as_ref();
+    let elsewhere = |origin: &Origin| DocumentId::new(origin.document()) != held.id();
+    if origin.is_some_and(elsewhere) {
+        return None;
+    }
+    let [_, graph, node, pin, symbol] = place(origin, documents);
+    Some(object([
+        ("code", text(refusal.reason.id())),
+        ("severity", text("error")),
+        ("message", text(&refusal.to_string())),
+        graph,
+        node,
+        pin,
+        symbol,
+    ]))
+}
+
+/// What `held` is told to lack, given the documents it takes from. Every answer
+/// about diagnostics comes from here, so that all of them agree.
+pub(super) fn judge(held: &Authoring, others: &[Authoring]) -> Judged {
+    let documents = among(held, others);
+    let analysed = held.diagnostics_with(&documents);
+    let analysed = analysed
+        .iter()
+        .map(|held_finding| finding(held_finding, held.symbols()));
+    let mut found: Vec<Json> = analysed.collect();
+    let made = Input::capture(held, &documents).and_then(|input| compile(&input));
+    if let Err(refused) = &made {
+        let all = refused.all().iter();
+        found.extend(all.filter_map(|refusal| only_compiled(refusal, held, &documents)));
+    }
+    Judged { found, made }
+}
+
 pub(crate) fn validate(workspace: &Workspace, mut params: Params) -> Result<Validated, Refusal> {
     let path = params.text("path")?;
     let expected = params.revision()?;
@@ -130,37 +193,20 @@ pub(crate) fn validate(workspace: &Workspace, mut params: Params) -> Result<Vali
     }
     let held = restore(&document.path, &data)?;
     let (others, unread) = opened(workspace, &document, &held)?;
-    let other = |id| others.iter().find(|other| other.id() == id);
-    let found = held.diagnostics_with(|id| {
-        if id == held.id() {
-            Some(&held)
-        } else {
-            other(id)
-        }
-    });
+    let Judged { mut found, made } = judge(&held, &others);
     let most = workspace.limits().items;
-    let diagnostics = found.iter().take(most);
-    let diagnostics = diagnostics
-        .map(|held_finding| finding(held_finding, held.symbols()))
-        .collect();
-    let made = Input::capture(&held, other).and_then(|input| compile(&input));
-    let any = |id| {
-        if id == held.id() {
-            Some(&held)
-        } else {
-            other(id)
-        }
-    };
+    found.truncate(most);
+    let documents = among(&held, &others);
     let (refusals, warnings) = match &made {
-        Ok(generated) => located((&[], &generated.warnings), most, &any),
-        Err(refused) => refusals_of(refused, most, &any),
+        Ok(generated) => located((&[], &generated.warnings), most, &documents),
+        Err(refused) => refusals_of(refused, most, &documents),
     };
     Ok(Validated {
         compiles: made.is_ok(),
         refusals,
         warnings,
         document,
-        diagnostics,
+        diagnostics: found,
         unread,
     })
 }

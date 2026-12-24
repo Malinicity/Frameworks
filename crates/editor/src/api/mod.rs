@@ -53,6 +53,7 @@ fn done(workspace: &Workspace, request: &Request) -> Result<Receipt, Refusal> {
         Verb::ListGraphs => Ask::Graphs(params.window(most)?),
         Verb::ListSymbols => Ask::Symbols(params.window(most)?),
         Verb::ListNodes => Ask::Nodes(params.graph()?, params.window(most)?),
+        Verb::ListNodeKinds => Ask::Kinds(params.graph()?, params.window(most)?),
         Verb::ListPins => Ask::Pins(params.graph()?, params.node()?, params.window(most)?),
         Verb::ListEdges => Ask::Edges(params.graph()?, params.window(most)?),
         Verb::DescribeNode => Ask::Node(params.graph()?, params.number("node")?),

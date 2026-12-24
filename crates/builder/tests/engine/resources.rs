@@ -110,6 +110,7 @@ fn a_resource_inside_a_file_is_saved_with_the_whole_that_owns_it() -> Outcome {
             generation: &built.generation,
             class: "Paint",
             function,
+            arguments: &[],
             scene: Some(("res://top.tscn", &chosen)),
             loads: &made.loads,
         };
@@ -221,6 +222,7 @@ fn a_model_keeps_only_what_the_engine_says_it_names() -> Outcome {
             generation: &built.generation,
             class: "Paint",
             function,
+            arguments: &[],
             scene: None,
             loads: &made.loads,
         };
@@ -335,6 +337,7 @@ fn what_a_tool_saves_keeps_every_unique_id() -> Outcome {
             generation: &built.generation,
             class: "Paint",
             function: "own",
+            arguments: &[],
             scene: Some(("res://top.tscn", &chosen)),
             loads: &made.loads,
         };

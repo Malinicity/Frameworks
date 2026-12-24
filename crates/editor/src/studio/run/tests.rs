@@ -81,6 +81,7 @@ fn a_session_whose_grant_is_gone_starts_no_import_and_no_game() -> Outcome {
         std::fs::remove_file(file)?;
         let before = Before {
             import,
+            shared: false,
             warrant: Some(warrant),
         };
         let handle = Handle::start(

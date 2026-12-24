@@ -69,6 +69,10 @@ impl Studio {
         ] {
             said.push_str(part);
         }
+        if self.run.several() {
+            said.push_str(" · game ");
+            said.push_str(&self.run.number.to_string());
+        }
         if self.run.freed(instance) {
             said.push_str(" · freed");
         }

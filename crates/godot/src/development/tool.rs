@@ -4,13 +4,14 @@
 //! question is in `request.json` and the answer goes to `response.json`, both in the temporary
 //! project, with a token that must come back as it went.
 
+mod arguments;
 mod compose;
 mod depends;
 mod owners;
 mod refs;
 mod sets;
 
-use self::sets::{Set, apply, planned};
+use self::sets::{Report, Set, apply, planned};
 use super::dict::{plain_list, text};
 use godot::classes::ResourceLoader;
 use godot::classes::file_access::ModeFlags;
@@ -29,6 +30,8 @@ const MARKER: &str = "FRAMEWORKS_TOOL_PASS";
 struct Asked {
     class: String,
     function: String,
+    /// What the function takes, as texts.
+    arguments: VarArray,
     /// The scene and the nodes chosen in it, as place and class.
     scene: Option<(String, Vec<(String, String)>)>,
     /// The binary models whose dependencies are wanted when files are to move.
@@ -73,6 +76,7 @@ fn read() -> Result<(String, Asked), String> {
     let asked = Asked {
         class: text(&dictionary, "class"),
         function: text(&dictionary, "function"),
+        arguments: plain_list(&dictionary, "arguments"),
         scene,
         containers: plain_list(&dictionary, "containers"),
         composed: dictionary.get("edits").map(|_| {
@@ -157,8 +161,22 @@ fn rows(sets: &[Set]) -> VarArray {
     rows
 }
 
+/// The rows of the report. One that names no file is about the scene the tool looks at.
+fn reported(reports: &[Report], scene: &str) -> VarArray {
+    let mut rows = VarArray::new();
+    for held in reports {
+        let asset = match held.asset.as_str() {
+            "" => scene,
+            asset => asset,
+        };
+        rows.push(&varray![held.severity.as_str(), asset, held.message.as_str()].to_variant());
+    }
+    rows
+}
+
 /// Run the function and say what it proposes, or why it proposes nothing.
 fn execute(asked: &Asked) -> Result<VarDictionary, (String, i64)> {
+    let given = arguments::made(&asked.arguments).map_err(|why| (why, -1))?;
     let held = match &asked.scene {
         Some((scene, wanted)) => {
             let root = instance(scene).map_err(|why| (why, -1))?;
@@ -180,7 +198,7 @@ fn execute(asked: &Asked) -> Result<VarDictionary, (String, i64)> {
             &[nodes.to_variant()],
         );
     }
-    let _ = call(&asked.class, &asked.function, &[]);
+    let _ = call(&asked.class, &asked.function, &given);
     let fault = call(&asked.class, "fault_kind", &[])
         .stringify()
         .to_string();
@@ -226,6 +244,7 @@ fn execute(asked: &Asked) -> Result<VarDictionary, (String, i64)> {
     }
     let (plan, files) = outcome?;
     let mut answer = VarDictionary::new();
+    answer.set("reports", &reported(&plan.reports, &scene).to_variant());
     answer.set("sets", &rows(&plan.sets).to_variant());
     let mut moves = VarArray::new();
     for (from, to) in &plan.moves {

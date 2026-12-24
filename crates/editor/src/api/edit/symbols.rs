@@ -230,7 +230,7 @@ impl Batch<'_> {
         let held = params.text("document")?;
         params.end()?;
         let data = decode(&held).map_err(|error| refusal(error.problem.message()))?;
-        self.refactor(&Refactor::Adopt(Box::new(data)))?;
+        self.adopt(data)?;
         Ok(Made::default())
     }
 }

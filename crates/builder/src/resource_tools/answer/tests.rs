@@ -31,7 +31,7 @@ fn ran(name: &str) -> Made<Run> {
 impl Run {
     fn answer(&self, rows: &str) -> Made<Result<Proposal, StoreError>> {
         let text = [
-            "{\"version\":1,\"token\":\"t\",\"status\":\"ok\",",
+            "{\"version\":1,\"token\":\"t\",\"status\":\"ok\",\"reports\":[],",
             rows,
             "}",
         ]

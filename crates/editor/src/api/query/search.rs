@@ -2,6 +2,7 @@
 //! and what a document lacks given the ones it takes from.
 
 use super::super::access::Workspace;
+use super::super::check::judge;
 use super::super::contract::{DocumentStamp, Refusal, object, text};
 use super::super::params::Window;
 use super::super::project::{Listed, documents, read_document};
@@ -163,15 +164,7 @@ pub(super) fn diagnostics(
     window: Window,
 ) -> Result<Found, Refusal> {
     let (opened, unread) = opened(workspace, home, held)?;
-    let found = held.diagnostics_with(|id| {
-        if id == held.id() {
-            Some(held)
-        } else {
-            opened.iter().find(|other| other.id() == id)
-        }
-    });
-    let found = page(window, &found, |held_finding| {
-        finding(held_finding, held.symbols())
-    });
+    let found = judge(held, &opened).found;
+    let found = page(window, &found, Json::clone);
     Ok(told(found, unread))
 }

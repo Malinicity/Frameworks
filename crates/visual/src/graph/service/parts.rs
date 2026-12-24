@@ -144,6 +144,7 @@ impl Service {
             ],
             Self::Selected => &[],
             Self::Rename => &[("From", Carried::Text), ("To", Carried::Text)],
+            Self::Report(_) => &[("Asset", Carried::Text), ("Message", Carried::Text)],
         }
     }
 

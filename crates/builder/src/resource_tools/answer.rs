@@ -7,10 +7,47 @@ use crate::store::StoreError;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
+use visual::graph::Severity;
 
 const FILE: u64 = 256 << 20;
 const ROWS: usize = 512;
 const TEXT: usize = 4096;
+
+/// One row of what a tool says about the project.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ReportRow {
+    pub severity: Severity,
+    /// The file it is about, as `res://…`, when it is about one.
+    pub asset: Option<String>,
+    pub message: String,
+}
+
+fn reports_of(held: &Json) -> Result<Vec<ReportRow>, StoreError> {
+    let malformed = || StoreError::Refused("the answer of the tool is not well formed");
+    let row = |row: &Json| {
+        let [severity, asset, message] = row.list() else {
+            return Err(malformed());
+        };
+        let severity = severity.text().and_then(Severity::of);
+        let (asset, message) = (asset.text(), message.text());
+        let ((severity, asset), message) =
+            severity.zip(asset).zip(message).ok_or_else(malformed)?;
+        if asset.len() > TEXT || message.len() > TEXT {
+            return Err(StoreError::Refused(
+                "the answer of the tool has a text too long",
+            ));
+        }
+        if !asset.is_empty() {
+            scratch::relative(asset)?;
+        }
+        Ok(ReportRow {
+            severity,
+            asset: (!asset.is_empty()).then(|| asset.to_owned()),
+            message: message.to_owned(),
+        })
+    };
+    list(held, "reports")?.iter().map(row).collect()
+}
 
 pub(super) fn bounded(held: &Json, key: &str) -> Result<String, StoreError> {
     let text = held.get(key).and_then(Json::text);
@@ -89,6 +126,7 @@ pub(super) fn read(
         sets,
         files,
         moves,
+        reports: reports_of(held)?,
         inputs,
     })
 }

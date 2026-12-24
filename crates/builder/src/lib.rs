@@ -37,8 +37,8 @@ pub use environment::{
 };
 pub use export::{ExportError, Order, Receipt, export_checked};
 pub use install::{
-    Installed, Project, RESOURCE, discard, has_legacy_tools, install, install_for_run,
-    offered_tools, published, remove_legacy_tools, sandbox,
+    Installed, Project, RESOURCE, discard, has_legacy_tools, install, install_for_run, published,
+    remove_legacy_tools, sandbox,
 };
 pub use json::{Json, parse as parse_json};
 pub use layout::{
@@ -55,8 +55,8 @@ pub use project::{
 };
 pub use report::{Diagnostic, Level, Located, Place, Report};
 pub use resource_tools::{
-    Chosen, ComposeError, Composition, Proposal, Refusal, Replace, Request, Row, SceneEdit, SetRow,
-    ToolError, compose, expand, preview, ready,
+    Argument, BadArgument, Chosen, ComposeError, Composition, Proposal, Refusal, Replace,
+    ReportRow, Request, Row, SceneEdit, SetRow, ToolError, compose, expand, preview, ready,
 };
 pub use run::{Failure, Output};
 pub use store::{Built, CommitGate, Generation, Profile, Recovery, Spent, Store, StoreError};

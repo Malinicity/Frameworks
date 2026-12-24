@@ -1,7 +1,6 @@
 //! Declarations in the Explorer, the Palette and the Inspector.
 
 mod classes;
-mod collections;
 mod contents;
 mod deprecation;
 mod document;
@@ -13,13 +12,13 @@ mod natives;
 mod remote;
 mod services;
 pub(super) use forms::{Choice, chooser};
-pub(in crate::studio) use lists::value_kinds;
 mod signature;
 mod types;
 
 use super::{answers, catalog_item, contains_ascii, property, section};
 use crate::studio::declare::Act;
 use crate::studio::navigate::Nav;
+use crate::studio::node_palette::{self, labelled};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
@@ -46,13 +45,6 @@ fn muted(content: &str) -> Element<'_, Message> {
     text(content).size(12).color(theme::colors().muted).into()
 }
 
-fn labelled(first: &str, second: &str) -> String {
-    let mut label = String::with_capacity(first.len() + second.len());
-    label.push_str(first);
-    label.push_str(second);
-    label
-}
-
 fn field<'a>(name: &'a str, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     row![
         text(name).size(12).color(theme::colors().muted),
@@ -68,8 +60,7 @@ fn field<'a>(name: &'a str, content: impl Into<Element<'a, Message>>) -> Element
 fn owner(studio: &Studio) -> Option<SymbolId> {
     let document = studio.workspace.document()?;
     let symbols = document.authoring().symbols();
-    let home = symbols.home(studio.workspace.active.graph());
-    Some(symbols.function_of(home)?.id)
+    node_palette::owner(symbols, studio.workspace.active.graph())
 }
 
 impl Studio {

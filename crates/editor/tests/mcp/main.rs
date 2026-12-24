@@ -9,11 +9,12 @@ use builder::Json;
 use client::{META, Outcome, code, desk, named, request, whole};
 use std::fs;
 
-const READS: [&str; 11] = [
+const READS: [&str; 12] = [
     "describe_project",
     "list_graphs",
     "list_symbols",
     "list_nodes",
+    "list_node_kinds",
     "list_pins",
     "list_edges",
     "describe_node",

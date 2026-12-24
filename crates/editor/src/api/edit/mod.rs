@@ -8,6 +8,7 @@ mod graphs;
 mod imports;
 mod nodes;
 mod report;
+mod restore;
 mod signature;
 mod symbols;
 mod write;

@@ -71,7 +71,9 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
             &[PATH, REVISION, OFFSET, LIMIT]
         }
         Verb::Validate => &[PATH, REVISION],
-        Verb::ListNodes | Verb::ListEdges => &[PATH, GRAPH, REVISION, OFFSET, LIMIT],
+        Verb::ListNodes | Verb::ListNodeKinds | Verb::ListEdges => {
+            &[PATH, GRAPH, REVISION, OFFSET, LIMIT]
+        }
         Verb::ListPins => {
             &const {
                 [
@@ -128,6 +130,7 @@ const fn about(verb: Verb) -> &'static str {
         Verb::ListGraphs => "The graphs of a document.",
         Verb::ListSymbols => "The declarations of a document.",
         Verb::ListNodes => "The nodes of a graph.",
+        Verb::ListNodeKinds => "What can be added to a graph, with the word add_node takes.",
         Verb::ListPins => "The pins of a graph, or of one of its nodes.",
         Verb::ListEdges => "The connections of a graph.",
         Verb::DescribeNode => "One node with its values and pins.",

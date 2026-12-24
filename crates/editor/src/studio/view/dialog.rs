@@ -130,7 +130,8 @@ impl Studio {
             Dialog::Assets(form) => assets::assets(form),
             Dialog::ResourceTools(form) => {
                 let blocked = self.tools_blocked(form);
-                resource_tools::resource_tools(form, &self.resources, blocked)
+                let catalog = self.reference.held().map(|held| &held.catalog);
+                resource_tools::resource_tools(form, &self.resources, blocked, catalog)
             }
             Dialog::Spread(made) => spread::documents(made, buttons),
             Dialog::Migrate(made) => migrate::changes(made, buttons),

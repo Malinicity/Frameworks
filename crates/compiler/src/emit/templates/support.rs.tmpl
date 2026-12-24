@@ -241,13 +241,16 @@ impl Activation {
     }
 }
 
+#[inline]
 fn address() -> usize {
     let marker = 0u8;
     std::ptr::addr_of!(marker) as usize
 }
 
 /// Enter an activation, or fault when nesting is too deep for the counter or
-/// for the stack.
+/// for the stack. It and what it asks are inline, as the bodies that enter are:
+/// one copied into another crate would otherwise pay a call for each.
+#[inline]
 pub fn enter(site: u32) -> Outcome<Activation> {
     let here = address();
     NESTING.with(|state| {
@@ -270,6 +273,7 @@ pub fn probe(need: usize, site: u32) -> Outcome<()> {
     })
 }
 
+#[inline]
 fn room(depth: u32, floor: usize, here: usize, need: usize, site: u32) -> Outcome<()> {
     refuse_beyond(depth, floor, here, site)?;
     if here.saturating_sub(floor) < need {
@@ -281,6 +285,7 @@ fn room(depth: u32, floor: usize, here: usize, need: usize, site: u32) -> Outcom
 /// The floor to check against. Where the system says what the stack of the
 /// thread is, that does not change and is asked once per thread; otherwise it
 /// is a budget from where the outermost activation started.
+#[inline]
 fn floor_for(depth: u32, held: usize, here: usize) -> usize {
     if held == 0 || (depth == 0 && !crate::native::KNOWS_STACK) {
         floor_at(here)
@@ -289,6 +294,7 @@ fn floor_for(depth: u32, held: usize, here: usize) -> usize {
     }
 }
 
+#[inline]
 fn refuse_beyond(depth: u32, floor: usize, here: usize, site: u32) -> Outcome<()> {
     if depth >= DEPTH {
         return Err(too_deep(site, FaultKind::Depth));
@@ -309,6 +315,7 @@ fn too_deep(site: u32, kind: FaultKind) -> Fault {
 }
 
 impl Drop for Activation {
+    #[inline]
     fn drop(&mut self) {
         NESTING.with(|state| state.set((self.depth, self.floor)));
     }

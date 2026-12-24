@@ -18,6 +18,7 @@ mod given;
 mod help;
 mod keys;
 mod menu;
+pub(crate) mod node_palette;
 mod resource_tools;
 mod run;
 mod settings;

@@ -4,9 +4,38 @@ use super::super::contract::{Code, Refusal};
 use super::super::params::{Params, wrong};
 use super::batch::{Batch, Made, missing, refused, refused_graph};
 use super::symbols::literal;
+use crate::studio::node_palette::plain;
 use builder::Json;
-use visual::document::{GraphId, read_kind, read_pin};
-use visual::graph::{DisconnectScope, Edit, Endpoint, Node, NodeId, Position, Revision};
+use visual::authoring::replacements;
+use visual::document::{GraphId, kind_word, read_kind, read_pin};
+use visual::graph::{DisconnectScope, Edit, Endpoint, Kind, Node, NodeId, Position, Revision};
+use visual::semantic::Unknown;
+
+/// Refuse a kind that the editor's Palette adds to no graph, saying why. What
+/// one graph does not admit of the others is refused by the document.
+fn addable(word: &str, kind: Kind) -> Result<(), Refusal> {
+    let why = match kind {
+        Kind::Entry(_) => String::from("a function graph is made with its entry node"),
+        Kind::Unknown(_) => String::from("this version does not know it"),
+        old if Kind::ALL.contains(&old) && !plain().any(|held| held == old) => {
+            let none = Unknown::default();
+            let instead = replacements(old).iter();
+            let instead: Vec<String> = instead.filter_map(|held| kind_word(*held, &none)).collect();
+            let mut why =
+                String::from("it has no lowering and is only read so that old documents open. ");
+            if instead.is_empty() {
+                why.push_str("Declare your own variables, functions and signals");
+            } else {
+                why.push_str("Use one of: ");
+                why.push_str(&instead.join(", "));
+            }
+            why
+        }
+        _ => return Ok(()),
+    };
+    let message = ["`", word, "` cannot be added: ", &why].concat();
+    Err(Refusal::new(Code::EditRefused, message))
+}
 
 impl Batch<'_> {
     pub(super) fn create_graph(&mut self, mut params: Params) -> Result<Made, Refusal> {
@@ -51,6 +80,7 @@ impl Batch<'_> {
         let x = params.signed_or("x", 0)?;
         let y = params.signed_or("y", 0)?;
         params.end()?;
+        addable(&word, kind)?;
         let placed = self.held.place(graph, kind, Position::new(x, y));
         let node = placed.map_err(refused_graph)?;
         let node = node.ok_or_else(|| Refusal::new(Code::EditRefused, "No node was placed"))?;

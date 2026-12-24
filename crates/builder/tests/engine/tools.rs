@@ -138,6 +138,7 @@ fn the_application_proposes_what_a_tool_would_change_without_changing_it() -> Ou
             generation: &built.generation,
             class: "Tidy",
             function,
+            arguments: &[],
             scene: chosen.map(|chosen| ("res://top.tscn", chosen)),
             loads: &made.loads,
         };

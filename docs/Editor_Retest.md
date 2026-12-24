@@ -5512,3 +5512,36 @@ References (canon §2.5). Palette: Orchestrator `92d72754`, `src/editor/actions/
 | A class catalog kept before a Frameworks class gained a method was reused, and compiling a call to it failed with `FC0031` | Its key now names the native code of the cores, which the game library holds and the other inputs leave out. `PASS`: `what_was_kept_without_saying_its_native_code_is_not_taken` (failing first), `-p builder --lib catalog::` (20), `cargo lint`. A sync done before the game is rebuilt still reads the old library until the next sync. `NOT_RUN`: the editor on the PC |
 | `World::save` left out queued commands, cues started by hand and running abilities with their waits | Record version 2 keeps them; a version 1 record still restores. A run goes on only where its behaviour writes it (`Ability::save_run`), else the save is refused, by the owner's decision of 2026-12-23. Closures, engine objects other than the body the entity acts from, and other entities cannot be written and are refused. Corrected on review, each failing first: a save or a second restore made in the middle of a restore, the body refusing every cue added in Godot, a passive needing a worn tag ended before the bag returned or started twice when it returned, and that leniency outliving a reset. A restored passive is not ended for its conditions until the next advance. `PASS`: `-p gas_core` (307), `cargo lint`. `NOT_RUN`: a Godot trial |
 | Final gates on the state of the rows above (base `23bc72c` with local changes) | `PASS`: `cargo xtask export --templates target/templates` (2411 tests, export verified, GUI `NOT_RUN`); `-p builder --test perf -- --ignored`, run because the emitter changed; OpenRPG release export (generation 27) and 600 headless frames with 0 errors, warnings or leaks. `NOT_RUN`: everything on the PC, paused by the owner |
+
+## Debugger, specialised editors and the automation interface (2026-12-23 to 24, base `9502fa8` with local changes)
+
+The owner asked to go on to the rest of the roadmap, with subagents. The work started at `23bc72c`; the owner committed a first part as `9502fa8`. PC trials were paused by the owner, so every behaviour on screen is `NOT_RUN`. This record closes no phase: visual approval, the observation of Unreal and the trials on the PC are the owner's.
+
+Choices taken without the owner, each reversible: widget and animation editors live in Frameworks; Godot resources are built in Rust and never written as `.tres`; editor tools use forms in Frameworks and no `EditorPlugin`; MCP adds no dependency; an extension manifest is a data file that only annotates what the engine reports.
+
+| Area | Done | Left out |
+|---|---|---|
+| Stepping and diagnostics (DBG-03, 10, 14) | Step by node, "expanded from" and "removed since this build"; filters and node, pin and generated line in diagnostics | A compiler message of Cargo has no pin |
+| Breakpoints (DBG-01, 02) | List, navigation, enable, disable, invalid ones told; conditions, hit counts and logpoints, decided by the debugger host | Conditions read whole numbers, decimals and booleans; a state breakpoint has none of the four |
+| Values and instances (DBG-05, 06, 08) | Every type, with run and step; what a frame does not give is written by the game in Debug only; continuations marked; instances by class, document, identity and run, freed told | No filter by entity or peer |
+| Async trace and profiler (DBG-07, 12) | Both panels, step over a wait, CSV export, staleness by node | A wait inside a whole macro use is not linked; allocations are not measured |
+| GAS inspector (DBG-09) | Scope readings and the answer of the last activation in the overlay | A retrigger that fails records nothing, as the original |
+| Several games (DBG-11) | Up to eight on this machine, each its own session, library hash checked, none in Release | Another computer: needs an owner decision |
+| Widget documents | Model, compiled to `Control` calls, panel, preview drawn from Godot's own layout with the project's assets; toggle, texture, bar range | Theme and stretch are not applied in the preview; no drag design surface |
+| Animation state machines | Model, compiled to `AnimationTree`, panel | Blend spaces, notifies, curves, layers, root motion |
+| Scene composition | Add, instance, remove, rename, move, reorder, transform, previewed and undone through the tool history | Staged edits cover one scene |
+| Editor tools | Typed parameters in a form, asset choice, reports that lead to the asset; scene validation that changes nothing | Own widgets, inspector plugins; a function with another parameter type is silently not offered |
+| `editor api` and `editor mcp` | Query, edit (atomic batches, dry run, expected revision), validate, compile, build, publish; permissions per invocation; MCP over stdio | No export verb; no running of editor tools; engine-catalogue operations; `add_node` also takes gesture-made kinds |
+| Extension manifests | `<name>.fwext` beside a `.gdextension`; anything unknown or mismatched is refused | No backend field; pin constraints and effect are text; checked at catalogue sync, not at build |
+| Documents for an assistant | `docs/llms.md`, `docs/SKILL.md`; every JSON example runs against the built binary | A successful build or publish is not among the examples |
+
+Defects found and fixed: saving a scene without a window dropped `uid=` from its external resources; a headless build did not ask the grant again before running; a tool that printed a warning or error failed its own preview; the previews did not have the project's files; the interface admitted node kinds that never compile, and its edits did not report what only the compiler refuses; an undo reported removals it did not make; a duplicated document was refused without naming the files; a test emptied its sandbox folder and lost the marker that lets it be used again.
+
+A first test of cancellation used the real `%LOCALAPPDATA%\Frameworks\build` and rewrote its `crates\debug` cache; no generation or receipt changed, and the test now uses a temporary folder.
+
+References (canon §2.5), as inspected by the subagent of each area. Unreal `3eff67728f3a`: `Script.h`, `ScriptCore.cpp`, `KismetCompilerVMBackend.cpp`, `LatentActionManager`, `KismetDebugUtilities.cpp`, `Breakpoint.h`, `BlueprintEditorCommands.cpp`, `SGraphNodeK2Base.cpp`, `SBlueprintEditorSelectedDebugObjectWidget.cpp`, `SKismetDebuggingView.cpp`, `PlayLevelNewProcess.cpp`. Orchestrator `311b31080523`: `language.cpp`, `script_vm.cpp`, `graph_markers.cpp`, `graph_panel.cpp`. Neither has breakpoint conditions, hit counts or logpoints, and no node profiler of Blueprints was found: those are our own design. For the new panels, the interface and the manifests no comparison is recorded: `NOT_RUN`. The parity ledger in `visual-editor-audit.md` is not updated.
+
+| Check | Result |
+|---|---|
+| `cargo xtask export --templates target/templates` | `PASS`: 2605 tests, 0 failed, 22 ignored; sample exported and run in Debug and Release; GUI `NOT_RUN`. Log: `artifacts/retest/automation/export-gate.log` |
+| Any trial on the PC, a real MCP client, a cancelled real engine build through MCP | `NOT_RUN` |

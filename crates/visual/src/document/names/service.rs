@@ -1,11 +1,11 @@
 //! The words of the nodes that do a frequent job of a game.
 
 use super::canonical;
-use crate::graph::{Carrier, Kind, Moved, Service, Space, SymbolId, Until};
+use crate::graph::{Carrier, Kind, Moved, Service, Severity, Space, SymbolId, Until};
 
 const SERVICE: &str = "do:";
 
-const WORDS: [(Service, &str); 48] = [
+const WORDS: [(Service, &str); 51] = [
     (Service::Find, "get-node"),
     (Service::Spawn, "spawn"),
     (Service::Load, "load"),
@@ -69,6 +69,9 @@ const WORDS: [(Service, &str); 48] = [
     (Service::Entrust, "set-authority"),
     (Service::Selected, "selected"),
     (Service::Rename, "rename-file"),
+    (Service::Report(Severity::Info), "report-info"),
+    (Service::Report(Severity::Warning), "report-warning"),
+    (Service::Report(Severity::Error), "report-error"),
 ];
 
 pub(super) fn read(word: &str) -> Option<Kind> {

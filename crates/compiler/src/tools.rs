@@ -260,6 +260,7 @@ const fn leaves(what: Aid) -> bool {
         what,
         Aid::Selected
             | Aid::Rename
+            | Aid::Report(_)
             | Aid::Begin
             | Aid::End
             | Aid::Warn

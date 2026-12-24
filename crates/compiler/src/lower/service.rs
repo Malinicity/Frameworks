@@ -52,6 +52,7 @@ impl Builder<'_, '_> {
             Service::Entrust => self.told(at, (service, Aid::Entrust, of), site),
             Service::Selected => self.told(at, (service, Aid::Selected, of), site),
             Service::Rename => self.told(at, (service, Aid::Rename, of), site),
+            Service::Report(severity) => self.told(at, (service, Aid::Report(severity), of), site),
         }
     }
 

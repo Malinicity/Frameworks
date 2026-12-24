@@ -2,7 +2,7 @@
 //! of the parent module applies: plain values in, owned buffers, checked
 //! status out.
 
-use super::{Handle, Registers, checked, handle, wide};
+use super::{Handle, Registers, alone, checked, handle, wide};
 use std::ffi::c_void;
 use std::io;
 
@@ -160,6 +160,7 @@ unsafe extern "system" {
 /// The next frame outwards of `thread`, whose registers `context` holds; it is
 /// changed as the walk goes. `false` when there is none.
 pub(super) fn walk(process: usize, thread: Handle, frame: &mut Walk, context: *mut c_void) -> bool {
+    let _alone = alone();
     // SAFETY: `frame` is live and of the documented size; `context` is the
     // caller's live CONTEXT; the callbacks are dbghelp's own.
     let status = unsafe {
@@ -180,11 +181,13 @@ pub(super) fn walk(process: usize, thread: Handle, frame: &mut Walk, context: *m
 
 /// The base of the loaded module that holds `address`, or 0.
 pub fn module_of(process: usize, address: u64) -> u64 {
+    let _alone = alone();
     // SAFETY: plain integers.
     unsafe { SymGetModuleBase64(handle(process), address) }
 }
 
 pub fn symbols_start(process: usize, search: &str) -> io::Result<()> {
+    let _alone = alone();
     // LOAD_LINES | UNDNAME | FAIL_CRITICAL_ERRORS
     // SAFETY: plain integer.
     let _ = unsafe { SymSetOptions(0x10 | 0x2 | 0x200) };
@@ -196,11 +199,13 @@ pub fn symbols_start(process: usize, search: &str) -> io::Result<()> {
 /// Forget what was loaded for `process`. A process started later may be given
 /// the same handle and load its library at the same address.
 pub fn symbols_stop(process: usize) {
+    let _alone = alone();
     // SAFETY: plain integer; nothing read through it is kept.
     let _ = unsafe { SymCleanup(handle(process)) };
 }
 
 pub fn symbols_load(process: usize, file: usize, base: u64) -> io::Result<()> {
+    let _alone = alone();
     // SAFETY: null names are allowed; `file` is the image handle of the event.
     let loaded = unsafe {
         SymLoadModuleExW(
@@ -246,6 +251,7 @@ fn wide_at(pointer: *const u16) -> String {
 
 /// The source line the code at `address` belongs to.
 pub fn line_at(process: usize, address: u64) -> Option<(String, u32)> {
+    let _alone = alone();
     let mut line = blank_line();
     let mut displacement = 0u32;
     // SAFETY: `line` and `displacement` are live and correctly sized.
@@ -263,6 +269,7 @@ pub fn line_at(process: usize, address: u64) -> Option<(String, u32)> {
 /// The address of the first code on `file`:`line`, or of the next line that
 /// has code, with the line it is on.
 pub fn address_of(process: usize, file: &str, line: u32) -> Option<(u64, u32)> {
+    let _alone = alone();
     let name = wide(file);
     let mut found = blank_line();
     let mut displacement = 0i32;
@@ -302,6 +309,7 @@ fn blank_symbol() -> SymbolW {
 
 /// Where the variable or function called `name` is, once its library is loaded.
 pub fn symbol_address(process: usize, name: &str) -> Option<u64> {
+    let _alone = alone();
     let wanted = wide(name);
     let mut symbol = blank_symbol();
     // SAFETY: `wanted` is nul-terminated; `symbol` has room for its name.
@@ -311,6 +319,7 @@ pub fn symbol_address(process: usize, name: &str) -> Option<u64> {
 
 /// The name of the function that holds `address`.
 pub fn function_at(process: usize, address: u64) -> Option<String> {
+    let _alone = alone();
     let mut symbol = blank_symbol();
     let mut displacement = 0u64;
     // SAFETY: `symbol` has room for the name its `max_name` allows.
@@ -341,6 +350,8 @@ pub fn local(
     base: u64,
     (name, size): (&str, u64),
 ) -> Option<(u32, i64)> {
+    // The frame set as context must still be it when the name is looked up.
+    let _alone = alone();
     let mut frame = StackFrame {
         instruction: regs.rip,
         ret: 0,

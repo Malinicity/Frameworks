@@ -6,13 +6,17 @@
 use super::assets::{self, Found, NO_PROJECT};
 use super::build::spawn;
 use super::files::Dialog;
-use super::trust::{self, SAFE_MODE, Warrant};
+use super::trust::SAFE_MODE;
 use super::{Message, Studio};
 use crate::storage::resource_tools::{Aside, Batch};
-use builder::{Chosen, Proposal, Request, ToolError, preview};
+use builder::{Chosen, Proposal, ReportRow};
+use compiler::Tool;
 mod apply;
+mod arguments;
 pub(in crate::studio) mod compose;
 mod legacy;
+mod preview;
+mod report;
 mod selection;
 #[cfg(test)]
 mod tests;
@@ -20,6 +24,8 @@ mod tests;
 pub use apply::Pending;
 use iced::Task;
 pub use legacy::Looked;
+#[cfg(test)]
+use preview::granted_preview;
 pub use selection::Picked;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -59,8 +65,10 @@ pub enum Stage {
 /// The tool and the nodes chosen, what was proposed, and how it went.
 #[derive(Debug)]
 pub struct Form {
-    pub tools: Vec<(String, String)>,
+    pub tools: Vec<Tool>,
     pub tool: Option<usize>,
+    /// What is written for each parameter of the chosen tool.
+    pub values: Vec<String>,
     pub found: Option<Result<Arc<Found>, String>>,
     scene: Option<Picked>,
     /// The nodes chosen in the scene, in the order they were chosen.
@@ -98,6 +106,8 @@ pub struct History {
     unimported: Vec<PathBuf>,
     /// The scene being composed; its edits are applied and undone through this history.
     composing: compose::State,
+    /// The report of the last preview of a tool, which stays while its rows are followed.
+    pub report: Vec<ReportRow>,
 }
 
 impl History {
@@ -131,6 +141,10 @@ pub enum Msg {
     /// The scenes of a project, for one opening of the dialog.
     Read(u64, PathBuf, Result<Arc<Found>, String>),
     Tool(usize),
+    /// What is written or chosen for the parameter at this place.
+    Argument(usize, String),
+    /// Go to what the row of the report at this place is about.
+    Report(usize),
     Scene(usize),
     Node(usize),
     Preview,
@@ -153,28 +167,6 @@ pub enum Msg {
     Removed(u64, Result<Vec<String>, String>),
     /// The panel that composes a scene.
     Compose(compose::Msg),
-}
-
-/// What the worker of a preview runs: the tool of the project, only while its
-/// grant still holds.
-fn granted_preview(
-    warrant: Option<&Warrant>,
-    request: &Request<'_>,
-    cancel: &AtomicBool,
-) -> Result<Proposal, ToolError> {
-    trust::check(warrant).map_err(ToolError::Failed)?;
-    preview(request, cancel)
-}
-
-impl Form {
-    /// Anything that was proposed was for what was chosen before.
-    fn changed(&mut self) {
-        self.cancel.store(true, Ordering::Release);
-        self.cancel = Arc::new(AtomicBool::new(false));
-        self.revision = self.revision.wrapping_add(1);
-        self.stage = Stage::Idle;
-        self.note = None;
-    }
 }
 
 impl Studio {
@@ -247,10 +239,15 @@ impl Studio {
             }
             Msg::Tool(at) => {
                 if let Some(form) = self.resource_form() {
-                    form.tool = Some(at);
-                    form.changed();
+                    form.pick_tool(at);
                 }
             }
+            Msg::Argument(at, written) => {
+                if let Some(form) = self.resource_form() {
+                    form.write_argument(at, written);
+                }
+            }
+            Msg::Report(at) => return self.lead(at),
             Msg::Scene(at) => {
                 if let Some(form) = self.resource_form() {
                     form.pick_scene(at);
@@ -320,6 +317,7 @@ impl Studio {
         let mut form = Form {
             tools,
             tool: None,
+            values: Vec::new(),
             found: None,
             scene: None,
             nodes: Vec::new(),
@@ -332,114 +330,14 @@ impl Studio {
             revision: 0,
             cancel: Arc::new(AtomicBool::new(false)),
         };
-        form.tool = (form.tools.len() == 1).then_some(0);
+        if form.tools.len() == 1 {
+            form.pick_tool(0);
+        }
         self.files.ask(Dialog::ResourceTools(Box::new(form)));
         // A change that was cut off is shown; recovering it is asked for.
         Task::batch([
             Self::read_scenes(open, root.clone()),
             self.look_at(open, root),
         ])
-    }
-
-    fn preview_tool(&mut self) -> Task<Message> {
-        let Some(project) = self.resource_project() else {
-            return Task::none();
-        };
-        let blocked = match &self.files.dialog {
-            Some(Dialog::ResourceTools(form)) => self.tools_blocked(form),
-            _ => return Task::none(),
-        };
-        let (state, engine) = (
-            self.state_folder(),
-            super::run::project::engine(self.prefs.engine.as_deref()),
-        );
-        let generation = self.admitted_kit().cloned();
-        let loads = match &self.build.product {
-            Some(held) => held.tools.loads(),
-            None => Vec::new(),
-        };
-        let operation = self.operation();
-        let warrant = self.warrant();
-        let epoch = self.build.epoch;
-        let Some(form) = self.resource_form() else {
-            return Task::none();
-        };
-        let (Some(at), None, Some(state), Ok(engine), Some(generation)) =
-            (form.tool, blocked, state, engine, generation)
-        else {
-            form.note =
-                Some(blocked.map_or_else(|| String::from("Choose a tool first"), str::to_owned));
-            return Task::none();
-        };
-        let Some((class, function)) = form.tools.get(at).cloned() else {
-            return Task::none();
-        };
-        let (scene, chosen) = (form.scene_path().map(str::to_owned), form.chosen());
-        form.changed();
-        form.stage = Stage::Running(operation);
-        let ticket = Ticket {
-            operation,
-            open: form.open,
-            revision: form.revision,
-            generation: generation.number(),
-            epoch,
-            project: project.clone(),
-        };
-        let cancel = Arc::clone(&form.cancel);
-        spawn(
-            move || {
-                let request = Request {
-                    root: &state,
-                    engine: Some(&engine),
-                    project: &project,
-                    generation: &generation,
-                    loads: &loads,
-                    class: &class,
-                    function: &function,
-                    scene: scene.as_deref().map(|scene| (scene, chosen.as_slice())),
-                };
-                granted_preview(warrant.as_ref(), &request, &cancel)
-            },
-            move |answer| {
-                let made = match answer {
-                    Ok(Ok(proposal)) => Ok(Arc::new(proposal)),
-                    Ok(Err(ToolError::Cancelled)) | Err(_) => Err(String::new()),
-                    Ok(Err(ToolError::Failed(why))) => Err(why),
-                };
-                Message::ResourceTools(Msg::Previewed(ticket, made))
-            },
-        )
-    }
-
-    /// Whether what `ticket` was asked for is still what would be asked now.
-    fn still_admitted(&self, ticket: &Ticket) -> bool {
-        let kit = self.admitted_kit().map(builder::Generation::number);
-        self.resource_project().as_ref() == Some(&ticket.project)
-            && self.stranger().is_none()
-            && self.build.epoch == ticket.epoch
-            && kit == Some(ticket.generation)
-    }
-
-    fn previewed(&mut self, ticket: Ticket, proposed: Result<Arc<Proposal>, String>) {
-        let admitted = self.still_admitted(&ticket);
-        let form = self.resource_form().filter(|form| {
-            (form.open, form.revision) == (ticket.open, ticket.revision)
-                && matches!(form.stage, Stage::Running(held) if held == ticket.operation)
-        });
-        let Some(form) = form else {
-            return;
-        };
-        form.stage = Stage::Idle;
-        match proposed {
-            Ok(proposal) if admitted => {
-                form.note = proposal
-                    .is_empty()
-                    .then(|| String::from("The tool found nothing to change"));
-                form.stage = Stage::Proposed(proposal, ticket);
-            }
-            Ok(_) => form.note = Some(STALE.to_owned()),
-            // A tool that was stopped says nothing.
-            Err(why) => form.note = Some(why).filter(|why| !why.is_empty()),
-        }
     }
 }

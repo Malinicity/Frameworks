@@ -2,6 +2,7 @@
 //! of the file it was read from; nothing is built, run or written.
 
 mod define;
+mod kinds;
 mod lists;
 mod search;
 mod symbols;
@@ -24,6 +25,8 @@ pub(crate) enum Ask {
     Graphs(Window),
     Symbols(Window),
     Nodes(GraphId, Window),
+    /// What can be added to the graph.
+    Kinds(GraphId, Window),
     /// Of one node, or of every node of the graph.
     Pins(GraphId, Option<usize>, Window),
     Edges(GraphId, Window),
@@ -146,6 +149,10 @@ pub(crate) fn answer(
         Ask::Graphs(window) => lists::graphs(&held, window),
         Ask::Symbols(window) => symbols::list(&held, window),
         Ask::Nodes(graph, window) => lists::nodes(&held, session(&held, graph)?, window),
+        Ask::Kinds(graph, window) => {
+            session(&held, graph)?;
+            kinds::list(&held, graph, window)
+        }
         Ask::Pins(graph, node, window) => lists::pins(&held, session(&held, graph)?, node, window)?,
         Ask::Edges(graph, window) => lists::edges(&held, session(&held, graph)?, window),
         Ask::Node(graph, node) => define::node(&held, session(&held, graph)?, node)?,

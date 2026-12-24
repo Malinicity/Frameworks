@@ -97,6 +97,37 @@ fn the_classes_of_the_extensions_of_a_project_are_read_without_opening_it() -> O
     let asked = (project.as_path(), ours.as_slice());
     let stored = || builder::stored_classes(&store, asked, None, &idle);
     assert!(stored().ok_or("nothing was kept")? == found.catalog);
+    // A manifest beside the descriptor is another answer, and its words are in the help.
+    let manifest = project.join("fixtures/frameworks_fixtures.fwext");
+    let head = "[extension]\nidentity=\"frameworks.fixtures\"\nprovenance=\"tests\"\nversion=\"1\"\ncompatibility_minimum=\"4.8\"\n";
+    fs::write(
+        &manifest,
+        [head, "[class name=\"Mark\"]\nlabel=\"Physics mark\"\n"].concat(),
+    )?;
+    assert!(stored().is_none());
+    let noted = builder::refresh_classes(&store, None, asked, &engine, &idle)?;
+    let help = &noted
+        .catalog
+        .owner("Mark")
+        .ok_or("a class is missing")?
+        .help;
+    assert!(
+        help.contains("Physics mark") && help.contains("frameworks.fixtures"),
+        "{help}"
+    );
+    assert!(stored().ok_or("nothing was kept")? == noted.catalog);
+    // What the engine does not report is refused, and names the manifest.
+    fs::write(
+        &manifest,
+        [head, "[member class=\"Mark\" name=\"missing\"]\n"].concat(),
+    )?;
+    let refused = builder::refresh_classes(&store, None, asked, &engine, &idle);
+    let why = refused.err().ok_or("nothing was refused")?.to_string();
+    assert!(
+        why.contains("unknown member Mark.missing") && why.contains(".fwext:6"),
+        "{why}"
+    );
+    fs::remove_file(&manifest)?;
     // Another library under the same name is asked again.
     let library = project.join("fixtures/frameworks_fixtures.dll");
     let mut bytes = fs::read(&library)?;

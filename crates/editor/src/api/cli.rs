@@ -44,6 +44,7 @@ the first; those that list also take "offset" and "limit":
   describe_project
   list_graphs, list_symbols, read_diagnostics, validate
   list_nodes, list_edges      graph
+  list_node_kinds             graph
   list_pins                   graph, optional node
   describe_node               graph, node
   describe_symbol             symbol

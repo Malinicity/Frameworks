@@ -12,6 +12,10 @@ use crate::theme;
 use builder::{Proposal, SceneNode};
 use iced::widget::{Column, column, row, scrollable, space, text};
 use iced::{Element, Fill};
+use visual::catalog::Catalog;
+
+mod arguments;
+mod report;
 
 /// The height of the list of what an unrecognised folder holds.
 const SHOWN: f32 = 96.0;
@@ -78,8 +82,8 @@ fn node_row(at: usize, node: &SceneNode, order: Option<usize>) -> Element<'_, Me
 
 fn tools(form: &Form) -> Column<'_, Message> {
     let mut list = column![text("Tool").size(12).color(theme::colors().muted)].spacing(2);
-    for (at, (class, function)) in form.tools.iter().enumerate() {
-        let name = [class.as_str(), " · ", function].concat();
+    for (at, tool) in form.tools.iter().enumerate() {
+        let name = [tool.class.as_str(), " · ", &tool.function].concat();
         let look = if form.tool == Some(at) {
             theme::selected
         } else {
@@ -232,13 +236,17 @@ fn unrecognised(at: usize, held: &Aside, busy: bool) -> Column<'_, Message> {
 
 pub(super) fn resource_tools<'a>(
     form: &'a Form,
-    history: &History,
+    history: &'a History,
     blocked: Option<&'static str>,
+    catalog: Option<&Catalog>,
 ) -> Element<'a, Message> {
     let busy = history.busy();
     // In Safe Mode the dialog shows; nothing that runs the engine is offered.
     let safe = blocked == Some(SAFE_MODE);
     let mut body = column![tools(form)].spacing(8);
+    if let Some(taken) = arguments::arguments(form, catalog) {
+        body = body.push(taken);
+    }
     body = body.push(scrollable(scenes(form)).height(LIST_HEIGHT).width(Fill));
     if let Some(why) = blocked {
         body = body.push(text(why).size(12).color(theme::colors().red));
@@ -250,6 +258,9 @@ pub(super) fn resource_tools<'a>(
             body = body.push(scrollable(proposed(proposal)).height(120).width(Fill))
         }
         Stage::Idle => {}
+    }
+    if !history.report.is_empty() {
+        body = body.push(report::report(&history.report));
     }
     if history.needs_import() {
         body = body.push(secondary(
