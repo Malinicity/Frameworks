@@ -167,8 +167,8 @@ pub(crate) struct Duty {
     pub(crate) said: String,
 }
 
-/// A quest event of an installed game that names a row of its table, written as
-/// 100 and the row, is the key the journal hears, as a dialogue says it.
+/// A quest event of an installed game that names a row of its table, counted from
+/// `Act::FIRST_EVENT`, is the key the journal hears, as a dialogue says it.
 fn done(act: Act, local: Option<&[bool]>) -> Result<String, &'static str> {
     let (Act::QuestEvent(raw), Some(local)) = (act, local) else {
         if matches!(act, Act::Count(_)) {
@@ -176,9 +176,9 @@ fn done(act: Act, local: Option<&[bool]>) -> Result<String, &'static str> {
         }
         return Ok(["Some(Duty::Act(", &action(act), "))"].concat());
     };
-    let row = usize::try_from(raw)
-        .ok()
-        .and_then(|raw| raw.checked_sub(100))
+    let row = raw
+        .checked_sub(Act::FIRST_EVENT)
+        .and_then(|row| usize::try_from(row).ok())
         .filter(|row| local.get(*row) == Some(&true))
         .ok_or("A state can make an event happen only if its row has no tag; send the tag of one that has it.")?;
     Ok([

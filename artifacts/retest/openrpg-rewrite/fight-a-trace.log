@@ -1,0 +1,12 @@
+Initialize godot-rust (API v4.8.stable.steam, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 3.3.0 NVIDIA 621.47 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 4080 SUPER
+
+opp 1 slot 0 gauge 6000 attempts 1 boundary 1 accepted 1 committed 1 ended 1
+opp 2 slot 2 gauge 6000 attempts 2 boundary 2 accepted 2 committed 2 ended 2
+opp 3 slot 3 gauge 6000 attempts 3 boundary 3 accepted 3 committed 3 ended 3
+opp 4 slot 4 gauge 6000 attempts 4 boundary 4 accepted 4 committed 4 ended 4
+opp 5 slot 1 gauge 6000 attempts 5 boundary 5 accepted 5 committed 5 ended 5
+opp 6 slot 2 gauge 6000 attempts 6 boundary 6 accepted 6 committed 6 ended 6
+opp 7 slot 3 gauge 6000 attempts 7 boundary 7 accepted 7 committed 7 ended 7
+opp 8 slot 4 gauge 6000 attempts 8 boundary 8 accepted 8 committed 8 ended 8

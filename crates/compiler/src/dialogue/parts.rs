@@ -7,14 +7,14 @@ use visual::semantic::{Act, Dialogue};
 
 impl File {
     /// The action as the game runs it: a quest event of a game that is installed names a row
-    /// of its table, written as 100 and the row, and is the key the journal hears.
+    /// of its table, counted from `Act::FIRST_EVENT`, and is the key the journal hears.
     pub(super) fn said(&mut self, act: Act) -> Result<String, &'static str> {
         let (Act::QuestEvent(raw), Some(local)) = (act, self.events.as_ref()) else {
             return Ok(action(act));
         };
-        let row = usize::try_from(raw)
-            .ok()
-            .and_then(|raw| raw.checked_sub(100))
+        let row = raw
+            .checked_sub(Act::FIRST_EVENT)
+            .and_then(|row| usize::try_from(row).ok())
             .filter(|row| local.get(*row) == Some(&true))
             .ok_or(UNKNOWN_EVENT)?;
         self.uses.extend(["DialogueError", "Action"]);

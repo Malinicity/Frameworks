@@ -100,6 +100,8 @@ pub enum StructureError {
     NeedsImport,
     /// A table or a timeline is used, and they stay in their document.
     KeptHere,
+    /// A row that a dialogue or a state tree names was to be taken out.
+    RowNamed,
     Unavailable,
     SeveralResults,
     Selection(SelectionError),
@@ -142,6 +144,9 @@ impl StructureError {
             }
             Self::KeptHere => {
                 "That uses a table or a timeline, which other documents reach only through a function of this one."
+            }
+            Self::RowNamed => {
+                "A dialogue or a state tree names a row that would be taken out. Change it there first."
             }
             Self::InvalidImport => "That class is declared here or is already imported.",
             Self::Unavailable => {

@@ -1,6 +1,7 @@
 //! Drafts of the changes that concern tables and timelines.
 
 use super::plan::Draft;
+use super::retarget::Moved;
 use super::{Authoring, StructureError};
 use crate::graph::{GraphError, SymbolId};
 use crate::semantic::{
@@ -75,8 +76,32 @@ impl Authoring {
                 held.admit().map_err(SymbolError::Content)?;
             }
         }
+        if let (Held::Table(now), Held::Table(then)) = (&current.what, &what) {
+            self.follow_rows(id, (now, then), &mut draft.symbols.contents)?;
+        }
         draft.outcome.symbol = Some(id);
         Ok(draft)
+    }
+
+    /// What names a row of the table `id` by its place goes on naming it. Only the
+    /// first table of a structure is named that way.
+    fn follow_rows(
+        &self,
+        id: SymbolId,
+        (now, then): (&Table, &Table),
+        contents: &mut [Content],
+    ) -> Result<(), StructureError> {
+        let mut tables = self.symbols.contents.iter();
+        let first =
+            tables.find(|held| matches!(&held.what, Held::Table(table) if table.of == now.of));
+        let structure = self.symbols.structure(now.of);
+        let Some(structure) = structure.filter(|_| first.is_some_and(|held| held.id == id)) else {
+            return Ok(());
+        };
+        let moved = Moved::new(&structure.name, now, then);
+        contents
+            .iter_mut()
+            .try_for_each(|held| moved.follow(&mut held.what))
     }
 }
 

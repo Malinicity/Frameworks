@@ -3,6 +3,10 @@
 use super::Act;
 
 impl Act {
+    /// A quest event of an installed game names a row of the table of events as
+    /// this number and the row.
+    pub const FIRST_EVENT: u32 = 100;
+
     pub const fn word(self) -> &'static str {
         match self {
             Self::SendEvent(_) => "send",

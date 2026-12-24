@@ -34,6 +34,7 @@ mod promises;
 mod references;
 mod removal;
 mod replacing;
+mod retarget;
 mod stated;
 mod taken;
 mod types;

@@ -7,7 +7,7 @@ use compiler::{Input, compile};
 use visual::authoring::{Authoring, Inherited, Refactor};
 use visual::catalog::{Catalog, Form};
 use visual::document::GraphId;
-use visual::graph::{DataType, Kind, Literal, NodeId, Pin, Refer, SymbolId};
+use visual::graph::{DataType, Element, Kind, Literal, NodeId, Pin, Refer, SymbolId};
 use visual::semantic::Exported;
 
 fn whole(name: &str) -> visual::authoring::PortDraft {
@@ -189,6 +189,13 @@ fn zoo(fixture: &mut Fixture, known: &Creatures) -> Outcome {
     let pet = fixture.member(class, "pet", DataType::Object(known.creature), null)?;
     let export = Some(Box::new(Exported::named("pet")));
     fixture.commit(&Refactor::SetExport { id: pet, export })?;
+    // A list of them, which an author may leave with an empty slot.
+    let of = Element::of(DataType::Object(known.creature)).ok_or("no element")?;
+    let items = Vec::new().into();
+    let empty = Literal::List { of, items };
+    let pack = fixture.member(class, "pack", DataType::List(of), empty)?;
+    let export = Some(Box::new(Exported::named("pack")));
+    fixture.commit(&Refactor::SetExport { id: pack, export })?;
     let given = || vec![port("held", Literal::Null(known.creature))];
     let flag = || vec![port("answer", Literal::Boolean(false))];
 
@@ -296,7 +303,9 @@ fn a_class_is_what_it_inherits_and_what_it_changes_of_it() -> Outcome {
     let lines = [
         "ABSTRACT false true",
         "PET 34 Cat,Dog,Puppy",
+        "PACK 23 24/34:Cat,Dog,Puppy",
         "KEPT true",
+        "SLOTS 2 true true",
         "EACH Cat rank 1 health 100 woken 1",
         "HURT Cat 1",
         "ZOO 1001 99 99 false -1",

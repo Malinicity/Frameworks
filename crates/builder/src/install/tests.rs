@@ -10,6 +10,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+mod converted;
 mod copies;
 #[cfg(windows)]
 mod held;

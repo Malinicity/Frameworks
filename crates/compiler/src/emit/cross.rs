@@ -42,7 +42,7 @@ const fn part(ty: &Ty, whole: Passing) -> Passing {
         // map inside a typed one says nothing of what it holds.
         (Ty::List(_), _) if packs(whole) => whole,
         (Ty::List(_) | Ty::Set(_) | Ty::Map(..), _) => Passing::Untyped,
-        // A typed collection holds objects, never their absence.
+        // A method of the engine names objects, never their absence.
         (Ty::Object(..), _) => Passing::Required,
         (Ty::Int, Passing::Bytes) => Passing::Narrow(Width::U8),
         (Ty::Int, Passing::Short) => Passing::Narrow(Width::I32),
@@ -113,6 +113,16 @@ impl Cross<'_> {
         [sign, name, "| Ok(", body, ")"].concat()
     }
 
+    /// How the parts of a collection are spelled in this signature. The
+    /// program's own members take the empty slots Godot lets anyone leave in a
+    /// list of objects.
+    fn part_of(&self, ty: &Ty, whole: Passing) -> Passing {
+        match part(ty, whole) {
+            Passing::Required if self.edge == Edge::Own => Passing::Natural,
+            held => held,
+        }
+    }
+
     /// `place` as an owned value of the engine.
     pub fn value(&self, (ty, passing): As<'_>, place: &str) -> String {
         if passing == Passing::Variant {
@@ -146,7 +156,7 @@ impl Cross<'_> {
                 self.object(verb, *class, place)
             }
             Ty::List(of) => {
-                let item = self.value((of, part(of, passing)), "item");
+                let item = self.value((of, self.part_of(of, passing)), "item");
                 let each = self.each(of, "item", &item);
                 let verb = if is_packed(of, passing) {
                     "packed"
@@ -159,7 +169,7 @@ impl Cross<'_> {
                 )
             }
             Ty::Set(of) => {
-                let item = self.value((of, part(of, passing)), "item");
+                let item = self.value((of, self.part_of(of, passing)), "item");
                 let each = self.each(of, "item", &item);
                 let made = ["support::array(", place, ".items(), ", &each, ")?"].concat();
                 self.widened(passing, made)
@@ -189,8 +199,8 @@ impl Cross<'_> {
     }
 
     fn dictionary(&self, (by, of): (&Ty, &Ty), passing: Passing, place: &str) -> String {
-        let key = self.value((by, part(by, passing)), "key");
-        let held = self.value((of, part(of, passing)), "held");
+        let key = self.value((by, self.part_of(by, passing)), "key");
+        let held = self.value((of, self.part_of(of, passing)), "held");
         let sign = |ty: &Ty| if ty.is_plain() { "&" } else { "" };
         let names = ["|", sign(by), "key, ", sign(of), "held| Ok(("].concat();
         let body = [names.as_str(), &key, ", ", &held, "))"].concat();
@@ -273,7 +283,7 @@ impl Cross<'_> {
                 self.call("measured", &[given])
             }
             Ty::List(of) | Ty::Set(of) => {
-                let item = self.taken((of, part(of, passing)), "item");
+                let item = self.taken((of, self.part_of(of, passing)), "item");
                 let verb = if is_packed(of, passing) {
                     "unpacked"
                 } else {
@@ -283,8 +293,8 @@ impl Cross<'_> {
                 self.gathered(ty, list.concat())
             }
             Ty::Map(by, of) => {
-                let key = self.taken((by, part(by, passing)), "key");
-                let held = self.taken((of, part(of, passing)), "held");
+                let key = self.taken((by, self.part_of(by, passing)), "key");
+                let held = self.taken((of, self.part_of(of, passing)), "held");
                 let each = ["|key, held| Ok((", &key, ", ", &held, "))"].concat();
                 ["support::map(&", given, ", ", &each, ")?"].concat()
             }
@@ -357,7 +367,7 @@ impl Cross<'_> {
                 _ => "godot::builtin::VarDictionary",
             }),
             Ty::List(of) | Ty::Set(of) => {
-                let held = self.spelled((of, part(of, passing)));
+                let held = self.spelled((of, self.part_of(of, passing)));
                 let array = if is_packed(of, passing) {
                     "godot::builtin::PackedArray<"
                 } else {
@@ -366,8 +376,8 @@ impl Cross<'_> {
                 [array, &held, ">"].concat()
             }
             Ty::Map(by, of) => {
-                let key = self.spelled((by, part(by, passing)));
-                let held = self.spelled((of, part(of, passing)));
+                let key = self.spelled((by, self.part_of(by, passing)));
+                let held = self.spelled((of, self.part_of(of, passing)));
                 ["godot::builtin::Dictionary<", &key, ", ", &held, ">"].concat()
             }
             Ty::Text | Ty::Struct(_) | Ty::Stored(_) | Ty::Maybe(_) => {

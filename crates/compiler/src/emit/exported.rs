@@ -125,7 +125,14 @@ pub(super) fn told(program: &Program, member: &Member, shown: &Shown) -> Option<
         return of_value(program, &shown.hint, &member.ty);
     };
     let held = of_value(program, &shown.hint, of)?;
-    let number = if matches!(**of, Ty::Float) { "3" } else { "2" };
+    // The type Godot holds each item as: a node or a resource declared as a
+    // number would not be kept by it.
+    let number = match **of {
+        Ty::Float => "3",
+        Ty::Stored(_) => "4",
+        Ty::Object(..) => "24",
+        _ => "2",
+    };
     Some(Told {
         number: 23,
         name: "TYPE_STRING",

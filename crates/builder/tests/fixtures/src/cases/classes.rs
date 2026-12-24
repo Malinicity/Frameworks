@@ -35,21 +35,38 @@ pub(super) fn heirs(host: &mut Gd<Node>) -> Box<dyn Scenario> {
     ]);
     let listed = zoo.clone().upcast::<Object>().get_property_list();
     for held in listed.iter_shared() {
-        if held
-            .get("name")
-            .is_some_and(|name| name.stringify() == "pet")
-        {
-            let hint = held.get("hint").map_or_else(Variant::nil, |value| value);
-            let hint_string = held
-                .get("hint_string")
-                .map_or_else(Variant::nil, |value| value);
-            say(&[text("PET "), hint, text(" "), hint_string]);
+        for (property, label) in [("pet", "PET "), ("pack", "PACK ")] {
+            if held
+                .get("name")
+                .is_some_and(|name| name.stringify() == property)
+            {
+                let hint = held.get("hint").map_or_else(Variant::nil, |value| value);
+                let hint_string = held
+                    .get("hint_string")
+                    .map_or_else(Variant::nil, |value| value);
+                say(&[text(label), hint, text(" "), hint_string]);
+            }
         }
     }
     put(&zoo, "pet", dog.to_variant());
     say(&[
         text("KEPT "),
         (get(&zoo, "pet") == dog.to_variant()).to_variant(),
+    ]);
+    // Two slots of which one is filled, as the inspector leaves a list.
+    let pack = get(&zoo, "pack");
+    pack.call("resize", &[2.to_variant()]);
+    pack.call("set", &[0.to_variant(), dog.to_variant()]);
+    put(&zoo, "pack", pack);
+    let pack = get(&zoo, "pack");
+    let at = |place: i64| pack.clone().call("get", &[place.to_variant()]);
+    say(&[
+        text("SLOTS "),
+        pack.clone().call("size", &[]),
+        text(" "),
+        (at(0) == dog.to_variant()).to_variant(),
+        text(" "),
+        at(1).is_nil().to_variant(),
     ]);
     host.add_child(&zoo);
     let all = [cat.clone(), dog.clone(), puppy.clone()];

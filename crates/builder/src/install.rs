@@ -363,6 +363,13 @@ fn publish_locked(
             record.version = [&hex(held.sum), "-0", &number.to_string()].concat();
         }
     }
+    // The engine keeps the scenes it converted for an export, and does not see
+    // that another library changes what they hold.
+    let converted = engine.join("exported");
+    if paths::present(&converted)? {
+        paths::ordinary(&converted, true)?;
+        fs::remove_dir_all(&converted)?;
+    }
     target.publish(&mut record, &library, &bytes, after)?;
     // Spelled from the path the caller gave, without the canonical prefix.
     Ok(Installed {
