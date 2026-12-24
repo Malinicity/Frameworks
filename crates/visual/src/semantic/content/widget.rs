@@ -5,10 +5,11 @@
 mod arrange;
 mod class;
 mod edit;
+mod nest;
 mod shown;
 
 pub use arrange::{Area, Areas, Grip, WidgetGesture};
-pub use class::{SizeFlags, Sizing, WidgetClass, WidgetSide, WidgetSignal};
+pub use class::{FocusMode, MouseFilter, SizeFlags, Sizing, WidgetClass, WidgetSide, WidgetSignal};
 pub use edit::{WidgetEdit, WidgetProperty};
 pub use shown::{TextureFile, ThemeFile, ValueRange};
 
@@ -79,6 +80,9 @@ pub struct WidgetNode {
     /// Only the root has none.
     pub parent: Option<PartId>,
     pub class: WidgetClass,
+    /// The widget of the project this control is an instance of: one of this document, or an
+    /// import of one of another. Its class is `Control`, and it holds no controls of its own.
+    pub widget: Option<SymbolId>,
     /// Different from those of the controls under the same parent.
     pub name: Box<str>,
     pub anchors: Edges,
@@ -99,6 +103,14 @@ pub struct WidgetNode {
     pub theme: Option<ThemeFile>,
     /// The theme type variation; empty for that of the class.
     pub variation: Box<str>,
+    /// Whether what it holds is cut at its rectangle.
+    pub clip: bool,
+    /// Shown while the pointer rests on it; empty for none.
+    pub tooltip: Box<str>,
+    /// Without one it takes the mouse as its class does.
+    pub mouse: Option<MouseFilter>,
+    /// Without one it takes the focus as its class does.
+    pub focus_mode: Option<FocusMode>,
     pub focus: Focus,
     /// The function each connected signal calls.
     pub handlers: BTreeMap<WidgetSignal, SymbolId>,
@@ -107,8 +119,22 @@ pub struct WidgetNode {
 /// What a control names that is not there.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WidgetFault {
-    Focus { node: PartId, side: WidgetSide },
-    Handler { node: PartId, signal: WidgetSignal },
+    Focus {
+        node: PartId,
+        side: WidgetSide,
+    },
+    Handler {
+        node: PartId,
+        signal: WidgetSignal,
+    },
+    /// An instance of a widget that is not there.
+    Instance {
+        node: PartId,
+    },
+    /// An instance that makes its widget hold itself.
+    Round {
+        node: PartId,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -124,12 +150,15 @@ pub enum WidgetError {
     Number,
     Text,
     Variation,
+    Tooltip,
     Theme,
     Signal,
     Toggle,
     Texture,
     Values,
     Identity,
+    Instance,
+    Round,
 }
 
 impl WidgetError {
@@ -152,6 +181,7 @@ impl WidgetError {
             Self::Variation => {
                 "A theme type variation has at most 64 characters, without control characters."
             }
+            Self::Tooltip => "A tooltip has at most 4096 characters.",
             Self::Theme => "A theme is a file of the project: res://…",
             Self::Signal => "The class of this control does not have that signal.",
             Self::Toggle => "Only a Button has a toggle mode.",
@@ -162,6 +192,10 @@ impl WidgetError {
                 "Only a ProgressBar has values, and its value is from the minimum to the maximum."
             }
             Self::Identity => "The controls cannot be told apart: identities ran out or repeat.",
+            Self::Instance => {
+                "An instance of a widget is a Control under another, and holds no controls of its own."
+            }
+            Self::Round => "A widget cannot hold itself, directly or through the widgets it holds.",
         }
     }
 }
@@ -182,6 +216,7 @@ impl WidgetNode {
             id,
             parent,
             class,
+            widget: None,
             name,
             anchors: Edges::default(),
             offsets: Edges::default(),
@@ -195,14 +230,32 @@ impl WidgetNode {
             values: ValueRange::default(),
             theme: None,
             variation: "".into(),
+            clip: false,
+            tooltip: "".into(),
+            mouse: None,
+            focus_mode: None,
             focus: Focus::default(),
             handlers: BTreeMap::new(),
         }
     }
 
+    /// Whether it says what the first form of a widget could not.
+    pub(crate) fn dressed(&self) -> bool {
+        self.theme.is_some()
+            || self.clip
+            || !self.tooltip.is_empty()
+            || self.mouse.is_some()
+            || self.focus_mode.is_some()
+            || self.widget.is_some()
+    }
+
     fn admit(&self) -> Result<(), WidgetError> {
         if !is_node_name(&self.name) {
             return Err(WidgetError::Name);
+        }
+        let nested = self.parent.is_some() && self.class == WidgetClass::Control;
+        if self.widget.is_some() && !nested {
+            return Err(WidgetError::Instance);
         }
         let edges = [self.anchors, self.offsets];
         let mut sides = edges
@@ -223,6 +276,9 @@ impl WidgetNode {
         }
         if !is_short(&self.variation) {
             return Err(WidgetError::Variation);
+        }
+        if self.tooltip.chars().count() > MAX_TEXT {
+            return Err(WidgetError::Tooltip);
         }
         if !self.handlers.keys().all(|held| self.class.emits(*held)) {
             return Err(WidgetError::Signal);
@@ -290,6 +346,7 @@ impl Widget {
     /// The same with the functions it calls by their new identities.
     pub fn renamed(&mut self, symbol: &impl Fn(SymbolId) -> SymbolId) {
         for node in &mut self.nodes {
+            node.widget = node.widget.map(symbol);
             for function in node.handlers.values_mut() {
                 *function = symbol(*function);
             }
@@ -348,6 +405,10 @@ impl Widget {
                 return Err(WidgetError::Identity);
             }
             node.admit()?;
+            let above = node.parent.and_then(|parent| self.node(parent));
+            if above.is_some_and(|held| held.widget.is_some()) {
+                return Err(WidgetError::Instance);
+            }
             if !names.insert((node.parent, &*node.name)) {
                 return Err(WidgetError::RepeatedName);
             }

@@ -1,6 +1,6 @@
 //! What a new part starts as, and the edit that a typed field makes.
 
-use super::{Chosen, Typed, motion};
+use super::{Chosen, Typed, motion, rules};
 use crate::studio::contents::number;
 use visual::graph::Float;
 use visual::semantic::{
@@ -41,12 +41,22 @@ pub(super) fn joining(machine: &Animation, chosen: Chosen<'_>) -> Option<Transit
         Chosen::Transition(held) if machine.state(held.from).is_some() => held.from,
         _ => machine.entry,
     };
-    let others = || machine.states.iter().filter(|state| state.id != from);
+    // No transition leads to an alias, and one from an alias to a state it
+    // stands for does not leave that one.
+    let others = || {
+        let states = machine.states.iter();
+        states.filter(|state| state.id != from && state.motion.alias().is_none())
+    };
     let joined = |to| {
         let mut held = machine.transitions.iter();
         held.any(|held| held.from == from && held.to == to)
     };
-    let to = others().find(|state| !joined(state.id));
+    let stood = |to| {
+        let alias = machine.state(from).and_then(|held| held.motion.alias());
+        alias.is_some_and(|alias| alias.covers(to))
+    };
+    let to = others().find(|state| !joined(state.id) && !stood(state.id));
+    let to = to.or_else(|| others().find(|state| !joined(state.id)));
     let to = to.or_else(|| others().next())?.id;
     Some(TransitionDraft {
         from,
@@ -97,6 +107,7 @@ pub(super) fn written(
             name: held.name.clone(),
             start: ParameterValue::Number(number(text)?),
         },
+        (Typed::Against, _) => return rules::compared(text, chosen),
         _ => return motion::written(part, text, machine, chosen),
     }))
 }

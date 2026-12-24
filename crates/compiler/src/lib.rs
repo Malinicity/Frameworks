@@ -48,8 +48,8 @@ pub use browse::browse;
 pub use cores::cores_digest;
 pub use dialogue::WRITTEN;
 pub use emit::{
-    BoundaryType, Contract, Declared, Export, Generated, Kept, ParamKind, Position, Relied,
-    Resumption, SOURCES, Seen, Sort, SourceFile, Tool, ToolParam,
+    BoundaryType, Contract, Declared, Export, Generated, Kept, LeftOut, ParamKind, Position,
+    Relied, Resumption, SOURCES, Seen, Sort, SourceFile, Tool, ToolParam,
 };
 pub use fnv::Fnv;
 pub use identity::{CATALOG, SCHEMA, VERSION};
@@ -69,6 +69,9 @@ pub const VALUES_SYMBOL: &str = "frameworks_game::shows::SHOWN";
 /// The function a Debug build calls as its library closes, the last time
 /// those tables can be read.
 pub const CLOSING_SYMBOL: &str = "frameworks_game::trace::closing";
+/// The table of a Debug build that links the cores, where it writes what the
+/// inspector of ability systems shows while a debugger says it is shown.
+pub const INSPECTED_SYMBOL: &str = "frameworks_game::content::INSPECTED";
 pub use refusal::{Reason, Refusal, Refusals, Warning};
 
 /// The stack the compilation works on. Lowering follows chains of nodes by
@@ -93,7 +96,7 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
                 verify::program(&program)?;
                 let mut generated = emit::program(&program).map_err(Refusals::from)?;
                 if program.tools {
-                    generated.offered = emit::offered(input, &program);
+                    (generated.offered, generated.left_out) = emit::offered(input, &program);
                 }
                 Ok::<_, Refusals>(generated)
             });

@@ -47,6 +47,8 @@ impl Studio {
         motion: &AnimationMotion,
     ) -> Element<'a, Message> {
         let count = match motion {
+            // An alias has fields of its own and is never here.
+            AnimationMotion::Alias(_) => return column![].into(),
             AnimationMotion::Clip(_) => 0,
             AnimationMotion::Space(space) => match space.axes {
                 BlendAxes::One(_) => 1,
@@ -63,6 +65,7 @@ impl Studio {
             offered.collect()
         });
         let played = match motion {
+            AnimationMotion::Alias(_) => column![].into(),
             AnimationMotion::Clip(_) => column![
                 self.part_input(machine, ("Clip", "Clip name"), MachineTyped::Clip, WIDE),
                 muted("The clip is the name of an animation of the AnimationPlayer."),

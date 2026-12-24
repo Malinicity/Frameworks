@@ -78,8 +78,8 @@ pub(super) fn assign(
             uses.require(Need::Support);
             uses.require(Need::Collections);
             [
-                "collections::list_get(&",
-                &cx.seen(*list),
+                "collections::list_get(",
+                &cx.borrow(&[*list], 0),
                 ", &",
                 &cx.seen(*place),
                 ").ok_or(support::Fault { site: ",
@@ -133,8 +133,9 @@ pub(super) fn assign(
                 Some(Atom::Local(id)) => cx.local(*id),
                 _ => read(0),
             };
+            // What is lent is never taken: it is only borrowed here.
             let moved = match atoms.first() {
-                Some(Atom::Local(id)) => !live.contains(id),
+                Some(Atom::Local(id)) => !live.contains(id) && !cx.lent.contains(*id),
                 _ => true,
             };
             if plain || moved {

@@ -1,11 +1,12 @@
-//! The panel of a state machine of animations: its states, transitions and
-//! parameters as an outline, and the fields of the chosen one. What is wrong
-//! is marked and said at the part it is about.
+//! The panel of a state machine of animations: its states, aliases, transitions
+//! and parameters as an outline, and the preview and the fields of the chosen
+//! one. What is wrong is marked and said at the part it is about.
 
 use super::choices::muted;
 use crate::access::button;
 use crate::studio::contents::{
-    MachineChosen, MachineMsg, MachinePick, Msg, machine_issues, machine_state, machine_when,
+    MachineChosen, MachineMsg, MachinePick, MachineTry, Msg, machine_issues, machine_state,
+    machine_when,
 };
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
@@ -15,6 +16,7 @@ use iced::{Element, Fill};
 use visual::semantic::{Animation, ParameterValue, PartId, Symbols};
 
 mod fields;
+mod preview;
 
 const OUTLINE: u32 = 300;
 
@@ -60,11 +62,15 @@ impl Studio {
         machine: &'a Animation,
     ) -> Element<'a, Message> {
         let chosen = self.contents.animation.chosen(machine);
+        let mut shown = column![];
+        if let Some(preview) = self.machine_preview() {
+            shown = shown.push(self.preview_view(machine, preview));
+        }
         let body = row![
             scrollable(self.machine_outline(symbols, machine, chosen.id()))
                 .height(Fill)
                 .width(OUTLINE),
-            scrollable(self.part_fields(symbols, machine, chosen))
+            scrollable(shown.push(self.part_fields(symbols, machine, chosen)))
                 .height(Fill)
                 .width(Fill),
         ];
@@ -83,8 +89,14 @@ impl Studio {
     ) -> Element<'a, Message> {
         let joins = (machine.states.len() > 1).then(|| say(MachineMsg::AddTransition));
         let open = MachinePick::NewParameter;
+        let preview = if self.machine_preview().is_some() {
+            "Close preview"
+        } else {
+            "Preview"
+        };
         let (delete, deletes) = match chosen {
             MachineChosen::Machine => ("Delete", false),
+            MachineChosen::State(held) if held.motion.alias().is_some() => ("Delete alias", true),
             MachineChosen::State(held) => ("Delete state", held.id != machine.entry),
             MachineChosen::Layer(_) => ("Delete layer", true),
             MachineChosen::Transition(_) => ("Delete transition", true),
@@ -94,10 +106,12 @@ impl Studio {
             action("+  State", Some(say(MachineMsg::AddState))),
             action("+  Transition", joins),
             action("+  Parameter…", Some(say(MachineMsg::Pick(open)))),
+            action("+  Alias", Some(say(MachineMsg::AddAlias))),
             action("+  Layer", Some(say(MachineMsg::AddLayer))),
             action(delete, deletes.then(|| say(MachineMsg::Delete))),
+            action(preview, Some(say(MachineMsg::Try(MachineTry::Toggle)))),
             space::horizontal(),
-            muted("The game builds an AnimationTree of these; there is no preview here yet."),
+            muted("The game builds an AnimationTree of these."),
         ]
         .spacing(6)
         .padding([4, 10])
@@ -119,13 +133,21 @@ impl Studio {
         let mut outline = column![entry(whole, None, chosen), muted("States")]
             .spacing(2)
             .padding([4, 10]);
+        let active = self.machine_preview().map(|held| held.active(machine));
         for state in &machine.states {
             let starts = if state.id == machine.entry {
                 "  · starts here"
+            } else if state.motion.alias().is_some() {
+                "  · alias"
             } else {
                 ""
             };
-            let name = line_of(broken(Some(state.id)), &[&state.name, starts]);
+            let now = if active == Some(state.id) {
+                "  · active"
+            } else {
+                ""
+            };
+            let name = line_of(broken(Some(state.id)), &[&state.name, starts, now]);
             outline = outline.push(entry(name, Some(state.id), chosen));
         }
         outline = outline.push(muted("Transitions"));
@@ -137,7 +159,7 @@ impl Studio {
                     " → ",
                     machine_state(machine, held.to),
                     "  · ",
-                    machine_when(machine, held.condition),
+                    &machine_when(machine, held.condition),
                 ],
             );
             outline = outline.push(entry(name, Some(held.id), chosen));

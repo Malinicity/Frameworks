@@ -3,6 +3,7 @@
 mod animations;
 mod branches;
 mod chosen;
+mod parameters;
 mod trees;
 mod widgets;
 

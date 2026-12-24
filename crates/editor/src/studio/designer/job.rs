@@ -72,11 +72,10 @@ impl Job {
 
 impl Studio {
     /// The files of the project the class may show: the textures and themes of the widgets of
-    /// the document, and those the build names.
+    /// the project, whose instances it may hold, and those the build names.
     pub(in crate::studio) fn preview_files(&self, generated: &Generated) -> Vec<PreviewFile> {
-        let document = self.workspace.document();
-        let symbols = document.map(|held| held.authoring().symbols());
-        let contents = symbols.into_iter().flat_map(|held| held.contents.iter());
+        let sources = self.sources();
+        let contents = sources.flat_map(|(_, _, held)| held.symbols().contents.iter());
         let widgets = contents.filter_map(|held| held.widget());
         let nodes = widgets.flat_map(|widget| widget.nodes.iter());
         let held = nodes.flat_map(|node| {

@@ -1,5 +1,10 @@
+mod architecture;
 mod consumer;
+mod json;
+mod mandatory;
+mod naming;
 mod native;
+mod network;
 mod package;
 mod process;
 mod sources;
@@ -105,6 +110,8 @@ fn check(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
     source_limits(Path::new("crates/states_core/src"))?;
     source_limits(Path::new("crates/states_godot/src"))?;
     sources::check(runner)?;
+    naming::check(runner)?;
+    architecture::check(runner)?;
     runner.cargo("format", &["fmt", "--all", "--", "--check"])?;
     // Clippy also compiles/checks the selected targets and features.
     lint(runner, visual_only)
@@ -181,8 +188,17 @@ fn run(runner: &mut Runner) -> io::Result<()> {
         }
         Some("verify" | "export") if !open => {
             let engine = native::prepare(runner, godot)?;
+            // The ignored tests that export are given the chosen templates.
+            if let Some(path) = &templates {
+                let path = std::path::absolute(path)?;
+                runner.give(
+                    "FRAMEWORKS_AOT_TEMPLATES",
+                    path.to_string_lossy().into_owned(),
+                );
+            }
             check(runner, false)?;
             test(runner, false)?;
+            mandatory::run(runner)?;
             native::verify(runner, &engine)?;
             if action.as_deref() == Some("export") {
                 consumer::verify_exports(runner, &engine, templates)?;

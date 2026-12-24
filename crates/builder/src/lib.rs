@@ -17,7 +17,9 @@ mod json;
 mod layout;
 mod legacy;
 mod manifest;
+mod modules;
 mod paths;
+mod portable;
 mod probe;
 mod project;
 mod report;
@@ -28,8 +30,8 @@ mod store;
 mod tests;
 
 pub use catalog::{
-    ProjectClasses, Snapshot, check_manifests, checked_classes, last_stored, refresh,
-    refresh_classes, stored, stored_classes,
+    ProjectClasses, Snapshot, check_manifests, checked_classes, last_stored, last_stored_classes,
+    refresh, refresh_classes, stored, stored_classes,
 };
 pub use development::add_development;
 pub use environment::{
@@ -48,6 +50,7 @@ pub use layout::{
     preview_layout, preview_settings,
 };
 pub use legacy::{Leftover, Legacy, admit, find, remove, scan};
+pub use modules::{MODULES, RustModule, rust_modules};
 pub use paths::{contained, identity as file_identity};
 pub use project::{
     AdoptError, AdoptionReport, Asset, Autoload, DeclaredVersion, Edit, Held, IGNORED, Layer,
@@ -57,8 +60,9 @@ pub use project::{
 };
 pub use report::{Diagnostic, Level, Located, Place, Report};
 pub use resource_tools::{
-    Argument, BadArgument, Chosen, ComposeError, Composition, Proposal, Refusal, Replace,
-    ReportRow, Request, Row, SceneEdit, SetRow, ToolError, compose, expand, preview, ready,
+    Argument, BadArgument, Chosen, ComposeError, Composition, Inspection, Property, PropertyValue,
+    Proposal, Refusal, Replace, ReportRow, Request, Row, SceneEdit, SetRow, ToolError, ValueKind,
+    compose, expand, inspect, installed_by_others, preview, ready,
 };
 pub use run::{Failure, Output};
 pub use store::{Built, CommitGate, Generation, Profile, Recovery, Spent, Store, StoreError};

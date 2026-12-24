@@ -1,13 +1,14 @@
 //! An animation state machine: states that each play a clip or a blend space,
-//! the one it starts in, the transitions between them with what each waits for,
-//! the layers over it, the notifies and curves of their clips and the root
-//! motion taken out of it. Nothing here is run; `winner` states which
-//! transition a machine takes.
+//! the aliases that stand for several of them, the one it starts in, the
+//! transitions between them with what each waits for, the layers over it, the
+//! notifies and curves of their clips and the root motion taken out of it.
+//! Nothing here is run; `winner` states which transition a machine takes.
 
 mod admit;
 mod edit;
 mod marks;
 mod motion;
+mod rules;
 
 pub use edit::{AnimationEdit, TransitionDraft};
 pub use marks::{
@@ -16,11 +17,13 @@ pub use marks::{
 };
 pub use motion::{
     AnimationLayer, AnimationMotion, BlendAxes, BlendPoint, BlendSpace, LayerWeight,
-    ParameterValue, RootMotion,
+    ParameterValue, RootMotion, StateAlias,
 };
+pub use rules::{AnimationCondition, Comparison, transition_sources};
 
 use super::PartId;
 use crate::graph::{Float, SymbolId};
+use std::collections::BTreeSet;
 
 pub const MAX_ANIMATION_STATES: usize = 64;
 pub const MAX_ANIMATION_TRANSITIONS: usize = 256;
@@ -76,14 +79,6 @@ pub struct AnimationParameter {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum AnimationCondition {
-    /// The clip of the state reached its end.
-    AtEnd,
-    /// The flag parameter is true.
-    Parameter(PartId),
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AnimationTransition {
     pub id: PartId,
     pub from: PartId,
@@ -109,6 +104,12 @@ pub enum AnimationFault {
     Parameter(PartId),
     /// The state or layer has a notify or curve on a clip it does not play.
     Mark(PartId),
+    /// The transition leads from an alias that stands for no state it could
+    /// leave.
+    Nowhere(PartId),
+    /// The transition joins two states that one made before it joins: the
+    /// engine keeps one.
+    Repeated(PartId),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -124,6 +125,7 @@ pub enum AnimationError {
     Layer,
     Root,
     Mark,
+    Alias,
     Identity,
 }
 
@@ -160,6 +162,9 @@ impl AnimationError {
             }
             Self::Mark => {
                 "A notify or curve is on a state or layer, at 0 to 3600 seconds; a curve has 1 to 32 keys at rising times."
+            }
+            Self::Alias => {
+                "An alias plays nothing and stands for states of the machine, each once: transitions leave from it, none leads to it, and the machine does not start in it."
             }
             Self::Identity => {
                 "The parts of the machine cannot be told apart: identities ran out, repeat or are out of order."
@@ -225,44 +230,39 @@ impl Animation {
         state.or_else(|| self.layer(id).map(|held| &held.motion))
     }
 
-    /// The transition a machine in `from` takes, given the flags that are true
-    /// and whether its clip has ended: of those whose condition holds and that
-    /// lead to a state, the one with the lowest priority number, and of those
-    /// with the same, the one made first.
-    pub fn winner(
-        &self,
-        from: PartId,
-        holds: impl Fn(PartId) -> bool,
-        ended: bool,
-    ) -> Option<&AnimationTransition> {
-        let ready = |condition| match condition {
-            AnimationCondition::AtEnd => ended,
-            AnimationCondition::Parameter(id) => self.is_parameter(id, false) && holds(id),
-        };
-        self.transitions
-            .iter()
-            .filter(|held| held.from == from && self.state(held.to).is_some())
-            .filter(|held| ready(held.condition))
-            .min_by_key(|held| (held.priority, held.id))
-    }
-
     /// Its states without something to play, what its transitions name that is
-    /// gone, what its blend spaces and layers lack, then the marks of clips
-    /// that are not played.
+    /// gone or cross, what its blend spaces and layers lack, then the marks of
+    /// clips that are not played.
     pub fn faults(&self) -> Vec<AnimationFault> {
         let silent = self.states.iter().filter(|held| held.motion.is_silent());
         let mut found: Vec<_> = silent.map(|held| AnimationFault::Clip(held.id)).collect();
+        let mut joined = BTreeSet::new();
         for held in &self.transitions {
-            if self.state(held.from).is_none() {
+            let source = self.state(held.from);
+            if source.is_none() {
                 found.push(AnimationFault::Source(held.id));
             }
-            if self.state(held.to).is_none() {
+            let led = self.state(held.to).is_some();
+            if !led {
                 found.push(AnimationFault::Target(held.id));
             }
-            if let AnimationCondition::Parameter(id) = held.condition
-                && !self.is_parameter(id, false)
+            if let Some((id, number)) = held.condition.parameter()
+                && !self.is_parameter(id, number)
             {
                 found.push(AnimationFault::Parameter(held.id));
+            }
+            let mut sources = 0_usize;
+            let mut repeated = false;
+            for state in transition_sources(&self.states, *held).filter(|_| led) {
+                sources = sources.saturating_add(1);
+                repeated |= !joined.insert((state.id, held.to));
+            }
+            let alias = source.is_some_and(|state| state.motion.alias().is_some());
+            if alias && led && sources == 0 {
+                found.push(AnimationFault::Nowhere(held.id));
+            }
+            if repeated {
+                found.push(AnimationFault::Repeated(held.id));
             }
         }
         for held in &self.states {

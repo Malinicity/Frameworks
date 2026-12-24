@@ -139,6 +139,8 @@ pub fn install(mut world: World, library: Library) -> Result<(), InstallError> {
 pub fn shutdown() {
     crate::net::close();
     crate::cues::clear();
+    #[cfg(debug_assertions)]
+    crate::inspect::forget();
     let held = HOST.with_borrow_mut(|host| {
         // What is at work keeps counting: nothing is installed under it.
         let depth = host.depth;
@@ -244,6 +246,15 @@ pub(crate) fn retire(entity: EntityId) {
     if with_world(|world| dispose(world, entity)) == Err(WorldUnavailable::Busy) {
         HOST.with_borrow_mut(|host| host.retiring.push(entity));
     }
+}
+
+/// Every entity that has a node, with it.
+#[cfg(debug_assertions)]
+pub(crate) fn components() -> Vec<(EntityId, InstanceId)> {
+    HOST.with_borrow(|host| {
+        let held = host.components.iter();
+        held.map(|(entity, node)| (*entity, *node)).collect()
+    })
 }
 
 /// The component that stands for `entity`, if it is still in the game.

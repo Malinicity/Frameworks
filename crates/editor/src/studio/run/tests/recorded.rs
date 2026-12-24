@@ -4,7 +4,7 @@ use super::super::sites::Sites;
 use super::super::traced::Traced;
 use super::super::{DebugView, Msg, Scope, Standing};
 use crate::storage::tests::Scratch;
-use crate::studio::build::Target;
+use crate::studio::build::{Documents, Target};
 use crate::studio::draft::{Draft, Made};
 use crate::studio::menu::Command;
 use crate::studio::{DockTab, Studio};
@@ -105,11 +105,15 @@ fn event(number: u64, kind: WaitKind, site: u32, token: u64, cause: u64) -> Wait
 }
 
 fn cost(calls: u64, total_ns: u64) -> Cost {
-    let mut cost = Cost::default();
-    cost.calls = calls;
-    cost.total_ns = total_ns;
-    cost.max_ns = total_ns;
-    cost
+    Cost {
+        calls,
+        total_ns,
+        max_ns: total_ns,
+        // Every run was timed, and took under a nanosecond as far as buckets
+        // go.
+        buckets: vec![calls],
+        ..Cost::default()
+    }
 }
 
 #[test]
@@ -193,6 +197,7 @@ fn the_profile_is_told_per_node_function_and_graph_and_outlives_the_run() -> Mad
         probe_ns: 20,
         probes: 10,
         lost: 2,
+        held: 1,
         nodes: vec![
             NodeCost {
                 site: print,
@@ -205,11 +210,13 @@ fn the_profile_is_told_per_node_function_and_graph_and_outlives_the_run() -> Mad
         ],
         functions: vec![
             FunctionCost {
+                number: 0,
                 site: 0,
                 entry,
                 cost: cost(1, 1000),
             },
             FunctionCost {
+                number: 1,
                 site: 0,
                 entry: print,
                 cost: cost(1, 500),
@@ -229,6 +236,11 @@ fn the_profile_is_told_per_node_function_and_graph_and_outlives_the_run() -> Mad
     assert_eq!(totals(Scope::Nodes), [(2, 900), (1, 100)]);
     assert_eq!(totals(Scope::Functions), [(1, 1000), (1, 500)]);
     assert_eq!(totals(Scope::Graphs), [(2, 1500)]);
+    // The functions of one class, whatever graph each is written in.
+    assert_eq!(totals(Scope::Classes), [(2, 1500)]);
+    let classes = traced.rows(Scope::Classes).iter();
+    let classes: Vec<_> = classes.filter_map(|row| row.class.clone()).collect();
+    assert_eq!(classes, [(String::from("Class"), 9)]);
     let first = traced.rows(Scope::Nodes).first();
     let node = first.and_then(|row| row.target);
     assert_eq!(
@@ -250,7 +262,12 @@ fn the_profile_is_told_per_node_function_and_graph_and_outlives_the_run() -> Mad
         "{text}"
     );
     assert!(text.contains(",2,900,0,0,0,900,0,0\n"), "{text}");
-    assert!(text.contains(",Await Timer · Class.stage,"), "{text}");
+    assert!(
+        text.contains(",Await Timer · Class.stage · waits,"),
+        "{text}"
+    );
+    assert!(text.contains("\nclass,,,Class · waits,2,1500,"), "{text}");
+    assert!(text.contains("\nheld,,,,1,"), "{text}");
     assert!(
         text.contains("sampling,,,,10,200,20,20,20,20,,\n"),
         "{text}"
@@ -261,6 +278,54 @@ fn the_profile_is_told_per_node_function_and_graph_and_outlives_the_run() -> Mad
     std::fs::write(&file, "kept")?;
     held.studio.write_profile(&file);
     assert_eq!(std::fs::read_to_string(&file)?, "kept");
+    Ok(())
+}
+
+#[test]
+fn what_the_build_read_names_a_document_that_is_not_open_and_what_was_deleted() -> Made<()> {
+    let mut held = held()?;
+    let (graph, delay) = (held.graph, held.delay);
+    let node = Some(Target::Node {
+        document: 9,
+        graph,
+        node: delay,
+    });
+    let whole = Some(Target::Graph {
+        document: 9,
+        graph,
+        at: None,
+    });
+    let open = held.studio.workspace.documents().iter();
+    let mut open = open.filter(|open| open.id().number() == 9);
+    let document = open.next().ok_or("not open")?;
+    let key = document.key();
+    let data = document.authoring().snapshot();
+    let data = data.map_err(|_| "it did not save")?;
+    let built = Documents::unopened(r"art\waits.fwdoc", &data).ok_or("not read")?;
+
+    let mut closed = Studio::new().map_err(|error| error.message())?;
+    closed.run.documents = built.clone();
+    assert_eq!(
+        closed.recorded_name(node),
+        "Await Timer · Class.stage · waits"
+    );
+    assert_eq!(closed.recorded_name(whole), "Class.stage · waits");
+    assert_eq!(closed.class_name("Class", 9), "Class · waits");
+    assert_eq!(
+        closed.node_title(node.ok_or("no node")?),
+        Some("Await Timer")
+    );
+
+    held.studio.run.documents = built;
+    held.studio.workspace.activate(key);
+    drop(held.studio.goto(node.ok_or("no node")?));
+    let revision = held.studio.session().revision();
+    held.studio.commit(revision, Edit::Delete(delay));
+    drop(held.studio.settle());
+    assert_eq!(
+        held.studio.recorded_name(node),
+        "Await Timer · Class.stage · waits · removed"
+    );
     Ok(())
 }
 
@@ -309,6 +374,42 @@ fn only_the_nodes_edited_since_the_build_are_stale() -> Made<()> {
     drop(held.studio.settle());
     assert!(!held.studio.run.since.stale(at(print)));
     assert!(held.studio.flags().is_empty());
+    Ok(())
+}
+
+#[test]
+fn the_ability_systems_are_asked_for_only_while_they_are_shown() -> Made<()> {
+    let mut held = held()?;
+    let studio = &mut held.studio;
+    drop(studio.settle());
+    assert_eq!(studio.run.traced.feed.asked.asked(), (false, 0));
+    let run = |studio: &mut Studio, message| {
+        drop(studio.update(crate::studio::Message::Run(message)));
+        drop(studio.settle());
+        studio.run.traced.feed.asked.asked()
+    };
+    assert_eq!(run(studio, Msg::View(DebugView::Abilities)), (true, 0));
+    let _ = studio.debugger_view();
+    // The selected instance is followed, unless a system is chosen.
+    assert_eq!(run(studio, Msg::Instance(Some(5))), (true, 5));
+    assert_eq!(run(studio, Msg::Inspect(Some(9))), (true, 9));
+
+    let mut found = debugger::Inspection::default();
+    found.shown = 9;
+    found.systems.push(debugger::AbilitySystem {
+        node: 9,
+        name: String::from("Hero"),
+    });
+    studio.run.traced.feed.inspected(found.clone());
+    drop(studio.run_message(Msg::Traced(7)));
+    assert_eq!(studio.run.traced.inspection, Some(found));
+    let _ = studio.debugger_view();
+
+    assert!(!run(studio, Msg::View(DebugView::Execution)).0);
+    assert!(run(studio, Msg::View(DebugView::Abilities)).0);
+    studio.dock = DockTab::Output;
+    drop(studio.settle());
+    assert!(!studio.run.traced.feed.asked.asked().0, "another tab is up");
     Ok(())
 }
 

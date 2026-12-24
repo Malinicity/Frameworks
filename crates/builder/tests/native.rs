@@ -35,6 +35,8 @@ mod interface;
 mod lasting;
 #[path = "engine/launch.rs"]
 mod launch;
+#[path = "engine/lending.rs"]
+mod lending;
 #[path = "engine/listeners.rs"]
 mod listeners;
 #[path = "engine/members.rs"]
@@ -67,6 +69,8 @@ mod sandbox;
 mod saving;
 #[path = "engine/services.rs"]
 mod services;
+#[path = "../../compiler/tests/cases/shelves.rs"]
+mod shelves;
 #[path = "../../compiler/tests/cases/support.rs"]
 mod support;
 #[path = "../../compiler/tests/cases/terms.rs"]

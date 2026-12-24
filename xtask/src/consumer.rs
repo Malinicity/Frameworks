@@ -1,4 +1,5 @@
 use crate::native::{engine_check, prefer_console, target_dir, validate_output};
+use crate::network;
 use crate::process::{Runner, failure};
 use crate::sources;
 use std::env;
@@ -142,7 +143,8 @@ fn export_project(
         )?;
         let built = ["action_sample_", profile, ".dll"].concat();
         holds_only(&output, &project.join("bin").join(built))?;
-        let program = prefer_console(std::path::absolute(exe)?);
+        let game = std::path::absolute(&exe)?;
+        let program = prefer_console(game.clone());
         let run_name = [&name, "-run"].concat();
         let log = runner.run_input(
             &run_name,
@@ -153,6 +155,8 @@ fn export_project(
             Some(&output),
         )?;
         validate_output(&run_name, &log, &[marker, EXCLUSION_PASS])?;
+        // The game itself and not its console wrapper: ending it ends the game.
+        network::play(runner, &name, &game)?;
     }
     Ok(())
 }

@@ -73,16 +73,19 @@ impl Source<'_> {
             ParameterValue::Number(_) => (
                 true,
                 Ty::Float,
-                "The class has no float variable with the name of this parameter.",
+                "The class has no float or integer variable with the name of this parameter.",
             ),
         };
-        let member = named(class, &held.name).filter(|member| member.ty == ty);
+        let member = named(class, &held.name)
+            .filter(|member| member.ty == ty || (number && member.ty == Ty::Int));
         let member = member.ok_or_else(|| self.refuse(held.id.0, why))?;
-        let start = match held.start {
-            ParameterValue::Flag(start) => Const::Bool(start),
-            ParameterValue::Number(start) => Const::Float(start.get()),
+        let same = match (held.start, &member.init) {
+            (ParameterValue::Flag(start), Const::Bool(init)) => start == *init,
+            (ParameterValue::Number(start), Const::Float(init)) => start.get() == *init,
+            (ParameterValue::Number(start), Const::Int(init)) => start.get() == *init as f64,
+            _ => false,
         };
-        if member.init != start {
+        if !same {
             let why =
                 "The parameter and the variable of its name do not start with the same value.";
             return Err(self.refuse(held.id.0, why));
@@ -92,6 +95,7 @@ impl Source<'_> {
             name: String::from(&*held.name),
             member: member.id,
             number,
+            whole: member.ty == Ty::Int,
         })
     }
 

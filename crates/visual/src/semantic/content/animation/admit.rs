@@ -2,10 +2,10 @@
 
 use super::super::widget::{is_node_name, is_short};
 use super::{
-    Animation, AnimationCondition, AnimationError, AnimationMotion, AnimationTransition, BlendAxes,
-    LayerWeight, MAX_ANIMATION_LAYERS, MAX_ANIMATION_PARAMETERS, MAX_ANIMATION_STATES,
+    Animation, AnimationError, AnimationMotion, AnimationTransition, BlendAxes, LayerWeight,
+    MAX_ANIMATION_LAYERS, MAX_ANIMATION_PARAMETERS, MAX_ANIMATION_STATES,
     MAX_ANIMATION_TRANSITIONS, MAX_BLEND_POINTS, MAX_CROSSFADE, MAX_FILTER_TRACKS, MAX_PLAYER_PATH,
-    ParameterValue, PartId,
+    ParameterValue, PartId, StateAlias,
 };
 use crate::semantic::valid_identifier;
 use std::collections::BTreeSet;
@@ -63,6 +63,7 @@ impl Animation {
         self.admit_layers()?;
         self.admit_root()?;
         self.admit_marks()?;
+        self.admit_aliases()?;
         let joins = |held: &AnimationTransition| {
             held.from != held.to && (0.0..=MAX_CROSSFADE).contains(&held.fade.get())
         };
@@ -108,6 +109,9 @@ impl Animation {
                 return Err(AnimationError::RepeatedName);
             }
             admit_motion(&layer.motion)?;
+            if layer.motion.alias().is_some() {
+                return Err(AnimationError::Alias);
+            }
             let weighed = match layer.weight {
                 LayerWeight::Fixed(held) => (0.0..=1.0).contains(&held.get()),
                 LayerWeight::Parameter(_) => true,
@@ -123,6 +127,25 @@ impl Animation {
             }
         }
         Ok(())
+    }
+
+    /// An alias stands for states, each once; no transition leads to it and the
+    /// machine does not start in it.
+    fn admit_aliases(&self) -> Result<(), AnimationError> {
+        let plain = |id: PartId| self.state(id).is_some_and(|s| s.motion.alias().is_none());
+        let alias = |id: PartId| self.state(id).is_some_and(|s| s.motion.alias().is_some());
+        let mut named = self.states.iter().filter_map(|held| held.motion.alias());
+        let stands = named.all(|held| match held {
+            StateAlias::Every => true,
+            StateAlias::Of(states) => {
+                let mut seen = BTreeSet::new();
+                states.iter().all(|id| plain(*id) && seen.insert(*id))
+            }
+        });
+        let led = self.transitions.iter().any(|held| alias(held.to));
+        (stands && !led && !alias(self.entry))
+            .then_some(())
+            .ok_or(AnimationError::Alias)
     }
 
     fn admit_root(&self) -> Result<(), AnimationError> {
@@ -158,16 +181,19 @@ impl Animation {
             .chain(curves());
         let own = own.all(|id| given(id) && seen.insert(id));
         let joined = self.transitions.iter().flat_map(|held| {
-            let waits = match held.condition {
-                AnimationCondition::Parameter(id) => Some(id),
-                AnimationCondition::AtEnd => None,
-            };
+            let waits = held.condition.parameter().map(|(id, _)| id);
             [Some(held.from), Some(held.to), waits]
+        });
+        let stood = self.states.iter().filter_map(|held| held.motion.alias());
+        let stood = stood.flat_map(|held| match held {
+            StateAlias::Every => &[][..],
+            StateAlias::Of(states) => states,
         });
         let spaces = self.states.iter().filter_map(|held| held.motion.space());
         let placed = spaces.flat_map(|space| space.axes.parameters());
         let layered = self.layers.iter().flat_map(|held| held.numbers());
-        let mut named = joined.chain(placed).flatten().chain(layered);
+        let parts = joined.chain(placed).flatten().chain(layered);
+        let mut named = parts.chain(stood.copied());
         let named = named.all(given);
         (ordered && own && named)
             .then_some(())

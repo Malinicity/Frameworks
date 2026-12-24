@@ -242,9 +242,7 @@ fn a_recovered_draft_takes_the_place_of_reopen_and_keeps_one_tab() -> Outcome {
     assert_eq!(editor.studio.project_path(), None);
     editor.act(Action::Recovery(Choice::Recover(0)));
     editor.settle();
-    // The recovered work comes first: the reopen is over, not run over it.
-    assert_eq!(editor.studio.project_path(), None);
-    opened(&mut editor, &dir);
+    // The recovered work comes first, and brings the project it lies in.
     assert!(open_in(&editor, &dir), "{}", editor.studio.status);
     assert_eq!(editor.documents(), 1);
     assert!(editor.dirty());

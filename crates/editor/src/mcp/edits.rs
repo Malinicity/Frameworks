@@ -48,7 +48,17 @@ pub(super) const EDITS: [Edit; 33] = [
     ("create_graph", true, &[NAME]),
     ("rename_graph", false, &[IN, NAME]),
     ("delete_graph", false, &[IN]),
-    ("add_node", true, &[IN, needed("kind", Kind::Text), X, Y]),
+    (
+        "add_node",
+        true,
+        &[
+            IN,
+            needed("kind", Kind::Text),
+            X,
+            Y,
+            optional("class", Kind::Reference),
+        ],
+    ),
     (
         "move_node",
         false,

@@ -129,7 +129,7 @@ fn label(desk: &mut Desk, class: visual::graph::SymbolId) -> Outcome {
     desk.fixed(graph, Literal::Integer(1), ret, 0)
 }
 
-fn with_hand(mut made: Generated) -> Made<Generated> {
+pub(crate) fn with_hand(mut made: Generated) -> Made<Generated> {
     made.files.push(SourceFile {
         path: String::from("src/hand.rs"),
         text: String::from(HAND),

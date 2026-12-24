@@ -248,6 +248,9 @@ impl AbilitySystemComponent {
         if let Err(error) = with_world(|world| world.advance(entity, delta, Some(frame))) {
             report(&["GAS_Core: ", error.reason()]);
         }
+        // The world is at no work here: what the inspector asks can be read.
+        #[cfg(debug_assertions)]
+        crate::inspect::look(frame);
     }
 
     fn finish(&mut self) {

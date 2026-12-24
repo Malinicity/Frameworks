@@ -1,6 +1,6 @@
 use super::words::{described, node_label};
 use crate::studio::resource_tools::compose::{Origin, Tree};
-use builder::{Held, SceneEdit, SceneNode};
+use builder::{Held, PropertyValue, SceneEdit, SceneNode};
 
 #[test]
 fn an_instance_says_of_what_scene_in_the_outline() {
@@ -51,4 +51,15 @@ fn a_staged_edit_reads_as_what_it_does() {
         index: 0,
     };
     assert_eq!(described(&moved), "Move A to place 1");
+    let given = SceneEdit::Set {
+        node: "A".into(),
+        property: "modulate".into(),
+        value: PropertyValue::Numbers(vec![1.0, 0.5, 0.0, 1.0]),
+    };
+    assert_eq!(described(&given), "Set modulate of A to 1, 0.5, 0, 1");
+    let back = SceneEdit::Reset {
+        node: ".".into(),
+        property: "position".into(),
+    };
+    assert_eq!(described(&back), "Reset position of the scene root");
 }

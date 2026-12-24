@@ -1,8 +1,9 @@
-//! Composing a scene: nodes added, instanced, removed, renamed, moved and placed, on the copy,
-//! in the order asked. What would not be saved as it was meant, or would leave something
-//! pointing nowhere, is refused before the scene is written.
+//! Composing a scene: nodes added, instanced, removed, renamed, moved and placed, and their
+//! properties set and reset, on the copy, in the order asked. What would not be saved as it was
+//! meant, or would leave something pointing nowhere, is refused before the scene is written.
 
 mod act;
+mod property;
 
 use super::owners::{self, Owner};
 use super::{instance_as, refs};
@@ -35,10 +36,17 @@ fn refuse(code: &'static str, field: &'static str, value: &str) -> Stop {
     })
 }
 
+fn refuse_property(code: &'static str, node: &str, property: &str) -> Stop {
+    Stop::Refused(Refused {
+        code,
+        fields: vec![("node", node.to_owned()), ("property", property.to_owned())],
+    })
+}
+
 /// One row of what is shown.
 struct Row {
     node: String,
-    property: &'static str,
+    property: String,
     before: String,
     after: String,
 }
@@ -49,13 +57,15 @@ struct Scene {
     /// The nodes that come from the scene this one inherits.
     inherited: BTreeSet<i64>,
     rows: Vec<Row>,
+    /// The properties that were reset and not set again, which the scene may not write.
+    reset: Vec<(Gd<Node>, String)>,
 }
 
 impl Scene {
-    fn row(&mut self, node: &str, property: &'static str, before: String, after: String) {
+    fn row(&mut self, node: &str, property: &str, before: String, after: String) {
         self.rows.push(Row {
             node: node.to_owned(),
-            property,
+            property: property.to_owned(),
             before,
             after,
         });
@@ -105,6 +115,37 @@ fn run_on(scene: &mut Scene, edits: &VarArray) -> Result<(), Stop> {
     Ok(())
 }
 
+/// The item after the edits that asks for the properties of a node, when there is one: the
+/// scene is then looked at and not saved.
+fn looked_at(edits: &VarArray) -> (VarArray, Option<VarArray>) {
+    let mut made = VarArray::new();
+    let mut looked = None;
+    for item in edits.iter_shared() {
+        let word = item.try_to::<VarArray>().ok().filter(|held| {
+            held.get(0)
+                .is_some_and(|word| word.stringify() == "inspect")
+        });
+        match word {
+            Some(held) => looked = Some(held),
+            None => made.push(&item),
+        }
+    }
+    (made, looked)
+}
+
+fn finish(scene: &mut Scene, edits: &VarArray) -> Result<VarDictionary, Stop> {
+    let (edits, looked) = looked_at(edits);
+    prepare(scene)?;
+    run_on(scene, &edits)?;
+    property::reset_kept(scene)?;
+    if let Some(looked) = looked {
+        return property::inspect(scene, &looked);
+    }
+    let owners = BTreeMap::from([(scene.path.clone(), Owner::Scene(scene.root.clone()))]);
+    owners::save(&owners, GenEditState::MAIN).map_err(Stop::Failed)?;
+    Ok(answer(scene))
+}
+
 /// Apply `edits` to the copy of the scene at `path`, save it and say what was done.
 pub(super) fn run(path: &str, edits: &VarArray) -> Result<VarDictionary, Stop> {
     act::admit(path)?;
@@ -114,14 +155,9 @@ pub(super) fn run(path: &str, edits: &VarArray) -> Result<VarDictionary, Stop> {
         root,
         inherited: BTreeSet::new(),
         rows: Vec::new(),
+        reset: Vec::new(),
     };
-    let done = prepare(&mut scene)
-        .and_then(|()| run_on(&mut scene, edits))
-        .and_then(|()| {
-            let owners = BTreeMap::from([(scene.path.clone(), Owner::Scene(scene.root.clone()))]);
-            owners::save(&owners, GenEditState::MAIN).map_err(Stop::Failed)
-        });
-    let said = done.map(|()| answer(&scene));
+    let said = finish(&mut scene, edits);
     scene.root.free();
     said
 }

@@ -5,7 +5,8 @@ use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::{DockTab, Message, Studio};
 use visual::graph::GraphError;
 use visual::semantic::{
-    Edges, PartId, Sizing, Widget, WidgetClass, WidgetNode, WidgetSide, WidgetSignal,
+    Edges, FocusMode, MouseFilter, PartId, Sizing, Widget, WidgetClass, WidgetNode, WidgetSide,
+    WidgetSignal,
 };
 
 fn say(studio: &mut Studio, message: WidgetMsg) {
@@ -101,6 +102,30 @@ fn toggle_mode_a_texture_and_the_values_of_a_bar_are_set_from_the_inspector()
     write(&mut studio, WidgetTyped::Texture, "res://face.png");
     write(&mut studio, WidgetTyped::Texture, "");
     assert_eq!(texture(&studio), None);
+    Ok(())
+}
+
+#[test]
+fn clipping_a_tooltip_and_how_a_control_takes_input_are_set_from_the_inspector()
+-> Result<(), GraphError> {
+    let mut studio = made()?;
+    say(&mut studio, WidgetMsg::Add(WidgetClass::Panel));
+    say(&mut studio, WidgetMsg::Clip(true));
+    write(&mut studio, WidgetTyped::Tooltip, "Opens the bag");
+    say(&mut studio, WidgetMsg::Pick(WidgetPick::Mouse));
+    say(&mut studio, WidgetMsg::Mouse(Some(MouseFilter::Ignore)));
+    assert_eq!(studio.contents.widget.picking, None);
+    say(&mut studio, WidgetMsg::FocusMode(Some(FocusMode::All)));
+    let node = chosen(&studio)?;
+    assert!(node.clip);
+    assert_eq!(&*node.tooltip, "Opens the bag");
+    assert_eq!(node.mouse, Some(MouseFilter::Ignore));
+    assert_eq!(node.focus_mode, Some(FocusMode::All));
+    drop(studio.update(Message::Undo));
+    assert_eq!(chosen(&studio)?.focus_mode, None);
+    drop(studio.update(Message::Undo));
+    assert_eq!(chosen(&studio)?.mouse, None);
+    assert!(chosen(&studio)?.clip);
     Ok(())
 }
 
@@ -221,5 +246,51 @@ fn the_properties_of_a_control_are_set_from_the_inspector() -> Result<(), GraphE
     assert_eq!(chosen(&studio)?.id, PartId(1));
     let changed = held(&studio)?.node(button).map(|node| &*node.text);
     assert_eq!(changed, Some("Quit"));
+    Ok(())
+}
+
+#[test]
+fn a_widget_of_the_project_is_added_as_a_child_and_never_holds_itself() -> Result<(), GraphError> {
+    let shown = |studio: &Studio| {
+        let held = studio.content().map(|held| held.id);
+        held.ok_or(GraphError::Unresolved)
+    };
+    let labels = |studio: &Studio| {
+        let found = studio.nestable().into_iter();
+        found.map(|held| held.label).collect::<Vec<_>>()
+    };
+    let mut studio = made()?;
+    let card = shown(&studio)?;
+    // A widget alone has none to hold.
+    assert!(labels(&studio).is_empty());
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Widget))));
+    drop(studio.update(Message::Search(String::new())));
+    let screen = shown(&studio)?;
+    assert_ne!(screen, card);
+
+    let [offered] = studio
+        .nestable()
+        .try_into()
+        .map_err(|_| GraphError::Unresolved)?;
+    assert_eq!(offered.of.symbol, card);
+    say(&mut studio, WidgetMsg::Nest(offered.of));
+    let node = chosen(&studio)?;
+    assert_eq!((node.widget, node.parent), (Some(card), Some(PartId(1))));
+    let instance = node.id;
+    // It holds no controls of its own.
+    say(&mut studio, WidgetMsg::Add(WidgetClass::Label));
+    assert!(studio.declarations.error.is_some());
+    assert_eq!(held(&studio)?.nodes.len(), 2);
+
+    // The one held is not offered what holds it.
+    drop(studio.update(Message::Declare(Act::Select(card))));
+    drop(studio.update(Message::Search(String::new())));
+    assert_eq!(shown(&studio)?, card);
+    assert!(labels(&studio).is_empty());
+
+    drop(studio.update(Message::Declare(Act::Select(screen))));
+    drop(studio.update(Message::Search(String::new())));
+    drop(studio.update(Message::Undo));
+    assert!(held(&studio)?.node(instance).is_none());
     Ok(())
 }

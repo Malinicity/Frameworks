@@ -1,6 +1,7 @@
 //! The debugger tab: the state of the running game and where it is stopped,
 //! what its waits did and what its nodes cost.
 
+mod abilities;
 mod breakpoints;
 mod games;
 mod instances;
@@ -39,6 +40,7 @@ impl Studio {
             DebugView::Trace => self.trace_view(),
             DebugView::Profiler => self.profiler_view(),
             DebugView::Breakpoints => self.breakpoints_view(),
+            DebugView::Abilities => self.abilities_view(),
         };
         column![container(views).padding([6, 12]), shown]
             .height(Fill)
@@ -180,11 +182,10 @@ impl Studio {
         else {
             return "";
         };
-        let mut open = self.workspace.documents().iter();
-        let Some(open) = open.find(|held| held.id().number() == document) else {
+        let Some((_, authoring)) = self.known_document(document) else {
             return "";
         };
-        let session = open.authoring().session(graph);
+        let session = authoring.session(graph);
         match session.and_then(|session| session.graph().node(node)) {
             None => "Removed since this build · ",
             Some(_) if self.run.edited(target) => "Changed since this build · ",
@@ -213,6 +214,11 @@ impl Studio {
             if let Some(within) = within.filter(|within| *within != said) {
                 said.push_str(" · ");
                 said.push_str(within);
+            }
+            let held = held.and_then(|held| self.known_document(held.document()));
+            if let Some((document, _)) = held {
+                said.push_str(" · ");
+                said.push_str(document);
             }
             // What goes on after a wait is no call of what armed it.
             if let Some(wait) = call.continuation {

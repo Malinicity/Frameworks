@@ -10,6 +10,8 @@ mod debug;
 mod facade;
 mod failure;
 mod host;
+#[cfg(debug_assertions)]
+mod inspect;
 mod locator;
 mod net;
 mod relay;
@@ -33,6 +35,8 @@ pub use host::{
     InstallError, WorldUnavailable, component_of, install, library, shutdown, with_world,
     with_world_or_later,
 };
+#[cfg(debug_assertions)]
+pub use inspect::{Inspection, inspect};
 pub use locator::{actor, find_for_node, node_of};
 pub use net::{
     Span as NetSpan, Way as NetWay, bind as bind_net, close as close_net, open as open_net,

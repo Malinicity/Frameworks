@@ -95,7 +95,8 @@ pub(super) fn marked(machine: &Machine) -> Vec<Marked<'_>> {
             }
             // The engine names the points of a blend space by their order.
             let path = match played {
-                AnimationMotion::Clip(_) => path.clone(),
+                // An alias plays no clip, so it is never here.
+                AnimationMotion::Clip(_) | AnimationMotion::Alias(_) => path.clone(),
                 AnimationMotion::Space(_) => [&path, "/", &point.to_string()].concat(),
             };
             found.push(Marked {

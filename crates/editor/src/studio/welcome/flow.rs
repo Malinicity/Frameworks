@@ -230,7 +230,7 @@ impl Studio {
         }
         match self.hub.startup.take() {
             Some(request) => self.inspect(request),
-            None => Task::none(),
+            None => self.open_recovered(),
         }
     }
 

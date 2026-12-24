@@ -7,7 +7,8 @@
 //! follows the plan.
 
 use super::fuse::{self, Push};
-use crate::ir::{BlockId, Function, LocalId, Rvalue, Stmt, Term};
+use super::lend::Lent;
+use crate::ir::{BlockId, Function, LocalId, Program, Rvalue, Stmt, Term};
 use crate::limits::{DATA, Left};
 use crate::live::{Live, Set, Skip, atoms_of, captured, defs_of, term_atoms};
 use crate::refusal::Refusal;
@@ -27,6 +28,8 @@ pub(super) struct Plan {
     /// Locals that may already hold a value when they are written again, or
     /// that a push changes in place.
     pub mutable: BTreeSet<LocalId>,
+    /// Temporaries without a local, borrowed where they are read.
+    pub lent: Lent,
 }
 
 /// Whether the value can fault, so that it has to run even if nobody reads
@@ -78,6 +81,7 @@ fn reachable(function: &Function) -> BTreeSet<BlockId> {
 
 impl Plan {
     pub fn of(
+        program: &Program,
         function: &Function,
         folded: &BTreeMap<LocalId, Vec<crate::ir::Const>>,
     ) -> Result<Self, Refusal> {
@@ -108,6 +112,13 @@ impl Plan {
             }
             live = Live::within(function, &skip, &mut data)?;
         }
+        // Lending has a bound of its own: without room it only lends less.
+        let lent = Lent::of(program, function, &skip, &mut Left(DATA));
+        if !lent.is_empty() {
+            // What a statement borrows from has to be there still.
+            let reads = lent.reads(function, &skip);
+            live = Live::lending(function, &skip, &reads, &mut data)?;
+        }
         let mut plan = Self {
             live,
             skip,
@@ -115,9 +126,14 @@ impl Plan {
             stored: BTreeSet::new(),
             read: BTreeSet::new(),
             mutable: BTreeSet::new(),
+            lent,
         };
         plan.collect(function, &reach, folded);
         plan.mutations(function, &reach);
+        for id in plan.lent.ids() {
+            plan.stored.remove(&id);
+            plan.read.remove(&id);
+        }
         Ok(plan)
     }
 

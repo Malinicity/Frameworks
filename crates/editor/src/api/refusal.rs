@@ -69,6 +69,8 @@ pub(crate) struct Refusal {
     pub(crate) code: Code,
     /// For a person. What to do is told by the code.
     pub(crate) message: String,
+    /// The digest of the changes that were listed, which accepting them takes.
+    changes: Option<String>,
 }
 
 impl Refusal {
@@ -76,13 +78,28 @@ impl Refusal {
         Self {
             code,
             message: message.into(),
+            changes: None,
+        }
+    }
+
+    /// The same, of the changes that `digest` names.
+    pub(crate) fn listing(self, digest: &str) -> Self {
+        Self {
+            changes: Some(String::from(digest)),
+            ..self
         }
     }
 
     pub(crate) fn json(&self) -> Json {
-        object([
-            ("code", text(self.code.name())),
-            ("message", text(&self.message)),
-        ])
+        let code = text(self.code.name());
+        let message = text(&self.message);
+        match &self.changes {
+            Some(changes) => object([
+                ("code", code),
+                ("message", message),
+                ("changes", text(changes)),
+            ]),
+            None => object([("code", code), ("message", message)]),
+        }
     }
 }

@@ -6,8 +6,8 @@ use visual::authoring::Refactor;
 use visual::catalog::{Availability, Catalog, Owner};
 use visual::graph::{DataType, Float, Literal, Pin, SymbolId};
 use visual::semantic::{
-    Edges, Holding, NativeSort, PartId, SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange,
-    WidgetClass, WidgetEdit, WidgetProperty, WidgetSide, WidgetSignal,
+    Edges, FocusMode, Holding, MouseFilter, NativeSort, PartId, SizeFlags, Sizing, TextureFile,
+    ThemeFile, ValueRange, WidgetClass, WidgetEdit, WidgetProperty, WidgetSide, WidgetSignal,
 };
 
 fn owner(name: &str, holding: Holding, lineage: &[&str]) -> Owner {
@@ -254,6 +254,43 @@ fn a_widget_that_calls_methods_is_built_by_their_class() -> Outcome {
 }
 
 #[test]
+fn clipping_a_tooltip_and_how_input_is_taken_are_given_by_direct_calls() -> Outcome {
+    let mut fixture = Fixture::new(0x98)?;
+    let menu = menu(&mut fixture)?;
+    let plain = compiled(&fixture)?;
+    let plain = text(&plain, "src/classes.rs")?;
+    for absent in [
+        "set_clip_contents",
+        "set_tooltip_text",
+        "set_mouse_filter",
+        "set_focus_mode",
+    ] {
+        assert!(!plain.contains(absent), "`{absent}` in:\n{plain}");
+    }
+    for (node, property) in [
+        (menu.list, WidgetProperty::Clip(true)),
+        (menu.play, WidgetProperty::Tooltip("Start \"now\"".into())),
+        (menu.play, WidgetProperty::Mouse(Some(MouseFilter::Pass))),
+        (menu.quit, WidgetProperty::FocusMode(Some(FocusMode::Never))),
+        (menu.root, WidgetProperty::Mouse(Some(MouseFilter::Ignore))),
+    ] {
+        set(&mut fixture, menu.widget, node, property)?;
+    }
+    let generated = compiled(&fixture)?;
+    holds(
+        text(&generated, "src/classes.rs")?,
+        &[
+            "set_clip_contents(true);",
+            "set_tooltip_text(\"Start \\\"now\\\"\");",
+            "set_mouse_filter(godot::classes::control::MouseFilter::PASS);",
+            "set_mouse_filter(godot::classes::control::MouseFilter::IGNORE);",
+            "set_focus_mode(godot::classes::control::FocusMode::NONE);",
+        ],
+    );
+    Ok(())
+}
+
+#[test]
 fn a_toggle_a_texture_and_values_are_given_by_direct_calls() -> Outcome {
     let mut fixture = Fixture::new(0x96)?;
     let menu = menu(&mut fixture)?;
@@ -403,5 +440,128 @@ fn a_widget_is_built_by_one_line_of_classes_of_controls() -> Outcome {
     }
     let refusal = refused(&fixture)?;
     assert!(matches!(refusal.reason, Reason::Widget { .. }), "{refusal}");
+    Ok(())
+}
+
+/// A widget of one root, called `name`.
+fn named(fixture: &mut Fixture, name: &str) -> Made<SymbolId> {
+    let id = fixture.declare(&Refactor::CreateWidget)?;
+    let name = name.into();
+    fixture.commit(&Refactor::Rename { id, name })?;
+    Ok(id)
+}
+
+fn nest(holder: SymbolId, widget: SymbolId) -> Refactor {
+    let edit = WidgetEdit::Nest {
+        parent: PartId(1),
+        at: None,
+        widget,
+        name: "Held".into(),
+        anchors: Edges::default(),
+        offsets: Edges::default(),
+    };
+    Refactor::EditWidget { id: holder, edit }
+}
+
+/// The same of a widget that `of` declares, imported when it is another document.
+fn nest_from(holder: SymbolId, of: &Fixture, widget: SymbolId) -> Refactor {
+    Refactor::NestWidget {
+        id: holder,
+        parent: PartId(1),
+        at: None,
+        of: visual::semantic::Origin {
+            document: of.authoring.id(),
+            symbol: widget,
+        },
+        name: "Held".into(),
+        anchors: Edges::default(),
+        offsets: Edges::default(),
+    }
+}
+
+#[test]
+fn an_instance_of_a_widget_is_made_of_its_class_and_follows_it() -> Outcome {
+    let mut fixture = Fixture::new(0x98)?;
+    let card = named(&mut fixture, "Card")?;
+    let screen = named(&mut fixture, "Screen")?;
+    fixture.commit(&nest(screen, card))?;
+    // Its identity follows the name of the class.
+    let made = |name: &str| ["let made = <crate::classes::", name].concat();
+    let generated = compiled(&fixture)?;
+    holds(
+        text(&generated, "src/classes.rs")?,
+        &[
+            &made("Card"),
+            "(&made);",
+            "made.upcast::<godot::classes::Control>();",
+            "set_name(\"Held\")",
+            "set_anchor_ex(godot::builtin::Side::RIGHT, 0.0_f64 as f32)",
+            "set_offset(godot::builtin::Side::BOTTOM, 0.0_f64 as f32)",
+        ],
+    );
+
+    // It is named by what it is, so another name of it is followed.
+    let name = "Tile".into();
+    fixture.commit(&Refactor::Rename { id: card, name })?;
+    let generated = compiled(&fixture)?;
+    holds(text(&generated, "src/classes.rs")?, &[&made("Tile")]);
+
+    // Neither can hold the other round.
+    assert!(fixture.commit(&nest(card, screen)).is_err());
+    assert!(fixture.commit(&nest(card, card)).is_err());
+
+    // A widget that is gone is told, and nothing is built.
+    fixture.commit(&Refactor::Delete(card))?;
+    let found = fixture.authoring.diagnostics();
+    let gone = |held: &visual::authoring::Diagnostic| held.code.id() == "FW0052";
+    assert!(found.iter().any(gone), "{found:?}");
+    assert!(compiled(&fixture).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_widget_of_another_document_is_imported_and_cannot_go_round() -> Outcome {
+    let mut one = Fixture::new(0x99)?;
+    let mut two = Fixture::new(0x9a)?;
+    let screen = named(&mut one, "Screen")?;
+    let card = named(&mut two, "Card")?;
+    // The class is that of the functions the widget calls, and not one of its name.
+    let control = taken(&mut two, "Control")?;
+    let hud = class_of(&mut two, "Hud", control)?;
+    let entered = two.method(hud, "entered", Vec::new(), Vec::new())?;
+    let handled = WidgetProperty::Handler(WidgetSignal::MouseEntered, Some(entered.id));
+    set(&mut two, card, PartId(1), handled)?;
+    one.commit(&nest_from(screen, &two, card))?;
+    let catalog = engine()?;
+    let built = |one: &Fixture, two: &Fixture| {
+        let id = two.authoring.id();
+        let input = Input::capture(&one.authoring, |held| {
+            (held == id).then_some(&two.authoring)
+        });
+        input.map(|input| compile(&input.against(Some(&catalog))))
+    };
+    let generated = built(&one, &two)??;
+    let classes = text(&generated, "src/classes.rs")?;
+    holds(classes, &["let made = <crate::classes::Hud"]);
+
+    // Each holding the other is told by the compiler, which sees both.
+    two.commit(&nest_from(card, &one, screen))?;
+    let second = one.authoring.id();
+    let first = two.authoring.id();
+    let input = Input::capture(&one.authoring, |held| match held {
+        held if held == first => Some(&two.authoring),
+        held if held == second => Some(&one.authoring),
+        _ => None,
+    })?;
+    let Err(told) = compile(&input.against(Some(&catalog))) else {
+        return Err("a widget that holds itself was built".into());
+    };
+    let told = told.all();
+    assert!(
+        told.iter()
+            .all(|held| matches!(held.reason, Reason::Widget { .. })
+                && held.to_string().contains("cannot hold itself")),
+        "{told:?}"
+    );
     Ok(())
 }

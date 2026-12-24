@@ -62,7 +62,7 @@ Reading is always granted. Each other permission comes from its own flag, for th
 
 | Verbs | Flags needed |
 |---|---|
-| `describe_project`, the `list_` and `describe_` verbs, `find_references`, `read_diagnostics`, `validate` | none |
+| `describe_project`, the `list_` and `describe_` verbs (all but `list_tools`), `find_references`, `read_diagnostics`, `validate`, `diff` | none |
 | `create_document`, `edit_document` | `--allow-edit` |
 | `compile` | `--allow-compile` |
 | `build` | `--allow-compile`, `--allow-execute`, and `--godot EXE` |
@@ -81,7 +81,7 @@ Reading is always granted. Each other permission comes from its own flag, for th
 
 `build`, `publish`, `export` and `run_tool` also run code of the project (Cargo build scripts, procedural macros, native libraries, tools). The project must have been allowed to run in the editor, or the invocation must state `--trust`, which is never written anywhere. The grant is asked again before each step that runs code. A permission is not trust and trust is not a permission. The interface cannot grant, store or withdraw the grant of the editor. It does not sandbox anything.
 
-`path` is relative to the project, made of ordinary names, with no link or junction on the way. Edits are refused in `addons/` and `frameworks/` at the root of the project, in any `frameworks_generated` folder and in hidden folders.
+`path` is relative to the project, made of ordinary names, with no link or junction on the way. Edits are refused in `addons/` and `frameworks/` at the root of the project, in any `frameworks_generated` folder and in hidden folders. A tool writes and moves nothing in `addons/` or `frameworks/` either, run from here or from the editor.
 
 ## Revisions and snapshots
 
@@ -157,7 +157,7 @@ The batch below declares a class with a variable and a function, and makes the f
 | `create_graph` | `name` | yes |
 | `rename_graph` | `graph`, `name` | |
 | `delete_graph` | `graph` (the body of a function goes with its function) | |
-| `add_node` | `graph`, `kind`, `x?`, `y?` | yes |
+| `add_node` | `graph`, `kind`, `x?`, `y?`; `class?` for a word of the [catalog](#the-engine-and-project-catalog) | yes |
 | `move_node` | `graph`, `node`, `x`, `y` | |
 | `remove_node` | `graph`, `node` | |
 | `set_node` | `graph`, `node`, and at least one of `title?`, `value?`, `enabled?`, `breakpoint?`, `development?` | |
@@ -213,6 +213,9 @@ Every verb here takes `path` and optionally `revision`. Those that list also tak
 | `list_symbols` | | `symbol`, `sort`, `name`, `owner`, `graph`, and `type` where it has one |
 | `list_nodes` | `graph` | `node`, `kind`, `title`, `symbols`, `position`, `enabled`, `breakpoint`, `development` |
 | `list_node_kinds` | `graph` | `kind`, `title`, `category`: what can be added to the graph |
+| `list_catalog` | `graph`, `text?` or `owner?`, `class?` | [the catalog](#the-engine-and-project-catalog) |
+| `describe_catalog` | `graph`, `kind`, `class?` (no paging) | `entry`, `effects` and pins of one catalog entry |
+| `diff` | `against` | [what differs](#comparing-two-versions) |
 | `list_pins` | `graph`, `node?` | `node`, `pin`, `direction`, `label`, `type`, `type_name` |
 | `list_edges` | `graph` | `from`, `to`, `type`, `type_name` |
 | `describe_node` | `graph`, `node` | `definition`: the node with values, defaults and connections |
@@ -289,6 +292,19 @@ Every verb here takes `path` and optionally `revision`. Those that list also tak
   { "path": "doors.fwdoc", "role": "declaration", "graph": null, "node": null },
   { "path": "doors.fwdoc", "role": "read", "graph": 1, "node": 1 },
   { "path": "doors.fwdoc", "role": "write", "graph": 1, "node": 4 } ] } } }
+```
+
+### Comparing two versions
+
+`diff` is the editor's Diff: `path` is the newer version and `against` an older copy of the same document, inside the project. A file of another document is refused with `malformed_request`. It writes nothing. `revision` is that of `path`. It pages `changes`, each with `edited` (`added`, `removed`, `changed`), `subject`, the `symbol`, `graph`, `node`, `pin` or `frame` it is about, `label`, `looks_only` (only placement or looks differ) and `facts`: what differs, each with `name`, `before` and `after` (`null` where a side has none). The answer also holds `document` and `against` with their revisions.
+
+```json request
+{ "version": 1, "id": "11b", "verb": "diff", "params": { "path": "doors.fwdoc", "against": "doors.fwdoc" } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "verb": "diff", "result": {
+  "total": 0, "offset": 0, "next": null, "changes": [] } } }
 ```
 
 ## Checking and compiling
@@ -378,7 +394,7 @@ A dry run needs no confirmation and says what would be lost: here the two nodes 
 
 ## The node catalog
 
-`list_node_kinds` answers what can be added to one graph, from the same source as the editor's Palette: the nodes of the language, then those of what the document declares and can be seen there, then those of engine values. It does not read the engine catalog. Take `kind` words from it.
+`list_node_kinds` answers what can be added to one graph, from the same source as the editor's Palette: the nodes of the language, then those of what the document declares and can be seen there, then those of engine values. It does not hold the members of the engine or of extensions: those are the [catalog](#the-engine-and-project-catalog). Take `kind` words from one of the two.
 
 ```json request
 { "version": 1, "id": "17b", "verb": "list_node_kinds",
@@ -427,6 +443,22 @@ A word that reads is not yet a node that compiles: what is visible from the grap
 ```
 
 To find out about a node: find it in `list_node_kinds`, add it, read its pins with `describe_node` (a dry run lists none) and run `validate`.
+
+### The engine and project catalog
+
+The methods, properties, signals and constants of the engine (physics, input and the rest) and of the classes of the project's extensions are read from the catalog the editor stored, as its Palette offers them. No engine is started. With none stored the answer is `not_found`: run Tools > Sync Project Catalog in the editor, once for the engine and again when an extension changes. `project_classes` says whether the classes of the extensions are among them, and `engine` which engine said the rest.
+
+`list_catalog` without `text` and `owner` lists the classes (`owner`, `sort`, `members`). `text` finds what the Palette finds for it (at most 60), and `owner` lists everything of one class. Each entry has `kind`, `title`, `owner`, `usable` and `reason`. `describe_catalog` adds `help`, `effects` (`member`, `cost`, `editor_only`, and for a method `static`, `reads_only`, `overridable`) and either `node_title`, `inputs` and `outputs` of the node or, for an override, `parameters` and `results`.
+
+A `kind` is `catalog:` and a verb, then the class and member: `call`, `get`, `set`, `emit`, `handler`, `await`, `connect`, `disconnect`, `disconnect_all`, `is_connected`, `override`, as in `catalog:call:Input.is_action_pressed`; `catalog:extend:Class` and `catalog:type:Class` for the class itself. `catalog:unavailable:` entries are refused by `add_node` with their `reason`. `add_node` takes these words; `class` (a number or `@name`) stands for the class selected in the Inspector, which extending and overriding use. An override or an extension changes declarations, so its receipt reports `graph` or `symbol` instead of `node`.
+
+```json request
+{ "version": 1, "id": "17d", "verb": "list_catalog", "params": { "path": "doors.fwdoc", "graph": 1 } }
+```
+
+```json answer
+{ "outcome": "refused", "refusal": { "code": "not_found" } }
+```
 
 ```json request --allow-edit
 { "version": 1, "id": "18", "verb": "edit_document", "params": {
@@ -514,9 +546,81 @@ To find out about a node: find it in `list_node_kinds`, add it, read its pins wi
 { "outcome": "done", "receipt": { "result": { "written": true, "diagnostics": [] } } }
 ```
 
+## Handwritten Rust modules
+
+A project may hold Rust of its own in `res://rust_modules/`. It is written with your own file tools; this interface neither reads nor writes it.
+
+- Every `name.rs` in the folder, and every folder `name/` with a `mod.rs`, is one module. There is no root file. A module is named with letters, digits and `_`, and reaches another as `crate::modules::name`.
+- `build`, `publish`, `export` and Run compile the modules into the game library, beside the generated code: one library, one registration, one world. The project needs at least one document; without one there is no game library and the folder is not compiled.
+- A module uses `godot`, and `gas_core`, `gas_godot`, `rpg_godot`, `dialogue_core`, `inventory_core`, `quest_core`, `states_core` and `states_godot` when the documents already bring the cores into the library. No other dependency can be added. It calls a class of the documents through the engine, as `node.call("method", &[...])`: the Rust names of generated types are not stable.
+- A class registered with `#[derive(GodotClass)]` must have a name no engine class, document class, core class or other module has. `#[gdextension]` is refused.
+- Errors and warnings of the compiler name the file of the module and its line. A warning does not stop the build. An edit of any file in the folder makes a new build.
+- Graphs see a new or changed class, method or signal after a `publish` and then Tools > Sync Project Catalog in the editor, as for any extension.
+
+```rust
+use godot::prelude::*;
+
+#[derive(GodotClass)]
+#[class(init, base=Node)]
+struct Scoreboard {
+    base: Base<Node>,
+    points: i64,
+}
+
+#[godot_api]
+impl Scoreboard {
+    #[func]
+    fn add(&mut self, points: i64) -> i64 {
+        self.points += points;
+        self.points
+    }
+}
+```
+
+## Extension manifests
+
+An extension of the project may say more about itself in `<name>.fwext`, a text file beside its `<name>.gdextension`. It is optional data: it declares no code and no path, grants nothing and changes no call. It adds words to the help of classes and members the engine reports, and it can refuse a project it does not fit.
+
+```ini
+; items.fwext, beside items.gdextension
+[extension]
+identity="acme.items"
+provenance="https://example.com/items"
+version="1.2"
+compatibility_minimum="4.8"
+compatibility_maximum="4.8"
+
+[class name="Inventory"]
+label="Inventory"
+category="Acme/Items"
+help="Holds the items of an actor."
+
+[member class="Inventory" name="count"]
+label="Count items"
+signature="(String) -> i64"
+effect="read-only"
+pin/item="A registered item."
+```
+
+Every value is a text between quotes, `;` starts a comment, and a section or key that is not listed here, or written twice, is refused. A file holds at most 256 KiB.
+
+| Section | Keys |
+|---|---|
+| `[extension]`, once | `identity` (ASCII letters, digits, `.`, `-` and `_`, at most 128), `provenance` (one line), `version`, `compatibility_minimum`; optional `compatibility_maximum` and `dependencies` |
+| `[class name="…"]` | optional `label`, `category` (parts separated by `/`) and `help` |
+| `[member class="…" name="…"]` | optional `label`, `category`, `help`, `signature`, `effect` and `pin/<name>` |
+
+- A version is one to three numbers. `compatibility_maximum` compares only the numbers it writes, so `4.8` admits every 4.8.
+- `dependencies=PackedStringArray("acme.core>=1.0", "acme.text")` names other manifests of the project by `identity`, each with an optional least version. No two manifests declare one identity.
+- A class or member is one the extension adds, not one of the engine, and is noted once in the project.
+- `signature` is `(types) -> result` of a method, `(types)` of a signal and the type of a property or constant, as the engine reports them; the refusal of a wrong one says what it reports. `signature` and `pin/<name>` take a member a document can use.
+- `effect` takes only `"read-only"`. It is shown in the help; calls are still taken as writing.
+
+A manifest is refused with its file and line, as `invalid_manifest` in this interface. `compile` and `build` check them without running the engine: the engine version against the engine the editor last read, and classes, members, signatures and pins against the classes last read with the same extensions. With no such record those are checked when a build reads the classes. A manifest removed after the classes were read is refused until the catalogue is synchronised in the editor.
+
 ## Building and publishing
 
-`build` (`profile`: `debug` or `release`) builds the library of the game with Cargo and the engine and publishes nothing. `publish` (`profile`, `accept_changes?`) builds it and writes it into the project. Both answer `profile`, `compiles`, `content_hash`, `refusals`, `warnings`, `output` (build lines that lead to document, graph, node or symbol), `built` (`generation`, `identity`, `library`, or `null`) and `published`. A publication that would break scenes is refused with `confirmation_required` until `accept_changes` accepts it. It cannot be taken back through the interface.
+`build` (`profile`: `debug` or `release`) builds the library of the game with Cargo and the engine and publishes nothing. `publish` (`profile`, `accept_changes?`) builds it and writes it into the project. Both answer `profile`, `compiles`, `content_hash`, `refusals`, `warnings`, `output` (build lines that lead to document, graph, node or symbol), `built` (`generation`, `identity`, `library`, or `null`) and `published`. A publication that would break scenes is refused with `confirmation_required`: the refusal lists what would change and names that list in `changes`. The same request with `"accept_changes": "<changes>"` makes exactly those changes; when what would change is no longer that list, it is refused with `stale_revision`, the new list and its `changes`. A publication cannot be taken back through the interface.
 
 ```json request --allow-compile
 { "version": 1, "id": "25", "verb": "build", "params": { "profile": "debug" } }
@@ -550,7 +654,7 @@ The project below was never allowed to run, so it is refused before the engine i
 
 ### Editor tools
 
-A tool is a function of a document configured with `tool`, as Tools > Resource Tools runs it. `list_tools` (`offset?`, `limit?`) compiles them in memory and answers `tools`, each with `class`, `function` and `params`: `name`, `type` (`bool`, `int`, `float`, `text`, `resource`), `class` and `stored` for a resource, and `default`.
+A tool is a function of a document configured with `tool`, as Tools > Resource Tools runs it. `list_tools` (`offset?`, `limit?`) compiles them in memory and answers `tools`, each with `class`, `function` and `params`: `name`, `type` (`bool`, `int`, `float`, `text`, `resource`), `class` and `stored` for a resource, and `default`. A function configured with `tool` that cannot be one (it gives a result, or has a parameter of a type a form cannot ask for) is not in `tools`: it is in `left_out` (with `left_out_total`), each with `class`, `function` and `why`, and `run_tool` of it says the same. Tools > Resource Tools lists them too.
 
 `run_tool` takes `class`, `function`, and optionally `arguments` (an object of texts by parameter name; a parameter that is not named takes its default), `scene` (`res://…`), `nodes` (paths in that scene, `.` for its root), `profile` (`debug` if not given), `apply` and `proposal`. It builds the project and runs the tool on a copy, so it changes nothing, and answers `title`, `sets`, `files`, `moves`, `reports` (each with its `_total`) and `proposal`. With `"apply": true` and that `proposal` it runs the tool again and writes exactly what it proposes, or refuses with `stale_revision` when it proposes something else. Files that move are imported again by the engine; `applied` says the files were written and `import_error` why the import failed. The interface cannot undo it.
 
@@ -693,7 +797,7 @@ The game is there now, so it is only replaced when the request says so.
   "compiles": true, "total": 1, "tools": [
     { "class": "Moves", "function": "move_scene", "params": [
       { "name": "from", "type": "text", "default": "" },
-      { "name": "to", "type": "text", "default": "" } ] } ] } } }
+      { "name": "to", "type": "text", "default": "" } ] } ], "left_out": [], "left_out_total": 0 } } }
 ```
 
 A preview changes nothing. The paths are given as arguments: a file that a document of the project names is not moved.
@@ -757,10 +861,10 @@ Each block below is one message to a server of its own.
 ```json mcp-answer
 { "id": 2, "result": { "resultType": "complete", "tools": [
   { "name": "describe_project" }, { "name": "list_graphs" }, { "name": "list_symbols" },
-  { "name": "list_nodes" }, { "name": "list_node_kinds" }, { "name": "list_pins" },
-  { "name": "list_edges" },
+  { "name": "list_nodes" }, { "name": "list_node_kinds" }, { "name": "list_catalog" },
+  { "name": "describe_catalog" }, { "name": "list_pins" }, { "name": "list_edges" },
   { "name": "describe_node" }, { "name": "describe_symbol" }, { "name": "find_references" },
-  { "name": "read_diagnostics" }, { "name": "validate" } ] } }
+  { "name": "read_diagnostics" }, { "name": "validate" }, { "name": "diff" } ] } }
 ```
 
 ```json mcp
@@ -813,11 +917,11 @@ An answer over its limit is replaced by `payload_too_large`. What the request di
 | `not_a_project` | No `project.godot`, or more than one project manifest |
 | `not_found` | No such file, graph, node, declaration or port; also `build` without `--godot` |
 | `unreadable` | A file or document could not be read |
-| `stale_revision` | The document, what the project compiles to or what a tool proposes changed |
+| `stale_revision` | The document, what the project compiles to, what a tool proposes or the list `accept_changes` names changed |
 | `untrusted_project` | The project was not allowed to run |
 | `edit_refused` | The document does not admit the edit |
 | `already_exists` | The file is there |
-| `confirmation_required` | Needs `confirm`, `upgrade`, `accept_changes`, `replace` or `proposal`; the message says which |
+| `confirmation_required` | Needs `confirm`, `upgrade`, `accept_changes` (the `changes` of the refusal), `replace` or `proposal`; the message says which |
 | `write_failed` | The file could not be written |
 | `cancelled` | The work was stopped |
 | `build_failed` | The build, publication or export ended without what was asked |
@@ -831,7 +935,7 @@ An answer over its limit is replaced by `payload_too_large`. What the request di
 - Write a game outside the project, or undo what a publication, an export or a tool wrote.
 - Delete, rename or move a document, create a project or edit its manifest.
 - Change more than one document in one transaction.
-- List the engine catalog, or add a member of the engine or of the project catalog to a document. Declarations a document already holds can be used.
+- Ask an engine for its catalog. Only a catalog the editor stored can be listed and added from.
 - Read or write generated or handwritten Rust, scenes or assets.
 - Show or preview anything, or see unsaved work of an open editor.
 - Grant trust, change preferences or install tools.

@@ -7,8 +7,8 @@ use visual::document::{decode, encode};
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
     Animation, AnimationCondition, AnimationEdit, AnimationError, AnimationFault, AnimationMotion,
-    BlendAxes, BlendPoint, BlendSpace, LayerWeight, ParameterValue, PartId, RootMotion,
-    TransitionDraft,
+    BlendAxes, BlendPoint, BlendSpace, Comparison, LayerWeight, ParameterValue, PartId, RootMotion,
+    StateAlias, TransitionDraft,
 };
 
 fn machine(fixture: &Fixture, id: SymbolId) -> Made<Animation> {
@@ -219,11 +219,8 @@ fn one_transition_wins_and_always_the_same_one() -> Outcome {
     let ended = add(held.walk, 0, ends)?;
     let now = machine(&fixture, id)?;
     let winner = |moving: bool, done: bool| {
-        let won = now.winner(
-            held.idle,
-            |parameter| parameter == held.moving && moving,
-            done,
-        );
+        let flag = |parameter| Some(ParameterValue::Flag(parameter == held.moving && moving));
+        let won = now.winner(held.idle, flag, done);
         won.map(|transition| transition.id)
     };
     assert_eq!(winner(false, false), None);
@@ -232,10 +229,15 @@ fn one_transition_wins_and_always_the_same_one() -> Outcome {
         Some(first),
         "lowest number, then oldest"
     );
-    assert_eq!(winner(true, true), Some(ended));
+    assert_eq!(
+        winner(true, true),
+        Some(first),
+        "a parameter is heard before the end of the clip, whatever the numbers"
+    );
     assert_eq!(winner(false, true), Some(ended));
     assert!(first < tied && late < first);
-    assert_eq!(now.winner(held.walk, |_| true, true), None);
+    let all = |_| Some(ParameterValue::Flag(true));
+    assert_eq!(now.winner(held.walk, all, true), None);
     Ok(())
 }
 
@@ -268,7 +270,8 @@ fn what_names_something_gone_is_told_and_kept() -> Outcome {
             AnimationFault::Parameter(back),
         ]
     );
-    assert_eq!(now.winner(held.idle, |_| true, true), None);
+    let all = |_| Some(ParameterValue::Flag(true));
+    assert_eq!(now.winner(held.idle, all, true), None);
     let found = fixture.authoring.diagnostics();
     for code in [Code::MissingAnimationState, Code::MissingAnimationParameter] {
         assert!(
@@ -515,5 +518,134 @@ fn a_machine_is_written_whole_and_only_under_its_schema() -> Outcome {
         assert!(text.contains(from), "{from}: {text}");
         assert!(decode(&text.replacen(from, to, 1)).is_err(), "{to}");
     }
+    Ok(())
+}
+
+/// The walker with the number parameter `speed` and the alias `Moving`, of its
+/// walk and run.
+fn ruled(fixture: &mut Fixture) -> Made<(Walker, PartId, PartId)> {
+    let held = walker(fixture)?;
+    let start = ParameterValue::Number(Float::ZERO);
+    let what = AnimationEdit::AddParameter {
+        name: "speed".into(),
+        start,
+    };
+    let speed = made(fixture, held.id, what)?;
+    let what = AnimationEdit::AddAlias {
+        name: "Moving".into(),
+    };
+    let moving = made(fixture, held.id, what)?;
+    let what = AnimationEdit::SetAlias {
+        state: moving,
+        alias: StateAlias::Of(vec![held.walk, held.run]),
+    };
+    edit(fixture, held.id, what)?;
+    Ok((held, speed, moving))
+}
+
+fn compares(parameter: PartId, comparison: Comparison, against: f64) -> Made<AnimationCondition> {
+    Ok(AnimationCondition::Compare {
+        parameter,
+        comparison,
+        against: Float::new(against).ok_or("not finite")?,
+    })
+}
+
+#[test]
+fn a_number_is_compared_and_an_alias_leads_from_each_state_it_stands_for() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let (held, speed, alias) = ruled(&mut fixture)?;
+    let fast = compares(speed, Comparison::Greater, 0.5)?;
+    let slow = compares(speed, Comparison::AtMost, 0.5)?;
+    let what = AnimationEdit::AddTransition(draft(held.idle, held.walk, 0, fast)?);
+    let goes = made(&mut fixture, held.id, what)?;
+    let what = AnimationEdit::AddTransition(draft(alias, held.idle, 0, slow)?);
+    let stops = made(&mut fixture, held.id, what)?;
+    let now = machine(&fixture, held.id)?;
+    assert!(now.faults().is_empty(), "{:?}", now.faults());
+    let taken = |from, value: f64| {
+        let given = |id| {
+            let value = Float::new(value).map(ParameterValue::Number);
+            value.filter(|_| id == speed)
+        };
+        now.winner(from, given, false).map(|held| held.id)
+    };
+    assert_eq!(taken(held.idle, 0.5), None);
+    assert_eq!(taken(held.idle, 0.6), Some(goes));
+    assert_eq!(taken(held.walk, 0.5), Some(stops));
+    assert_eq!(taken(held.run, 0.0), Some(stops));
+    assert_eq!(taken(held.run, 0.6), None);
+    assert_eq!(taken(alias, 0.0), None, "a machine is never in an alias");
+
+    let text = written(&fixture)?;
+    assert!(text.starts_with("frameworks-document 18\n"), "{text}");
+    let older = text.replacen("frameworks-document 18", "frameworks-document 17", 1);
+    assert!(decode(&older).is_err(), "rules under an older header");
+
+    // A state that is deleted is stood for no more; an alias of none says so.
+    edit(&mut fixture, held.id, AnimationEdit::DeleteState(held.run))?;
+    let every = AnimationEdit::SetAlias {
+        state: alias,
+        alias: StateAlias::Every,
+    };
+    let now = machine(&fixture, held.id)?;
+    let stood = now.state(alias).and_then(|held| held.motion.alias());
+    assert_eq!(stood, Some(&StateAlias::Of(vec![held.walk])));
+    let none = AnimationEdit::SetAlias {
+        state: alias,
+        alias: StateAlias::Of(Vec::new()),
+    };
+    edit(&mut fixture, held.id, none)?;
+    let now = machine(&fixture, held.id)?;
+    assert_eq!(now.faults(), [AnimationFault::Nowhere(stops)]);
+    written(&fixture)?;
+
+    // The engine keeps one transition from a state to another.
+    edit(&mut fixture, held.id, every)?;
+    let what = AnimationEdit::AddTransition(draft(held.walk, held.idle, 1, fast)?);
+    let second = made(&mut fixture, held.id, what)?;
+    let now = machine(&fixture, held.id)?;
+    assert_eq!(now.faults(), [AnimationFault::Repeated(second)]);
+    assert!(written(&fixture)?.contains(" every\n"));
+    Ok(())
+}
+
+#[test]
+fn an_alias_neither_plays_nor_is_led_to_nor_started_in() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let (held, speed, alias) = ruled(&mut fixture)?;
+    let id = held.id;
+    let ends = AnimationCondition::AtEnd;
+    let cases = [
+        AnimationEdit::SetEntry(alias),
+        AnimationEdit::AddTransition(draft(held.idle, alias, 0, ends)?),
+        AnimationEdit::SetClip {
+            state: alias,
+            clip: "idle".into(),
+        },
+        AnimationEdit::SetAlias {
+            state: held.walk,
+            alias: StateAlias::Every,
+        },
+        AnimationEdit::SetAlias {
+            state: alias,
+            alias: StateAlias::Of(vec![alias]),
+        },
+        AnimationEdit::SetAlias {
+            state: alias,
+            alias: StateAlias::Of(vec![held.walk, held.walk]),
+        },
+    ];
+    for what in cases {
+        let said = refused(&fixture, id, what.clone());
+        assert_eq!(said, Some(AnimationError::Alias.message()), "{what:?}");
+    }
+    let flag = compares(held.moving, Comparison::Equal, 1.0)?;
+    let what = AnimationEdit::AddTransition(draft(held.idle, held.walk, 0, flag)?);
+    let missing = Some(AnimationError::Missing.message());
+    assert_eq!(refused(&fixture, id, what), missing, "a flag is no number");
+    let number = AnimationCondition::Parameter(speed);
+    let what = AnimationEdit::AddTransition(draft(held.idle, held.walk, 0, number)?);
+    assert_eq!(refused(&fixture, id, what), missing, "a number is no flag");
     Ok(())
 }

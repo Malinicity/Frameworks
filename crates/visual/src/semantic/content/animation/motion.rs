@@ -20,6 +20,17 @@ pub enum AnimationMotion {
     Clip(Box<str>),
     /// Several clips mixed by where the parameters are among them.
     Space(BlendSpace),
+    /// Nothing: a state that only stands for others, as the source of the
+    /// transitions that leave from it. A layer plays none.
+    Alias(StateAlias),
+}
+
+/// The states an alias stands for. It never stands for an alias.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StateAlias {
+    /// Every state, those made later too.
+    Every,
+    Of(Vec<PartId>),
 }
 
 /// The number parameters that place a blend space; none while none is chosen.
@@ -120,6 +131,7 @@ impl AnimationMotion {
         let (one, points) = match self {
             Self::Clip(clip) => (Some(&**clip), &[][..]),
             Self::Space(space) => (None, &space.points[..]),
+            Self::Alias(_) => (None, &[][..]),
         };
         one.into_iter()
             .chain(points.iter().map(|point| &*point.clip))
@@ -127,8 +139,15 @@ impl AnimationMotion {
 
     pub const fn space(&self) -> Option<&BlendSpace> {
         match self {
-            Self::Clip(_) => None,
+            Self::Clip(_) | Self::Alias(_) => None,
             Self::Space(space) => Some(space),
+        }
+    }
+
+    pub const fn alias(&self) -> Option<&StateAlias> {
+        match self {
+            Self::Clip(_) | Self::Space(_) => None,
+            Self::Alias(alias) => Some(alias),
         }
     }
 

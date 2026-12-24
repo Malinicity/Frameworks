@@ -1,0 +1,206 @@
+//! Why an edit of a scene is not made, and what the engine answers it with.
+
+use super::super::answer::bounded;
+use crate::json::Json;
+use crate::store::StoreError;
+
+/// Why an edit is not made. Nothing is written when one is refused.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Refusal {
+    /// The root is not removed, renamed, moved or reordered.
+    Root,
+    Missing {
+        node: String,
+    },
+    /// The node is written in a scene this one instances.
+    Instanced {
+        node: String,
+    },
+    /// The node comes from the scene this one inherits.
+    Inherited {
+        node: String,
+    },
+    BadName {
+        name: String,
+    },
+    NameTaken {
+        name: String,
+    },
+    /// A node under itself.
+    Cycle {
+        node: String,
+    },
+    /// Not a class of nodes the engine can make; a game class needs the library installed.
+    UnknownClass {
+        class: String,
+    },
+    NotAScene {
+        scene: String,
+    },
+    /// A scene inside itself.
+    Recursive {
+        scene: String,
+    },
+    Index {
+        index: usize,
+    },
+    /// Not a node of the kind the transform is for.
+    WrongKind {
+        node: String,
+    },
+    NotFinite {
+        node: String,
+    },
+    /// Not a property the node keeps in its scene and lets be set.
+    NoProperty {
+        node: String,
+        property: String,
+    },
+    /// The property takes another type or class of value, or did not keep the one given.
+    BadValue {
+        node: String,
+        property: String,
+    },
+    /// The scene would still write the property after it was reset.
+    Unresettable {
+        node: String,
+        property: String,
+    },
+    NotAResource {
+        path: String,
+    },
+    /// A property of the node `by` would no longer reach what it reaches.
+    Referenced {
+        by: String,
+        property: String,
+        /// Empty for a node held as a value.
+        path: String,
+    },
+    /// A saved signal connection between `node`, which emits, and `other` would be lost.
+    Connected {
+        node: String,
+        other: String,
+    },
+    /// Another scene made of this one names the node, or the place a node would take.
+    NamedElsewhere {
+        file: String,
+    },
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let told: [&str; 5] = match self {
+            Self::Root => ["The root of a scene stays where it is", "", "", "", ""],
+            Self::Missing { node } => ["The scene has no node ", node, "", "", ""],
+            Self::Instanced { node } => [node, " belongs to an instanced scene", "", "", ""],
+            Self::Inherited { node } => [node, " is inherited from another scene", "", "", ""],
+            Self::BadName { name } => ["A node cannot be called ", name, "", "", ""],
+            Self::NameTaken { name } => ["There is already a node called ", name, "", "", ""],
+            Self::Cycle { node } => [node, " cannot go under itself", "", "", ""],
+            Self::UnknownClass { class } => ["No node can be made of ", class, "", "", ""],
+            Self::NotAScene { scene } => [scene, " is not a scene that can be used", "", "", ""],
+            Self::Recursive { scene } => [scene, " would be inside itself", "", "", ""],
+            Self::Index { index } => {
+                let index = index.to_string();
+                return ["There is no place ", &index, " among the children"]
+                    .iter()
+                    .try_for_each(|part| out.write_str(part));
+            }
+            Self::WrongKind { node } => [node, " has no transform of that kind", "", "", ""],
+            Self::NotFinite { node } => ["A number for ", node, " is not finite", "", ""],
+            Self::NoProperty { node, property } => {
+                [node, " has no property ", property, " that can be set", ""]
+            }
+            Self::BadValue { node, property } => {
+                ["The ", property, " of ", node, " does not take that value"]
+            }
+            Self::Unresettable { node, property } => {
+                ["The ", property, " of ", node, " cannot be reset"]
+            }
+            Self::NotAResource { path } => [path, " is not a resource of the project", "", "", ""],
+            Self::Referenced { by, property, path } => {
+                ["The ", property, " of ", by, " would lose its target "]
+                    .iter()
+                    .try_for_each(|part| out.write_str(part))?;
+                return out.write_str(path);
+            }
+            Self::Connected { node, other } => [
+                "A signal connection from ",
+                node,
+                " to ",
+                other,
+                " would be lost",
+            ],
+            Self::NamedElsewhere { file } => [file, " names that node", "", "", ""],
+        };
+        told.iter().try_for_each(|part| out.write_str(part))
+    }
+}
+
+/// The refusal the engine answered with.
+pub(super) fn answered(held: &Json) -> Result<Refusal, StoreError> {
+    let said = |key: &str| bounded(held, key);
+    Ok(match said("code")?.as_str() {
+        "root" => Refusal::Root,
+        "missing" => Refusal::Missing {
+            node: said("node")?,
+        },
+        "instanced" => Refusal::Instanced {
+            node: said("node")?,
+        },
+        "inherited" => Refusal::Inherited {
+            node: said("node")?,
+        },
+        "bad_name" => Refusal::BadName {
+            name: said("name")?,
+        },
+        "name_taken" => Refusal::NameTaken {
+            name: said("name")?,
+        },
+        "cycle" => Refusal::Cycle {
+            node: said("node")?,
+        },
+        "unknown_class" => Refusal::UnknownClass {
+            class: said("class")?,
+        },
+        "not_a_scene" => Refusal::NotAScene {
+            scene: said("scene")?,
+        },
+        "recursive" => Refusal::Recursive {
+            scene: said("scene")?,
+        },
+        "index" => Refusal::Index {
+            index: said("index")?
+                .parse()
+                .map_err(|_| StoreError::Refused("the answer is not well formed"))?,
+        },
+        "wrong_kind" => Refusal::WrongKind {
+            node: said("node")?,
+        },
+        "no_property" => Refusal::NoProperty {
+            node: said("node")?,
+            property: said("property")?,
+        },
+        "bad_value" => Refusal::BadValue {
+            node: said("node")?,
+            property: said("property")?,
+        },
+        "unresettable" => Refusal::Unresettable {
+            node: said("node")?,
+            property: said("property")?,
+        },
+        "not_a_resource" => Refusal::NotAResource {
+            path: said("path")?,
+        },
+        "referenced" => Refusal::Referenced {
+            by: said("by")?,
+            property: said("property")?,
+            path: said("path")?,
+        },
+        "connected" => Refusal::Connected {
+            node: said("node")?,
+            other: said("other")?,
+        },
+        _ => return Err(StoreError::Refused("the answer is not well formed")),
+    })
+}

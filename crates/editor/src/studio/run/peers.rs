@@ -40,6 +40,8 @@ pub(super) struct Peer {
     instances: Vec<u64>,
     known: BTreeMap<u64, instances::Known>,
     only: Option<u64>,
+    /// The arguments it was started with beside those of every game.
+    arguments: String,
     log: PathBuf,
     live: VecDeque<Line>,
     rules: Arc<Mutex<Rules>>,
@@ -47,6 +49,15 @@ pub(super) struct Peer {
     ended: Arc<AtomicBool>,
     waited: Option<&'static str>,
     traced: Traced,
+}
+
+/// What one game of the run says of its instances.
+pub(super) struct Told<'a> {
+    pub number: u32,
+    pub arguments: &'a str,
+    pub instances: &'a [u64],
+    pub known: &'a BTreeMap<u64, instances::Known>,
+    pub only: Option<u64>,
 }
 
 /// A game as the list of games shows it.
@@ -83,6 +94,7 @@ impl super::State {
             instances,
             known,
             only,
+            arguments,
             log,
             live,
             rules,
@@ -101,6 +113,7 @@ impl super::State {
         std::mem::swap(&mut self.instances, instances);
         std::mem::swap(&mut self.known, known);
         std::mem::swap(&mut self.only, only);
+        std::mem::swap(&mut self.arguments, arguments);
         std::mem::swap(&mut self.log, log);
         std::mem::swap(&mut self.live, live);
         std::mem::swap(&mut self.rules, rules);
@@ -108,6 +121,15 @@ impl super::State {
         std::mem::swap(&mut self.ended, ended);
         std::mem::swap(&mut self.waited, waited);
         std::mem::swap(&mut self.traced, traced);
+    }
+
+    /// Tell the selected game whether its ability systems are on screen; the
+    /// others are not.
+    pub(super) fn show_abilities(&self, shown: bool) {
+        self.traced.ask(shown, self.only);
+        for peer in &self.parked {
+            peer.traced.ask(false, peer.only);
+        }
     }
 
     /// Keep the game in front aside and put an unused one, numbered `number`,
@@ -159,6 +181,31 @@ impl super::State {
             selected: false,
         });
         let mut games: Vec<Game> = others.chain([front]).collect();
+        games.sort_by_key(|game| game.number);
+        games
+    }
+
+    /// What the selected game says of its instances.
+    pub(super) fn told_here(&self) -> Told<'_> {
+        Told {
+            number: self.number,
+            arguments: &self.arguments,
+            instances: &self.instances,
+            known: &self.known,
+            only: self.only,
+        }
+    }
+
+    /// The same of every game of the run, by their number.
+    pub(super) fn told_by_games(&self) -> Vec<Told<'_>> {
+        let others = self.parked.iter().map(|peer| Told {
+            number: peer.number,
+            arguments: &peer.arguments,
+            instances: &peer.instances,
+            known: &peer.known,
+            only: peer.only,
+        });
+        let mut games: Vec<Told<'_>> = others.chain([self.told_here()]).collect();
         games.sort_by_key(|game| game.number);
         games
     }

@@ -409,6 +409,7 @@ impl Studio {
         }
         self.project_active = !closed;
         self.prefs.project = project;
+        self.read_modules();
         self.build.epoch = self.build.epoch.wrapping_add(1);
         match self.save_preferences() {
             Ok(warning) => warning.map(Warning::message),

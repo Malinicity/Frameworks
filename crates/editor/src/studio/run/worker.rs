@@ -67,6 +67,8 @@ pub(super) struct Handle {
     only: Arc<AtomicU64>,
     /// What keeps its breakpoints those of the documents, in a debug run.
     pub(super) marks: Option<Marks>,
+    /// Why its game could not be ended cleanly, should that happen.
+    pub(super) closed: Option<oneshot::Receiver<String>>,
 }
 
 impl Handle {
@@ -87,6 +89,7 @@ impl Handle {
         let flag = Arc::clone(&ending);
         let only = Arc::new(AtomicU64::new(0));
         let filter = Arc::clone(&only);
+        let (unclosed, closed) = oneshot::channel();
         std::thread::Builder::new()
             .name(String::from("debug session"))
             .spawn(move || {
@@ -100,6 +103,7 @@ impl Handle {
                     requests: receive,
                     ending: flag,
                     only: filter,
+                    unclosed,
                 });
             })?;
         Ok(Self {
@@ -108,6 +112,7 @@ impl Handle {
             ending,
             only,
             marks: None,
+            closed: Some(closed),
         })
     }
 
@@ -205,6 +210,15 @@ fn follow(
             }
         }),
     );
+    let (into, mut told) = (Arc::clone(&feed), notice.clone());
+    session.follow_inspection(
+        compiler::INSPECTED_SYMBOL,
+        Arc::clone(&feed.asked),
+        Box::new(move |found| {
+            into.inspected(found);
+            drop(told.try_send(()));
+        }),
+    );
     let mut told = notice;
     session.follow_profile(
         compiler::PROFILE_SYMBOL,
@@ -228,6 +242,7 @@ struct Work {
     requests: mpsc::Receiver<Request>,
     ending: Arc<AtomicBool>,
     only: Arc<AtomicU64>,
+    unclosed: oneshot::Sender<String>,
 }
 
 /// The generated file and line a stop is at.
@@ -316,7 +331,12 @@ fn work(mut job: Work) {
     let launched = admitted()
         .map_err(debugger::Error::from)
         .and_then(|()| Session::launch(&job.launch));
+    let unclosed = job.unclosed;
     let started = launched.and_then(|mut session| {
+        // Nobody listening is an editor that closed.
+        session.report_to(Box::new(move |error| {
+            drop(unclosed.send(error.to_string()));
+        }));
         for group in &job.points {
             session.add_group(group.clone())?;
         }

@@ -2,7 +2,7 @@
 //! the next edit names. The engine decides what may be done when it is previewed; what is refused
 //! here is what would leave two nodes under one name, or no tree.
 
-use builder::{Origin, Refusal, SceneEdit, SceneNode};
+use builder::{Origin, PropertyValue, Refusal, SceneEdit, SceneNode};
 
 /// The characters the engine does not take in the name of a node.
 const UNNAMEABLE: [char; 6] = ['.', ':', '@', '/', '"', '%'];
@@ -279,8 +279,18 @@ impl Tree {
                 held.children.insert(*index, at);
                 Ok(node.clone())
             }
-            SceneEdit::Transform2D { node, .. } | SceneEdit::Transform3D { node, .. } => {
+            SceneEdit::Transform2D { node, .. }
+            | SceneEdit::Transform3D { node, .. }
+            | SceneEdit::Set { node, .. }
+            | SceneEdit::Reset { node, .. } => {
                 self.written(node)?;
+                if let SceneEdit::Set {
+                    value: PropertyValue::Node(target),
+                    ..
+                } = edit
+                {
+                    self.at(target)?;
+                }
                 Ok(node.clone())
             }
         }

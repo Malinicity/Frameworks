@@ -1,24 +1,27 @@
 //! The controls of a widget. Each change is one edit of the widget, so each is
 //! one step of history. Godot lays the controls out; nothing here does.
 
-use super::number;
 use crate::studio::Studio;
-use crate::studio::build::project::Folder;
-use std::sync::atomic::AtomicBool;
 use visual::authoring::{Outcome, Refactor};
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
-    Edges, PartId, SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange, Widget, WidgetClass,
+    Edges, FocusMode, MouseFilter, Origin, PartId, SizeFlags, Sizing, Widget, WidgetClass,
     WidgetEdit, WidgetGesture, WidgetNode, WidgetProperty, WidgetSide, WidgetSignal,
 };
+use written::{side, written};
 
 mod gesture;
+mod nest;
+mod written;
+
+pub use nest::instance_of;
 
 /// A field of the chosen control that is typed in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Typed {
     Name,
     Text,
+    Tooltip,
     Variation,
     Anchor(WidgetSide),
     Offset(WidgetSide),
@@ -43,6 +46,8 @@ pub enum Pick {
     Preset,
     Focus(WidgetSide),
     Handler(WidgetSignal),
+    Mouse,
+    FocusMode,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -58,6 +63,8 @@ pub enum Msg {
     /// Open a list of choices, or close it.
     Pick(Pick),
     Add(WidgetClass),
+    /// A new instance of a widget of the project under the chosen control.
+    Nest(Origin),
     Remove,
     Duplicate,
     /// Change places with the sibling before or after.
@@ -69,31 +76,15 @@ pub enum Msg {
     Expand(Axis, bool),
     Visible(bool),
     Toggle(bool),
+    Clip(bool),
+    Mouse(Option<MouseFilter>),
+    FocusMode(Option<FocusMode>),
     Focus(WidgetSide, Option<PartId>),
     Handler(WidgetSignal, Option<SymbolId>),
     Type(Typed, String),
     Commit(Typed),
     /// What was done on the picture.
     Arrange(WidgetGesture),
-}
-
-const fn side(edges: Edges, side: WidgetSide) -> Float {
-    match side {
-        WidgetSide::Left => edges.left,
-        WidgetSide::Top => edges.top,
-        WidgetSide::Right => edges.right,
-        WidgetSide::Bottom => edges.bottom,
-    }
-}
-
-const fn with_side(mut edges: Edges, side: WidgetSide, value: Float) -> Edges {
-    match side {
-        WidgetSide::Left => edges.left = value,
-        WidgetSide::Top => edges.top = value,
-        WidgetSide::Right => edges.right = value,
-        WidgetSide::Bottom => edges.bottom = value,
-    }
-    edges
 }
 
 pub const fn flags(node: &WidgetNode, axis: Axis) -> SizeFlags {
@@ -141,6 +132,7 @@ impl State {
         match part {
             Typed::Name => held.name.to_string(),
             Typed::Text => held.text.to_string(),
+            Typed::Tooltip => held.tooltip.to_string(),
             Typed::Variation => held.variation.to_string(),
             Typed::Anchor(at) => side(held.anchors, at).get().to_string(),
             Typed::Offset(at) => side(held.offsets, at).get().to_string(),
@@ -159,76 +151,6 @@ impl State {
             Typed::Value => held.values.value.get().to_string(),
         }
     }
-}
-
-/// `values` with its value kept between the limits, as the engine keeps it.
-fn limited(mut values: ValueRange) -> WidgetProperty {
-    let (minimum, maximum) = (values.minimum.get(), values.maximum.get());
-    let value = values.value.get().max(minimum).min(maximum);
-    if let Some(value) = Float::new(value) {
-        values.value = value;
-    }
-    WidgetProperty::Values(values)
-}
-
-/// The identity the engine gave the imported file at `path`, or nothing.
-fn identity(folder: Option<&Folder>, path: &str) -> String {
-    let imported = folder.map(|folder| builder::imported(folder.path(), &AtomicBool::new(false)));
-    let mut imported = imported.into_iter().flatten().flatten();
-    let found = imported.find(|asset| asset.path == path);
-    found.map_or_else(String::new, |asset| asset.uid)
-}
-
-/// The edit that writes `text` in the field `part` of `node`.
-fn written(
-    part: Typed,
-    text: &str,
-    node: &WidgetNode,
-    folder: Option<&Folder>,
-) -> Result<WidgetEdit, &'static str> {
-    let id = node.id;
-    let values = node.values;
-    let property = match part {
-        Typed::Name => {
-            let name = text.trim().into();
-            return Ok(WidgetEdit::Rename { node: id, name });
-        }
-        Typed::Text => WidgetProperty::Text(text.into()),
-        Typed::Variation => WidgetProperty::Variation(text.trim().into()),
-        Typed::Anchor(at) => WidgetProperty::Anchors(with_side(node.anchors, at, number(text)?)),
-        Typed::Offset(at) => WidgetProperty::Offsets(with_side(node.offsets, at, number(text)?)),
-        Typed::Width => WidgetProperty::MinimumSize(number(text)?, node.minimum.height),
-        Typed::Height => WidgetProperty::MinimumSize(node.minimum.width, number(text)?),
-        Typed::Texture => {
-            let path = text.trim();
-            let held = (!path.is_empty()).then(|| TextureFile {
-                uid: identity(folder, path).into(),
-                path: path.into(),
-            });
-            WidgetProperty::Texture(held)
-        }
-        Typed::Theme => {
-            let path = text.trim();
-            let held = (!path.is_empty()).then(|| ThemeFile {
-                uid: identity(folder, path).into(),
-                path: path.into(),
-            });
-            WidgetProperty::Theme(held)
-        }
-        Typed::Minimum => limited(ValueRange {
-            minimum: number(text)?,
-            ..values
-        }),
-        Typed::Maximum => limited(ValueRange {
-            maximum: number(text)?,
-            ..values
-        }),
-        Typed::Value => WidgetProperty::Values(ValueRange {
-            value: number(text)?,
-            ..values
-        }),
-    };
-    Ok(WidgetEdit::Set { node: id, property })
 }
 
 const NO_CONTROL: &str = "That control is gone";
@@ -323,6 +245,7 @@ impl Studio {
                 };
                 self.make_control("Control added", edit);
             }
+            Msg::Nest(of) => self.nest_control(node, of),
             Msg::Duplicate => {
                 self.make_control("Control duplicated", WidgetEdit::Duplicate { node });
             }
@@ -373,6 +296,15 @@ impl Studio {
             }
             Msg::Toggle(toggle) => {
                 self.set_widget("Toggle mode changed", WidgetProperty::Toggle(toggle));
+            }
+            Msg::Clip(clip) => {
+                self.set_widget("Clipping changed", WidgetProperty::Clip(clip));
+            }
+            Msg::Mouse(mouse) => {
+                self.set_widget("Mouse filter changed", WidgetProperty::Mouse(mouse));
+            }
+            Msg::FocusMode(mode) => {
+                self.set_widget("Focus mode changed", WidgetProperty::FocusMode(mode));
             }
             Msg::Focus(side, to) => {
                 self.set_widget("Focus neighbor changed", WidgetProperty::Focus(side, to));

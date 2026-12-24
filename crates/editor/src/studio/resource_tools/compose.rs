@@ -5,16 +5,18 @@
 mod flow;
 mod form;
 mod listing;
+mod properties;
 #[cfg(test)]
 mod tests;
 mod tree;
 
 use crate::studio::Studio;
 pub use builder::Origin;
-use builder::{Proposal, SceneEdit};
+use builder::{Inspection, Proposal, SceneEdit};
 pub use flow::Ticket;
 pub use form::{Field, Space, Typed, parents};
 pub use listing::Listing;
+pub use properties::{Change, Properties};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,6 +42,8 @@ pub enum Stage {
     #[default]
     Idle,
     Running(Ticket),
+    /// The properties of a node being read.
+    Reading(Ticket),
     Proposed(Arc<Proposal>, Ticket),
     /// The write awaited, by its operation.
     Applying(u64),
@@ -71,6 +75,10 @@ pub enum Msg {
     Stop,
     Previewed(Ticket, Result<Arc<Proposal>, String>),
     Apply,
+    /// Read the properties of the chosen node.
+    Inspect,
+    Inspected(Ticket, Result<Arc<Inspection>, String>),
+    Property(Change),
 }
 
 #[derive(Debug, Default)]
@@ -87,6 +95,7 @@ pub struct State {
     /// The chosen node, by its place once the staged edits are made.
     selected: String,
     pub typed: Typed,
+    pub properties: Properties,
     pub picking: Option<Pick>,
     /// The space of the transform fields, when chosen over what the class says.
     space: Option<Space>,
@@ -152,6 +161,8 @@ impl State {
             listing.scene(self.scene.as_deref()?).cloned()
         };
         let before = written(&self.listing);
+        // A value may have changed where the nodes did not.
+        self.properties.read = None;
         let listing = Some(listing);
         let after = written(&listing);
         self.listing = listing;
@@ -173,6 +184,7 @@ impl State {
         }
         self.stop();
         self.scene = Some(path);
+        self.properties = Properties::default();
         self.picking = None;
         self.note = None;
         self.rebuild();
@@ -180,6 +192,10 @@ impl State {
     }
 
     fn select(&mut self, path: String) {
+        if self.selected != path {
+            self.properties.open = None;
+            self.properties.typed.clear();
+        }
         self.selected = path;
         self.picking = None;
         self.space = None;
@@ -202,6 +218,10 @@ impl State {
         match self.tree.apply(&edit, &class_of) {
             Ok(selected) => {
                 self.stop();
+                // What was read holds for the other properties of the nodes where they are.
+                if !matches!(edit, SceneEdit::Set { .. } | SceneEdit::Reset { .. }) {
+                    self.properties.read = None;
+                }
                 self.staged.push(edit);
                 self.note = None;
                 self.select(selected);
@@ -224,6 +244,7 @@ impl State {
         } else {
             self.staged.pop();
         }
+        self.properties.read = None;
         self.note = None;
         self.rebuild();
         // The place may name another node now, or none.
@@ -258,6 +279,11 @@ impl Studio {
                 return iced::Task::none();
             }
             Msg::Apply => return self.apply_composition(),
+            Msg::Inspect => return self.inspect_composition(),
+            Msg::Inspected(ticket, read) => {
+                self.composition_inspected(&ticket, read);
+                return iced::Task::none();
+            }
             _ => {}
         }
         if self.composition().is_none() {
@@ -275,12 +301,20 @@ impl Studio {
             Msg::Unstage => state.unstage(false),
             Msg::Discard => state.unstage(true),
             // A write that started is not stopped.
-            Msg::Stop if matches!(state.stage, Stage::Running(_)) => state.stop(),
-            message => match state.asked(message) {
-                Ok(Some(edit)) => state.stage_edit(edit),
-                Ok(None) => {}
-                Err(why) => state.note = Some(why),
-            },
+            Msg::Stop if matches!(state.stage, Stage::Running(_) | Stage::Reading(_)) => {
+                state.stop();
+            }
+            message => {
+                let asked = match message {
+                    Msg::Property(change) => state.property_changed(change),
+                    message => state.asked(message),
+                };
+                match asked {
+                    Ok(Some(edit)) => state.stage_edit(edit),
+                    Ok(None) => {}
+                    Err(why) => state.note = Some(why),
+                }
+            }
         }
         iced::Task::none()
     }

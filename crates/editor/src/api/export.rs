@@ -3,13 +3,13 @@
 //! only replaced when asked, and trust is asked again when the work runs.
 
 use super::access::Workspace;
-use super::compile::{
-    Compiled, Program, admitted, artifact, content_hash, line, named, profile, program, stopped,
-};
+use super::compile::{Compiled, Program, artifact, content_hash, line, named, profile, program};
 use super::contract::{Code, Refusal, Verb, text};
+use super::making::{admitted, consent, stopped};
 use super::manifests::manifests;
 use super::params::{Params, wrong};
 use super::project::{going_on, whole};
+use crate::studio::Making;
 use builder::{Json, Level};
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -98,9 +98,12 @@ pub(crate) fn export(workspace: &Workspace, mut params: Params) -> Result<Compil
         dry_run: params.flag("dry_run")? == Some(true),
         expected: params.optional_text("content_hash")?,
     };
-    let accept = params.flag("accept_changes")? == Some(true);
+    let accepted = consent(params.optional_text("accept_changes")?);
     params.end()?;
-    let making = admitted(workspace, profile, accept)?;
+    let making = Making {
+        consent: accepted,
+        ..admitted(workspace, profile)?
+    };
     going_on(workspace)?;
     let claimed = making.claimed();
     claimed.map_err(|why| Refusal::new(Code::NotAProject, why))?;

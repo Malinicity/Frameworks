@@ -109,7 +109,7 @@ pub(super) fn prepare(
     for function in &program.functions {
         let folded = super::fold::constants(function);
         let found_at = |refusal: Refusal| refusal.found_at(program.sites.get(function.site));
-        let plan = Plan::of(function, &folded).map_err(found_at)?;
+        let plan = Plan::of(program, function, &folded).map_err(found_at)?;
         let bytes = need(program, function, &plan, &folded).map_err(found_at)?;
         needs.insert(names.of(function), bytes);
         let texts = super::fold::texts(program, function);
@@ -138,7 +138,8 @@ fn need(
     }
     for number in 0..function.locals.len() {
         let id = LocalId(crate::origin::number(number));
-        let used = plan.stored.contains(&id) || plan.read.contains(&id);
+        // What is lent may still need room, for what stands in when it is not found.
+        let used = plan.stored.contains(&id) || plan.read.contains(&id) || plan.lent.contains(id);
         if used && !function.params.contains(&id) && !folded.contains_key(&id) {
             total = sum(total, local_size(program, function, id)?)?;
         }

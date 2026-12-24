@@ -145,6 +145,26 @@ fn notes_go_to_the_help_and_change_nothing_else() -> Outcome {
 }
 
 #[test]
+fn the_documented_example_is_taken() -> Outcome {
+    let document = include_str!("../../../../../docs/llms.md");
+    let (_, rest) = document.split_once("\n```ini").ok_or("no example")?;
+    let (_, rest) = rest.split_once('\n').ok_or("no example")?;
+    let (example, _) = rest.split_once("\n```").ok_or("the example does not end")?;
+    let root = project("documented", &[("a.fwext", example)])?;
+    let found = taken(&root, ENGINE)?;
+    let owner = found.owner("Inventory").ok_or("no class")?;
+    let entry = owner.named("count").next().ok_or("no member")?;
+    for part in [
+        "Count items",
+        "Pin item: A registered item.",
+        "acme.items 1.2",
+    ] {
+        assert!(entry.help.contains(part), "{}", entry.help);
+    }
+    Ok(())
+}
+
+#[test]
 fn a_project_without_manifests_is_left_as_it_is() -> Outcome {
     let root = project("none", &[])?;
     assert_eq!(taken(&root, "4.8")?, catalog()?);

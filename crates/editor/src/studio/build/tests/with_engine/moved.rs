@@ -1,7 +1,7 @@
 //! A scene that uses what a new library calls another way.
 
 use super::{Outcome, housed, remove, settle, studio};
-use crate::studio::build::release::Making;
+use crate::studio::build::release::{Consent, Making, listed};
 use crate::studio::build::{Msg, Next};
 use crate::studio::declare::{Act, Change, NewSymbol, Part};
 use crate::studio::files::{Action, Dialog};
@@ -183,17 +183,17 @@ fn without_a_window_the_scenes_change_only_when_the_command_says_so() -> Outcome
         write("game.fwdoc", &text)
     };
     let engine = crate::studio::run::project::engine(None).map_err(|_| "no engine")?;
-    let making = |accept_changes| Making {
+    let making = |consent| Making {
         state: root.join("state"),
         project: game.clone(),
         engine: engine.clone(),
         profile: builder::Profile::Debug,
-        accept_changes,
+        consent,
         warrant: None,
     };
     let cancel = Arc::new(AtomicBool::new(false));
     save(&desk)?;
-    making(false)
+    making(Consent::Unasked)
         .run(&cancel)
         .map_err(|_| "the first build failed")?;
 
@@ -205,13 +205,17 @@ fn without_a_window_the_scenes_change_only_when_the_command_says_so() -> Outcome
     declare(&mut desk, Act::Export(Change::Commit(Part::Name)));
     save(&desk)?;
 
-    let refused = making(false).run(&cancel).map(drop).err();
+    let refused = making(Consent::Unasked).run(&cancel).map(drop).err();
     let refused = refused.ok_or("the scene was changed without being asked")?;
     assert!(refused.contains("--accept-changes"), "{refused}");
     assert!(refused.contains("main.tscn"), "{refused}");
     assert_eq!(read()?, scene);
 
-    let made = making(true).run(&cancel);
+    let stale = Consent::Listed(String::from("0"));
+    assert!(making(stale).run(&cancel).is_err());
+    assert_eq!(read()?, scene);
+    let seen = listed(&refused).ok_or("no digest")?.to_owned();
+    let made = making(Consent::Listed(seen)).run(&cancel);
     let made = made.map_err(|_| "the accepted build failed")?;
     assert_eq!(read()?, scene.replace("speed", "pace"));
     let changed = made.notes.iter().any(|line| line.contains("main.tscn"));

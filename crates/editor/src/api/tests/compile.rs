@@ -84,7 +84,7 @@ fn a_broken_manifest_refuses_an_api_compile_and_an_editor_build() -> Outcome {
         project: door.scratch.path().to_path_buf(),
         engine: door.scratch.file("no-engine.exe"),
         profile: builder::Profile::Debug,
-        accept_changes: false,
+        consent: crate::studio::Consent::Unasked,
         warrant: None,
     };
     let folder = crate::studio::Folder::of(&making.project).ok_or("no folder")?;

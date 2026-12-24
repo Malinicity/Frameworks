@@ -19,6 +19,8 @@ use visual::semantic::{
 mod blend;
 #[path = "animation_marks.rs"]
 mod marks;
+#[path = "animation_rules.rs"]
+mod rules;
 
 /// The flags of the machine, in the order the model is asked about them.
 const FLAGS: [&str; 4] = ["moving", "sprint", "attack", "cycle"];
@@ -351,7 +353,8 @@ fn a_class_animates_by_its_machine_and_the_engine_takes_the_winner_of_the_model(
     let winner = |from: PartId, on: &[&str], ended: bool| {
         let holds = |id| {
             let parameter = model.parameter(id);
-            parameter.is_some_and(|held| on.contains(&&*held.name))
+            let set = parameter.is_some_and(|held| on.contains(&&*held.name));
+            Some(ParameterValue::Flag(set))
         };
         let taken = model.winner(from, holds, ended);
         let to = taken.and_then(|held| model.state(held.to));

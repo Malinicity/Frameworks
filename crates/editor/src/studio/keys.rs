@@ -164,6 +164,9 @@ pub(super) fn unhandled(
     if matches!(event, Event::Window(window::Event::Unfocused)) {
         return Some(Message::DismissPopup);
     }
+    if matches!(event, Event::Window(window::Event::Focused)) {
+        return Some(Message::ReadModules);
+    }
     if status != event::Status::Ignored {
         // A field gives up the keyboard, and the menu it is in goes with it.
         let escape = matches!(

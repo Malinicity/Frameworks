@@ -1,35 +1,37 @@
 //! A state machine of animations authored from its panel.
 
-use super::super::{MachineChosen, MachineMsg, MachinePick, MachineTyped, Msg, machine_issues};
-use crate::studio::build::{Msg as Build, Target};
+use super::super::{
+    MachineChosen, MachineMsg, MachinePick, MachineTry, MachineTyped, Msg, machine_issues,
+};
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::{DockTab, Message, Studio};
-use visual::graph::{DataType, GraphError, SymbolId};
+use visual::graph::{Float, GraphError, SymbolId};
 use visual::semantic::{
-    Animation, AnimationCondition, AnimationMotion, BlendAxes, LayerWeight, ParameterValue, PartId,
+    Animation, AnimationCondition, AnimationMotion, BlendAxes, Comparison, LayerWeight,
+    ParameterValue, PartId, StateAlias,
 };
 
-fn say(studio: &mut Studio, message: MachineMsg) {
+pub(super) fn say(studio: &mut Studio, message: MachineMsg) {
     drop(studio.update(Message::Content(Msg::Machine(message))));
 }
 
-fn write(studio: &mut Studio, part: MachineTyped, text: &str) {
+pub(super) fn write(studio: &mut Studio, part: MachineTyped, text: &str) {
     say(studio, MachineMsg::Type(part, String::from(text)));
     say(studio, MachineMsg::Commit(part));
 }
 
-fn held(studio: &Studio) -> Result<&Animation, GraphError> {
+pub(super) fn held(studio: &Studio) -> Result<&Animation, GraphError> {
     let held = studio.content().and_then(|held| held.animation());
     held.ok_or(GraphError::Unresolved)
 }
 
-fn chosen(studio: &Studio) -> Result<PartId, GraphError> {
+pub(super) fn chosen(studio: &Studio) -> Result<PartId, GraphError> {
     let chosen = studio.contents.animation.chosen(held(studio)?);
     chosen.id().ok_or(GraphError::Unresolved)
 }
 
 /// What is said at `part` in the panel.
-fn said(studio: &Studio, part: Option<PartId>) -> Result<Vec<&'static str>, GraphError> {
+pub(super) fn said(studio: &Studio, part: Option<PartId>) -> Result<Vec<&'static str>, GraphError> {
     let document = studio.workspace.document();
     let document = document.ok_or(GraphError::Unresolved)?;
     let issues = machine_issues(document.authoring().symbols(), held(studio)?);
@@ -37,7 +39,7 @@ fn said(studio: &Studio, part: Option<PartId>) -> Result<Vec<&'static str>, Grap
     Ok(here.map(|issue| issue.why).collect())
 }
 
-fn created(studio: &mut Studio, kind: NewSymbol) -> Result<SymbolId, GraphError> {
+pub(super) fn created(studio: &mut Studio, kind: NewSymbol) -> Result<SymbolId, GraphError> {
     drop(studio.update(Message::Declare(Act::Create(kind))));
     let made = studio.declarations.selected();
     made.ok_or(GraphError::Unresolved)
@@ -265,98 +267,89 @@ fn notifies_and_curves_are_keyed_in_the_panel() -> Result<(), GraphError> {
 }
 
 #[test]
-fn the_parameters_are_the_boolean_variables_of_the_class_that_builds_it() -> Result<(), GraphError>
+fn an_alias_and_a_comparison_are_authored_and_the_preview_steps_by_them() -> Result<(), GraphError>
 {
-    let mut studio = Studio::new()?;
-    studio.workspace.create()?;
-    let class = created(&mut studio, NewSymbol::Class)?;
-    let member = created(&mut studio, NewSymbol::ClassMember(class))?;
-    drop(studio.update(Message::Declare(Act::Retype(DataType::Boolean))));
-    drop(studio.update(Message::Declare(Act::Flag(true))));
-    let name = studio.workspace.document();
-    let name = name.and_then(|held| held.authoring().symbols().variable(member));
-    let name = name.ok_or(GraphError::Unresolved)?.name.clone();
-
-    let machine = created(&mut studio, NewSymbol::Animation)?;
-    assert!(said(&studio, None)?.contains(&"Choose the class that builds the machine."),);
-    say(&mut studio, MachineMsg::Pick(MachinePick::Class));
-    say(&mut studio, MachineMsg::Class(Some(class)));
-    assert_eq!(studio.contents.animation.picking, None);
-    write(&mut studio, MachineTyped::Player, "Model/Player");
-    assert!(said(&studio, None)?.is_empty());
-    assert_eq!(held(&studio)?.class, Some(class));
-    assert_eq!(&*held(&studio)?.player, "Model/Player");
-
-    let flags = studio.workspace.document();
-    let flags = flags.map(|held| super::super::machine_flags(held.authoring().symbols(), class));
-    let flags = flags.ok_or(GraphError::Unresolved)?;
-    let flag = flags.first().cloned().ok_or(GraphError::Unresolved)?;
-    assert_eq!(
-        (&flag.name, flag.start),
-        (&name, ParameterValue::Flag(true))
-    );
-    say(&mut studio, MachineMsg::AddParameter(Some(flag.clone())));
-    let parameter = chosen(&studio)?;
-    assert!(said(&studio, Some(parameter))?.is_empty());
-
-    say(&mut studio, MachineMsg::Starts(false));
-    assert_eq!(said(&studio, Some(parameter))?.len(), 1);
-    write(&mut studio, MachineTyped::ParameterName, "moving");
-    assert_eq!(
-        said(&studio, Some(parameter))?,
-        ["The class has no boolean variable with the name of this parameter."]
-    );
-    say(&mut studio, MachineMsg::Variable(flag));
-    assert!(said(&studio, Some(parameter))?.is_empty());
-
+    let mut studio = made()?;
+    let idle = held(&studio)?.entry;
+    write(&mut studio, MachineTyped::Player, "Player");
+    say(&mut studio, MachineMsg::Open(Some(idle)));
+    write(&mut studio, MachineTyped::Clip, "idle");
     say(&mut studio, MachineMsg::AddState);
-    say(&mut studio, MachineMsg::AddTransition);
-    let transition = chosen(&studio)?;
-    let waits = AnimationCondition::Parameter(parameter);
-    say(&mut studio, MachineMsg::Condition(waits));
-    let condition = held(&studio)?.transition(transition);
-    assert_eq!(condition.map(|held| held.condition), Some(waits));
-    say(&mut studio, MachineMsg::Open(Some(parameter)));
-    say(&mut studio, MachineMsg::Delete);
-    assert_eq!(
-        said(&studio, Some(transition))?,
-        ["It waits for a parameter that is gone."]
-    );
-    say(&mut studio, MachineMsg::AddParameter(None));
-    let new = held(&studio)?.parameters.last();
-    assert_eq!(new.map(|held| &*held.name), Some("parameter"));
-
-    // A line of the compiler about a part leads to it in the panel.
-    let document = studio.workspace.document();
-    let document = document.map(|held| held.authoring().id().number());
-    let document = document.ok_or(GraphError::Unresolved)?;
-    created(&mut studio, NewSymbol::Function)?;
-    let target = Target::Machine {
-        document,
-        symbol: machine,
-        part: transition.0,
+    let run = chosen(&studio)?;
+    write(&mut studio, MachineTyped::Clip, "run");
+    say(&mut studio, MachineMsg::AddAlias);
+    let alias = chosen(&studio)?;
+    say(&mut studio, MachineMsg::Stands(Some(run)));
+    let stood = |studio: &Studio| -> Result<Option<StateAlias>, GraphError> {
+        let state = held(studio)?.state(alias);
+        Ok(state.and_then(|held| held.motion.alias()).cloned())
     };
-    drop(studio.update(Message::Build(Build::Goto(target))));
-    assert_eq!(studio.declarations.selected(), Some(machine));
-    assert_eq!(studio.dock, DockTab::Animation);
-    assert_eq!(chosen(&studio)?, transition);
+    assert_eq!(stood(&studio)?, Some(StateAlias::Of(vec![run])));
+    say(&mut studio, MachineMsg::Stands(None));
+    assert_eq!(stood(&studio)?, Some(StateAlias::Every));
+    say(&mut studio, MachineMsg::Stands(Some(idle)));
+    assert_eq!(stood(&studio)?, Some(StateAlias::Of(vec![run])));
 
-    // The panel is built for every kind of part, with each of its lists open.
-    let state = held(&studio)?.entry;
-    let parameter = held(&studio)?.parameters.first().map(|held| held.id);
-    let lists = [
-        (None, MachinePick::Class),
-        (Some(state), MachinePick::NewParameter),
-        (Some(transition), MachinePick::From),
-        (Some(transition), MachinePick::To),
-        (Some(transition), MachinePick::Condition),
-        (parameter, MachinePick::Variable),
-    ];
-    for (part, list) in lists {
-        say(&mut studio, MachineMsg::Open(part));
+    say(&mut studio, MachineMsg::AddNumber);
+    let speed = chosen(&studio)?;
+    say(&mut studio, MachineMsg::Open(Some(idle)));
+    say(&mut studio, MachineMsg::AddTransition);
+    let go = chosen(&studio)?;
+    let compare = |comparison| AnimationCondition::Compare {
+        parameter: speed,
+        comparison,
+        against: Float::ZERO,
+    };
+    say(
+        &mut studio,
+        MachineMsg::Condition(compare(Comparison::Less)),
+    );
+    say(&mut studio, MachineMsg::Comparison(Comparison::Greater));
+    write(&mut studio, MachineTyped::Against, "0.5");
+    let machine = held(&studio)?;
+    let waits = machine.transition(go).map(|held| held.condition);
+    let said_of = waits.map(|held| super::super::machine_when(machine, held));
+    assert_eq!(said_of, Some(String::from("number > 0.5")));
+    say(&mut studio, MachineMsg::Open(Some(alias)));
+    say(&mut studio, MachineMsg::AddTransition);
+    let back = chosen(&studio)?;
+    let ends = held(&studio)?
+        .transition(back)
+        .map(|held| (held.from, held.to));
+    assert_eq!(ends, Some((alias, idle)), "the state it does not stand for");
+    say(
+        &mut studio,
+        MachineMsg::Condition(compare(Comparison::AtMost)),
+    );
+    assert!(said(&studio, Some(back))?.is_empty());
+
+    let active = |studio: &Studio| -> Result<PartId, GraphError> {
+        let preview = studio.machine_preview().ok_or(GraphError::Unresolved)?;
+        Ok(preview.active(held(studio)?))
+    };
+    let taken = |studio: &Studio| studio.machine_preview().and_then(|held| held.taken);
+    let step = MachineMsg::Try(MachineTry::Step);
+    say(&mut studio, MachineMsg::Try(MachineTry::Toggle));
+    assert_eq!(active(&studio)?, idle);
+    say(&mut studio, step.clone());
+    assert_eq!((active(&studio)?, taken(&studio)), (idle, Some(None)));
+    write(&mut studio, MachineTyped::TryValue(speed), "1");
+    say(&mut studio, step.clone());
+    assert_eq!((active(&studio)?, taken(&studio)), (run, Some(Some(go))));
+    write(&mut studio, MachineTyped::TryValue(speed), "0");
+    say(&mut studio, step.clone());
+    assert_eq!((active(&studio)?, taken(&studio)), (idle, Some(Some(back))));
+    // The panel is built with the preview open over each kind of part.
+    for (part, list) in [
+        (alias, MachinePick::From),
+        (go, MachinePick::Condition),
+        (back, MachinePick::Comparison),
+    ] {
+        say(&mut studio, MachineMsg::Open(Some(part)));
         say(&mut studio, MachineMsg::Pick(list));
-        assert_eq!(studio.contents.animation.picking, Some(list));
         drop(studio.view());
     }
+    say(&mut studio, MachineMsg::Try(MachineTry::Toggle));
+    assert!(studio.machine_preview().is_none());
     Ok(())
 }

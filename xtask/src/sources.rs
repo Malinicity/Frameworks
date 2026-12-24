@@ -22,8 +22,8 @@ const HELD: [&str; 4] = [
     "[editor_plugins]",
 ];
 
-/// Every file of the work tree that git does not ignore.
-pub fn check(runner: &mut Runner) -> io::Result<()> {
+/// The path of every file of the work tree that git does not ignore.
+pub fn listed(runner: &mut Runner) -> io::Result<Vec<String>> {
     let args = [
         "ls-files",
         "-z",
@@ -32,15 +32,22 @@ pub fn check(runner: &mut Runner) -> io::Result<()> {
         "--exclude-standard",
     ];
     let listed = runner.run("sources", Path::new("git"), &args, 60)?;
+    let names = listed.split('\0').filter(|name| !name.is_empty());
+    Ok(names.map(str::to_owned).collect())
+}
+
+/// Every file of the work tree that git does not ignore.
+pub fn check(runner: &mut Runner) -> io::Result<()> {
+    let listed = listed(runner)?;
     let mut found = Vec::new();
-    for name in listed.split('\0').filter(|name| !name.is_empty()) {
+    for name in &listed {
         let path = Path::new(name);
         // A file that was deleted and is still listed is not there.
         if !path.is_file() {
             continue;
         }
         if foreign(path)? {
-            found.push(name);
+            found.push(name.as_str());
         }
     }
     refuse(&found)

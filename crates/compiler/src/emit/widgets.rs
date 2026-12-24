@@ -10,10 +10,11 @@ use super::imports::Need;
 use super::names::Names;
 use super::ty;
 use super::writer::Writer;
-use crate::ir::{Class, Function, Program, Widget, WidgetCall};
+use crate::ir::{Class, Function, Program, Qual, Widget, WidgetCall};
 use std::collections::BTreeSet;
 use visual::semantic::{
-    Edges, PartId, SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange, WidgetNode, WidgetSide,
+    Edges, FocusMode, MouseFilter, PartId, SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange,
+    WidgetNode, WidgetSide,
 };
 
 /// The field that says the tree was made.
@@ -78,6 +79,24 @@ fn flags(held: SizeFlags) -> String {
     out
 }
 
+fn mouse(held: MouseFilter) -> String {
+    let filter = match held {
+        MouseFilter::Stop => "STOP",
+        MouseFilter::Pass => "PASS",
+        MouseFilter::Ignore => "IGNORE",
+    };
+    ["godot::classes::control::MouseFilter::", filter].concat()
+}
+
+fn focus_mode(held: FocusMode) -> String {
+    let mode = match held {
+        FocusMode::Never => "NONE",
+        FocusMode::Click => "CLICK",
+        FocusMode::All => "ALL",
+    };
+    ["godot::classes::control::FocusMode::", mode].concat()
+}
+
 fn edges(held: Edges) -> [(WidgetSide, f64); 4] {
     [
         (WidgetSide::Left, held.left.get()),
@@ -90,15 +109,18 @@ fn edges(held: Edges) -> [(WidgetSide, f64); 4] {
 /// The calls that give a control what it does not start with.
 fn properties(node: &WidgetNode) -> Vec<String> {
     let mut out = Vec::new();
+    // Where an instance goes is what holds it that says, and not the root of
+    // its own widget, even where that is where a control starts.
+    let placed = node.widget.is_some();
     // All four of a kind: the engine moves an anchor to keep it past its
     // opposite, and the one given after puts that one back.
-    if node.anchors != Edges::default() {
+    if placed || node.anchors != Edges::default() {
         out.extend(edges(node.anchors).map(|(at, value)| {
             let call = ["set_anchor_ex(", side(at), ", ", &single(value)];
             [&call.concat(), ").keep_offset(true).done();"].concat()
         }));
     }
-    if node.offsets != Edges::default() {
+    if placed || node.offsets != Edges::default() {
         out.extend(
             edges(node.offsets)
                 .map(|(at, value)| ["set_offset(", side(at), ", ", &single(value), ");"].concat()),
@@ -124,6 +146,18 @@ fn properties(node: &WidgetNode) -> Vec<String> {
     }
     if node.toggle {
         out.push(String::from("set_toggle_mode(true);"));
+    }
+    if node.clip {
+        out.push(String::from("set_clip_contents(true);"));
+    }
+    if !node.tooltip.is_empty() {
+        out.push(["set_tooltip_text(", &ty::quoted(&node.tooltip), ");"].concat());
+    }
+    if let Some(held) = node.mouse {
+        out.push(["set_mouse_filter(", &mouse(held), ");"].concat());
+    }
+    if let Some(held) = node.focus_mode {
+        out.push(["set_focus_mode(", &focus_mode(held), ");"].concat());
     }
     // The limits go before the value they hold.
     if node.values != ValueRange::default() {
@@ -270,6 +304,22 @@ fn files(w: &mut Writer, name: &str, node: &WidgetNode) {
     }
 }
 
+/// The local `name` as an instance of the widget `class` makes. Its tree is
+/// made at once and not only when it is ready, so that a preview, which
+/// readies nothing, has it too.
+fn instance(w: &mut Writer, names: &Names<'_>, name: &str, class: Qual) {
+    let path = ["crate::classes::", &names.class(class)].concat();
+    let made = [
+        "let made = <",
+        &path,
+        " as godot::obj::NewAlloc>::new_alloc();",
+    ];
+    w.line(&made.concat());
+    w.line(&[&names.widget(class), "(&made);"].concat());
+    let held = " = made.upcast::<godot::classes::Control>();";
+    w.line(&["let mut ", name, held].concat());
+}
+
 /// The function that makes the tree of `class` under its instance, once.
 pub(super) fn write(w: &mut Writer, (program, names): (&Program, &Names<'_>), class: &Class) {
     let Some(widget) = &class.widget else {
@@ -294,14 +344,19 @@ pub(super) fn write(w: &mut Writer, (program, names): (&Program, &Names<'_>), cl
     root(w, widget, first);
     for node in rest {
         let name = local(node.id);
-        let made = [
-            "let mut ",
-            &name,
-            " = ",
-            &engine_path(node),
-            "::new_alloc();",
-        ];
-        w.line(&made.concat());
+        match widget.instances.get(&node.id) {
+            Some(class) => instance(w, names, &name, *class),
+            None => {
+                let made = [
+                    "let mut ",
+                    &name,
+                    " = ",
+                    &engine_path(node),
+                    "::new_alloc();",
+                ];
+                w.line(&made.concat());
+            }
+        }
         let called = ty::quoted(&node.name);
         w.line(&[&name, ".set_name(", &called, ");"].concat());
         for held in properties(node) {

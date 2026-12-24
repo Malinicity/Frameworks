@@ -98,13 +98,13 @@ impl Studio {
         self.run.sites.origin(site).and_then(target_of)
     }
 
-    /// Where `origin` is, as the open documents name it.
+    /// Where `origin` is, as the open documents name it, else as the running
+    /// build read them.
     fn named(&self, origin: &Origin) -> String {
-        let mut documents = self.workspace.documents().iter();
-        let Some(open) = documents.find(|held| held.id().number() == origin.document()) else {
+        let Some((name, authoring)) = self.known_document(origin.document()) else {
             return String::from(" · in a document that is not open");
         };
-        let mut text = [" · ", open.name()].concat();
+        let mut text = [" · ", name].concat();
         let Origin::Node {
             graph,
             node,
@@ -117,9 +117,9 @@ impl Studio {
         };
         // The uses it was reached through come first, as the author reads them.
         for used in through {
-            node_place(&mut text, open.authoring(), (used.graph, used.node), None);
+            node_place(&mut text, authoring, (used.graph, used.node), None);
         }
-        node_place(&mut text, open.authoring(), (*graph, *node), *pin);
+        node_place(&mut text, authoring, (*graph, *node), *pin);
         text
     }
 

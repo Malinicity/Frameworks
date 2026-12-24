@@ -3,21 +3,22 @@
 //! says what it would change; `apply` writes that, and only that.
 
 use super::access::{Permission, Workspace};
-use super::compile::{
-    Compiled, Program, admitted, content_hash, line, named, profile_named, program, stopped,
-};
-use super::contract::{Code, Refusal, Verb, number, object, text};
+use super::compile::{Compiled, Program, content_hash, line, named, profile_named, program};
+use super::contract::{Code, Refusal, Verb, members, number, object, text};
+use super::making::{admitted, stopped};
 use super::params::{Params, wrong};
 use super::project::{going_on, whole};
 use crate::studio::Making;
 use builder::{Argument, Chosen, Json, Proposal, ToolError};
-use compiler::{Fnv, Input, ParamKind, Tool, ToolParam};
+use compiler::{Fnv, Input, LeftOut, ParamKind, Tool, ToolParam};
 use visual::authoring::Authoring;
 
 const RESOURCES: &str = "res://";
 
-/// The tools the documents hold, as the compiler offers them.
-fn offered(workspace: &Workspace, held: &[Authoring]) -> Result<(Program, Vec<Tool>), Refusal> {
+/// The tools the documents hold, as the compiler offers them, and the functions it leaves out.
+type Offered = (Program, Vec<Tool>, Vec<LeftOut>);
+
+fn offered(workspace: &Workspace, held: &[Authoring]) -> Result<Offered, Refusal> {
     let program = if Input::tools(held).is_some() {
         program(workspace, held, true)?
     } else {
@@ -27,11 +28,11 @@ fn offered(workspace: &Workspace, held: &[Authoring]) -> Result<(Program, Vec<To
             warnings: Vec::new(),
         }
     };
-    let tools = match &program.generated {
-        Some(generated) => generated.offered.clone(),
-        None => Vec::new(),
+    let (tools, left_out) = match &program.generated {
+        Some(generated) => (generated.offered.clone(), generated.left_out.clone()),
+        None => Default::default(),
     };
-    Ok((program, tools))
+    Ok((program, tools, left_out))
 }
 
 /// What a form begins with for `param`, which is what runs when nothing is said.
@@ -64,8 +65,15 @@ pub(crate) fn list(workspace: &Workspace, mut params: Params) -> Result<Compiled
     params.end()?;
     going_on(workspace)?;
     let held = whole(workspace)?;
-    let (program, tools) = offered(workspace, &held)?;
+    let (program, tools, left_out) = offered(workspace, &held)?;
     let compiles = program.refusals.is_empty();
+    let (left_out, left_out_total) = rows(&left_out, workspace.limits().items, |held| {
+        object([
+            ("class", text(&held.class)),
+            ("function", text(&held.function)),
+            ("why", text(&held.why)),
+        ])
+    });
     let page = tools.iter().skip(window.offset).take(window.limit);
     let page: Vec<_> = page
         .map(|tool| {
@@ -92,6 +100,8 @@ pub(crate) fn list(workspace: &Workspace, mut params: Params) -> Result<Compiled
         ("offset", number(window.offset as u64)),
         ("next", next),
         ("tools", Json::List(page)),
+        ("left_out", left_out),
+        ("left_out_total", left_out_total),
     ]);
     Ok(Compiled::of(Verb::ListTools, !compiles, result))
 }
@@ -120,7 +130,7 @@ fn written(held: Option<Json>) -> Result<Vec<(String, String)>, Refusal> {
     let expected = || wrong("arguments", "an object of texts");
     let held = match held {
         None => Vec::new(),
-        Some(Json::Object(members)) => members,
+        Some(held @ Json::Object(_)) => members(held)?,
         Some(_) => return Err(expected()),
     };
     let held = held.into_iter().map(|(name, held)| match held {
@@ -288,7 +298,7 @@ pub(crate) fn run(workspace: &Workspace, mut params: Params) -> Result<Compiled,
             return Err(Refusal::new(Code::ConfirmationRequired, why));
         }
     }
-    let making = admitted(workspace, profile, false)?;
+    let making = admitted(workspace, profile)?;
     going_on(workspace)?;
     if order.apply {
         let ready = making.ready();
@@ -299,7 +309,7 @@ pub(crate) fn run(workspace: &Workspace, mut params: Params) -> Result<Compiled,
 
 fn ran(workspace: &Workspace, making: &Making, order: &Order) -> Result<Compiled, Refusal> {
     let held = whole(workspace)?;
-    let (program, tools) = offered(workspace, &held)?;
+    let (program, tools, left_out) = offered(workspace, &held)?;
     let mut result = Vec::from([
         ("profile", text(named(making.profile))),
         ("class", text(&order.class)),
@@ -323,13 +333,13 @@ fn ran(workspace: &Workspace, making: &Making, order: &Order) -> Result<Compiled
         .iter()
         .find(|tool| tool.class == order.class && tool.function == order.function);
     let tool = tool.ok_or_else(|| {
-        let why = [
-            "The project has no tool ",
-            &order.class,
-            ".",
-            &order.function,
-        ]
-        .concat();
+        let named = [&order.class, ".", &order.function].concat();
+        let mut left = left_out.iter();
+        let left = left.find(|held| held.class == order.class && held.function == order.function);
+        let why = match left {
+            Some(held) => [&named, " is not a tool: ", &held.why].concat(),
+            None => ["The project has no tool ", &named].concat(),
+        };
         Refusal::new(Code::NotFound, why)
     })?;
     let arguments = arguments(workspace, tool, &order.arguments)?;

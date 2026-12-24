@@ -108,6 +108,7 @@ fn send(studio: &mut Studio, hand: &mut Hand, event: Event, at: Point) -> Outcom
             chosen: chosen.id,
             built,
             places: places(shown, built, widget),
+            arranges: picture.built.is_some(),
             snap: studio.snap,
             carried: studio.designer.carried,
             keys: true,
@@ -171,6 +172,36 @@ fn chosen(studio: &Studio) -> Option<PartId> {
 
 fn undo(studio: &mut Studio) {
     drop(studio.update(Message::Undo));
+}
+
+#[test]
+fn a_drag_moves_a_control_smaller_than_its_handles() -> Outcome {
+    let (mut studio, _, button) = made()?;
+    let mut hand = Hand::default();
+    // 20 by 10 in the panel, then no size at all, and then under a root and a
+    // panel without one either, so no control is under the pointer.
+    let sizes = [(40.0, 20.0, 800.0), (0.0, 0.0, 800.0), (0.0, 0.0, 0.0)];
+    for (width, height, around) in sizes {
+        let controls = vec![
+            control(".", [0.0, 0.0, around, around], true),
+            control("Panel", [0.0, 0.0, around / 2.0, around / 2.0], true),
+            control("Panel/Button", [200.0, 100.0, width, height], true),
+        ];
+        pictured(&mut studio, controls)?;
+        widget(&mut studio, WidgetMsg::Open(button));
+        // Above the middle, where a handle stood while they were over the control.
+        let from = if height > 0.0 {
+            at(220.0, 106.0)
+        } else {
+            at(200.0, 100.0)
+        };
+        let to = Point::new(from.x + 20.0, from.y + 20.0);
+        drag(&mut studio, &mut hand, from, to)?;
+        assert_eq!(chosen(&studio), Some(button));
+        assert_eq!(offsets(&studio, button)?, [40.0; 4]);
+        undo(&mut studio);
+    }
+    Ok(())
 }
 
 #[test]

@@ -5,13 +5,16 @@
 //!
 //! The tree is made once, when the instance is ready and after its
 //! `Construction`. At each step the parameters are given the values of the
-//! variables of their names and the root motion is taken.
+//! variables of their names and the root motion is taken. A comparison of a
+//! number is a condition of the tree of its own, given its answer at each step.
 //!
 //! The engine takes, of the transitions that could be, the one with the lowest
 //! priority number and, of those with the same, the one added last: they are
 //! added newest first, so that the oldest wins. It chooses before it looks at
-//! the switch mode, so one that waits for the end would keep a flag from being
-//! heard until then: those are numbered after every one that waits for a flag.
+//! the switch mode, so one that waits for the end would keep a condition from
+//! being heard until then: the model numbers those after every other, and its
+//! `precedence` is the number given here. An alias is one transition from each
+//! state it stands for.
 //!
 //! The notifies and curves of its clips are in `marks`.
 
@@ -20,7 +23,9 @@ use super::names::Names;
 use super::ty;
 use super::writer::Writer;
 use crate::ir::{Class, Machine};
-use visual::semantic::{AnimationCondition, AnimationState, AnimationTransition, PartId};
+use visual::semantic::{
+    AnimationCondition, AnimationState, AnimationTransition, PartId, transition_sources,
+};
 
 mod feed;
 mod marks;
@@ -31,9 +36,6 @@ pub(super) use marks::fields;
 
 /// The field that keeps the tree once it is made.
 pub(super) const TREE: &str = "animation_tree";
-
-/// What is added to the priority of a transition that waits for the end.
-const AFTER_FLAGS: i32 = 256;
 
 const NEW: &str = "godot::classes::AnimationNodeStateMachine";
 const CLIP: &str = "godot::classes::AnimationNodeAnimation";
@@ -122,34 +124,44 @@ fn name_of(machine: &Machine, id: PartId) -> Option<&str> {
     found.map(|held| &*held.name)
 }
 
+/// The condition of the tree that is true while the comparison of `held` holds.
+/// No variable can have this name.
+fn compared(held: PartId) -> String {
+    ["compare-", &held.0.to_string()].concat()
+}
+
 fn transition(w: &mut Writer, machine: &Machine, held: &AnimationTransition) {
-    let ends = name_of(machine, held.from).zip(name_of(machine, held.to));
-    let Some(ends) = ends else {
+    let Some(to) = name_of(machine, held.to) else {
         return;
     };
     let fade = ty::float(held.fade.get());
     let mut set = Vec::from([["held.set_xfade_time(", &fade, " as f32);"].concat()]);
-    let priority = i32::from(held.priority);
-    let priority = match held.condition {
+    let waits = match held.condition {
         AnimationCondition::Parameter(id) => {
             let flag = machine.parameters.iter().find(|flag| flag.id == id);
             let Some(flag) = flag else {
                 return;
             };
-            let name = ty::quoted(&flag.name);
-            set.push(["held.set_advance_condition(", &name, ");"].concat());
-            priority
+            Some(flag.name.clone())
         }
+        AnimationCondition::Compare { .. } => Some(compared(held.id)),
         AnimationCondition::AtEnd => {
             let mode = ["held.set_switch_mode(", MODES, "SwitchMode::AT_END);"];
             set.push(mode.concat());
             // A clip that loops has no end for the engine without this.
             set.push(String::from("held.set_break_loop_at_end(true);"));
-            priority.saturating_add(AFTER_FLAGS)
+            None
         }
     };
+    if let Some(name) = waits {
+        let name = ty::quoted(&name);
+        set.push(["held.set_advance_condition(", &name, ");"].concat());
+    }
+    let (priority, _) = held.precedence();
     set.push(["held.set_priority(", &priority.to_string(), ");"].concat());
-    join(w, ends, &set);
+    for from in transition_sources(&machine.states, *held) {
+        join(w, (&from.name, to), &set);
+    }
 }
 
 /// The function that makes the tree of `class` under its instance, once.
@@ -177,7 +189,9 @@ pub(super) fn write(w: &mut Writer, names: &Names<'_>, class: &Class) {
     found(w, machine, &marks);
     w.line(&["let mut machine = ", NEW, "::new_gd();"].concat());
     for held in &machine.states {
-        state(w, held, &marks);
+        if held.motion.alias().is_none() {
+            state(w, held, &marks);
+        }
     }
     join(w, ("Start", entry), &[]);
     // Newest first: see the head of this module.

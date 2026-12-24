@@ -50,6 +50,13 @@ the first; those that list also take "offset" and "limit":
   describe_node               graph, node
   describe_symbol             symbol
   find_references             symbol
+  diff                        against (an older version of the same document);
+                              what differs from it to "path"
+These read the stored catalog of the engine and of the project's extensions,
+and start no engine:
+  list_catalog                graph; optional text or owner, class. Without
+                              text and owner it lists the classes
+  describe_catalog            graph, kind; optional class
 These write, and take --allow-edit:
   create_document             optional graph, dry_run. The class for its
                               functions is named like the file
@@ -60,7 +67,8 @@ and a later edit refers to that as "@name":
   create_graph                name
   rename_graph                graph, name
   delete_graph                graph; the body of a function takes its function
-  add_node                    graph, kind; optional x, y
+  add_node                    graph, kind; optional x, y. A kind may be a word of
+                              list_catalog, which also takes an optional class
   move_node                   graph, node, x, y
   remove_node                 graph, node
   set_node                    graph, node; title, value, enabled, breakpoint,
@@ -113,13 +121,15 @@ These compile the whole project; their answers end in "failed" when it does not:
   build                       profile (debug, release); takes --allow-compile,
                               --allow-execute and --godot. Publishes nothing
   publish                     profile; optional accept_changes, for scenes the
-                              new library changes; takes what build takes and
+                              new library changes: the changes of the refusal
+                              that listed them. Takes what build takes and
                               --allow-artifact-write. Writes into the project
   export                      profile, preset (of export_presets.cfg);
                               optional output (a path in the project, else that
-                              of the preset), replace, accept_changes, dry_run,
-                              content_hash (as compile answers it). Takes what
-                              publish takes and --allow-export
+                              of the preset), replace, accept_changes (as for
+                              publish), dry_run, content_hash (as compile
+                              answers it). Takes what publish takes and
+                              --allow-export
 These are the tools of the editor the project holds:
   list_tools                  optional offset, limit; takes --allow-compile
   run_tool                    class, function; optional arguments (object of

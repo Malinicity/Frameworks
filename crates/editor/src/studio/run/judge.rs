@@ -278,6 +278,7 @@ impl Studio {
         }
         let over = self.run.logged.len().saturating_sub(KEPT);
         self.run.logged.drain(..over);
+        self.keep_newest_lines();
     }
 
     fn log_line(&self, said: Said) -> Line {

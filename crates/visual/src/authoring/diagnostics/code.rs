@@ -76,6 +76,10 @@ pub enum Code {
     MissingAnimationParameter,
     /// An animation state has no clip.
     MissingClip,
+    /// A control is an instance of a widget that is not there.
+    MissingWidget,
+    /// A widget holds itself, directly or through the widgets it holds.
+    RecursiveWidget,
 }
 
 impl Code {
@@ -146,6 +150,8 @@ impl Code {
             Self::MissingAnimationState => "FW0049",
             Self::MissingAnimationParameter => "FW0050",
             Self::MissingClip => "FW0051",
+            Self::MissingWidget => "FW0052",
+            Self::RecursiveWidget => "FW0053",
         }
     }
 
@@ -257,12 +263,18 @@ impl Code {
                 "A control connects a signal to a function the document no longer has."
             }
             Self::MissingAnimationState => {
-                "A transition leads from or to a state that was removed. Change it or remove it."
+                "A transition leads from or to a state that was removed, leaves from an alias of no state, or joins two states that another already joins. Change it or remove it."
             }
             Self::MissingAnimationParameter => {
                 "A transition, blend space or layer needs a parameter that is not chosen, was removed or is of the other kind."
             }
             Self::MissingClip => "An animation state or layer lacks a clip, or points to mix.",
+            Self::MissingWidget => {
+                "A control is an instance of a widget the document no longer has."
+            }
+            Self::RecursiveWidget => {
+                "A widget holds itself, directly or through the widgets it holds."
+            }
             Self::UnconnectedTunnel => "Connect a value to this output of the macro.",
             Self::MissingOutputs => "The macro declares outputs but has no Outputs node.",
             Self::MisplacedRoot => {

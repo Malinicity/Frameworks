@@ -218,6 +218,10 @@ pub struct Map {
     /// The classes of the program, by the number a Debug build says an
     /// instance is of.
     pub classes: Vec<crate::readable::Instanced>,
+    /// The class of each function, by the number a Debug build counts its cost
+    /// under: the place among `classes` of the one an instance that runs it is
+    /// of, and none for a function of no instance.
+    pub owners: Vec<Option<u32>>,
 }
 
 /// The line that arms a wait, and the first and last line of what continues it.

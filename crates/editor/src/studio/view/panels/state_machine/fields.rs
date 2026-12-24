@@ -4,7 +4,7 @@ use super::super::choices::{Offer, choice, input, muted, offers, toggle};
 use super::say;
 use crate::studio::contents::{
     MachineChosen, MachineMsg, MachinePick, MachineTyped, machine_flags, machine_issues,
-    machine_state, machine_when,
+    machine_state,
 };
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
@@ -12,18 +12,19 @@ use crate::theme;
 use iced::Element;
 use iced::widget::{column, row, text};
 use visual::semantic::{
-    Animation, AnimationCondition, AnimationParameter, AnimationState, AnimationTransition,
-    ParameterValue, PartId, Symbols,
+    Animation, AnimationParameter, AnimationState, AnimationTransition, ParameterValue, PartId,
+    Symbols,
 };
 
 mod marks;
 mod motion;
+mod rules;
 
 const WIDE: u32 = 260;
 const NARROW: u32 = 130;
 
-const PARAMETERS: &str = "A parameter is the variable of the class with the same name, boolean for a flag and float for a number: logic sets it with that variable's Set node, and both start with the same value.";
-const PRIORITY: &str = "Of the transitions that are ready, the one with the lowest priority number is taken; of equal numbers, the one made first.";
+const PARAMETERS: &str = "A parameter is the variable of the class with the same name, boolean for a flag and float or integer for a number: logic sets it with that variable's Set node, and both start with the same value.";
+const PRIORITY: &str = "Of the transitions that are ready, one that waits for a parameter goes before one that waits for the clip's end; then the lowest priority number; of equal numbers, the one made first.";
 const ROOT: &str = "Root motion takes the movement of one track out of the clips. At each step the Vector3 and Quaternion variables named here are given how far it moved and turned, to read with their Get nodes.";
 
 fn section<'a>(name: &'static str) -> Element<'a, Message> {
@@ -32,7 +33,7 @@ fn section<'a>(name: &'static str) -> Element<'a, Message> {
 
 impl Studio {
     /// A field of the chosen part.
-    fn part_input<'a>(
+    pub(super) fn part_input<'a>(
         &self,
         machine: &Animation,
         words: (&'static str, &'static str),
@@ -66,7 +67,7 @@ impl Studio {
         if self.contents.animation.picking == Some(MachinePick::NewParameter) {
             fields = fields
                 .push(section(
-                    "Add a parameter for a boolean or float variable of the class",
+                    "Add a parameter for a boolean or number variable of the class",
                 ))
                 .push(offers(new_parameters(symbols, machine)));
         }
@@ -132,6 +133,12 @@ impl Studio {
         machine: &Animation,
         held: &AnimationState,
     ) -> Element<'a, Message> {
+        let name = ("Name", "State name");
+        let name = self.part_input(machine, name, MachineTyped::StateName, WIDE);
+        if let Some(alias) = held.motion.alias() {
+            let stands = self.alias_fields(machine, alias);
+            return column![name, stands].spacing(8).into();
+        }
         let starts = held.id == machine.entry;
         let entry: Element<'a, Message> = if starts {
             muted("The machine starts here. Set another state as the entry to delete this one.")
@@ -139,12 +146,7 @@ impl Studio {
             action("Set as entry", Some(say(MachineMsg::Entry))).into()
         };
         column![
-            self.part_input(
-                machine,
-                ("Name", "State name"),
-                MachineTyped::StateName,
-                WIDE
-            ),
+            name,
             self.motion_fields(machine, &held.motion),
             self.mark_fields(machine, MachineChosen::State(held)),
             entry,
@@ -158,10 +160,14 @@ impl Studio {
         machine: &Animation,
         held: &AnimationTransition,
     ) -> Element<'a, Message> {
+        // An alias is only ever a source.
         let ends = |list, label, now: PartId, other: PartId, take: fn(PartId) -> MachineMsg| {
             let words = (label, machine_state(machine, now));
             self.part_choice(list, words, || {
-                let offered = machine.states.iter().filter(|state| state.id != other);
+                let source = list == MachinePick::From;
+                let offered = machine.states.iter().filter(|state| {
+                    state.id != other && (source || state.motion.alias().is_none())
+                });
                 let offered = offered.map(|state| Offer {
                     name: state.name.to_string(),
                     chosen: state.id == now,
@@ -178,23 +184,7 @@ impl Studio {
             MachineMsg::From,
         );
         let to = ends(MachinePick::To, "To", held.to, held.from, MachineMsg::To);
-        let words = ("When", machine_when(machine, held.condition));
-        let when = self.part_choice(MachinePick::Condition, words, || {
-            let end = (AnimationCondition::AtEnd, String::from("clip end"));
-            let flags = machine.parameters.iter();
-            let flags = flags.filter(|held| matches!(held.start, ParameterValue::Flag(_)));
-            let parameters = flags.map(|parameter| {
-                let name = [&parameter.name, " is true"].concat();
-                (AnimationCondition::Parameter(parameter.id), name)
-            });
-            let offered = std::iter::once(end).chain(parameters);
-            let offered = offered.map(|(condition, name)| Offer {
-                name,
-                chosen: held.condition == condition,
-                take: say(MachineMsg::Condition(condition)),
-            });
-            offered.collect()
-        });
+        let when = self.condition_fields(machine, held);
         let fade = ("Crossfade seconds", "Crossfade seconds");
         column![
             from,

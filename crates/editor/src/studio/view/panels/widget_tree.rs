@@ -3,7 +3,7 @@
 
 use super::choices::{Offer, offers};
 use crate::access::button;
-use crate::studio::contents::{Msg, WidgetMsg, WidgetPick};
+use crate::studio::contents::{Msg, WidgetMsg, WidgetPick, widget_instance_of};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
@@ -56,8 +56,8 @@ fn carried<'a>() -> Element<'a, Message> {
     held.wrap().into()
 }
 
-/// The controls `node` can be moved under: all but itself, what it holds, and
-/// the one it is under already.
+/// The controls `node` can be moved under: all but itself, what it holds, an
+/// instance of a widget, and the one it is under already.
 fn parents<'a>(widget: &'a Widget, node: &WidgetNode) -> Vec<&'a WidgetNode> {
     if node.parent.is_none() {
         return Vec::new();
@@ -71,7 +71,7 @@ fn parents<'a>(widget: &'a Widget, node: &WidgetNode) -> Vec<&'a WidgetNode> {
     let others = widget.nodes.iter();
     let others = others.filter(|other| !held.contains(&other.id));
     others
-        .filter(|other| Some(other.id) != node.parent)
+        .filter(|other| other.widget.is_none() && Some(other.id) != node.parent)
         .collect()
 }
 
@@ -82,6 +82,36 @@ fn outline_name(node: &WidgetNode, broken: bool) -> String {
 }
 
 impl Studio {
+    /// The name of a control in the outline, with the widget an instance is of.
+    fn entry_name(&self, node: &WidgetNode, broken: bool) -> String {
+        let symbols = self.workspace.document();
+        let symbols = symbols.map(|held| held.authoring().symbols());
+        match symbols.and_then(|symbols| widget_instance_of(symbols, node)) {
+            Some(widget) => {
+                let mark = if broken { "! " } else { "" };
+                [mark, &node.name, "  · widget ", &widget].concat()
+            }
+            None => outline_name(node, broken),
+        }
+    }
+
+    /// The widgets of the project a new child can be an instance of.
+    fn project_widgets<'a>(&self) -> Option<Element<'a, Message>> {
+        let found = self.nestable().into_iter();
+        let found: Vec<Offer> = found
+            .map(|held| Offer {
+                name: held.label,
+                chosen: false,
+                take: say(WidgetMsg::Nest(held.of)),
+            })
+            .collect();
+        if found.is_empty() {
+            return None;
+        }
+        let words = text("Widgets of the project:").size(11);
+        Some(column![words, offers(found)].spacing(4).into())
+    }
+
     pub(in crate::studio) fn widget_view(&self) -> Element<'_, Message> {
         let held = self.content().and_then(|held| held.widget());
         let chosen = held.and_then(|widget| {
@@ -109,12 +139,12 @@ impl Studio {
                     .is_some_and(|held| self.widget_shown() == Some(held.of) && held.laid.is_ok());
                 let handles = pictured.then(carried);
                 let held = column![].push(handles).push(offers(classes()));
-                Some(held.spacing(4).into())
+                Some(held.push(self.project_widgets()).spacing(4).into())
             }
             Some(WidgetPick::Parent) => {
                 let entries = parents(widget, node).into_iter();
                 let entries = entries.map(|parent| Offer {
-                    name: outline_name(parent, false),
+                    name: self.entry_name(parent, false),
                     chosen: false,
                     take: say(WidgetMsg::Reparent(parent.id)),
                 });
@@ -163,7 +193,7 @@ impl Studio {
         row![
             action(
                 "+  Child control…",
-                Some(say(WidgetMsg::Pick(WidgetPick::Class)))
+                when(node.widget.is_none(), WidgetMsg::Pick(WidgetPick::Class))
             ),
             action("Duplicate", when(below.is_some(), WidgetMsg::Duplicate)),
             action("Delete control", when(below.is_some(), WidgetMsg::Remove)),
@@ -183,11 +213,18 @@ impl Studio {
     fn widget_outline<'a>(&self, widget: &Widget, chosen: PartId) -> Element<'a, Message> {
         let symbols = self.workspace.document();
         let symbols = symbols.map(|held| held.authoring().symbols());
-        let faults = widget.faults(|id| symbols.is_some_and(|held| held.function(id).is_some()));
+        let mut faults =
+            widget.faults(|id| symbols.is_some_and(|held| held.function(id).is_some()));
+        if let Some((symbols, content)) = symbols.zip(self.content()) {
+            faults.extend(symbols.instance_faults(content.id, widget));
+        }
         let broken: BTreeSet<PartId> = faults
             .into_iter()
             .map(|fault| match fault {
-                WidgetFault::Focus { node, .. } | WidgetFault::Handler { node, .. } => node,
+                WidgetFault::Focus { node, .. }
+                | WidgetFault::Handler { node, .. }
+                | WidgetFault::Instance { node }
+                | WidgetFault::Round { node } => node,
             })
             .collect();
         let mut outline = column![].spacing(2).padding([4, 10]);
@@ -199,7 +236,7 @@ impl Studio {
             } else {
                 theme::flat
             };
-            let name = outline_name(node, broken.contains(&node.id));
+            let name = self.entry_name(node, broken.contains(&node.id));
             let entry = button(text(name).size(12))
                 .padding([4, 8])
                 .width(Fill)

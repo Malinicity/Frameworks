@@ -4,7 +4,7 @@ use super::frame::{LARGE, Needs, Prepared};
 use super::imports::Need;
 use super::names::Names;
 use super::shown::Planned;
-use super::stmt::{Cx, statement};
+use super::stmt::Cx;
 use super::stores::Plan;
 use super::ty;
 use super::writer::Writer;
@@ -91,6 +91,7 @@ pub(super) fn function(
         folded,
         texts,
         needs,
+        lent: &plan.lent,
     };
     let own = function.owner.map(|class| {
         let held = ["own: &godot::obj::Gd<", &names.own_path(class), ">"];
@@ -283,14 +284,8 @@ fn emit_tree(
                     continue;
                 }
                 if !plan.skip.contains(&(*block, index)) {
-                    let live = after_of(index);
-                    statement(w, cx, stmt, live)?;
-                    // A local nothing reads again was not assigned.
-                    for local in crate::live::defs_of(stmt) {
-                        if live.contains(&local) {
-                            shown.stored(w, local);
-                        }
-                    }
+                    let held = (stmt, after_of(index));
+                    super::lent::write(w, cx, shown, (*block, index), held)?;
                 }
                 index += 1;
             }

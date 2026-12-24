@@ -75,6 +75,14 @@ fn called(op: Operation, on_text: bool) -> (&'static str, [Hand; 3], Gives) {
     }
 }
 
+/// The positions, among the `count` operands of `op`, that it only looks at.
+pub(super) fn seen(op: Operation, on_text: bool, count: usize) -> Vec<usize> {
+    let (_, hands, _) = called(op, on_text);
+    let hands = hands.into_iter().take(count).enumerate();
+    let seen = hands.filter(|(_, hand)| matches!(hand, Seen));
+    seen.map(|(at, _)| at).collect()
+}
+
 /// The path of the function `verb`, which the module `w` writes may name.
 fn path(w: &mut Writer, (op, collection): (Operation, &Ty), verb: &str) -> String {
     match op {

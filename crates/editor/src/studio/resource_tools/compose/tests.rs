@@ -15,6 +15,8 @@ use std::fs;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod properties;
+
 type Outcome = Result<(), Box<dyn Error>>;
 
 const PART: &str = "[gd_scene format=3 uid=\"uid://bpart\"]\n\n[node name=\"Part\" type=\"Node2D\"]\n\n[node name=\"Inner\" type=\"Node2D\" parent=\".\"]\n";

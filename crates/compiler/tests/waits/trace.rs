@@ -6,8 +6,12 @@ use super::support::{Outcome, Tie};
 use super::trace::{self, PASSED, PROFILE, WAITED};
 use super::waits::{End, WAITS, Waits, horizon};
 use std::hint::black_box;
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::Mutex;
+use std::sync::atomic::Ordering::{Relaxed, Release};
 use std::time::Duration;
+
+/// Held by the tests that read times: one of them says the game was held.
+static CLOCK: Mutex<()> = Mutex::new(());
 
 /// Kind, instance, token and cause of what was told of the wait at `site`.
 fn told(site: u32) -> Vec<[u64; 4]> {
@@ -97,6 +101,7 @@ fn calls(cost: &trace::Cost) -> (u64, u64, u64) {
 
 #[test]
 fn each_node_and_function_is_counted_and_timed_without_loss() -> Result<(), &'static str> {
+    let _alone = CLOCK.lock().map_err(|_| "a timed test failed")?;
     let before = PASSED.count.load(Relaxed);
     let activation = trace::enter(3, 30, 31, 9);
     for _ in 0..3 {
@@ -121,6 +126,29 @@ fn each_node_and_function_is_counted_and_timed_without_loss() -> Result<(), &'st
     assert!(whole >= first.1 + second.1, "{whole}");
     let probe = PROFILE.probe.load(Relaxed);
     assert!(probe > 0 && probe < 100_000, "{probe}");
+    Ok(())
+}
+
+#[test]
+fn a_run_the_debugger_held_is_counted_and_its_time_is_not() -> Result<(), &'static str> {
+    let _alone = CLOCK.lock().map_err(|_| "a timed test failed")?;
+    let before = PROFILE.held.load(Relaxed);
+    let activation = trace::enter(7, 53, 54, 9);
+    trace::passed(54, 9);
+    std::thread::sleep(Duration::from_millis(3));
+    // What the debugger writes as it lets the game go on.
+    PROFILE.stops.fetch_add(1, Release);
+    trace::passed(55, 9);
+    drop(activation);
+
+    let node = |site: usize| PROFILE.nodes.get(site).map(calls);
+    assert_eq!(node(54), Some((1, 0, 0)), "held, so only counted");
+    let after = node(55).map(|held| (held.0, held.2));
+    assert_eq!(after, Some((1, 1)), "not held, so timed too");
+    assert_eq!(PROFILE.functions.get(7).map(calls), Some((1, 0, 0)));
+    assert!(PROFILE.held.load(Relaxed) >= before + 2);
+    // Where the debugger writes: the eighth word of the table.
+    assert_eq!(std::mem::offset_of!(trace::Table, stops), 56);
     Ok(())
 }
 

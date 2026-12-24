@@ -100,7 +100,7 @@ const PROGRESS: [&str; 12] = [
 ];
 
 /// Native visual types with inert lifecycle; a different type is not silently replaced with an
-/// empty node. Only the root may be a generated class.
+/// empty node. Only the root and the controls under it may be generated classes.
 fn properties(kind: &str) -> Option<Vec<&'static str>> {
     let more = |base: &[&'static str], extra: &[&'static str]| [base, extra].concat();
     Some(match kind {
@@ -163,7 +163,9 @@ fn core(class: &str) -> bool {
 fn display_type(node: &Gd<Node>, is_root: bool) -> String {
     let db = ClassDb::singleton();
     let mut kind = node.get_class().to_string();
-    if is_root {
+    // A control of a generated class under the root is an instance of another widget: it is
+    // shown as the engine class it extends, with what it holds.
+    if is_root || node.clone().try_cast::<Control>().is_ok() {
         while !kind.is_empty() && !core(&kind) {
             kind = db
                 .get_parent_class(&StringName::from(kind.as_str()))

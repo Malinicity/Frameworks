@@ -10,7 +10,7 @@ use compiler::{Generated, Input, SourceFile, compile};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use visual::authoring::Refactor;
-use visual::semantic::{ThemeFile, WidgetClass, WidgetProperty};
+use visual::semantic::{FocusMode, MouseFilter, ThemeFile, WidgetClass, WidgetProperty};
 
 const WINDOW: ViewSize = ViewSize {
     width: 1280,
@@ -68,6 +68,14 @@ fn walk(holder: &Gd<Control>, node: &Gd<Node>) {
             &side(held.size.x),
             &side(held.size.y),
         ]);
+        say(&[
+            "INPUT",
+            &path,
+            &control.is_clipping_contents().to_string(),
+            &control.get_tooltip_text().to_string(),
+            &control.get_mouse_filter().ord().to_string(),
+            &control.get_focus_mode().ord().to_string(),
+        ]);
         if let Ok(button) = control.clone().try_cast::<Button>() {
             let color = button.get_theme_color("font_color");
             say(&["TEXT", &path, &color.r.to_string(), &color.g.to_string()]);
@@ -112,9 +120,18 @@ impl INode for ThemeInspector {
         project.set_stylebox("normal", "Button", &flat(Color::from_rgb(1.0, 0.0, 0.0)));
         project.set_color("font_color", "Label", Color::from_rgb(0.0, 1.0, 0.0));
         project.set_font_size("font_size", "Label", 24);
+        project.set_constant("outline_size", "Label", 4);
+        project.set_color("font_outline_color", "Label", Color::from_rgb(0.0, 0.0, 1.0));
+        project.set_color("font_shadow_color", "Label", Color::from_rgb(1.0, 0.0, 0.0));
+        project.set_constant("shadow_offset_x", "Label", 2);
+        project.set_constant("shadow_offset_y", "Label", 3);
         save(&project, "res://project_theme.res");
         let mut own = Theme::new_gd();
-        own.set_stylebox("panel", "Panel", &flat(Color::from_rgb(0.0, 0.0, 1.0)));
+        let mut boxed = flat(Color::from_rgb(0.0, 0.0, 1.0));
+        boxed.set_shadow_size(6);
+        boxed.set_shadow_offset(Vector2::new(3.0, 4.0));
+        boxed.set_shadow_color(Color::from_rgb(1.0, 1.0, 0.0));
+        own.set_stylebox("panel", "Panel", &boxed);
         own.set_color("font_color", "Button", Color::from_rgb(1.0, 1.0, 0.0));
         save(&own, "res://node_theme.res");
         self.base().get_tree().quit();
@@ -194,6 +211,10 @@ fn themed() -> Made<Generated> {
     for (node, property) in [
         (panel, WidgetProperty::Theme(Some(theme))),
         (play, WidgetProperty::Text("Play".into())),
+        (panel, WidgetProperty::Clip(true)),
+        (play, WidgetProperty::Tooltip("Begin".into())),
+        (play, WidgetProperty::Mouse(Some(MouseFilter::Pass))),
+        (play, WidgetProperty::FocusMode(Some(FocusMode::Click))),
         (title, WidgetProperty::Text("Hello".into())),
         (corner, WidgetProperty::Text("Go".into())),
         (
@@ -391,6 +412,30 @@ fn a_preview_shows_the_themes_and_the_stretch_the_game_shows() -> Outcome {
     assert_eq!(*face.data, *std::fs::read("C:/Windows/Fonts/comic.ttf")?);
     assert_eq!((title.font, text.font), (Some(0), None));
     assert!(at(&kept, "Title")?.paint.missing.is_empty());
+    // The outline and the shadow of the theme, of the letters and of a box.
+    let title = at(&kept, "Title")?.paint.label.as_ref().ok_or("no text")?;
+    let outline = title.outline.ok_or("no outline")?;
+    assert_eq!((outline.size, outline.color), (4.0, BLUE));
+    let shadow = title.shadow.ok_or("no text shadow")?;
+    assert_eq!((shadow.offset, shadow.color), ([2.0, 3.0], RED));
+    let panel = at(&kept, "Box")?.paint.boxes.first().ok_or("no panel")?;
+    let shadow = panel.shadow.ok_or("no box shadow")?;
+    assert_eq!(
+        (shadow.size, shadow.offset, shadow.color),
+        (6.0, [3.0, 4.0], YELLOW)
+    );
+    assert!(at(&kept, "Box")?.paint.missing.is_empty());
+    // What holds the button cuts it, and the game takes the pointer and focus as told.
+    let cut = at(&kept, "Box")?.rect;
+    assert_eq!(at(&kept, "Box")?.paint.clip, Some(cut));
+    assert_eq!(at(&kept, "Box/Play")?.paint.clip, Some(cut));
+    assert_eq!(at(&kept, "Title")?.paint.clip, None);
+    let told = ran(&project, &[])?;
+    assert!(
+        told.lines()
+            .any(|held| held == "INPUT Box/Play false Begin 1 1"),
+        "{told}"
+    );
     // The background of a bar, and half of it filled.
     let bar = &at(&kept, "Bar")?.paint.boxes;
     let widths: Vec<f64> = bar.iter().map(|held| held.rect.width).collect();

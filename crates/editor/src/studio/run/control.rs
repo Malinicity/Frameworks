@@ -105,6 +105,23 @@ impl Studio {
                 };
                 Task::none()
             }
+            Msg::InstanceOf(game, instance) => {
+                let select = if game == self.run.number {
+                    Task::none()
+                } else {
+                    self.select_game(game)
+                };
+                // A game that is no more is not selected, and nothing changes.
+                if game != self.run.number {
+                    return select;
+                }
+                Task::batch([select, self.run_message(Msg::Instance(Some(instance)))])
+            }
+            Msg::Unclosed(why) => {
+                self.status = "A game could not be ended cleanly · see Output";
+                self.said(&["The debugger could not end a game: ", &why].concat());
+                Task::none()
+            }
             Msg::InstanceFilter(wanted) => {
                 self.run.filter = wanted;
                 Task::none()
@@ -154,6 +171,10 @@ impl Studio {
             }
             Msg::Scope(scope) => {
                 self.run.scope = scope;
+                self.reset_dock_scroll()
+            }
+            Msg::Inspect(node) => {
+                self.run.traced.choice = node;
                 self.reset_dock_scroll()
             }
             Msg::Export => self.browse(Purpose::Profile),

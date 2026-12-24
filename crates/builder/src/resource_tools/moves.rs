@@ -5,6 +5,7 @@ mod refs;
 
 pub(super) use refs::{external, folder_of, resolved};
 
+use super::others::untouched;
 use crate::paths;
 use compiler::Fnv;
 use std::collections::BTreeMap;
@@ -209,6 +210,8 @@ pub(in super::super) fn expand_known(
     for (from, to) in pairs {
         let (from, to) = (inside(from)?, inside(to)?);
         unmanaged(&from, &to)?;
+        untouched(root, &from)?;
+        untouched(root, &to)?;
         for name in [&from, &to] {
             let lower = key(name);
             if lower.ends_with(".uid") || lower.ends_with(".import") {

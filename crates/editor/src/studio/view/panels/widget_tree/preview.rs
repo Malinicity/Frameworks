@@ -102,14 +102,21 @@ impl Studio {
                 "Text has the theme's font, size and color; the engine's own font is the editor's.",
             ));
         }
-        if picture.is_some() && self.picture_stale() {
-            let why = "This picture is older than the document: build, then Show preview.";
+        if let Some(picture) = picture.filter(|_| self.picture_stale()) {
+            let why = match picture.built {
+                Some(_) => "This picture is older than the document: build, then Show preview.",
+                None => {
+                    "This picture is older than the widget: to drag its controls, build, then Show preview."
+                }
+            };
             notes = notes.push(text(why).size(11).color(theme::colors().accent));
         }
         let mut held = column![self.preview_tools(running, ground.is_ok()), notes]
             .spacing(4)
             .padding([4, 6]);
         let built = picture.and_then(|held| held.built.as_ref());
+        let arranges = built.is_some();
+        // Without it the controls are only told apart by their names, to choose among them.
         let built = match built {
             Some(built) => built,
             None => widget,
@@ -136,6 +143,7 @@ impl Studio {
                     chosen,
                     built,
                     places: places(shown, built, widget),
+                    arranges,
                     snap: self.snap,
                     carried: self.designer.carried,
                     keys: self.menu.is_none() && self.files.dialog.is_none(),

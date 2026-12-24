@@ -37,6 +37,11 @@ pub enum ImportedClass<'a> {
     Unavailable,
     /// The document is available and does not declare the class.
     Missing,
+    /// A widget of another document, of which only instances are made.
+    Widget {
+        /// What the widget is called now.
+        name: &'a str,
+    },
     Resolved {
         /// What the class is called now.
         name: &'a str,
@@ -71,7 +76,12 @@ impl Authoring {
             return Some(source.library());
         };
         let Some(class) = source.symbols.class(symbol) else {
-            return Some(ImportedClass::Missing);
+            let content = source.symbols.content(symbol);
+            let widget = content.filter(|held| held.widget().is_some());
+            return Some(match widget {
+                Some(held) => ImportedClass::Widget { name: &held.name },
+                None => ImportedClass::Missing,
+            });
         };
         let mut members = Vec::new();
         let mut lineage = Vec::new();

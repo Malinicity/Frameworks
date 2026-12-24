@@ -3,6 +3,7 @@
 
 mod drift;
 mod fetch;
+pub(crate) mod offers;
 mod pick;
 mod scripts;
 

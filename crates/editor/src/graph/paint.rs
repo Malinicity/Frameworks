@@ -237,33 +237,31 @@ impl Scene {
             .placed()
             .chunk_by(|a, b| a.level == b.level)
             .filter(|run| run.iter().any(|item| item.paint.intersects(window)));
+        layer(renderer, &mut |renderer| {
+            overlay::frame_selection(renderer, view);
+            self.draw_wires(renderer, visible);
+        });
+        // The dots ride their wires, under every node that covers one.
+        layer(renderer, &mut |renderer| {
+            lit::dots(renderer, view, &self.wires, visible);
+        });
         let mut run = runs.next();
-        let mut first = true;
-        while first || run.is_some() {
+        while let Some(nodes) = run {
             layer(renderer, &mut |renderer| {
-                if first {
-                    overlay::frame_selection(renderer, view);
-                    self.draw_wires(renderer, visible);
-                }
                 self.outlines(view, renderer, window, below);
-                if let Some(nodes) = run
-                    && let Err(error) = self.draw_nodes(view, camera, renderer, window, nodes)
-                {
+                if let Err(error) = self.draw_nodes(view, camera, renderer, window, nodes) {
                     failure = Some(error);
                 }
             });
-            first = false;
-            if let Some(nodes) = run {
-                below = nodes;
-                run = runs.next();
-            }
+            below = nodes;
+            run = runs.next();
         }
         let mut said: Option<(&trace::Caption, iced::Point)> = None;
         layer(renderer, &mut |renderer| {
             self.outlines(view, renderer, window, below);
             overlay::dim(renderer, view, visible);
             overlay::flags(renderer, view, &self.words, visible);
-            lit::draw(renderer, view, &self.wires, visible);
+            lit::draw(renderer, view, visible);
             if let Some(point) = cursor.position_in(bounds).map(|point| camera.world(point)) {
                 overlay::preview(renderer, view, camera, point);
                 let caption = trace::draw(renderer, view, camera, point, &self.replacing);

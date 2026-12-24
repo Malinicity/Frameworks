@@ -5,7 +5,7 @@ use super::marks::renamed;
 use super::{
     Animation, AnimationCondition, AnimationCurve, AnimationError, AnimationLayer, AnimationMotion,
     AnimationNotify, AnimationParameter, AnimationState, AnimationTransition, CurveKey,
-    LayerWeight, ParameterValue, RootMotion,
+    LayerWeight, ParameterValue, RootMotion, StateAlias,
 };
 use crate::graph::{Float, SymbolId};
 use crate::semantic::content::{ContentError, PartId};
@@ -53,8 +53,18 @@ pub enum AnimationEdit {
         part: PartId,
         motion: AnimationMotion,
     },
-    /// The transitions that name it stay and say so.
+    /// The transitions that name it stay and say so; aliases stop standing for
+    /// it.
     DeleteState(PartId),
+    /// A state that stands for no other yet.
+    AddAlias {
+        name: Box<str>,
+    },
+    /// What an alias stands for.
+    SetAlias {
+        state: PartId,
+        alias: StateAlias,
+    },
     SetEntry(PartId),
     /// Which class builds it, and where the player with its clips is.
     Bind {
@@ -165,6 +175,27 @@ impl Animation {
                 }
                 take(&mut self.states, *state, |held| held.id)?;
                 self.unmark(*state);
+                for held in &mut self.states {
+                    if let AnimationMotion::Alias(StateAlias::Of(states)) = &mut held.motion {
+                        states.retain(|id| id != state);
+                    }
+                }
+            }
+            AnimationEdit::AddAlias { name } => {
+                let id = self.issue()?;
+                self.states.push(AnimationState {
+                    id,
+                    name: name.clone(),
+                    motion: AnimationMotion::Alias(StateAlias::Of(Vec::new())),
+                });
+                return Ok(Some(id));
+            }
+            AnimationEdit::SetAlias { state, alias } => {
+                let held = self.state_mut(*state)?;
+                if held.motion.alias().is_none() {
+                    return Err(AnimationError::Alias);
+                }
+                held.motion = AnimationMotion::Alias(alias.clone());
             }
             AnimationEdit::SetEntry(state) => {
                 self.state(*state).ok_or(AnimationError::Missing)?;
@@ -345,6 +376,10 @@ impl Animation {
     /// An axis may keep a parameter that is gone, but not be given one.
     fn set_motion(&mut self, part: PartId, motion: &AnimationMotion) -> Result<(), AnimationError> {
         let kept = self.motion(part).ok_or(AnimationError::Missing)?;
+        // A state that plays does not turn into an alias, nor the other way.
+        if kept.alias().is_some() || motion.alias().is_some() {
+            return Err(AnimationError::Alias);
+        }
         let kept = kept.space().map(|space| space.axes.parameters());
         let named = motion.space().map(|space| space.axes.parameters());
         let mut named = named.into_iter().flatten().flatten();
@@ -376,12 +411,10 @@ impl Animation {
     ) -> Result<(), AnimationError> {
         let from = self.state(draft.from).is_some() || kept.is_some_and(|k| k.from == draft.from);
         let to = self.state(draft.to).is_some() || kept.is_some_and(|k| k.to == draft.to);
-        let waits = match draft.condition {
-            AnimationCondition::AtEnd => true,
-            AnimationCondition::Parameter(id) => {
-                self.is_parameter(id, false) || kept.is_some_and(|k| k.condition == draft.condition)
-            }
-        };
+        let waits = draft.condition.parameter().is_none_or(|(id, number)| {
+            let same = |k: AnimationTransition| k.condition.parameter() == Some((id, number));
+            self.is_parameter(id, number) || kept.is_some_and(same)
+        });
         (from && to && waits)
             .then_some(())
             .ok_or(AnimationError::Missing)

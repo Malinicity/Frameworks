@@ -1,6 +1,6 @@
 //! What the process of a tool answered, admitted row by row against what it was given.
 
-use super::{Proposal, Replace, SetRow, VERSION, containers, moves, scratch, uids};
+use super::{Proposal, Replace, SetRow, VERSION, containers, moves, others, scratch, uids};
 use crate::json::Json;
 use crate::paths;
 use crate::store::StoreError;
@@ -202,6 +202,7 @@ fn files_of(
         ))?;
         let after = proposed(project, before, after);
         if before != after {
+            others::untouched(project, &relative).map_err(StoreError::Rejected)?;
             files.push(Replace {
                 before: before.to_vec(),
                 path: relative,

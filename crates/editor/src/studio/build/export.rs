@@ -240,7 +240,7 @@ impl Studio {
             engine,
             profile: form.profile,
             // The dialog of the editor asks; an export never answers for it.
-            accept_changes: false,
+            consent: release::Consent::Unasked,
             warrant: Some(warrant),
         };
         let replace = form.replaces;

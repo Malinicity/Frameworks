@@ -1,11 +1,11 @@
 //! What a stop, an exit and the breakpoints of the document say, as the
 //! interface shows them.
 
-use super::Place;
 use super::judge::Rule;
 use super::sites::Group;
-use crate::studio::Studio;
+use super::{DebugView, Place};
 use crate::studio::build::{Line, Target};
+use crate::studio::{DockTab, Studio};
 use builder::Level;
 use debugger::Frame;
 use std::sync::mpsc;
@@ -185,6 +185,11 @@ impl Studio {
     /// What follows every message, whatever it changed.
     pub(in crate::studio) fn settle(&mut self) -> iced::Task<crate::studio::Message> {
         self.arm_breakpoints();
+        // A game is read only while what is read of it is on screen.
+        let shown = self.diagnostics
+            && self.dock == DockTab::Debugger
+            && self.run.view == DebugView::Abilities;
+        self.run.show_abilities(shown);
         self.run.follow_edits(&self.workspace);
         self.watch_drafts()
     }

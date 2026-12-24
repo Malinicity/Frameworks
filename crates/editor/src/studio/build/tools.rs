@@ -3,7 +3,7 @@
 use super::Stage;
 use crate::studio::Studio;
 use builder::Generation;
-use compiler::{Generated, Tool};
+use compiler::{Generated, LeftOut, Tool};
 use std::sync::Arc;
 
 /// What a request knows of the tools of its project.
@@ -38,6 +38,14 @@ impl Kit {
     pub fn offered(&self) -> Vec<Tool> {
         match self {
             Self::Built(_, generated) => generated.offered.clone(),
+            Self::Unknown | Self::None => Vec::new(),
+        }
+    }
+
+    /// The functions of that build that are no tools, with why.
+    pub fn left_out(&self) -> Vec<LeftOut> {
+        match self {
+            Self::Built(_, generated) => generated.left_out.clone(),
             Self::Unknown | Self::None => Vec::new(),
         }
     }

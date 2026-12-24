@@ -8,6 +8,7 @@ mod arguments;
 mod compose;
 mod containers;
 mod moves;
+mod others;
 pub(crate) mod scratch;
 mod uids;
 
@@ -26,8 +27,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub use answer::ReportRow;
 pub use arguments::{Argument, BadArgument};
-pub use compose::{ComposeError, Composition, Refusal, SceneEdit, compose};
+pub use compose::{
+    ComposeError, Composition, Inspection, Property, PropertyValue, Refusal, SceneEdit, ValueKind,
+    compose, inspect,
+};
 pub use moves::{Row, expand, ready};
+pub use others::installed_by_others;
 
 const FOLDER: &str = "tools";
 const MARKER: &str = "FRAMEWORKS_TOOL_PASS";

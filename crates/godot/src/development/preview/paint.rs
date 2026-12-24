@@ -49,6 +49,23 @@ pub(super) fn color(held: Color) -> Variant {
     list(&[held.r, held.g, held.b, held.a])
 }
 
+/// A shadow or an outline: how large it is, how far it is moved and its color.
+fn cast(size: f32, offset: Vector2, held: Color) -> Variant {
+    list(&[size, offset.x, offset.y, held.r, held.g, held.b, held.a])
+}
+
+/// What goes round the letters of a text, and what it casts under them; sizes and offsets
+/// are those of the control by itself.
+#[derive(Clone, Copy, Default)]
+struct Edged {
+    outline: Option<(i32, Color)>,
+    shadow: Option<(i32, Vector2, Color)>,
+}
+
+fn outlined(size: i32, held: Color) -> Option<(i32, Color)> {
+    (size > 0 && held.a > 0.0).then_some((size, held))
+}
+
 struct Painter<'a> {
     control: &'a Gd<Control>,
     /// Where it is in the canvas, and how much larger than it is by itself.
@@ -69,6 +86,7 @@ struct Words {
     size: i32,
     /// The number of the file of its font, when it is not the engine's own.
     font: Option<usize>,
+    edged: Edged,
     horizontal: &'static str,
     vertical: &'static str,
     wrap: bool,
@@ -106,6 +124,12 @@ impl Painter<'_> {
             border = SIDES.map(|side| style.get_border_width(side) as f32 * self.scale.x);
             radius = CORNERS.map(|corner| style.get_corner_radius(corner) as f32 * self.scale.x);
             border_color = times(style.get_border_color(), self.tint);
+            let size = style.get_shadow_size();
+            if size > 0 {
+                let offset = style.get_shadow_offset() * self.scale;
+                let held = times(style.get_shadow_color(), self.tint);
+                row.set("shadow", &cast(size as f32 * self.scale.x, offset, held));
+            }
         }
         row.set("rect", &rect(at));
         if let Some(fill) = fill {
@@ -133,9 +157,6 @@ impl Painter<'_> {
                 return;
             }
         };
-        if style.get_shadow_size() > 0 {
-            self.lacks(&[item, " style · its shadow is not drawn"].concat());
-        }
         if style.get_skew() != Vector2::ZERO {
             self.lacks(&[item, " style · its skew is not drawn"].concat());
         }
@@ -183,6 +204,18 @@ impl Painter<'_> {
         if let Some(font) = words.font {
             row.set("font", &(font as i64).to_variant());
         }
+        if let Some((size, held)) = words.edged.outline {
+            let held = times(held, self.tint);
+            row.set(
+                "outline",
+                &cast(size as f32 * self.scale.y, Vector2::ZERO, held),
+            );
+        }
+        if let Some((size, offset, held)) = words.edged.shadow {
+            let held = times(held, self.tint);
+            let size = size as f32 * self.scale.y;
+            row.set("shadow", &cast(size, offset * self.scale, held));
+        }
         self.label = Some(row);
     }
 
@@ -206,13 +239,19 @@ impl Painter<'_> {
         }
     }
 
-    /// The font the theme gives the control, naming what goes round its letters and is not
-    /// drawn.
+    /// The font the theme gives the control.
     fn lettering(&mut self) -> Option<usize> {
-        if self.control.get_theme_constant("outline_size") > 0 {
-            self.lacks("the outline of the text is not drawn");
-        }
         self.face(self.control.get_theme_font("font"))
+    }
+
+    /// The outline the theme puts round the letters of the control.
+    fn rim(&self) -> Edged {
+        let size = self.control.get_theme_constant("outline_size");
+        let held = self.control.get_theme_color("font_outline_color");
+        Edged {
+            outline: outlined(size, held),
+            shadow: None,
+        }
     }
 
     fn label(&mut self, label: &Gd<Label>) {
@@ -221,19 +260,25 @@ impl Painter<'_> {
         let mut size = self.control.get_theme_font_size("font_size");
         let mut color = self.control.get_theme_color("font_color");
         let mut shadow = self.control.get_theme_color("font_shadow_color");
+        let mut around = self.control.get_theme_constant("shadow_outline_size");
+        let across_by = self.control.get_theme_constant("shadow_offset_x");
+        let down_by = self.control.get_theme_constant("shadow_offset_y");
+        let mut offset = Vector2::new(across_by as f32, down_by as f32);
+        let mut edged = self.rim();
         let font = if let Some(settings) = label.get_label_settings() {
             size = settings.get_font_size();
             color = settings.get_font_color();
             shadow = settings.get_shadow_color();
-            self.lacks("label settings · only their font, color and size are drawn");
+            around = settings.get_shadow_size();
+            offset = settings.get_shadow_offset();
+            edged.outline = outlined(settings.get_outline_size(), settings.get_outline_color());
+            self.lacks("label settings · their spacing and stacked effects are not drawn");
             let own = settings.get_font();
             self.face(own.or_else(|| self.control.get_theme_font("font")))
         } else {
             self.lettering()
         };
-        if shadow.a > 0.0 {
-            self.lacks("the shadow of the text is not drawn");
-        }
+        edged.shadow = (shadow.a > 0.0).then_some((around, offset, shadow));
         let mut text = label.get_text().to_string();
         if label.is_uppercase() {
             text = text.to_uppercase();
@@ -243,6 +288,7 @@ impl Painter<'_> {
             color,
             size,
             font,
+            edged,
             horizontal: across(label.get_horizontal_alignment()),
             vertical: down(label.get_vertical_alignment()),
             wrap: label.get_autowrap_mode() != AutowrapMode::OFF,
@@ -270,6 +316,7 @@ impl Painter<'_> {
             color: self.control.get_theme_color(tone),
             size: self.control.get_theme_font_size("font_size"),
             font,
+            edged: self.rim(),
             horizontal: across(button.get_text_alignment()),
             vertical: "center",
             wrap: button.get_autowrap_mode() != AutowrapMode::OFF,
@@ -322,6 +369,7 @@ impl Painter<'_> {
                 color: self.control.get_theme_color("font_color"),
                 size: self.control.get_theme_font_size("font_size"),
                 font,
+                edged: self.rim(),
                 horizontal: "center",
                 vertical: "center",
                 wrap: false,
@@ -350,8 +398,13 @@ impl Painter<'_> {
     }
 }
 
-/// What `control` draws, tinted with `tint`, with the fonts of the layout so far.
-pub(super) fn of(control: &Gd<Control>, tint: Color, fonts: &mut Fonts) -> VarDictionary {
+/// What `control` draws, tinted with `tint` and cut at `clip`, with the fonts of the layout
+/// so far.
+pub(super) fn of(
+    control: &Gd<Control>,
+    (tint, clip): (Color, Option<Rect2>),
+    fonts: &mut Fonts,
+) -> VarDictionary {
     let transform = control.get_global_transform();
     let mut painter = Painter {
         control,
@@ -367,10 +420,10 @@ pub(super) fn of(control: &Gd<Control>, tint: Color, fonts: &mut Fonts) -> VarDi
     if transform.rotation() != 0.0 {
         painter.lacks("the rotation is not drawn");
     }
-    if control.is_clipping_contents() {
-        painter.lacks("the clipping of what it holds is not drawn");
-    }
     let mut row = VarDictionary::new();
+    if let Some(clip) = clip {
+        row.set("clip", &rect(clip));
+    }
     row.set("boxes", &painter.boxes.to_variant());
     if let Some(label) = painter.label {
         row.set("label", &label.to_variant());

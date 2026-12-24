@@ -136,6 +136,8 @@ pub enum Error {
     Ended,
     /// No event arrived within the limit.
     Timeout(Duration),
+    /// This failed, and then the process could not be let go.
+    Frozen(Box<Error>, io::Error),
 }
 
 impl From<io::Error> for Error {
@@ -166,6 +168,11 @@ impl fmt::Display for Error {
             Self::NotStopped => out.write_str("the process is not stopped"),
             Self::Ended => out.write_str("the process has ended"),
             Self::Timeout(_) => out.write_str("the process did not stop in time"),
+            Self::Frozen(first, left) => {
+                first.fmt(out)?;
+                out.write_str("; the process could not be let go: ")?;
+                left.fmt(out)
+            }
         }
     }
 }

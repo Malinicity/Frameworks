@@ -32,7 +32,7 @@ A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model,
 - **Spatial queries**: authored in the Query tab, in 2D and 3D, over rings, annuli, grids, cones or targets, scored by distance, height, sight, room, path and projection, answering with the best, the top few or a random one of the best. A task of a tree or a graph runs them.
 - **Game rules in the editor**: tables for attributes, tags, effects, abilities, items, quests, slots, rewards and bag rules, and a dialogue graph kind with branches on items, quests, attributes and held tags, all written as Rust by *Build > Write Game Content*. A document with such content links the cores into the game's own library; one without stays as small as before. *Tools > GAS_Core Browser* lists what a document declares.
 - **Nodes for the members of the cores**: after *Tools > Sync Project Catalog* the palette offers the methods and signals the catalog read from the classes above (call, emit, await, connect and disconnect for a signal). The catalog is read again when you ask, and by a build whose engine, extensions or manifests are no longer those it was read with. What the sample exercises, from Rust and from graphs, and what has no evidence is listed in [members-by-declaration.txt](../artifacts/retest/gas-visual/members-by-declaration.txt); this is not a claim that every member was run from a graph.
-- **Verification**: more than 2,300 automated tests, a strict Clippy policy and a locked dependency graph.
+- **Verification**: automated tests, a strict Clippy policy and a locked dependency graph.
 
 ## What does not work yet
 
@@ -44,7 +44,7 @@ These are limits of the product and its scope.
 - The specialized editors, the debugger's new views and the designer have automated tests but no trial on screen yet.
 - Some commands are shown disabled: Build Settings, Project Settings, Insert Reroute, Report Issue, and the export of Rust source or of a graph document. Keyboard shortcuts are listed and cannot be changed.
 - A value cannot be changed from the debugger. Conditions read flags and numbers only. Allocations made by the engine are not measured, and a game on another machine cannot be followed. When execution arrives faster than the editor can be told, the panel says how many arrivals were not shown.
-- The widget preview shows the last build, not edits made since. Textured style boxes, theme textures and icons, outlines and shadows are not drawn; the panel lists what it leaves out.
+- The widget preview shows the last build, not edits made since. Textured style boxes and theme textures and icons are not drawn; box and text shadows and text outlines are approximated. The panel lists what it leaves out.
 - Blend spaces have no grid or smoothing, layers filter whole tracks, and there are no linked layers or sync groups.
 - Every function and graph in error is reported, but inside one function the compiler stops at its first error.
 - A node can have no executable line after optimization. A breakpoint there is reported as unavailable.
@@ -55,6 +55,7 @@ These are limits of the product and its scope.
 - A static function of an extension class, and a function of an extension that takes any number of arguments, are shown unavailable.
 - A construction preview runs in a folder of its own, without the game's autoloads, and shows only what is made of engine classes.
 - Frameworks runs no scripts: games are written in Rust, by hand or as graphs. A Godot project can be brought in with its scripts in place, but they are not translated, and a project that still holds scripts or enabled editor plugins is not exported.
+- Generated code is not free of allocations on every path: a text written in a graph, a text a graph builds on each tick, and a value handed to a function, the engine or an operation that keeps it are allocated or copied each time. A value that is only looked at is borrowed.
 - No overall compliance with the canon's performance budgets is claimed. Measurements are from one machine, some paired cases against handwritten Rust have been over budget, the time from a change to the running game has only a few samples, and Godot's native allocations are not measured.
 - Screen-reader support on Windows is provided through AccessKit and verified with UI Automation; no full evaluation with Narrator or NVDA has been made. Display scales of 125% and 150% are verified on a single display; two displays with different scales have not been tried. Known limits are listed in [editor-design.md](editor-design.md).
 - Windows x86_64 is the only platform. No parity with Unreal Blueprint is claimed; what matches and what does not is in [visual-editor-audit.md](visual-editor-audit.md), section 7.

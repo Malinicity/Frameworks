@@ -102,6 +102,8 @@ pub struct Session {
     /// Addresses that held a trap: a thread may still report one it had
     /// already run when the byte was put back.
     lifted: BTreeSet<u64>,
+    /// Who is told what ending the process could not do.
+    report: Option<Box<dyn FnOnce(Error) + Send>>,
 }
 
 impl Session {
@@ -151,6 +153,7 @@ impl Session {
             changes: None,
             judge: None,
             lifted: BTreeSet::new(),
+            report: None,
         })
     }
 
@@ -316,6 +319,10 @@ impl Session {
         self.take_points()?;
         self.use_depth = None;
         if self.started {
+            // While the event is still held, so that no thread is running yet.
+            if self.module.is_some() {
+                self.watch.resuming(self.process)?;
+            }
             self.walked.clear();
             let held = self.held.take().ok_or(Error::NotStopped)?;
             let regs = sys::registers(held.focus)?;

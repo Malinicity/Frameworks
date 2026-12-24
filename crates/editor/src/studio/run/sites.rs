@@ -3,7 +3,7 @@
 
 use super::super::build::{Target, target_of};
 use super::values::{Asked, Bodies};
-use compiler::{Generated, Origin, Position, ReceiverRole, SiteId};
+use compiler::{Generated, Instanced, Origin, Position, ReceiverRole, SiteId};
 use debugger::{Breakpoint, Continuation};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -64,6 +64,9 @@ pub(super) struct Sites {
     parts: BTreeMap<(usize, u32), Target>,
     /// What each numbered place of the game stands for.
     origins: Vec<Origin>,
+    /// The classes of the program, and that of each of its functions.
+    classes: Vec<Instanced>,
+    owners: Vec<Option<u32>>,
     /// Each wait with the line that continues it.
     links: Vec<Continuation>,
     /// The sites a continuation begins at.
@@ -101,6 +104,8 @@ impl Sites {
         let origins = generated.map.sites.iter();
         let mut sites = Self {
             origins: origins.map(|(_, origin)| origin.clone()).collect(),
+            classes: generated.map.classes.clone(),
+            owners: generated.map.owners.clone(),
             ..Self::default()
         };
         let mut expansions = BTreeMap::new();
@@ -195,6 +200,17 @@ impl Sites {
     /// The waits a step goes over to their continuation.
     pub(super) fn links(&self) -> Vec<Continuation> {
         self.links.clone()
+    }
+
+    /// The class of function number `function`, by its place among those of the
+    /// program.
+    pub(super) fn class_of(&self, function: u32) -> Option<u32> {
+        let at = usize::try_from(function).ok()?;
+        self.owners.get(at).copied().flatten()
+    }
+
+    pub(super) fn class(&self, at: u32) -> Option<&Instanced> {
+        self.classes.get(usize::try_from(at).ok()?)
     }
 
     /// Whether the code of `site` begins a continuation.

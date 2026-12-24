@@ -17,7 +17,9 @@ pub(super) use search::{finding, opened};
 use visual::authoring::Authoring;
 use visual::document::{DocumentData, GraphId};
 use visual::graph::{Session, SymbolId};
-pub(super) use words::{count, graph as graph_json, pin as pin_json, symbol as symbol_json};
+pub(super) use words::{
+    count, graph as graph_json, pin as pin_json, port as port_json, symbol as symbol_json,
+};
 
 /// What is asked about a document.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -112,6 +114,14 @@ fn told(found: Found, others: Vec<Listed>) -> Found {
             unread: Some(others),
         },
         one @ Found::One(_) => one,
+    }
+}
+
+/// What `describe_node` answers of one node.
+pub(super) fn definition(held: &Authoring, graph: GraphId, node: usize) -> Result<Json, Refusal> {
+    match define::node(held, session(held, graph)?, node)? {
+        Found::One(held) => Ok(held),
+        Found::Page { .. } => Err(missing("node")),
     }
 }
 

@@ -76,10 +76,9 @@ pub(crate) struct Toolchain {
     pub(crate) state: Option<PathBuf>,
 }
 
-/// Folders of a project that no edit of it writes into, besides hidden ones.
+/// Folders of a project that no edit of it writes into, besides hidden ones and
+/// what others installed at its root.
 const PROTECTED: [&str; 1] = ["frameworks_generated"];
-/// The same, only where the project keeps them: what others made.
-const PROTECTED_AT_ROOT: [&str; 2] = ["addons", "frameworks"];
 
 /// One project, as a session was authorized to work on it.
 #[derive(Debug)]
@@ -197,11 +196,6 @@ fn protected(relative: &Path) -> bool {
         Component::Normal(name) => name.to_str(),
         _ => None,
     });
-    let Some(first) = names.next() else {
-        return false;
-    };
-    named(&PROTECTED_AT_ROOT, first)
-        || std::iter::once(first)
-            .chain(names)
-            .any(|name| name.starts_with('.') || named(&PROTECTED, name))
+    builder::installed_by_others(relative)
+        || names.any(|name| name.starts_with('.') || named(&PROTECTED, name))
 }

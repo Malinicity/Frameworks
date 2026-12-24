@@ -151,6 +151,15 @@ fn an_untrusted_project_is_not_built_and_a_broken_graph_is_located() -> Outcome 
         assert_eq!(refusal(&said), Some("permission_denied"), "{verb}");
     }
 
+    // Changes are accepted by the digest of their list, never by a flag.
+    let flags = [ALL[0], ALL[1], ALL[2], "--godot", engine];
+    let blind = r#"{"profile":"debug","accept_changes":true}"#;
+    let (_, said) = desk.run(&flags, "publish", blind)?;
+    assert_eq!(refusal(&said), Some("malformed_request"));
+    let twice = r#"{"class":"A","function":"b","arguments":{"n":"1","n":"2"}}"#;
+    let (_, said) = desk.run(&flags, "run_tool", twice)?;
+    assert_eq!(refusal(&said), Some("malformed_request"));
+
     let (code, said) = desk.run(&[ALL[0]], "compile", "{}")?;
     assert_eq!(code, Some(1));
     let answer = result(&said)?;

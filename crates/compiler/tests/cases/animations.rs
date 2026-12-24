@@ -6,8 +6,9 @@ use visual::authoring::Refactor;
 use visual::catalog::{Availability, Catalog, Owner};
 use visual::graph::{DataType, Float, Literal, SymbolId};
 use visual::semantic::{
-    AnimationCondition, AnimationEdit, AnimationMotion, BlendAxes, BlendPoint, BlendSpace, Holding,
-    LayerWeight, NativeSort, ParameterValue, PartId, RootMotion, TransitionDraft,
+    AnimationCondition, AnimationEdit, AnimationMotion, BlendAxes, BlendPoint, BlendSpace,
+    Comparison, Holding, LayerWeight, NativeSort, ParameterValue, PartId, RootMotion,
+    TransitionDraft,
 };
 
 fn engine() -> Made<Catalog> {
@@ -210,6 +211,36 @@ fn a_parameter_is_a_boolean_variable_of_the_class_by_its_name() -> Outcome {
         refused(&fixture)?.reason,
         Reason::Animation { .. }
     ));
+    Ok(())
+}
+
+#[test]
+fn a_number_parameter_may_be_an_integer_variable_of_the_class() -> Outcome {
+    let mut fixture = Fixture::new(0xa8)?;
+    let held = machine(&mut fixture)?;
+    let parameter = AnimationEdit::AddParameter {
+        name: "combo".into(),
+        start: ParameterValue::Number(Float::ONE),
+    };
+    let combo = made(&mut fixture, held.id, parameter)?;
+    let asks = AnimationCondition::Compare {
+        parameter: combo,
+        comparison: Comparison::AtLeast,
+        against: Float::ONE,
+    };
+    join(&mut fixture, held.id, (held.walk, held.run), 1, asks)?;
+    let member = fixture.member(held.class, "combo", DataType::Integer, Literal::Integer(2))?;
+    // The start is said once, whatever kind of number the variable is.
+    assert!(matches!(
+        refused(&fixture)?.reason,
+        Reason::Animation { .. }
+    ));
+    let value = Literal::Integer(1);
+    fixture.commit(&Refactor::SetDefault { id: member, value })?;
+    let generated = compiled(&fixture)?;
+    let mut files = generated.files.iter();
+    let classes = files.find(|file| file.path == "src/classes.rs");
+    position(&classes.ok_or("no classes.rs")?.text, " as f64) >= ")?;
     Ok(())
 }
 

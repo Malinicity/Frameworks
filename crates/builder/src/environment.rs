@@ -24,7 +24,10 @@ pub use setup::{Step, prove, set_up};
 pub use tools::{ignored_variables, tools_in_use};
 
 use crate::manifest::hex;
+use crate::portable;
 use crate::run::{Failure, capture};
+use crate::store::Profile;
+use compiler::Fnv;
 use config::{cargo_home, options};
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -190,11 +193,31 @@ impl Drop for Private {
     }
 }
 
+/// The folders of this machine that a library given away must not name, each
+/// with what is written in its place; a later one is inside an earlier one.
+pub(crate) fn machine_folders() -> Vec<(PathBuf, &'static str)> {
+    let user = std::env::var_os("USERPROFILE").map(PathBuf::from);
+    [(user, "home"), (cargo_home(), "cargo")]
+        .into_iter()
+        .filter_map(|(folder, name)| folder.map(|folder| (folder, name)))
+        .collect()
+}
+
+/// The compiler flags of a Release library that writes `folders` short.
+fn release_flags(folders: &[(PathBuf, &str)]) -> String {
+    let folders: Vec<(&Path, &str)> = folders
+        .iter()
+        .map(|(folder, name)| (folder.as_path(), *name))
+        .collect();
+    portable::flags(&folders)
+}
+
 /// What one build runs with.
 pub(crate) struct BuildEnvironment {
     pub engine: Engine,
     tools: Tools,
     dir: PathBuf,
+    release: String,
     /// The text of the tools, the engine and the options.
     pub text: String,
 }
@@ -211,10 +234,21 @@ impl BuildEnvironment {
         let engine = Engine::capture(engine, cancel)?;
         let tools = Tools::current(scratch, cancel)?;
         let held = options(dir, &tools.msvc)?;
+        let mut folders = machine_folders();
+        // The flags decide the library as much as the options of the machine
+        // do; a Debug one takes a part of them. Where the build is kept is
+        // left out of the identity: it is written short, and two stores of
+        // the same sources must still give the same.
+        let mut flags = Fnv::new();
+        flags.blob(release_flags(&folders).as_bytes());
+        folders.push((scratch.to_path_buf(), "frameworks"));
+        let release = release_flags(&folders);
         let text = [
             &tools.text,
             "engine ",
             &engine.text(),
+            "\nflags ",
+            &hex(flags.finish()),
             "\noptions ",
             &hex(held),
             "\n",
@@ -224,14 +258,22 @@ impl BuildEnvironment {
             engine,
             tools,
             dir: dir.to_path_buf(),
+            release,
             text,
         })
     }
 
-    /// Cargo as this environment runs it, writing its output under `target`.
-    pub fn command(&self, target: &Path, arguments: &[&str]) -> Command {
+    /// Cargo as this environment builds `profile`, writing its output under
+    /// `target`. Both profiles link the C runtime in; only Release hides the
+    /// paths, which the debugger reads in a Debug one.
+    pub fn command(&self, target: &Path, profile: Profile, arguments: &[&str]) -> Command {
+        let flags = match profile {
+            Profile::Debug => portable::STATIC_RUNTIME,
+            Profile::Release => &self.release,
+        };
         let mut command = self.tools.cargo(&self.dir, arguments);
         command
+            .env("CARGO_ENCODED_RUSTFLAGS", flags)
             .env(ENGINE, &self.engine.path)
             .env(LINKER, &self.tools.msvc.linker)
             .env("CARGO_TARGET_DIR", target)

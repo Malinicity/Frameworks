@@ -7,7 +7,7 @@ use crate::studio::symbols::Group;
 use crate::studio::view::flat;
 use crate::studio::{Message, Studio};
 use iced::Element;
-use iced::widget::{column, container};
+use iced::widget::{column, container, text};
 use visual::authoring::Authoring;
 use visual::graph::{Kind, SymbolId};
 use visual::semantic::{ClassSort, Held, NativeSort, Scope, Variable};
@@ -55,8 +55,52 @@ impl Studio {
                     .filter(|held| held.timeline().is_none());
                 Some(nominal + symbols.classes.len() + taken + contents.count())
             }
-            Group::Modules => None,
+            Group::Modules => self.project_path().map(|_| self.modules.len()),
         }
+    }
+
+    /// Read again which handwritten modules the project has. Asked when the
+    /// project is chosen, when the window is returned to and when the heading
+    /// is opened or closed: drawing the tree reads no file.
+    pub(in crate::studio) fn read_modules(&mut self) {
+        let project = self.project_path();
+        match project.map_or_else(|| Ok(Vec::new()), builder::rust_modules) {
+            Ok(found) => self.modules = found.into_iter().map(|module| module.name).collect(),
+            Err(_) => {
+                self.modules.clear();
+                self.status = "The rust_modules folder of the project cannot be read";
+            }
+        }
+    }
+
+    pub(in crate::studio) fn toggle_group(&mut self, group: Group) {
+        self.collapsed ^= group.bit();
+        if group == Group::Modules {
+            self.read_modules();
+        }
+    }
+
+    /// The rows under the heading of the handwritten modules. They are written
+    /// outside the editor, so a row only names one.
+    fn module_entries(&self) -> Element<'_, Message> {
+        let mut rows = column![].spacing(1);
+        let note = if self.project_path().is_none() {
+            Some("No project")
+        } else if self.modules.is_empty() {
+            Some("Put .rs files in rust_modules/ of the project")
+        } else {
+            None
+        };
+        if let Some(note) = note {
+            rows = rows.push(indented(container(muted(note)).padding([5, 8])));
+        }
+        for name in &self.modules {
+            if contains_ascii(name, &self.sought) {
+                let entry = container(text(name).size(12)).padding([5, 8]);
+                rows = rows.push(indented(entry));
+            }
+        }
+        rows.into()
     }
 
     /// The rows under one heading of the Explorer other than Graphs.
@@ -64,6 +108,9 @@ impl Studio {
         &self,
         group: Group,
     ) -> Element<'_, Message> {
+        if group == Group::Modules {
+            return self.module_entries();
+        }
         let mut rows = column![].spacing(1);
         let Some(authoring) = self.authoring() else {
             return rows.into();
@@ -165,12 +212,7 @@ impl Studio {
                 }
                 create.extend(NewSymbol::TYPES);
             }
-            Group::Modules => {
-                rows = rows.push(indented(
-                    container(muted("Not available in this version")).padding([5, 8]),
-                ));
-            }
-            Group::Graphs => {}
+            Group::Graphs | Group::Modules => {}
         }
         for (label, id) in declared {
             if contains_ascii(&label, &self.sought) {

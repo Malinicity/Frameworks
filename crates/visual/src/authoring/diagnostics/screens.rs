@@ -14,10 +14,13 @@ impl Authoring {
         for content in &symbols.contents {
             let codes: Vec<Code> = match &content.what {
                 Held::Widget(widget) => {
-                    let faults = widget.faults(|id| symbols.function(id).is_some());
+                    let mut faults = widget.faults(|id| symbols.function(id).is_some());
+                    faults.extend(symbols.instance_faults(content.id, widget));
                     let codes = faults.into_iter().map(|fault| match fault {
                         WidgetFault::Focus { .. } => Code::MissingFocusTarget,
                         WidgetFault::Handler { .. } => Code::MissingHandler,
+                        WidgetFault::Instance { .. } => Code::MissingWidget,
+                        WidgetFault::Round { .. } => Code::RecursiveWidget,
                     });
                     codes.collect()
                 }
@@ -25,9 +28,10 @@ impl Authoring {
                     let faults = animation.faults().into_iter();
                     let codes = faults.map(|fault| match fault {
                         AnimationFault::Clip(_) | AnimationFault::Mark(_) => Code::MissingClip,
-                        AnimationFault::Source(_) | AnimationFault::Target(_) => {
-                            Code::MissingAnimationState
-                        }
+                        AnimationFault::Source(_)
+                        | AnimationFault::Target(_)
+                        | AnimationFault::Nowhere(_)
+                        | AnimationFault::Repeated(_) => Code::MissingAnimationState,
                         AnimationFault::Parameter(_) => Code::MissingAnimationParameter,
                     });
                     codes.collect()

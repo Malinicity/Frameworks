@@ -46,14 +46,16 @@ pub use content::{
     RootMotion, TransitionDraft,
 };
 pub use content::{
-    Area, Areas, Edges, Extent, Focus, Grip, MAX_WIDGET_DEPTH, MAX_WIDGET_NODES, SizeFlags, Sizing,
-    TextureFile, ThemeFile, ValueRange, Widget, WidgetClass, WidgetEdit, WidgetError, WidgetFault,
-    WidgetGesture, WidgetNode, WidgetProperty, WidgetSide, WidgetSignal,
+    Area, Areas, Edges, Extent, Focus, FocusMode, Grip, MAX_WIDGET_DEPTH, MAX_WIDGET_NODES,
+    MouseFilter, SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange, Widget, WidgetClass,
+    WidgetEdit, WidgetError, WidgetFault, WidgetGesture, WidgetNode, WidgetProperty, WidgetSide,
+    WidgetSignal,
 };
 pub use content::{
     CURVES, FROM, GENERATORS, MAX_QUERY_POINTS, MAX_QUERY_TESTS, MEASURES, Measure, PICKS, Query,
     QueryCurve, QueryField, QueryGenerator, QueryPick, QueryTest, SPACES, TestPart,
 };
+pub use content::{Comparison, StateAlias, transition_sources};
 pub use exported::{Accessors, Exported, Hint, Layers, MAX_FLAGS, Range};
 pub use interface::{Origin, Shape, Taken, TakenPort};
 pub use native::{
@@ -355,6 +357,18 @@ impl Symbols {
 
     pub fn content(&self, id: SymbolId) -> Option<&Content> {
         find(&self.contents, id, |item| item.id)
+    }
+
+    /// The names of the classes a build registers for these declarations: the
+    /// classes, the widgets and the class of the free functions. The engine
+    /// has them too once built, so they are not told apart from its own.
+    pub fn registered(&self) -> impl Iterator<Item = &str> {
+        let classes = self.classes.iter().map(|held| &*held.name);
+        let widgets = self.contents.iter().filter(|held| held.widget().is_some());
+        let widgets = widgets.map(|held| &*held.name);
+        classes
+            .chain(widgets)
+            .chain(std::iter::once(self.settings.library()))
     }
 
     /// The name of the row that `number` stands for, in the table of the structure

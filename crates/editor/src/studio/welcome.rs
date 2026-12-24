@@ -24,11 +24,13 @@ pub use flow::Msg;
 pub(in crate::studio) use flow::RECOVERING;
 pub use open::{Decision, Interrupted};
 use recents::Recents;
+/// Said once a draft is open again, and its project with it.
+pub(in crate::studio) const RECOVERED: &str = "Recovered unsaved work";
 pub(in crate::studio) use view::SAMPLE;
 #[cfg(test)]
 pub(in crate::studio) use view::told;
 
-use super::build::project::same_file;
+use super::build::project::{Folder, same_file};
 use super::trust::Consent;
 use crate::storage::manifest::Manifest;
 use std::path::{Path, PathBuf};
@@ -157,6 +159,14 @@ impl Decided {
     }
 }
 
+/// The project a recovered document lies in, until it is entered.
+struct Recovered {
+    root: PathBuf,
+    /// The recovered document, to stay in front.
+    key: u64,
+    asked: bool,
+}
+
 /// The resolution that is running.
 struct Flight {
     id: u64,
@@ -177,6 +187,7 @@ pub struct Hub {
     startup: Option<Request>,
     /// The look for recovery drafts has not answered, and the start waits.
     scanning: bool,
+    recovered: Option<Recovered>,
     recovering: Option<Recovering>,
     /// Why the last recovery of files did not finish.
     failure: Option<String>,
@@ -214,6 +225,7 @@ impl Default for Hub {
             flight: None,
             startup: None,
             scanning: false,
+            recovered: None,
             recovering: None,
             failure: None,
             entering: None,
@@ -355,9 +367,39 @@ impl Hub {
         }
     }
 
+    /// The first document recovered from a project names the one to open.
+    pub(super) fn await_recovered(&mut self, root: PathBuf, key: u64) {
+        if self.recovered.as_ref().is_none_or(|held| held.asked) {
+            let asked = false;
+            self.recovered = Some(Recovered { root, key, asked });
+        }
+    }
+
+    /// Taking another draft is not going elsewhere for the project that an
+    /// earlier one waits for.
+    pub(super) fn taking_draft(&mut self) {
+        let waiting = self.recovered.take().filter(|held| !held.asked);
+        self.navigated();
+        self.recovered = waiting;
+    }
+
+    /// The project of a recovered document, to be asked for once.
+    fn ask_recovered(&mut self) -> Option<PathBuf> {
+        let held = self.recovered.as_mut().filter(|held| !held.asked)?;
+        held.asked = true;
+        Some(held.root.clone())
+    }
+
+    /// The recovered document that waited for `folder` to be entered.
+    fn entered_recovered(&mut self, folder: &Folder) -> Option<u64> {
+        let held = self.recovered.take_if(|held| folder.is_at(&held.root))?;
+        Some(held.key)
+    }
+
     /// The user went somewhere else: what was asked before no longer counts.
     pub(super) fn navigated(&mut self) {
         self.startup = None;
+        self.recovered = None;
         self.entering = None;
         self.decided = None;
         self.stop();

@@ -49,7 +49,7 @@ impl Studio {
             )]
             .spacing(6),
             muted(
-                "Its states and transitions are in the panel below the graph. The compiler builds an AnimationTree of them; its parameters are boolean variables of the class."
+                "Its states and transitions are in the panel below the graph. The compiler builds an AnimationTree of them; its parameters are variables of the class."
             ),
         ];
         self.finish(form, content.id)

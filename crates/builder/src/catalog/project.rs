@@ -132,6 +132,23 @@ pub fn stored_classes(
     Some(without(catalog, ours))
 }
 
+/// What was last read of the classes of `project`, found without starting the engine: the ones
+/// kept for the extensions, manifests and native code it has now, whichever engine read them.
+/// The classes named in `ours` are of its documents.
+pub fn last_stored_classes(
+    root: &Path,
+    (project, ours): (&Path, &[String]),
+    cancel: &AtomicBool,
+) -> Option<Catalog> {
+    let held = text(&place(root, project)).ok()?;
+    let engine = held.lines().next()?.split(' ').nth(2)?;
+    let inputs = extensions::gather(project, cancel, &[]).ok()?;
+    let manifests = manifest::gather(project, cancel).ok()?;
+    let good_for = identity(engine, inputs.digest(), manifests.digest());
+    let catalog = opened(&held, &good_for)?;
+    Some(without(catalog, ours))
+}
+
 /// The names of the manifests `held` was read with.
 fn manifests_of(held: &str) -> impl Iterator<Item = &str> {
     let line = held.lines().nth(1).into_iter();
@@ -163,10 +180,39 @@ fn admitted(
     Ok((manifests, held))
 }
 
-/// Refuse, without running anything of `project`, a manifest that is broken or that was removed
-/// since its classes were read into the store at `root`.
+/// The classes `held` keeps when they were read with these extensions and native code, whatever
+/// manifests they were read with: what a manifest says of them can be checked again.
+fn kept_classes(held: &str, inputs: u64) -> Option<Catalog> {
+    let (head, rest) = held.split_once('\n')?;
+    let mut last = head.rsplitn(4, ' ');
+    let (cores, _, read_with) = (last.next()?, last.next()?, last.next()?);
+    let same = read_with == inputs.to_string() && cores == compiler::cores_digest().to_string();
+    same.then_some(())?;
+    let (_, body) = rest.split_once('\n')?;
+    read(body).ok()
+}
+
+/// Refuse, without running anything of `project` nor the engine, what a build would refuse of its
+/// manifests as far as the store at `root` tells: one that is broken or was removed, one that does
+/// not work with the engine last read, and a class, member, signature or pin that the classes read
+/// with these extensions do not have.
 pub fn check_manifests(root: &Path, project: &Path, cancel: &AtomicBool) -> Result<(), StoreError> {
-    admitted(root, project, cancel).map(|_| ())
+    let (manifests, held) = admitted(root, project, cancel)?;
+    if manifests.names().is_empty() {
+        return Ok(());
+    }
+    let kept = held.as_deref().and_then(|held| {
+        let inputs = extensions::gather(project, cancel, &[]).ok()?;
+        kept_classes(held, inputs.digest())
+    });
+    let newest = super::last_stored(root, cancel).map(|held| held.catalog);
+    if let Some(known) = newest.as_ref().or(kept.as_ref()) {
+        manifests.admit(known.engine())?;
+    }
+    if let Some(catalog) = kept {
+        manifests.annotate(catalog)?;
+    }
+    Ok(())
 }
 
 /// The classes a build of `project` is held to, with its manifests checked against what the engine

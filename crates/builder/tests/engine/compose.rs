@@ -8,6 +8,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
+#[path = "compose_properties.rs"]
+mod properties;
+
 const PART: &str = "[gd_scene format=3 uid=\"uid://bcompose1part\"]\n\n[node name=\"Part\" type=\"Node2D\"]\n\n[node name=\"Inner\" type=\"Node2D\" parent=\".\"]\n";
 const TOP: &str = "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" uid=\"uid://bcompose1part\" path=\"res://part.tscn\" id=\"1\"]\n\n[node name=\"Top\" type=\"Node2D\"]\n\n[node name=\"A\" type=\"Node2D\" parent=\".\"]\n\n[node name=\"Deep\" type=\"Node2D\" parent=\"A\"]\n\n[node name=\"B\" type=\"Node2D\" parent=\".\"]\n\n[node name=\"Aimed\" type=\"Node2D\" parent=\".\"]\n\n[node name=\"Follow\" type=\"RemoteTransform2D\" parent=\".\"]\nremote_path = NodePath(\"../Aimed\")\n\n[node name=\"Heard\" type=\"Node2D\" parent=\".\"]\n\n[node name=\"Held\" parent=\".\" instance=ExtResource(\"1\")]\n\n[connection signal=\"visibility_changed\" from=\"Heard\" to=\"B\" method=\"queue_redraw\"]\n";
 const HEIR: &str = "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" uid=\"uid://bcompose1part\" path=\"res://part.tscn\" id=\"1\"]\n\n[node name=\"Heir\" instance=ExtResource(\"1\")]\n\n[node name=\"Own\" type=\"Node2D\" parent=\".\"]\n";

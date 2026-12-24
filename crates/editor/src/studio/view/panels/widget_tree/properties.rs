@@ -3,14 +3,17 @@
 use super::super::choices::{Offer, choice, input, muted, toggle};
 use super::say;
 use crate::access::button;
-use crate::studio::contents::{WidgetAxis, WidgetMsg, WidgetPick, WidgetTyped, widget_flags};
+use crate::studio::contents::{
+    WidgetAxis, WidgetMsg, WidgetPick, WidgetTyped, widget_flags, widget_instance_of,
+};
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::Element;
 use iced::widget::{column, row, text};
 use visual::graph::SymbolId;
 use visual::semantic::{
-    Edges, PartId, Sizing, Widget, WidgetClass, WidgetNode, WidgetSide, WidgetSignal,
+    Edges, FocusMode, MouseFilter, PartId, Sizing, Widget, WidgetClass, WidgetNode, WidgetSide,
+    WidgetSignal,
 };
 
 const WIDE: u32 = 220;
@@ -50,6 +53,25 @@ const fn sizing_name(sizing: Sizing) -> &'static str {
         Sizing::Fill => "Fill",
         Sizing::ShrinkCenter => "Shrink center",
         Sizing::ShrinkEnd => "Shrink end",
+    }
+}
+
+/// The choice of one that does as its class does.
+const OWN: &str = "Class default";
+
+const fn mouse_name(filter: MouseFilter) -> &'static str {
+    match filter {
+        MouseFilter::Stop => "Stop",
+        MouseFilter::Pass => "Pass",
+        MouseFilter::Ignore => "Ignore",
+    }
+}
+
+const fn focus_name(mode: FocusMode) -> &'static str {
+    match mode {
+        FocusMode::Never => "None",
+        FocusMode::Click => "Click",
+        FocusMode::All => "All",
     }
 }
 
@@ -108,10 +130,19 @@ impl Studio {
         let visible = toggle("Visible", node.visible, |visible| {
             say(WidgetMsg::Visible(visible))
         });
-        let mut fields = column![muted(node.class.engine_class()), general.wrap(), visible]
+        let symbols = self.workspace.document();
+        let symbols = symbols.map(|held| held.authoring().symbols());
+        let instance = symbols.and_then(|symbols| widget_instance_of(symbols, node));
+        let kind = match instance {
+            Some(widget) => ["Instance of the widget ", &widget].concat(),
+            None => node.class.engine_class().to_string(),
+        };
+        let mut fields = column![muted(kind), general.wrap(), visible]
             .spacing(8)
             .padding([4, 10]);
-        fields = fields.push(self.control_theme(node));
+        fields = fields
+            .push(self.control_theme(node))
+            .push(self.control_behaviour(node));
         if node.class == WidgetClass::Button {
             fields = fields.push(toggle("Toggle mode", node.toggle, |toggle| {
                 say(WidgetMsg::Toggle(toggle))
@@ -147,6 +178,38 @@ impl Studio {
             .push(section("Signals"))
             .push(self.control_signals(node))
             .into()
+    }
+
+    /// What a control does with what it holds, the pointer and the focus.
+    fn control_behaviour<'a>(&self, node: &WidgetNode) -> Element<'a, Message> {
+        let words = ("Tooltip", "Empty for none");
+        let tooltip = self.control_input(node, words, WidgetTyped::Tooltip, WIDE);
+        let clip = toggle("Clip contents", node.clip, |clip| {
+            say(WidgetMsg::Clip(clip))
+        });
+        let held = node.mouse;
+        let now = held.map_or(OWN, mouse_name);
+        let mouse = self.control_choice(WidgetPick::Mouse, "Mouse filter", now, || {
+            let offered = std::iter::once(None).chain(MouseFilter::ALL.map(Some));
+            let offered = offered.map(|mouse| Offer {
+                name: mouse.map_or(OWN, mouse_name).to_string(),
+                chosen: held == mouse,
+                take: say(WidgetMsg::Mouse(mouse)),
+            });
+            offered.collect()
+        });
+        let held = node.focus_mode;
+        let now = held.map_or(OWN, focus_name);
+        let focus = self.control_choice(WidgetPick::FocusMode, "Focus mode", now, || {
+            let offered = std::iter::once(None).chain(FocusMode::ALL.map(Some));
+            let offered = offered.map(|mode| Offer {
+                name: mode.map_or(OWN, focus_name).to_string(),
+                chosen: held == mode,
+                take: say(WidgetMsg::FocusMode(mode)),
+            });
+            offered.collect()
+        });
+        column![tooltip, clip, mouse, focus].spacing(8).into()
     }
 
     /// The file a `TextureRect` shows, and why it shows none when it is gone.

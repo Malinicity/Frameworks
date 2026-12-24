@@ -9,7 +9,7 @@ use crate::studio::assets::NO_PROJECT;
 use crate::studio::build::spawn;
 use crate::studio::trust::{self, SAFE_MODE, Warrant};
 use crate::studio::{DockTab, Message, Studio};
-use builder::{ComposeError, Composition, Proposal, compose};
+use builder::{ComposeError, Composition, Inspection, Proposal, SceneEdit, compose, inspect};
 use iced::Task;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -31,6 +31,41 @@ pub struct Ticket {
 
 const fn say(message: Msg) -> Message {
     Message::ResourceTools(super::super::Msg::Compose(message))
+}
+
+/// What one asking of the engine takes off the thread of the interface.
+struct Asking {
+    /// Where Frameworks keeps its state.
+    root: PathBuf,
+    engine: PathBuf,
+    project: PathBuf,
+    scene: String,
+    edits: Vec<SceneEdit>,
+    warrant: Option<Warrant>,
+    ticket: Ticket,
+    cancel: Arc<AtomicBool>,
+}
+
+impl Asking {
+    fn request(&self) -> Composition<'_> {
+        Composition {
+            root: &self.root,
+            engine: Some(&self.engine),
+            project: &self.project,
+            scene: &self.scene,
+            edits: &self.edits,
+        }
+    }
+}
+
+/// What a worker ended with, in words. What was stopped says nothing.
+fn settled<T>(answer: Result<Result<T, ComposeError>, &str>) -> Result<Arc<T>, String> {
+    match answer {
+        Ok(Ok(made)) => Ok(Arc::new(made)),
+        Ok(Err(ComposeError::Cancelled)) => Err(String::new()),
+        Ok(Err(why)) => Err(why.to_string()),
+        Err(why) => Err(why.to_owned()),
+    }
 }
 
 /// What the worker of a preview runs: the engine, only while the grant still holds.
@@ -94,29 +129,25 @@ impl Studio {
         engine.is_err().then_some(NEEDS_ENGINE)
     }
 
-    pub(super) fn preview_composition(&mut self) -> Task<Message> {
+    /// Take what one asking of the engine needs and set the panel to wait for it as `stage`
+    /// says, or note why it cannot be asked.
+    fn ask_composition(&mut self, stage: fn(Ticket) -> Stage) -> Option<Asking> {
         let blocked = self.composition_blocked();
-        let Some(project) = self.resource_project() else {
-            return Task::none();
-        };
-        if self.composition().is_none() {
-            return Task::none();
-        }
+        let project = self.resource_project()?;
+        self.composition()?;
         let state_folder = self.state_folder();
         let engine = crate::studio::run::project::engine(self.prefs.engine.as_deref());
         let warrant = self.warrant();
         let epoch = self.build.epoch;
         let operation = self.operation();
         let held: &mut State = &mut self.resources.composing;
-        if held.staged.is_empty() || !matches!(held.stage, Stage::Idle | Stage::Proposed(..)) {
-            return Task::none();
+        if !matches!(held.stage, Stage::Idle | Stage::Proposed(..)) {
+            return None;
         }
-        let Some(scene) = held.scene.clone() else {
-            return Task::none();
-        };
+        let scene = held.scene.clone()?;
         let (None, Some(root), Ok(engine)) = (blocked, state_folder, engine) else {
             held.note = Some(blocked.map_or(NO_STATE, |why| why).to_owned());
-            return Task::none();
+            return None;
         };
         held.stop();
         held.note = None;
@@ -126,31 +157,71 @@ impl Studio {
             epoch,
             project: project.clone(),
         };
-        held.stage = Stage::Running(ticket.clone());
-        let cancel = Arc::clone(&held.cancel);
-        let edits = held.staged.clone();
+        held.stage = stage(ticket.clone());
+        Some(Asking {
+            root,
+            engine,
+            project,
+            scene,
+            edits: held.staged.clone(),
+            warrant,
+            ticket,
+            cancel: Arc::clone(&held.cancel),
+        })
+    }
+
+    pub(super) fn preview_composition(&mut self) -> Task<Message> {
+        if self.resources.composing.staged.is_empty() {
+            return Task::none();
+        }
+        let Some(asking) = self.ask_composition(Stage::Running) else {
+            return Task::none();
+        };
+        let ticket = asking.ticket.clone();
+        spawn(
+            move || granted(asking.warrant.as_ref(), &asking.request(), &asking.cancel),
+            move |answer| say(Msg::Previewed(ticket, settled(answer))),
+        )
+    }
+
+    /// Read the properties of the chosen node, as the staged edits leave them.
+    pub(super) fn inspect_composition(&mut self) -> Task<Message> {
+        let chosen = self.composition().and_then(|held| {
+            let at = held.chosen()?;
+            Some(held.tree.path(at))
+        });
+        let Some(node) = chosen else {
+            return Task::none();
+        };
+        let Some(asking) = self.ask_composition(Stage::Reading) else {
+            return Task::none();
+        };
+        let ticket = asking.ticket.clone();
         spawn(
             move || {
-                let request = Composition {
-                    root: &root,
-                    engine: Some(&engine),
-                    project: &project,
-                    scene: &scene,
-                    edits: &edits,
-                };
-                granted(warrant.as_ref(), &request, &cancel)
+                trust::check(asking.warrant.as_ref()).map_err(ComposeError::Failed)?;
+                inspect(&asking.request(), &node, &asking.cancel)
             },
-            move |answer| {
-                let made = match answer {
-                    Ok(Ok(proposal)) => Ok(Arc::new(proposal)),
-                    // What was stopped says nothing.
-                    Ok(Err(ComposeError::Cancelled)) => Err(String::new()),
-                    Ok(Err(why)) => Err(why.to_string()),
-                    Err(why) => Err(why.to_owned()),
-                };
-                say(Msg::Previewed(ticket, made))
-            },
+            move |answer| say(Msg::Inspected(ticket, settled(answer))),
         )
+    }
+
+    pub(super) fn composition_inspected(
+        &mut self,
+        ticket: &Ticket,
+        read: Result<Arc<Inspection>, String>,
+    ) {
+        let admitted = self.composition_admitted(ticket);
+        let held = &mut self.resources.composing;
+        if !matches!(&held.stage, Stage::Reading(asked) if asked == ticket) {
+            return;
+        }
+        held.stage = Stage::Idle;
+        match read {
+            Ok(read) if admitted => held.properties.read = Some(read),
+            Ok(_) => held.note = Some(STALE.to_owned()),
+            Err(why) => held.note = Some(why).filter(|why| !why.is_empty()),
+        }
     }
 
     /// Whether what `ticket` was asked for is still what would be asked now.
@@ -245,6 +316,7 @@ impl Studio {
             return Task::none();
         }
         held.stop();
+        held.properties.read = None;
         if own {
             held.staged.clear();
             held.note = Some(APPLIED.to_owned());

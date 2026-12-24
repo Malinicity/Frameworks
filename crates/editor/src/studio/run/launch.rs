@@ -123,12 +123,14 @@ impl Studio {
         self.run.since.capture(&self.workspace, keys, closed);
         self.run.runs += 1;
         self.run.built = Some(product.source.clone());
+        self.run.documents = product.documents.clone();
         let several = games.len() > 1;
         let mut follow = Vec::with_capacity(games.len());
         for (number, own) in (1u32..).zip(games) {
             if number > 1 {
                 self.run.add_game(number);
             }
+            self.run.arguments = own.join(" ");
             let mut arguments = arguments.clone();
             if !own.is_empty() {
                 arguments.push("--".into());
@@ -227,6 +229,11 @@ impl Studio {
         let mut worker = Handle::start(launch, points, sites, Some(library), before, records)
             .map_err(|error| error.to_string())?;
         worker.marks = given;
+        // Told whenever it happens: the run may be over by then.
+        let unclosed = worker.closed.take().map_or_else(Task::none, |closed| {
+            let told = Task::future(async { closed.await.ok() });
+            told.and_then(|why| Task::done(Message::Run(Msg::Unclosed(why))))
+        });
         self.run.traced = traced;
         self.run.token = token;
         self.run.worker = Some(worker);
@@ -237,7 +244,7 @@ impl Studio {
             Message::Run(Msg::Passed(token, passage))
         });
         let traced = Task::run(noticed, move |()| Message::Run(Msg::Traced(token)));
-        Ok(Task::batch([self.follow_log()?, lit, traced]))
+        Ok(Task::batch([self.follow_log()?, lit, traced, unclosed]))
     }
 
     /// Show what the game prints as it prints it.

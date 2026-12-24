@@ -110,6 +110,10 @@ impl Said {
     fn value(&mut self, value: &Variant, at: String, file: &str) -> String {
         match value.get_type() {
             VariantType::OBJECT => {
+                // A node is told by its place: the one read again is another object.
+                if let Ok(Some(node)) = value.try_to::<Option<Gd<Node>>>() {
+                    return ["node ", &lineage(&node)].concat();
+                }
                 let Ok(resource) = value.try_to::<Gd<Resource>>() else {
                     return value.stringify().to_string();
                 };
@@ -166,6 +170,17 @@ impl Said {
         lost.or(added)
             .map(|(at, name)| [at.as_str(), " ", name].concat())
     }
+}
+
+/// The names from the top of the scene down to `node`.
+fn lineage(node: &Gd<Node>) -> String {
+    let parents = std::iter::successors(Some(node.clone()), |held| held.get_parent());
+    let mut names: Vec<String> = parents
+        .filter(|held| held.get_parent().is_some())
+        .map(|held| held.get_name().to_string())
+        .collect();
+    names.reverse();
+    names.join("/")
 }
 
 /// How many an array holds.

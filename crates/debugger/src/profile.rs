@@ -9,9 +9,11 @@
 use crate::waits::word;
 use std::collections::BTreeMap;
 
-/// Buckets, sites, functions, the cost of a probe, activations lost and
-/// probes made.
-pub(crate) const HEADER: usize = 48;
+/// Buckets, sites, functions, the cost of a probe, activations lost, probes
+/// made, runs the debugger held and how many times it let the game go on.
+pub(crate) const HEADER: usize = 64;
+/// Where the last of those is, which the debugger writes.
+pub(crate) const STOPS_AT: u64 = 56;
 /// Key, calls, total, longest, allocations and their bytes, before the
 /// buckets.
 const FIXED: usize = 48;
@@ -28,7 +30,8 @@ pub struct Cost {
     pub rust_allocations: u64,
     /// The bytes those requests asked for.
     pub rust_bytes: u64,
-    buckets: Vec<u64>,
+    /// The timed runs by their duration, in buckets that widen with it.
+    pub buckets: Vec<u64>,
 }
 
 /// The shortest duration of bucket `at` and how many nanoseconds it spans.
@@ -44,9 +47,14 @@ fn span_of(at: u64) -> (u64, u64) {
 }
 
 impl Cost {
-    /// The duration that `percent` of the runs did not exceed.
+    /// The runs that were timed: all but those the debugger held.
+    pub fn timed(&self) -> u64 {
+        self.buckets.iter().sum()
+    }
+
+    /// The duration that `percent` of the timed runs did not exceed.
     pub fn percentile(&self, percent: u32) -> u64 {
-        let counted: u64 = self.buckets.iter().sum();
+        let counted = self.timed();
         if counted == 0 {
             return 0;
         }
@@ -95,6 +103,8 @@ pub struct NodeCost {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FunctionCost {
+    /// Its number among the functions of the program.
+    pub number: u32,
     /// The site of its declaration: a handler and the continuations of its
     /// waits share it.
     pub site: u32,
@@ -112,6 +122,8 @@ pub struct Profile {
     pub probes: u64,
     /// Activations nested too deep to be timed.
     pub lost: u64,
+    /// Runs the debugger held the game during: counted, and not timed.
+    pub held: u64,
     pub nodes: Vec<NodeCost>,
     pub functions: Vec<FunctionCost>,
 }
@@ -138,6 +150,29 @@ fn row(scope: &str, name: &str, sites: [Option<u32>; 2], numbers: [Option<u64>; 
     [&fields.join(","), "\n"].concat()
 }
 
+/// What a row says of a cost. One with no timed run has no time to say.
+fn measures(cost: &Cost) -> [Option<u64>; 8] {
+    let timed = cost.timed() > 0;
+    let time = |held: u64| timed.then_some(held);
+    [
+        Some(cost.calls),
+        time(cost.total_ns),
+        time(cost.percentile(50)),
+        time(cost.percentile(95)),
+        time(cost.percentile(99)),
+        time(cost.max_ns),
+        Some(cost.rust_allocations),
+        Some(cost.rust_bytes),
+    ]
+}
+
+/// Lines of the export for costs that are no one site's, such as those of a
+/// class, under `scope` and their names.
+pub fn export_rows<'c>(scope: &str, rows: impl IntoIterator<Item = (String, &'c Cost)>) -> String {
+    let line = |(name, cost): (String, &Cost)| row(scope, &name, [None, None], measures(cost));
+    rows.into_iter().map(line).collect()
+}
+
 impl Profile {
     /// The time the probes themselves took.
     pub fn overhead_ns(&self) -> u64 {
@@ -152,31 +187,18 @@ impl Profile {
             "scope,site,entry,name,calls,total_ns,p50_ns,p95_ns,p99_ns,max_ns,\
              rust_allocations,rust_allocated_bytes\n",
         );
-        let numbers = |cost: &Cost| {
-            [
-                cost.calls,
-                cost.total_ns,
-                cost.percentile(50),
-                cost.percentile(95),
-                cost.percentile(99),
-                cost.max_ns,
-                cost.rust_allocations,
-                cost.rust_bytes,
-            ]
-            .map(Some)
-        };
         for held in &self.functions {
             let sites = [Some(held.site), Some(held.entry)];
             out.push_str(&row(
                 "function",
                 &name(held.entry),
                 sites,
-                numbers(&held.cost),
+                measures(&held.cost),
             ));
         }
         for held in &self.nodes {
             let sites = [Some(held.site), None];
-            out.push_str(&row("node", &name(held.site), sites, numbers(&held.cost)));
+            out.push_str(&row("node", &name(held.site), sites, measures(&held.cost)));
         }
         // What measuring cost: probes made, their time and that of one.
         let probe = Some(self.probe_ns);
@@ -184,8 +206,10 @@ impl Profile {
         let sampling = [probes, overhead, probe, probe, probe, probe, None, None];
         out.push_str(&row("sampling", "", [None, None], sampling));
         let zero = Some(0);
-        let lost = [Some(self.lost), zero, zero, zero, zero, zero, None, None];
-        out.push_str(&row("lost", "", [None, None], lost));
+        for (scope, count) in [("lost", self.lost), ("held", self.held)] {
+            let numbers = [Some(count), zero, zero, zero, zero, zero, None, None];
+            out.push_str(&row(scope, "", [None, None], numbers));
+        }
         out
     }
 }
@@ -249,6 +273,7 @@ pub(crate) fn decode(table: &[u8]) -> Option<Profile> {
     let functions = (sites..sites + functions).filter_map(|index| {
         let (key, cost) = cost(table, at(index)?, buckets)?;
         Some(FunctionCost {
+            number: u32::try_from(index - sites).ok()?,
             site: u32::try_from(key >> 32).ok()?,
             entry: u32::try_from(key & u64::from(u32::MAX)).ok()?,
             cost,
@@ -258,6 +283,7 @@ pub(crate) fn decode(table: &[u8]) -> Option<Profile> {
         probe_ns: field(3)?,
         lost: field(4)?,
         probes: field(5)?,
+        held: field(6)?,
         nodes: nodes.collect(),
         functions: functions.collect(),
     })
@@ -288,7 +314,7 @@ mod tests {
     }
 
     fn table() -> Vec<u8> {
-        let header = [BUCKETS, 2, 1, 30, 4, 9];
+        let header = [BUCKETS, 2, 1, 30, 4, 9, 3, 12];
         let mut out: Vec<u8> = header.iter().flat_map(|word| word.to_le_bytes()).collect();
         // Site 0 never ran; site 1 ran 100 times: 90 of 5 ns, 9 of 20 ns and
         // one of 32 to 35 ns. Bucket 18 holds 20 and 21, bucket 24 32 to 35.
@@ -336,7 +362,7 @@ mod tests {
         assert_eq!(asked, Some((204, 4896)));
         let text = profile.export(|site| ["say \"", &site.to_string(), "\", twice"].concat());
         let rows: Vec<&str> = text.lines().collect();
-        assert_eq!(rows.len(), 5, "{text}");
+        assert_eq!(rows.len(), 6, "{text}");
         assert_eq!(
             rows.get(2).copied(),
             Some("node,1,,\"say \"\"1\"\", twice\",100,662,5,21,21,33,200,4800"),
@@ -350,6 +376,27 @@ mod tests {
             rows.get(3).copied(),
             Some("sampling,,,,9,270,30,30,30,30,,")
         );
+        Ok(())
+    }
+
+    #[test]
+    fn runs_the_debugger_held_are_counted_and_have_no_time() -> Result<(), &'static str> {
+        let mut held = table();
+        // The function ran twice and both times the game was held.
+        let last = held.len() - (48 + BUCKETS as usize * 4);
+        held.truncate(last);
+        held.extend(entry((7 << 32) | 1, 0, 0, &[]));
+        let runs = held.get_mut(last + 8..last + 16).ok_or("no calls")?;
+        runs.copy_from_slice(&2u64.to_le_bytes());
+        let profile = decode(&held).ok_or("no profile")?;
+        assert_eq!(profile.held, 3);
+        let function = profile.functions.first().ok_or("no function")?;
+        assert_eq!((function.number, function.cost.calls), (0, 2));
+        assert_eq!(function.cost.timed(), 0);
+        let rows = super::export_rows("class", [(String::from("Orc"), &function.cost)]);
+        assert_eq!(rows, "class,,,Orc,2,,,,,,0,0\n");
+        let text = profile.export(|site| site.to_string());
+        assert!(text.contains("\nheld,,,,3,0,0,0,0,0,,\n"), "{text}");
         Ok(())
     }
 }

@@ -17,9 +17,14 @@ pub fn list_length<T>(list: &[T]) -> i64 {
     length_i64(list.len())
 }
 
-pub fn list_get<T: Clone>(list: &[T], index: &i64) -> Option<T> {
+/// The item at `index`, where it is.
+pub fn list_at<'a, T>(list: &'a [T], index: &i64) -> Option<&'a T> {
     let index = usize::try_from(*index).ok()?;
-    list.get(index).cloned()
+    list.get(index)
+}
+
+pub fn list_get<T: Clone>(list: &[T], index: &i64) -> Option<T> {
+    list_at(list, index).cloned()
 }
 
 pub fn list_contains<T: PartialEq>(list: &[T], item: &T) -> bool {
@@ -292,9 +297,14 @@ pub fn map_contains<K: Clone + Eq + Hash, V>(map: &OrderedMap<K, V>, key: &K) ->
     map.index.contains_key(key)
 }
 
-pub fn map_get<K: Clone + Eq + Hash, V: Clone>(map: &OrderedMap<K, V>, key: &K) -> Option<V> {
+/// The value of `key`, where it is.
+pub fn map_at<'a, K: Clone + Eq + Hash, V>(map: &'a OrderedMap<K, V>, key: &K) -> Option<&'a V> {
     let at = map.index.get(key)?;
-    map.items.get(*at).map(|held| held.1.clone())
+    map.items.get(*at).map(|held| &held.1)
+}
+
+pub fn map_get<K: Clone + Eq + Hash, V: Clone>(map: &OrderedMap<K, V>, key: &K) -> Option<V> {
+    map_at(map, key).cloned()
 }
 
 pub fn map_insert<K: Clone + Eq + Hash, V>(mut map: OrderedMap<K, V>, key: K, value: V) -> OrderedMap<K, V> {

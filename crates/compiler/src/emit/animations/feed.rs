@@ -6,16 +6,26 @@
 use super::super::names::Names;
 use super::super::ty;
 use super::super::writer::Writer;
-use super::{TREE, marks, motion};
+use super::{TREE, compared, marks, motion};
 use crate::emit::imports::Need;
 use crate::ir::{Class, Fed, Machine, Qual};
-use visual::semantic::{AnimationMotion, BlendAxes, LayerWeight, PartId};
+use visual::semantic::{AnimationCondition, AnimationMotion, BlendAxes, LayerWeight, PartId};
 
 /// A parameter of the engine's tree and what it is given.
 type Given = (String, String);
 
 fn variable(machine: &Machine, id: PartId) -> Option<&Fed> {
     machine.parameters.iter().find(|held| held.id == id)
+}
+
+/// The value of the variable of a parameter, a number always with a fraction.
+fn value_of(names: &Names<'_>, class: &Class, fed: &Fed) -> String {
+    let field = ["held.", &names.member(class.id, fed.member)].concat();
+    if fed.whole {
+        ["(", &field, " as f64)"].concat()
+    } else {
+        field
+    }
 }
 
 /// Where the blend space of `motion` is placed by its parameters.
@@ -28,7 +38,7 @@ fn position(
     let space = motion.space()?;
     let read = |id: Option<PartId>| {
         let held = variable(machine, id?)?;
-        Some(["held.", &names.member(class.id, held.member)].concat())
+        Some(value_of(names, class, held))
     };
     let value = match space.axes {
         BlendAxes::One(x) => [&read(x)?, ".to_variant()"].concat(),
@@ -53,12 +63,36 @@ fn given(names: &Names<'_>, class: &Class, machine: &Machine) -> Vec<Given> {
     } else {
         &states
     };
-    let read = |member: Qual| ["held.", &names.member(class.id, member)].concat();
+    let read = |fed: &Fed| value_of(names, class, fed);
     let mut found = Vec::new();
     for held in machine.parameters.iter().filter(|held| !held.number) {
         let path = ["parameters/", states, "conditions/", &held.name].concat();
-        let value = [&read(held.member), ".to_variant()"].concat();
+        let value = [&read(held), ".to_variant()"].concat();
         found.push((path, value));
+    }
+    for held in &machine.transitions {
+        let AnimationCondition::Compare {
+            parameter,
+            comparison,
+            against,
+        } = held.condition
+        else {
+            continue;
+        };
+        let Some(number) = variable(machine, parameter) else {
+            continue;
+        };
+        let path = ["parameters/", states, "conditions/", &compared(held.id)].concat();
+        let value = [
+            "(",
+            &read(number),
+            " ",
+            comparison.operator(),
+            " ",
+            &ty::float(against.get()),
+            ").to_variant()",
+        ];
+        found.push((path, value.concat()));
     }
     for state in &machine.states {
         let path = ["parameters/", states, &state.name];
@@ -70,7 +104,7 @@ fn given(names: &Names<'_>, class: &Class, machine: &Machine) -> Vec<Given> {
         if let LayerWeight::Parameter(id) = layer.weight
             && let Some(held) = variable(machine, id)
         {
-            let value = [&read(held.member), ".clamp(0.0, 1.0).to_variant()"].concat();
+            let value = [&read(held), ".clamp(0.0, 1.0).to_variant()"].concat();
             found.push((motion::amount(layer), value));
         }
     }
@@ -96,8 +130,11 @@ pub(in crate::emit) fn is_fed(class: &Class) -> bool {
         let weighed = held.layers.iter();
         let weighed = { weighed }.any(|layer| matches!(layer.weight, LayerWeight::Parameter(_)));
         let flags = held.parameters.iter().any(|held| !held.number);
+        let compares = held.transitions.iter();
+        let compares =
+            { compares }.any(|held| matches!(held.condition, AnimationCondition::Compare { .. }));
         let marked = !held.notifies.is_empty() || !held.curves.is_empty();
-        flags || placed || weighed || marked || moved(held).next().is_some()
+        flags || compares || placed || weighed || marked || moved(held).next().is_some()
     })
 }
 

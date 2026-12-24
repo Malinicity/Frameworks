@@ -154,6 +154,7 @@ pub(in crate::studio) fn tooled(
         crate_dir: store.join("crate"),
         generated: Arc::clone(&generated),
         tools: Kit::Built(Box::new(generation), generated),
+        documents: Default::default(),
     });
     Ok(number)
 }
@@ -255,6 +256,7 @@ fn launched(desk: &mut Studio, scratch: &Scratch, destination: Game) -> Outcome 
         crate_dir: scratch.file("crate"),
         generated,
         tools: Kit::None,
+        documents: Default::default(),
     });
     let library = Library {
         installed,

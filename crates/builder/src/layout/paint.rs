@@ -8,6 +8,16 @@ use crate::json::Json;
 /// A color as the engine holds it: red, green, blue and alpha, from zero to one.
 pub type Rgba = [f32; 4];
 
+/// What a box casts, or what goes round or under the letters of a text, in the canvas.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PaintCast {
+    /// How far it grows past the shape it is of.
+    pub size: f64,
+    /// How far it is moved across and down.
+    pub offset: [f64; 2],
+    pub color: Rgba,
+}
+
 /// A box of a style: its filled inside, its border and its corners.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaintBox {
@@ -20,6 +30,7 @@ pub struct PaintBox {
     pub border_color: Rgba,
     /// The radii of the top left, top right, bottom right and bottom left corners.
     pub radius: [f64; 4],
+    pub shadow: Option<PaintCast>,
 }
 
 /// Where a text sits along one axis of its area.
@@ -46,6 +57,9 @@ pub struct PaintText {
     /// Which font of the layout it is drawn with; `None` when the engine draws it with its own
     /// or the font has no file.
     pub font: Option<usize>,
+    /// Round its letters; it is not moved.
+    pub outline: Option<PaintCast>,
+    pub shadow: Option<PaintCast>,
 }
 
 /// What a control draws of itself.
@@ -56,6 +70,9 @@ pub struct Paint {
     pub label: Option<PaintText>,
     /// What the engine would draw and the picture cannot.
     pub missing: Vec<String>,
+    /// Where it is drawn at all, in the canvas, when it or a control above it cuts what it
+    /// holds.
+    pub clip: Option<ViewRect>,
 }
 
 /// The window of a preview and the canvas in it, as the stretch settings of the project give
@@ -134,6 +151,19 @@ fn along(held: Option<&Json>) -> Option<Along> {
     })
 }
 
+/// The size, the two offsets and the color of a cast, when the row has one.
+fn cast(row: &Json, key: &str) -> Option<Option<PaintCast>> {
+    let Some(held) = row.get(key) else {
+        return Some(None);
+    };
+    let [size, across, down, red, green, blue, alpha] = numbers::<7>(Some(held))?;
+    Some(Some(PaintCast {
+        size,
+        offset: [across, down],
+        color: [red, green, blue, alpha].map(|part| part as f32),
+    }))
+}
+
 fn boxed(row: &Json) -> Option<PaintBox> {
     let fill = match row.get("fill") {
         Some(held) => Some(rgba(Some(held))?),
@@ -145,6 +175,7 @@ fn boxed(row: &Json) -> Option<PaintBox> {
         border: numbers(row.get("border"))?,
         border_color: rgba(row.get("border_color"))?,
         radius: numbers(row.get("radius"))?,
+        shadow: cast(row, "shadow")?,
     })
 }
 
@@ -162,6 +193,8 @@ fn label(row: &Json) -> Option<PaintText> {
         horizontal: along(row.get("horizontal"))?,
         vertical: along(row.get("vertical"))?,
         wrap: row.get("wrap").and_then(Json::boolean)?,
+        outline: cast(row, "outline")?,
+        shadow: cast(row, "shadow")?,
     })
 }
 
@@ -173,10 +206,15 @@ pub(super) fn paint(row: &Json) -> Option<Paint> {
     };
     let missing = row.get("missing")?.list().iter();
     let missing: Option<Vec<String>> = missing.map(|held| held.text().map(str::to_owned)).collect();
+    let clip = match row.get("clip") {
+        Some(held) => Some(rect(Some(held))?),
+        None => None,
+    };
     Some(Paint {
         boxes: boxes?,
         label: text,
         missing: missing?,
+        clip,
     })
 }
 

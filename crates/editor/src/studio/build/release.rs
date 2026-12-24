@@ -14,6 +14,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod consent;
+
+pub(crate) use consent::{Consent, listed};
+
 /// What is built, with what and how.
 #[derive(Clone, Debug)]
 pub(crate) struct Making {
@@ -22,9 +26,8 @@ pub(crate) struct Making {
     pub project: PathBuf,
     pub engine: PathBuf,
     pub profile: Profile,
-    /// Whether the changes the scenes need for a new library are made: the
-    /// answer of their author, given before being asked.
-    pub accept_changes: bool,
+    /// Whether the changes the scenes need for a new library are made.
+    pub consent: Consent,
     /// What is asked again before each step that runs the project: the grant
     /// of the session or the stored one. None only when `--trust` admits the
     /// one invocation it was passed to.
@@ -49,8 +52,6 @@ const LEFT: &str = "The project has no documents, and still has a library made o
 const CHANGED: &str = "A document of the project changed while it was building. Try again.";
 const SUPERSEDED: &str =
     "The project changed while the game was being made, so nothing was replaced. Try again.";
-pub(crate) const SCENES_BROKEN: &str = "Scenes of the project use something this library changes. Build the project in the editor, which shows what would change and asks, or pass --accept-changes to make those changes. They are:";
-const UNSEEN: &str = "Some files that may use what this library changes could not be read, so nothing is changed. Fix them and build again. These are:";
 
 fn said(lines: Vec<Line>) -> String {
     let counted = summary(&lines);
@@ -158,8 +159,8 @@ impl Making {
         let mut changed = Vec::new();
         // Allowed as they were found: what moves in between is asked again.
         if let Outcome::Asks(made) = &outcome
-            && self.accept_changes
             && !made.blocked()
+            && self.consent.covers(made)
         {
             changed.extend(made.uses.iter().map(|held| {
                 [
@@ -190,24 +191,7 @@ impl Making {
                     closed: finished.closed,
                 })
             }
-            Outcome::Asks(made) => {
-                let why = if made.blocked() {
-                    UNSEEN
-                } else {
-                    SCENES_BROKEN
-                };
-                let mut text = String::from(why);
-                for held in &made.uses {
-                    text.extend(["\n", &held.file, " · ", &held.place, " · ", &held.held]);
-                }
-                let others = [("Named in ", &made.mentions), ("Not read: ", &made.unread)];
-                for (title, held) in others {
-                    for line in held {
-                        text.extend(["\n", title, line]);
-                    }
-                }
-                Err(text)
-            }
+            Outcome::Asks(made) => Err(consent::refusal(&made)),
         }
     }
 

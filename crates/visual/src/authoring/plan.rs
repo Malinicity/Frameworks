@@ -16,7 +16,7 @@ use super::{Authoring, HISTORY_RESERVE, NODE_RESERVE, Slot, StructureError};
 use crate::document::Problem;
 use crate::document::{GraphId, MAX_GRAPHS, NamedGraph};
 use crate::graph::{GraphError, Literal, NodeId, Session, Staged, SymbolId};
-use crate::semantic::{PartId, Symbols};
+use crate::semantic::{PartId, Symbols, WidgetEdit};
 use std::sync::Arc;
 
 /// What committing a plan takes away.
@@ -144,6 +144,25 @@ impl Authoring {
             Refactor::CreateWidget => self.create_widget()?,
             Refactor::CreateAnimation => self.create_animation()?,
             Refactor::EditWidget { id, edit } => self.edit_widget(*id, edit)?,
+            Refactor::NestWidget {
+                id,
+                parent,
+                at,
+                of,
+                name,
+                anchors,
+                offsets,
+            } => {
+                let edit = |widget| WidgetEdit::Nest {
+                    parent: *parent,
+                    at: *at,
+                    widget,
+                    name: name.clone(),
+                    anchors: *anchors,
+                    offsets: *offsets,
+                };
+                self.nest_widget(*id, *of, name, edit)?
+            }
             Refactor::EditAnimation { id, edit } => self.edit_animation(*id, edit)?,
             Refactor::CreateItems => self.create_items()?,
             Refactor::CreateQuests => self.create_quests()?,

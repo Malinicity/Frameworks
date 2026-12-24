@@ -7,14 +7,14 @@ use std::path::PathBuf;
 
 /// Where the editor keeps what it read of projects.
 #[cfg(not(test))]
-fn state(_: &Workspace) -> Option<PathBuf> {
+pub(super) fn state(_: &Workspace) -> Option<PathBuf> {
     let drafts = crate::storage::draft::directory()?;
     drafts.parent().map(std::path::Path::to_path_buf)
 }
 
 /// A test says it, and never reads that of the editor.
 #[cfg(test)]
-fn state(workspace: &Workspace) -> Option<PathBuf> {
+pub(super) fn state(workspace: &Workspace) -> Option<PathBuf> {
     match &workspace.toolchain().state {
         Some(state) => Some(state.clone()),
         None => Some(workspace.folder().path().join(".state")),

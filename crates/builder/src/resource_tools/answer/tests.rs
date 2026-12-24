@@ -90,6 +90,45 @@ fn a_proposal_still_asks_for_what_it_only_read() -> Made<()> {
 }
 
 #[test]
+fn nothing_is_proposed_in_what_others_installed() -> Made<()> {
+    for folder in ["addons", "Frameworks"] {
+        let name = ["builder-unit-answer-theirs-", folder].concat();
+        let scene = [folder, "/top.tscn"].concat();
+        let (project, copy) = folders(&name, &[(&scene, TOP), ("held.tres", HELD)])?;
+        let inputs = scratch::scene(&project, &copy, &["res://", &scene].concat())?;
+        fs::write(copy.join(&scene), TOP.replace("= 1\n", "= 2\n"))?;
+        let run = Run {
+            project,
+            copy,
+            inputs,
+        };
+        let named = ["\"res://", &scene, "\""].concat();
+        let rows = [
+            "\"sets\":[",
+            &SET.replace("\"res://top.tscn\"", &named),
+            "],\"moves\":[],\"files\":[",
+            &named,
+            "]",
+        ];
+        let refused = run.answer(&rows.concat())?.err().ok_or(folder)?;
+        assert!(refused.to_string().contains("addons/"), "{refused}");
+        // Composing it is refused before any engine is looked for.
+        let request = crate::resource_tools::Composition {
+            root: &run.project,
+            engine: None,
+            project: &run.project,
+            scene: &["res://", &scene].concat(),
+            edits: &[],
+        };
+        let cancel = AtomicBool::new(false);
+        let refused = crate::resource_tools::compose(&request, &cancel).err();
+        let refused = refused.ok_or(folder)?;
+        assert!(refused.to_string().contains("addons/"), "{refused}");
+    }
+    Ok(())
+}
+
+#[test]
 fn an_answer_that_is_not_whole_or_not_of_its_files_is_refused() -> Made<()> {
     let run = ran("builder-unit-answer-shape")?;
     let file = "\"res://top.tscn\"";

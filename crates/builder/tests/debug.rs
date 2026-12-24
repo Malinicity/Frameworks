@@ -10,6 +10,8 @@ mod engine;
 mod fixture;
 #[path = "engine/fixtures.rs"]
 mod fixtures;
+#[path = "debug/inspect.rs"]
+mod inspect;
 #[path = "engine/launch.rs"]
 mod launch;
 #[path = "../../compiler/tests/cases/napping.rs"]

@@ -1,62 +1,51 @@
-//! What the profiler calls each row, and the file it exports.
+//! What the debugger calls a node, a graph or a declaration with the document
+//! it is of, and the file the profiler exports.
 
+use super::Scope;
+use super::values::state_said;
 use crate::studio::Studio;
 use crate::studio::build::Target;
 use crate::studio::declare::full_name;
 use std::io::Read;
 use std::path::Path;
+use visual::authoring::Authoring;
 
 /// How every export begins, which tells one from a file of something else.
 const HEADING: &[u8] = b"scope,site,entry,name,";
 
 impl Studio {
-    /// What `target` is called, with the graph it is in.
+    /// The name and the contents of the document numbered `document`: the
+    /// open one as it is now, else what the running build read of it.
+    pub(in crate::studio) fn known_document(&self, document: u128) -> Option<(&str, &Authoring)> {
+        let mut open = self.workspace.documents().iter();
+        match open.find(|held| held.id().number() == document) {
+            Some(held) => Some((held.name(), held.authoring())),
+            None => self.run.documents.find(document),
+        }
+    }
+
+    /// What `target` is called, with the graph and the document it is in. One
+    /// that was deleted since the build is called as the build had it.
     pub(in crate::studio) fn recorded_name(&self, target: Option<Target>) -> String {
         let Some(target) = target else {
             return String::from("No node");
         };
-        let found = match target {
-            Target::Node { node, .. } => {
-                let title = match self.node_title(target) {
-                    Some(title) => String::from(title),
-                    None => [
-                        "Node ",
-                        &node.number().to_string(),
-                        " (removed or not open)",
-                    ]
-                    .concat(),
-                };
-                match self.graph_title(target) {
-                    // An entry node is titled as its graph is.
-                    Some(graph) if graph != title => Some([&title, " · ", graph].concat()),
-                    _ => Some(title),
-                }
-            }
-            Target::Graph {
-                document, graph, ..
-            } => {
-                let mut open = self.workspace.documents().iter();
-                let open = open.find(|held| held.id().number() == document);
-                open.and_then(|held| held.authoring().name(graph))
-                    .map(String::from)
-            }
-            Target::State { .. } | Target::Part { .. } => self.state_title(target),
-            Target::Declaration { document, symbol }
-            | Target::Beat {
-                document, symbol, ..
-            }
-            | Target::Machine {
-                document, symbol, ..
-            } => {
-                let mut open = self.workspace.documents().iter();
-                let open = open.find(|held| held.id().number() == document);
-                open.and_then(|held| full_name(held.authoring(), symbol))
-            }
+        let number = target.document();
+        let Some((document, authoring)) = self.known_document(number) else {
+            return String::from("Removed");
         };
-        match found {
-            Some(name) => name,
-            None => String::from("Removed or not open"),
+        if let Some(name) = held_name(authoring, target) {
+            return [&name, " · ", document].concat();
         }
+        let built = self.run.documents.find(number);
+        let name = match built.and_then(|(_, then)| held_name(then, target)) {
+            Some(name) => name,
+            None => match target {
+                Target::Node { node, .. } => ["Node ", &node.number().to_string()].concat(),
+                _ => return ["Removed · ", document].concat(),
+            },
+        };
+        [&name, " · ", document, " · removed"].concat()
     }
 
     /// Write the profile of the last run to `path`, over an export but over no
@@ -70,11 +59,36 @@ impl Studio {
             self.status = "That file is not a profile export, so it was not replaced";
             return;
         }
-        let text = profile.export(|site| self.recorded_name(self.run.sites.target_at(site)));
+        let mut text = profile.export(|site| self.recorded_name(self.run.sites.target_at(site)));
+        let rows = self.run.traced.rows(Scope::Classes).iter();
+        let rows = rows.filter_map(|row| {
+            let (class, document) = row.class.as_ref()?;
+            Some((self.class_name(class, *document), &row.cost))
+        });
+        text.push_str(&debugger::export_rows("class", rows));
         self.status = match std::fs::write(path, text) {
             Ok(()) => "Profile exported",
             Err(_) => "The profile could not be written there",
         };
+    }
+}
+
+/// What `authoring` calls `target`, when it still holds it.
+fn held_name(authoring: &Authoring, target: Target) -> Option<String> {
+    match target {
+        Target::Node { graph, node, .. } => {
+            let title = authoring.session(graph)?.graph().node(node)?.title();
+            Some(match authoring.name(graph) {
+                // An entry node is titled as its graph is.
+                Some(graph) if graph != title => [title, " · ", graph].concat(),
+                _ => String::from(title),
+            })
+        }
+        Target::Graph { graph, .. } => authoring.name(graph).map(String::from),
+        Target::State { .. } | Target::Part { .. } => state_said(authoring, target),
+        Target::Declaration { symbol, .. }
+        | Target::Beat { symbol, .. }
+        | Target::Machine { symbol, .. } => full_name(authoring, symbol),
     }
 }
 

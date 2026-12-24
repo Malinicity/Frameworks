@@ -17,7 +17,8 @@ mod tests;
 mod types;
 
 pub use project::{
-    ProjectClasses, check_manifests, checked_classes, refresh_classes, stored_classes,
+    ProjectClasses, check_manifests, checked_classes, last_stored_classes, refresh_classes,
+    stored_classes,
 };
 
 use crate::environment::{Engine, Private, last_words, supported};

@@ -1,6 +1,6 @@
 //! Entering a project that a request found, and leaving the one in use.
 
-use super::{Candidate, Decided, Request, Screen, Shown, Step};
+use super::{Candidate, Decided, RECOVERED, Request, Screen, Shown, Step};
 use crate::storage::{Loaded, StoreError};
 use crate::studio::build::project::{Folder, same_file};
 use crate::studio::files::{After, Dialog, NO_FIELD_ID};
@@ -25,6 +25,22 @@ fn focus_safe() -> Task<Message> {
 }
 
 impl Studio {
+    /// Ask for the project a recovered document lies in, as the start screen
+    /// does, once every draft taken has arrived. The one in use stays.
+    pub(super) fn open_recovered(&mut self) -> Task<Message> {
+        if self.claiming_drafts() {
+            return Task::none();
+        }
+        let Some(root) = self.hub.ask_recovered() else {
+            return Task::none();
+        };
+        let active = self.project_folder();
+        if active.is_some_and(|held| held.is_at(&root)) {
+            return Task::none();
+        }
+        self.inspect(Request::OpenFolder(root))
+    }
+
     /// The one decision, in front of entering. A root that was allowed opens at
     /// once, a reopen without that grant opens in Safe Mode, and anything else
     /// asks once. Nothing is written before the answer.
@@ -145,8 +161,14 @@ impl Studio {
         self.hub.show_workspace();
         // The access of this session is settled before anything can act on it.
         self.withhold(consent != Consent::Granted);
-        // The project in use keeps showing what it showed.
-        let shown = if loaded.is_some() || same {
+        let recovered = self.hub.entered_recovered(&folder);
+        let recovered = recovered.filter(|key| self.workspace.get(*key).is_some());
+        // The project in use keeps showing what it showed, and recovered work
+        // stays in front of what its project opens.
+        let shown = if let Some(key) = recovered {
+            self.workspace.activate(key);
+            self.shown(RECOVERED)
+        } else if loaded.is_some() || same {
             Task::none()
         } else {
             let shown = self.shown("Project ready");

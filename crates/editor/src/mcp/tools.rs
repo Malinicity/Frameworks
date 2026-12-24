@@ -89,6 +89,32 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
             }
         }
         Verb::DescribeNode => &const { [PATH, GRAPH, needed("node", Kind::Count), REVISION] },
+        Verb::ListCatalog => {
+            &const {
+                [
+                    PATH,
+                    GRAPH,
+                    optional("text", Kind::Text),
+                    optional("owner", Kind::Text),
+                    optional("class", Kind::Count),
+                    REVISION,
+                    OFFSET,
+                    LIMIT,
+                ]
+            }
+        }
+        Verb::DescribeCatalog => {
+            &const {
+                [
+                    PATH,
+                    GRAPH,
+                    needed("kind", Kind::Text),
+                    optional("class", Kind::Count),
+                    REVISION,
+                ]
+            }
+        }
+        Verb::Diff => &const { [PATH, needed("against", Kind::Text), REVISION, OFFSET, LIMIT] },
         Verb::DescribeSymbol => &[PATH, SYMBOL, REVISION],
         Verb::FindReferences => &[PATH, SYMBOL, REVISION, OFFSET, LIMIT],
         Verb::CreateDocument => {
@@ -122,7 +148,7 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
             }
         }
         Verb::Build => &[PROFILE],
-        Verb::Publish => &const { [PROFILE, optional("accept_changes", Kind::Flag)] },
+        Verb::Publish => &const { [PROFILE, optional("accept_changes", Kind::Text)] },
         Verb::Export => {
             &const {
                 [
@@ -130,7 +156,7 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     needed("preset", Kind::Text),
                     optional("output", Kind::Text),
                     optional("replace", Kind::Flag),
-                    optional("accept_changes", Kind::Flag),
+                    optional("accept_changes", Kind::Text),
                     optional("dry_run", Kind::Flag),
                     optional("content_hash", Kind::Text),
                 ]
@@ -161,6 +187,11 @@ const fn about(verb: Verb) -> &'static str {
         Verb::ListSymbols => "The declarations of a document.",
         Verb::ListNodes => "The nodes of a graph.",
         Verb::ListNodeKinds => "What can be added to a graph, with the word add_node takes.",
+        Verb::ListCatalog => {
+            "The stored catalog of the engine and of the project's extensions: its classes, what text finds or all of one owner, with the words add_node takes."
+        }
+        Verb::DescribeCatalog => "One entry of the catalog with its help, effects and pins.",
+        Verb::Diff => "What differs from an older version of a document to the one at path.",
         Verb::ListPins => "The pins of a graph, or of one of its nodes.",
         Verb::ListEdges => "The connections of a graph.",
         Verb::DescribeNode => "One node with its values and pins.",

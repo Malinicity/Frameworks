@@ -1,9 +1,9 @@
 //! All the documents of a project as one program.
 
-use super::support::{Fixture, Made, Outcome};
+use super::support::{Fixture, Made, Outcome, port};
 use compiler::{Generated, Input, Origin, Reason, Refusals, compile};
 use visual::authoring::{Authoring, Refactor};
-use visual::graph::{Kind, Literal, Pin, Service, SymbolId};
+use visual::graph::{Builtin, DataType, Kind, Literal, Pin, Service, SymbolId};
 use visual::semantic::Settings;
 
 /// A document with one free function and the library `name`.
@@ -132,6 +132,52 @@ fn two_of_one_name_or_one_identity_are_refused_with_both_places() -> Outcome {
             .and_then(|told| told.all().first().map(|found| found.reason)),
         Some(Reason::RepeatedDocument)
     );
+    Ok(())
+}
+
+#[test]
+fn a_function_that_cannot_be_a_tool_is_left_out_with_the_reason() -> Outcome {
+    let mut fixture = Fixture::new(0x71)?;
+    let settings = Settings {
+        library: Some("Tidy".into()),
+        tool: true,
+        ..Settings::default()
+    };
+    fixture.commit(&Refactor::Configure(settings))?;
+    let runs = fixture.function(
+        "sweep",
+        vec![port("all", Literal::Boolean(true))],
+        Vec::new(),
+    )?;
+    let at = Literal::default_of(DataType::Builtin(Builtin::Vector2));
+    let asks = fixture.function("nudge", vec![port("by", at)], Vec::new())?;
+    let total = port("total", Literal::Integer(0));
+    let mut gives = fixture.function("count", Vec::new(), vec![total])?;
+    let ret = fixture.returns(&mut gives)?;
+    fixture.connect_in(gives.graph, (gives.entry, Pin::Next), (ret, Pin::Enter))?;
+    let result = fixture.port_of(gives.id, false, 0)?;
+    let one = fixture.literal_in(gives.graph, Literal::Integer(1))?;
+    fixture.connect_in(gives.graph, (one, Pin::Value), (ret, result))?;
+    assert_ne!(runs.graph, asks.graph);
+    let input = Input::tools([&fixture.authoring]).ok_or("no tools")??;
+    let generated = compile(&input)?;
+    let offered: Vec<_> = generated
+        .offered
+        .iter()
+        .map(|held| &held.function)
+        .collect();
+    assert_eq!(offered, ["sweep"]);
+    let left: Vec<_> = generated
+        .left_out
+        .iter()
+        .map(|held| (held.class.as_str(), held.function.as_str(), &*held.why))
+        .collect();
+    let [(_, "nudge", nudge), (class, "count", count)] = left.as_slice() else {
+        return Err("not both left out".into());
+    };
+    assert_eq!(*class, "Tidy");
+    assert!(nudge.starts_with("its parameter `by` is a "), "{nudge}");
+    assert_eq!(*count, "it gives a result, and a tool gives none");
     Ok(())
 }
 

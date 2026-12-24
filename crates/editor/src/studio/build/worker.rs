@@ -1,7 +1,7 @@
 //! The work of a request, done away from the interface. Every piece owns what
 //! it needs and answers with a value; none of them touches the studio.
 
-use super::compile::{Asked, Part, warned};
+use super::compile::{Asked, Documents, Part, warned};
 use super::destined::Destined;
 use super::place::placed_after;
 use super::project::Closed;
@@ -91,6 +91,7 @@ pub struct Finished {
     pub(crate) lines: Vec<Line>,
     /// The documents of the project that were read from their files.
     pub(super) closed: Vec<Closed>,
+    pub(super) documents: Documents,
     /// The project of the preferences is made of other documents, so this
     /// library is not for it.
     pub(super) elsewhere: bool,
@@ -196,6 +197,7 @@ impl Work {
         let generated = done.generated.as_deref();
         let warnings = generated.map_or(&[][..], |held| held.warnings.as_slice());
         placed_after(&parts, warnings, &mut done.lines);
+        done.documents = parts.into();
         done
     }
 
@@ -288,7 +290,7 @@ impl Work {
         }
         let asked = (native.engine.as_path(), native.root.as_path());
         let built = Store::open(&native.root)
-            .map(|store| store.with_engine(native.engine.clone()))
+            .map(|store| self.asked.home(store, &native, done.elsewhere))
             .and_then(|store| {
                 for entry in store.retained() {
                     done.lines.push(Line {

@@ -21,10 +21,12 @@ pub use animation::{
     MAX_CURVE_KEYS, MAX_FILTER_TRACKS, MAX_MARK_TIME, MAX_PLAYER_PATH, ParameterValue, RootMotion,
     TransitionDraft,
 };
+pub use animation::{Comparison, StateAlias, transition_sources};
 pub use widget::{
-    Area, Areas, Edges, Extent, Focus, Grip, MAX_WIDGET_DEPTH, MAX_WIDGET_NODES, SizeFlags, Sizing,
-    TextureFile, ThemeFile, ValueRange, Widget, WidgetClass, WidgetEdit, WidgetError, WidgetFault,
-    WidgetGesture, WidgetNode, WidgetProperty, WidgetSide, WidgetSignal,
+    Area, Areas, Edges, Extent, Focus, FocusMode, Grip, MAX_WIDGET_DEPTH, MAX_WIDGET_NODES,
+    MouseFilter, SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange, Widget, WidgetClass,
+    WidgetEdit, WidgetError, WidgetFault, WidgetGesture, WidgetNode, WidgetProperty, WidgetSide,
+    WidgetSignal,
 };
 
 pub use dialogue::{
@@ -300,14 +302,17 @@ impl Content {
     }
 
     /// Whether it names this declaration: its structure or class, a dialogue
-    /// it calls or runs, or a function a control calls.
+    /// it calls or runs, a function a control calls, or a widget it holds.
     pub fn mentions(&self, symbol: SymbolId) -> bool {
         self.refers() == Some(symbol)
             || self.dialogue().is_some_and(|held| held.calls(symbol))
             || self.state_tree().is_some_and(|held| held.names(symbol))
-            || self
-                .widget()
-                .is_some_and(|held| held.functions().any(|used| used == symbol))
+            || self.widget().is_some_and(|held| {
+                let held_widgets = held.instances().map(|(_, used)| used);
+                held.functions()
+                    .chain(held_widgets)
+                    .any(|used| used == symbol)
+            })
             || self
                 .animation()
                 .is_some_and(|held| held.class == Some(symbol))

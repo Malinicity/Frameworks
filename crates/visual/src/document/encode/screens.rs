@@ -56,6 +56,21 @@ impl Writer {
         if !node.variation.is_empty() {
             self.word("variation ").text(&node.variation).line();
         }
+        if node.clip {
+            self.word("clip").line();
+        }
+        if !node.tooltip.is_empty() {
+            self.word("tooltip ").text(&node.tooltip).line();
+        }
+        if let Some(mouse) = node.mouse {
+            self.word("mouse ").word(mouse.word()).line();
+        }
+        if let Some(mode) = node.focus_mode {
+            self.word("focus_mode ").word(mode.word()).line();
+        }
+        if let Some(widget) = node.widget {
+            self.word("instance ").number(widget.number()).line();
+        }
         for side in WidgetSide::ALL {
             if let Some(to) = node.focus.get(side) {
                 self.word("focus ").word(side.word());

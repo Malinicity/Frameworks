@@ -1,7 +1,7 @@
 //! The instances of the run and the choice of the one the breakpoints stop
 //! for.
 
-use crate::studio::run::Msg;
+use crate::studio::run::{Listed, Msg};
 use crate::studio::view::flat;
 use crate::studio::{Message, Studio};
 use crate::theme;
@@ -11,14 +11,15 @@ use iced::{Element, Fill};
 impl Studio {
     pub(super) fn instances_view(&self) -> Element<'_, Message> {
         let mut body = column![text("Instances").size(13)].spacing(6);
-        if self.run.instances.is_empty() {
+        let listed = self.listed_instances();
+        if listed.is_empty() && self.run.filter.trim().is_empty() {
             return body
                 .push(muted(
                     "An instance appears here once it runs, seen at the next stop.",
                 ))
                 .into();
         }
-        let filter = text_input("Class, document, id or freed", &self.run.filter)
+        let filter = text_input("Class, document, #id, game or freed", &self.run.filter)
             .on_input(|wanted| Message::Run(Msg::InstanceFilter(wanted)))
             .padding([4, 8])
             .size(12);
@@ -31,7 +32,7 @@ impl Studio {
             crate::access::field("Filter instances", filter),
         ]
         .spacing(6);
-        body = body.push(head).push(self.instance_rows());
+        body = body.push(head).push(instance_rows(listed));
         if self.run.only.is_some_and(|only| self.run.freed(only)) {
             body = body.push(
                 text("The selected instance is freed: no breakpoint stops for it again.")
@@ -44,29 +45,28 @@ impl Studio {
         ))
         .into()
     }
+}
 
-    fn instance_rows(&self) -> Column<'_, Message> {
-        let mut rows = column![].spacing(2);
-        let listed = self.listed_instances();
-        for instance in &listed {
-            let chosen = self.run.only == Some(*instance);
-            rows = rows.push(
-                crate::access::button(text(self.instance_name(*instance)).size(12))
-                    .padding([4, 8])
-                    .width(Fill)
-                    .style(if chosen {
-                        theme::selected
-                    } else {
-                        theme::control
-                    })
-                    .on_press(Message::Run(Msg::Instance(Some(*instance)))),
-            );
-        }
-        if listed.is_empty() {
-            rows = rows.push(muted("No instance matches the filter."));
-        }
-        rows
+/// A row for each instance, of whichever game; choosing one selects its game.
+fn instance_rows<'a>(listed: Vec<Listed>) -> Column<'a, Message> {
+    let mut rows = column![].spacing(2);
+    if listed.is_empty() {
+        rows = rows.push(muted("No instance matches the filter."));
     }
+    for row in listed {
+        rows = rows.push(
+            crate::access::button(text(row.name).size(12))
+                .padding([4, 8])
+                .width(Fill)
+                .style(if row.chosen {
+                    theme::selected
+                } else {
+                    theme::control
+                })
+                .on_press(Message::Run(Msg::InstanceOf(row.game, row.instance))),
+        );
+    }
+    rows
 }
 
 fn muted(said: &str) -> Element<'_, Message> {

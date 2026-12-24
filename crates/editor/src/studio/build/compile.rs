@@ -7,8 +7,10 @@ use super::target::target_of;
 use super::worker::{Finished, Native};
 use super::{Level, Line};
 use crate::studio::reference::Shared;
+use builder::Store;
 use compiler::{Generated, Input, Reason, Refusals, Warning, compile};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use visual::authoring::Authoring;
 use visual::catalog::Catalog;
@@ -42,6 +44,46 @@ pub(super) struct Part {
     pub(super) authoring: Authoring,
 }
 
+/// The documents a build was made from, as it read them, open or not: what
+/// names what runs once they are not open.
+#[derive(Clone, Default)]
+pub struct Documents(Arc<Vec<Part>>);
+
+impl std::fmt::Debug for Documents {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Documents").field(&self.0.len()).finish()
+    }
+}
+
+impl From<Vec<Part>> for Documents {
+    fn from(parts: Vec<Part>) -> Self {
+        Self(Arc::new(parts))
+    }
+}
+
+impl Documents {
+    /// The name and the contents of the document numbered `document`, named
+    /// as its tab would be.
+    pub(in crate::studio) fn find(&self, document: u128) -> Option<(&str, &Authoring)> {
+        let mut parts = self.0.iter();
+        let part = parts.find(|part| part.authoring.id().number() == document)?;
+        let name = part.name.as_str();
+        // One that was not open is told by its path in the project.
+        let stem = part.key.is_none().then(|| Path::new(name).file_stem());
+        let stem = stem.flatten().and_then(std::ffi::OsStr::to_str);
+        Some((stem.map_or(name, |stem| stem), &part.authoring))
+    }
+}
+
+#[cfg(test)]
+impl Documents {
+    /// One that was not open, at `path` in the project.
+    pub(in crate::studio) fn unopened(path: &str, data: &DocumentData) -> Option<Self> {
+        let part = part(None, String::from(path), data).ok()?;
+        Some(Self::from(vec![part]))
+    }
+}
+
 /// What it made of them, and the files it read.
 pub(super) struct Compiled {
     pub(super) generated: Generated,
@@ -63,10 +105,10 @@ fn failed(text: String) -> Box<Finished> {
 /// documents are left out: the program that is made declares them.
 fn joined(checked: &Catalog, known: Option<&Catalog>, parts: &[Part]) -> Catalog {
     let ours = |name: &str| {
-        let classes = parts
+        let mut classes = parts
             .iter()
-            .flat_map(|part| &part.authoring.symbols().classes);
-        classes.into_iter().any(|class| &*class.name == name)
+            .flat_map(|part| part.authoring.symbols().registered());
+        classes.any(|class| class == name)
     };
     let owners = checked.owners().iter();
     let owners = owners.filter(|owner| !ours(&owner.name)).cloned().collect();
@@ -170,6 +212,16 @@ impl Asked {
         match &self.folder {
             Some(folder) if !self.whole => Ok(!folder.files(cancel)?.is_empty()),
             _ => Ok(false),
+        }
+    }
+
+    /// `store` made to build with the engine of `native` and, when the library
+    /// is for the project, with its handwritten modules.
+    pub(super) fn home(&self, store: Store, native: &Native, elsewhere: bool) -> Store {
+        let store = store.with_engine(native.engine.clone());
+        match &self.folder {
+            Some(folder) if !elsewhere => store.with_project(folder.path()),
+            _ => store,
         }
     }
 

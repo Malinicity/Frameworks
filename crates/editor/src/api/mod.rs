@@ -4,12 +4,15 @@
 //! itself.
 
 mod access;
+mod catalog;
 mod check;
 mod cli;
 mod compile;
 mod contract;
+mod diff;
 mod edit;
 mod export;
+mod making;
 mod manifests;
 mod params;
 mod project;
@@ -58,6 +61,11 @@ fn done(workspace: &Workspace, request: &Request) -> Result<Receipt, Refusal> {
         Verb::ListSymbols => Ask::Symbols(params.window(most)?),
         Verb::ListNodes => Ask::Nodes(params.graph()?, params.window(most)?),
         Verb::ListNodeKinds => Ask::Kinds(params.graph()?, params.window(most)?),
+        Verb::ListCatalog => return catalog::list(workspace, params).map(Receipt::Compiled),
+        Verb::DescribeCatalog => {
+            return catalog::describe(workspace, params).map(Receipt::Compiled);
+        }
+        Verb::Diff => return diff::diff(workspace, params).map(Receipt::Compiled),
         Verb::ListPins => Ask::Pins(params.graph()?, params.node()?, params.window(most)?),
         Verb::ListEdges => Ask::Edges(params.graph()?, params.window(most)?),
         Verb::DescribeNode => Ask::Node(params.graph()?, params.number("node")?),

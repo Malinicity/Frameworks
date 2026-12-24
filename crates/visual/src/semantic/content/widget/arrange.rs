@@ -81,7 +81,7 @@ impl WidgetClass {
     }
 
     /// Whether a control dropped on it goes under it.
-    const fn takes_drops(self) -> bool {
+    pub(super) const fn takes_drops(self) -> bool {
         matches!(self, Self::Control | Self::Panel) || self.is_container()
     }
 }
@@ -238,7 +238,7 @@ impl Widget {
         let from = *areas.get(&node).ok_or(UNSEEN)?;
         let contained = self.container_of(node);
         let over = self.topmost(areas, pointer, |other| {
-            !self.within(other.id, node) && (other.class.takes_drops() || other.id == parent)
+            !self.within(other.id, node) && (other.takes_drops() || other.id == parent)
         });
         let target = match over {
             Some(target) => target,
@@ -386,7 +386,7 @@ impl Widget {
         pointer: [f64; 2],
         grid: Option<f64>,
     ) -> Result<Option<WidgetEdit>, &'static str> {
-        let over = self.topmost(areas, pointer, |other| other.class.takes_drops());
+        let over = self.topmost(areas, pointer, WidgetNode::takes_drops);
         let root = self.nodes.first().map(|root| root.id);
         let target = over.or(root).ok_or(GONE)?;
         let into = self.node(target).ok_or(GONE)?;

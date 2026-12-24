@@ -5,10 +5,10 @@ use crate::document::decode::{admit, reserve};
 use crate::graph::{Float, SymbolId};
 use crate::semantic::{
     Animation, AnimationCondition, AnimationLayer, AnimationMotion, AnimationParameter,
-    AnimationState, AnimationTransition, BlendAxes, BlendPoint, BlendSpace, Content, Held,
-    LayerWeight, MAX_ANIMATION_LAYERS, MAX_ANIMATION_PARAMETERS, MAX_ANIMATION_STATES,
+    AnimationState, AnimationTransition, BlendAxes, BlendPoint, BlendSpace, Comparison, Content,
+    Held, LayerWeight, MAX_ANIMATION_LAYERS, MAX_ANIMATION_PARAMETERS, MAX_ANIMATION_STATES,
     MAX_ANIMATION_TRANSITIONS, MAX_BLEND_POINTS, MAX_FILTER_TRACKS, ParameterValue, PartId,
-    RootMotion, Symbols,
+    RootMotion, StateAlias, Symbols,
 };
 
 mod marks;
@@ -88,6 +88,8 @@ pub(in crate::document::decode) fn animation(
             "space" => space(&mut line, &mut held)?,
             "point" => point(&mut line, &mut held)?,
             "track" => track(&mut line, &mut held)?,
+            "alias" => alias(&mut line, &mut held)?,
+            "member" => member(&mut line, &mut held)?,
             "notify" => marks::notify(&mut line, &mut held)?,
             "curve" => marks::curve(&mut line, &mut held)?,
             "key" => marks::key(&mut line, &mut held)?,
@@ -194,6 +196,56 @@ fn track(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
     Ok(())
 }
 
+/// `at-end`, `when=N` for a flag or `compare=N <operator> <value>`.
+fn condition(line: &mut Line<'_>) -> Result<AnimationCondition, FormatError> {
+    let waits = line.word()?;
+    if waits == "at-end" {
+        return Ok(AnimationCondition::AtEnd);
+    }
+    let named = |key| {
+        let number = waits.strip_prefix(key);
+        let number = number.and_then(|number| number.parse().ok());
+        number.map(PartId)
+    };
+    if let Some(flag) = named("when=") {
+        return Ok(AnimationCondition::Parameter(flag));
+    }
+    let parameter = named("compare=").ok_or(line.fail(Problem::Malformed))?;
+    let operator = line.word()?;
+    let mut held = Comparison::ALL.into_iter();
+    let comparison = held.find(|held| held.operator() == operator);
+    Ok(AnimationCondition::Compare {
+        parameter,
+        comparison: comparison.ok_or(line.fail(Problem::Malformed))?,
+        against: number(line)?,
+    })
+}
+
+/// Make the state the next word of `line` names an alias.
+fn alias(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
+    let motion = motion_of(line, held)?;
+    if !matches!(motion, AnimationMotion::Clip(clip) if clip.is_empty()) {
+        return Err(line.fail(Problem::Malformed));
+    }
+    let stands = match line.word()? {
+        "every" => StateAlias::Every,
+        "of" => StateAlias::Of(Vec::new()),
+        _ => return Err(line.fail(Problem::Malformed)),
+    };
+    *motion = AnimationMotion::Alias(stands);
+    Ok(())
+}
+
+fn member(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
+    let AnimationMotion::Alias(StateAlias::Of(states)) = motion_of(line, held)? else {
+        return Err(line.fail(Problem::Malformed));
+    };
+    admit(line, states.len(), MAX_ANIMATION_STATES)?;
+    reserve(states, line.number())?;
+    states.push(part(line)?);
+    Ok(())
+}
+
 fn transition(line: &mut Line<'_>) -> Result<AnimationTransition, FormatError> {
     let id = part(line)?;
     let from = part(line)?;
@@ -201,14 +253,7 @@ fn transition(line: &mut Line<'_>) -> Result<AnimationTransition, FormatError> {
     let fade: f64 = line.assignment("fade=")?;
     let fade = Float::new(fade).ok_or(line.fail(Problem::Malformed))?;
     let priority = line.assignment("priority=")?;
-    let waits = line.word()?;
-    let condition = if waits == "at-end" {
-        AnimationCondition::AtEnd
-    } else {
-        let number = waits.strip_prefix("when=");
-        let number = number.and_then(|number| number.parse().ok());
-        AnimationCondition::Parameter(PartId(number.ok_or(line.fail(Problem::Malformed))?))
-    };
+    let condition = condition(line)?;
     Ok(AnimationTransition {
         id,
         from,

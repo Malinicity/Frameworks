@@ -8,6 +8,7 @@ mod debugging;
 mod engine;
 mod flow;
 mod lasting;
+mod lending;
 mod listeners;
 mod moving;
 mod network;
@@ -39,6 +40,7 @@ pub(crate) fn begin(name: &str, argument: &str, host: &mut Gd<Node>) -> Option<B
         "reentry" => second::reentry(host),
         "terms" => second::terms(argument.parse().ok()?),
         "lasting" => lasting::lasting(host),
+        "lending" => lending::lending(),
         "heirs" => classes::heirs(host),
         "members" => classes::members(host),
         "save" => classes::save(),

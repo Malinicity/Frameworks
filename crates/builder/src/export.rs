@@ -8,6 +8,7 @@
 mod authoring;
 mod declared;
 mod place;
+mod shipped;
 #[cfg(test)]
 mod tests;
 
@@ -202,7 +203,7 @@ fn listed(folder: &Path, inside: &Path, found: &mut Vec<PathBuf>) -> io::Result<
 
 /// Whether the game in `folder` holds the library of `generation`, when there
 /// is one, no other of Frameworks, nothing of the editor or of authoring and
-/// each of `own`.
+/// each of `own`. That library must run on the machine of a player.
 fn check(
     folder: &Path,
     files: &[PathBuf],
@@ -211,7 +212,7 @@ fn check(
 ) -> Result<(), ExportError> {
     declared::held(folder, files, own)?;
     let wanted = match generation {
-        Some(held) => Some((held.library(), fs::read(held.library())?)),
+        Some(held) => Some((held.library(), fs::read(held.library())?, held.profile())),
         None => None,
     };
     let mut held = 0_usize;
@@ -230,7 +231,7 @@ fn check(
         if !(lower.ends_with(".dll") && lower.starts_with(LIBRARY)) {
             continue;
         }
-        let Some((library, bytes)) = &wanted else {
+        let Some((library, bytes, profile)) = &wanted else {
             return Err(refused(&[
                 "The game must have no Frameworks library: ",
                 name,
@@ -245,6 +246,7 @@ fn check(
                 name,
             ]));
         }
+        shipped::admit(bytes, *profile)?;
         held += 1;
     }
     if held == usize::from(generation.is_some()) {
@@ -337,6 +339,9 @@ pub fn export_checked(
     command.current_dir(&order.project);
     let answer = capture(command, cancel, LIMIT)?;
     let said = [answer.stdout.as_str(), &answer.stderr].concat();
+    if generation.is_some() {
+        shipped::notices(&staged.path, name)?;
+    }
     let mut files = Vec::new();
     listed(&staged.path, Path::new(""), &mut files)?;
     if !answer.success || !files.iter().any(|file| file.as_os_str() == name) {

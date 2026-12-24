@@ -123,6 +123,12 @@ impl Studio {
             let target = self.written_at(&text);
             self.run.live.push_back(note(text, target));
         }
+        self.keep_newest_lines();
+    }
+
+    /// Let go of the oldest lines of the running game past [`KEPT`], whoever
+    /// wrote them.
+    pub(super) fn keep_newest_lines(&mut self) {
         let over = self.run.live.len().saturating_sub(KEPT);
         self.run.live.drain(..over);
     }

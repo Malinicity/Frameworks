@@ -186,6 +186,11 @@ pub(super) const fn keeps(message: &Message) -> bool {
 impl Studio {
     /// Carry out `message`, and before it what was written in another field.
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
+        // Coming back to the window closes nothing and leaves no field.
+        if matches!(message, Message::ReadModules) {
+            self.read_modules();
+            return Task::none();
+        }
         // Escape with no field holding the keyboard still gives up what was
         // refused.
         let message = match message {

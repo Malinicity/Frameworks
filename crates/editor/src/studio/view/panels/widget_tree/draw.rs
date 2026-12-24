@@ -19,7 +19,39 @@ fn filled(frame: &mut Frame, at: Rectangle, fill: Color) {
     }
 }
 
-/// The box of a style: its inside, and over it its border.
+/// The bands a fading shadow is drawn as, at most this many.
+const RINGS: f32 = 8.0;
+
+/// One band of a shadow: how wide it is and how far its middle is from what casts it.
+#[derive(Clone, Copy)]
+pub(super) struct Ring {
+    pub width: f32,
+    pub middle: f32,
+}
+
+/// The bands that fade `size` out from `alpha` to nothing, as the shadow of a box fades.
+pub(super) fn rings(size: f32, alpha: f32) -> impl Iterator<Item = (Ring, f32)> {
+    let count = size.ceil().clamp(0.0, RINGS);
+    let width = if count > 0.0 { size / count } else { 0.0 };
+    (0..count as u8).map(move |at| {
+        let middle = (f32::from(at) + 0.5) * width;
+        (Ring { width, middle }, alpha * (1.0 - middle / size))
+    })
+}
+
+/// Where a text is drawn again to go round its letters, one radius away.
+const AROUND: [(f32, f32); 8] = [
+    (-1.0, 0.0),
+    (1.0, 0.0),
+    (0.0, -1.0),
+    (0.0, 1.0),
+    (-0.7, -0.7),
+    (0.7, -0.7),
+    (-0.7, 0.7),
+    (0.7, 0.7),
+];
+
+/// The box of a style: its shadow, its inside, and over them its border.
 pub(super) fn boxed(frame: &mut Frame, held: &PaintBox, mapping: Mapping) {
     let at = mapping.panel(held.rect);
     if at.width <= 0.0 || at.height <= 0.0 {
@@ -39,6 +71,29 @@ pub(super) fn boxed(frame: &mut Frame, held: &PaintBox, mapping: Mapping) {
             bottom_left,
         }
     };
+    if let Some(shadow) = held.shadow {
+        let [x, y] = shadow.offset.map(|by| by as f32);
+        let moved = Point::new(at.x + x * across, at.y + y * down);
+        let under = Rectangle::new(moved, at.size());
+        // The engine fills under the box only when it fills the box.
+        if held.fill.is_some() {
+            let path = Path::rounded_rectangle(under.position(), under.size(), radius(0.0));
+            frame.fill(&path, color(shadow.color));
+        }
+        for (grown, alpha) in rings(shadow.size as f32 * least, shadow.color[3]) {
+            let corner = Point::new(under.x - grown.middle, under.y - grown.middle);
+            let size = Size::new(
+                under.width + grown.middle * 2.0,
+                under.height + grown.middle * 2.0,
+            );
+            let path = Path::rounded_rectangle(corner, size, radius(-grown.middle));
+            let [r, g, b, _] = shadow.color;
+            let stroke = Stroke::default()
+                .with_color(Color { r, g, b, a: alpha })
+                .with_width(grown.width);
+            frame.stroke(&path, stroke);
+        }
+    }
     if let Some(fill) = held.fill {
         if rounded {
             let path = Path::rounded_rectangle(at.position(), at.size(), radius(0.0));
@@ -104,5 +159,30 @@ pub(super) fn said(frame: &mut Frame, held: &PaintText, font: Option<Font>, mapp
     if let Some(font) = font {
         said.font = font;
     }
+    if let Some(shadow) = held.shadow {
+        let [x, y] = shadow.offset.map(|by| by as f32 * down);
+        let mut under = said.clone();
+        under.position = Point::new(said.position.x + x, said.position.y + y);
+        under.color = color(shadow.color);
+        rimmed(frame, &under, shadow.size as f32 * down / 2.0);
+        frame.fill_text(under);
+    }
+    if let Some(outline) = held.outline {
+        let mut round = said.clone();
+        round.color = color(outline.color);
+        rimmed(frame, &round, outline.size as f32 * down / 2.0);
+    }
     frame.fill_text(said);
+}
+
+/// `said` drawn all round its place, `by` away: what stands for an outline of its letters.
+fn rimmed(frame: &mut Frame, said: &canvas::Text, by: f32) {
+    if by <= 0.0 {
+        return;
+    }
+    for (x, y) in AROUND {
+        let mut moved = said.clone();
+        moved.position = Point::new(said.position.x + x * by, said.position.y + y * by);
+        frame.fill_text(moved);
+    }
 }

@@ -7,8 +7,9 @@ use super::symbols::identity;
 use super::{admit, reserve};
 use crate::graph::{Float, SymbolId};
 use crate::semantic::{
-    Content, Edges, Extent, Held, MAX_WIDGET_NODES, PartId, SizeFlags, Sizing, Symbols,
-    TextureFile, ThemeFile, ValueRange, Widget, WidgetClass, WidgetNode, WidgetSide, WidgetSignal,
+    Content, Edges, Extent, FocusMode, Held, MAX_WIDGET_NODES, MouseFilter, PartId, SizeFlags,
+    Sizing, Symbols, TextureFile, ThemeFile, ValueRange, Widget, WidgetClass, WidgetNode,
+    WidgetSide, WidgetSignal,
 };
 
 mod animation;
@@ -28,7 +29,7 @@ pub(super) fn widget(
         issued: 0,
     };
     // Which properties the last control was given.
-    let mut given = 0u16;
+    let mut given = 0u32;
     loop {
         let mut line = lines.required()?;
         match line.word()? {
@@ -113,10 +114,10 @@ fn property(
     word: &str,
     line: &mut Line<'_>,
     node: &mut WidgetNode,
-    given: &mut u16,
+    given: &mut u32,
 ) -> Result<(), FormatError> {
     let malformed = line.fail(Problem::Malformed);
-    let mut once = |bit: u16| {
+    let mut once = |bit: u32| {
         let fresh = *given & (1 << bit) == 0;
         *given |= 1 << bit;
         fresh.then_some(()).ok_or(malformed)
@@ -180,6 +181,26 @@ fn property(
                 maximum: number(line)?,
                 value: number(line)?,
             };
+        }
+        "clip" => {
+            once(12)?;
+            node.clip = true;
+        }
+        "tooltip" => {
+            once(13)?;
+            node.tooltip = line.text()?.into();
+        }
+        "mouse" => {
+            once(14)?;
+            node.mouse = Some(MouseFilter::of(line.word()?).ok_or(malformed)?);
+        }
+        "focus_mode" => {
+            once(15)?;
+            node.focus_mode = Some(FocusMode::of(line.word()?).ok_or(malformed)?);
+        }
+        "instance" => {
+            once(16)?;
+            node.widget = Some(SymbolId::new(line.parse()?));
         }
         "focus" => {
             let side = WidgetSide::of(line.word()?).ok_or(malformed)?;

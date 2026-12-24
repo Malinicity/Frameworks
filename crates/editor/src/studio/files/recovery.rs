@@ -99,11 +99,13 @@ pub enum Event {
         result: Result<draft::Scan, StoreError>,
     },
     /// An abandoned draft was moved to `file`, or could not be. `bind` is true
-    /// while the file the draft diverged from is unchanged.
+    /// while the file the draft diverged from is unchanged. `project` is the
+    /// project that file lies in, or why none is opened.
     Claimed {
         found: Box<draft::Found>,
         file: PathBuf,
         bind: bool,
+        project: Result<PathBuf, &'static str>,
         result: Result<(), StoreError>,
     },
     Discarded(Result<(), StoreError>),
@@ -142,6 +144,11 @@ impl Recovery {
 }
 
 impl Studio {
+    /// Whether a draft that was taken has not arrived yet.
+    pub(in crate::studio) fn claiming_drafts(&self) -> bool {
+        self.files.drafts.claims > 0
+    }
+
     /// Called after every update. Compares document versions without
     /// allocating; a snapshot is taken only once the debounce has passed.
     pub(in crate::studio) fn watch_drafts(&mut self) -> Task<Message> {
@@ -313,8 +320,9 @@ impl Studio {
                 found,
                 file,
                 bind,
+                project,
                 result,
-            } => self.adopt_draft(*found, file, bind, result),
+            } => self.adopt_draft(*found, file, bind, project, result),
             Event::Discarded(result) => {
                 self.discarded_draft(result);
                 Task::none()

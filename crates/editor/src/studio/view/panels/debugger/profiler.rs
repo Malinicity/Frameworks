@@ -6,7 +6,7 @@ use crate::studio::run::{Msg, Scope};
 use crate::studio::view::{action, flat};
 use crate::studio::{Message, Studio};
 use crate::theme;
-use debugger::Profile;
+use debugger::{Cost, Profile};
 use iced::widget::{column, row, space, text};
 use iced::{Element, Fill};
 
@@ -27,6 +27,9 @@ fn duration(ns: u64) -> String {
 
 /// What the two columns of allocations are, and what they leave out.
 const ALLOCATIONS: &str = "Rust allocations and Rust bytes are what Rust code in the game library asked of its allocator, what it calls included. Allocations of the engine cannot be measured and are not in them.";
+
+/// What a row of a class adds up.
+const CLASSES: &str = "A class row adds up the functions its instances ran, inherited ones included, each with what it calls: a function calling another of the class counts both.";
 
 /// A number of bytes in the largest unit it has one of, to the hundredth.
 fn size(bytes: u64) -> String {
@@ -58,9 +61,21 @@ fn sampling(profile: &Profile) -> String {
         &duration(profile.probe_ns),
         " · ",
         &profile.lost.to_string(),
-        " activations dropped as too deep to time",
+        " activations dropped as too deep to time · ",
+        &profile.held.to_string(),
+        " not timed as the debugger held the game",
     ]
     .concat()
+}
+
+/// A time of `cost`, which has none when the debugger held the game during
+/// all its runs.
+fn spent(cost: &Cost, nanoseconds: u64) -> String {
+    if cost.timed() == 0 {
+        String::from("-")
+    } else {
+        duration(nanoseconds)
+    }
 }
 
 impl Studio {
@@ -81,20 +96,23 @@ impl Studio {
             Some(profile) => {
                 heading = heading
                     .push(said(sampling(profile)))
-                    .push(said(ALLOCATIONS))
-                    .push(
-                        row![
-                            text("Name").size(12).width(Fill),
-                            cell("Calls", CALLS),
-                            cell("Total", TIME),
-                            cell("p50", TIME),
-                            cell("p95", TIME),
-                            cell("p99", TIME),
-                            cell("Rust allocs", ALLOCS),
-                            cell("Rust bytes", TIME),
-                        ]
-                        .spacing(8),
-                    );
+                    .push(said(ALLOCATIONS));
+                if self.run.scope == Scope::Classes {
+                    heading = heading.push(said(CLASSES));
+                }
+                heading = heading.push(
+                    row![
+                        text("Name").size(12).width(Fill),
+                        cell("Calls", CALLS),
+                        cell("Total", TIME),
+                        cell("p50", TIME),
+                        cell("p95", TIME),
+                        cell("p99", TIME),
+                        cell("Rust allocs", ALLOCS),
+                        cell("Rust bytes", TIME),
+                    ]
+                    .spacing(8),
+                );
             }
             None => {
                 heading = heading.push(self.nothing_recorded("Nothing has been counted yet."));
@@ -103,7 +121,16 @@ impl Studio {
         let rows = traced.rows(self.run.scope);
         self.recorded_list(heading.into(), rows.len(), move |line| {
             let held = rows.get(line)?;
-            let mut name = self.recorded_name(held.target);
+            let mut name = match &held.class {
+                Some((class, document)) => self.class_name(class, *document),
+                None => self.recorded_name(held.target),
+            };
+            let untimed = held.cost.calls.saturating_sub(held.cost.timed());
+            if untimed > 0 {
+                name.push_str(" · ");
+                name.push_str(&untimed.to_string());
+                name.push_str(" not timed");
+            }
             if held.continuation {
                 name.push_str(" · after its wait");
             }
@@ -123,10 +150,10 @@ impl Studio {
             let line = row![
                 name,
                 cell(cost.calls.to_string(), CALLS),
-                cell(duration(cost.total_ns), TIME),
-                cell(duration(cost.percentile(50)), TIME),
-                cell(duration(cost.percentile(95)), TIME),
-                cell(duration(cost.percentile(99)), TIME),
+                cell(spent(cost, cost.total_ns), TIME),
+                cell(spent(cost, cost.percentile(50)), TIME),
+                cell(spent(cost, cost.percentile(95)), TIME),
+                cell(spent(cost, cost.percentile(99)), TIME),
                 cell(cost.rust_allocations.to_string(), ALLOCS),
                 cell(size(cost.rust_bytes), TIME),
             ]

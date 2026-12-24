@@ -28,6 +28,9 @@ pub(crate) enum Verb {
     ListNodes,
     /// What can be added to a graph, as the editor's Palette holds it.
     ListNodeKinds,
+    /// The stored catalog of the engine and of the project's extensions.
+    ListCatalog,
+    DescribeCatalog,
     ListPins,
     ListEdges,
     DescribeNode,
@@ -35,6 +38,8 @@ pub(crate) enum Verb {
     FindReferences,
     ReadDiagnostics,
     Validate,
+    /// What differs between two versions of one document.
+    Diff,
     CreateDocument,
     EditDocument,
     /// What the compiler makes of the project. Nothing runs.
@@ -52,12 +57,14 @@ pub(crate) enum Verb {
 }
 
 impl Verb {
-    pub(crate) const ALL: [Self; 20] = [
+    pub(crate) const ALL: [Self; 23] = [
         Self::DescribeProject,
         Self::ListGraphs,
         Self::ListSymbols,
         Self::ListNodes,
         Self::ListNodeKinds,
+        Self::ListCatalog,
+        Self::DescribeCatalog,
         Self::ListPins,
         Self::ListEdges,
         Self::DescribeNode,
@@ -65,6 +72,7 @@ impl Verb {
         Self::FindReferences,
         Self::ReadDiagnostics,
         Self::Validate,
+        Self::Diff,
         Self::CreateDocument,
         Self::EditDocument,
         Self::Compile,
@@ -82,6 +90,9 @@ impl Verb {
             Self::ListSymbols => "list_symbols",
             Self::ListNodes => "list_nodes",
             Self::ListNodeKinds => "list_node_kinds",
+            Self::ListCatalog => "list_catalog",
+            Self::DescribeCatalog => "describe_catalog",
+            Self::Diff => "diff",
             Self::ListPins => "list_pins",
             Self::ListEdges => "list_edges",
             Self::DescribeNode => "describe_node",
@@ -108,6 +119,9 @@ impl Verb {
             | Self::ListSymbols
             | Self::ListNodes
             | Self::ListNodeKinds
+            | Self::ListCatalog
+            | Self::DescribeCatalog
+            | Self::Diff
             | Self::ListPins
             | Self::ListEdges
             | Self::DescribeNode
@@ -154,6 +168,8 @@ impl Revision {
 
     /// A revision as a request states the one it expects.
     pub(crate) fn read(held: &Json) -> Option<Self> {
+        // A name given twice would have one of the two read and the other not.
+        members(held.clone()).ok()?;
         let length = u64::try_from(held.get("length")?.whole()?).ok()?;
         let digits = held.get("hash")?.text()?;
         let hash = u64::from_str_radix(digits, 16).ok()?;

@@ -121,6 +121,10 @@ impl Picture<'_> {
     }
 
     pub(super) fn ghost(&self, frame: &mut Frame, hand: &Hand, bounds: Rectangle) {
+        // What is let go is refused with its reason: nothing is promised meanwhile.
+        if !self.arranges {
+            return;
+        }
         let gesture = match (hand.drag, hand.at) {
             (Some(drag), Some(at)) if drag.moved => self.gesture(drag, bounds, at),
             (None, Some(at)) => {

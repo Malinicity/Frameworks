@@ -10,7 +10,7 @@ use crate::studio::resource_tools::{Form, History, Msg, Stage};
 use crate::studio::trust::SAFE_MODE;
 use crate::theme;
 use builder::{Proposal, SceneNode};
-use iced::widget::{Column, column, row, scrollable, space, text};
+use iced::widget::{Column, column, container, row, scrollable, space, text};
 use iced::{Element, Fill};
 use visual::catalog::Catalog;
 
@@ -94,6 +94,18 @@ fn tools(form: &Form) -> Column<'_, Message> {
             .padding([4, 8])
             .style(look);
         list = list.push(held.on_press(say(Msg::Tool(at))));
+    }
+    for held in &form.left_out {
+        let line = [
+            &held.class,
+            " · ",
+            &held.function,
+            " is not a tool: ",
+            &held.why,
+        ]
+        .concat();
+        let line = text(line).size(11).color(theme::colors().muted);
+        list = list.push(container(line).padding([0, 8]));
     }
     list
 }

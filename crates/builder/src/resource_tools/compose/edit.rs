@@ -1,6 +1,7 @@
-//! The edits of a scene and why one is refused.
+//! The edits of a scene.
 
 use super::super::quote;
+use super::value::PropertyValue;
 
 /// One edit. A node is named by its place from the root of the scene, `.` for the root, as
 /// [`crate::SceneNode::path`] gives it. Each edit names nodes as the ones before it left them.
@@ -49,6 +50,19 @@ pub enum SceneEdit {
         position: Option<[f64; 3]>,
         rotation: Option<[f64; 3]>,
         scale: Option<[f64; 3]>,
+    },
+    /// Give a property of a node this scene writes a value. On an instance that overrides what
+    /// the instanced scene says.
+    Set {
+        node: String,
+        property: String,
+        value: PropertyValue,
+    },
+    /// Give a property back what the instanced or inherited scene says of it, or what its class
+    /// starts it with, so that this scene no longer writes it.
+    Reset {
+        node: String,
+        property: String,
     },
 }
 
@@ -121,6 +135,12 @@ impl SceneEdit {
                 let held = held.map(|held| numbers(held.as_ref().map(|held| &held[..])));
                 list("place_3d", &[node], &held)
             }
+            Self::Set {
+                node,
+                property,
+                value,
+            } => list("set", &[node, property], &[value.written()]),
+            Self::Reset { node, property } => list("reset", &[node, property], &[]),
         }
     }
 
@@ -148,6 +168,7 @@ impl SceneEdit {
                 let mut held = position.iter().chain(rotation).chain(scale);
                 (node, held.all(|held| finite(held)))
             }
+            Self::Set { node, value, .. } => (node, value.finite()),
             _ => return None,
         };
         (!all).then_some(node)
@@ -179,114 +200,11 @@ impl SceneEdit {
                     vec![node.clone(), moved]
                 }
             }
-            Self::Reorder { .. } | Self::Transform2D { .. } | Self::Transform3D { .. } => {
-                Vec::new()
-            }
+            Self::Reorder { .. }
+            | Self::Transform2D { .. }
+            | Self::Transform3D { .. }
+            | Self::Set { .. }
+            | Self::Reset { .. } => Vec::new(),
         }
-    }
-}
-
-/// Why an edit is not made. Nothing is written when one is refused.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Refusal {
-    /// The root is not removed, renamed, moved or reordered.
-    Root,
-    Missing {
-        node: String,
-    },
-    /// The node is written in a scene this one instances.
-    Instanced {
-        node: String,
-    },
-    /// The node comes from the scene this one inherits.
-    Inherited {
-        node: String,
-    },
-    BadName {
-        name: String,
-    },
-    NameTaken {
-        name: String,
-    },
-    /// A node under itself.
-    Cycle {
-        node: String,
-    },
-    /// Not a class of nodes the engine can make; a game class needs the library installed.
-    UnknownClass {
-        class: String,
-    },
-    NotAScene {
-        scene: String,
-    },
-    /// A scene inside itself.
-    Recursive {
-        scene: String,
-    },
-    Index {
-        index: usize,
-    },
-    /// Not a node of the kind the transform is for.
-    WrongKind {
-        node: String,
-    },
-    NotFinite {
-        node: String,
-    },
-    /// A property of the node `by` would no longer reach what it reaches.
-    Referenced {
-        by: String,
-        property: String,
-        /// Empty for a node held as a value.
-        path: String,
-    },
-    /// A saved signal connection between `node`, which emits, and `other` would be lost.
-    Connected {
-        node: String,
-        other: String,
-    },
-    /// Another scene made of this one names the node, or the place a node would take.
-    NamedElsewhere {
-        file: String,
-    },
-}
-
-impl std::fmt::Display for Refusal {
-    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let told: [&str; 5] = match self {
-            Self::Root => ["The root of a scene stays where it is", "", "", "", ""],
-            Self::Missing { node } => ["The scene has no node ", node, "", "", ""],
-            Self::Instanced { node } => [node, " belongs to an instanced scene", "", "", ""],
-            Self::Inherited { node } => [node, " is inherited from another scene", "", "", ""],
-            Self::BadName { name } => ["A node cannot be called ", name, "", "", ""],
-            Self::NameTaken { name } => ["There is already a node called ", name, "", "", ""],
-            Self::Cycle { node } => [node, " cannot go under itself", "", "", ""],
-            Self::UnknownClass { class } => ["No node can be made of ", class, "", "", ""],
-            Self::NotAScene { scene } => [scene, " is not a scene that can be used", "", "", ""],
-            Self::Recursive { scene } => [scene, " would be inside itself", "", "", ""],
-            Self::Index { index } => {
-                let index = index.to_string();
-                return ["There is no place ", &index, " among the children"]
-                    .iter()
-                    .try_for_each(|part| out.write_str(part));
-            }
-            Self::WrongKind { node } => [node, " has no transform of that kind", "", "", ""],
-            Self::NotFinite { node } => ["A number for ", node, " is not finite", "", ""],
-            Self::Referenced { by, property, path } => {
-                ["The ", property, " of ", by, " would lose its target "]
-                    .iter()
-                    .try_for_each(|part| out.write_str(part))?;
-                return out.write_str(path);
-            }
-            Self::Connected { node, other } => [
-                "A signal connection from ",
-                node,
-                " to ",
-                other,
-                " would be lost",
-            ],
-            Self::NamedElsewhere { file } => [file, " names that node", "", "", ""],
-        };
-        told.iter().try_for_each(|part| out.write_str(part))
     }
 }

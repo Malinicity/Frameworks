@@ -1,7 +1,7 @@
 //! The hierarchy and the staged edits in words.
 
 use crate::studio::resource_tools::compose::{Node, Origin};
-use builder::SceneEdit;
+use builder::{PropertyValue, SceneEdit};
 
 /// A node in the outline, marked when it is an instance or comes from one.
 pub(super) fn node_label(node: &Node) -> String {
@@ -88,6 +88,34 @@ pub(super) fn described(edit: &SceneEdit) -> String {
             ];
             transformed(node, parts.into_iter().flatten().collect())
         }
+        SceneEdit::Set {
+            node,
+            property,
+            value,
+        } => [
+            "Set ",
+            property,
+            " of ",
+            named(node),
+            " to ",
+            &valued(value),
+        ]
+        .concat(),
+        SceneEdit::Reset { node, property } => ["Reset ", property, " of ", named(node)].concat(),
+    }
+}
+
+/// A value an edit gives, in words.
+pub(super) fn valued(value: &PropertyValue) -> String {
+    match value {
+        PropertyValue::Bool(held) => held.to_string(),
+        PropertyValue::Int(held) => held.to_string(),
+        PropertyValue::Float(held) => held.to_string(),
+        PropertyValue::Text(held) => ["“", held, "”"].concat(),
+        PropertyValue::Numbers(held) => listed(held),
+        PropertyValue::Resource(path) => path.clone(),
+        PropertyValue::Node(node) => ["the node ", named(node)].concat(),
+        PropertyValue::Nothing => String::from("nothing"),
     }
 }
 

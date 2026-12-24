@@ -61,6 +61,36 @@ fn a_file_moves_with_the_sidecars_that_exist_beside_it() -> Made<()> {
 }
 
 #[test]
+fn nothing_moves_from_or_into_what_others_installed() -> Made<()> {
+    let root = project(
+        "builder-unit-moves-theirs",
+        &[
+            ("addons/kit/one.png", "theirs"),
+            ("Frameworks/two.png", "theirs"),
+            ("mine/three.png", "mine"),
+            ("mine/addons/four.png", "mine"),
+        ],
+    )?;
+    let cancel = AtomicBool::new(false);
+    for (from, to) in [
+        ("res://addons/kit/one.png", "res://mine/one.png"),
+        ("res://Frameworks/two.png", "res://mine/two.png"),
+        ("res://mine/three.png", "res://addons/kit/three.png"),
+        ("res://mine/three.png", "res://FRAMEWORKS/three.png"),
+    ] {
+        let refused = expand(&root, &pair(from, to), &cancel);
+        assert!(
+            refused.is_err_and(|why| why.contains("addons/")),
+            "{from} {to}"
+        );
+    }
+    // Only the folders at the root are theirs.
+    let own = pair("res://mine/addons/four.png", "res://mine/four.png");
+    assert_eq!(expand(&root, &own, &cancel)?.len(), 1);
+    Ok(())
+}
+
+#[test]
 fn what_is_in_the_way_stops_the_plan_whole() -> Made<()> {
     let root = project(
         "builder-unit-moves-refused",

@@ -1,0 +1,56 @@
+Third-party software in this game
+=================================
+
+The game library (frameworks_game_*.dll) is made from the graphs of the game
+and links the software below. Godot Engine gives its own notices; a game can
+read them with Engine.get_license_text and Engine.get_copyright_info.
+
+Mozilla Public License 2.0
+--------------------------
+
+These are used unmodified, in Source Code Form available at the address given
+with each. The text of the licence follows at the end of this file.
+
+- godot 0.5.6 https://crates.io/api/v1/crates/godot/0.5.6/download
+- godot-cell 0.5.6 https://crates.io/api/v1/crates/godot-cell/0.5.6/download
+- godot-core 0.5.6 https://crates.io/api/v1/crates/godot-core/0.5.6/download
+- godot-ffi 0.5.6 https://crates.io/api/v1/crates/godot-ffi/0.5.6/download
+
+They are godot-rust (gdext), https://github.com/godot-rust/gdext/tree/v0.5.6
+
+The runtime crates of Frameworks that a game uses (abilities, state trees,
+items, quests, dialogues and saving) are also under the Mozilla Public License
+2.0. Their source is at https://github.com/Malinicity/Frameworks
+
+MIT License
+-----------
+
+- glam 0.32.1 https://github.com/bitshifter/glam-rs
+  (offered under MIT or Apache-2.0, used here under MIT)
+
+The Rust standard library, by the Rust Project developers
+(https://github.com/rust-lang/rust), used here under MIT.
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.

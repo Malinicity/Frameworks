@@ -35,12 +35,13 @@ pub(in crate::studio) mod tools;
 pub(in crate::studio) use timing::{End, Timed};
 mod worker;
 
+pub(in crate::studio) use compile::Documents;
 pub use export::{Event, Form};
 pub use filter::Group;
 pub(in crate::studio) use filter::{Filter, listed};
 pub(in crate::studio) use place::{node as node_place, part_named};
 pub use publish::{Library, Outcome};
-pub(crate) use release::{Making, SCENES_BROKEN, told};
+pub(crate) use release::{Consent, Making, listed as listed_changes, told};
 pub use request::{Request, Source};
 pub use target::Target;
 pub(super) use target::target_of;
@@ -111,6 +112,7 @@ pub struct Product {
     pub(in crate::studio) generated: Arc<Generated>,
     /// The tools of the project, built with it.
     pub(in crate::studio) tools: tools::Kit,
+    pub(in crate::studio) documents: Documents,
 }
 
 enum Stage {

@@ -5,6 +5,7 @@
 use super::super::access::Workspace;
 use super::super::contract::{Code, DocumentStamp, Refusal};
 use super::super::params::{Params, wrong};
+use crate::studio::offers::Offers;
 use builder::Json;
 use visual::authoring::{Authoring, Impact, Outcome, Plan, Refactor, StructureError};
 use visual::document::GraphId;
@@ -41,6 +42,8 @@ pub(super) struct Batch<'a> {
     pub(super) made: Vec<Step>,
     /// What the steps took away besides what they asked for.
     pub(super) impact: Impact,
+    /// The stored catalog, read by the first step that adds from it.
+    pub(super) offers: Option<Offers>,
 }
 
 pub(super) fn refused_graph(error: GraphError) -> Refusal {
@@ -51,7 +54,7 @@ pub(super) fn refused_graph(error: GraphError) -> Refusal {
     Refusal::new(code, error.message())
 }
 
-pub(super) fn refused(error: StructureError) -> Refusal {
+pub(in crate::api) fn refused(error: StructureError) -> Refusal {
     match error {
         StructureError::Graph(error) => refused_graph(error),
         StructureError::MissingSymbol => Refusal::new(Code::NotFound, error.message()),
@@ -90,6 +93,7 @@ impl<'a> Batch<'a> {
             confirmed,
             made: Vec::new(),
             impact: Impact::default(),
+            offers: None,
         }
     }
 

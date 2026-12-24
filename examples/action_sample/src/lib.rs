@@ -80,6 +80,8 @@ struct ActionSample {
     strike: Option<AbilityHandle>,
     failed: bool,
     part: Option<Part>,
+    /// The last state this process said over the wire.
+    said: String,
     /// Times the impact cue played, counted by its handler.
     impacts: Rc<Cell<u32>>,
     /// What the nodes of the cores and of the hero said, heard through their signals.
@@ -403,7 +405,18 @@ impl INode for ActionSample {
     }
 
     fn process(&mut self, delta: f64) {
+        // The story starts once there is someone to tell it to.
+        if self.part == Some(Part::Host) && network::alone(&self.base()) {
+            return;
+        }
         self.clock += delta;
+        if self.part != Some(Part::Alone) {
+            let hero = self.entity("Hero/AbilitySystemComponent");
+            network::tell(
+                hero.zip(self.entity("Foe/AbilitySystemComponent")),
+                &mut self.said,
+            );
+        }
         if self.part == Some(Part::Join) {
             self.watch_authority();
             return;

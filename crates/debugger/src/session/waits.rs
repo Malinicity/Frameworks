@@ -3,7 +3,10 @@
 
 use super::stepping::{Selection, ends};
 use super::{Ev, Session};
-use crate::{Continuation, Error, ProfileSink, Stop, WaitKind, WaitSink};
+use crate::{
+    Continuation, Error, Inspecting, InspectionSink, ProfileSink, Stop, WaitKind, WaitSink,
+};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// A step over a wait lasts as long as the wait does; a pause still ends it.
@@ -35,6 +38,17 @@ impl Session {
     /// `symbol`, each time it changed.
     pub fn follow_profile(&mut self, symbol: &str, sink: ProfileSink) {
         self.watch.follow_costs(symbol, sink);
+    }
+
+    /// Hand `sink` each reading of the ability systems the game writes in the
+    /// table named `symbol`, while `asked` says it is shown.
+    pub fn follow_inspection(
+        &mut self,
+        symbol: &str,
+        asked: Arc<Inspecting>,
+        sink: InspectionSink,
+    ) {
+        self.watch.follow_inspection(symbol, asked, sink);
     }
 
     /// Read the tables once more when the game calls the function named

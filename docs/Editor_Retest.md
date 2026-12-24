@@ -5579,3 +5579,42 @@ A first gate run failed once on `builder --test network_graph`, emptying its fol
 **A state tree read from a running game.** New engine test `the_variables_of_a_tree_are_read_where_a_state_is_entered` (`builder/tests/debug/values.rs`): a headless Debug game stops at three state entries and a flag, a whole and a number read as declared and then as written, with the locals and sizes the editor uses. No production change. `PASS`: the test (run by its author and again here), `cargo lint`, `cargo fmt --check`. The editor's judging of a state condition has its own tests (`studio/run/tests/states.rs`); the two were not joined in one run. The allocations of the notify and curve frame code stay `NOT_RUN`: the performance test compares code without an engine, and counting them would take a new harness.
 
 Phase 11 was not started: its entry needs the earlier deliveries closed, which needs the owner's visual approval, the observation of Unreal and the trials on the PC.
+
+## PC trials on a copy of the game, and the wires of a run (2026-12-24, base `0a0fdf2` with local changes)
+
+The owner lifted the pause on PC trials and asked for them to run on a disposable copy of the rewritten game (`GAME_DEV\OpenRPG-trial`, user folder `OpenRPG_Trial`), with every change that the copy needed applied to the original afterwards, except the folder name and breakpoints. Desktop editor `target/debug/editor.exe`, Godot 4.8 stable (Steam), Windows 11, NVIDIA RTX 4080 SUPER, game renderer OpenGL Compatibility.
+
+| Case | Result |
+|---|---|
+| Open the copy (trust dialog), build, Run, play a battle and the field | `PASS` |
+| Breakpoint on the `save_game` Branch, F5 in the game: stop, call stack, instance, generated source, pin values, Step Over, Continue | `PASS` |
+| Add a node by dragging from a pin and connect it across the graph | `PASS` |
+| F5 saves, F9 loads | `PASS` after the fix below |
+| Execution highlighting while the game runs | Before the change: `FAIL` in use, the marks could not be seen at the zoom that shows the graph |
+
+**Defect found, in the game's graph.** A roaming enemy that had been beaten came back after loading: `on_step` hid the whole prop, and the save records only its sprite. The graph now hides the sprite. Confirmed on the copy (beat it, F5, walk, F9: it stays gone); the same `graphs/main.fwdoc` was copied to the original. The original's library has not been rebuilt yet (`NOT_RUN`).
+
+**Owner decision (2026-12-24).** While a run is alive every wire of the graph on screen carries the travelling dots, execution and data, and none once the run ends or the game closes. The dots stay as they are. What execution has just passed through stays brighter; held at a breakpoint; fade "Off" shows nothing. This extends the decision of 2026-12-22, which lit only what had run. Thicker Unreal-style marks were tried in code and withdrawn at the owner's word, so this differs from Unreal, which highlights execution wires only.
+
+Seen on screen: with the game running every wire of `on_step` carried dots, and none after Stop (`PASS`). Some dots were painted over the nodes that covered their wire; they are now drawn between the wires and the nodes (`graph::paint` tests `PASS`, 19; seen on screen the same day, `PASS`).
+
+**Surfaces added by the audit fixes, tried on the same copy the same day.**
+
+| Surface | Seen | Result |
+|---|---|---|
+| Debugger > Ability Systems in a battle | Each combatant selectable; attributes with base and current values, abilities with level, state, cooldown and last answer, receipts newest first; health followed the battle | `PASS` |
+| A widget inside a widget | Offered under "Widgets of the project", added, built, drawn by the preview | `PASS` |
+| Dragging a small control on the preview | The resize handles covered the whole control, so a drag resized it and it could not be moved. A second trial found the root of a new widget has no size, so a press beside the control met none and was ignored | `FAIL` twice; fixed (handles stand around a control smaller than them, and that room holds it even where no control is), then `PASS` on screen: "Control moved", undone |
+| Scene panel | Read properties with override marks and inherited values; set `offset`, preview, apply; Undo left the file byte for byte as before | `PASS`; Godot's resave reorders the file and drops default values |
+| Debugger > Profiler | Nodes, functions, graphs and classes with calls, percentiles and Rust allocations | Rows of documents that are not open read "removed or not open": `FAIL`; fixed, then `PASS` on screen |
+| Resource Tools | Opens; the game has no editor tool | Running a tool `NOT_RUN` |
+| State machine panel | Added a state, a number parameter and a transition with a comparison; the preview stepped `Idle → State · number > 0`; added a state alias; Undo removed all of it | `PASS`; a machine built by a class was not run in this trial |
+| Reopening after the editor was killed | Offered the unsaved document; Recover opened it without its project ("No project", beside the built-in sample) | `FAIL`; fixed, then `PASS`: the project opens with "Recovered unsaved work" |
+| Handwritten Rust module (`rust_modules/scoreboard.rs`) | Listed under "Rust Modules", compiled by Run, its class in the project catalog after Sync Project Catalog | `PASS` |
+| Build after Sync Project Catalog | Refused a widget's class as one the engine has (`FC0018`): the synced catalog holds the classes of the last build and only declared classes were taken as the project's | `FAIL`; fixed with one list of registered names (classes, widgets, the free functions' class), then Build `PASS`; test `a_widget_is_a_class_the_project_registers` |
+
+Profiler names, recovery and the drag were retested on screen after their fixes. Without a screen retest: the call stack, CSV and fault lines name a node of a document that is not open as the running build read it (`studio::run::` 56 tests `PASS`; the fault line has no test of its own). A number parameter of a machine can now be an integer variable of the class; the generated code reads it as a float (compiler animation cases 6 `PASS`, editor `animation` 5 `PASS`; the engine tests run at the gate).
+
+**Copies of whole values on every tick.** The profiler of the game copy showed Rust allocations on nodes that only read a member: the generated code cloned the whole member, then the field, then the item (`HOT-PATH-ZERO-ALLOC`). Reference (canon §2.5): Unreal `3eff67728f3af055923319b71972e86b39cc77bd`, `CoreUObject/Private/UObject/ScriptCore.cpp`, `execInstanceVariable` and `execStructMemberContext`, read a variable and a struct member by address and copy a value only into a result the caller gives; Orchestrator `92d72754989e5367a470b29718b46c2d6ed12033`, `src/script/script_instance.cpp`, `OScriptInstance::get`, assigns the member to a `Variant`, whose containers are shared or copied on write. Decision: a value that owns heap memory and is only looked at is borrowed again by each statement that reads it, when nothing between the read and its use can write what it was read from (`emit/lend.rs`, `emit/lent.rs`); any other keeps its copy. Still copied: values passed to functions, engine calls, signals, printing, writes or consuming collection operations, values read after a call or a write or at the end of a block, and table rows. A text literal still allocates each time it is worked out. Compiler tests `PASS`; the native lending case measured no extra allocation over about 1000 turns in a release library. On the game copy the node that plays the walker's animation went from about 9 Rust allocations per call to 3, and the run's total for it from 17–20 MiB to about 5 MiB. What remains there and on the node that picks the word `walk` or `idle` (1 per call) is the graph's own work: it formats the animation name on every tick. That is `FAIL` against `HOT-PATH-ZERO-ALLOC` and stays open: the original game formats it the same way, and removing it needs either text values the generated code can borrow or a graph that renames only when the walker turns or stops.
+
+**Debugger on the same copy.** A logpoint on `Set Node2D.position` with "Every Nth 200" wrote its message to Output and did not stop the game: `PASS`. Async Trace listed the awaits, resumes and ends with their graph, continuation and instance: `PASS`. A breakpoint condition and two games at once were not tried on screen: `NOT_RUN` (their tests run at the gate).

@@ -5,7 +5,8 @@ use crate::catalog::Offer;
 use crate::document::{DocumentData, DocumentId, GraphId};
 use crate::graph::{DataType, Endpoint, Kind, Literal, NodeId, Position, SymbolId};
 use crate::semantic::{
-    Access, AnimationEdit, Carries, Exported, Held, Scope, Settings, Visibility, WidgetEdit,
+    Access, AnimationEdit, Carries, Edges, Exported, Held, Origin, PartId, Scope, Settings,
+    Visibility, WidgetEdit,
 };
 
 /// A parameter, result or field as an editor proposes it. `id` names the port
@@ -118,6 +119,17 @@ pub enum Refactor {
     EditWidget {
         id: SymbolId,
         edit: WidgetEdit,
+    },
+    /// Put in the widget `id` an instance of the widget `of`, of this document or of another,
+    /// which is imported in the same step when nothing of this document names it yet.
+    NestWidget {
+        id: SymbolId,
+        parent: PartId,
+        at: Option<usize>,
+        of: Origin,
+        name: Box<str>,
+        anchors: Edges,
+        offsets: Edges,
     },
     /// One command on a state machine.
     EditAnimation {

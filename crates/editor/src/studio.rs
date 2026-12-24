@@ -39,7 +39,9 @@ mod wires;
 mod workspace;
 
 pub(crate) use build::project::{Folder, class_name};
-pub(crate) use build::{Making, SCENES_BROKEN, Target, told as exported};
+pub(crate) use build::{Consent, Making, Target, listed_changes, told as exported};
+pub(crate) use files::Diff;
+pub(crate) use reference::offers;
 pub(crate) use trust::granted;
 
 pub use app::App;
@@ -157,6 +159,8 @@ pub enum Message {
     GraphMenu(Option<GraphTab>),
     CloseGraph(GraphTab),
     ToggleGroup(Group),
+    /// The window was returned to: modules may have been written elsewhere.
+    ReadModules,
     Declare(declare::Act),
     Content(contents::Msg),
     Designer(designer::Msg),
@@ -220,6 +224,8 @@ pub struct Studio {
     workspace: Workspace,
     files: files::Files,
     collapsed: u8,
+    /// The handwritten modules of the project, as last read from its folder.
+    modules: Vec<String>,
     snap: bool,
     declarations: declare::Declarations,
     /// The field with text that is not applied yet.
@@ -311,6 +317,7 @@ impl Studio {
             workspace,
             files: files::Files::new(None, None),
             collapsed: 0,
+            modules: Vec::new(),
             snap: true,
             declarations: declare::Declarations::default(),
             written: None,

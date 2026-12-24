@@ -42,6 +42,8 @@ fn a_font_the_editor_cannot_load_is_listed_with_the_controls_that_use_it() {
         height: 10.0,
     };
     let said = |font| PaintText {
+        outline: None,
+        shadow: None,
         text: "Play".into(),
         color: [1.0; 4],
         size: 16.0,

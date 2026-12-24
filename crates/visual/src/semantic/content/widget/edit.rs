@@ -1,8 +1,8 @@
 //! The commands on a widget: each leaves it whole, or changes nothing.
 
 use super::{
-    Edges, Extent, MAX_WIDGET_NODES, SizeFlags, TextureFile, ThemeFile, ValueRange, Widget,
-    WidgetClass, WidgetError, WidgetNode, WidgetSide, WidgetSignal,
+    Edges, Extent, FocusMode, MAX_WIDGET_NODES, MouseFilter, SizeFlags, TextureFile, ThemeFile,
+    ValueRange, Widget, WidgetClass, WidgetError, WidgetNode, WidgetSide, WidgetSignal,
 };
 use crate::graph::{Float, SymbolId};
 use crate::semantic::content::{ContentError, PartId};
@@ -59,6 +59,16 @@ pub enum WidgetEdit {
         at: Option<usize>,
         offsets: Option<Edges>,
     },
+    /// A new instance of the widget `widget` under `parent`, called after `name`, where
+    /// `anchors` and `offsets` put it.
+    Nest {
+        parent: PartId,
+        at: Option<usize>,
+        widget: SymbolId,
+        name: Box<str>,
+        anchors: Edges,
+        offsets: Edges,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -78,6 +88,13 @@ pub enum WidgetProperty {
     /// The theme of a control and of what it holds, or none of its own.
     Theme(Option<ThemeFile>),
     Variation(Box<str>),
+    /// Whether what a control holds is cut at its rectangle.
+    Clip(bool),
+    Tooltip(Box<str>),
+    /// How the mouse is taken, or as the class does.
+    Mouse(Option<MouseFilter>),
+    /// How the focus is taken, or as the class does.
+    FocusMode(Option<FocusMode>),
     Focus(WidgetSide, Option<PartId>),
     /// The function a signal calls, or none.
     Handler(WidgetSignal, Option<SymbolId>),
@@ -130,6 +147,21 @@ impl Widget {
                 if let Some(offsets) = offsets {
                     self.node_mut(*node)?.offsets = *offsets;
                 }
+            }
+            WidgetEdit::Nest {
+                parent,
+                at,
+                widget,
+                name,
+                anchors,
+                offsets,
+            } => {
+                let made = self.add(*parent, *at, WidgetClass::Control)?;
+                let name = self.free_name(*parent, name);
+                let node = self.node_mut(made)?;
+                (node.name, node.widget) = (name, Some(*widget));
+                (node.anchors, node.offsets) = (*anchors, *offsets);
+                return Ok(Some(made));
             }
         }
         Ok(None)
@@ -294,6 +326,10 @@ impl Widget {
             WidgetProperty::Values(values) => node.values = *values,
             WidgetProperty::Theme(theme) => node.theme = theme.clone(),
             WidgetProperty::Variation(variation) => node.variation = variation.clone(),
+            WidgetProperty::Clip(clip) => node.clip = *clip,
+            WidgetProperty::Tooltip(tooltip) => node.tooltip = tooltip.clone(),
+            WidgetProperty::Mouse(mouse) => node.mouse = *mouse,
+            WidgetProperty::FocusMode(mode) => node.focus_mode = *mode,
             WidgetProperty::Focus(side, to) => *node.focus.slot(*side) = *to,
             WidgetProperty::Handler(signal, function) => {
                 if !node.class.emits(*signal) {

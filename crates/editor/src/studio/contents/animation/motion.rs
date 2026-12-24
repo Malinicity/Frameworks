@@ -61,6 +61,8 @@ fn reshaped(machine: &Animation, motion: &AnimationMotion, count: usize) -> Anim
             let [x, _] = space.axes.parameters();
             (x, space.points.clone())
         }
+        // An alias plays nothing, whatever is asked.
+        AnimationMotion::Alias(_) => return motion.clone(),
     };
     let axes = match count {
         0 => {
@@ -246,6 +248,8 @@ pub fn written(
         | Typed::Fade
         | Typed::Priority
         | Typed::ParameterName
-        | Typed::ParameterStart => None,
+        | Typed::ParameterStart
+        | Typed::Against
+        | Typed::TryValue(_) => None,
     })
 }

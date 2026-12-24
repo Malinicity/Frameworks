@@ -18,11 +18,54 @@ impl Session {
     /// Deal with one event; when that fails the process is let go of the
     /// event all the same, so it is never left frozen.
     pub(super) fn handle(&mut self, event: &Event) -> Result<Option<Ev>, Error> {
-        let outcome = self.dispatch(event);
-        if outcome.is_err() {
-            let _ = sys::resume(event.process, event.thread, true);
+        self.dispatch(event).map_err(|error| {
+            // An exit is let go of before anything about it can fail.
+            if self.ended.is_some() {
+                return error;
+            }
+            match sys::resume(event.process, event.thread, true) {
+                Ok(()) => error,
+                Err(left) => Error::Frozen(Box::new(error), left),
+            }
+        })
+    }
+
+    /// Tell `report` what ending the process could not do, should the session
+    /// be dropped and fail at it: nothing can be returned from there.
+    pub fn report_to(&mut self, report: Box<dyn FnOnce(Error) + Send>) {
+        self.report = Some(report);
+    }
+
+    /// End the process. A process cannot finish exiting while the debugger
+    /// holds one of its events, so the held event is let go and the rest
+    /// are drained until the exit is reported. Every step is tried, and the
+    /// first that failed is returned.
+    fn finish(&mut self) -> Result<(), Error> {
+        sys::symbols_stop(self.process);
+        if self.ended.is_some() {
+            return Ok(());
         }
-        outcome
+        let mut failed = self.child.kill().err();
+        if let Some(held) = self.held.take() {
+            failed = failed.or(sys::resume(self.pid, held.event, true).err());
+        }
+        let limit = Duration::from_secs(10);
+        let until = Instant::now() + limit;
+        let mut exited = false;
+        while !exited && Instant::now() < until {
+            let Some(event) = sys::wait(100) else {
+                continue;
+            };
+            failed = failed.or(sys::resume(event.process, event.thread, true).err());
+            exited = event.code == EXIT_PROCESS;
+        }
+        // Waiting for a process that did not exit would never return.
+        if exited {
+            failed = failed.or(self.child.wait().err());
+        } else if self.child.try_wait()?.is_none() {
+            return Err(failed.map_or(Error::Timeout(limit), Error::Io));
+        }
+        failed.map_or(Ok(()), |error| Err(Error::Io(error)))
     }
 
     fn dispatch(&mut self, event: &Event) -> Result<Option<Ev>, Error> {
@@ -47,13 +90,14 @@ impl Session {
                     self.module = None;
                     self.traps.clear();
                     self.rearm = None;
+                    self.watch.unloaded();
                 }
             }
             EXIT_PROCESS => {
                 let code = word(0) as u32;
                 self.ended = Some(code);
                 sys::resume(event.process, event.thread, true)?;
-                let _ = self.child.wait();
+                self.child.wait()?;
                 if let Some(library) = self.library.as_ref().filter(|_| !self.seen) {
                     return Err(Error::NotLoaded(library.clone()));
                 }
@@ -157,28 +201,48 @@ impl Session {
 }
 
 impl Drop for Session {
-    /// End the process. A process cannot finish exiting while the debugger
-    /// holds one of its events, so the held event is let go and the rest
-    /// are drained until the exit is reported.
     fn drop(&mut self) {
-        sys::symbols_stop(self.process);
-        if self.ended.is_some() {
-            return;
+        if let Err(error) = self.finish()
+            && let Some(report) = self.report.take()
+        {
+            report(error);
         }
-        let _ = self.child.kill();
-        if let Some(held) = self.held.take() {
-            let _ = sys::resume(self.pid, held.event, true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Held, Session};
+    use crate::Launch;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::mpsc;
+
+    #[test]
+    fn what_ending_a_process_could_not_do_is_reported() -> Result<(), Box<dyn std::error::Error>> {
+        let launch = Launch {
+            program: PathBuf::from("cmd"),
+            arguments: ["/c", "exit 0"].iter().map(Into::into).collect(),
+            log: PathBuf::from("NUL"),
+            library: None,
+            symbols: Vec::new(),
+            pause: Arc::new(AtomicBool::new(false)),
+        };
+        // An event of no thread cannot be let go.
+        let unknown = Held {
+            event: 0x7fff_fff0,
+            focus: 0,
+        };
+        for (held, told) in [(None, false), (Some(unknown), true)] {
+            let mut session = Session::launch(&launch)?;
+            let (send, receive) = mpsc::channel();
+            session.report_to(Box::new(move |error| drop(send.send(error.to_string()))));
+            session.held = held;
+            drop(session);
+            let said = receive.try_recv().ok();
+            assert_eq!(said.is_some(), told, "{said:?}");
         }
-        let until = Instant::now() + Duration::from_secs(10);
-        while Instant::now() < until {
-            let Some(event) = sys::wait(100) else {
-                continue;
-            };
-            let _ = sys::resume(event.process, event.thread, true);
-            if event.code == EXIT_PROCESS {
-                break;
-            }
-        }
-        let _ = self.child.wait();
+        Ok(())
     }
 }

@@ -28,6 +28,8 @@ pub struct Timeline {
 pub struct Widget {
     /// The first is the root, which is the instance itself.
     pub nodes: Vec<visual::semantic::WidgetNode>,
+    /// The class each control that is an instance of another widget is made of.
+    pub instances: std::collections::BTreeMap<visual::semantic::PartId, Qual>,
     pub calls: Vec<WidgetCall>,
     pub site: SiteId,
 }
@@ -87,6 +89,9 @@ pub struct Fed {
     pub member: Qual,
     /// A number; a flag when not.
     pub number: bool,
+    /// The variable of a number is an integer, and the tree is given it as one
+    /// with a fraction.
+    pub whole: bool,
 }
 
 /// The root motion of a machine and the variables given it at each step.

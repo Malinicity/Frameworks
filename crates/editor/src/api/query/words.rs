@@ -57,7 +57,7 @@ pub(super) fn data_types(held: DataType, symbols: &Symbols) -> [(&'static str, J
 }
 
 /// A parameter, a result or a field.
-pub(super) fn port(held: &Port, symbols: &Symbols) -> Json {
+pub(in crate::api) fn port(held: &Port, symbols: &Symbols) -> Json {
     let [ty, name] = data_types(held.ty(), symbols);
     object([
         ("symbol", symbol(held.id)),

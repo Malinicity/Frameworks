@@ -8,22 +8,19 @@ use builder::{Json, parse_json};
 use std::error::Error;
 use std::fs;
 
-struct Desk {
-    _scratch: Scratch,
+pub(super) struct Desk {
+    pub(super) scratch: Scratch,
     workspace: Workspace,
 }
 
 /// A project of one new document whose function `open` of the class `Door`
 /// is graph 1, with a member `count` (symbol 1).
-fn desk() -> Result<Desk, Box<dyn Error>> {
+pub(super) fn desk() -> Result<Desk, Box<dyn Error>> {
     let scratch = Scratch::new()?;
     fs::write(scratch.file("project.godot"), "config_version=5\n")?;
     let all = Permissions::of(&[Permission::Read, Permission::Edit]);
     let workspace = open(&scratch, all)?;
-    let desk = Desk {
-        _scratch: scratch,
-        workspace,
-    };
+    let desk = Desk { scratch, workspace };
     desk.done("create_document", r#"{"path":"a.fwdoc"}"#)?;
     desk.edited(
         r#"{"op":"add_symbol","sort":"class","name":"Door","as":"door"},
@@ -49,7 +46,7 @@ impl Desk {
         Ok(parse_json(&written.text).ok_or("not an answer")?)
     }
 
-    fn done(&self, verb: &str, params: &str) -> Result<Json, Box<dyn Error>> {
+    pub(super) fn done(&self, verb: &str, params: &str) -> Result<Json, Box<dyn Error>> {
         let answer = self.asked(verb, params)?;
         let result = answer.get("receipt").and_then(|held| held.get("result"));
         match result {
@@ -72,13 +69,17 @@ impl Desk {
         Ok([&head, more, r#","edits":["#, &edits, "]}"].concat())
     }
 
-    fn edited(&self, edits: &str) -> Result<Json, Box<dyn Error>> {
+    pub(super) fn edited(&self, edits: &str) -> Result<Json, Box<dyn Error>> {
         self.done("edit_document", &self.batch("", edits)?)
     }
 
     /// The refusal of adding `kind` to `graph` in a dry run, as its code and
     /// its message.
-    fn refused(&self, graph: &str, kind: &str) -> Result<Option<(String, String)>, Box<dyn Error>> {
+    pub(super) fn refused(
+        &self,
+        graph: &str,
+        kind: &str,
+    ) -> Result<Option<(String, String)>, Box<dyn Error>> {
         let edit = [
             r#"{"op":"add_node","graph":"#,
             graph,

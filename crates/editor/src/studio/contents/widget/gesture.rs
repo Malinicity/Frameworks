@@ -6,6 +6,7 @@ use crate::studio::designer::{GRID, places};
 use visual::semantic::{WidgetEdit, WidgetGesture};
 
 const NO_PICTURE: &str = "There is no picture of this widget: build, then Show preview";
+const OLDER: &str = "This picture is older than the widget: build, then Show preview";
 
 impl Studio {
     /// The edit `gesture` makes on the widget of the panel.
@@ -15,10 +16,8 @@ impl Studio {
         let picture = self.designer.picture().filter(|held| held.of == of);
         let picture = picture.ok_or(NO_PICTURE)?;
         let shown = picture.laid.as_ref().map_err(|_| NO_PICTURE)?;
-        let built = match &picture.built {
-            Some(built) => built,
-            None => widget,
-        };
+        // Its rectangles are of a widget nobody knows: nothing is worked out from them.
+        let built = picture.built.as_ref().ok_or(OLDER)?;
         let places = places(shown, built, widget);
         let grid = self.snap.then_some(GRID);
         widget.arrange(&places.areas, places.canvas, gesture, grid)

@@ -53,6 +53,8 @@ pub(super) fn node(
     let space = match motion {
         AnimationMotion::Clip(held) => return clip(w, local, &named(0, held)),
         AnimationMotion::Space(space) => space,
+        // An alias is no node of the engine: it is told by who leaves from it.
+        AnimationMotion::Alias(_) => return,
     };
     let plane = matches!(space.axes, BlendAxes::Two(_));
     let kind = if plane { PLANE } else { LINE };

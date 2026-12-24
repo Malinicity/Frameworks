@@ -3,7 +3,7 @@
 use super::super::super::OURS;
 use super::super::refs;
 use super::super::{instance_as, load, place};
-use super::{Refused, Scene, Stop, refuse};
+use super::{Refused, Scene, Stop, property, refuse};
 use godot::classes::packed_scene::GenEditState;
 use godot::classes::{ClassDb, Node, Node2D, Node3D, PackedScene, SceneState};
 use godot::global::var_to_str;
@@ -36,13 +36,17 @@ pub(super) fn admit(path: &str) -> Result<(), Stop> {
     Ok(())
 }
 
-pub(super) fn inherited(path: &str, root: &Gd<Node>) -> Result<BTreeSet<i64>, Stop> {
-    let base = packed(path)
+/// The scene the one at `path` inherits.
+pub(super) fn base(path: &str) -> Option<Gd<PackedScene>> {
+    packed(path)
         .and_then(|scene| scene.get_state())
         .filter(|state| state.get_node_count() > 0)
-        .and_then(|state| state.get_node_instance(0));
+        .and_then(|state| state.get_node_instance(0))
+}
+
+pub(super) fn inherited(path: &str, root: &Gd<Node>) -> Result<BTreeSet<i64>, Stop> {
     let mut found = BTreeSet::new();
-    let Some(base) = base else {
+    let Some(base) = base(path) else {
         return Ok(found);
     };
     let base = base
@@ -57,7 +61,7 @@ pub(super) fn inherited(path: &str, root: &Gd<Node>) -> Result<BTreeSet<i64>, St
     Ok(found)
 }
 
-fn text(edit: &VarArray, index: usize) -> Result<String, Stop> {
+pub(super) fn text(edit: &VarArray, index: usize) -> Result<String, Stop> {
     edit.get(index)
         .map(|held| held.stringify().to_string())
         .ok_or_else(|| Stop::Failed(String::from("tool: an edit is not well formed")))
@@ -81,7 +85,7 @@ fn numbers<const N: usize>(edit: &VarArray, index: usize) -> Result<Option<[f32;
         .map_err(|_| malformed())
 }
 
-fn find(scene: &Scene, at: &str) -> Result<Gd<Node>, Stop> {
+pub(super) fn find(scene: &Scene, at: &str) -> Result<Gd<Node>, Stop> {
     if at == "." {
         return Ok(scene.root.clone());
     }
@@ -269,8 +273,8 @@ fn reorder(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     Ok(())
 }
 
-/// A node whose place this scene may say.
-fn placeable(scene: &Scene, at: &str) -> Result<Gd<Node>, Stop> {
+/// A node whose place and properties this scene may say.
+pub(super) fn placeable(scene: &Scene, at: &str) -> Result<Gd<Node>, Stop> {
     let node = find(scene, at)?;
     written(scene, &node, at)?;
     not_inherited(scene, &node, at)?;
@@ -335,6 +339,8 @@ pub(super) fn make(scene: &mut Scene, edit: &VarArray) -> Result<Vec<Gd<Node>>, 
         "reorder" => reorder(scene, edit)?,
         "place_2d" => place_2d(scene, edit)?,
         "place_3d" => place_3d(scene, edit)?,
+        "set" => property::set(scene, edit)?,
+        "reset" => property::reset(scene, edit)?,
         _ => return Err(Stop::Failed(String::from("tool: an edit is not known"))),
     }
     Ok(Vec::new())

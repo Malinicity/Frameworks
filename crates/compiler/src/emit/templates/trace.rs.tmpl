@@ -76,6 +76,11 @@ pub struct Table {
     pub lost: AtomicU64,
     /// Every duration counted: the probes made.
     pub probes: AtomicU64,
+    /// Runs the debugger held the game during: they are counted, not timed.
+    pub held: AtomicU64,
+    /// How many times the debugger has let the game go on after holding it.
+    /// Only the debugger writes it.
+    pub stops: AtomicU64,
     pub nodes: [Cost; SITES],
     pub functions: [Cost; FUNCTIONS],
 }
@@ -99,15 +104,38 @@ pub static PROFILE: Table = Table {
     probe: AtomicU64::new(0),
     lost: AtomicU64::new(0),
     probes: AtomicU64::new(0),
+    held: AtomicU64::new(0),
+    stops: AtomicU64::new(0),
     nodes: [const { Cost::new() }; SITES],
     functions: [const { Cost::new() }; FUNCTIONS],
 };
+
+/// When something happened, with the stops counted just before and just after
+/// the clock was read, so that a stop on either side of it is never missed.
+#[derive(Clone, Copy)]
+struct Moment {
+    at: Instant,
+    before: u64,
+    after: u64,
+}
+
+fn moment() -> Moment {
+    let before = PROFILE.stops.load(Ordering::Acquire);
+    let at = Instant::now();
+    let after = PROFILE.stops.load(Ordering::Acquire);
+    Moment { at, before, after }
+}
+
+/// The time from `since` to `now`, unless the debugger held the game between.
+fn lasted(now: Moment, since: Moment) -> Option<u64> {
+    (since.before == now.after).then(|| nanos(now.at, since.at))
+}
 
 /// One activation that is under way.
 struct Open {
     /// One more than the site of the node it is at; 0 before the first.
     node: Cell<u32>,
-    since: Cell<Option<Instant>>,
+    since: Cell<Option<Moment>>,
     /// What the thread had asked for on arriving at the node.
     asked: Cell<Asked>,
     instance: Cell<i64>,
@@ -137,7 +165,7 @@ thread_local! {
 #[must_use]
 pub struct Entered {
     function: usize,
-    began: Instant,
+    began: Moment,
     asked: Asked,
     at: usize,
 }
@@ -173,7 +201,7 @@ pub fn enter(function: usize, site: u32, entry: u32, instance: i64) -> Entered {
     Entered {
         function,
         asked: heap::asked(),
-        began: Instant::now(),
+        began: moment(),
         at,
     }
 }
@@ -181,7 +209,7 @@ pub fn enter(function: usize, site: u32, entry: u32, instance: i64) -> Entered {
 impl Drop for Entered {
     fn drop(&mut self) {
         DEPTH.set(self.at);
-        let now = Instant::now();
+        let now = moment();
         let asked = heap::asked();
         let kept = OPEN.with(|open| {
             let Some(held) = open.get(self.at) else {
@@ -191,7 +219,7 @@ impl Drop for Entered {
             true
         });
         if kept && let Some(cost) = PROFILE.functions.get(self.function) {
-            record(cost, nanos(now, self.began), spent(asked, self.asked));
+            record(cost, lasted(now, self.began), spent(asked, self.asked));
         }
     }
 }
@@ -211,7 +239,7 @@ pub fn passed(site: u32, instance: i64) {
         whose.store(instance.cast_unsigned(), Ordering::Relaxed);
         held.store(((number + 1) << 32) | u64::from(site), Ordering::Release);
     }
-    let now = Instant::now();
+    let now = moment();
     let asked = heap::asked();
     OPEN.with(|open| {
         let under = DEPTH.get().checked_sub(1);
@@ -225,12 +253,12 @@ pub fn passed(site: u32, instance: i64) {
 }
 
 /// The node the activation is at is over.
-fn leave(open: &Open, now: Instant, asked: Asked) {
+fn leave(open: &Open, now: Moment, asked: Asked) {
     let node = open.node.replace(0).checked_sub(1);
     let node = node.and_then(|site| usize::try_from(site).ok());
     let cost = node.and_then(|site| PROFILE.nodes.get(site));
     if let (Some(cost), Some(since)) = (cost, open.since.get()) {
-        record(cost, nanos(now, since), spent(asked, open.asked.get()));
+        record(cost, lasted(now, since), spent(asked, open.asked.get()));
     }
 }
 
@@ -255,37 +283,48 @@ fn bucket(nanos: u64) -> usize {
     usize::try_from(at).map_or(BUCKETS - 1, |at| at.min(BUCKETS - 1))
 }
 
-fn count(cost: &Cost, nanos: u64, (made, bytes): Asked) {
+/// A run and what it asked for; its time only when there is one to count.
+fn count(cost: &Cost, nanos: Option<u64>, (made, bytes): Asked) {
     cost.calls.fetch_add(1, Ordering::Relaxed);
-    cost.total.fetch_add(nanos, Ordering::Relaxed);
-    cost.longest.fetch_max(nanos, Ordering::Relaxed);
     cost.made.fetch_add(made, Ordering::Relaxed);
     cost.bytes.fetch_add(bytes, Ordering::Relaxed);
+    let Some(nanos) = nanos else {
+        return;
+    };
+    cost.total.fetch_add(nanos, Ordering::Relaxed);
+    cost.longest.fetch_max(nanos, Ordering::Relaxed);
     if let Some(held) = cost.buckets.get(bucket(nanos)) {
         held.fetch_add(1, Ordering::Relaxed);
     }
 }
 
-fn record(cost: &Cost, nanos: u64, asked: Asked) {
+fn record(cost: &Cost, nanos: Option<u64>, asked: Asked) {
     count(cost, nanos, asked);
+    if nanos.is_none() {
+        PROFILE.held.fetch_add(1, Ordering::Relaxed);
+    }
+    // Last: a change of it is what makes the debugger read the table again.
     PROFILE.probes.fetch_add(1, Ordering::Relaxed);
 }
 
 /// Say what a probe costs by making some where nobody reads them.
 fn calibrate() {
     static SPARE: Cost = Cost::new();
-    let began = Instant::now();
+    let began = moment();
     for _ in 0..PROBES {
-        let since = Instant::now();
+        let since = moment();
         let asked = heap::asked();
         // What an arrival writes of itself, and then what it cost.
         let number = SPARE.key.fetch_add(1, Ordering::Relaxed);
         SPARE.longest.store(number, Ordering::Release);
         let spent = spent(heap::asked(), asked);
-        count(&SPARE, nanos(Instant::now(), since), spent);
+        count(&SPARE, lasted(moment(), since), spent);
     }
-    let each = nanos(Instant::now(), began) / u64::from(PROBES);
-    PROFILE.probe.store(each.max(1), Ordering::Relaxed);
+    // Held while probing, the next activation probes again.
+    if let Some(all) = lasted(moment(), began) {
+        let each = all / u64::from(PROBES);
+        PROFILE.probe.store(each.max(1), Ordering::Relaxed);
+    }
 }
 
 /// The instance and the cause of the activation under way.

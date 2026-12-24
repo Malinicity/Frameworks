@@ -1,9 +1,13 @@
 //! Reading the tables of waits and costs from a running game. Nothing is
-//! stopped or written to read them.
+//! stopped or written to read them; the one thing written is how many times
+//! the game was let go on after being held.
 
+use crate::inspect::{self, Inspecting, InspectionSink};
 use crate::profile::{self, ProfileSink};
 use crate::sys;
 use crate::waits::{self, WaitSink, Waiting};
+use std::io;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// The most events kept while the sink cannot take them.
@@ -13,6 +17,7 @@ const MOST: u64 = 1 << 16;
 const WAITS_PERIOD: Duration = Duration::from_millis(50);
 /// The table of costs is large, and is read less often.
 const PROFILE_PERIOD: Duration = Duration::from_millis(500);
+const INSPECT_PERIOD: Duration = Duration::from_millis(100);
 
 /// A table of the game and where it is, once its library is loaded.
 #[derive(Default)]
@@ -66,15 +71,31 @@ struct Costs {
     next: Option<Instant>,
 }
 
+/// The reading of the ability systems, taken while it is asked for.
+#[derive(Default)]
+struct Inspected {
+    table: Symbol,
+    asked: Option<Arc<Inspecting>>,
+    sink: Option<InspectionSink>,
+    /// What the game was last told: whether it is shown, and of which.
+    told: (bool, u64),
+    /// The writing of the game last handed on.
+    seen: u64,
+    next: Option<Instant>,
+}
+
 #[derive(Default)]
 pub(crate) struct Watch {
     waits: Waits,
     costs: Costs,
+    inspected: Inspected,
     buffer: Vec<u8>,
     /// What the game calls as its library closes, and whether a trap stands
     /// there.
     closing: Symbol,
     trapped: bool,
+    /// How many times the game was let go on after being held.
+    stops: u64,
 }
 
 /// Whether it is time for another look, or `now` says so.
@@ -128,6 +149,42 @@ impl Watch {
         self.costs.sink = Some(sink);
     }
 
+    pub(crate) fn follow_inspection(
+        &mut self,
+        symbol: &str,
+        asked: Arc<Inspecting>,
+        sink: InspectionSink,
+    ) {
+        self.inspected = Inspected {
+            table: Symbol::named(symbol),
+            asked: Some(asked),
+            sink: Some(sink),
+            ..Inspected::default()
+        };
+    }
+
+    /// The game was held and is about to go on: count it in its table of
+    /// costs, so that no run that was under way counts the time it was held.
+    pub(crate) fn resuming(&mut self, process: usize) -> io::Result<()> {
+        if self.costs.sink.is_none() {
+            return Ok(());
+        }
+        let Some(address) = self.costs.table.address(process) else {
+            return Ok(());
+        };
+        self.stops = self.stops.wrapping_add(1);
+        let at = address.wrapping_add(profile::STOPS_AT);
+        sys::write(process, at, &self.stops.to_le_bytes())
+    }
+
+    /// The library is gone, and its tables with it.
+    pub(crate) fn unloaded(&mut self) {
+        self.costs.table.address = None;
+        let inspected = &mut self.inspected;
+        inspected.table.address = None;
+        (inspected.told, inspected.seen) = ((false, 0), 0);
+    }
+
     /// The events the game holds from number `from` on, with those that are
     /// already written over counted as dropped.
     pub(crate) fn waits_since(&mut self, process: usize, from: u64) -> Option<(Waiting, u64)> {
@@ -145,6 +202,62 @@ impl Watch {
         }
         if self.costs.sink.is_some() && due(&mut self.costs.next, PROFILE_PERIOD, now) {
             self.look_at_costs(process);
+        }
+        if self.inspected.sink.is_some() && due(&mut self.inspected.next, INSPECT_PERIOD, now) {
+            self.look_at_abilities(process);
+        }
+    }
+
+    /// Tell the game what is asked when that changed, and take what it wrote.
+    fn look_at_abilities(&mut self, process: usize) {
+        let inspected = &mut self.inspected;
+        let Some(asked) = inspected.asked.as_ref().map(|asked| asked.asked()) else {
+            return;
+        };
+        // A game that was never asked is left alone.
+        if !asked.0 && !inspected.told.0 {
+            return;
+        }
+        let Some(address) = inspected.table.address(process) else {
+            return;
+        };
+        if asked != inspected.told {
+            // The instance first: the game looks at it once it is told to.
+            let instance = sys::write(process, address.wrapping_add(8), &asked.1.to_le_bytes());
+            let shown = u64::from(asked.0).to_le_bytes();
+            if instance.is_err() || sys::write(process, address, &shown).is_err() {
+                return;
+            }
+            inspected.told = asked;
+        }
+        if !asked.0 {
+            return;
+        }
+        let mut header = [0u8; inspect::HEADER];
+        if sys::read(process, address, &mut header).is_err() {
+            return;
+        }
+        let Some((sequence, length)) = inspect::written(&header) else {
+            return;
+        };
+        if sequence == inspected.seen {
+            return;
+        }
+        self.buffer.resize(length, 0);
+        let text = address.wrapping_add(inspect::HEADER as u64);
+        let mut after = [0u8; inspect::HEADER];
+        if sys::read(process, text, &mut self.buffer).is_err()
+            || sys::read(process, address, &mut after).is_err()
+            // Written again meanwhile: the next look takes it whole.
+            || inspect::written(&after) != Some((sequence, length))
+        {
+            return;
+        }
+        if let Some(found) = inspect::decode(&header, &self.buffer)
+            && let Some(sink) = &mut inspected.sink
+        {
+            inspected.seen = sequence;
+            sink(found);
         }
     }
 
@@ -191,5 +304,25 @@ impl Watch {
             self.costs.probes = probes;
             sink(found);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Watch;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[test]
+    fn going_on_after_a_hold_is_counted_in_the_table_of_costs() -> std::io::Result<()> {
+        let table = [const { AtomicU64::new(0) }; 8];
+        let mut watch = Watch::default();
+        watch.follow_costs("table", Box::new(|_| {}));
+        watch.costs.table.address = Some(table.as_ptr() as u64);
+        // The pseudo handle of this process.
+        watch.resuming(usize::MAX)?;
+        watch.resuming(usize::MAX)?;
+        let held: Vec<u64> = table.iter().map(|at| at.load(Ordering::Relaxed)).collect();
+        assert_eq!(held, [0, 0, 0, 0, 0, 0, 0, 2]);
+        Ok(())
     }
 }

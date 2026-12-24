@@ -27,10 +27,11 @@ mod traced;
 mod values;
 mod worker;
 
-use super::build::{Line, Source, Target};
+use super::build::{Documents, Line, Source, Target};
 use super::workspace::Workspace;
 use crate::graph::{Bubble, Lit};
 use crate::storage::preferences::Fade;
+pub(in crate::studio) use instances::Listed;
 pub(in crate::studio) use peers::GAMES;
 use peers::Peer;
 use since::Since;
@@ -56,14 +57,17 @@ pub enum DebugView {
     Profiler,
     /// Every breakpoint of the open documents.
     Breakpoints,
+    /// What the ability systems of the game hold.
+    Abilities,
 }
 
 impl DebugView {
-    pub(in crate::studio) const ALL: [Self; 4] = [
+    pub(in crate::studio) const ALL: [Self; 5] = [
         Self::Execution,
         Self::Breakpoints,
         Self::Trace,
         Self::Profiler,
+        Self::Abilities,
     ];
 
     pub(in crate::studio) const fn label(self) -> &'static str {
@@ -72,6 +76,7 @@ impl DebugView {
             Self::Trace => "Async Trace",
             Self::Profiler => "Profiler",
             Self::Breakpoints => "Breakpoints",
+            Self::Abilities => "Ability Systems",
         }
     }
 }
@@ -104,6 +109,11 @@ pub enum Msg {
     StepOut,
     /// Stop only for breakpoints that this instance reaches; none is all.
     Instance(Option<u64>),
+    /// The same for this instance of the game of this number, which is
+    /// selected for it.
+    InstanceOf(u32, u64),
+    /// The game of a session that could not be ended cleanly, and why.
+    Unclosed(String),
     /// List the instances whose row holds this.
     InstanceFilter(String),
     /// Show what this call of the stack holds.
@@ -126,6 +136,9 @@ pub enum Msg {
     Follow(u64),
     /// What the rows of the profiler are.
     Scope(Scope),
+    /// Read the ability system of this node; none follows the selected
+    /// instance.
+    Inspect(Option<u64>),
     /// Write the profile to a file the user chooses.
     Export,
     /// Something asked of the list of breakpoints.
@@ -171,6 +184,8 @@ pub struct State {
     generated: Option<Arc<compiler::Generated>>,
     /// What the running game was built from.
     built: Option<Source>,
+    /// Those documents as they were read, kept for the rows of the last run.
+    documents: Documents,
     pub(in crate::studio) stopped: Option<Place>,
     pub(in crate::studio) held: Held,
     /// What execution has passed through in this run.
@@ -187,6 +202,8 @@ pub struct State {
     pub(in crate::studio) filter: String,
     /// The instance whose breakpoints are the only ones that stop the game.
     pub(in crate::studio) only: Option<u64>,
+    /// The arguments the selected game was started with, beside those of all.
+    arguments: String,
     log: PathBuf,
     /// What the running game has printed, newest last.
     pub(in crate::studio) live: VecDeque<Line>,
@@ -238,6 +255,7 @@ impl State {
             sites: Arc::default(),
             generated: None,
             built: None,
+            documents: Documents::default(),
             stopped: None,
             instances: Vec::new(),
             known: BTreeMap::new(),
@@ -247,6 +265,7 @@ impl State {
             lit: Lit::default(),
             watches: Vec::new(),
             only: None,
+            arguments: String::new(),
             log: PathBuf::new(),
             live: VecDeque::new(),
             rules: Arc::default(),

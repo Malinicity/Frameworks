@@ -337,11 +337,13 @@ fn requirements(subject: Subject, parts: &Parts) -> Vec<Subject> {
     {
         needs.extend(tree.named().map(Subject::Declaration));
     }
-    // A widget needs the functions its controls call.
+    // A widget needs the functions its controls call and the widgets they are instances of.
     if let Some(Value::Declaration(Declared::Content(held))) = value
         && let Some(widget) = held.widget()
     {
         needs.extend(widget.functions().map(Subject::Declaration));
+        let held = widget.instances().map(|(_, held)| held);
+        needs.extend(held.map(Subject::Declaration));
     }
     if let (Subject::Node(..), Some(Value::Node { kind, .. })) = (subject, value) {
         needs.extend(kind.symbol().map(Subject::Declaration));

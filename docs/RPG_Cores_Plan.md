@@ -1,5 +1,7 @@
 # Inventory_Core, Quest_Core and Dialogue_Core: audited model
 
+Internal engineering record. It is not part of the product documentation.
+
 Status: model approved by the owner (section 12). `snapshot`, the three cores, their `rpg_godot`
 adapter and the compiled content tables are now in the workspace. Sections 1 to 11 keep the plan as
 written before implementation, so "nothing here builds a Godot adapter" and similar statements

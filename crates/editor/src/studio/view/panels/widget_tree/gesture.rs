@@ -48,6 +48,20 @@ fn uncarry() -> Action<Message> {
     Action::publish(Message::Designer(Msg::Uncarry))
 }
 
+/// Where the handles of a control stand: a control too small for them has them around it,
+/// or they would cover all of it and no press could move it.
+fn around(bounds: Rectangle) -> Rectangle {
+    let least = HANDLE * 3.0;
+    let across = (least - bounds.width).max(0.0);
+    let down = (least - bounds.height).max(0.0);
+    Rectangle {
+        x: bounds.x - across / 2.0,
+        y: bounds.y - down / 2.0,
+        width: bounds.width + across,
+        height: bounds.height + down,
+    }
+}
+
 /// The cursor of a handle.
 fn resizing(grip: Grip) -> Interaction {
     let across = grip.left || grip.right;
@@ -66,10 +80,10 @@ impl Picture<'_> {
         let Some(area) = self.places.areas.get(&self.chosen) else {
             return Vec::new();
         };
-        if self.places.unseen.contains(&self.chosen) {
+        if self.places.unseen.contains(&self.chosen) || !self.arranges {
             return Vec::new();
         }
-        let bounds = mapping.panel(super::picture::rect(*area));
+        let bounds = around(mapping.panel(super::picture::rect(*area)));
         let contained = self.widget.container_of(self.chosen).is_some();
         let across = [bounds.x, bounds.center_x(), bounds.x + bounds.width];
         let down = [bounds.y, bounds.center_y(), bounds.y + bounds.height];
@@ -102,13 +116,26 @@ impl Picture<'_> {
 
     /// The control a press at `at` drags, and the one it chooses if it is not dragged.
     fn pressed(&self, at: Point, room: Size) -> Option<(PartId, Option<PartId>)> {
-        let top = self.under(at, room)?;
+        let top = self.under(at, room);
         let root = self.widget.nodes.first().map(|node| node.id);
-        let point = Mapping::new(self.screen, room).canvas(at);
+        let mapping = Mapping::new(self.screen, room);
+        let point = mapping.canvas(at);
         let area = self.places.areas.get(&self.chosen);
+        // One too small to be hit is also held by the room its handles stand around,
+        // even where no control is under the pointer.
+        let slight = area.is_some_and(|area| {
+            let bounds = mapping.panel(super::picture::rect(*area));
+            (bounds.width < HANDLE || bounds.height < HANDLE) && around(bounds).contains(at)
+        });
+        let other = top != Some(self.chosen);
+        if slight && other && Some(self.chosen) != root {
+            return Some((self.chosen, top));
+        }
+        let top = top?;
+        let inside = area.is_some_and(|area| area.holds(point));
         let held = Some(self.chosen) != root
             && top != self.chosen
-            && area.is_some_and(|area| area.holds(point))
+            && inside
             && self.widget.within(top, self.chosen);
         Some(if held {
             (self.chosen, Some(top))

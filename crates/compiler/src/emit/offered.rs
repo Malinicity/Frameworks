@@ -37,6 +37,18 @@ pub enum ParamKind {
     },
 }
 
+/// A function of a library or a static one of a class that is no tool, and why.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LeftOut {
+    pub class: String,
+    pub function: String,
+    pub why: String,
+}
+
+const RESULTS: &str = "it gives a result, and a tool gives none";
+const UNREAD: &str = "its parameters are not the ones it declares";
+const ASKED: &str = ", and a form asks only for a bool, int, float, string or resource";
+
 /// The class of the engine `id` is, when it is one of resources.
 fn resource(program: &Program, id: Qual) -> Option<String> {
     let native = program.native(id)?;
@@ -72,21 +84,32 @@ fn written(value: &Literal) -> String {
     }
 }
 
-/// The parameters of `function` as its author declared them, when every one can be asked for.
-fn params(input: &Input<'_>, program: &Program, function: &Function) -> Option<Vec<ToolParam>> {
+/// The parameters of `function` as its author declared them, or why one cannot be asked for.
+fn params(
+    input: &Input<'_>,
+    program: &Program,
+    function: &Function,
+) -> Result<Vec<ToolParam>, String> {
+    let unread = || String::from(UNREAD);
     let mut documents = input.documents();
-    let document = documents.find(|held| held.id().number() == function.id.document)?;
-    let mut declared = document.symbols().functions.iter();
-    let declared = declared.find(|held| held.id == function.id.id)?;
+    let document = documents.find(|held| held.id().number() == function.id.document);
+    let symbols = document.ok_or_else(unread)?.symbols();
+    let mut declared = symbols.functions.iter();
+    let declared = declared.find(|held| held.id == function.id.id);
+    let declared = declared.ok_or_else(unread)?;
     if declared.inputs.len() != function.params.len() {
-        return None;
+        return Err(unread());
     }
     let held = declared.inputs.iter().zip(&function.params);
     held.map(|(port, local)| {
-        let local = function.local(*local)?;
-        Some(ToolParam {
+        let local = function.local(*local).ok_or_else(unread)?;
+        let kind = kind(program, &local.ty).ok_or_else(|| {
+            let ty = symbols.type_name(port.ty());
+            ["its parameter `", &port.name, "` is a ", &ty, ASKED].concat()
+        })?;
+        Ok(ToolParam {
             name: String::from(&*port.name),
-            kind: kind(program, &local.ty)?,
+            kind,
             default: written(&port.default),
         })
     })
@@ -94,24 +117,35 @@ fn params(input: &Input<'_>, program: &Program, function: &Function) -> Option<V
 }
 
 /// The functions of the libraries and the static ones of the classes, in the order of the
-/// library.
-pub(crate) fn offered(input: &Input<'_>, program: &Program) -> Vec<Tool> {
-    let plain = |held: &&Function| {
-        held.variant == Variant::Plain && held.owner.is_none() && held.results.is_empty()
-    };
+/// library: those that are tools, and those that cannot be.
+pub(crate) fn offered(input: &Input<'_>, program: &Program) -> (Vec<Tool>, Vec<LeftOut>) {
+    let plain = |held: &&Function| held.variant == Variant::Plain && held.owner.is_none();
     let mut found: Vec<Tool> = Vec::new();
+    let mut left: Vec<LeftOut> = Vec::new();
     let mut add = |class: &str, function: &Function| {
         let name = ident(&function.name);
         let known = |held: &Tool| held.class == class && held.function == name;
-        if found.iter().any(known) {
+        let refused = |held: &LeftOut| held.class == class && held.function == name;
+        if found.iter().any(known) || left.iter().any(refused) {
             return;
         }
-        if let Some(params) = params(input, program, function) {
-            found.push(Tool {
-                class: String::from(class),
+        let asked = if function.results.is_empty() {
+            params(input, program, function)
+        } else {
+            Err(String::from(RESULTS))
+        };
+        let class = String::from(class);
+        match asked {
+            Ok(params) => found.push(Tool {
+                class,
                 function: name,
                 params,
-            });
+            }),
+            Err(why) => left.push(LeftOut {
+                class,
+                function: name,
+                why,
+            }),
         }
     };
     for library in &program.libraries {
@@ -133,5 +167,5 @@ pub(crate) fn offered(input: &Input<'_>, program: &Program) -> Vec<Tool> {
             add(&ident(&class.name), function);
         }
     }
-    found
+    (found, left)
 }

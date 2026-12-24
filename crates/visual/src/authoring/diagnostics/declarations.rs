@@ -178,7 +178,8 @@ impl Authoring {
                         report(Code::StaleImport, first, import.id);
                     }
                 }
-                None => {}
+                // Nothing is taken of a widget that could go stale.
+                Some(ImportedClass::Widget { .. }) | None => {}
             }
         }
         for (code, id) in self.outdated(open) {

@@ -98,6 +98,27 @@ fn a_logpoint_writes_its_values_and_does_not_stop() {
 }
 
 #[test]
+fn log_lines_are_bounded_where_they_are_shown_without_the_game_printing()
+-> crate::studio::draft::Outcome {
+    let mut studio = Studio::new().map_err(|error| error.message())?;
+    for _ in 0..3 {
+        let mut rules = studio.run.rules.lock().map_err(|_| "no rules")?;
+        for _ in 0..KEPT {
+            rules.say(Said {
+                target: target(0),
+                text: "seen".into(),
+                values: Vec::new(),
+            });
+        }
+        drop(rules);
+        studio.take_logged();
+    }
+    assert_eq!(studio.run.live.len(), super::super::tail::KEPT);
+    assert_eq!(studio.run.logged.len(), KEPT);
+    Ok(())
+}
+
+#[test]
 fn a_breakpoint_that_went_passes_and_a_place_without_a_rule_holds() {
     let mut rules = Rules::default();
     rules.replace(vec![Rule::new(target(0), group(7), Trigger::default())]);

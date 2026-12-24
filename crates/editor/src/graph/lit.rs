@@ -1,5 +1,6 @@
-//! What execution has been through in this run, drawn on the graph while the
-//! game runs, held still while it is stopped and put out when it ends.
+//! What the graph shows of a run: every wire carries dots while the game is
+//! alive and what execution has been through is brighter, held still while it
+//! is stopped and put out when it ends.
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -14,6 +15,8 @@ type Strand = (u128, GraphId, EdgeId);
 /// The brightness a mark keeps once execution has moved on, which tells what
 /// the run has been through from what it is going through now.
 const RESTING: f32 = 0.625;
+/// The brightness of a wire execution has not been through in this run.
+const IDLE: f32 = 0.35;
 
 #[derive(Default)]
 pub(crate) struct Lit {
@@ -22,7 +25,7 @@ pub(crate) struct Lit {
     wires: BTreeMap<Strand, Instant>,
     arrivals: u64,
     fade: Duration,
-    /// The first arrival, which what travels is timed from.
+    /// When the run that is alive began, which what travels is timed from.
     born: Option<Instant>,
     /// The moment everything is seen at while the game is stopped.
     held: Option<Instant>,
@@ -31,10 +34,12 @@ pub(crate) struct Lit {
 }
 
 impl Lit {
-    /// Marks that dim over `fade` once execution has moved on.
+    /// The marks of a run that begins now, which dim over `fade` once
+    /// execution has moved on.
     pub(crate) fn new(fade: Duration) -> Self {
         Self {
             fade,
+            born: Some(Instant::now()),
             ..Self::default()
         }
     }
@@ -71,7 +76,6 @@ impl Lit {
         if let Some((_, wire)) = came {
             self.wires.insert((document, graph, wire), at);
         }
-        self.born.get_or_insert(at);
         self.arrivals += 1;
         self.nodes.insert(spot, (self.arrivals, at));
     }
@@ -131,12 +135,48 @@ impl Lit {
         })
     }
 
-    /// Whether the picture still changes on its own at `now`.
-    pub(crate) fn animating(&self, now: Instant) -> bool {
-        self.held.is_none()
-            && self
-                .nodes
-                .values()
-                .any(|(_, heard)| self.strength(*heard, now).is_some())
+    /// How brightly the wires execution has not been through show: none when
+    /// no run is alive or the highlight is off.
+    pub(crate) fn idle(&self) -> Option<f32> {
+        (self.born.is_some() && !self.fade.is_zero()).then_some(IDLE)
+    }
+
+    /// Whether execution has been through this wire in the run.
+    pub(crate) fn through(&self, document: u128, graph: GraphId, wire: EdgeId) -> bool {
+        self.wires.contains_key(&(document, graph, wire))
+    }
+
+    /// Whether the picture still changes on its own: the dots travel for as
+    /// long as the run is alive and not stopped.
+    pub(crate) fn animating(&self, _: Instant) -> bool {
+        self.held.is_none() && self.idle().is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dots_travel_from_the_start_of_a_run_to_its_end() {
+        let second = Duration::from_secs(1);
+        let mut lit = Lit::new(second);
+        let now = Instant::now();
+        // Before anything has been heard, and long after.
+        assert_eq!(lit.idle(), Some(IDLE));
+        assert!(lit.animating(now + second * 600));
+        assert!(lit.travelled(now + second / 4) > 0.0);
+        lit.hold(Some(now));
+        assert!(!lit.animating(now));
+        assert_eq!(lit.travelled(now + second / 4), 0.0);
+        lit.hold(None);
+        lit.set_fade(Duration::ZERO);
+        assert_eq!(lit.idle(), None);
+        assert!(!lit.animating(now));
+        lit.set_fade(second);
+        lit.clear();
+        assert_eq!(lit.idle(), None);
+        assert!(!lit.animating(now));
+        assert_eq!(Lit::default().idle(), None);
     }
 }

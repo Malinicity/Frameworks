@@ -1,7 +1,7 @@
 //! The editor without a window: compiling a project and exporting its game
 //! from a command line. It asks nothing; what needs an answer is an error.
 
-use crate::studio::{self, Making};
+use crate::studio::{self, Consent, Making};
 use builder::Profile;
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -135,7 +135,11 @@ pub(crate) fn making(asked: &Asked, preferences: Option<PathBuf>) -> Result<Maki
         project,
         engine,
         profile,
-        accept_changes: asked.accept_changes,
+        consent: if asked.accept_changes {
+            Consent::Any
+        } else {
+            Consent::Unasked
+        },
         warrant,
     })
 }

@@ -11,7 +11,7 @@ use builder::{Paint, PreviewControl, Screen, ViewRect, ViewSize};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use visual::graph::GraphError;
-use visual::semantic::{PartId, Widget, WidgetClass, WidgetEdit};
+use visual::semantic::{PartId, Widget, WidgetClass, WidgetEdit, WidgetGesture};
 
 type Outcome = Result<(), &'static str>;
 
@@ -250,6 +250,70 @@ fn a_texture_of_the_project_gives_its_control_the_size_it_has_in_the_game() -> O
     assert_eq!(size, Some((48.0, 32.0)), "{shown:?}");
     let missing = "Not in the preview: res://gone.png · the project has no such file";
     assert_eq!(shown.withheld, [missing]);
+    Ok(())
+}
+
+fn held(studio: &Studio) -> Result<Widget, &'static str> {
+    let content = studio.content().and_then(|held| held.widget());
+    content.cloned().ok_or("no widget")
+}
+
+/// A run of `source` answered now, as `admit_layout` and its worker take one.
+fn run_of(studio: &mut Studio, source: &crate::studio::build::Source) -> Outcome {
+    let of = studio.widget_shown().ok_or("no widget is shown")?;
+    let now = held(studio)?;
+    let unchanged = studio.workspace.unchanged(source);
+    let (token, _) = studio.designer.begin(of, source.clone());
+    studio.designer.keep(now, unchanged);
+    say(studio, Msg::Laid(token, Ok(laid(""))));
+    Ok(())
+}
+
+fn built(studio: &Studio) -> Result<Option<&Widget>, &'static str> {
+    Ok(studio
+        .designer
+        .picture()
+        .ok_or("no picture")?
+        .built
+        .as_ref())
+}
+
+#[test]
+fn a_first_picture_after_unbuilt_edits_moves_nothing() -> Outcome {
+    let mut studio = made()?;
+    let source = studio.workspace.source(None).ok_or("no source")?;
+    widget(&mut studio, WidgetMsg::Add(WidgetClass::Label));
+    run_of(&mut studio, &source)?;
+    assert_eq!(built(&studio)?, None);
+    let before = held(&studio)?;
+    let nudge = WidgetGesture::Nudge {
+        node: PartId(2),
+        by: [4.0, 0.0],
+    };
+    widget(&mut studio, WidgetMsg::Arrange(nudge));
+    assert_eq!(held(&studio)?, before);
+    assert!(
+        studio.status.contains("older than the widget"),
+        "{}",
+        studio.status
+    );
+    Ok(())
+}
+
+#[test]
+fn what_a_build_pictured_is_remembered_past_the_picture_of_another_size() -> Outcome {
+    let mut studio = made()?;
+    let source = studio.workspace.source(None).ok_or("no source")?;
+    let then = held(&studio)?;
+    run_of(&mut studio, &source)?;
+    widget(&mut studio, WidgetMsg::Add(WidgetClass::Label));
+    run_of(&mut studio, &source)?;
+    assert_eq!(built(&studio)?, Some(&then));
+    // Another build tells nothing of what the one before pictured.
+    let next = studio.workspace.source(None).ok_or("no source")?;
+    widget(&mut studio, WidgetMsg::Add(WidgetClass::Label));
+    run_of(&mut studio, &next)?;
+    assert_eq!(built(&studio)?, None);
     Ok(())
 }
 

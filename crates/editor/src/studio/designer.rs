@@ -8,6 +8,7 @@ use super::trust::SAFE_MODE;
 use super::{Message, Studio};
 use builder::{PreviewControl, Screen, ViewSize};
 use iced::Task;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use visual::graph::SymbolId;
@@ -85,7 +86,8 @@ pub(in crate::studio) struct Picture {
     /// What the build it shows was made from.
     pub source: Source,
     pub laid: Result<Shown, String>,
-    /// The widget as the build has it, as far as known: what moved since is told from it.
+    /// The widget as the build has it; `None` when it was never pictured while the documents
+    /// were the built ones, and then where its controls are now is not known.
     pub built: Option<Widget>,
 }
 
@@ -107,6 +109,8 @@ pub struct State {
     token: u64,
     running: Option<Running>,
     picture: Option<Picture>,
+    /// Each widget as the last build it was pictured from has it.
+    pictured: BTreeMap<Of, (Source, Widget)>,
 }
 
 impl Default for State {
@@ -123,6 +127,7 @@ impl Default for State {
             token: 0,
             running: None,
             picture: None,
+            pictured: BTreeMap::new(),
         }
     }
 }
@@ -202,18 +207,20 @@ impl State {
         (self.token, cancel)
     }
 
-    /// Keep for the run in progress the widget its build has: `current` when the document is
-    /// the built one, or else what a picture of the same build kept.
+    /// Keep for the run in progress the widget its build has: `current` when the documents
+    /// are the built ones, or else what was kept for the same build. Edited documents tell
+    /// nothing of what was built.
     pub(in crate::studio) fn keep(&mut self, current: Widget, unchanged: bool) {
         let Some(running) = self.running.as_mut() else {
             return;
         };
-        let older = self
-            .picture
-            .as_ref()
-            .filter(|held| !unchanged && held.of == running.of && held.source == running.source);
-        let older = older.and_then(|held| held.built.clone());
-        running.built = older.or(Some(current));
+        if unchanged {
+            let held = (running.source.clone(), current);
+            self.pictured.insert(running.of, held);
+        }
+        let held = self.pictured.get(&running.of);
+        let held = held.filter(|(source, _)| *source == running.source);
+        running.built = held.map(|(_, widget)| widget.clone());
     }
 
     fn answered(&mut self, token: u64, laid: Result<Shown, String>) -> bool {

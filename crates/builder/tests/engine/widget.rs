@@ -600,3 +600,72 @@ fn a_preview_apart_from_the_game_takes_its_files(made: &Generated, game: &Path) 
     assert!(!shown.contains(missing), "{shown}");
     Ok(())
 }
+
+#[test]
+fn a_preview_lays_out_the_widget_another_widget_holds() -> Outcome {
+    let mut desk = Desk::new(0x3da0)?;
+    let fixture = &mut desk.fixture;
+    card(fixture)?;
+    let card = fixture.authoring.symbols().contents.last();
+    let card = card.ok_or("no card")?.id;
+    let (id, root) = widget(fixture)?;
+    fixture.commit(&Refactor::Rename {
+        id,
+        name: "Panelled".into(),
+    })?;
+    let nest = WidgetEdit::Nest {
+        parent: root,
+        at: None,
+        widget: card,
+        name: "Held".into(),
+        anchors: Edges::default(),
+        offsets: edges([10.0, 20.0, 210.0, 120.0])?,
+    };
+    fixture.commit(&Refactor::EditWidget { id, edit: nest })?;
+    let input = Input::capture(&fixture.authoring, |_| None)?;
+    let made = compile(&input)?;
+
+    let apart = repository().join("target/preview-of-nested-widget");
+    builder::discard(&apart)?;
+    builder::sandbox(
+        &apart,
+        &[
+            (
+                "project.godot",
+                "config_version=5\n\n[application]\nrun/main_scene=\"res://preview.tscn\"\n",
+            ),
+            (
+                "preview.tscn",
+                "[gd_scene format=3]\n\n[node name=\"Preview\" type=\"FrameworksPreview\"]\n",
+            ),
+        ],
+    )?;
+    builder::add_development(&apart, &[])?;
+    {
+        let _turn = TURN.lock().map_err(|_| "the store lock was poisoned")?;
+        let store = store_of(Profile::Debug)?;
+        let built = store.build(&made, Profile::Debug, &AtomicBool::new(false))?;
+        builder::install_for_run(&built.generation, &apart, None, &made.contract)?;
+    }
+    let view = ViewSize {
+        width: 800,
+        height: 600,
+    };
+    let cancel = AtomicBool::new(false);
+    let engine = launch::godot()?;
+    let laid = builder::preview_layout(&engine, &apart, "Panelled", view, &cancel)?;
+    let at = |path: &str| {
+        let found = laid.controls.iter().find(|control| control.path == path);
+        found.ok_or_else(|| ["no control at ", path].concat())
+    };
+    let held = at("Held")?;
+    let rect = held.rect;
+    let sides = [rect.x, rect.y, rect.width, rect.height].map(f64::round);
+    assert_eq!(
+        (held.class.as_str(), sides),
+        ("Control", [10.0, 20.0, 200.0, 100.0])
+    );
+    assert_eq!(at("Held/Caption")?.text, "Hello");
+    assert_eq!(at("Held/Charge")?.text, "40%");
+    Ok(())
+}

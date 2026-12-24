@@ -4,7 +4,7 @@
 use crate::document::encode::Writer;
 use crate::semantic::{
     Animation, AnimationCondition, AnimationMotion, BlendAxes, LayerWeight, ParameterValue, PartId,
-    RootMotion,
+    RootMotion, StateAlias,
 };
 
 impl Writer {
@@ -26,6 +26,7 @@ impl Writer {
             self.text(&state.name).word(" ");
             self.text(one_clip(&state.motion)).line();
             self.space(state.id, &state.motion);
+            self.alias(state.id, &state.motion);
         }
         for layer in &held.layers {
             self.word("layer ").number(layer.id.0).word(" ");
@@ -64,6 +65,15 @@ impl Writer {
             match transition.condition {
                 AnimationCondition::AtEnd => self.word(" at-end"),
                 AnimationCondition::Parameter(id) => self.word(" when=").number(id.0),
+                AnimationCondition::Compare {
+                    parameter,
+                    comparison,
+                    against,
+                } => {
+                    self.word(" compare=").number(parameter.0);
+                    self.word(" ").word(comparison.operator());
+                    self.word(" ").number(against.get())
+                }
             };
             self.line();
         }
@@ -89,6 +99,26 @@ impl Writer {
         self.word("end animation").line();
     }
 
+    /// What the alias `part` stands for, if it is one.
+    fn alias(&mut self, part: PartId, motion: &AnimationMotion) {
+        let Some(alias) = motion.alias() else {
+            return;
+        };
+        self.word("alias ").number(part.0);
+        match alias {
+            StateAlias::Every => {
+                self.word(" every").line();
+            }
+            StateAlias::Of(states) => {
+                self.word(" of").line();
+                for state in states {
+                    self.word("member ").number(part.0);
+                    self.word(" ").number(state.0).line();
+                }
+            }
+        }
+    }
+
     /// The blend space that `part` plays, if it plays one.
     fn space(&mut self, part: PartId, motion: &AnimationMotion) {
         let Some(space) = motion.space() else {
@@ -110,11 +140,11 @@ impl Writer {
     }
 }
 
-/// The clip of the record of a state or layer: empty for a blend space, whose
-/// records follow.
+/// The clip of the record of a state or layer: empty for a blend space or an
+/// alias, whose records follow.
 fn one_clip(motion: &AnimationMotion) -> &str {
     match motion {
         AnimationMotion::Clip(clip) => clip,
-        AnimationMotion::Space(_) => "",
+        AnimationMotion::Space(_) | AnimationMotion::Alias(_) => "",
     }
 }

@@ -205,7 +205,7 @@ pub(super) fn value(
             };
             ["support::measured(", &computed, ", ", &site, ")?"].concat()
         }
-        Rvalue::Same(left, right) => [&cx.seen(*left), " == ", &cx.seen(*right)].concat(),
+        Rvalue::Same(left, right) => [&cx.compared(*left), " == ", &cx.compared(*right)].concat(),
         _ => return None,
     })
 }

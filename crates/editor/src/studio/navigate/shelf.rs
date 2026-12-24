@@ -111,7 +111,9 @@ impl Studio {
 
     /// Every document that can be looked through: those that are open, as
     /// they are, and then the rest of the project as its files say.
-    pub(super) fn sources(&self) -> impl Iterator<Item = (Option<u64>, &str, &Authoring)> {
+    pub(in crate::studio) fn sources(
+        &self,
+    ) -> impl Iterator<Item = (Option<u64>, &str, &Authoring)> {
         let open = self.workspace.documents().iter();
         let open = open.map(|held| (Some(held.key()), held.name(), held.authoring()));
         // One that was opened since it was read counts once.

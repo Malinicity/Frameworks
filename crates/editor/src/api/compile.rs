@@ -6,13 +6,13 @@
 use super::access::Workspace;
 use super::check::{located, place, refusals_of};
 use super::contract::{Code, Refusal, Revision, Verb, hex, identity, number, object, text};
+use super::making::{admitted, consent, stopped};
 use super::manifests::manifests;
 use super::params::{Params, Window, wrong};
 use super::project::{going_on, whole};
 use super::query::{count, graph_json, symbol_json};
-use crate::headless;
 use crate::storage::Base;
-use crate::studio::{self, Folder, Making, Target};
+use crate::studio::{Folder, Making, Target};
 use builder::{Json, Level, Profile};
 use compiler::{Generated, Input, compile as compiled};
 use visual::authoring::Authoring;
@@ -190,65 +190,6 @@ pub(super) const fn named(profile: Profile) -> &'static str {
     }
 }
 
-/// What the headless commands admit to be built, under their trust: the stored
-/// grant of the project, or `--trust` for this invocation.
-pub(super) fn admitted(
-    workspace: &Workspace,
-    profile: Profile,
-    accept: bool,
-) -> Result<Making, Refusal> {
-    let toolchain = workspace.toolchain();
-    let Some(godot) = toolchain.godot.clone() else {
-        let why = "The command was not given the engine with --godot";
-        return Err(Refusal::new(Code::NotFound, why));
-    };
-    let asked = headless::Asked {
-        project: Some(workspace.folder().path().to_path_buf()),
-        godot: Some(godot),
-        profile: Some(profile),
-        trust: toolchain.trust,
-        accept_changes: accept,
-        ..headless::Asked::default()
-    };
-    let making = headless::making(&asked, toolchain.preferences.clone()).map_err(|why| {
-        let code = if why == headless::STRANGER {
-            Code::Untrusted
-        } else {
-            Code::NotFound
-        };
-        Refusal::new(code, why)
-    })?;
-    #[cfg(test)]
-    let making = match &toolchain.state {
-        Some(state) => Making {
-            state: state.clone(),
-            ..making
-        },
-        None => making,
-    };
-    Ok(making)
-}
-
-/// Why work that was admitted did not end: cancelled, no longer trusted or
-/// failed, in that order.
-pub(super) fn stopped(workspace: &Workspace, making: &Making, why: String) -> Refusal {
-    if let Err(cancelled) = going_on(workspace) {
-        return cancelled;
-    }
-    let preferences = workspace.toolchain().preferences.clone();
-    let withdrawn =
-        making.warrant.is_some() && studio::granted(preferences, &making.project).is_none();
-    let code = if withdrawn {
-        Code::Untrusted
-    } else if why.starts_with(studio::SCENES_BROKEN) {
-        let here = "\nIn this interface that is the parameter accept_changes.";
-        return Refusal::new(Code::ConfirmationRequired, [&why, here].concat());
-    } else {
-        Code::BuildFailed
-    };
-    Refusal::new(code, why)
-}
-
 /// A line of the build and the place it leads to.
 pub(super) fn line(level: Level, message: &str, target: Option<Target>) -> Json {
     let (mut document, mut graph, mut node, mut symbol) =
@@ -409,7 +350,7 @@ fn built(workspace: &Workspace, making: &Making) -> Result<Built, Refusal> {
 pub(crate) fn build(workspace: &Workspace, mut params: Params) -> Result<Compiled, Refusal> {
     let profile = profile(&mut params)?;
     params.end()?;
-    let making = admitted(workspace, profile, false)?;
+    let making = admitted(workspace, profile)?;
     going_on(workspace)?;
     Ok(built(workspace, &making)?.answer(Verb::Build, false))
 }
@@ -418,9 +359,12 @@ pub(crate) fn build(workspace: &Workspace, mut params: Params) -> Result<Compile
 /// by [`build`], and nothing is published.
 pub(crate) fn publish(workspace: &Workspace, mut params: Params) -> Result<Compiled, Refusal> {
     let profile = profile(&mut params)?;
-    let accept = params.flag("accept_changes")? == Some(true);
+    let accepted = consent(params.optional_text("accept_changes")?);
     params.end()?;
-    let making = admitted(workspace, profile, accept)?;
+    let making = Making {
+        consent: accepted,
+        ..admitted(workspace, profile)?
+    };
     going_on(workspace)?;
     let mut done = built(workspace, &making)?;
     if done.artifact == Json::Null {

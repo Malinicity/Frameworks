@@ -26,7 +26,9 @@ pub(super) fn plan(cx: &Cx<'_>, plan: &Plan) -> Planned {
     let mut planned = Planned::default();
     for held in &function.shown {
         let param = function.params.contains(&held.local);
-        let written = plan.stored.contains(&held.local) || plan.read.contains(&held.local);
+        let written = plan.stored.contains(&held.local)
+            || plan.read.contains(&held.local)
+            || plan.lent.contains(held.local);
         if cx.is_unbuilt(held.local) || !(param || written) {
             continue;
         }
@@ -61,16 +63,17 @@ pub(super) fn plan(cx: &Cx<'_>, plan: &Plan) -> Planned {
 impl Planned {
     /// The statement that writes each value of `local` that only the game can
     /// give.
-    fn writes(&self, local: LocalId) -> impl Iterator<Item = String> + '_ {
+    fn writes(&self, local: LocalId, sign: &'static str) -> impl Iterator<Item = String> + '_ {
         let numbered = self.values.iter().zip(&self.locals).enumerate();
         numbered
             .filter(move |(_, (value, held))| **held == local && value.scalar.is_none())
-            .map(|(at, (value, _))| {
+            .map(move |(at, (value, _))| {
                 [
                     DEBUG,
                     "crate::shows::value(&_shown_frame, ",
                     &at.to_string(),
-                    ", &",
+                    ", ",
+                    sign,
                     &value.local,
                     ");",
                 ]
@@ -78,9 +81,14 @@ impl Planned {
             })
     }
 
+    /// The same of a value that is lent, whose name is already a borrow.
+    pub(super) fn lent(&self, local: LocalId) -> impl Iterator<Item = String> + '_ {
+        self.writes(local, "")
+    }
+
     /// Write, after what gave `local` its value, what the debugger is told.
     pub(super) fn stored(&self, w: &mut Writer, local: LocalId) {
-        for line in self.writes(local) {
+        for line in self.writes(local, "&") {
             w.line(&line);
         }
     }

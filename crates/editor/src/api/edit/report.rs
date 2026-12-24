@@ -26,7 +26,7 @@ pub(super) fn stamp(id: DocumentId, path: &str, base: Base) -> DocumentStamp {
     }
 }
 
-fn difference(held: &Difference, symbols: &Symbols) -> Json {
+pub(in crate::api) fn difference(held: &Difference, symbols: &Symbols) -> Json {
     let edited = match held.edited {
         Change::Added => "added",
         Change::Removed => "removed",

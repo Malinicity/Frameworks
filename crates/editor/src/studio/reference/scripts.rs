@@ -66,7 +66,7 @@ pub(super) struct Ours {
 }
 
 fn classes(symbols: &Symbols) -> impl Iterator<Item = String> + '_ {
-    symbols.classes.iter().map(|held| String::from(&*held.name))
+    symbols.registered().map(String::from)
 }
 
 impl Studio {

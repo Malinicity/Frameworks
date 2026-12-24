@@ -5,9 +5,9 @@ use visual::authoring::{Code, Refactor, Role};
 use visual::document::{MergeError, Proposal, Reason, Subject, decode, encode};
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
-    ContentError, Edges, Held, PartId, SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange,
-    Widget, WidgetClass, WidgetEdit, WidgetError, WidgetFault, WidgetProperty, WidgetSide,
-    WidgetSignal,
+    ContentError, Edges, FocusMode, Held, MouseFilter, PartId, SizeFlags, Sizing, TextureFile,
+    ThemeFile, ValueRange, Widget, WidgetClass, WidgetEdit, WidgetError, WidgetFault,
+    WidgetProperty, WidgetSide, WidgetSignal,
 };
 
 fn widget(fixture: &Fixture, id: SymbolId) -> Made<Widget> {
@@ -70,6 +70,22 @@ fn menu(fixture: &mut Fixture) -> Made<(SymbolId, [PartId; 5])> {
     let quit = add(fixture, id, list, WidgetClass::Button)?;
     let title = add(fixture, id, root, WidgetClass::Label)?;
     Ok((id, [root, list, play, quit, title]))
+}
+
+#[test]
+fn a_widget_is_a_class_the_project_registers() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let (id, _) = menu(&mut fixture)?;
+    fixture.declare(&Refactor::CreateClass)?;
+    let symbols = fixture.authoring.symbols();
+    let held = symbols.content(id).ok_or("no widget")?;
+    let class = symbols.classes.first().ok_or("no class")?;
+    let registered: Vec<&str> = symbols.registered().collect();
+    // What a sync of the catalog must not take for classes of the engine.
+    for name in [&*held.name, &*class.name, symbols.settings.library()] {
+        assert!(registered.contains(&name), "{name} in {registered:?}");
+    }
+    Ok(())
 }
 
 #[test]
@@ -495,6 +511,45 @@ fn any_control_keeps_a_theme_of_the_project() -> Outcome {
 }
 
 #[test]
+fn any_control_keeps_its_clipping_tooltip_and_input() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let (id, [_, list, ..]) = menu(&mut fixture)?;
+    for property in [
+        WidgetProperty::Clip(true),
+        WidgetProperty::Tooltip("Two\nlines".into()),
+        WidgetProperty::Mouse(Some(MouseFilter::Pass)),
+        WidgetProperty::FocusMode(Some(FocusMode::Never)),
+    ] {
+        set(&mut fixture, id, list, property)?;
+    }
+    let text = written(&fixture)?;
+    for line in [
+        "\nclip\n",
+        "\ntooltip ",
+        "\nmouse pass\n",
+        "\nfocus_mode none\n",
+    ] {
+        assert!(text.contains(line), "{line:?} not in {text}");
+    }
+    assert!(text.starts_with("frameworks-document 17\n"), "{text}");
+    let older = text.replacen("frameworks-document 17", "frameworks-document 16", 1);
+    assert!(decode(&older).is_err(), "new words under an older header");
+    for (from, to) in [
+        ("mouse pass", "mouse away"),
+        ("focus_mode none", "focus_mode none\nfocus_mode all"),
+    ] {
+        assert!(decode(&text.replacen(from, to, 1)).is_err(), "{to}");
+    }
+    let what = WidgetEdit::Set {
+        node: list,
+        property: WidgetProperty::Tooltip("x".repeat(4097).into()),
+    };
+    let why = Some(WidgetError::Tooltip.message());
+    assert_eq!(refused(&fixture, id, what), why);
+    Ok(())
+}
+
+#[test]
 fn a_tree_is_no_deeper_than_its_bound() -> Outcome {
     let mut held = Widget::default();
     let mut parent = held.nodes.first().ok_or("no root")?.id;
@@ -545,5 +600,65 @@ fn a_duplicated_widget_keeps_its_own_tree() -> Outcome {
     assert_eq!(widget(&fixture, copy)?, widget(&fixture, id)?);
     fixture.plan_commit(&Refactor::Delete(copy))?;
     assert!(widget(&fixture, copy).is_err());
+    Ok(())
+}
+
+#[test]
+fn an_instance_of_a_widget_is_kept_holds_nothing_and_cannot_go_round() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let (id, [root, _, play, ..]) = menu(&mut fixture)?;
+    let card = fixture.declare(&Refactor::CreateWidget)?;
+    let nest = |parent, widget| WidgetEdit::Nest {
+        parent,
+        at: None,
+        widget,
+        name: "Card".into(),
+        anchors: Edges::default(),
+        offsets: Edges::default(),
+    };
+    let held = edit(&mut fixture, id, nest(root, card))?.ok_or("nothing was added")?;
+    let node = widget(&fixture, id)?.node(held).cloned().ok_or("no node")?;
+    assert_eq!(
+        (node.widget, node.class),
+        (Some(card), WidgetClass::Control)
+    );
+    // It is written in the schema that holds the other marks of a control.
+    assert!(written(&fixture)?.contains("instance "));
+    let used = fixture.authoring.references(card);
+    assert!(used.iter().any(|held| held.role == Role::Type), "{used:?}");
+
+    // It holds no controls of its own, and the root is none.
+    let child = WidgetEdit::Add {
+        parent: held,
+        at: None,
+        class: WidgetClass::Label,
+    };
+    let only = Some(WidgetError::Instance.message());
+    assert_eq!(refused(&fixture, id, child), only);
+    let into = WidgetEdit::Reparent {
+        node: play,
+        parent: held,
+        at: None,
+    };
+    assert_eq!(refused(&fixture, id, into), only);
+    // Neither itself nor what holds it goes into a widget.
+    let round = Some(WidgetError::Round.message());
+    let other = widget(&fixture, card)?.nodes.first().ok_or("no root")?.id;
+    assert_eq!(refused(&fixture, card, nest(other, card)), round);
+    assert_eq!(refused(&fixture, card, nest(other, id)), round);
+
+    // Deleting the widget is told and the instance kept.
+    fixture.plan_commit(&Refactor::Delete(card))?;
+    assert_eq!(
+        widget(&fixture, id)?
+            .node(held)
+            .and_then(|held| held.widget),
+        Some(card)
+    );
+    let told = fixture.authoring.diagnostics();
+    let gone = |found: &visual::authoring::Diagnostic| {
+        found.code == Code::MissingWidget && found.symbol == Some(id)
+    };
+    assert!(told.iter().any(gone), "{told:?}");
     Ok(())
 }

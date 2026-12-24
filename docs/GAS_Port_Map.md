@@ -1,5 +1,7 @@
 # GAS_Core Port Map
 
+Internal engineering record. It is not part of the product documentation.
+
 Records where each unit of GAS_Engine `89d829527a036e6b4610966087f993c6e98172b6` lands and what has
 been proven about the boundary. The source tables are filled by the port map task of
 [GAS_Port_Plan.md](GAS_Port_Plan.md).

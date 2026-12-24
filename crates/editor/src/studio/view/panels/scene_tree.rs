@@ -13,10 +13,12 @@ use crate::theme;
 use iced::widget::{Column, column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 
+mod properties;
 #[cfg(test)]
 mod tests;
 mod words;
 
+use properties::properties;
 use words::{described, node_label};
 
 const OUTLINE: u32 = 280;
@@ -303,11 +305,15 @@ impl Studio {
             let hint = text("Choose a scene to see and compose its nodes.").size(12);
             return body.push(container(hint).padding(14)).into();
         };
+        let mut middle = fields(state, at, node);
+        if node.origin != Origin::Within {
+            middle = middle.push(properties(state, blocked.is_none()));
+        }
         body.push(row![
             scrollable(outline(&state.tree, at))
                 .height(Fill)
                 .width(OUTLINE),
-            scrollable(fields(state, at, node)).height(Fill).width(Fill),
+            scrollable(middle).height(Fill).width(Fill),
             scrollable(staged(state, blocked))
                 .height(Fill)
                 .width(STAGED),
@@ -379,6 +385,7 @@ fn staged<'a>(state: &'a State, blocked: Option<&'static str>) -> Element<'a, Me
     match &state.stage {
         Stage::Running(_) => held = held.push(muted("Godot is making the edits on a copy…")),
         Stage::Applying(_) => held = held.push(muted("Applying…")),
+        Stage::Reading(_) => held = held.push(muted("Godot is reading a node…")),
         Stage::Proposed(proposal, _) => held = held.push(proposed(proposal)),
         Stage::Idle => {}
     }

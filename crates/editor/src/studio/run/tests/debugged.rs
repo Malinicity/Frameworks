@@ -1,9 +1,9 @@
 //! What the debugger tab says of an instance, of a value and of a call of the
 //! stack that goes on after a wait.
 
-use super::super::Msg;
 use super::super::sites::Sites;
 use super::super::values::{freed_since, short};
+use super::super::{Msg, Standing};
 use crate::studio::build::Target;
 use crate::studio::draft::{Draft, Outcome};
 use crate::studio::{Message, Studio};
@@ -42,14 +42,52 @@ fn an_instance_is_named_by_class_document_identity_and_run_and_says_when_freed()
         "Shell · unopened document · #42 · run 2"
     );
     assert_eq!(studio.instance_name(43), "Class not told · #43 · run 2");
-    assert_eq!(studio.listed_instances(), [41, 42, 43]);
+    let listed = |studio: &Studio| -> Vec<(u32, u64)> {
+        let rows = studio.listed_instances().into_iter();
+        rows.map(|row| (row.game, row.instance)).collect()
+    };
+    assert_eq!(listed(&studio), [(1, 41), (1, 42), (1, 43)]);
     drop(studio.update(Message::Run(Msg::InstanceFilter("FREED".into()))));
-    assert_eq!(studio.listed_instances(), [41]);
+    assert_eq!(listed(&studio), [(1, 41)]);
     drop(studio.update(Message::Run(Msg::InstanceFilter("shell".into()))));
-    assert_eq!(studio.listed_instances(), [41, 42]);
+    assert_eq!(listed(&studio), [(1, 41), (1, 42)]);
+    // An identity is asked for whole.
+    drop(studio.update(Message::Run(Msg::InstanceFilter("#4".into()))));
+    assert_eq!(listed(&studio), []);
+    drop(studio.update(Message::Run(Msg::InstanceFilter(" #42".into()))));
+    assert_eq!(listed(&studio), [(1, 42)]);
     // What was known goes with the run.
     studio.run.end();
     assert_eq!(studio.instance_name(41), "Class not told · #41 · run 2");
+    studio.run.saw(42);
+
+    // The instances of every game are listed, each saying which game it is
+    // of and what that game was started with.
+    studio.run.standing = Standing::Running;
+    studio.run.add_game(2);
+    studio.run.arguments = String::from("--client");
+    studio.run.saw(42);
+    assert!(studio.run.choose(1));
+    drop(studio.update(Message::Run(Msg::InstanceFilter("--client".into()))));
+    assert_eq!(listed(&studio), [(2, 42)]);
+    drop(studio.update(Message::Run(Msg::InstanceFilter("#42".into()))));
+    assert_eq!(listed(&studio), [(1, 42), (2, 42)]);
+    assert!(
+        studio
+            .instance_name(42)
+            .ends_with(" · #42 · run 2 · game 1"),
+        "{}",
+        studio.instance_name(42)
+    );
+    // Choosing one of another game selects that game for it.
+    drop(studio.update(Message::Run(Msg::InstanceOf(2, 42))));
+    assert_eq!((studio.run.number, studio.run.only), (2, Some(42)));
+    let chosen: Vec<bool> = studio
+        .listed_instances()
+        .iter()
+        .map(|row| row.chosen)
+        .collect();
+    assert_eq!(chosen, [false, true]);
     Ok(())
 }
 

@@ -10,7 +10,7 @@ use super::trust::{SAFE_MODE, Warrant};
 use super::{Message, Studio};
 use crate::storage::resource_tools::{Aside, Batch};
 use builder::{Chosen, Proposal, ReportRow};
-use compiler::Tool;
+use compiler::{LeftOut, Tool};
 mod apply;
 mod arguments;
 pub(in crate::studio) mod compose;
@@ -66,6 +66,8 @@ pub enum Stage {
 #[derive(Debug)]
 pub struct Form {
     pub tools: Vec<Tool>,
+    /// The functions of the same build that are no tools, with why.
+    pub left_out: Vec<LeftOut>,
     pub tool: Option<usize>,
     /// What is written for each parameter of the chosen tool.
     pub values: Vec<String>,
@@ -331,13 +333,13 @@ impl Studio {
             return Task::none();
         };
         self.history_for(&root);
-        let tools = match self.build.product.as_ref() {
-            Some(product) => product.tools.offered(),
-            None => Vec::new(),
-        };
+        let kit = self.build.product.as_ref().map(|product| &product.tools);
+        let tools = kit.map_or_else(Vec::new, |kit| kit.offered());
+        let left_out = kit.map_or_else(Vec::new, |kit| kit.left_out());
         let open = self.operation();
         let mut form = Form {
             tools,
+            left_out,
             tool: None,
             values: Vec::new(),
             found: None,

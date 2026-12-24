@@ -4,6 +4,9 @@
 //! derived of them, and by its heirs. One that calls no method is made by a
 //! class of its own, named as the widget is and extending the class of its
 //! root control.
+//!
+//! A control that is an instance of another widget is made of the class that
+//! makes that one, so no widget can hold itself.
 
 use super::doc::Doc;
 use super::family::Family;
@@ -12,8 +15,13 @@ use crate::input::Input;
 use crate::ir::{Class, Program, Qual, Ty, Widget, WidgetCall};
 use crate::origin::{Origin, SiteId};
 use crate::refusal::{Gathered, Reason, Refusal, Refusals, Unsupported};
+use std::collections::{BTreeMap, BTreeSet};
 use visual::graph::SymbolId;
 use visual::semantic::{Content, Holding, PartId, Purity, WidgetSignal};
+
+const ROUND: &str = "A widget cannot hold itself, directly or through the widgets it holds.";
+const ABSENT: &str = "The widget this control is an instance of is not in the documents.";
+const UNMADE: &str = "No one class makes the widget this control is an instance of: connect its signals to functions of one class that can be built.";
 
 /// What every control is besides its own class.
 const CONTROL: [&str; 4] = ["Control", "CanvasItem", "Node", "Object"];
@@ -26,6 +34,8 @@ pub(super) fn gather(
     program: &mut Program,
     found: &mut Gathered,
 ) -> Result<(), Refusals> {
+    let mut declared = BTreeSet::new();
+    let mut trees = Vec::new();
     for authoring in input.documents() {
         let doc = Doc::new(authoring, natives);
         for content in &doc.symbols().contents {
@@ -38,8 +48,21 @@ pub(super) fn gather(
                 held,
                 origin: Origin::declaration(authoring.id(), content.id),
             };
-            found.keep(tree.place(input, family, program))?;
+            declared.insert(doc.qual(content.id));
+            trees.extend(found.keep(tree.plan(input, family, program))?);
         }
+    }
+    // What each widget is made of and holds, to resolve the instances.
+    let held: BTreeMap<Qual, &Planned<'_>> = trees
+        .iter()
+        .map(|planned| (planned.tree.id(), planned))
+        .collect();
+    for planned in &trees {
+        let done = planned.instances(&declared, &held);
+        let Some(Some(instances)) = found.keep(done)? else {
+            continue;
+        };
+        found.keep(planned.place(&instances, program))?;
     }
     Ok(())
 }
@@ -49,6 +72,87 @@ struct Tree<'a> {
     content: &'a Content,
     held: &'a visual::semantic::Widget,
     origin: Origin,
+}
+
+/// A tree whose classes and connections are known, before its instances are.
+struct Planned<'a> {
+    tree: Tree<'a>,
+    site: SiteId,
+    /// The classes that make it, each with what its signals call.
+    targets: Vec<(Qual, Vec<WidgetCall>)>,
+    /// The one of them an instance of the widget is made of.
+    maker: Option<Qual>,
+}
+
+impl Planned<'_> {
+    /// Whether the widget `from` is `to` or holds it.
+    fn reaches(held: &BTreeMap<Qual, &Self>, from: Qual, to: Qual) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut pending = Vec::from([from]);
+        while let Some(id) = pending.pop() {
+            if id == to {
+                return true;
+            }
+            if let Some(planned) = held.get(&id).filter(|_| seen.insert(id)) {
+                let doc = planned.tree.doc;
+                let instances = planned.tree.held.instances();
+                pending.extend(instances.map(|(_, child)| doc.class(child)));
+            }
+        }
+        false
+    }
+
+    /// The class each instance in it is made of. None when a widget it holds
+    /// was refused already.
+    fn instances(
+        &self,
+        declared: &BTreeSet<Qual>,
+        held: &BTreeMap<Qual, &Self>,
+    ) -> Result<Option<BTreeMap<PartId, Qual>>, Refusal> {
+        let tree = &self.tree;
+        let mut made = BTreeMap::new();
+        for (node, child) in tree.held.instances() {
+            let child = tree.doc.class(child);
+            let Some(planned) = held.get(&child) else {
+                if declared.contains(&child) {
+                    return Ok(None);
+                }
+                return Err(tree.refuse(node, ABSENT));
+            };
+            if Self::reaches(held, child, tree.id()) {
+                return Err(tree.refuse(node, ROUND));
+            }
+            let maker = planned.maker.ok_or_else(|| tree.refuse(node, UNMADE))?;
+            made.insert(node, maker);
+        }
+        Ok(Some(made))
+    }
+
+    /// Give the tree to the classes that make it.
+    fn place(
+        &self,
+        instances: &BTreeMap<PartId, Qual>,
+        program: &mut Program,
+    ) -> Result<(), Refusal> {
+        let root = self.tree.held.nodes.first();
+        let root = root.ok_or(Refusal::internal("a widget without a root"))?;
+        for (target, calls) in &self.targets {
+            let class = program.classes.iter_mut().find(|held| held.id == *target);
+            let class = class.ok_or(Refusal::internal("a widget without its class"))?;
+            if class.widget.is_some() {
+                let why =
+                    "A class makes one widget: it or a class it inherits from already has one.";
+                return Err(self.tree.refuse(root.id, why));
+            }
+            class.widget = Some(Box::new(Widget {
+                nodes: self.tree.held.nodes.clone(),
+                instances: instances.clone(),
+                calls: calls.clone(),
+                site: self.site,
+            }));
+        }
+        Ok(())
+    }
 }
 
 /// A connection, before it is known which classes make the tree.
@@ -87,7 +191,11 @@ const fn wanted(signal: WidgetSignal) -> &'static str {
     }
 }
 
-impl Tree<'_> {
+impl<'a> Tree<'a> {
+    fn id(&self) -> Qual {
+        self.doc.qual(self.content.id)
+    }
+
     fn refuse(&self, node: PartId, why: &'static str) -> Refusal {
         let reason = Reason::Widget { why, node: node.0 };
         Refusal::at(reason, self.origin.clone())
@@ -154,7 +262,7 @@ impl Tree<'_> {
             let why = Reason::Unsupported(Unsupported::EngineClass);
             return Err(Refusal::at(why, self.origin.clone()));
         }
-        let id = self.doc.qual(self.content.id);
+        let id = self.id();
         let above = CONTROL.into_iter().filter(|name| *name != root);
         let engine = std::iter::once(root).chain(above);
         Ok(Class {
@@ -176,12 +284,12 @@ impl Tree<'_> {
         })
     }
 
-    fn place(
-        &self,
+    fn plan(
+        self,
         input: &Input<'_>,
         family: &Family<'_>,
         program: &mut Program,
-    ) -> Result<(), Refusal> {
+    ) -> Result<Planned<'a>, Refusal> {
         let mut heard = Vec::new();
         for node in &self.held.nodes {
             for (signal, function) in &node.handlers {
@@ -192,7 +300,8 @@ impl Tree<'_> {
         let root = self.held.nodes.first();
         let root = root.ok_or(Refusal::internal("a widget without a root"))?;
         let engine_root = root.class.engine_class();
-        let targets: Vec<Qual> = match self.class(family, &heard)? {
+        let most = self.class(family, &heard)?;
+        let targets: Vec<Qual> = match most {
             Some(class) => {
                 let held = program.class(class);
                 let held = held.ok_or(Refusal::internal("a widget of a class that is gone"))?;
@@ -211,6 +320,12 @@ impl Tree<'_> {
                 Vec::from([id])
             }
         };
+        // The class whose functions it calls, or the only one that can be.
+        let maker = match targets.as_slice() {
+            [only] => Some(*only),
+            several => most.filter(|class| several.contains(class)),
+        };
+        let mut makers = Vec::new();
         for target in targets {
             let mut calls = Vec::new();
             for call in &heard {
@@ -229,19 +344,13 @@ impl Tree<'_> {
                     of,
                 });
             }
-            let class = program.classes.iter_mut().find(|held| held.id == target);
-            let class = class.ok_or(Refusal::internal("a widget without its class"))?;
-            if class.widget.is_some() {
-                let why =
-                    "A class makes one widget: it or a class it inherits from already has one.";
-                return Err(self.refuse(root.id, why));
-            }
-            class.widget = Some(Box::new(Widget {
-                nodes: self.held.nodes.clone(),
-                calls,
-                site,
-            }));
+            makers.push((target, calls));
         }
-        Ok(())
+        Ok(Planned {
+            tree: self,
+            site,
+            targets: makers,
+            maker,
+        })
     }
 }

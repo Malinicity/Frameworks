@@ -1,6 +1,6 @@
-//! The states, layers, transitions and parameters of a state machine of
+//! The states, aliases, layers, transitions and parameters of a state machine of
 //! animations. Each change is one edit of the machine, so each is one step of
-//! history.
+//! history; the preview changes nothing.
 
 use crate::studio::{DockTab, Studio};
 use drafts::{draft, free, joining, written};
@@ -8,16 +8,19 @@ use visual::authoring::{Outcome, Refactor};
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
     Animation, AnimationCondition, AnimationEdit, AnimationLayer, AnimationParameter,
-    AnimationState, AnimationTransition, ParameterValue, PartId, TransitionDraft,
+    AnimationState, AnimationTransition, Comparison, ParameterValue, PartId, TransitionDraft,
 };
 
 mod checks;
 mod drafts;
 mod marks;
 mod motion;
+mod preview;
+mod rules;
 
 pub use checks::{Flag, flags, issues, part_label, state_name, when_label};
 pub use marks::clips;
+pub use preview::{Preview, Try};
 
 /// A field of the chosen part that is typed in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -48,6 +51,10 @@ pub enum Typed {
     NotifyTime(PartId),
     /// The keys of a curve, as `time:value` separated by commas.
     CurveKeys(PartId),
+    /// The value a transition compares its number with.
+    Against,
+    /// The value of a number parameter in the preview.
+    TryValue(PartId),
 }
 
 /// A list of choices that opens under its button.
@@ -61,6 +68,8 @@ pub enum Pick {
     From,
     To,
     Condition,
+    /// How a transition compares its number.
+    Comparison,
     /// Whether a state or layer plays a clip or a blend space.
     Plays,
     /// The parameter of an axis of a blend space.
@@ -79,6 +88,12 @@ pub enum Msg {
     Pick(Pick),
     Class(Option<SymbolId>),
     AddState,
+    AddAlias,
+    /// Have the chosen alias stand for this state, or no more; none is every
+    /// state.
+    Stands(Option<PartId>),
+    Comparison(Comparison),
+    Try(Try),
     AddLayer,
     Entry,
     AddTransition,
@@ -144,6 +159,7 @@ pub struct State {
     open: Option<PartId>,
     pub picking: Option<Pick>,
     pub typed: Option<(Typed, String)>,
+    pub preview: Option<Preview>,
 }
 
 impl State {
@@ -202,6 +218,18 @@ impl State {
             (Typed::MarkName(_) | Typed::NotifyTime(_) | Typed::CurveKeys(_), _) => {
                 marks::shown(part, machine)
             }
+            (Typed::Against, Chosen::Transition(held)) => match held.condition {
+                AnimationCondition::Compare { against, .. } => against.get().to_string(),
+                AnimationCondition::AtEnd | AnimationCondition::Parameter(_) => String::new(),
+            },
+            (Typed::TryValue(id), _) => {
+                let preview = self.preview.as_ref();
+                let value = preview.and_then(|held| held.value(machine, id));
+                match value {
+                    Some(ParameterValue::Number(held)) => held.get().to_string(),
+                    Some(ParameterValue::Flag(_)) | None => String::new(),
+                }
+            }
             _ => motion::shown(part, chosen),
         }
     }
@@ -245,7 +273,9 @@ impl Studio {
                 *open = (*open != Some(list)).then_some(list);
             }
             Msg::Type(part, text) => self.contents.animation.typed = Some((part, text)),
+            Msg::Commit(part @ Typed::TryValue(id)) => self.try_value(part, id),
             Msg::Commit(part) => self.commit_machine_field(part),
+            Msg::Try(what) => self.try_machine(what),
             message => {
                 self.contents.animation.picking = None;
                 self.change_machine(message);
@@ -259,7 +289,8 @@ impl Studio {
         };
         let chosen = self.contents.animation.chosen(machine);
         let found = motion::changed(&message, machine, chosen)
-            .or_else(|| marks::changed(&message, machine, chosen));
+            .or_else(|| marks::changed(&message, machine, chosen))
+            .or_else(|| rules::changed(&message, machine, chosen));
         if let Some((status, edit)) = found {
             self.edit_machine(status, edit);
             return;
@@ -277,6 +308,12 @@ impl Studio {
                     clip: "".into(),
                 };
                 return self.make_part("State added", edit);
+            }
+            (Msg::AddAlias, _) => {
+                let taken = machine.states.iter().map(|held| &*held.name);
+                let name = free("Alias", taken);
+                let edit = AnimationEdit::AddAlias { name };
+                return self.make_part("Alias added", edit);
             }
             (Msg::AddLayer, _) => {
                 let taken = machine.layers.iter().map(|held| &*held.name);

@@ -22,6 +22,8 @@ impl Session {
         Err(Error::Unsupported)
     }
 
+    pub fn report_to(&mut self, _report: Box<dyn FnOnce(Error) + Send>) {}
+
     pub fn take_points_from(&mut self, _changes: Receiver<Vec<Writings>>) {}
 
     pub fn follow(&mut self, _symbol: &str, _sink: Sink) {}
@@ -41,6 +43,14 @@ impl Session {
     pub fn follow_waits(&mut self, _symbol: &str, _sink: crate::WaitSink) {}
 
     pub fn follow_profile(&mut self, _symbol: &str, _sink: crate::ProfileSink) {}
+
+    pub fn follow_inspection(
+        &mut self,
+        _symbol: &str,
+        _asked: std::sync::Arc<crate::Inspecting>,
+        _sink: crate::InspectionSink,
+    ) {
+    }
 
     pub fn last_look_at(&mut self, _symbol: &str) -> Result<(), Error> {
         Err(Error::Unsupported)

@@ -16,6 +16,8 @@ mod fold;
 mod frame;
 mod fuse;
 mod imports;
+mod lend;
+mod lent;
 mod lifecycle;
 mod names;
 mod native;
@@ -39,7 +41,7 @@ mod writer;
 
 pub use contract::{BoundaryType, Export};
 pub(crate) use offered::offered;
-pub use offered::{ParamKind, Tool, ToolParam};
+pub use offered::{LeftOut, ParamKind, Tool, ToolParam};
 pub use positions::{Position, Resumption};
 pub use relied::{Contract, Declared, Kept, Relied, Seen, Sort};
 pub(crate) use ty::quoted;
@@ -120,6 +122,8 @@ pub struct Generated {
     pub loads: Vec<String>,
     /// The functions of a build of tools that can be run, with what each asks for.
     pub offered: Vec<Tool>,
+    /// Those that could have been and are not, with why.
+    pub left_out: Vec<LeftOut>,
     /// What the author should look at in a program that was accepted.
     pub warnings: Vec<crate::refusal::Warning>,
     /// What the built library registers with the engine.
@@ -148,6 +152,7 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
         readable: Vec::new(),
         continued: Vec::new(),
         classes: instanced(program),
+        owners: owners(program),
     };
     let mut files = vec![
         file("src/support.rs", SUPPORT),
@@ -295,6 +300,7 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
         tools: program.tools,
         loads: names.files_named(),
         offered: Vec::new(),
+        left_out: Vec::new(),
         warnings,
         api: contract::exports(program, &names),
         contract: relied::contract(program, &names),
@@ -311,6 +317,18 @@ fn instanced(program: &Program) -> Vec<Instanced> {
         name: class.name.clone(),
     });
     classes.collect()
+}
+
+/// The class of each function, in the order a Debug build numbers them.
+fn owners(program: &Program) -> Vec<Option<u32>> {
+    let owner = |function: &crate::ir::Function| {
+        let classes = &program.classes;
+        let at = classes
+            .iter()
+            .position(|class| Some(class.id) == function.owner);
+        at.map(crate::origin::number)
+    };
+    program.functions.iter().map(owner).collect()
 }
 
 /// What a Debug build records where execution has been, with a place for

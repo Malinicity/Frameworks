@@ -171,7 +171,7 @@ fn effects(seen: &Observed, library: Option<&Library>) -> Vec<Row> {
 }
 
 /// The words of the original's receipt statuses.
-fn answered(result: ActivationResult) -> &'static str {
+pub(crate) fn answered(result: ActivationResult) -> &'static str {
     let Err(error) = result else {
         return "SUCCESS";
     };

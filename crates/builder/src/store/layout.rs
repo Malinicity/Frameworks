@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 /// A name of a source: words, first not a digit.
-fn named(stem: &str) -> bool {
+pub(crate) fn named(stem: &str) -> bool {
     let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
     let first = stem
         .chars()

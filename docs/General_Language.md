@@ -1,5 +1,7 @@
 # General visual language and Godot integration
 
+Internal engineering record. It is not part of the product documentation.
+
 Implementation order for the delivery the canon calls "General visual language and catalog" (§21). It replaces every earlier version of this order. It says what exists, what has to change, in which file, how, in which order and what proves it.
 
 **Source baseline:** commit `4ca2f6de7577d4636a222a95fbfb99c62ce4cab2`, canon 5.6. Paths are relative to the repository root. Before starting on a newer checkout, compare the contracts named here with the code, keep what is already done and report only real differences. Never reset to the baseline.

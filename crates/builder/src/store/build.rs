@@ -2,8 +2,10 @@
 
 use super::layout::{freshen, managed, ours, place, validate};
 use super::{BUILD_LOCK, Built, Generation, Profile, Spent, Store, StoreError, lock_file, lock_of};
+use crate::catalog;
 use crate::environment::{BuildEnvironment, TARGET};
 use crate::manifest::{self, Manifest, Part, hex};
+use crate::modules::Handwritten;
 use crate::paths;
 use crate::probe;
 use crate::report::Report;
@@ -15,6 +17,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+
+/// The root of a generated crate.
+const ROOT: &str = "src/lib.rs";
 
 fn checkpoint(cancel: &AtomicBool) -> Result<(), StoreError> {
     if cancel.load(Ordering::Acquire) {
@@ -69,18 +74,33 @@ impl Store {
     /// place of those of the last build. The compiler of Rust keeps what it
     /// worked out for a crate by where the crate is: one that moved is compiled
     /// whole again. A directory that is not ours is set aside, as it was.
-    fn write(&self, generated: &Generated, profile: Profile) -> Result<PathBuf, StoreError> {
+    fn write(
+        &self,
+        generated: &Generated,
+        profile: Profile,
+        handwritten: Option<&Handwritten>,
+    ) -> Result<PathBuf, StoreError> {
         let crates = self.root.join("crates");
         if !managed(&crates, true)? {
             return Err(StoreError::Refused("the store has no crate directory"));
         }
         let directory = crates.join(profile.name());
-        let files: BTreeMap<&str, &str> = generated
+        let mut files: BTreeMap<&str, &str> = generated
             .files
             .iter()
             .chain(&generated.cores)
             .map(|file| (file.path.as_str(), file.text.as_str()))
             .collect();
+        // The handwritten modules are named by the root of the crate and stay
+        // in their project: nothing of them is copied here.
+        let declared = handwritten.map(Handwritten::declarations).transpose()?;
+        let library = generated.files.iter().find(|file| file.path == ROOT);
+        let root = declared
+            .zip(library)
+            .map(|(declared, library)| [library.text.as_str(), &declared].concat());
+        if let Some(root) = &root {
+            files.insert(ROOT, root);
+        }
         if managed(&directory, true)? && !ours(&directory, &files)? {
             fs::rename(&directory, paths::sibling(&directory)?)?;
         }
@@ -121,10 +141,12 @@ impl Store {
         validate(generated)?;
         let rows = probe::rows(&generated.api)?;
         checkpoint(cancel)?;
+        let handwritten = self.handwritten(generated, cancel)?;
+        let handwritten = handwritten.as_ref();
         let lock = lock_file(self.root.join(BUILD_LOCK))?;
         await_build_lock(&lock, cancel)?;
 
-        let directory = self.write(generated, profile)?;
+        let directory = self.write(generated, profile, handwritten)?;
         checkpoint(cancel)?;
         let environment =
             BuildEnvironment::capture(&directory, &self.root, self.engine.as_deref(), cancel)?;
@@ -134,14 +156,10 @@ impl Store {
         let mut contract = Fnv::new();
         contract.blob(rows.as_bytes());
         let contract = contract.finish();
-        let sources = sources_identity(generated.identity(), contract, held, &environment.text);
-        let wanted = identity(
-            generated.identity(),
-            contract,
-            profile,
-            held,
-            &environment.text,
-        );
+        let semantic = generated.identity();
+        let meaning = handwritten.map_or(semantic, |held| held.joined(semantic));
+        let sources = sources_identity(meaning, contract, held, &environment.text);
+        let wanted = identity(meaning, contract, profile, held, &environment.text);
         for number in self.claiming(&wanted)? {
             checkpoint(cancel)?;
             // A damaged candidate is not accepted; it is built again.
@@ -196,7 +214,7 @@ impl Store {
         checkpoint(cancel)?;
         freshen(&directory, generated)?;
         let compiling = Instant::now();
-        let built = run(environment.command(&target, &arguments), cancel)?;
+        let built = run(environment.command(&target, profile, &arguments), cancel)?;
         let compiled = Instant::now();
         // The process, its own final message and the artifact must agree.
         let proven = built.report.success && built.exited && !built.report.incomplete;
@@ -212,6 +230,13 @@ impl Store {
         if fs::read(&manifest)? != held || !environment.unchanged() {
             return Err(StoreError::Refused(
                 "the engine or the build options changed while Cargo ran",
+            ));
+        }
+        if let Some(handwritten) = handwritten
+            && !handwritten.unchanged()?
+        {
+            return Err(StoreError::Refused(
+                "a handwritten module changed while Cargo ran; build again",
             ));
         }
         let description = Manifest {
@@ -240,6 +265,32 @@ impl Store {
             reused: false,
             spent,
         })
+    }
+
+    /// The handwritten modules this build takes, with their class names
+    /// admitted. The library of editor tools takes none.
+    fn handwritten(
+        &self,
+        generated: &Generated,
+        cancel: &AtomicBool,
+    ) -> Result<Option<Handwritten>, StoreError> {
+        let project = self.project.as_deref().filter(|_| !generated.tools);
+        let Some(held) = project.map(Handwritten::gather).transpose()?.flatten() else {
+            return Ok(None);
+        };
+        let engine = if held.declares_classes()? {
+            let engine = self.engine.as_deref();
+            let kept = catalog::stored(&self.root, engine, cancel).filter(|held| held.current);
+            Some(match kept {
+                Some(kept) => kept.catalog,
+                None => catalog::refresh(&self.root, engine, cancel)?,
+            })
+        } else {
+            None
+        };
+        held.admit(generated, engine.as_ref())?;
+        checkpoint(cancel)?;
+        Ok(Some(held))
     }
 
     /// Load a copy of the library in the engine it was built against.

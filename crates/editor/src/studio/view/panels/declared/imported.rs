@@ -84,7 +84,9 @@ impl Studio {
         let resolved = authoring.imported_class(id, open)?;
         let import = authoring.symbols().import(id)?;
         let mut form = column![
-            section(if import.symbol.is_some() {
+            section(if matches!(resolved, ImportedClass::Widget { .. }) {
+                "⌄  Imported widget"
+            } else if import.symbol.is_some() {
                 "⌄  Imported class"
             } else {
                 "⌄  Imported functions"
@@ -92,6 +94,11 @@ impl Studio {
             self.name_field()
         ];
         match resolved {
+            ImportedClass::Widget { .. } => {
+                form = form.push(muted(
+                    "A widget of another document. The controls of a widget here are instances of it.",
+                ));
+            }
             ImportedClass::Unavailable => {
                 form = form.push(muted(
                     "The document this class comes from is not open. Open it to see its members.",

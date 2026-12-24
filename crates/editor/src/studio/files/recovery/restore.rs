@@ -1,13 +1,28 @@
 //! Taking an offered draft: it is claimed on disk first and opened second.
 
 use super::{Choice, Event, State, Track};
-use crate::storage::{self, Base, Disk, Fs as _, StoreError, draft};
+use crate::storage::{self, Base, Disk, Fs as _, StoreError, draft, manifest};
+use crate::studio::build::project::Folder;
 use crate::studio::files::{Action, Dialog};
+use crate::studio::welcome::RECOVERED;
 use crate::studio::workspace::Binding;
 use crate::studio::{Message, Studio};
 use iced::Task;
 use std::path::PathBuf;
 use visual::document::{DocumentId, MAX_BYTES};
+
+const KEPT_BOTH: &str = "Recovered as a copy · no project was opened";
+const OUTSIDE: &str = "Recovered unsaved work · it lies in no project";
+
+/// The nearest folder above the file of the draft that has a project file. It
+/// only reads; what is wrong with that project is said when it is opened.
+fn project_of(found: &draft::Found) -> Option<PathBuf> {
+    let origin = found.draft.as_ref().ok()?.origin.as_ref()?;
+    let mut above = origin.path.ancestors().skip(1);
+    let held = above
+        .find(|folder| manifest::candidates(folder).is_ok_and(|claimed| !claimed.is_empty()))?;
+    Folder::of(held).map(|folder| folder.path().to_path_buf())
+}
 
 const fn refusal(error: StoreError) -> &'static str {
     match error {
@@ -38,7 +53,7 @@ impl Studio {
         let found = recovery.found.remove(index);
         // Recovered work comes before anything a start asked to open.
         if !matches!(choice, Choice::Discard(_)) {
-            self.hub.navigated();
+            self.hub.taking_draft();
         }
         if recovery.found.is_empty() {
             self.files.dialog = None;
@@ -70,16 +85,24 @@ impl Studio {
         }
     }
 
-    fn claim_draft(&mut self, found: draft::Found, file: PathBuf, bind: bool) -> Task<Message> {
+    /// `recover` takes the draft for the place of its file and `false` keeps
+    /// both, which opens no project.
+    fn claim_draft(&mut self, found: draft::Found, file: PathBuf, recover: bool) -> Task<Message> {
         let lost = Action::Draft(Event::Claimed {
             found: Box::new(found.clone()),
             file: file.clone(),
             bind: false,
+            project: Err(KEPT_BOTH),
             result: Err(StoreError::Interrupted),
         });
         self.background(lost, move || {
             let result = draft::claim(&found, &file);
-            let bind = bind
+            let project = if recover {
+                project_of(&found).ok_or(OUTSIDE)
+            } else {
+                Err(KEPT_BOTH)
+            };
+            let bind = recover
                 && result.is_ok()
                 && found.draft.as_ref().is_ok_and(|draft| {
                     draft.origin.as_ref().is_some_and(|origin| {
@@ -91,6 +114,7 @@ impl Studio {
                 found: Box::new(found),
                 file,
                 bind,
+                project,
                 result,
             })
         })
@@ -105,12 +129,13 @@ impl Studio {
     }
 
     /// Open a claimed draft as a new dirty document that owns the claimed
-    /// file until it is saved or discarded.
+    /// file until it is saved or discarded. Its project is asked for after.
     pub(super) fn adopt_draft(
         &mut self,
         found: draft::Found,
         file: PathBuf,
         bind: bool,
+        project: Result<PathBuf, &'static str>,
         result: Result<(), StoreError>,
     ) -> Task<Message> {
         self.files.drafts.claims = self.files.drafts.claims.saturating_sub(1);
@@ -161,7 +186,14 @@ impl Studio {
                     });
                 }
                 self.hub.show_workspace();
-                self.shown("Recovered unsaved work")
+                let status = match project {
+                    Ok(root) => {
+                        self.hub.await_recovered(root, key);
+                        RECOVERED
+                    }
+                    Err(why) => why,
+                };
+                self.shown(status)
             }
             Err(error) => {
                 self.status = error.message();

@@ -9,6 +9,7 @@ use compiler::{Generated, Label, Readable, Scalar, SiteId};
 use debugger::{Frame, Lived, Local, Session, Shown};
 use iced::Task;
 use std::collections::BTreeMap;
+use visual::authoring::Authoring;
 use visual::graph::Watched;
 
 /// The local of a generated function by which the game files what it writes.
@@ -292,7 +293,7 @@ impl Studio {
         Some(found.authoring())
     }
 
-    /// The title of the node `target` leads to, in an open document.
+    /// The title of the node `target` leads to.
     pub(in crate::studio) fn node_title(&self, target: Target) -> Option<&str> {
         let Target::Node {
             document,
@@ -302,7 +303,7 @@ impl Studio {
         else {
             return None;
         };
-        let authoring = self.open_authoring(document)?;
+        let (_, authoring) = self.known_document(document)?;
         Some(authoring.session(graph)?.graph().node(node)?.title())
     }
 
@@ -314,34 +315,13 @@ impl Studio {
         else {
             return None;
         };
-        self.open_authoring(document)?.name(graph)
+        self.known_document(document)?.1.name(graph)
     }
 
     /// The tree and the state `target` leads to, or the part of a tree or of a
-    /// query, in an open document.
+    /// query.
     pub(in crate::studio) fn state_title(&self, target: Target) -> Option<String> {
-        if let Target::Part {
-            document,
-            symbol,
-            part,
-        } = target
-        {
-            let authoring = self.open_authoring(document)?;
-            return part_named(authoring, symbol, part).map(|(_, said)| said);
-        }
-        let Target::State {
-            document,
-            symbol,
-            state,
-        } = target
-        else {
-            return None;
-        };
-        let authoring = self.open_authoring(document)?;
-        let tree = authoring.symbols().content(symbol)?.state_tree()?;
-        let state = tree.states.get(usize::try_from(state).ok()?)?;
-        let name = full_name(authoring, symbol)?;
-        Some([&name, " · ", &state.name].concat())
+        state_said(self.known_document(target.document())?.1, target)
     }
 
     /// What a reading is of, in the words of the graph.
@@ -367,7 +347,7 @@ impl Studio {
             let variable = self.tree_variable(target, id)?;
             return Some(variable.name.to_string());
         }
-        let authoring = self.open_authoring(target.document())?;
+        let (_, authoring) = self.known_document(target.document())?;
         match watched {
             Watched::Variable(id) => {
                 let variable = authoring.symbols().variable(id)?;
@@ -388,4 +368,19 @@ impl Studio {
             }
         }
     }
+}
+
+/// What `authoring` calls the state, rule, task or test `target` leads to.
+pub(super) fn state_said(authoring: &Authoring, target: Target) -> Option<String> {
+    let (symbol, state) = match target {
+        Target::Part { symbol, part, .. } => {
+            return part_named(authoring, symbol, part).map(|(_, said)| said);
+        }
+        Target::State { symbol, state, .. } => (symbol, state),
+        _ => return None,
+    };
+    let tree = authoring.symbols().content(symbol)?.state_tree()?;
+    let state = tree.states.get(usize::try_from(state).ok()?)?;
+    let name = full_name(authoring, symbol)?;
+    Some([&name, " · ", &state.name].concat())
 }

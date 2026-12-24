@@ -16,6 +16,9 @@ pub(crate) type Set = BTreeSet<LocalId>;
 /// Statements that emit nothing, by block and position: a store nobody reads.
 pub(crate) type Skip = BTreeSet<(BlockId, usize)>;
 
+/// What statements read besides their atoms, by block and position.
+pub(crate) type Unnamed = BTreeMap<(BlockId, usize), Set>;
+
 pub(crate) struct Live {
     /// Per block, the locals live when execution arrives at it.
     entry: BTreeMap<BlockId, Set>,
@@ -133,19 +136,31 @@ impl Live {
 
     /// The same, paying for every entry of every set from `data`.
     pub fn within(function: &Function, skip: &Skip, data: &mut Left) -> Result<Self, Refusal> {
-        Self::solve(function, skip, None, data)
+        Self::solve(function, (skip, &Unnamed::new()), None, data)
+    }
+
+    /// The same, where each statement of `also` reads those locals too without
+    /// naming them: they are there after it, so that it cannot take them.
+    pub fn lending(
+        function: &Function,
+        skip: &Skip,
+        also: &Unnamed,
+        data: &mut Left,
+    ) -> Result<Self, Refusal> {
+        Self::solve(function, (skip, also), None, data)
     }
 
     /// Before a handler is cut at its waits, what a later part reads is
     /// still needed at the wait that leads to it: `resumes` are the blocks
     /// each part continues from.
     pub fn before_split(function: &Function, resumes: &[BlockId]) -> Result<Self, Refusal> {
-        Self::solve(function, &Skip::new(), Some(resumes), &mut Left(DATA))
+        let read = (&Skip::new(), &Unnamed::new());
+        Self::solve(function, read, Some(resumes), &mut Left(DATA))
     }
 
     fn solve(
         function: &Function,
-        skip: &Skip,
+        read: (&Skip, &Unnamed),
         resumes: Option<&[BlockId]>,
         data: &mut Left,
     ) -> Result<Self, Refusal> {
@@ -160,7 +175,7 @@ impl Live {
                     .ok_or(Refusal::internal("liveness of a block that is gone"))?;
                 let mut live = Self::out(&live_in, &block.term, data)?;
                 Self::resumed(function, &live_in, &block.term, resumes, &mut live, data)?;
-                Self::walk(id, block, skip, &mut live, None, data)?;
+                Self::walk(id, block, read, &mut live, None, data)?;
                 if live_in.get(&id) != Some(&live) {
                     live_in.insert(id, live);
                     changed = true;
@@ -173,7 +188,7 @@ impl Live {
             let mut live = Self::out(&live_in, &block.term, data)?;
             Self::resumed(function, &live_in, &block.term, resumes, &mut live, data)?;
             let mut sets = Vec::new();
-            Self::walk(id, block, skip, &mut live, Some(&mut sets), data)?;
+            Self::walk(id, block, read, &mut live, Some(&mut sets), data)?;
             sets.reverse();
             after.insert(id, sets);
         }
@@ -227,7 +242,7 @@ impl Live {
     fn walk(
         id: BlockId,
         block: &crate::ir::Block,
-        skip: &Skip,
+        (skip, also): (&Skip, &Unnamed),
         live: &mut Set,
         mut sets: Option<&mut Vec<Set>>,
         data: &mut Left,
@@ -236,6 +251,8 @@ impl Live {
         live.extend(captured(&block.term));
         for (at, stmt) in block.stmts.iter().enumerate().rev() {
             pay(data, 1)?;
+            let unnamed = also.get(&(id, at));
+            live.extend(unnamed.into_iter().flatten().copied());
             if let Some(sets) = sets.as_deref_mut() {
                 pay(data, live.len())?;
                 sets.push(live.clone());
@@ -247,6 +264,7 @@ impl Live {
                 live.remove(&def);
             }
             live.extend(locals(&atoms_of(stmt)));
+            live.extend(unnamed.into_iter().flatten().copied());
         }
         Ok(())
     }

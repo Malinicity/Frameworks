@@ -9,12 +9,14 @@ use builder::Json;
 use client::{META, Outcome, code, desk, named, request, whole};
 use std::fs;
 
-const READS: [&str; 12] = [
+const READS: [&str; 15] = [
     "describe_project",
     "list_graphs",
     "list_symbols",
     "list_nodes",
     "list_node_kinds",
+    "list_catalog",
+    "describe_catalog",
     "list_pins",
     "list_edges",
     "describe_node",
@@ -22,6 +24,7 @@ const READS: [&str; 12] = [
     "find_references",
     "read_diagnostics",
     "validate",
+    "diff",
 ];
 const WRITES: [&str; 8] = [
     "create_document",

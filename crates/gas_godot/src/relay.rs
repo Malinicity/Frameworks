@@ -211,6 +211,8 @@ impl Relay {
 impl Listener for Relay {
     fn notify(&self, world: &mut World, entity: EntityId, notice: &Notice) {
         crate::cues::present(world, entity, notice);
+        #[cfg(debug_assertions)]
+        crate::inspect::heard(world, entity, notice);
         let said = said_as(notice);
         if said[0].is_none() {
             return;

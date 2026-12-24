@@ -1,5 +1,6 @@
 //! The edits of graphs: nodes, their values and their connections.
 
+use super::super::catalog::PREFIX;
 use super::super::contract::{Code, Refusal};
 use super::super::params::{Params, wrong};
 use super::batch::{Batch, Made, missing, refused, refused_graph};
@@ -75,10 +76,22 @@ impl Batch<'_> {
 
     pub(super) fn add_node(&mut self, mut params: Params) -> Result<Made, Refusal> {
         let graph = self.graph_of(&mut params)?;
-        let word = self.word(&params.text("kind")?)?;
-        let kind = read_kind(&word).ok_or_else(|| wrong("kind", "the word of a node kind"))?;
+        let asked = params.text("kind")?;
         let x = params.signed_or("x", 0)?;
         let y = params.signed_or("y", 0)?;
+        let class = params.take("class");
+        // The names of the engine hold `@`, so its words are not rewritten.
+        if asked.starts_with(PREFIX) {
+            let class = class.map(|held| self.symbol_in("class", held));
+            let class = class.transpose()?;
+            params.end()?;
+            return self.add_member(graph, &asked, class, Position::new(x, y));
+        }
+        if class.is_some() {
+            return Err(wrong("class", "left out unless `kind` is of the catalog"));
+        }
+        let word = self.word(&asked)?;
+        let kind = read_kind(&word).ok_or_else(|| wrong("kind", "the word of a node kind"))?;
         params.end()?;
         addable(&word, kind)?;
         let placed = self.held.place(graph, kind, Position::new(x, y));

@@ -10,6 +10,7 @@ use std::fs;
 use visual::document::{DocumentData, DocumentId, GraphId, NamedGraph, encode};
 use visual::graph::GraphData;
 
+mod catalog;
 mod compile;
 mod nodes;
 mod query;
@@ -115,7 +116,13 @@ fn a_revision_that_is_no_longer_the_files_is_refused() -> Outcome {
     let (now, _) = read()?;
     let why = now.expect(before.revision).err().map(|why| why.code);
     assert_eq!(why, Some(Code::StaleRevision));
-    for not_one in ["{}", r#"{"length":1,"hash":"xyz"}"#, r#"{"length":1}"#] {
+    let twice = r#"{"length":1,"length":2,"hash":"0000000000000000"}"#;
+    for not_one in [
+        "{}",
+        r#"{"length":1,"hash":"xyz"}"#,
+        r#"{"length":1}"#,
+        twice,
+    ] {
         let not_one = parse_json(not_one).ok_or("not JSON")?;
         assert_eq!(Revision::read(&not_one), None);
     }
@@ -176,6 +183,27 @@ fn a_request_is_refused_for_what_is_wrong_with_it_and_says_which() -> Outcome {
         let workspace = open(&scratch, Permissions::of(&[other]))?;
         let code = refused(&workspace, DESCRIBE);
         assert_eq!(code.as_deref(), Some("permission_denied"), "{other:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_name_given_twice_among_the_arguments_or_in_a_revision_is_refused() -> Outcome {
+    let scratch = project()?;
+    let workspace = open(
+        &scratch,
+        Permissions::of(&[Permission::Compile, Permission::Execute]),
+    )?;
+    for request in [
+        r#"{"version":1,"id":"1","verb":"run_tool","params":{"class":"A","function":"b","arguments":{"n":"1","n":"2"}}}"#,
+        r#"{"version":1,"id":"1","verb":"list_graphs","params":{"path":"rules/door.fwdoc","revision":{"length":1,"length":2,"hash":"0000000000000000"}}}"#,
+    ] {
+        let workspace = match request.contains("list_graphs") {
+            true => &reader(&scratch)?,
+            false => &workspace,
+        };
+        let code = refused(workspace, request);
+        assert_eq!(code.as_deref(), Some("malformed_request"), "{request}");
     }
     Ok(())
 }

@@ -5,8 +5,8 @@ use super::retarget::Moved;
 use super::{Authoring, StructureError};
 use crate::graph::{GraphError, SymbolId};
 use crate::semantic::{
-    Animation, AnimationEdit, Content, ContentError, Dialogue, Held, PartId, Query, StateTree,
-    SymbolError, Table, Timeline, Widget, WidgetEdit, WidgetProperty,
+    Animation, AnimationEdit, Content, ContentError, Dialogue, Held, Import, Origin, PartId, Query,
+    StateTree, SymbolError, Table, Timeline, Widget, WidgetEdit, WidgetError, WidgetProperty,
 };
 
 impl Authoring {
@@ -59,10 +59,66 @@ impl Authoring {
             let held = self.symbols.function(*function);
             held.ok_or(StructureError::MissingSymbol)?;
         }
+        if let WidgetEdit::Nest { widget, .. } = edit {
+            if !self.symbols.names_widget(*widget) {
+                return Err(StructureError::MissingSymbol);
+            }
+            self.goes_round(id, *widget)?;
+        }
         let held = self.symbols.content(id).and_then(Content::widget);
         let mut widget = held.ok_or(SymbolError::WrongKind)?.clone();
         let made = widget.apply(edit).map_err(SymbolError::Content)?;
         self.edited(id, &Held::Widget(widget), made)
+    }
+
+    /// Refuse an instance of `widget` in `id` that would make `id` hold itself.
+    fn goes_round(&self, id: SymbolId, widget: SymbolId) -> Result<(), StructureError> {
+        if !self.symbols.holds_widget(widget, id) {
+            return Ok(());
+        }
+        let error = ContentError::Widget(WidgetError::Round);
+        Err(SymbolError::Content(error).into())
+    }
+
+    /// Put an instance of the widget `of` in the widget `id`. One of another document is named
+    /// by an import of it, as a class of another document is, made here when there is none.
+    pub(super) fn nest_widget(
+        &self,
+        id: SymbolId,
+        of: Origin,
+        name: &str,
+        edit: impl FnOnce(SymbolId) -> WidgetEdit,
+    ) -> Result<Draft, StructureError> {
+        let held = self.symbols.content(id).and_then(Content::widget);
+        let mut widget = held.ok_or(SymbolError::WrongKind)?.clone();
+        let mut draft = self.draft();
+        let child = if of.document == self.id {
+            let own = self.symbols.content(of.symbol).and_then(Content::widget);
+            own.ok_or(StructureError::MissingSymbol)?;
+            of.symbol
+        } else {
+            let mut imports = self.symbols.imports.iter();
+            match imports.find(|held| held.origin() == Some(of)) {
+                Some(held) => held.id,
+                None => {
+                    let child = draft.allocate()?;
+                    let name = self.free_symbol_name(name);
+                    let import = Import::of_class(child, name, of);
+                    draft.symbols.imports.push(import);
+                    child
+                }
+            }
+        };
+        self.goes_round(id, child)?;
+        let made = widget.apply(&edit(child)).map_err(SymbolError::Content)?;
+        for held in &mut draft.symbols.contents {
+            if held.id == id {
+                held.what = Held::Widget(widget.clone());
+            }
+        }
+        draft.outcome.symbol = Some(id);
+        draft.outcome.part = made;
+        Ok(draft)
     }
 
     pub(super) fn edit_animation(

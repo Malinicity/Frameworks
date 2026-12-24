@@ -284,7 +284,8 @@ impl Studio {
                     return self.shown("Graph opened");
                 }
             }
-            Message::ToggleGroup(group) => self.collapsed ^= group.bit(),
+            Message::ToggleGroup(group) => self.toggle_group(group),
+            Message::ReadModules => self.read_modules(),
             Message::Declare(act) => return self.declare(act),
             Message::Content(message) => return self.content_message(message),
             Message::Snap => self.snap = !self.snap,

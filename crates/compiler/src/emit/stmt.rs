@@ -5,6 +5,7 @@ const DEVELOPMENT: &str = "cfg!(debug_assertions)";
 
 use super::frame::Needs;
 use super::imports::Need;
+use super::lend::Lent;
 use super::names::{self, Names};
 use super::ty;
 use super::values::assign;
@@ -26,6 +27,8 @@ pub(super) struct Cx<'p> {
     pub texts: BTreeMap<LocalId, super::fold::Text>,
     /// What entering each function needs.
     pub needs: &'p Needs,
+    /// The temporaries that are borrowed where they are read (see `lend`).
+    pub lent: &'p Lent,
 }
 
 impl Cx<'_> {
@@ -77,6 +80,14 @@ impl Cx<'_> {
             Atom::Bool(value) => value.to_string(),
             Atom::Development => String::from(DEVELOPMENT),
             Atom::Local(id) => self.local(id),
+        }
+    }
+
+    /// An atom as one side of `==`: what a lent one refers to, not the borrow.
+    pub fn compared(&self, atom: Atom) -> String {
+        match atom {
+            Atom::Local(id) if self.lent.contains(id) => ["*", &self.local(id)].concat(),
+            _ => self.seen(atom),
         }
     }
 
@@ -152,6 +163,7 @@ impl Cx<'_> {
     /// A local to look at without taking it.
     pub fn borrow(&self, atoms: &[Atom], at: usize) -> String {
         match atoms.get(at) {
+            Some(Atom::Local(id)) if self.lent.contains(*id) => self.local(*id),
             Some(Atom::Local(id)) => ["&", &self.local(*id)].concat(),
             Some(Atom::Int(value)) => ["&", &ty::int(*value)].concat(),
             Some(Atom::Float(value)) => ["&", &ty::float(*value)].concat(),

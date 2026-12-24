@@ -5,7 +5,8 @@ use super::request::{Decision, Destination, decide};
 use super::timing::{End, Timed};
 use super::tools::Kit;
 use super::worker::{Candidate, Committal, Installation};
-use super::{Finished, Job, Level, Line, Next, Outcome, Product, Progress, Source, Stage};
+use super::{Documents, Finished, Job, Level, Line, Next, Outcome, Product, Progress};
+use super::{Source, Stage};
 use crate::studio::Studio;
 use crate::studio::authoring::Blocked;
 use crate::studio::files::Dialog;
@@ -15,6 +16,9 @@ use compiler::Generated;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
+
+/// What an accepted answer made: the source, the library and what goes with it.
+type Made = (Option<Arc<Generated>>, Option<Candidate>, (Kit, Documents));
 
 impl Studio {
     /// Accept or refuse what the compiler and Cargo made of a request.
@@ -70,7 +74,8 @@ impl Studio {
         }
         let (progress, status, ended) = match decision {
             Decision::Accept => {
-                let made = (finished.generated, finished.candidate, finished.tools);
+                let built = (finished.tools, finished.documents);
+                let made = (finished.generated, finished.candidate, built);
                 return self.accept(job, made);
             }
             Decision::Canceled => (
@@ -161,11 +166,7 @@ impl Studio {
         paths.map(std::path::Path::to_path_buf).collect()
     }
 
-    fn accept(
-        &mut self,
-        mut job: Job,
-        (generated, candidate, tools): (Option<Arc<Generated>>, Option<Candidate>, Kit),
-    ) -> Next {
+    fn accept(&mut self, mut job: Job, (generated, candidate, (tools, documents)): Made) -> Next {
         let Some(generated) = generated else {
             return Next::Nothing;
         };
@@ -202,6 +203,7 @@ impl Studio {
             crate_dir: candidate.crate_dir,
             generated,
             tools,
+            documents,
         }));
         job.since = Instant::now();
         self.build.job = Some(job);

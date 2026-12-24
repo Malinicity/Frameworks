@@ -10,6 +10,8 @@ mod activation;
 mod build;
 mod layout;
 
+pub(crate) use layout::named;
+
 use crate::environment::{Finding, Refusal};
 use crate::manifest::{self, Manifest};
 use crate::paths;
@@ -35,6 +37,9 @@ pub enum StoreError {
     Rejected(String),
     /// A manifest of an extension does not hold; the text names it and why.
     Manifest(String),
+    /// A handwritten module that cannot be taken; the text names the file and
+    /// why.
+    Modules(String),
     /// Cargo finished without producing a library. The report holds what
     /// rustc said and `stderr` what Cargo itself wrote.
     Failed {
@@ -168,6 +173,8 @@ pub struct Store {
     /// The engine executable the bindings are generated from, when the caller
     /// names one; otherwise the environment decides, as for any Cargo build.
     engine: Option<PathBuf>,
+    /// The project whose handwritten modules go into the game library.
+    project: Option<PathBuf>,
 }
 
 const LOCK: &str = "store.lock";
@@ -233,6 +240,14 @@ impl Store {
         self
     }
 
+    /// Build the handwritten modules of the project at `project`, in its
+    /// [`MODULES`](crate::MODULES) folder, into the game library.
+    #[must_use]
+    pub fn with_project(mut self, project: &Path) -> Self {
+        self.project = Some(project.to_path_buf());
+        self
+    }
+
     /// Open the store at `root`, discarding what an interrupted publication of
     /// its own left behind, only when nobody is building or publishing.
     pub fn open(root: &Path) -> Result<Self, StoreError> {
@@ -246,6 +261,7 @@ impl Store {
         let mut store = Self {
             root,
             engine: None,
+            project: None,
             retained: Vec::new(),
         };
         if let Some(_building) = try_lock(store.root.join(BUILD_LOCK))?
@@ -375,7 +391,7 @@ impl std::fmt::Display for StoreError {
         match self {
             Self::Io(error) => out.write_str(&error.to_string()),
             Self::Refused(reason) => out.write_str(reason),
-            Self::Manifest(said) => out.write_str(said),
+            Self::Manifest(said) | Self::Modules(said) => out.write_str(said),
             Self::Rejected(said) => {
                 out.write_str("the engine did not accept the built library\n")?;
                 out.write_str(said)

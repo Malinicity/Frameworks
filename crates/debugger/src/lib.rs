@@ -36,7 +36,11 @@ mod waits;
 #[cfg_attr(not(all(windows, target_arch = "x86_64")), allow(dead_code))]
 mod shown;
 
-pub use profile::{Cost, FunctionCost, NodeCost, Profile, ProfileSink, merged};
+#[cfg_attr(not(all(windows, target_arch = "x86_64")), allow(dead_code))]
+mod inspect;
+
+pub use inspect::{AbilitySystem, Inspecting, Inspection, InspectionSink, Listing, Part};
+pub use profile::{Cost, FunctionCost, NodeCost, Profile, ProfileSink, export_rows, merged};
 pub use shown::{Lived, Recorded, Shown};
 pub use waits::{Continuation, WaitEvent, WaitKind, WaitSink, Waiting};
 

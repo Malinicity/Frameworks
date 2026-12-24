@@ -189,6 +189,58 @@ impl Sizing {
     }
 }
 
+/// Which mouse events a control takes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MouseFilter {
+    /// It takes them, and nothing under or above it gets them.
+    Stop,
+    /// It takes them and passes them on to what holds it.
+    Pass,
+    Ignore,
+}
+
+impl MouseFilter {
+    pub const ALL: [Self; 3] = [Self::Stop, Self::Pass, Self::Ignore];
+
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Stop => "stop",
+            Self::Pass => "pass",
+            Self::Ignore => "ignore",
+        }
+    }
+
+    pub fn of(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|held| held.word() == word)
+    }
+}
+
+/// How a control can be given the focus.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FocusMode {
+    Never,
+    /// By the mouse alone.
+    Click,
+    /// By the mouse, the keyboard and a controller.
+    All,
+}
+
+impl FocusMode {
+    pub const ALL: [Self; 3] = [Self::Never, Self::Click, Self::All];
+
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Never => "none",
+            Self::Click => "click",
+            Self::All => "all",
+        }
+    }
+
+    pub fn of(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|held| held.word() == word)
+    }
+}
+
 /// The size flags of one axis.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SizeFlags {

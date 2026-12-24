@@ -64,10 +64,17 @@ pub fn install() {
         library,
         " = gas_core::library::Library::default();",
         declare,
-        "\n",
+        "\n    #[cfg(debug_assertions)]\n    gas_godot::inspect(&INSPECTED);\n",
     ]
     .concat()
 }
+
+/// Where a Debug build writes what the inspector of a debugger shows. The
+/// library of the game holds it, so that its symbols name it.
+const INSPECTOR: &str = "
+#[cfg(debug_assertions)]
+pub static INSPECTED: gas_godot::Inspection = gas_godot::Inspection::new();
+";
 
 const FAULT: &str = "
 fn fault(what: &str) {
@@ -131,7 +138,7 @@ fn replaced(generated: &mut Generated, path: &str, edit: impl Fn(&str) -> String
 pub(crate) fn apply(generated: &mut Generated, content: &str, install: Install, trees: bool) {
     generated.files.push(SourceFile {
         path: String::from(CONTENT),
-        text: [content, &template(install, trees)].concat(),
+        text: [content, &template(install, trees), INSPECTOR].concat(),
     });
     replaced(generated, "Cargo.toml", |text| {
         text.replacen(

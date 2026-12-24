@@ -14,7 +14,7 @@ const MOST: usize = 60;
 
 /// What choosing an entry does.
 #[derive(Debug)]
-pub(in crate::studio) enum Deed {
+pub(crate) enum Deed {
     Use(Box<Offer>, Usage),
     Refactor(Box<Refactor>),
     /// Nothing, and why.
@@ -22,7 +22,7 @@ pub(in crate::studio) enum Deed {
 }
 
 #[derive(Debug)]
-pub(in crate::studio) struct Pick {
+pub(crate) struct Pick {
     pub label: String,
     /// The class that declares it.
     pub owner: String,
@@ -42,7 +42,7 @@ impl Pick {
 }
 
 /// Where the author is.
-pub(in crate::studio) struct Seen<'a> {
+pub(crate) struct Seen<'a> {
     pub symbols: &'a Symbols,
     /// The class the graph in front runs as an instance of.
     pub writing: Option<SymbolId>,
@@ -251,11 +251,31 @@ pub(in crate::studio) fn picks(held: &Held, seen: &Seen<'_>, text: &str) -> Vec<
     out
 }
 
+/// The classes of the engine that the class being written inherits from.
+fn context<'a>(seen: &Seen<'a>) -> Vec<&'a str> {
+    let symbols = seen.symbols;
+    let written = seen.writing.into_iter();
+    let written = written.flat_map(|class| symbols.engine_lineage(class));
+    written.collect()
+}
+
+/// Everything `held` offers of the class `name`, the class itself first; `None`
+/// when there is no such class.
+pub(super) fn of_owner(held: &Held, seen: &Seen<'_>, name: &str) -> Option<Vec<Pick>> {
+    let owner = held.catalog.owner(name)?;
+    let context = context(seen);
+    let mut out = Vec::new();
+    of_class(held, owner, seen, &mut out);
+    for entry in &owner.members {
+        of_member(held, (owner, entry), (seen, &context), &mut out);
+    }
+    Some(out)
+}
+
 /// What `held` offers for the members and classes `text` names.
 fn named(held: &Held, seen: &Seen<'_>, text: &str, classes: bool) -> Vec<Pick> {
     let lineage = |class: SymbolId| seen.symbols.engine_lineage(class);
-    let context = seen.writing.into_iter().flat_map(lineage);
-    let context: Vec<&str> = context.collect();
+    let context = context(seen);
     let wired = match seen.wire {
         Some((ValueType::Data(ty), _)) => Some(ty),
         Some((ValueType::Unknown, _)) => return Vec::new(),

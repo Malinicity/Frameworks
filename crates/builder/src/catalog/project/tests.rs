@@ -2,6 +2,8 @@
 
 use super::*;
 use std::thread;
+use visual::catalog::{Availability, Owner};
+use visual::semantic::{Holding, NativeSort};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -36,16 +38,106 @@ fn read_with_a_manifest(name: &str) -> Result<(PathBuf, PathBuf), Box<dyn std::e
     let held = entry(
         &identity("engine", 1, 1),
         &["items.fwext"],
-        &catalog("4.8")?,
+        &catalog(ENGINE)?,
     );
     fs::write(&kept, held)?;
     Ok((store, project))
+}
+
+const ENGINE: &str = "Godot Engine v4.8-stable (official)";
+
+/// The same project with its library, and classes read with it: `Items`, which has nothing.
+fn read_with_its_classes(name: &str) -> Result<(PathBuf, PathBuf), Box<dyn std::error::Error>> {
+    let (store, project) = read_with_a_manifest(name)?;
+    fs::write(
+        project.join("items.gdextension"),
+        "[libraries]\nwindows.debug.x86_64=\"res://items.dll\"\n",
+    )?;
+    fs::write(project.join("items.dll"), "library")?;
+    let idle = AtomicBool::new(false);
+    let inputs = extensions::gather(&project, &idle, &[])?.digest();
+    let added = NativeSort::Script {
+        uid: Box::default(),
+        path: Box::default(),
+        engine: "Node".into(),
+    };
+    let owner = Owner {
+        name: "Items".into(),
+        sort: added,
+        holding: Holding::Identity,
+        lineage: Vec::new(),
+        required: Vec::new(),
+        creatable: false,
+        availability: Availability::Available,
+        help: Box::default(),
+        members: Vec::new(),
+    };
+    let classes = Catalog::new(ENGINE, vec![owner], Vec::new()).ok_or("no catalog")?;
+    let held = entry(&identity("engine", inputs, 1), &["items.fwext"], &classes);
+    fs::write(place(&store, &project), held)?;
+    Ok((store, project))
+}
+
+#[test]
+fn what_the_classes_read_do_not_have_is_refused_without_the_engine() -> Outcome {
+    let (store, project) = read_with_its_classes("unknown")?;
+    let idle = AtomicBool::new(false);
+    let manifest = project.join("items.fwext");
+    let noted = [MANIFEST, "[class name=\"Items\"]\n"].concat();
+    fs::write(&manifest, noted)?;
+    check_manifests(&store, &project, &idle)?;
+    for (more, said) in [
+        ("[class name=\"Bag\"]\n", "unknown class Bag"),
+        (
+            "[member class=\"Items\" name=\"count\"]\n",
+            "unknown member Items.count",
+        ),
+    ] {
+        fs::write(&manifest, [MANIFEST, more].concat())?;
+        let why = refusal(&store, &project)?;
+        assert!(why.contains(said), "{why}");
+    }
+    // Another library may add what these classes do not have.
+    fs::write(project.join("items.dll"), "another library")?;
+    check_manifests(&store, &project, &idle)?;
+    Ok(())
+}
+
+#[test]
+fn a_manifest_of_a_later_engine_is_refused_without_the_engine() -> Outcome {
+    let (store, project) = read_with_its_classes("later")?;
+    let later = MANIFEST.replace("minimum=\"4.8\"", "minimum=\"4.9\"");
+    fs::write(project.join("items.fwext"), later)?;
+    let why = refusal(&store, &project)?;
+    assert!(why.contains("incompatible version of the engine"), "{why}");
+    Ok(())
 }
 
 fn refusal(store: &Path, project: &Path) -> Result<String, &'static str> {
     let idle = AtomicBool::new(false);
     let refused = check_manifests(store, project, &idle);
     Ok(refused.err().ok_or("nothing was refused")?.to_string())
+}
+
+#[test]
+fn the_classes_read_last_are_given_without_the_engine_while_the_project_is_the_same() -> Outcome {
+    let (store, project) = read_with_its_classes("last")?;
+    let idle = AtomicBool::new(false);
+    let inputs = extensions::gather(&project, &idle, &[])?.digest();
+    let manifests = manifest::gather(&project, &idle)?.digest();
+    let kept = place(&store, &project);
+    let held = fs::read_to_string(&kept)?;
+    let (_, body) = held.split_once('\n').ok_or("no head")?;
+    let head = identity("another-engine", inputs, manifests);
+    fs::write(&kept, [&head, "\n", body].concat())?;
+    let found = last_stored_classes(&store, (&project, &[]), &idle).ok_or("not given")?;
+    assert!(found.owner("Items").is_some());
+    let ours = [String::from("Items")];
+    let without = last_stored_classes(&store, (&project, &ours), &idle).ok_or("not given")?;
+    assert!(without.owner("Items").is_none());
+    fs::write(project.join("items.dll"), "another library")?;
+    assert!(last_stored_classes(&store, (&project, &[]), &idle).is_none());
+    Ok(())
 }
 
 #[test]

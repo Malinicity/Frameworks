@@ -2,7 +2,7 @@
 //! its class that can be its parameters. The compiler refuses the same; these
 //! say it in the panel before anything is compiled.
 
-use visual::graph::{Builtin, DataType, Literal, SymbolId};
+use visual::graph::{Builtin, DataType, Float, Literal, SymbolId};
 use visual::semantic::{
     Animation, AnimationCondition, AnimationFault, AnimationMotion, ParameterValue, PartId, Scope,
     Symbols,
@@ -14,6 +14,8 @@ use visual::semantic::{
 pub struct Flag {
     pub name: Box<str>,
     pub start: ParameterValue,
+    /// An integer: it can be a number parameter, not the variable of a curve.
+    pub whole: bool,
 }
 
 /// Something wrong with a part of a machine, or with the machine itself.
@@ -44,12 +46,13 @@ fn variables(symbols: &Symbols, class: SymbolId) -> Vec<(SymbolId, &str)> {
     found
 }
 
-/// The boolean and float variables of `class`.
+/// The boolean, float and integer variables of `class`.
 pub fn flags(symbols: &Symbols, class: SymbolId) -> Vec<Flag> {
     let found = variables(symbols, class).into_iter();
     let found = found.filter_map(|(id, name)| {
         let start = symbols.start(class, id);
-        let start = match symbols.variable_type(id)? {
+        let ty = symbols.variable_type(id)?;
+        let start = match ty {
             DataType::Boolean => {
                 ParameterValue::Flag(matches!(start, Some(Literal::Boolean(true))))
             }
@@ -57,11 +60,16 @@ pub fn flags(symbols: &Symbols, class: SymbolId) -> Vec<Flag> {
                 Some(Literal::Float(held)) => *held,
                 _ => Default::default(),
             }),
+            DataType::Integer => ParameterValue::Number(match start {
+                Some(Literal::Integer(held)) => Float::new(*held as f64)?,
+                _ => Default::default(),
+            }),
             _ => return None,
         };
         Some(Flag {
             name: name.into(),
             start,
+            whole: ty == DataType::Integer,
         })
     });
     found.collect()
@@ -143,6 +151,9 @@ fn unfed(machine: &Animation, part: PartId) -> &'static str {
         AnimationCondition::Parameter(id) if machine.parameter(id).is_some() => {
             "It waits for a parameter that is a number, not a flag."
         }
+        AnimationCondition::Compare { parameter, .. } if machine.parameter(parameter).is_some() => {
+            "It compares a parameter that is a flag, not a number."
+        }
         _ => "It waits for a parameter that is gone.",
     }
 }
@@ -166,6 +177,14 @@ pub fn issues(symbols: &Symbols, machine: &Animation) -> Vec<Issue> {
                 part,
                 "A notify or curve here is on a clip that this no longer plays.",
             ),
+            AnimationFault::Nowhere(held) => say(
+                held,
+                "Its alias stands for no state that it could leave from.",
+            ),
+            AnimationFault::Repeated(held) => say(
+                held,
+                "Another transition already joins these states: the engine keeps one from a state to another.",
+            ),
         }
     }
     for state in &machine.states {
@@ -188,7 +207,7 @@ pub fn issues(symbols: &Symbols, machine: &Animation) -> Vec<Issue> {
             match flags.iter().find(fits) {
                 None if number => say(
                     parameter.id,
-                    "The class has no float variable with the name of this parameter.",
+                    "The class has no float or integer variable with the name of this parameter.",
                 ),
                 None => say(
                     parameter.id,
@@ -215,7 +234,9 @@ pub fn issues(symbols: &Symbols, machine: &Animation) -> Vec<Issue> {
         }
         for held in &machine.curves {
             let fits = |flag: &Flag| {
-                flag.name == held.name && matches!(flag.start, ParameterValue::Number(_))
+                flag.name == held.name
+                    && !flag.whole
+                    && matches!(flag.start, ParameterValue::Number(_))
             };
             if !flags.iter().any(fits) {
                 say(
@@ -249,12 +270,22 @@ pub fn state_name(machine: &Animation, id: PartId) -> &str {
 }
 
 /// What a transition with `condition` waits for.
-pub fn when_label(machine: &Animation, condition: AnimationCondition) -> &str {
+pub fn when_label(machine: &Animation, condition: AnimationCondition) -> String {
+    let name = |id| {
+        let held = machine.parameter(id);
+        held.map_or("removed parameter", |held| &*held.name)
+    };
     match condition {
-        AnimationCondition::AtEnd => "clip end",
-        AnimationCondition::Parameter(id) => machine
-            .parameter(id)
-            .map_or("removed parameter", |held| &*held.name),
+        AnimationCondition::AtEnd => String::from("clip end"),
+        AnimationCondition::Parameter(id) => String::from(name(id)),
+        AnimationCondition::Compare {
+            parameter,
+            comparison,
+            against,
+        } => {
+            let against = against.get().to_string();
+            [name(parameter), " ", comparison.operator(), " ", &against].concat()
+        }
     }
 }
 

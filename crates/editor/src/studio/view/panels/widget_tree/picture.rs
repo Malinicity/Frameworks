@@ -25,6 +25,8 @@ pub(super) struct Picture<'a> {
     pub built: &'a Widget,
     /// Where the controls are now.
     pub places: Places,
+    /// Whether the places are known well enough to drag from.
+    pub arranges: bool,
     pub snap: bool,
     /// The class being dragged from the list.
     pub carried: Option<WidgetClass>,
@@ -50,6 +52,17 @@ impl Picture<'_> {
         self.widget.topmost(&self.places.areas, point, seen)
     }
 
+    /// What one control draws of itself.
+    fn draws(&self, frame: &mut Frame, held: &PreviewControl, mapping: Mapping) {
+        for boxed in &held.paint.boxes {
+            draw::boxed(frame, boxed, mapping);
+        }
+        if let Some(label) = &held.paint.label {
+            let face = label.font.and_then(|number| self.fonts.get(number));
+            draw::said(frame, label, face.and_then(|face| face.font), mapping);
+        }
+    }
+
     fn paint(&self, frame: &mut Frame, room: Size) {
         let colors = theme::colors();
         let mapping = Mapping::new(self.screen, room);
@@ -62,12 +75,14 @@ impl Picture<'_> {
             frame.fill_rectangle(canvas.position(), canvas.size(), clear);
             let seen = self.controls.iter().filter(|held| held.visible);
             for held in seen {
-                for boxed in &held.paint.boxes {
-                    draw::boxed(frame, boxed, mapping);
-                }
-                if let Some(label) = &held.paint.label {
-                    let face = label.font.and_then(|number| self.fonts.get(number));
-                    draw::said(frame, label, face.and_then(|face| face.font), mapping);
+                match held.paint.clip {
+                    // A clip inside another replaces it, so the window is kept in this one.
+                    Some(clip) => {
+                        if let Some(clip) = mapping.panel(clip).intersection(&window) {
+                            frame.with_clip(clip, |frame| self.draws(frame, held, mapping));
+                        }
+                    }
+                    None => self.draws(frame, held, mapping),
                 }
             }
         });
