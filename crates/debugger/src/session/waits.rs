@@ -76,10 +76,7 @@ impl Session {
             return Ok(());
         }
         self.look(true);
-        self.return_trap(address)?;
-        // Whoever reaches it now runs the instruction the trap stood on.
-        self.lifted.insert(address);
-        Ok(())
+        self.return_trap(address)
     }
 
     /// The wait that the line arms.

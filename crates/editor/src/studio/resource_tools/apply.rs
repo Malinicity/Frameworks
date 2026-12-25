@@ -39,19 +39,22 @@ pub(super) fn import(
     state: &Path,
     engine: &Path,
     project: &Path,
+    cancel: &AtomicBool,
 ) -> Result<(), String> {
     settled(state, project)?;
     trust::check(warrant)?;
-    let imported = builder::import(engine, project, &AtomicBool::new(false));
+    let imported = builder::import(engine, project, cancel);
     imported.map_err(|error| error.to_string())
 }
 
 /// Publish a batch and, when files moved, have the engine import the project again. The grant and
 /// `still` are asked before anything and once the storage is about to write its first row.
+/// `cancel` stops the engine; what was published stays, and the project is imported later.
 pub(super) fn publish(
     warrant: Option<&Warrant>,
     (state, project, engine): (&Path, &Path, &Path),
     batch: &Batch,
+    cancel: &AtomicBool,
     still: impl Fn() -> Result<(), String>,
 ) -> (Result<(), String>, Result<(), String>) {
     let admitted = || trust::check(warrant).and_then(|()| still());
@@ -65,7 +68,7 @@ pub(super) fn publish(
     if published.is_err() || batch.moves.is_empty() {
         return (published, Ok(()));
     }
-    (published, import(warrant, state, engine, project))
+    (published, import(warrant, state, engine, project, cancel))
 }
 
 pub(super) fn answered(operation: u64, answer: Result<Done, &'static str>) -> Message {
@@ -136,7 +139,15 @@ impl Studio {
         spawn(
             move || {
                 let still = || proposal.unchanged(&project);
-                publish(Some(&warrant), (&state, &project, &engine), &batch, still)
+                // The dialog has no Cancel for a write.
+                let never = AtomicBool::new(false);
+                publish(
+                    Some(&warrant),
+                    (&state, &project, &engine),
+                    &batch,
+                    &never,
+                    still,
+                )
             },
             move |answer| answered(operation, answer),
         )
@@ -173,7 +184,10 @@ impl Studio {
         };
         let operation = self.begin_write(project.clone(), Some((batch, direction)));
         spawn(
-            move || publish(Some(&warrant), (&state, &project, &engine), &run, || Ok(())),
+            move || {
+                let (places, never) = ((&*state, &*project, &*engine), AtomicBool::new(false));
+                publish(Some(&warrant), places, &run, &never, || Ok(()))
+            },
             move |answer| answered(operation, answer),
         )
     }
@@ -196,7 +210,11 @@ impl Studio {
         };
         let operation = self.begin_write(project.clone(), None);
         spawn(
-            move || (Ok(()), import(Some(&warrant), &state, &engine, &project)),
+            move || {
+                let never = AtomicBool::new(false);
+                let imported = import(Some(&warrant), &state, &engine, &project, &never);
+                (Ok(()), imported)
+            },
             move |answer| answered(operation, answer),
         )
     }

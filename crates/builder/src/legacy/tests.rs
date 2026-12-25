@@ -27,12 +27,16 @@ fn project(name: &str, files: &[(&str, &str)]) -> Made<std::path::PathBuf> {
     Ok(root)
 }
 
-fn told(name: &str, files: &[(&str, &str)]) -> Made<String> {
-    let root = project(name, files)?;
-    match admit(&root, &AtomicBool::new(false)) {
-        Ok(()) => Ok(String::new()),
-        Err(why) => Ok(why),
+/// Why the project at `root` is not admitted, or nothing when it is.
+fn refusal(root: &Path) -> String {
+    match admit(root, &AtomicBool::new(false)) {
+        Ok(()) => String::new(),
+        Err(why) => why,
     }
+}
+
+fn told(name: &str, files: &[(&str, &str)]) -> Made<String> {
+    Ok(refusal(&project(name, files)?))
 }
 
 fn holds(why: &str, parts: &[&str]) {
@@ -117,6 +121,99 @@ fn what_a_scene_refers_to_in_an_ignored_folder_is_looked_into() -> Made<()> {
         ],
     )?;
     holds(&why, &["res://hidden/in.tscn:3"]);
+    Ok(())
+}
+
+#[test]
+fn what_a_project_refers_to_in_the_folder_of_the_engine_is_looked_into() -> Made<()> {
+    let settings =
+        "config_version=5\n\n[application]\n\nrun/main_scene=\"res://.godot/boot.tscn\"\n";
+    let boot = "[gd_scene format=3]\n\n[sub_resource type=\"GDScript\" id=\"1\"]\n";
+    let scene = "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://.Godot/imported/in.scn\" id=\"1\"]\n";
+    let why = told(
+        "engine-folder",
+        &[
+            ("project.godot", settings),
+            ("main.tscn", scene),
+            (".godot/boot.tscn", boot),
+            (".godot/imported/in.scn", "RSRC"),
+        ],
+    )?;
+    holds(&why, &["res://.godot/boot.tscn:3"]);
+    holds(
+        &why,
+        &["res://.Godot/imported/in.scn", "could not be verified"],
+    );
+    Ok(())
+}
+
+/// A cache of identities as the engine writes it: a count, then for each entry
+/// its number, the length of its path and the path.
+fn identities(paths: &[&str]) -> Made<Vec<u8>> {
+    let mut held = Vec::from(u32::try_from(paths.len())?.to_le_bytes());
+    for (number, path) in (1_u64..).zip(paths) {
+        held.extend(number.to_le_bytes());
+        held.extend(u32::try_from(path.len())?.to_le_bytes());
+        held.extend(path.as_bytes());
+    }
+    Ok(held)
+}
+
+#[test]
+fn what_an_identity_leads_to_is_looked_into() -> Made<()> {
+    let settings = "config_version=5\n\n[application]\n\nrun/main_scene=\"uid://b\"\n";
+    let boot = "[gd_scene format=3]\n\n[sub_resource type=\"GDScript\" id=\"1\"]\n";
+    let root = project(
+        "identities",
+        &[
+            ("project.godot", settings),
+            (".godot/boot.tscn", boot),
+            ("kept/.gdignore", ""),
+            ("kept/auto.gd", "extends Node\n"),
+        ],
+    )?;
+    fs::write(
+        root.join(".godot/uid_cache.bin"),
+        identities(&[
+            "res://.godot/boot.tscn",
+            "res://kept/auto.gd",
+            "res://gone.tscn",
+        ])?,
+    )?;
+    let why = refusal(&root);
+    holds(&why, &["res://.godot/boot.tscn:3", "res://kept/auto.gd"]);
+    assert!(!why.contains("gone"), "a file that is not there: {why}");
+    Ok(())
+}
+
+#[test]
+fn a_cache_of_identities_that_is_not_whole_is_refused() -> Made<()> {
+    let root = project(
+        "identities-cut",
+        &[("main.tscn", SCENE), ("godot/keep", "")],
+    )?;
+    let mut cut = identities(&["res://main.tscn"])?;
+    cut.truncate(cut.len() - 2);
+    fs::write(root.join("godot/uid_cache.bin"), cut)?;
+    holds(
+        &refusal(&root),
+        &["res://godot/uid_cache.bin", "cannot be read"],
+    );
+    Ok(())
+}
+
+#[test]
+fn what_the_engine_made_and_nothing_refers_to_is_not_looked_into() -> Made<()> {
+    let why = told(
+        "engine-cache",
+        &[
+            ("main.tscn", SCENE),
+            (".godot/imported/model.glb-0.scn", "RSRC"),
+            (".godot/exported/1/export-0-main.scn", "RSRC"),
+            (".godot/editor/kept.res", "RSRC"),
+        ],
+    )?;
+    assert_eq!(why, "");
     Ok(())
 }
 

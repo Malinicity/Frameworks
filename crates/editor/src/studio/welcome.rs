@@ -2,6 +2,7 @@
 //! and what looking at it found. Nothing here is the project in use.
 
 mod adopt;
+mod answers;
 mod cards;
 mod choose;
 mod create;

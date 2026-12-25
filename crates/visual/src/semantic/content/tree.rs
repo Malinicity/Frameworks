@@ -270,11 +270,6 @@ impl StateTree {
         linked.map(|link| link.tree).chain(run)
     }
 
-    /// Whether a task runs this dialogue or query, or a state this tree.
-    pub fn names(&self, target: SymbolId) -> bool {
-        self.named().any(|held| held == target)
-    }
-
     /// The same with what it runs by their new identities.
     pub fn renamed(&mut self, symbol: &impl Fn(SymbolId) -> SymbolId) {
         for state in &mut self.states {

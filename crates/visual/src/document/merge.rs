@@ -7,16 +7,18 @@
 //! is the authority's business.
 
 mod natives;
+mod needs;
 mod rebase;
 mod subjects;
 
 pub use subjects::Subject;
 
-use super::{DocumentData, GraphId};
+use super::{DocumentData, GraphId, Problem};
 use crate::semantic::share;
+use needs::{Version, prune};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
-use subjects::{Declared, Parts, Value, ends, put_together, take_apart};
+use subjects::{Parts, put_together, take_apart};
 
 /// What happened to a subject between two versions.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -116,6 +118,8 @@ pub enum MergeError {
     Undecided,
     /// The identities both sides used cannot all be kept apart.
     Exhausted,
+    /// What the decisions leave is not a document that could be read back.
+    Refused(Problem),
 }
 
 impl MergeError {
@@ -126,6 +130,7 @@ impl MergeError {
             Self::Exhausted => {
                 "The two versions have used more identities than one document can number."
             }
+            Self::Refused(problem) => problem.message(),
         }
     }
 }
@@ -211,24 +216,50 @@ impl Proposal {
         self.conflicts.dedup_by_key(|conflict| conflict.subject);
     }
 
-    /// A node or declaration that one side removed while the other added
-    /// something that needs it.
+    /// Each version with what its declarations need, the local one first.
+    fn versions(&self) -> [Version<'_>; 2] {
+        [
+            Version::new(&self.local.symbols, &self.ours),
+            Version::new(&self.external.symbols, &self.theirs),
+        ]
+    }
+
+    /// What went with the removal of the declaration `subject` is about, on
+    /// whichever side removed it. It is decided with the declaration.
+    fn carried(&self, versions: &[Version<'_>; 2], subject: Subject) -> BTreeSet<Subject> {
+        let Subject::Declaration(id) = subject else {
+            return BTreeSet::new();
+        };
+        let [ours, theirs] = versions;
+        let (kept, gone) = match (self.ours.get(&subject), self.theirs.get(&subject)) {
+            (Some(_), None) => (ours, &self.theirs),
+            (None, Some(_)) => (theirs, &self.ours),
+            _ => return BTreeSet::new(),
+        };
+        let mut carried = kept.carried(id, &self.base, gone);
+        carried.remove(&subject);
+        carried
+    }
+
+    /// A node or declaration that one side removed or altered while the other
+    /// added something that needs it.
     fn find_dangling(&mut self) {
-        let mut needed = BTreeSet::new();
-        for (parts, other) in [(&self.ours, &self.theirs), (&self.theirs, &self.ours)] {
-            for change in compare(&self.base, parts) {
-                if change.edited == Edited::Removed {
-                    continue;
-                }
-                for subject in requirements(change.subject, parts) {
-                    let removed = self.base.contains_key(&subject) && !other.contains_key(&subject);
-                    if removed {
-                        needed.insert(subject);
-                    }
-                }
-            }
-        }
-        for subject in needed {
+        let changed = |parts: &Parts| {
+            let changes = compare(&self.base, parts).into_iter();
+            let kept = changes.filter(|change| change.edited != Edited::Removed);
+            kept.map(|change| change.subject).collect()
+        };
+        let versions = self.versions();
+        let [ours, theirs] = &versions;
+        let sides = [changed(&self.ours), changed(&self.theirs)];
+        let needed = needs::used(&self.base, [ours, theirs], sides);
+        let asked = self.conflicts.iter().map(|found| found.subject);
+        let carried: BTreeSet<Subject> = asked
+            .chain(needed.iter().copied())
+            .flat_map(|subject| self.carried(&versions, subject))
+            .collect();
+        drop(versions);
+        for subject in needed.difference(&carried).copied() {
             if !self.conflicts.iter().any(|found| found.subject == subject) {
                 self.conflicts.push(Conflict {
                     subject,
@@ -265,22 +296,29 @@ impl Proposal {
     /// What the decisions would take away without either side having deleted
     /// it.
     pub fn consequences(&self, decisions: &[Side]) -> Result<Vec<Loss>, MergeError> {
-        let mut merged = self.combined(decisions)?;
-        let chosen: Vec<Subject> = merged.keys().copied().collect();
-        let detached = prune(&mut merged);
-        // A position goes with its node and is not a loss of its own.
-        let lost = chosen.into_iter().filter(|subject| {
-            !merged.contains_key(subject) && !matches!(subject, Subject::Layout(..))
+        let chosen = self.combined(decisions)?;
+        let mut merged = chosen.clone();
+        let detached = prune(&mut merged, [&self.ours, &self.theirs]);
+        // A position goes with its node and is not a loss of its own, and a
+        // frame that only loses members is told by them.
+        let lost = chosen.iter().filter(|(subject, value)| match subject {
+            Subject::Layout(..) => false,
+            Subject::Frame(..) => !merged.contains_key(subject),
+            _ => merged.get(subject) != Some(*value),
         });
-        Ok(lost.map(Loss::Content).chain(detached).collect())
+        let lost = lost.map(|(subject, _)| Loss::Content(*subject));
+        Ok(lost.chain(detached).collect())
     }
 
     /// The merged document, given a side for each conflict in the order of
-    /// [`Proposal::conflicts`].
+    /// [`Proposal::conflicts`]. It can always be read back: what no decision
+    /// covers, such as two additions of one name, refuses the merge.
     pub fn resolve(&self, decisions: &[Side]) -> Result<DocumentData, MergeError> {
         let mut merged = self.combined(decisions)?;
-        prune(&mut merged);
-        put_together(&merged, &self.local, &self.external)
+        prune(&mut merged, [&self.ours, &self.theirs]);
+        let merged = put_together(&merged, &self.local, &self.external)?;
+        merged.admit().map_err(MergeError::Refused)?;
+        Ok(merged)
     }
 
     /// What both sides and the decisions leave, before anything that lost
@@ -301,12 +339,19 @@ impl Proposal {
         for change in &self.incoming {
             take(change.subject, &self.theirs);
         }
+        let versions = self.versions();
         for (conflict, side) in self.conflicts.iter().zip(decisions) {
             let from = match side {
                 Side::Local => &self.ours,
                 Side::External => &self.theirs,
             };
             take(conflict.subject, from);
+            for carried in self.carried(&versions, conflict.subject) {
+                let asked = self.conflicts.iter().any(|held| held.subject == carried);
+                if !asked {
+                    take(carried, from);
+                }
+            }
             // Where a node stands goes with the decision about the node.
             if let Subject::Node(graph, node) = conflict.subject {
                 take(Subject::Layout(graph, node), from);
@@ -314,78 +359,4 @@ impl Proposal {
         }
         Ok(merged)
     }
-}
-
-/// What must exist for `subject` to mean anything in `parts`.
-fn requirements(subject: Subject, parts: &Parts) -> Vec<Subject> {
-    let mut needs = Vec::new();
-    if let Some(graph) = subject.graph()
-        && !matches!(subject, Subject::Graph(_))
-    {
-        needs.push(Subject::Graph(graph));
-    }
-    let value = parts.get(&subject);
-    if let Some(graph) = subject.graph()
-        && let Some(((source, _), (target, _))) = value.and_then(|value| ends(subject, value))
-    {
-        needs.push(Subject::Node(graph, target));
-        needs.push(Subject::Node(graph, source));
-    }
-    // A tree needs what it runs.
-    if let Some(Value::Declaration(Declared::Content(held))) = value
-        && let Some(tree) = held.state_tree()
-    {
-        needs.extend(tree.named().map(Subject::Declaration));
-    }
-    // A widget needs the functions its controls call and the widgets they are instances of.
-    if let Some(Value::Declaration(Declared::Content(held))) = value
-        && let Some(widget) = held.widget()
-    {
-        needs.extend(widget.functions().map(Subject::Declaration));
-        let held = widget.instances().map(|(_, held)| held);
-        needs.extend(held.map(Subject::Declaration));
-    }
-    if let (Subject::Node(..), Some(Value::Node { kind, .. })) = (subject, value) {
-        needs.extend(kind.symbol().map(Subject::Declaration));
-    }
-    needs
-}
-
-/// Drop what the decisions left without the thing it belongs to, and return
-/// the memberships that ended with it.
-fn prune(parts: &mut Parts) -> Vec<Loss> {
-    let present: BTreeSet<Subject> = parts.keys().copied().collect();
-    // A node goes with its graph, and what joins or places it goes with it.
-    let has_node = |graph: GraphId, node: usize| {
-        present.contains(&Subject::Graph(graph)) && present.contains(&Subject::Node(graph, node))
-    };
-    parts.retain(|subject, value| match (subject, &*value) {
-        (Subject::Layout(graph, node), _) => has_node(*graph, *node),
-        (Subject::Input(graph, ..) | Subject::Output(graph, ..), value) => ends(*subject, value)
-            .is_some_and(|((source, _), (target, _))| {
-                has_node(*graph, source) && has_node(*graph, target)
-            }),
-        (Subject::Node(graph, _) | Subject::Frame(graph, _), _) => {
-            present.contains(&Subject::Graph(*graph))
-        }
-        _ => true,
-    });
-    let mut detached = Vec::new();
-    for (subject, value) in parts.iter_mut() {
-        let (Subject::Frame(graph, frame), Value::Frame(record)) = (*subject, value) else {
-            continue;
-        };
-        record.members.retain(|node| {
-            let stays = has_node(graph, *node);
-            if !stays {
-                detached.push(Loss::Membership {
-                    graph,
-                    frame,
-                    node: *node,
-                });
-            }
-            stays
-        });
-    }
-    detached
 }

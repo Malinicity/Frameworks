@@ -126,6 +126,7 @@ unsafe extern "system" {
         data: *mut c_void,
         flags: u32,
     ) -> u64;
+    fn SymUnloadModule64(process: Handle, base: u64) -> i32;
     fn SymGetLineFromAddrW64(
         process: Handle,
         address: u64,
@@ -223,6 +224,12 @@ pub fn symbols_load(process: usize, file: usize, base: u64) -> io::Result<()> {
         0 => Err(io::Error::last_os_error()),
         _ => Ok(()),
     }
+}
+
+pub fn symbols_unload(process: usize, base: u64) -> io::Result<()> {
+    let _alone = alone();
+    // SAFETY: plain integers.
+    checked(unsafe { SymUnloadModule64(handle(process), base) })
 }
 
 fn blank_line() -> LineW {

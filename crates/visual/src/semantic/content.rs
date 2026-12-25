@@ -288,34 +288,28 @@ impl Content {
         }
     }
 
-    /// The structure of its rows, or the class it belongs to. A dialogue names none.
-    pub const fn refers(&self) -> Option<SymbolId> {
+    /// Every declaration it names: the structure of its rows, the class it
+    /// belongs to or is built by, what it calls or runs, the functions its
+    /// controls call and the widgets it holds. References and merging both ask
+    /// here, so each sort of content answers once.
+    pub(crate) fn named(&self) -> Vec<SymbolId> {
         match &self.what {
-            Held::Table(table) => Some(table.of),
-            Held::Timeline(timeline) => Some(timeline.owner),
-            Held::Dialogue(_)
-            | Held::StateTree(_)
-            | Held::Query(_)
-            | Held::Widget(_)
-            | Held::Animation(_) => None,
+            Held::Table(table) => Vec::from([table.of]),
+            Held::Timeline(timeline) => Vec::from([timeline.owner]),
+            Held::Dialogue(dialogue) => dialogue.called().collect(),
+            Held::StateTree(tree) => tree.named().collect(),
+            Held::Query(_) => Vec::new(),
+            Held::Widget(widget) => {
+                let held = widget.instances().map(|(_, used)| used);
+                widget.functions().chain(held).collect()
+            }
+            Held::Animation(animation) => animation.class.into_iter().collect(),
         }
     }
 
-    /// Whether it names this declaration: its structure or class, a dialogue
-    /// it calls or runs, a function a control calls, or a widget it holds.
+    /// Whether it names this declaration.
     pub fn mentions(&self, symbol: SymbolId) -> bool {
-        self.refers() == Some(symbol)
-            || self.dialogue().is_some_and(|held| held.calls(symbol))
-            || self.state_tree().is_some_and(|held| held.names(symbol))
-            || self.widget().is_some_and(|held| {
-                let held_widgets = held.instances().map(|(_, used)| used);
-                held.functions()
-                    .chain(held_widgets)
-                    .any(|used| used == symbol)
-            })
-            || self
-                .animation()
-                .is_some_and(|held| held.class == Some(symbol))
+        self.named().contains(&symbol)
     }
 
     /// The class it belongs to.

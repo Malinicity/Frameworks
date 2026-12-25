@@ -50,7 +50,7 @@ struct Slot {
 }
 
 /// The items of one owner.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Inventory {
     catalog: Rc<Catalog>,
     rules: Rules,
@@ -61,6 +61,39 @@ pub struct Inventory {
     revision: u64,
     /// Places held while an addition is being planned; kept to avoid allocating.
     planned: Vec<Placement>,
+}
+
+/// A copy keeps the room for every item its rules allow, and taking another
+/// content into it allocates nothing: what works on a copy and commits it
+/// stays as warm as the original.
+impl Clone for Inventory {
+    fn clone(&self) -> Self {
+        let room = usize::from(self.rules.max_items);
+        let mut copy = Self {
+            catalog: Rc::clone(&self.catalog),
+            rules: self.rules,
+            slots: Vec::with_capacity(room),
+            free: Vec::with_capacity(room),
+            cells: self.cells.clone(),
+            mass: 0,
+            revision: 0,
+            planned: Vec::with_capacity(room),
+        };
+        copy.clone_from(self);
+        copy
+    }
+
+    fn clone_from(&mut self, source: &Self) {
+        self.catalog.clone_from(&source.catalog);
+        self.rules = source.rules;
+        self.slots.clone_from(&source.slots);
+        self.free.clone_from(&source.free);
+        self.cells.clone_from(&source.cells);
+        self.mass = source.mass;
+        self.revision = source.revision;
+        self.planned.clear();
+        self.planned.reserve(usize::from(source.rules.max_items));
+    }
 }
 
 impl Inventory {

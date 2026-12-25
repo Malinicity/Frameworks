@@ -326,6 +326,25 @@ impl MarkInspector {
         }
         self.base_mut().add_child(&hero);
         self.hero = Some(hero);
+        self.refused();
+    }
+
+    /// A player that already holds the library of the copies: the set-up gives
+    /// up once its nodes are under the instance, and says what stayed there.
+    fn refused(&mut self) {
+        let Some(hero) = made() else {
+            return;
+        };
+        let mut player = hero.get_node_as::<AnimationPlayer>("Player");
+        player.add_animation_library("animation_values", &AnimationLibrary::new_gd());
+        self.base_mut().add_child(&hero);
+        let mut line = String::from("KEPT");
+        for held in hero.get_children().iter_shared() {
+            line.push(' ');
+            line.push_str(&held.get_name().to_string());
+        }
+        godot::global::print(&[line.to_variant()]);
+        hero.free();
     }
 }
 
@@ -419,7 +438,15 @@ fn notifies_are_told_once_per_crossing_and_curves_follow_the_weights() -> Outcom
     let made = with_inspector(compile(&input.against(Some(&engine)))?, INSPECTOR)?;
     let made = project(&made, "game-project-animation-marks", "MarkInspector")?;
     let said = ran(&made)?;
-    assert_eq!(said.matches("ERROR").count(), 0, "{said}");
+    // The only errors are those of the set-up that is refused, which leaves
+    // none of its nodes behind.
+    let lost = "The libraries of the AnimationPlayer could not be given to the tree.";
+    assert_eq!(said.matches("ERROR").count(), 2, "{said}");
+    assert!(said.contains(lost), "{said}");
+    assert!(
+        said.lines().any(|line| line == "KEPT Body Chest Player"),
+        "{said}"
+    );
     let [began, step, run, puff, swing] =
         ["began", "step", "run_step", "puff", "swing"].map(|name| told(&said, name));
 

@@ -43,6 +43,51 @@ fn a_path_written_from_the_folder_of_a_scene_is_copied() -> Made<()> {
 }
 
 #[test]
+fn a_record_that_leads_out_of_the_project_copies_nothing() -> Made<()> {
+    let record = "[remap]\npath=\"res://.godot/../../outside.txt\"\n";
+    let scene_text = "[gd_scene format=3]\n[ext_resource path=\"res://one.png\" id=\"1\"]\n";
+    // Two folders below the copy's, so that the same steps up lead elsewhere from the copy.
+    let (held, copy) = folders(
+        "builder-unit-scratch-escape",
+        &[
+            ("held/project/top.tscn", scene_text),
+            ("held/project/one.png", "pixels"),
+            ("held/project/one.png.import", record),
+            ("held/outside.txt", "not of the project"),
+        ],
+    )?;
+    let outside = copy.with_file_name("outside.txt");
+    let answer = scene(&held.join("held/project"), &copy, "res://top.tscn");
+    assert!(!outside.exists(), "a file was written outside the copy");
+    assert!(matches!(answer, Err(StoreError::Rejected(_))));
+    Ok(())
+}
+
+#[test]
+fn a_file_behind_a_junction_is_not_copied() -> Made<()> {
+    let scene_text =
+        "[gd_scene format=3]\n[ext_resource path=\"res://linked/held.tres\" id=\"1\"]\n";
+    let (project, copy) = folders("builder-unit-scratch-junction", &[("top.tscn", scene_text)])?;
+    let outside = project.with_file_name("outside");
+    fs::create_dir_all(&outside)?;
+    fs::write(
+        outside.join("held.tres"),
+        "[gd_resource format=3]\n[resource]\n",
+    )?;
+    let windows = |path: &Path| path.to_string_lossy().replace('/', "\\");
+    let made = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(windows(&project.join("linked")))
+        .arg(windows(&outside))
+        .output()?;
+    assert!(made.status.success(), "the junction could not be made");
+    let answer = scene(&project, &copy, "res://top.tscn");
+    assert!(!copy.join("linked").exists(), "a file went through");
+    assert!(matches!(answer, Err(StoreError::Rejected(_))));
+    Ok(())
+}
+
+#[test]
 fn two_files_made_into_one_are_copied_once() -> Made<()> {
     let record = "[remap]\npath=\"res://.godot/imported/shared.ctex\"\n";
     let (project, copy) = folders(

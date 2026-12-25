@@ -15,19 +15,56 @@ fn child(tree: &StateTree, of: usize) -> Option<usize> {
     states.position(|state| state.parent.map(usize::from) == Some(of))
 }
 
-/// The leaf that entering `at` always leads to, when no condition can change it.
-fn certain(tree: &StateTree, mut at: usize) -> Option<usize> {
-    loop {
-        let state = tree.states.get(at)?;
-        if !state.requires.is_empty() || state.asks != Check::Always {
-            return None;
+/// Where entering a state, or following the rules of a leaf, can lead.
+#[derive(Default)]
+struct Ways {
+    leaves: Vec<usize>,
+    /// No condition can keep it from leading to one of them.
+    sure: bool,
+}
+
+/// Whether the choice by score can read this one and get a number every time.
+fn always_scored(tree: &StateTree, score: TreeScore) -> bool {
+    match score {
+        TreeScore::None => true,
+        TreeScore::Variable(at) => matches!(
+            tree.variables.get(usize::from(at)).map(|held| held.start),
+            Some(TreeValue::Flag(_) | TreeValue::Whole(_) | TreeValue::Number(_))
+        ),
+        TreeScore::Attribute(_) => false,
+    }
+}
+
+/// The leaves that entering `at` can end on.
+fn entry(tree: &StateTree, at: usize) -> Ways {
+    let Some(state) = tree.states.get(at) else {
+        return Ways::default();
+    };
+    let free = state.requires.is_empty() && state.asks == Check::Always && state.needs.is_none();
+    if child(tree, at).is_none() {
+        return Ways {
+            leaves: vec![at],
+            sure: free,
+        };
+    }
+    let mut ways = Ways::default();
+    let mut scored = true;
+    for (below, held) in tree.states.iter().enumerate() {
+        let drawn = state.pick != TreePick::Weighted || held.weight.0 > 0;
+        if held.parent.map(usize::from) != Some(at) || !drawn {
+            continue;
         }
-        match child(tree, at) {
-            Some(_) if state.pick != TreePick::Ordered => return None,
-            Some(below) => at = below,
-            None => return Some(at),
+        let found = entry(tree, below);
+        ways.leaves.extend(found.leaves);
+        ways.sure |= found.sure;
+        scored &= state.pick != TreePick::Highest || always_scored(tree, held.score);
+        // In order, what follows a child that is surely entered is not reached.
+        if ways.sure && state.pick == TreePick::Ordered {
+            break;
         }
     }
+    ways.sure &= free && scored;
+    ways
 }
 
 /// The states from `leaf` to the root.
@@ -41,9 +78,9 @@ fn up(tree: &StateTree, leaf: usize) -> Vec<(usize, &TreeState)> {
     way
 }
 
-/// Where the first rule at once of `leaf` surely leads. Nothing when it has
-/// none, or a condition decides.
-fn next(tree: &StateTree, leaf: usize) -> Option<usize> {
+/// Where the rules at once of `leaf` can lead, asked in order up to the first
+/// that surely moves.
+fn next(tree: &StateTree, leaf: usize) -> Ways {
     let way = up(tree, leaf);
     let rules = PRIORITIES.iter().flat_map(|priority| {
         way.iter().flat_map(move |(_, state)| {
@@ -51,29 +88,46 @@ fn next(tree: &StateTree, leaf: usize) -> Option<usize> {
             rules.filter(move |rule| rule.priority == *priority && rule.when == TreeWhen::Now)
         })
     });
+    let mut ways = Ways::default();
     for rule in rules {
         let to = usize::from(rule.to);
         if !rule.reselect && way.iter().any(|(held, _)| *held == to) {
             continue;
         }
-        return certain(tree, to);
+        let found = entry(tree, to);
+        ways.leaves.extend(found.leaves);
+        if found.sure {
+            ways.sure = true;
+            break;
+        }
     }
-    None
+    ways
 }
 
-/// Whether every run of rules at once that no condition decides comes to rest.
+/// Whether rules at once can come to rest from everywhere: there are no leaves
+/// that, whatever the conditions say, each move on and only to one another.
 pub(super) fn settles(tree: &StateTree) -> bool {
-    (0..tree.states.len()).all(|start| {
-        let mut at = start;
-        // More steps than states means one was passed twice.
-        for _ in 0..=tree.states.len() {
-            let Some(after) = next(tree, at) else {
-                return true;
-            };
-            at = after;
-        }
-        false
-    })
+    let moves: Vec<Ways> = (0..tree.states.len())
+        .map(|at| match child(tree, at) {
+            Some(_) => Ways::default(),
+            None => next(tree, at),
+        })
+        .collect();
+    // Start from every leaf that surely moves and drop those that can get out.
+    let mut caught: Vec<bool> = moves.iter().map(|held| held.sure).collect();
+    loop {
+        let held = |at: &usize| caught.get(*at) == Some(&true);
+        let out = moves
+            .iter()
+            .enumerate()
+            .find(|(at, ways)| held(at) && !ways.leaves.iter().all(held))
+            .map(|(at, _)| at);
+        let Some(out) = out.and_then(|at| caught.get_mut(at)) else {
+            break;
+        };
+        *out = false;
+    }
+    !caught.contains(&true)
 }
 
 /// Every write gives its variable something its kind holds.

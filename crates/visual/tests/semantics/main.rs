@@ -28,6 +28,8 @@ mod joins;
 mod lending;
 mod macros;
 mod members;
+mod merge_dependents;
+mod merge_needs;
 mod merging;
 mod natives;
 mod nesting;

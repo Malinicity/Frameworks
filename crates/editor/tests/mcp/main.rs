@@ -308,6 +308,15 @@ fn input_that_is_wrong_is_refused_and_the_server_goes_on() -> Outcome {
         r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":99}}"#,
     )?;
     server.send(r#"{"jsonrpc":"2.0","method":"notifications/cancelled"}"#)?;
+    // Not even a notification whose parameters are no object.
+    for params in ["[1]", "1", "null", r#""x""#] {
+        let held = [
+            r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":"#,
+            params,
+            "}",
+        ];
+        server.send(&held.concat())?;
+    }
     server.send(r#"{"jsonrpc":"2.0","id":9,"result":{}}"#)?;
     let quiet = [
         r#"{"jsonrpc":"2.0","method":"tools/call","params":{"#,

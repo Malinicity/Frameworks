@@ -177,9 +177,12 @@ impl Watch {
         sys::write(process, at, &self.stops.to_le_bytes())
     }
 
-    /// The library is gone, and its tables with it.
+    /// The library is gone, and its tables with it: the next one has its own
+    /// addresses, counts from the start and is to be trapped where it closes.
     pub(crate) fn unloaded(&mut self) {
-        self.costs.table.address = None;
+        (self.waits.table.address, self.waits.seen) = (None, 0);
+        (self.costs.table.address, self.costs.probes) = (None, 0);
+        (self.closing.address, self.trapped) = (None, false);
         let inspected = &mut self.inspected;
         inspected.table.address = None;
         (inspected.told, inspected.seen) = ((false, 0), 0);
@@ -311,6 +314,25 @@ impl Watch {
 mod tests {
     use super::Watch;
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[test]
+    fn nothing_found_in_a_library_outlives_it() {
+        let mut watch = Watch::default();
+        watch.closes("closing");
+        watch.waits.table.address = Some(8);
+        watch.costs.table.address = Some(16);
+        watch.closing.address = Some(24);
+        (watch.waits.seen, watch.costs.probes, watch.trapped) = (40, 7, true);
+        watch.unloaded();
+        let found = [
+            watch.waits.table.address,
+            watch.costs.table.address,
+            watch.closing.address,
+        ];
+        assert_eq!(found, [None; 3]);
+        assert_eq!((watch.waits.seen, watch.costs.probes), (0, 0));
+        assert!(!watch.trapped);
+    }
 
     #[test]
     fn going_on_after_a_hold_is_counted_in_the_table_of_costs() -> std::io::Result<()> {

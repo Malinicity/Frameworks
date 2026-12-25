@@ -6,25 +6,67 @@ use super::{Action, recent, recovery};
 impl Action {
     /// A result that background work delivers on its own schedule. It is no act
     /// of the user, so it must not close a menu they have opened, and it is not
-    /// held back by an activation.
+    /// held back by an activation: a save whose answer is refused stays in
+    /// flight. Every action is placed by name, so a new one does not compile
+    /// until it is placed.
     pub(in crate::studio) const fn is_report(&self) -> bool {
-        if let Self::Hub(message) = self {
-            return message.is_answer();
+        match self {
+            Self::Hub(message) => message.is_answer(),
+            Self::Draft(event) => match event {
+                recovery::Event::Due(_)
+                | recovery::Event::Written(..)
+                | recovery::Event::Removed(..)
+                | recovery::Event::Claimed { .. }
+                | recovery::Event::Discarded(_)
+                | recovery::Event::Returned(_) => true,
+                // What its author asked to see is answered to them.
+                recovery::Event::Found { asked, .. } => !*asked,
+            },
+            Self::Recent(
+                recent::Event::Loaded(_) | recent::Event::Stored(_) | recent::Event::Checked(..),
+            )
+            | Self::Listed(..)
+            | Self::Loaded(..)
+            | Self::Rows(..)
+            | Self::Saved(_)
+            | Self::SavedSet(_)
+            | Self::Startup(_)
+            | Self::Settled(..)
+            | Self::Pending(_)
+            | Self::Journals(_)
+            | Self::Verified(_)
+            | Self::Reverted(_)
+            | Self::Compared(..)
+            | Self::MergeRead(_)
+            | Self::MergeCheck(_)
+            | Self::Checked(..) => true,
+            Self::Command(_)
+            | Self::Cancel
+            | Self::Location(_)
+            | Self::Go
+            | Self::Choose(_)
+            | Self::Name(_)
+            | Self::Setting(..)
+            | Self::ClearSetting(_)
+            | Self::Preference(_)
+            | Self::Submit
+            | Self::Confirm
+            | Self::Default
+            | Self::SaveCopy
+            | Self::Discard
+            | Self::Recovery(_)
+            | Self::Graph(_)
+            | Self::RecentChoice(_)
+            | Self::Diff(_)
+            | Self::AskFormula
+            | Self::Formula(_)
+            | Self::Commands(_)
+            | Self::Pick(_)
+            | Self::MergeSide(_)
+            | Self::MergeShow(_)
+            | Self::OfferConnections
+            | Self::Connect(_) => false,
         }
-        matches!(
-            self,
-            Self::Checked(..)
-                | Self::Startup(_)
-                | Self::Settled(..)
-                | Self::Pending(_)
-                | Self::Journals(_)
-                | Self::Draft(
-                    recovery::Event::Due(_)
-                        | recovery::Event::Written(..)
-                        | recovery::Event::Removed(..)
-                )
-                | Self::Recent(recent::Event::Loaded(_) | recent::Event::Stored(_))
-        )
     }
 }
 
@@ -45,6 +87,13 @@ mod tests {
             Action::Recent(recent::Event::Stored(Ok(()))),
             Action::Pending(Ok(false)),
             Action::Journals(Vec::new()),
+            Action::Listed(0, Err(StoreError::Interrupted)),
+            Action::Loaded(0, Err(StoreError::Interrupted)),
+            Action::Rows(0, Err("unread")),
+            Action::Compared(0, Err(StoreError::Interrupted)),
+            Action::Recent(recent::Event::Checked(0, Vec::new())),
+            Action::Draft(recovery::Event::Discarded(Ok(()))),
+            Action::Draft(recovery::Event::Returned(Ok(()))),
         ]
     }
 

@@ -14,6 +14,13 @@ pub(super) struct Values {
     address: Option<u64>,
 }
 
+impl Values {
+    /// The library is gone: the next one is told anew.
+    pub(super) fn unloaded(&mut self) {
+        self.address = None;
+    }
+}
+
 impl Session {
     /// Have the game write its values into the table named `table`; the table
     /// named `arrivals` says how many nodes execution has arrived at.

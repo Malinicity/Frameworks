@@ -1,4 +1,7 @@
 //! What a conversation remembers: its numbers, where it has been, and its saved form.
+//!
+//! While the actions of a call run, the session waits for them: nothing here is
+//! written or saved until they are over.
 
 use super::DialogueRunner;
 use crate::content::{current, fail, whole};
@@ -26,6 +29,9 @@ impl DialogueRunner {
     /// dialogue declared as text refuses it.
     #[func]
     pub fn set_session_int(&mut self, slot: i64, value: i64) -> bool {
+        if self.actions.is_lent() {
+            return false;
+        }
         let (Some(session), Some(memory), Ok(slot)) = (
             self.session.as_mut(),
             self.memory.as_mut(),
@@ -53,6 +59,9 @@ impl DialogueRunner {
 
     #[func]
     pub fn set_saved_int(&mut self, var: i64, value: i64) -> bool {
+        if self.actions.is_lent() {
+            return false;
+        }
         let (Some(memory), Ok(var)) = (self.memory.as_mut(), u16::try_from(var)) else {
             return false;
         };
@@ -82,8 +91,20 @@ impl DialogueRunner {
             .map_or(0, |session| whole(session.history().count()))
     }
 
+    /// A save taken half way through actions could repeat them when it is loaded.
+    fn saving_refused(&self) -> bool {
+        let lent = self.actions.is_lent();
+        if lent {
+            fail(&["RPG: the conversation is at work and cannot be saved."]);
+        }
+        lent
+    }
+
     #[func]
     pub fn save_memory(&self) -> PackedByteArray {
+        if self.saving_refused() {
+            return PackedByteArray::new();
+        }
         let bytes = self
             .memory
             .as_ref()
@@ -93,14 +114,18 @@ impl DialogueRunner {
 
     #[func]
     pub fn load_memory(&mut self, bytes: PackedByteArray) -> bool {
+        let lent = self.actions.is_lent();
         self.memory
             .as_mut()
-            .is_some_and(|memory| memory.restore(bytes.as_slice()).is_ok())
+            .is_some_and(|memory| !lent && memory.restore(bytes.as_slice()).is_ok())
     }
 
     /// The conversation under way, to resume it after loading.
     #[func]
     pub fn save_session(&self) -> PackedByteArray {
+        if self.saving_refused() {
+            return PackedByteArray::new();
+        }
         let (Some(session), Some(content)) = (self.session.as_ref(), current(&self.content)) else {
             return PackedByteArray::new();
         };
@@ -116,6 +141,10 @@ impl DialogueRunner {
         let Some(content) = current(&self.content) else {
             return false;
         };
+        // The session under way waits for its actions: it is not replaced meanwhile.
+        if self.actions.is_lent() {
+            return false;
+        }
         match Session::from_bytes(
             content.scripts.as_ref(),
             content.memory_schema,

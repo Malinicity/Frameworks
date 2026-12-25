@@ -1,5 +1,6 @@
 use super::WireAct;
 use super::build::Timed;
+use super::fields::{Origin, origin};
 use super::files::{Action, Dialog};
 use super::reference::Msg::{Seek, Taken};
 use super::{MenuKey, Message, Studio, keys};
@@ -57,7 +58,9 @@ impl Studio {
     }
 
     fn handle(&mut self, message: Message) -> Task<Message> {
-        if self.held_off(&message) {
+        // What nobody did dismisses nothing and is neither held back nor lost.
+        let unprompted = origin(&message) == Origin::Itself;
+        if !unprompted && self.held_off(&message) {
             return Task::none();
         }
         // Assistive technology is served beside the interaction: its own traffic
@@ -71,17 +74,12 @@ impl Studio {
             Message::Assets(msg) => return self.assets_message(msg),
             Message::ResourceTools(msg) => return self.resource_tools_message(msg),
             Message::Designer(msg) => return self.designer_message(msg),
-            Message::Run(
-                event @ (super::run::Msg::Event(..)
-                | super::run::Msg::Printed(..)
-                | super::run::Msg::Traced(..)
-                | super::run::Msg::Stop),
-            ) => {
-                return self.run_message(event);
-            }
+            Message::Run(event) if unprompted => return self.run_message(event),
+            Message::Run(stop @ super::run::Msg::Stop) => return self.run_message(stop),
             Message::Build(super::build::Msg::Export(event)) => {
-                self.menu = None;
-                self.submenu = None;
+                if !unprompted {
+                    (self.menu, self.submenu) = (None, None);
+                }
                 return self.export_message(event);
             }
             Message::Build(stop @ super::build::Msg::Cancel) => return self.build_message(stop),
@@ -109,14 +107,13 @@ impl Studio {
             }
             other => other,
         };
-        let report = matches!(&message, Message::File(action) if action.is_report());
         // The question about the scenes is part of what is being activated.
         let asking = matches!(self.files.dialog, Some(Dialog::Migrate(_)));
-        if self.build.holding() && !asking && !report && !leaves_the_build_alone(&message) {
+        if self.build.holding() && !asking && !unprompted && !leaves_the_build_alone(&message) {
             self.status = "The build is being activated · try again in a moment";
             return Task::none();
         }
-        if !report
+        if !unprompted
             && !matches!(
                 &message,
                 Message::DockScroll(..)
@@ -134,7 +131,7 @@ impl Studio {
             self.submenu = None;
             self.menu_cursor = None;
         }
-        if !report && !matches!(message, Message::DockScroll(..)) {
+        if !unprompted && !matches!(message, Message::DockScroll(..)) {
             self.context = None;
             if !matches!(
                 message,
@@ -146,7 +143,7 @@ impl Studio {
                 self.leave_value(&message);
             }
         }
-        if self.files.dialog.is_some() {
+        if self.files.dialog.is_some() && !unprompted {
             match &message {
                 Message::DismissPopup => return self.file_action(Action::Cancel),
                 Message::File(_) | Message::FocusStep(_) | Message::DockScroll(..) => {}

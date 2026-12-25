@@ -146,11 +146,12 @@ fn spoken(text: &str) -> bool {
 }
 
 impl Dialogue {
-    /// Whether a beat calls the dialogue with this identity.
-    pub fn calls(&self, target: SymbolId) -> bool {
-        self.beats
-            .iter()
-            .any(|beat| matches!(beat, Beat::Call { dialogue: Some(id), .. } if *id == target))
+    /// The dialogues its beats call.
+    pub(crate) fn called(&self) -> impl Iterator<Item = SymbolId> {
+        self.beats.iter().filter_map(|beat| match beat {
+            Beat::Call { dialogue, .. } => *dialogue,
+            _ => None,
+        })
     }
 
     /// The same with the dialogues it calls by their new identities.

@@ -80,26 +80,6 @@ pub enum Msg {
     Examined(PathBuf, Card),
 }
 
-impl Msg {
-    /// Whether work reports this, and no user did it.
-    pub(in crate::studio) const fn is_answer(&self) -> bool {
-        matches!(
-            self,
-            Self::Answered(..)
-                | Self::Projects(_)
-                | Self::Noted(_)
-                | Self::ListReset(_)
-                | Self::Examined(..)
-                | Self::Confirmed(..)
-                | Self::Form(create::Msg::Catalog(_) | create::Msg::Done(..))
-                | Self::Choice(choose::Msg::Verified(..) | choose::Msg::Written(..))
-                | Self::Review(
-                    adopt::Msg::Inspected(..) | adopt::Msg::Written(..) | adopt::Msg::Reported(..)
-                )
-        )
-    }
-}
-
 /// Read, on the worker that looked, whether the root a decision may enter is
 /// allowed to run.
 pub(super) fn read_grant(decision: &mut Decision, preferences: Option<&Path>) {

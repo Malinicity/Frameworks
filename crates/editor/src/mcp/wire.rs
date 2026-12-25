@@ -130,14 +130,19 @@ pub(super) fn read(bytes: &[u8]) -> Result<Incoming, Fault> {
         return Err(refused("The id must be text or a whole number"));
     }
     let params = match params {
-        None => Vec::new(),
-        Some(held) => crate::api::members(held)
-            .map_err(|_| fault(id.clone(), INVALID_PARAMS, "params must be an object"))?,
+        None => Ok(Vec::new()),
+        Some(held) => crate::api::members(held),
     };
-    Ok(match id {
-        Some(id) => Incoming::Request { id, method, params },
-        None => Incoming::Notification { method, params },
-    })
+    let Some(id) = id else {
+        // A notification is never answered, so what cannot be read of it is left out.
+        let params = params.into_iter().flatten().collect();
+        return Ok(Incoming::Notification { method, params });
+    };
+    let params = match params {
+        Ok(params) => params,
+        Err(_) => return Err(fault(Some(id), INVALID_PARAMS, "params must be an object")),
+    };
+    Ok(Incoming::Request { id, method, params })
 }
 
 pub(super) fn result(id: &Json, result: Json) -> Json {

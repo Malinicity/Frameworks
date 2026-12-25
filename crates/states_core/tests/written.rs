@@ -412,6 +412,62 @@ fn a_linked_tree_runs_in_place_counts_into_ours_and_starts_its_own_over() -> Out
     Ok(())
 }
 
+#[test]
+fn a_tree_is_chosen_into_with_the_values_it_starts_over_with() -> Outcome {
+    let mut world = World::new(WorldConfig {
+        limits: Limits::default(),
+        table: table()?,
+        random: Box::new(Quiet),
+    })
+    .map_err(|_| "the world")?;
+    let owner = world.spawn(&EntitySetup::default()).map_err(|_| "spawn")?;
+    let code = written::TREES
+        .iter()
+        .find(|code| code.name() == "Squad")
+        .ok_or("no squad")?;
+    let fresh = || -> Result<CompiledTree, Box<dyn Error>> {
+        let bound = Compiled::bind(*code, &table()?)?;
+        let scope = GasScope::default();
+        Ok(Instance::with_scope(bound, Board::default(), 3, scope))
+    };
+    let mut squad = fresh()?;
+    let (reload, restart, again) = (EventId(0), EventId(1), EventId(2));
+    let (fire, rest) = (StateId(5), StateId(6));
+    let (ammo, eager) = (0, 1);
+    squad.start(&mut actor(&mut world, owner))?;
+    assert_eq!(squad.active().last(), Some(&fire));
+    squad.tick(0.1, &mut actor(&mut world, owner))?;
+    let spent = |squad: &CompiledTree| {
+        let board = squad.memory();
+        (board.value(ammo), board.value(eager))
+    };
+    let none = (Some(Value::Whole(0)), Some(Value::Whole(0)));
+    assert_eq!(spent(&squad), none);
+    // What stays active keeps its values, also once saved and restored.
+    let record = squad.save()?;
+    let mut squad = fresh()?;
+    squad.restore(&record, &mut actor(&mut world, owner))?;
+    squad.post(again)?;
+    squad.tick(0.1, &mut actor(&mut world, owner))?;
+    assert_eq!(squad.active().last(), Some(&fire));
+    assert_eq!(spent(&squad), none, "nothing started over");
+    // The volley starts over; the load is of the shooter, which stays.
+    squad.post(restart)?;
+    squad.tick(0.1, &mut actor(&mut world, owner))?;
+    assert_eq!(squad.active().last(), Some(&rest));
+    // Both start over, so the choice into them sees a load and the eagerness.
+    squad.post(reload)?;
+    let mut ticked = None;
+    let counted = allocation_counter::measure(|| {
+        ticked = Some(squad.tick(0.1, &mut actor(&mut world, owner)));
+    });
+    ticked.ok_or("no tick")??;
+    assert_eq!(squad.active().last(), Some(&fire));
+    assert_eq!(spent(&squad), none, "spent again");
+    assert_eq!(counted.count_total, 0);
+    Ok(())
+}
+
 #[derive(Debug)]
 struct Plain;
 
@@ -444,8 +500,10 @@ fn a_tree_reads_values_of_the_game_and_never_takes_a_missing_one_as_zero() -> Ou
         random: Box::new(Quiet),
     })
     .map_err(|_| "the world")?;
-    let code = written::TREES.last().ok_or("no triage")?;
-    assert_eq!(code.name(), "Triage");
+    let code = written::TREES
+        .iter()
+        .find(|code| code.name() == "Triage")
+        .ok_or("no triage")?;
     let strong = hurt(&mut world, 80.0)?;
     let weak = hurt(&mut world, 30.0)?;
     let bare = world.spawn(&EntitySetup::default()).map_err(|_| "spawn")?;

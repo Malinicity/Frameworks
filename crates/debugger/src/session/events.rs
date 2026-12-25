@@ -3,11 +3,13 @@
 
 use super::{Ev, Held, Module, Session};
 use crate::Error;
-use crate::sys::{self, Event, Registers};
+use crate::sys::{self, Event};
 use std::time::{Duration, Instant};
 
 const EXCEPTION: u32 = 1;
+const CREATE_THREAD: u32 = 2;
 const CREATE_PROCESS: u32 = 3;
+const EXIT_THREAD: u32 = 4;
 const EXIT_PROCESS: u32 = 5;
 const LOAD_DLL: u32 = 6;
 const UNLOAD_DLL: u32 = 7;
@@ -77,25 +79,17 @@ impl Session {
         match event.code {
             CREATE_PROCESS => {
                 self.main = event.thread;
+                self.threads.insert(event.thread);
                 sys::close(word(0) as usize);
             }
+            CREATE_THREAD => self.started_thread(event.thread)?,
+            EXIT_THREAD => self.ended_thread(event.thread)?,
             LOAD_DLL => self.loaded(word(0), word(1))?,
-            UNLOAD_DLL => {
-                if self
-                    .module
-                    .as_ref()
-                    .is_some_and(|module| module.base == word(0))
-                {
-                    // The code went away with the bytes that were patched.
-                    self.module = None;
-                    self.traps.clear();
-                    self.rearm = None;
-                    self.watch.unloaded();
-                }
-            }
+            UNLOAD_DLL => self.unloaded(word(0))?,
             EXIT_PROCESS => {
                 let code = word(0) as u32;
                 self.ended = Some(code);
+                self.passing = None;
                 sys::resume(event.process, event.thread, true)?;
                 self.child.wait()?;
                 if let Some(library) = self.library.as_ref().filter(|_| !self.seen) {
@@ -106,33 +100,32 @@ impl Session {
             EXCEPTION => {
                 let code = word(0) as u32;
                 let address = word(2);
+                // Whatever the thread stepping over a trap reports, the step
+                // is over.
+                if self
+                    .passing
+                    .as_ref()
+                    .is_some_and(|passing| passing.thread == event.thread)
+                {
+                    self.release()?;
+                }
                 match code {
+                    // One nobody waits for any more goes by.
                     SINGLE_STEP => {
-                        if let Some(address) = self.rearm.take() {
-                            self.set_armed(address, true)?;
+                        if self.stepping == Some(event.thread) {
+                            self.stepping = None;
+                            self.hold(event, event.thread);
+                            return Ok(Some(Ev::Step));
                         }
-                        self.hold(event, event.thread);
-                        return Ok(Some(Ev::Step));
+                        if let Some((thread, reported)) = &mut self.aside
+                            && *thread == event.thread
+                        {
+                            *reported = true;
+                        }
                     }
                     BREAKPOINT => {
-                        self.closing(address)?;
-                        if self.armed(address) {
-                            sys::jump(
-                                event.thread,
-                                address,
-                                self.registers_of(event.thread)?.eflags,
-                            )?;
-                            self.hold(event, event.thread);
-                            return Ok(Some(Ev::Hit(address)));
-                        }
-                        if self.lifted.contains(&address) {
-                            // Run the instruction the trap stood on.
-                            let eflags = self.registers_of(event.thread)?.eflags;
-                            sys::jump(event.thread, address, eflags)?;
-                        } else if self.breaking {
-                            self.breaking = false;
-                            self.hold(event, self.main);
-                            return Ok(Some(Ev::Interrupted));
+                        if let Some(found) = self.breakpoint(event, address)? {
+                            return Ok(Some(found));
                         }
                     }
                     _ => handled = false,
@@ -144,14 +137,84 @@ impl Session {
         Ok(None)
     }
 
-    fn registers_of(&self, thread: u32) -> Result<Registers, Error> {
-        Ok(sys::registers(thread)?)
+    /// A thread ran a trap. `None` lets the event go.
+    fn breakpoint(&mut self, event: &Event, address: u64) -> Result<Option<Ev>, Error> {
+        self.closing(address)?;
+        let ours = self.traps.contains_key(&address) || self.lifted.contains(&address);
+        // It ran the trap before it was suspended for the step of another: it
+        // runs it again, and is heard of, once that step is done.
+        if self.passing.is_some() && (ours || self.breaking) {
+            self.rewind(event.thread, address)?;
+        } else if self.armed(address) {
+            self.rewind(event.thread, address)?;
+            self.hold(event, event.thread);
+            return Ok(Some(Ev::Hit(address)));
+        } else if ours {
+            // Run the instruction the trap stood on.
+            self.rewind(event.thread, address)?;
+        } else if self.breaking {
+            self.breaking = false;
+            self.hold(event, self.main);
+            return Ok(Some(Ev::Interrupted));
+        }
+        Ok(None)
+    }
+
+    /// Put `thread` back before the instruction at `address`.
+    fn rewind(&self, thread: u32, address: u64) -> Result<(), Error> {
+        let eflags = sys::registers(thread)?.eflags;
+        Ok(sys::jump(thread, address, eflags)?)
+    }
+
+    fn started_thread(&mut self, thread: u32) -> Result<(), Error> {
+        self.threads.insert(thread);
+        if let Some(passing) = &mut self.passing
+            && sys::suspend(thread)?
+        {
+            passing.held.push(thread);
+        }
+        Ok(())
+    }
+
+    fn ended_thread(&mut self, thread: u32) -> Result<(), Error> {
+        self.threads.remove(&thread);
+        let Some(passing) = &mut self.passing else {
+            return Ok(());
+        };
+        passing.held.retain(|held| *held != thread);
+        if passing.thread == thread {
+            self.release()?;
+        }
+        Ok(())
+    }
+
+    /// The library at `base`, when it is the one debugged, is gone, with the
+    /// bytes that were patched and everything found in it.
+    fn unloaded(&mut self, base: u64) -> Result<(), Error> {
+        let Some(module) = self.module.take_if(|module| module.base == base) else {
+            return Ok(());
+        };
+        self.traps.clear();
+        self.lifted.clear();
+        self.watch.unloaded();
+        if let Some(tap) = &mut self.tap {
+            tap.unloaded();
+        }
+        if let Some(values) = &mut self.values {
+            values.unloaded();
+        }
+        self.release()?;
+        if module.symbols {
+            sys::symbols_unload(self.process, base)?;
+        }
+        Ok(())
     }
 
     fn hold(&mut self, event: &Event, focus: u32) {
         self.held = Some(Held {
             event: event.thread,
             focus,
+            paused: focus != event.thread,
         });
     }
 
@@ -184,7 +247,11 @@ impl Session {
         let loaded = sys::symbols_load(self.process, file, base);
         match loaded {
             Ok(()) => {
-                self.module = Some(Module { base, path });
+                self.module = Some(Module {
+                    base,
+                    path,
+                    symbols: true,
+                });
                 // Before any code of the library runs, so nothing is missed.
                 self.attach_values();
                 self.resolve(0..self.points.len())?;
@@ -192,7 +259,11 @@ impl Session {
             }
             // A build that keeps no lines runs as long as nobody asks for one.
             Err(_) if self.points.is_empty() => {
-                self.module = Some(Module { base, path });
+                self.module = Some(Module {
+                    base,
+                    path,
+                    symbols: false,
+                });
                 Ok(())
             }
             Err(error) => Err(Error::NoSymbols(error.to_string())),
@@ -233,6 +304,7 @@ mod tests {
         let unknown = Held {
             event: 0x7fff_fff0,
             focus: 0,
+            paused: false,
         };
         for (held, told) in [(None, false), (Some(unknown), true)] {
             let mut session = Session::launch(&launch)?;

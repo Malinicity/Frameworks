@@ -430,6 +430,17 @@ fn a_notify_is_a_signal_and_a_curve_a_float_variable_of_the_class() -> Outcome {
         DataType::Float,
         Literal::default_of(DataType::Float),
     )?;
-    compiled(&fixture)?;
+    let generated = compiled(&fixture)?;
+    let mut files = generated.files.iter();
+    let classes = files.find(|file| file.path == "src/classes.rs");
+    let text = &classes.ok_or("no classes.rs")?.text;
+    // Each way out of the set up takes back what it put under the instance.
+    let (_, setup) = text.split_once("add_child(&values);").ok_or("no values")?;
+    let (setup, _) = setup.split_once("set_active(true)").ok_or("no end")?;
+    let (_, shown) = setup.split_once("add_child(&tree);").ok_or("no tree")?;
+    for (part, freed) in [(setup, "values.free();"), (shown, "tree.free();")] {
+        let ways = part.matches("return;").count();
+        assert!(ways > 0 && part.matches(freed).count() == ways, "{part}");
+    }
     Ok(())
 }

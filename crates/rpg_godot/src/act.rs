@@ -25,14 +25,17 @@ pub fn perform(
     };
     let mut bag = bag;
     let done = perform_with(&content, owner, &mut bag, &mut journal, action);
-    let moved = matches!(
-        action,
-        Action::GiveItem { .. } | Action::TakeItem { .. } | Action::Trade { .. }
-    );
-    if let Some(bag) = bag.filter(|_| done && moved) {
+    if let Some(bag) = bag.filter(|_| done && moves_items(action)) {
         bag.signals().items_changed().emit();
     }
     done
+}
+
+fn moves_items(action: Action) -> bool {
+    matches!(
+        action,
+        Action::GiveItem { .. } | Action::TakeItem { .. } | Action::Trade { .. }
+    )
 }
 
 /// Activate the ability at `ability` of `owner` on `target`, as an event of the
@@ -74,12 +77,19 @@ pub(crate) fn perform_with(
             journal.bind_mut().accept_id(quest_core::QuestId(key))
         }
         (Action::QuestEvent(key), Some(journal)) => {
-            journal.bind_mut().hear_id(quest_core::EventKey(key));
-            true
+            journal.bind_mut().hear_id(quest_core::EventKey(key))
         }
         _ => {
-            let mut at_bag = bag.as_mut().map(|node| node.bind_mut());
+            // Only what moves items borrows the bag, and that tells nothing while
+            // it runs: the rest tells signals whose hearers may ask the bag.
+            // One that a hearer of an earlier action freed is no bag.
+            let held = bag.as_mut().filter(|node| node.is_instance_valid());
+            let mut items = held.filter(|_| moves_items(action));
             let performed = with_world(|world| {
+                let mut at_bag = items.as_mut().map(|node| node.bind_mut());
+                if at_bag.as_ref().is_some_and(|bag| bag.at_work()) {
+                    return false;
+                }
                 let mut stage = Stage {
                     world,
                     owner,

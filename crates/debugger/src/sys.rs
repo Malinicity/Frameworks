@@ -18,7 +18,7 @@ use std::sync::{Mutex, MutexGuard};
 mod symbols;
 pub use symbols::{
     address_of, function_at, line_at, local, module_of, symbol_address, symbols_load,
-    symbols_start, symbols_stop,
+    symbols_start, symbols_stop, symbols_unload,
 };
 
 /// `dbghelp` allows one caller at a time, whatever process each asks about, and
@@ -97,6 +97,8 @@ unsafe extern "system" {
     ) -> i32;
     fn FlushInstructionCache(process: Handle, address: *const c_void, size: usize) -> i32;
     fn OpenThread(access: u32, inherit: i32, id: u32) -> Handle;
+    fn SuspendThread(thread: Handle) -> u32;
+    fn ResumeThread(thread: Handle) -> u32;
     fn GetThreadContext(thread: Handle, context: *mut Context) -> i32;
     fn SetThreadContext(thread: Handle, context: *const Context) -> i32;
     fn DebugBreakProcess(process: Handle) -> i32;
@@ -210,33 +212,63 @@ pub fn path_of(file: usize) -> Option<PathBuf> {
     }
 }
 
-fn with_context<T>(
-    thread: u32,
-    change: impl FnOnce(&mut Context) -> Option<T>,
-) -> io::Result<Option<T>> {
+fn with_thread<T>(thread: u32, act: impl FnOnce(Handle) -> io::Result<T>) -> io::Result<T> {
     // SAFETY: plain integers; a null handle is checked below.
     let opened = unsafe { OpenThread(THREAD_ALL_ACCESS, 0, thread) };
     if opened.is_null() {
         return Err(io::Error::last_os_error());
     }
-    let mut context = Context([0; 1232]);
-    put32(&mut context, FLAGS_AT, CONTEXT_FULL);
-    // SAFETY: `context` is a live, aligned CONTEXT; `opened` is a thread handle.
-    let got = checked(unsafe { GetThreadContext(opened, &raw mut context) });
-    let result = got.and_then(|()| {
-        let value = change(&mut context);
-        match value {
-            Some(_) => {
-                // SAFETY: as above.
-                checked(unsafe { SetThreadContext(opened, &raw const context) })?;
-                Ok(value)
-            }
-            None => Ok(None),
-        }
-    });
+    let result = act(opened);
     // SAFETY: `opened` was returned by `OpenThread` above.
     let _ = unsafe { CloseHandle(opened) };
     result
+}
+
+/// Whether `change` was made to the suspend count of `thread`; a thread that
+/// is ending refuses it, and runs none of its code again.
+fn counted(thread: u32, change: unsafe extern "system" fn(Handle) -> u32) -> io::Result<bool> {
+    const ACCESS_DENIED: i32 = 5;
+    with_thread(thread, |opened| {
+        // SAFETY: `opened` is a thread handle.
+        if unsafe { change(opened) } != u32::MAX {
+            return Ok(true);
+        }
+        let error = io::Error::last_os_error();
+        match error.raw_os_error() {
+            Some(ACCESS_DENIED) => Ok(false),
+            _ => Err(error),
+        }
+    })
+}
+
+/// Keep `thread` from running, whether or not an event holds the process.
+/// False when it is ending.
+pub fn suspend(thread: u32) -> io::Result<bool> {
+    counted(thread, SuspendThread)
+}
+
+/// Undo one `suspend`.
+pub fn unsuspend(thread: u32) -> io::Result<()> {
+    counted(thread, ResumeThread).map(|_| ())
+}
+
+fn with_context<T>(
+    thread: u32,
+    change: impl FnOnce(&mut Context) -> Option<T>,
+) -> io::Result<Option<T>> {
+    with_thread(thread, |opened| {
+        let mut context = Context([0; 1232]);
+        put32(&mut context, FLAGS_AT, CONTEXT_FULL);
+        // SAFETY: `context` is a live, aligned CONTEXT; `opened` is a thread
+        // handle.
+        checked(unsafe { GetThreadContext(opened, &raw mut context) })?;
+        let value = change(&mut context);
+        if value.is_some() {
+            // SAFETY: as above.
+            checked(unsafe { SetThreadContext(opened, &raw const context) })?;
+        }
+        Ok(value)
+    })
 }
 
 fn put32(context: &mut Context, at: usize, value: u32) {

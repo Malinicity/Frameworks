@@ -17,6 +17,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use watch::Link;
 
+mod pay;
 mod watch;
 
 /// The marker the quests put on the events their rewards raise.
@@ -71,6 +72,9 @@ impl QuestJournal {
             fail(&["RPG: the journal is not ready, or no content is installed."]);
             return None;
         };
+        if Self::at_work(&log) {
+            return None;
+        }
         self.read_items_if_dirty();
         let result = work(&mut log.borrow_mut(), &content);
         self.announce();
@@ -120,8 +124,9 @@ impl QuestJournal {
             .is_some_and(|done| done)
     }
 
-    pub(crate) fn hear_id(&mut self, key: quest_core::EventKey) {
-        self.edit(|log, _| log.hear(key, 1));
+    /// False when the journal cannot take it now.
+    pub(crate) fn hear_id(&mut self, key: quest_core::EventKey) -> bool {
+        self.edit(|log, _| log.hear(key, 1)).is_some()
     }
 
     pub(crate) fn log(&self) -> Option<Rc<RefCell<QuestLog>>> {
@@ -149,59 +154,6 @@ impl QuestJournal {
                 .is_some_and(|id| log.abandon(id).is_ok())
         })
         .is_some_and(|done| done)
-    }
-
-    /// Hands in a finished quest: the reward is paid in one step, or nothing changes.
-    #[func]
-    pub fn turn_in_quest(&mut self, name: StringName) -> bool {
-        let (Some(content), Some(mut bag), Some(owner)) =
-            (current(&self.content), self.bag_node(), self.owner)
-        else {
-            fail(&["RPG: the journal needs its bag and its entity to pay a reward."]);
-            return false;
-        };
-        let Some(id) = content.quest(&name.to_string()) else {
-            return false;
-        };
-        let Some(log) = self.log.clone() else {
-            return false;
-        };
-        self.read_items_if_dirty();
-        let mut lost = 0;
-        let done = {
-            let mut at_bag = bag.bind_mut();
-            let Some(inventory) = at_bag.inventory.as_mut() else {
-                return false;
-            };
-            let paid = log.borrow_mut().turn_in(id, |reward| {
-                let Some(reward) = reward else {
-                    return Ok(());
-                };
-                let paying = with_world(|world| {
-                    content.rewards.pay(reward, ORIGIN, world, owner, inventory)
-                });
-                match paying {
-                    Ok(Ok(paid)) => {
-                        lost = paid.events_lost;
-                        Ok(())
-                    }
-                    _ => Err(()),
-                }
-            });
-            paid.is_ok()
-        };
-        if done {
-            // What was paid is read before anyone is told of the payment.
-            self.resync();
-        }
-        self.announce();
-        if done {
-            bag.signals().items_changed().emit();
-            if lost > 0 {
-                self.signals().reward_events_lost().emit(&name, whole(lost));
-            }
-        }
-        done
     }
 
     /// 0 locked, 1 available, 2 active, 3 completed, 4 failed, 5 abandoned, -1 unknown.
@@ -325,8 +277,10 @@ impl QuestJournal {
 
     #[func]
     pub fn save_bytes(&self) -> PackedByteArray {
+        // A quest paid half way is not a state to keep.
         let bytes = self
             .fresh_log()
+            .filter(|log| !Self::at_work(log))
             .and_then(|log| log.borrow().to_bytes().ok());
         bytes.map_or_else(PackedByteArray::new, PackedByteArray::from)
     }
@@ -340,6 +294,9 @@ impl QuestJournal {
             return false;
         };
         let log = Rc::clone(log);
+        if Self::at_work(&log) {
+            return false;
+        }
         let Ok(mut loaded) = QuestLog::from_bytes(Rc::clone(&content.book), bytes.as_slice())
         else {
             return false;

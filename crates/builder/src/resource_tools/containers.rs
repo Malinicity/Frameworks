@@ -6,6 +6,7 @@
 
 use super::moves::Known;
 use super::quote;
+use super::scratch::{held_in, relative};
 use crate::json::Json;
 use crate::project::{Text, project_files, unquoted};
 use crate::store::StoreError;
@@ -27,8 +28,7 @@ fn imported(record: String) -> Option<String> {
     if text.value(params, "gltf/embedded_image_handling")?.trim() != EXTRACTED {
         return None;
     }
-    let path = unquoted(text.value(text.section("remap")?, "path")?.trim())?;
-    Some(path.strip_prefix("res://")?.to_owned())
+    unquoted(text.value(text.section("remap")?, "path")?.trim())
 }
 
 /// The rows of the question: the name of a model, its file, the imported resource and the record
@@ -45,7 +45,8 @@ pub(super) fn asked(project: &Path, cancel: &AtomicBool) -> Result<String, Store
         let Some(made) = imported(record) else {
             continue;
         };
-        let made = project.join(made);
+        // The record is the project's: the engine is not sent outside it.
+        let made = held_in(project, &relative(&made)?)?;
         let name = model
             .strip_prefix(project)
             .map_err(|_| StoreError::Refused("a model is outside the project"))?;

@@ -24,6 +24,7 @@ mod types;
 mod unknown;
 mod values;
 
+pub(crate) use admission::Need;
 pub use admission::{SymbolError, valid_identifier};
 pub use classes::unqualified;
 pub use content::{

@@ -95,7 +95,7 @@ impl Session {
                 Err(error) => {
                     for address in patched {
                         drop(self.set_armed(address, false));
-                        self.traps.remove(&address);
+                        self.forget(address);
                     }
                     return Err(error);
                 }
@@ -134,13 +134,16 @@ impl Session {
             .collect();
         for address in unwanted {
             self.set_armed(address, false)?;
-            self.traps.remove(&address);
-            self.lifted.insert(address);
-            if self.rearm == Some(address) {
-                self.rearm = None;
-            }
+            self.forget(address);
         }
         Ok(())
+    }
+
+    /// Drop the trap at `address`, whose byte is back. A thread may have run it
+    /// and not been heard of yet, so the address stays known.
+    fn forget(&mut self, address: u64) {
+        self.traps.remove(&address);
+        self.lifted.insert(address);
     }
 
     /// The address of the code on exactly this line of the loaded library.
@@ -152,7 +155,12 @@ impl Session {
 
     /// Note that breakpoint `index` stands at `address`, patching it when it
     /// is the first to ask; whether it was patched now.
-    fn claim(&mut self, address: u64, index: usize, position: Position) -> Result<bool, Error> {
+    pub(super) fn claim(
+        &mut self,
+        address: u64,
+        index: usize,
+        position: Position,
+    ) -> Result<bool, Error> {
         let (role, use_depth) = position;
         if let Some(trap) = self.traps.get_mut(&address) {
             // A step's own trap takes the role of the first to ask for it.
@@ -235,10 +243,7 @@ impl Session {
         if self.ended.is_none() {
             self.set_armed(address, false)?;
         }
-        self.traps.remove(&address);
-        if self.rearm == Some(address) {
-            self.rearm = None;
-        }
+        self.forget(address);
         Ok(())
     }
 }

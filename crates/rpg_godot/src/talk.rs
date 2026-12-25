@@ -160,9 +160,17 @@ impl DialogueRunner {
                 return Fed::Stopped;
             }
         }
+        // Told once the dialogue is settled. A refused trade changed nothing: the bag has
+        // nothing new to tell.
+        if done && let Some(bag) = bag.as_mut().filter(|bag| bag.is_instance_valid()) {
+            let _released = self.base_mut();
+            bag.signals().items_changed().emit();
+        }
         Fed::Went(flow)
     }
 
+    /// Runs the actions with the node not borrowed: what they tell may ask this runner,
+    /// which refuses to be changed while `actions` is lent. False when a trade was refused.
     fn run_actions(
         &mut self,
         actions: &[Action],
@@ -178,24 +186,21 @@ impl DialogueRunner {
         let mut all = true;
         let mut journal = journal;
         for (at, action) in actions.iter().enumerate() {
-            let done = perform_with(
-                &content,
-                owner,
-                &mut bag.as_mut(),
-                &mut journal.as_mut(),
-                *action,
-            );
+            let done = {
+                let _released = self.base_mut();
+                perform_with(
+                    &content,
+                    owner,
+                    &mut bag.as_mut(),
+                    &mut journal.as_mut(),
+                    *action,
+                )
+            };
             if !done {
                 all = false;
                 let index = whole(at);
                 self.signals().action_refused().emit(index);
             }
-        }
-        // A refused trade changed nothing: the bag has nothing new to tell.
-        if (all || !trades)
-            && let Some(bag) = bag.as_mut()
-        {
-            bag.signals().items_changed().emit();
         }
         all || !trades
     }

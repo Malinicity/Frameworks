@@ -230,6 +230,11 @@ impl Studio {
             Nav::Read(token, shelf, wish) if token == self.travel.token => {
                 self.travel.reading = false;
                 self.travel.shelf = shelf;
+                // A rename asks a decision, which cannot take the place of another.
+                if self.files.dialog.is_some() && matches!(wish, Wish::Rename(..)) {
+                    self.status = "It was not renamed · ask again";
+                    return Task::none();
+                }
                 self.consulted(wish)
             }
             Nav::Read(..) => Task::none(),

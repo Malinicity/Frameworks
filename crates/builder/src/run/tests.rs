@@ -3,9 +3,11 @@
 
 use super::{Failure, capture, follow};
 use std::env;
+use std::fs;
 use std::io;
+use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -38,6 +40,59 @@ fn leaves_a_descendant_and_stays() -> io::Result<()> {
     leaves_a_descendant()?;
     thread::sleep(HOLDS);
     Ok(())
+}
+
+/// Where the processes of the cancellation test write how far they got.
+const MARKS: &str = "FRAMEWORKS_RUN_MARKS";
+/// How long after it started a descendant says that it is still there.
+const LATER: Duration = Duration::from_secs(3);
+
+#[test]
+#[ignore = "started by the tests of this module"]
+fn marks_that_it_outlived() -> io::Result<()> {
+    let Some(marks) = env::var_os(MARKS).map(PathBuf::from) else {
+        return Ok(());
+    };
+    fs::write(marks.join("started"), "")?;
+    thread::sleep(LATER);
+    fs::write(marks.join("outlived"), "")
+}
+
+#[test]
+#[ignore = "started by the tests of this module"]
+#[allow(clippy::zombie_processes, reason = "leaving it behind is the case")]
+fn starts_a_marking_descendant_and_stays() -> io::Result<()> {
+    this_test("run::tests::marks_that_it_outlived")?.spawn()?;
+    thread::sleep(HOLDS);
+    Ok(())
+}
+
+#[test]
+fn cancelling_a_tool_ends_what_it_started() -> io::Result<()> {
+    let name = ["frameworks-run-", &std::process::id().to_string()].concat();
+    let marks = env::temp_dir().join(name);
+    fs::create_dir_all(&marks)?;
+    let mut tool = this_test("run::tests::starts_a_marking_descendant_and_stays")?;
+    tool.env(MARKS, &marks);
+    let cancel = AtomicBool::new(false);
+    let answer = thread::scope(|scope| {
+        scope.spawn(|| {
+            let asked = Instant::now();
+            while !marks.join("started").exists() && asked.elapsed() < HOLDS {
+                thread::sleep(Duration::from_millis(10));
+            }
+            cancel.store(true, Ordering::Release);
+        });
+        capture(tool, &cancel, HOLDS)
+    });
+    assert!(matches!(answer, Err(Failure::Cancelled)));
+    assert!(marks.join("started").exists(), "nothing was started");
+    thread::sleep(LATER * 2);
+    assert!(
+        !marks.join("outlived").exists(),
+        "what the tool started outlived the cancellation"
+    );
+    fs::remove_dir_all(&marks)
 }
 
 #[test]

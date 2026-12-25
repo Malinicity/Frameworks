@@ -359,7 +359,7 @@ fn golden() -> Result<Symbols, &'static str> {
         ("Nerves", nerves()),
         ("Triage", triage()?),
     ];
-    Ok(symbols_with(
+    let mut out = symbols_with(
         trees,
         vec![
             ("Flank", flank()?),
@@ -369,7 +369,21 @@ fn golden() -> Result<Symbols, &'static str> {
             ("Spread", choices::shaped("annulus", "square", "random")?),
             ("Lattice", choices::shaped("grid", "constant", "top")?),
         ],
-    ))
+    );
+    // Numbered after the queries, which the trees above name by number.
+    let later = [
+        ("Volley", linked::volley()?),
+        ("Shooter", linked::shooter(SymbolId::new(23))),
+        ("Squad", linked::squad(SymbolId::new(24))),
+    ];
+    for (id, (name, tree)) in (23..).zip(later) {
+        out.contents.push(Content {
+            id: SymbolId::new(id),
+            name: name.into(),
+            what: Held::StateTree(tree),
+        });
+    }
+    Ok(out)
 }
 
 fn symbols(trees: Vec<(&str, StateTree)>) -> Symbols {

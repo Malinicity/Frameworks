@@ -2,10 +2,12 @@
 //! the tags are the game's, and an instance keeps only its pending tasks.
 
 mod board;
+mod facts;
 mod observed;
 mod value;
 
 pub use board::Board;
+pub use facts::Facts;
 pub use observed::Observed;
 pub use value::{MAX_VARIABLES, Value};
 
@@ -18,8 +20,8 @@ use crate::{MAX_EVENTS, MAX_TASKS};
 use core::error::Error;
 use core::fmt;
 use dialogue_core::Action;
-use gas_core::identity::{AttributeId, EntityId};
-use gas_core::tags::{Match, TagId, TagTable};
+use gas_core::identity::EntityId;
+use gas_core::tags::{TagId, TagTable};
 use gas_core::world::{AbilityDefinition, ScopeSet, World};
 use snapshot::{Reader, SnapshotError, Writer};
 use std::rc::Rc;
@@ -100,80 +102,6 @@ pub enum Derived {
     Items(u32),
     /// Whether the actor could activate the ability of this row now.
     Ready(u32),
-}
-
-/// What the rules of a compiled tree can ask of the game.
-pub struct Facts<'a> {
-    world: &'a World,
-    owner: Option<EntityId>,
-    tags: &'a [TagId],
-    holdings: Option<&'a dyn Holdings>,
-    board: Option<&'a Board>,
-    observed: Observed,
-    variables: &'static [(&'static str, Value)],
-    derived: &'static [(u16, Derived)],
-}
-
-impl Facts<'_> {
-    /// The number the variable at this place holds now; not a number when the
-    /// game has nothing to read it from, which no rule or score takes.
-    pub fn value(&self, at: usize) -> f64 {
-        let mut read = self.derived.iter();
-        if let Some((_, source)) = read.find(|held| usize::from(held.0) == at) {
-            return self.read(at, *source);
-        }
-        let written = self.board.and_then(|board| board.value(at));
-        let declared = self.variables.get(at).map(|held| held.1);
-        match written.or(declared) {
-            // An actor that is gone is not the same as none.
-            Some(Value::Actor(Some(id))) if self.world.tags(id).is_none() => f64::NAN,
-            held => held.map_or(0.0, Value::number),
-        }
-    }
-
-    /// Whether the actor holds the tag at this place of the tree's tags.
-    pub fn has(&self, tag: usize) -> bool {
-        let held = self.owner.and_then(|owner| self.world.tags(owner));
-        match (held, self.tags.get(tag)) {
-            (Some(held), Some(tag)) => held.has(*tag, Match::Hierarchical),
-            _ => false,
-        }
-    }
-
-    /// How many of this item the actor holds; none without a bag.
-    pub fn item_count(&self, key: u32) -> i64 {
-        self.holdings.map_or(0, |held| held.item_count(key))
-    }
-
-    /// Where this quest of the actor stands; locked without a quest log.
-    pub fn quest_state(&self, key: u32) -> u8 {
-        self.holdings.map_or(0, |held| held.quest_state(key))
-    }
-
-    /// The value of this attribute of the actor; not a number when it has none.
-    pub fn attribute(&self, key: u32) -> f64 {
-        let number = u16::try_from(key).ok();
-        let held = self.owner.and_then(|owner| self.world.attributes(owner));
-        let value = held
-            .zip(number)
-            .and_then(|(held, number)| held.current(AttributeId::new(number)));
-        value.map_or(f64::NAN, f64::from)
-    }
-
-    fn read(&self, at: usize, source: Derived) -> f64 {
-        match source {
-            Derived::Attribute(key) => self.attribute(key),
-            Derived::Ratio(of, over) => {
-                let ratio = self.attribute(of) / self.attribute(over);
-                if ratio.is_finite() { ratio } else { f64::NAN }
-            }
-            Derived::Items(key) => {
-                let held = self.holdings.filter(|held| held.counts_items());
-                held.map_or(f64::NAN, |held| held.item_count(key) as f64)
-            }
-            Derived::Ready(_) => self.observed.value(at),
-        }
-    }
 }
 
 /// The code of one tree. The compiler writes it; it can be written by hand.
@@ -296,6 +224,8 @@ impl Compiled {
             tags: &self.tags,
             holdings: actor.holdings,
             observed: actor.observed,
+            starts: &[],
+            under: None,
         }
     }
 }

@@ -33,7 +33,7 @@ fn start() -> Made<Start> {
     })
 }
 
-fn version(
+pub fn version(
     data: &DocumentData,
     change: impl FnOnce(&mut Fixture) -> Outcome,
 ) -> Made<DocumentData> {
@@ -71,7 +71,11 @@ fn signed(fixture: &mut Fixture, id: SymbolId, parameter: &str) -> Outcome {
     Ok(())
 }
 
-fn proposal(base: &DocumentData, local: &DocumentData, external: &DocumentData) -> Made<Proposal> {
+pub fn proposal(
+    base: &DocumentData,
+    local: &DocumentData,
+    external: &DocumentData,
+) -> Made<Proposal> {
     let proposal = Proposal::new(base, local, external);
     Ok(proposal.map_err(MergeError::message)?)
 }

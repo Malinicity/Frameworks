@@ -38,10 +38,15 @@ impl ItemBag {
         let (Some(gear), Some(content)) = (self.gear.as_ref(), current(&self.content)) else {
             return false;
         };
-        content.slot(&slot.to_string()).is_some_and(|slot| {
-            gear.try_borrow()
-                .is_ok_and(|gear| gear.worn_in(slot).is_some())
-        })
+        content
+            .slot(&slot.to_string())
+            .is_some_and(|slot| match self.lent {
+                // While the equipment is at work: what was worn when it began.
+                Some(worn) => worn.contains(slot),
+                None => gear
+                    .try_borrow()
+                    .is_ok_and(|gear| gear.worn_in(slot).is_some()),
+            })
     }
 
     /// Uses up an item made to be used: its effects apply and a unit goes.
@@ -56,6 +61,10 @@ impl ItemBag {
     /// The bag and what is worn, as one record.
     #[func]
     pub fn save_bytes(&self) -> PackedByteArray {
+        // Half of a wear or of a payment is not a state to keep.
+        if self.at_work() {
+            return PackedByteArray::new();
+        }
         let bytes = match (self.gear.as_ref(), self.inventory.as_ref()) {
             (Some(gear), Some(bag)) => gear
                 .try_borrow()

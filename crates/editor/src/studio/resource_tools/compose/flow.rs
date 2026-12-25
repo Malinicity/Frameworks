@@ -290,7 +290,15 @@ impl Studio {
         spawn(
             move || {
                 let still = || proposal.unchanged(&project);
-                publish(Some(&warrant), (&state, &project, &engine), &batch, still)
+                // The panel has no Cancel for a write.
+                let never = AtomicBool::new(false);
+                publish(
+                    Some(&warrant),
+                    (&state, &project, &engine),
+                    &batch,
+                    &never,
+                    still,
+                )
             },
             move |answer| answered(operation, answer),
         )

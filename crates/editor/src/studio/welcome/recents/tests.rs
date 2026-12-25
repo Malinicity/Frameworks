@@ -176,6 +176,20 @@ fn a_damaged_list_is_kept_until_the_user_resets_it() -> Outcome {
 }
 
 #[test]
+fn a_late_failure_of_the_first_read_leaves_a_newer_list_alone() -> Outcome {
+    let mut desk = Desk::new("late", None)?;
+    let root = desk.game("Alpha", "Alpha Quest")?;
+    desk.visit(&root);
+    assert_eq!(desk.titles(), ["Alpha Quest"]);
+    let said = desk.studio.status;
+    let lost = Refused::Read(crate::storage::StoreError::Interrupted);
+    desk.hub(Msg::Projects(Err(lost)));
+    assert_eq!(desk.studio.hub.recents().refused(), None);
+    assert_eq!(desk.studio.status, said);
+    Ok(())
+}
+
+#[test]
 fn a_moved_project_keeps_one_row_and_its_name_after_locate() -> Outcome {
     let mut desk = Desk::new("located", None)?;
     let old = desk.game("Old", "Alpha Quest")?;

@@ -324,6 +324,35 @@ fn warmed_operations_do_not_allocate() {
     });
 }
 
+/// What lends an inventory out works on a copy it keeps for that: taking the
+/// content into it, working there and putting it back allocates nothing.
+#[test]
+fn a_kept_copy_takes_the_content_and_works_without_allocating() {
+    check(|| {
+        let mut bag = grid(8, 8, Some(50_000), 32)?;
+        let potion = offer(&bag, POTION, 3)?;
+        let ring = offer(&bag, RING, 1)?;
+        bag.add_units(potion).ok()?;
+        let mut spare = bag.clone();
+        let mut failures = 0;
+        let used = measure(|| {
+            for _ in 0..16 {
+                spare.clone_from(&bag);
+                let Ok(id) = spare.add(ring) else {
+                    failures += 1;
+                    continue;
+                };
+                failures += u32::from(spare.take(id, 1).is_err());
+                failures += u32::from(spare.add_units(potion).is_err());
+                std::mem::swap(&mut bag, &mut spare);
+            }
+        });
+        assert_eq!((used.count_total, failures), (0, 0));
+        assert_eq!(bag.iter().map(|(_, item)| item.count).sum::<u32>(), 51);
+        Some(())
+    });
+}
+
 /// A save belongs to the content it was made for: the same shape under another signature, or
 /// under none, is refused, and a bag of content with no signature cannot be saved.
 #[test]

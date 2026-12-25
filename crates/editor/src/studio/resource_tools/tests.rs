@@ -223,7 +223,8 @@ fn a_project_whose_files_are_not_settled_is_not_imported() -> Outcome {
     });
     assert!(cut.is_err());
     let engine = desk.scratch.file("engine.cmd");
-    let said = import(Some(&warrant), &state, &engine, &project)
+    let never = AtomicBool::new(false);
+    let said = import(Some(&warrant), &state, &engine, &project, &never)
         .err()
         .ok_or("it was imported")?;
     assert!(said.contains(RECOVERY), "{said}");
@@ -312,10 +313,26 @@ fn a_grant_that_is_withdrawn_stops_an_import_before_the_engine() -> Outcome {
     fs::remove_file(file)?;
     // The engine would be refused by its name: the grant is asked first.
     let engine = desk.scratch.file("no-engine.exe");
-    let said = import(Some(&warrant), &state, &engine, &project);
+    let never = AtomicBool::new(false);
+    let said = import(Some(&warrant), &state, &engine, &project, &never);
     assert_eq!(said.err().as_deref(), Some(SAFE_MODE));
     // The failed check left the session in Safe Mode.
     assert!(desk.studio.admitted().is_none());
+    Ok(())
+}
+
+#[test]
+fn a_cancelled_call_starts_no_import() -> Outcome {
+    let mut desk = Desk::new()?;
+    desk.studio.allow_project()?;
+    let warrant = desk.studio.admitted().ok_or("not allowed")?;
+    let (project, state) = (desk.project()?, desk.scratch.file("state"));
+    // An import that got as far as the engine would be refused by its name.
+    let engine = desk.scratch.file("no-engine.exe");
+    let cancel = AtomicBool::new(true);
+    let said = import(Some(&warrant), &state, &engine, &project, &cancel);
+    let said = said.err().ok_or("it was imported")?;
+    assert!(said.contains("it was stopped"), "{said}");
     Ok(())
 }
 

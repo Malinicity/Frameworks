@@ -250,6 +250,31 @@ fn the_keyboard_goes_through_the_results_and_shows_one() -> Outcome {
     Ok(())
 }
 
+/// The read of the project answers on its own: whatever its author does by
+/// then, it is taken and it dismisses nothing.
+#[test]
+fn the_read_of_the_project_arrives_like_any_other_answer() -> Outcome {
+    use crate::studio::Menu;
+    use crate::studio::files::Dialog;
+    let (mut studio, ..) = two()?;
+    let read = |studio: &Studio, wish| Nav::Read(studio.travel.token, Default::default(), wish);
+    studio.menu = Some(Menu::File);
+    studio.travel.reading = true;
+    let answer = read(&studio, super::Wish::Depends);
+    go(&mut studio, answer);
+    assert!(!studio.travel.reading);
+    assert_eq!(studio.menu, Some(Menu::File));
+    studio.files.ask(Dialog::Commands(String::new()));
+    studio.travel.reading = true;
+    let symbol = visual::graph::SymbolId::new(1);
+    let answer = read(&studio, super::Wish::Rename(symbol, String::from("speed")));
+    go(&mut studio, answer);
+    assert!(!studio.travel.reading);
+    // A rename does not take the place of the decision in front.
+    assert!(matches!(studio.files.dialog, Some(Dialog::Commands(_))));
+    Ok(())
+}
+
 #[test]
 fn the_browser_lists_the_rules_the_documents_declare() -> Outcome {
     use crate::studio::contents::{Msg, RowMsg};

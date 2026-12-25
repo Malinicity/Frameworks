@@ -213,9 +213,10 @@ impl Studio {
 
     pub(super) fn projects_read(&mut self, read: Result<List, Refused>) -> Task<Message> {
         match read {
-            // A project opened meanwhile has already written a newer one.
-            Ok(list) if self.hub.recents.list.is_none() => self.hub.recents.take(list),
-            Ok(_) => {}
+            // A project opened meanwhile has already written a newer one, and
+            // then neither what was read nor why it was not counts.
+            _ if self.hub.recents.list.is_some() => {}
+            Ok(list) => self.hub.recents.take(list),
             Err(why) => {
                 self.status = why.message();
                 self.hub.recents.refused = Some(why);

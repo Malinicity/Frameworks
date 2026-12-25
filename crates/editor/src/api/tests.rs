@@ -19,6 +19,20 @@ type Outcome = Result<(), Box<dyn Error>>;
 
 const DESCRIBE: &str = r#"{"version":1,"id":"7","verb":"describe_project"}"#;
 
+#[test]
+fn a_proposal_is_told_apart_by_what_it_would_write() {
+    let written = |after: &[u8]| {
+        let file = builder::Replace {
+            path: String::from("top.tscn"),
+            before: b"held".to_vec(),
+            after: after.to_vec(),
+        };
+        super::tools::digest("Rename", &[], &[], (&[], &[file]))
+    };
+    assert_eq!(written(b"seen"), written(b"seen"));
+    assert_ne!(written(b"seen"), written(b"else"));
+}
+
 /// The text of a document with one empty graph.
 fn document(id: u128) -> Result<String, Box<dyn Error>> {
     let graph = NamedGraph {

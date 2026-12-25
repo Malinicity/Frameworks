@@ -14,18 +14,22 @@ use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 mod events;
 mod judge;
+mod running;
 mod shown;
 mod stepping;
+#[cfg(test)]
+mod tests;
 mod traps;
 mod waits;
 mod walk;
 
+use running::Passing;
 use traps::Trap;
 
 const DEBUG_ONLY_THIS_PROCESS: u32 = 0x2;
@@ -40,6 +44,8 @@ const RBP: u32 = 334;
 struct Module {
     base: u64,
     path: PathBuf,
+    /// Whether its symbols were loaded.
+    symbols: bool,
 }
 
 /// Where the process is frozen: the thread whose event is held, and the one
@@ -48,6 +54,9 @@ struct Module {
 struct Held {
     event: u32,
     focus: u32,
+    /// Whether the focus was paused before it ran what it stands at: a trap
+    /// there is still to be hit.
+    paused: bool,
 }
 
 /// What ended a wait.
@@ -81,8 +90,15 @@ pub struct Session {
     use_depth: Option<usize>,
     /// The registers of each frame of the last stack that was asked for.
     walked: Vec<Registers>,
-    /// A trap lifted to run the instruction it covers.
-    rearm: Option<u64>,
+    /// The threads of the process.
+    threads: BTreeSet<u32>,
+    /// A trap lifted for one thread to run the instruction it covers.
+    passing: Option<Passing>,
+    /// The thread that was last let go to run one instruction.
+    stepping: Option<u32>,
+    /// A thread whose step waits while another gets off a trap, and whether
+    /// the step was reported meanwhile.
+    aside: Option<(u32, bool)>,
     breaking: bool,
     started: bool,
     ended: Option<u32>,
@@ -141,7 +157,10 @@ impl Session {
             operations: Operations::new(),
             use_depth: None,
             walked: Vec::new(),
-            rearm: None,
+            threads: BTreeSet::new(),
+            passing: None,
+            stepping: None,
+            aside: None,
             breaking: false,
             started: false,
             ended: None,
@@ -310,46 +329,6 @@ impl Session {
         Ok(sys::registers(held.focus)?)
     }
 
-    /// Let the process execute: one instruction when `single`, otherwise
-    /// until the next event that stops it.
-    fn go(&mut self, single: bool, deadline: Instant) -> Result<Ev, Error> {
-        if self.ended.is_some() {
-            return Err(Error::Ended);
-        }
-        self.take_points()?;
-        self.use_depth = None;
-        if self.started {
-            // While the event is still held, so that no thread is running yet.
-            if self.module.is_some() {
-                self.watch.resuming(self.process)?;
-            }
-            self.walked.clear();
-            let held = self.held.take().ok_or(Error::NotStopped)?;
-            let regs = sys::registers(held.focus)?;
-            let over = self.armed(regs.rip);
-            if over {
-                self.set_armed(regs.rip, false)?;
-                self.rearm = Some(regs.rip);
-            }
-            let flags = if single || over {
-                regs.eflags | TRAP
-            } else {
-                regs.eflags & !TRAP
-            };
-            if flags != regs.eflags {
-                sys::jump(held.focus, regs.rip, flags)?;
-            }
-            sys::resume(self.pid, held.event, true)?;
-            let event = self.wait_event(deadline)?;
-            if !single && over && matches!(event, Ev::Step) {
-                return self.go(false, deadline);
-            }
-            return Ok(event);
-        }
-        self.started = true;
-        self.wait_event(deadline)
-    }
-
     fn stop_of(&mut self, event: Ev, stepping: bool) -> Result<Option<Stop>, Error> {
         Ok(match event {
             // A trap that is only the step's own stops nobody.
@@ -383,26 +362,6 @@ impl Session {
             tap.look(self.process, now);
         }
         self.watch.look(self.process, now);
-    }
-
-    fn wait_event(&mut self, deadline: Instant) -> Result<Ev, Error> {
-        loop {
-            self.look(false);
-            self.take_points()?;
-            let asked = self.pause.swap(false, Ordering::AcqRel);
-            if !self.breaking && (asked || Instant::now() >= deadline) {
-                sys::interrupt(self.process)?;
-                self.breaking = true;
-            }
-            let Some(event) = sys::wait(50) else {
-                continue;
-            };
-            if let Some(found) = self.handle(&event)? {
-                // What led to the stop is handed on with it.
-                self.look(true);
-                return Ok(found);
-            }
-        }
     }
 }
 

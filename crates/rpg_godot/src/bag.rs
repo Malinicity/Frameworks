@@ -5,16 +5,17 @@
 //! (`item_index_at`), which a graph can store and give back.
 
 use crate::content::{Content, content, current, fail, whole};
-use gas_godot::{AbilitySystemComponent, find_for_node, with_world, with_world_or_later};
+use gas_godot::{AbilitySystemComponent, find_for_node, with_world_or_later};
 use godot::classes::notify::NodeNotification;
 use godot::classes::{INode, Node};
 use godot::prelude::*;
 use inventory_core::equipment::Equipment;
-use inventory_core::{Inventory, ItemId, Need, Placement};
+use inventory_core::{Inventory, ItemId, Need, Placement, SlotSet};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 mod bundle;
+mod lend;
 mod reads;
 
 #[derive(GodotClass)]
@@ -25,6 +26,11 @@ pub struct ItemBag {
     /// Shared only to be read by a save of the entity that wears it.
     pub(crate) gear: Option<Rc<RefCell<Equipment>>>,
     pub(crate) content: Option<Rc<Content>>,
+    /// While the inventory is lent out: the slots that were filled when it left.
+    pub(crate) lent: Option<SlotSet>,
+    /// The room a lent copy is worked in, made when the bag is, so that lending
+    /// does not allocate.
+    pub(crate) spare: Option<Inventory>,
 }
 
 #[godot_api]
@@ -54,40 +60,15 @@ impl ItemBag {
     fn edit(this: &mut Gd<Self>, work: impl FnOnce(&mut Inventory, &Content) -> bool) -> bool {
         let done = {
             let mut held = this.bind_mut();
+            if held.at_work() {
+                return false;
+            }
             let content = current(&held.content);
             let (Some(inventory), Some(content)) = (held.inventory.as_mut(), content) else {
                 fail(&["RPG: the bag is not ready, or no content is installed."]);
                 return false;
             };
             work(inventory, &content)
-        };
-        if done {
-            this.signals().items_changed().emit();
-        }
-        done
-    }
-
-    /// Runs `work` on the bag, the world and the equipment of this entity, and tells listeners
-    /// afterwards, with no borrow held.
-    pub(crate) fn wear(
-        this: &mut Gd<Self>,
-        work: impl FnOnce(&mut Equipment, &mut gas_core::world::World, &mut Inventory, &Content) -> bool,
-    ) -> bool {
-        let done = {
-            let mut held = this.bind_mut();
-            let held = &mut *held;
-            let content = current(&held.content);
-            let (Some(inventory), Some(gear), Some(content)) =
-                (held.inventory.as_mut(), held.gear.as_ref(), content)
-            else {
-                fail(&["RPG: the bag is not ready, or no content is installed."]);
-                return false;
-            };
-            let Ok(mut gear) = gear.try_borrow_mut() else {
-                fail(&["RPG: the bag is already at work."]);
-                return false;
-            };
-            with_world(|world| work(&mut gear, world, inventory, &content)).is_ok_and(|done| done)
         };
         if done {
             this.signals().items_changed().emit();
@@ -337,6 +318,9 @@ impl ItemBag {
         let done = {
             let mut here = this.bind_mut();
             let mut there = other.bind_mut();
+            if here.at_work() || there.at_work() {
+                return false;
+            }
             if current(&here.content).is_none() || current(&there.content).is_none() {
                 fail(&["RPG: the bag is not ready, or no content is installed."]);
                 return false;
@@ -366,6 +350,7 @@ impl INode for ItemBag {
             return;
         };
         self.inventory = Inventory::new(Rc::clone(&content.catalog), content.rules);
+        self.spare = self.inventory.clone();
         let entity = self.entity_node().and_then(|node| node.bind().entity());
         self.gear = entity.map(|entity| Rc::new(RefCell::new(Equipment::new(entity))));
         if let (Some(node), Some(gear)) = (self.entity_node(), self.gear.as_ref()) {
@@ -392,6 +377,8 @@ impl INode for ItemBag {
         // What the worn items brought leaves with the bag. The entity may outlive it, and the
         // world may be at work: then the removal waits for it.
         if let Some(gear) = self.gear.take() {
+            // The removal tells signals, and whoever hears them may still ask this bag.
+            let _released = self.base_mut();
             with_world_or_later(move |world| {
                 let taken = gear
                     .try_borrow_mut()

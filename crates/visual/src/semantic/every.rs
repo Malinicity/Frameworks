@@ -57,27 +57,51 @@ impl Symbols {
     /// Every typed default of the declarations. The rows of the tables are
     /// values of their own.
     pub fn each_default(&self) -> impl Iterator<Item = &Literal> {
-        let ports = self.functions.iter();
-        let ports = ports.flat_map(|f| f.inputs.iter().chain(&f.outputs));
-        let fields = self.structures.iter().flat_map(|s| &s.fields);
-        let parameters = self.signals.iter().flat_map(|s| &s.parameters);
-        let tunnels = self.macros.iter();
-        let tunnels = tunnels.flat_map(|m| m.inputs.iter().chain(&m.outputs));
-        let carried = tunnels.filter_map(|tunnel| match &tunnel.carries {
-            Carries::Data(value) => Some(value),
-            Carries::Execution => None,
+        self.held_defaults().map(|(_, value)| value)
+    }
+
+    /// Every typed default, with the declaration that states it.
+    pub(crate) fn held_defaults(&self) -> impl Iterator<Item = (SymbolId, &Literal)> {
+        fn port(holder: SymbolId) -> impl Fn(&Port) -> (SymbolId, &Literal) {
+            move |port| (holder, &port.default)
+        }
+        let ports = self.functions.iter().flat_map(|held| {
+            let both = held.inputs.iter().chain(&held.outputs);
+            both.map(port(held.id))
         });
-        let taken = self.imports.iter().flat_map(|import| &import.members);
-        let taken = taken.flat_map(|member| member.shape.defaults());
-        let natives = self.natives.iter().flat_map(|native| &native.members);
-        let natives = natives.flat_map(|member| member.shape.defaults());
-        let variables = self.variables.iter().map(|variable| &variable.default);
-        let classes = self.classes.iter().flat_map(|class| &class.defaults);
-        let variables = variables.chain(classes.map(|(_, value)| value));
-        let named = ports.chain(fields).chain(parameters);
+        let fields = self.structures.iter();
+        let fields = fields.flat_map(|held| held.fields.iter().map(port(held.id)));
+        let parameters = self.signals.iter();
+        let parameters = parameters.flat_map(|held| held.parameters.iter().map(port(held.id)));
+        let tunnels = self.macros.iter().flat_map(|held| {
+            let both = held.inputs.iter().chain(&held.outputs);
+            both.filter_map(|tunnel| match &tunnel.carries {
+                Carries::Data(value) => Some((held.id, value)),
+                Carries::Execution => None,
+            })
+        });
+        let taken = self.imports.iter().flat_map(|import| {
+            let members = import.members.iter();
+            let values = members.flat_map(|member| member.shape.defaults());
+            values.map(|value| (import.id, value))
+        });
+        let natives = self.natives.iter().flat_map(|native| {
+            let members = native.members.iter();
+            let values = members.flat_map(|member| member.shape.defaults());
+            values.map(|value| (native.id, value))
+        });
+        let variables = self.variables.iter();
+        let variables = variables.map(|held| (held.id, &held.default));
+        let classes = self.classes.iter().flat_map(|class| {
+            let starts = class.defaults.iter();
+            starts.map(|(_, value)| (class.id, value))
+        });
         variables
-            .chain(named.map(|port: &Port| &port.default))
-            .chain(carried)
+            .chain(classes)
+            .chain(ports)
+            .chain(fields)
+            .chain(parameters)
+            .chain(tunnels)
             .chain(taken)
             .chain(natives)
     }

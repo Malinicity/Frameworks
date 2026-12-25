@@ -17,7 +17,7 @@ fn read(path: &Path) -> Option<String> {
 /// The id a file of the project is known by: of a scene or a resource, in its header; of an
 /// imported file, in its record; of any other, beside it.
 fn own(project: &Path, place: &str) -> Option<String> {
-    let file = project.join(scratch::relative(place).ok()?);
+    let file = scratch::held_in(project, &scratch::relative(place).ok()?).ok()?;
     let beside = |end: &str| {
         let mut name = file.clone().into_os_string();
         name.push(end);

@@ -15,6 +15,10 @@ use iced::Task;
 use visual::graph::SymbolId;
 use visual::semantic::{Part as BeatPart, QueryField, TreeField, VariablePart};
 
+mod origin;
+
+pub(super) use origin::{Origin, origin};
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Field {
     /// The name of a node or of a frame.
@@ -139,27 +143,7 @@ impl Field {
 
 /// What arrives by itself, or does not take its author from the field.
 pub(super) const fn arrives(message: &Message) -> bool {
-    match message {
-        Message::Access(_)
-        | Message::Assets(_)
-        | Message::Authoring(_)
-        | Message::ResourceTools(_)
-        | Message::Designer(super::designer::Msg::Laid(..))
-        | Message::DismissPopup
-        | Message::DockScroll(..)
-        | Message::Reference(Msg::Taken(..))
-        | Message::Run(run::Msg::Event(..) | run::Msg::Printed(..))
-        | Message::Build(build::Msg::Done(..) | build::Msg::Committed(..))
-        | Message::Build(build::Msg::Installed(..)) => true,
-        // Going to the hub or elsewhere is leaving the field; what answers is not.
-        Message::File(Action::Hub(message)) => message.is_answer(),
-        // The answers of the disk come this way too.
-        Message::File(action) => !matches!(
-            action,
-            Action::Command(_) | Action::Graph(_) | Action::OfferConnections
-        ),
-        _ => false,
-    }
+    !matches!(origin(message), Origin::Elsewhere)
 }
 
 /// What acts on the document as it stands, and so would leave out a value

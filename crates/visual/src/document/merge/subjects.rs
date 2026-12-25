@@ -218,6 +218,19 @@ fn declare(symbols: &mut Symbols, declared: &Declared) {
     }
 }
 
+/// The declarations and settings among `values`.
+pub(super) fn declared<'a>(values: impl Iterator<Item = &'a Value>) -> Symbols {
+    let mut symbols = Symbols::default();
+    for value in values {
+        match value {
+            Value::Declaration(held) => declare(&mut symbols, held),
+            Value::Settings(settings) => symbols.settings = settings.clone(),
+            _ => {}
+        }
+    }
+    symbols
+}
+
 /// The document `parts` describe. Graphs keep the order of `local`, followed
 /// by those only `external` has; a connection keeps the identity it had.
 pub(super) fn put_together(
@@ -225,24 +238,17 @@ pub(super) fn put_together(
     local: &DocumentData,
     external: &DocumentData,
 ) -> Result<DocumentData, MergeError> {
+    // Subjects are ordered by identity, so every declaration list comes out
+    // in the ascending order a document requires.
     let mut merged = DocumentData {
         id: local.id,
         next_graph: local.next_graph.max(external.next_graph),
         next_symbol: local.next_symbol.max(external.next_symbol),
-        symbols: Symbols::default(),
+        symbols: declared(parts.values()),
         graphs: Vec::new(),
     };
     // Both sides hold the same records of what is not known.
     merged.symbols.unknown.clone_from(&local.symbols.unknown);
-    // Subjects are ordered by identity, so every declaration list comes out
-    // in the ascending order a document requires.
-    for value in parts.values() {
-        match value {
-            Value::Declaration(declared) => declare(&mut merged.symbols, declared),
-            Value::Settings(settings) => merged.symbols.settings = settings.clone(),
-            _ => {}
-        }
-    }
     let both = local.graphs.iter().chain(
         external
             .graphs

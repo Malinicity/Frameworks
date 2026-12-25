@@ -59,12 +59,8 @@ impl Symbols {
     pub(super) fn admit_interfaces(&self) -> Result<(), SymbolError> {
         for class in &self.classes {
             let ordered = class.implements.is_sorted_by(|a, b| a < b);
-            let known = |id: &SymbolId| match self.class(*id) {
-                Some(held) => held.sort == ClassSort::Interface,
-                None => self.import(*id).is_some_and(|held| held.symbol.is_some()),
-            };
             let based = class.base.is_some_and(|base| self.is_interface(base));
-            if based || !ordered || !class.implements.iter().all(known) {
+            if based || !ordered {
                 return Err(SymbolError::InvalidInterface);
             }
             if class.sort != ClassSort::Interface {

@@ -33,7 +33,7 @@ impl Tree<'_> {
             let asks = state.asks != Check::Always;
             let reads = !state.requires.is_empty() || asks || state.needs.is_some() || !leaf;
             let facts = if reads { "facts" } else { "_" };
-            let body = [self.guards(state), self.chosen(at, state)].concat();
+            let body = [self.started(at), self.guards(state), self.chosen(at, state)].concat();
             let select = match (self.draws(), leaf) {
                 (false, _) => "",
                 (true, true) => "_: &mut Selection<'_, Compiled>, ",
@@ -51,6 +51,50 @@ impl Tree<'_> {
             ]));
         }
         out
+    }
+
+    /// For the root of a call: the choice into it reads the variables of its
+    /// own as they start over on entering, not as the last call left them.
+    /// Nothing when it reads none, and rules inside the call, which never come
+    /// through here, read them as they are.
+    fn started(&self, at: usize) -> String {
+        let Some((_, fresh)) = self.fresh.iter().find(|(root, _)| *root == at) else {
+            return String::new();
+        };
+        let read = self.read_below(at);
+        let starts = fresh.iter().filter(|variable| read.contains(variable));
+        let starts = starts.filter_map(|variable| {
+            let start = self.tree.variables.get(usize::from(*variable))?.start;
+            let (place, start) = (variable.to_string(), super::literal(start));
+            Some(text(&["(", &place, ", ", &start, ")"]))
+        });
+        let starts: Vec<String> = starts.collect();
+        if starts.is_empty() {
+            return String::new();
+        }
+        let starts = starts.join(", ");
+        text(&["    let facts = &facts.starting(&[", &starts, "]);\n"])
+    }
+
+    /// The variables choosing into `at` reads: what it and those under it
+    /// need, and what those under it that are chosen by score are worth.
+    fn read_below(&self, at: usize) -> Vec<u16> {
+        let below = (0..self.states.len()).filter(|held| self.way(*held).contains(&at));
+        let read = below.filter_map(|held| {
+            let state = self.states.get(held)?;
+            let above = state.parent.filter(|_| held != at);
+            let above = above.and_then(|parent| self.states.get(usize::from(parent)));
+            let scored = match state.score {
+                TreeScore::Variable(variable) => {
+                    above.filter(|above| above.pick == TreePick::Highest)?;
+                    Some(variable)
+                }
+                TreeScore::None | TreeScore::Attribute(_) => None,
+            };
+            Some((state.needs.map(|need| need.variable), scored))
+        });
+        read.flat_map(|(needed, scored)| needed.into_iter().chain(scored))
+            .collect()
     }
 
     /// When the tags of the actor are not those the state asks for.

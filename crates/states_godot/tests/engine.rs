@@ -90,6 +90,7 @@ mod with_engine {
         command
             .env_remove("STATES_CHECK_TRADE")
             .env_remove("STATES_CHECK_LOOK")
+            .env_remove("STATES_CHECK_REENTRY")
             .env_remove(COST);
         if let Some((mode, value)) = mode {
             command.env(mode, value);
@@ -140,6 +141,20 @@ mod with_engine {
             "there is no running tree to save",
         ];
         run("states_trade_project", TRADE, mode, &refused)?;
+        Ok(())
+    }
+
+    #[test]
+    fn listeners_call_back_while_the_game_is_at_work() -> Made {
+        const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Bag\" type=\"ItemBag\" parent=\"Hero\"]\n\n[node name=\"Journal\" type=\"QuestJournal\" parent=\"Hero\"]\nbag = NodePath(\"../Bag\")\n\n[node name=\"Dialogue\" type=\"DialogueRunner\" parent=\"Hero\"]\nbag = NodePath(\"../Bag\")\njournal = NodePath(\"../Journal\")\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Guard\"\nauto_start = false\nauto_tick = false\nbag = NodePath(\"../Bag\")\njournal = NodePath(\"../Journal\")\ndialogue = NodePath(\"../Dialogue\")\n";
+        let mode = Some(("STATES_CHECK_REENTRY", "1"));
+        // What is asked to write while the game is at work says so.
+        let refused = [
+            "RPG: the bag is already at work.",
+            "RPG: the journal is already at work.",
+            "RPG: the conversation is at work and cannot be saved.",
+        ];
+        run("states_reentry_project", SCENE, mode, &refused)?;
         Ok(())
     }
 

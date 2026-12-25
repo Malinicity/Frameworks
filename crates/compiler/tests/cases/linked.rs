@@ -2,7 +2,7 @@
 //! names as its own and the rest fresh on every call.
 
 use super::*;
-use visual::semantic::{TreeLink, TreeValue, TreeVariable};
+use visual::semantic::{TreeLink, TreePick, TreeScore, TreeValue, TreeVariable};
 
 fn variable(name: &str, start: TreeValue) -> TreeVariable {
     TreeVariable {
@@ -60,6 +60,92 @@ pub(crate) fn caller(step: SymbolId) -> Result<StateTree, &'static str> {
         work.rules.push(rule(TreeWhen::Succeeded, 1, Normal));
     }
     Ok(tree)
+}
+
+/// Fires its one load while it is eager, else rests. The firing spends both.
+pub(crate) fn volley() -> Result<StateTree, &'static str> {
+    use RulePriority::Normal;
+    let again = |name: &str, to| TreeRule {
+        reselect: true,
+        ..rule(TreeWhen::Event(name.into()), to, Normal)
+    };
+    let spend = |variable, value| {
+        Ok::<_, &'static str>(TreeTask::Write {
+            variable,
+            add: true,
+            value: seconds(value)?,
+        })
+    };
+    let mut tree = StateTree {
+        issued: 0,
+        states: vec![
+            state("Volley", None),
+            state("Fire", Some(0)),
+            state("Rest", Some(0)),
+        ],
+        variables: vec![
+            variable("loaded", TreeValue::Whole(1)),
+            variable("eager", TreeValue::Whole(2)),
+            variable("calm", TreeValue::Whole(1)),
+        ],
+    };
+    if let Some(root) = tree.states.get_mut(0) {
+        root.pick = TreePick::Highest;
+        root.rules.push(again("Restart", 0));
+    }
+    if let Some(fire) = tree.states.get_mut(1) {
+        fire.needs = Some(TreeNeed {
+            variable: 0,
+            at_least: seconds(1.0)?,
+        });
+        fire.score = TreeScore::Variable(1);
+        fire.tasks.push(spend(0, -1.0)?);
+        fire.tasks.push(spend(1, -2.0)?);
+        fire.tasks.push(TreeTask::Wait(seconds(10.0)?));
+        fire.rules.push(again("Again", 1));
+    }
+    if let Some(rest) = tree.states.get_mut(2) {
+        rest.score = TreeScore::Variable(2);
+    }
+    Ok(tree)
+}
+
+/// Runs the volley with a load of its own.
+pub(crate) fn shooter(volley: SymbolId) -> StateTree {
+    let mut tree = StateTree {
+        issued: 0,
+        states: vec![
+            state("Shooter", None),
+            state("Work", Some(0)),
+            state("Idle", Some(0)),
+        ],
+        variables: vec![variable("ammo", TreeValue::Whole(1))],
+    };
+    if let Some(work) = tree.states.get_mut(1) {
+        let mut link = TreeLink::new(volley);
+        link.bind("loaded", Some(0));
+        work.runs = Some(link);
+        work.rules
+            .push(rule(TreeWhen::Succeeded, 2, RulePriority::Normal));
+    }
+    tree
+}
+
+/// Runs the shooter, which is one tree in another, and hands it a new one.
+pub(crate) fn squad(shooter: SymbolId) -> StateTree {
+    let mut tree = StateTree {
+        states: vec![state("Squad", None), state("Drill", Some(0))],
+        ..StateTree::default()
+    };
+    if let Some(drill) = tree.states.get_mut(1) {
+        drill.runs = Some(TreeLink::new(shooter));
+        let reload = TreeWhen::Event("Reload".into());
+        drill.rules.push(TreeRule {
+            reselect: true,
+            ..rule(reload, 1, RulePriority::Critical)
+        });
+    }
+    tree
 }
 
 fn refused(trees: Vec<(&str, StateTree)>) -> Result<Option<String>, &'static str> {

@@ -11,20 +11,25 @@ use rpg_godot::{DialogueRunner, ItemBag, QuestJournal};
 use states_core::{Actor, CompiledTree, Duty, Holdings, MAX_TASKS, StateId, Value};
 use std::rc::Rc;
 
-struct Held<'a> {
-    bag: Option<&'a ItemBag>,
-    journal: Option<&'a QuestJournal>,
+/// What the actor holds, asked of its nodes one question at a time: the tree
+/// tells signals while it runs, and no node stays borrowed for whoever hears them.
+struct Held {
+    bag: Option<Gd<ItemBag>>,
+    journal: Option<Gd<QuestJournal>>,
 }
 
-impl Holdings for Held<'_> {
+impl Holdings for Held {
     fn item_count(&self, key: u32) -> i64 {
-        self.bag.map_or(0, |bag| i64::from(bag.units_of(key)))
+        let bag = self.bag.as_ref().filter(|bag| bag.is_instance_valid());
+        bag.map_or(0, |bag| i64::from(bag.bind().units_of(key)))
     }
     fn counts_items(&self) -> bool {
         self.bag.is_some()
     }
     fn quest_state(&self, key: u32) -> u8 {
-        self.journal.map_or(0, |journal| journal.state_of(key))
+        let journal = self.journal.as_ref();
+        let journal = journal.filter(|journal| journal.is_instance_valid());
+        journal.map_or(0, |journal| journal.bind().state_of(key))
     }
     fn ability(&self, key: u32) -> Option<Rc<AbilityDefinition>> {
         rpg_godot::ability_of(key)
@@ -54,18 +59,14 @@ impl StateTreeRunner {
         run: &mut CompiledTree,
         work: impl FnOnce(&mut CompiledTree, &mut Actor<'_>) -> R,
     ) -> Option<R> {
-        let bag = self.node::<ItemBag>(&self.bag);
-        let journal = self.node::<QuestJournal>(&self.journal);
+        let held = Held {
+            bag: self.node::<ItemBag>(&self.bag),
+            journal: self.node::<QuestJournal>(&self.journal),
+        };
         let owner = self.owner;
         self.lent = true;
         let done = {
             let _guard = self.base_mut();
-            let bag = bag.as_ref().map(|node| node.bind());
-            let journal = journal.as_ref().map(|node| node.bind());
-            let held = Held {
-                bag: bag.as_deref(),
-                journal: journal.as_deref(),
-            };
             with_world(|world| {
                 let holdings: &dyn Holdings = &held;
                 let mut actor = Actor {
@@ -87,10 +88,8 @@ impl StateTreeRunner {
         let Some(run) = self.run.as_ref() else {
             return f64::NAN;
         };
-        let bag = self.node::<ItemBag>(&self.bag);
-        let bag = bag.as_ref().map(|node| node.bind());
         let held = Held {
-            bag: bag.as_deref(),
+            bag: self.node::<ItemBag>(&self.bag),
             journal: None,
         };
         let owner = self.owner;

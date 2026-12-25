@@ -2,15 +2,17 @@
 //! declarations through this one check.
 
 mod names;
+mod needs;
 
 use super::{
-    Content, ContentError, MAX_CASES, MAX_DOMAIN, MAX_MARKS, MAX_NATIVE_NAME, MAX_PORTS,
-    MAX_SYMBOLS, Macro, NativeSort, Scope, Symbols,
+    ContentError, MAX_CASES, MAX_DOMAIN, MAX_MARKS, MAX_NATIVE_NAME, MAX_PORTS, MAX_SYMBOLS, Macro,
+    Symbols,
 };
 use crate::document::{GraphId, valid_graph_name};
 use crate::graph::{DataType, LiteralError, SymbolId};
 
 pub use names::valid_identifier;
+pub(crate) use needs::Need;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SymbolError {
@@ -120,7 +122,8 @@ impl Symbols {
             return Err(SymbolError::TooManySymbols);
         }
         self.admit_identities(next_symbol)?;
-        self.admit_shapes(&graph_name)?;
+        self.admit_needs(|graph| graph_name(graph).is_some())?;
+        self.admit_shapes()?;
         self.admit_members()?;
         self.admit_interfaces()?;
         self.admit_types(next_symbol)?;
@@ -161,16 +164,10 @@ impl Symbols {
         self.admit_names(&graph_name).err()?.names
     }
 
-    fn admit_shapes<'a>(
-        &self,
-        graph_name: &impl Fn(GraphId) -> Option<&'a str>,
-    ) -> Result<(), SymbolError> {
-        let mut bodies: Vec<GraphId> = Vec::new();
+    fn admit_shapes(&self) -> Result<(), SymbolError> {
         let functions = self.functions.iter().map(|function| function.graph);
-        for graph in functions.chain(self.macros.iter().map(|item| item.graph)) {
-            graph_name(graph).ok_or(SymbolError::MissingGraph)?;
-            bodies.push(graph);
-        }
+        let macros = self.macros.iter().map(|item| item.graph);
+        let mut bodies: Vec<GraphId> = functions.chain(macros).collect();
         bodies.sort_unstable();
         if bodies
             .windows(2)
@@ -253,55 +250,23 @@ impl Symbols {
         Ok(())
     }
 
-    /// Owners, locals' functions, overridden functions and base classes.
+    /// What members and classes say that is not a need of theirs.
     fn admit_members(&self) -> Result<(), SymbolError> {
-        let owned = |owner: Option<SymbolId>| match owner {
-            Some(class) if self.class(class).is_none() => Err(SymbolError::MissingClass),
-            _ => Ok(()),
-        };
         for function in &self.functions {
-            owned(function.owner)?;
             if !function.agrees() {
                 return Err(SymbolError::MissingClass);
             }
-            if let Some(target) = function.overrides
-                && (target == function.id || self.purity(target).is_none())
-            {
+            if function.overrides == Some(function.id) {
                 return Err(SymbolError::MissingOverridden);
             }
         }
-        for signal in &self.signals {
-            owned(signal.owner)?;
-        }
-        for variable in &self.variables {
-            match variable.scope {
-                Scope::Member => {}
-                Scope::Local(owner) => {
-                    self.function(owner).ok_or(SymbolError::MissingFunction)?;
-                }
-                Scope::Class(owner) => owned(Some(owner))?,
-            }
-        }
-        for held in &self.contents {
-            owned(held.owner())?;
-        }
         for class in &self.classes {
-            let held = class.defaults.iter();
-            let starts = held.map(|(id, value)| self.starts(class.id, *id, value.data_type()));
-            let ordered = class.defaults.is_sorted_by(|a, b| a.0 < b.0);
-            if !ordered || !{ starts }.all(|starts| starts) {
+            if !class.defaults.is_sorted_by(|a, b| a.0 < b.0) {
                 return Err(SymbolError::InvalidStart);
             }
-            let Some(base) = class.base else {
-                continue;
-            };
-            let native = self.native(base);
-            let native = native.is_some_and(|item| matches!(item.sort, NativeSort::Class));
-            let import = self.import(base).is_some_and(|held| held.symbol.is_some());
-            if self.class(base).is_none() && !import && !native {
-                return Err(SymbolError::MissingBase);
-            }
-            if self.lineage(base).any(|step| step == class.id) {
+            if let Some(base) = class.base
+                && self.lineage(base).any(|step| step == class.id)
+            {
                 return Err(SymbolError::InheritanceCycle);
             }
         }
@@ -333,15 +298,6 @@ impl Symbols {
             .is_some_and(|last| last.number() >= next_symbol)
         {
             return Err(SymbolError::CounterTooLow);
-        }
-        Ok(())
-    }
-
-    fn admit_types(&self, next_symbol: u32) -> Result<(), SymbolError> {
-        let rows = self.contents.iter().flat_map(Content::values);
-        for value in self.each_default().chain(rows) {
-            self.admit_type(value.data_type(), next_symbol)?;
-            self.admit_value(value)?;
         }
         Ok(())
     }

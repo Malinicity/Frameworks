@@ -1,11 +1,13 @@
-//! A game's library with state trees, run three ways: with no content of the
+//! A game's library with state trees, run four ways: with no content of the
 //! other cores, where listeners call back into the runner; with them, where the
-//! tree talks, pays and starts a quest; and looking for a place in a 3D world.
-//! `tests/engine.rs` runs it in Godot and reads what it prints.
+//! tree talks, pays and starts a quest; with them, where listeners call back
+//! into the cores; and looking for a place in a 3D world. `tests/engine.rs`
+//! runs it in Godot and reads what it prints.
 
 mod cost;
 mod drive;
 mod look;
+mod reentry;
 mod replaced;
 mod reports;
 mod seeded;
@@ -59,10 +61,17 @@ fn trading() -> bool {
     std::env::var_os("STATES_CHECK_TRADE").is_some()
 }
 
+fn calling_back() -> bool {
+    std::env::var_os("STATES_CHECK_REENTRY").is_some()
+}
+
 /// The world and the trees, as a game installs them.
 fn install() -> Option<()> {
     let mut tags = TagDeclarations::default();
     written::state_tags(&mut tags)?;
+    if calling_back() {
+        return reentry::install(tags);
+    }
     let world = World::new(WorldConfig {
         limits: Limits::default(),
         table: TagTable::build(&tags).ok()?,
@@ -183,6 +192,8 @@ impl INode for StatesCheck {
         godot::task::spawn(async move {
             let held = if trading() {
                 trade::drive(&root).await
+            } else if calling_back() {
+                reentry::drive(&root).await
             } else {
                 let first = alone(&root).await;
                 reports::drive(&root).await && first

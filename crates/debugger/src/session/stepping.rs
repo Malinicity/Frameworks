@@ -150,13 +150,7 @@ impl Session {
             let before = self.registers()?;
             let asked = by_operation || matches!(how, Step::Out);
             let leaving = asked && self.is_return(before.rip)?;
-            let event = self.go(true, deadline)?;
-            if let Ev::Hit(hit) = &event
-                && self.asked_at(*hit).is_some()
-                && self.skip_hit(*hit, selection.only, selection.passed)
-            {
-                continue;
-            }
+            let event = self.step_one(deadline, &mut selection)?;
             if !matches!(event, Ev::Step) {
                 return self.stop_of(event, true)?.ok_or(Error::Ended);
             }
@@ -252,8 +246,8 @@ impl Session {
     /// call, by the thread that is being stepped, or another stop
     /// intervenes. `None` means the call returned. The stack tells the
     /// return of this call from that of a deeper one of the same function,
-    /// and from another thread's. A breakpoint asked for at the same address
-    /// comes first.
+    /// and from another thread's. A breakpoint asked for at the address
+    /// returned to is the caller's to ask about, as of any it arrives at.
     fn run_to(
         &mut self,
         address: u64,
@@ -280,13 +274,13 @@ impl Session {
         loop {
             match self.go(false, deadline)? {
                 Ev::Hit(hit) => {
+                    if hit == address && self.registers()?.rsp == sp {
+                        return Ok(None);
+                    }
                     if let Some(index) = self.asked_at(hit)
                         && !self.skip_hit(hit, selection.only, selection.passed)
                     {
                         return self.breakpoint_stop(hit, index).map(Some);
-                    }
-                    if hit == address && self.registers()?.rsp == sp {
-                        return Ok(None);
                     }
                 }
                 other => {

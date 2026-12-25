@@ -197,6 +197,15 @@ fn key(w: &mut Writer, (time, value): (f64, f64)) {
     w.line(&line.concat());
 }
 
+/// The lines that leave the set up half way: the nodes it already put under
+/// the instance are freed, so none stays there without a tree.
+fn give_up(w: &mut Writer, added: &[&str]) {
+    for node in added {
+        w.line(&[node, ".free();"].concat());
+    }
+    w.line("return;");
+}
+
 fn copy(w: &mut Writer, held: &Marked<'_>, site: &str) {
     let clip = ty::quoted(held.clip);
     w.open("{");
@@ -208,7 +217,7 @@ fn copy(w: &mut Writer, held: &Marked<'_>, site: &str) {
         ]
         .concat(),
     );
-    w.line("return;");
+    give_up(w, &["values"]);
     w.close("};");
     w.line("let mut copy = source.duplicate_resource();");
     if !held.notifies.is_empty() {
@@ -235,7 +244,7 @@ fn copy(w: &mut Writer, held: &Marked<'_>, site: &str) {
     ];
     w.open(&add.concat());
     report(w, "A marked clip could not be copied.", site);
-    w.line("return;");
+    give_up(w, &["values"]);
     w.close("}");
     w.close("}");
 }
@@ -267,7 +276,7 @@ pub(super) fn libraries(w: &mut Writer, marks: &[Marked<'_>], site: &str) {
     w.open("if !taken {");
     let lost = "The libraries of the AnimationPlayer could not be given to the tree.";
     report(w, lost, site);
-    w.line("return;");
+    give_up(w, &["tree", "values"]);
     w.close("}");
 }
 

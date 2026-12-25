@@ -187,10 +187,11 @@ pub(in crate::studio) fn applied_for(
     warrant: Option<&Warrant>,
     (state, project, engine): (&Path, &Path, &Path),
     proposal: &Proposal,
+    cancel: &AtomicBool,
 ) -> (Result<(), String>, Result<(), String>) {
     let batch = apply::batch_of(proposal);
     let still = || proposal.unchanged(project);
-    apply::publish(warrant, (state, project, engine), &batch, still)
+    apply::publish(warrant, (state, project, engine), &batch, cancel, still)
 }
 
 impl Studio {

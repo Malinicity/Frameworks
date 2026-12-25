@@ -18,6 +18,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub use migrate::{Legacy, find, remove};
 
 const SETTINGS: &str = "project.godot";
+/// Where the engine keeps which file each `uid://` names: the second when the
+/// project asks for its folder without the dot.
+const IDENTITIES: [&str; 2] = [".godot/uid_cache.bin", "godot/uid_cache.bin"];
 /// The most of one text that is read to inspect it.
 const LARGEST: u64 = 16 << 20;
 /// The most that is told to the author at once.
@@ -43,11 +46,11 @@ fn named(root: &Path, path: &Path) -> String {
     ["res://", &spelled].concat()
 }
 
-/// The text of the file at `path`, or why it cannot be inspected.
-fn source(path: &Path) -> Result<String, &'static str> {
+/// The bytes of the file at `path`, or why it cannot be inspected.
+fn bytes(path: &Path) -> Result<Vec<u8>, &'static str> {
     let file = fs::File::open(path).map_err(|_| inspect::UNREAD)?;
-    let mut held = String::new();
-    let read = file.take(LARGEST + 1).read_to_string(&mut held);
+    let mut held = Vec::new();
+    let read = file.take(LARGEST + 1).read_to_end(&mut held);
     if read.is_err() {
         return Err(inspect::UNREAD);
     }
@@ -55,6 +58,34 @@ fn source(path: &Path) -> Result<String, &'static str> {
         return Err(inspect::LARGE);
     }
     Ok(held)
+}
+
+/// The text of the file at `path`, or why it cannot be inspected.
+fn source(path: &Path) -> Result<String, &'static str> {
+    String::from_utf8(bytes(path)?).map_err(|_| inspect::UNREAD)
+}
+
+/// The next `N` bytes of `rest`.
+fn next<const N: usize>(rest: &mut &[u8]) -> Option<[u8; N]> {
+    let (held, after) = rest.split_first_chunk::<N>()?;
+    *rest = after;
+    Some(*held)
+}
+
+/// The paths a cache of identities names, or nothing when it is not whole. It
+/// holds a count, then for each entry its number, the length of its path and
+/// the path.
+fn identified(mut rest: &[u8]) -> Option<Vec<&str>> {
+    let count = u32::from_le_bytes(next(&mut rest)?);
+    let mut paths = Vec::new();
+    for _ in 0..count {
+        let _number: [u8; 8] = next(&mut rest)?;
+        let length = usize::try_from(u32::from_le_bytes(next(&mut rest)?)).ok()?;
+        let (path, after) = rest.split_at_checked(length)?;
+        paths.push(std::str::from_utf8(path).ok()?);
+        rest = after;
+    }
+    Some(paths)
 }
 
 /// The files of one project as they are inspected, each once.
@@ -75,7 +106,9 @@ impl Scan<'_> {
     }
 
     /// Keep what one text said, and give the files it refers to that are inspected too: also
-    /// those in a folder the engine does not list, which it still loads by path.
+    /// those in a folder the engine does not list, its own `.godot` among them, which it still
+    /// loads by path. What it makes there is looked at only when a text of the project names it,
+    /// which the engine never writes.
     fn take(&mut self, place: &str, read: inspect::Read) -> Vec<PathBuf> {
         for said in read.said {
             if said.why == inspect::PLUGIN {
@@ -84,25 +117,43 @@ impl Scan<'_> {
                 self.tell(place.to_owned(), said.line, said.names, said.why);
             }
         }
-        let mut refers = Vec::new();
-        for name in read.refers {
-            let Some(inside) = name.strip_prefix("res://") else {
-                continue;
-            };
-            let kind = inspect::kind(inside);
-            if inside.starts_with(".godot/") || !matches!(kind, Kind::Binary | Kind::Data) {
-                continue;
-            }
-            if paths::plain(Path::new(inside)).is_err() {
-                self.tell(place.to_owned(), 0, name, inspect::UNREAD);
-                continue;
-            }
-            let path = self.root.join(inside);
-            if path.is_file() {
-                refers.push(path);
+        let refers = read.refers.iter();
+        refers
+            .filter_map(|name| self.followed(place, name))
+            .collect()
+    }
+
+    /// The file that `name`, referred to from `place`, leads to, when it is one
+    /// that is inspected.
+    fn followed(&mut self, place: &str, name: &str) -> Option<PathBuf> {
+        let inside = name.strip_prefix("res://")?;
+        if inspect::kind(inside) == Kind::Other {
+            return None;
+        }
+        if paths::plain(Path::new(inside)).is_err() {
+            self.tell(place.to_owned(), 0, name.to_owned(), inspect::UNREAD);
+            return None;
+        }
+        let path = self.root.join(inside);
+        path.is_file().then_some(path)
+    }
+
+    /// Every file a cache of identities names, to be inspected: the engine loads
+    /// by identity before it looks at a path, wherever the cache leads.
+    fn identities(&mut self, path: &Path) -> Vec<PathBuf> {
+        let place = named(self.root, path);
+        let held = bytes(path);
+        let names = held.as_deref().map_err(|why| *why);
+        match names.and_then(|held| identified(held).ok_or(inspect::UNREAD)) {
+            Ok(names) => names
+                .into_iter()
+                .filter_map(|name| self.followed(&place, name))
+                .collect(),
+            Err(why) => {
+                self.tell(place, 0, String::new(), why);
+                Vec::new()
             }
         }
-        refers
     }
 
     fn file(&mut self, path: &Path) {
@@ -146,6 +197,13 @@ pub fn scan(root: &Path, cancel: &AtomicBool) -> io::Result<Vec<Leftover>> {
     }
     scan.queue = project_files(root, &inspect::looked_at(), cancel)?;
     scan.queue.extend(loaded);
+    for held in IDENTITIES {
+        let path = root.join(held);
+        if path.try_exists()? {
+            let identified = scan.identities(&path);
+            scan.queue.extend(identified);
+        }
+    }
     let mut seen = BTreeSet::new();
     let mut at = 0;
     while let Some(path) = scan.queue.get(at).cloned() {

@@ -83,6 +83,13 @@ impl Tap {
         }
     }
 
+    /// The library is gone, and the table with it: the next one counts its
+    /// arrivals from the start.
+    pub(crate) fn unloaded(&mut self) {
+        self.address = None;
+        self.seen = 0;
+    }
+
     /// Hand on what arrived since the last look, when it is time for one or
     /// `now` says so. A table that cannot be read is looked for again.
     pub(crate) fn look(&mut self, process: usize, now: bool) {
@@ -146,6 +153,14 @@ mod tests {
 
     fn sites(passage: &Passage) -> Vec<u32> {
         passage.passes.iter().map(|pass| pass.site).collect()
+    }
+
+    #[test]
+    fn nothing_of_a_table_outlives_its_library() {
+        let mut tap = Tap::new("table", Box::new(|_| {}));
+        (tap.address, tap.seen) = (Some(8), 40);
+        tap.unloaded();
+        assert_eq!((tap.address, tap.seen), (None, 0));
     }
 
     #[test]

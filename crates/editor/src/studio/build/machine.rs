@@ -136,6 +136,6 @@ impl Making {
             return (Err(String::from("Canceled")), Ok(()));
         }
         let places = (&*self.state, &*self.project, &*self.engine);
-        applied_for(self.warrant.as_ref(), places, proposal)
+        applied_for(self.warrant.as_ref(), places, proposal, cancel)
     }
 }

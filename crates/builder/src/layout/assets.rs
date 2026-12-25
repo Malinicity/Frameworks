@@ -187,6 +187,7 @@ fn unimported(preview: &Path, name: &str) -> io::Result<bool> {
     Ok(match paths::read(&record, LARGEST)? {
         Some(record) => {
             let made = scratch::imported(&String::from_utf8_lossy(&record));
+            let made = made.map_err(io::Error::other)?;
             !made.iter().any(|held| preview.join(held).is_file())
         }
         None => ending(name).is_some_and(|end| SOURCES.contains(&end.as_str())),

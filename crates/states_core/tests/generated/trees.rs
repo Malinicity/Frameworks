@@ -2559,8 +2559,587 @@ fn reached(state: StateId) {
 }
 }
 
+pub mod tree_volley {
+    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, Status, TreeCode, Value};
+
+const P1: &[StateId] = &[StateId(0), StateId(1)];
+const P2: &[StateId] = &[StateId(0), StateId(2)];
+
+pub struct Tree;
+
+impl TreeCode for Tree {
+    fn name(&self) -> &'static str {
+        "Volley"
+    }
+
+    fn hash(&self) -> u64 {
+        2477171513967675778
+    }
+
+    fn state_names(&self) -> &'static [&'static str] {
+        &["Volley", "Fire", "Rest"]
+    }
+
+    fn tag_names(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn event_names(&self) -> &'static [&'static str] {
+        &["Restart", "Again"]
+    }
+
+    fn task_names(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn variables(&self) -> &'static [(&'static str, Value)] {
+        &[("loaded", Value::Whole(1_i64)), ("eager", Value::Whole(2_i64)), ("calm", Value::Whole(1_i64))]
+    }
+
+    fn held(&self, state: StateId) -> &'static [u16] {
+        let _ = state;
+        &[]
+    }
+
+    fn path(&self, leaf: StateId) -> Option<&'static [StateId]> {
+        match leaf.0 {
+            1 => Some(P1),
+            2 => Some(P2),
+            _ => None,
+        }
+    }
+
+    fn start(
+        &self,
+        select: &mut Selection<'_, Compiled>,
+        facts: &Facts<'_>,
+    ) -> Option<Move<StateId>> {
+        into_0(facts).and_then(|path| select.go(path, 0))
+    }
+
+    fn transition(
+        &self,
+        priority: Priority,
+        select: &mut Selection<'_, Compiled>,
+        facts: &Facts<'_>,
+    ) -> Option<Move<StateId>> {
+        match (select.leaf()?.0, priority) {
+            (1, Priority::Normal) => rules_1_normal(select, facts).or_else(|| rules_0_normal(select, facts)),
+            (2, Priority::Normal) => rules_0_normal(select, facts),
+            _ => None,
+        }
+    }
+
+    fn tasks(&self, state: StateId) -> usize {
+        match state.0 {
+            1 => 3,
+            _ => 0,
+        }
+    }
+
+    fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
+        reached(state, board);
+        let _ = (state, board);
+    }
+
+    fn tick(&self, state: StateId, level: &mut Level<'_, Failed>, board: &mut Board) {
+        if state.0 == 1 {
+                level.required(0, || {
+                    board.add(0, Value::Whole(1_i64), -1_f64);
+                    Status::Succeeded
+                });
+                level.required(1, || {
+                    board.add(1, Value::Whole(2_i64), -2_f64);
+                    Status::Succeeded
+                });
+                let over = level.elapsed() >= 10_f64;
+                level.required(2, || if over { Status::Succeeded } else { Status::Running });
+            }
+    }
+}
+
+fn into_0(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    let paths = [into_1(facts), into_2(facts)];
+    states_core::best(&paths, &[facts.value(1), facts.value(2)])
+}
+
+fn into_1(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    let value = facts.value(0);
+    if value.is_nan() || value < 1_f64 {
+        return None;
+    }
+    Some(P1)
+}
+
+fn into_2(_: &Facts<'_>) -> Option<&'static [StateId]> {
+    Some(P2)
+}
+
+fn rules_0_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Option<Move<StateId>> {
+    if select.event() == Some(EventId(0)) && let Some(go) = into_0(facts).and_then(|path| select.again(path, 0)) {
+        return Some(go.by_event());
+    }
+    None
+}
+
+fn rules_1_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Option<Move<StateId>> {
+    if select.event() == Some(EventId(1)) && let Some(go) = into_1(facts).and_then(|path| select.again(path, 1)) {
+        return Some(go.by_event());
+    }
+    None
+}
+
+#[cfg(debug_assertions)]
+fn reached(state: StateId, board: &Board) {
+    let _held_0 = match board.value(0) {
+        Some(states_core::Value::Whole(held)) => held,
+        _ => 1_i64,
+    };
+    let _held_1 = match board.value(1) {
+        Some(states_core::Value::Whole(held)) => held,
+        _ => 2_i64,
+    };
+    let _held_2 = match board.value(2) {
+        Some(states_core::Value::Whole(held)) => held,
+        _ => 1_i64,
+    };
+    match state.0 {
+        0 => {
+            let _ = core::hint::black_box(0_u16);
+        }
+        1 => {
+            let _ = core::hint::black_box(1_u16);
+        }
+        2 => {
+            let _ = core::hint::black_box(2_u16);
+        }
+        _ => {}
+    }
+}
+}
+
+pub mod tree_shooter {
+    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, Status, TreeCode, Value};
+
+const P3: &[StateId] = &[StateId(0), StateId(1), StateId(2), StateId(3)];
+const P4: &[StateId] = &[StateId(0), StateId(1), StateId(2), StateId(4)];
+const P5: &[StateId] = &[StateId(0), StateId(5)];
+
+pub struct Tree;
+
+impl TreeCode for Tree {
+    fn name(&self) -> &'static str {
+        "Shooter"
+    }
+
+    fn hash(&self) -> u64 {
+        14680809255096296046
+    }
+
+    fn state_names(&self) -> &'static [&'static str] {
+        &["Shooter", "Work", "Work/Volley", "Work/Fire", "Work/Rest", "Idle"]
+    }
+
+    fn tag_names(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn event_names(&self) -> &'static [&'static str] {
+        &["Restart", "Again"]
+    }
+
+    fn task_names(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn variables(&self) -> &'static [(&'static str, Value)] {
+        &[("ammo", Value::Whole(1_i64)), ("Work/eager", Value::Whole(2_i64)), ("Work/calm", Value::Whole(1_i64))]
+    }
+
+    fn held(&self, state: StateId) -> &'static [u16] {
+        let _ = state;
+        &[]
+    }
+
+    fn path(&self, leaf: StateId) -> Option<&'static [StateId]> {
+        match leaf.0 {
+            3 => Some(P3),
+            4 => Some(P4),
+            5 => Some(P5),
+            _ => None,
+        }
+    }
+
+    fn start(
+        &self,
+        select: &mut Selection<'_, Compiled>,
+        facts: &Facts<'_>,
+    ) -> Option<Move<StateId>> {
+        into_0(facts).and_then(|path| select.go(path, 0))
+    }
+
+    fn transition(
+        &self,
+        priority: Priority,
+        select: &mut Selection<'_, Compiled>,
+        facts: &Facts<'_>,
+    ) -> Option<Move<StateId>> {
+        match (select.leaf()?.0, priority) {
+            (3, Priority::Normal) => rules_3_normal(select, facts).or_else(|| rules_2_normal(select, facts)).or_else(|| rules_1_normal(select, facts)),
+            (4, Priority::Normal) => rules_2_normal(select, facts).or_else(|| rules_1_normal(select, facts)),
+            _ => None,
+        }
+    }
+
+    fn tasks(&self, state: StateId) -> usize {
+        match state.0 {
+            3 => 3,
+            _ => 0,
+        }
+    }
+
+    fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
+        reached(state, board);
+        if state.0 == 2 {
+                board.put(1, Value::Whole(2_i64));
+                board.put(2, Value::Whole(1_i64));
+            }
+    }
+
+    fn tick(&self, state: StateId, level: &mut Level<'_, Failed>, board: &mut Board) {
+        if state.0 == 3 {
+                level.required(0, || {
+                    board.add(0, Value::Whole(1_i64), -1_f64);
+                    Status::Succeeded
+                });
+                level.required(1, || {
+                    board.add(1, Value::Whole(2_i64), -2_f64);
+                    Status::Succeeded
+                });
+                let over = level.elapsed() >= 10_f64;
+                level.required(2, || if over { Status::Succeeded } else { Status::Running });
+            }
+    }
+}
+
+fn into_0(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    into_1(facts).or_else(|| into_5(facts))
+}
+
+fn into_1(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    into_2(facts)
+}
+
+fn into_2(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    let facts = &facts.starting(&[(1, Value::Whole(2_i64)), (2, Value::Whole(1_i64))]);
+    let paths = [into_3(facts), into_4(facts)];
+    states_core::best(&paths, &[facts.value(1), facts.value(2)])
+}
+
+fn into_3(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    let value = facts.value(0);
+    if value.is_nan() || value < 1_f64 {
+        return None;
+    }
+    Some(P3)
+}
+
+fn into_4(_: &Facts<'_>) -> Option<&'static [StateId]> {
+    Some(P4)
+}
+
+fn into_5(_: &Facts<'_>) -> Option<&'static [StateId]> {
+    Some(P5)
+}
+
+fn rules_1_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Option<Move<StateId>> {
+    if select.outcome(1) == Status::Succeeded && let Some(go) = into_5(facts).and_then(|path| select.go(path, 1)) {
+        return Some(go);
+    }
+    None
+}
+
+fn rules_2_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Option<Move<StateId>> {
+    if select.event() == Some(EventId(0)) && let Some(go) = into_2(facts).and_then(|path| select.again(path, 2)) {
+        return Some(go.by_event());
+    }
+    None
+}
+
+fn rules_3_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Option<Move<StateId>> {
+    if select.event() == Some(EventId(1)) && let Some(go) = into_3(facts).and_then(|path| select.again(path, 3)) {
+        return Some(go.by_event());
+    }
+    None
+}
+
+#[cfg(debug_assertions)]
+fn reached(state: StateId, board: &Board) {
+    let _held_0 = match board.value(0) {
+        Some(states_core::Value::Whole(held)) => held,
+        _ => 1_i64,
+    };
+    let _held_1 = match board.value(1) {
+        Some(states_core::Value::Whole(held)) if state.0 != 2 => held,
+        _ => 2_i64,
+    };
+    let _held_2 = match board.value(2) {
+        Some(states_core::Value::Whole(held)) if state.0 != 2 => held,
+        _ => 1_i64,
+    };
+    match state.0 {
+        0 => {
+            let _ = core::hint::black_box(0_u16);
+        }
+        1 => {
+            let _ = core::hint::black_box(1_u16);
+        }
+        2 => {
+            let _ = core::hint::black_box(2_u16);
+        }
+        3 => {
+            let _ = core::hint::black_box(3_u16);
+        }
+        4 => {
+            let _ = core::hint::black_box(4_u16);
+        }
+        5 => {
+            let _ = core::hint::black_box(5_u16);
+        }
+        _ => {}
+    }
+}
+}
+
+pub mod tree_squad {
+    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, Status, TreeCode, Value};
+
+const P5: &[StateId] = &[StateId(0), StateId(1), StateId(2), StateId(3), StateId(4), StateId(5)];
+const P6: &[StateId] = &[StateId(0), StateId(1), StateId(2), StateId(3), StateId(4), StateId(6)];
+const P7: &[StateId] = &[StateId(0), StateId(1), StateId(2), StateId(7)];
+
+pub struct Tree;
+
+impl TreeCode for Tree {
+    fn name(&self) -> &'static str {
+        "Squad"
+    }
+
+    fn hash(&self) -> u64 {
+        7711466699181107968
+    }
+
+    fn state_names(&self) -> &'static [&'static str] {
+        &["Squad", "Drill", "Drill/Shooter", "Drill/Work", "Drill/Work/Volley", "Drill/Work/Fire", "Drill/Work/Rest", "Drill/Idle"]
+    }
+
+    fn tag_names(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn event_names(&self) -> &'static [&'static str] {
+        &["Reload", "Restart", "Again"]
+    }
+
+    fn task_names(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn variables(&self) -> &'static [(&'static str, Value)] {
+        &[("Drill/ammo", Value::Whole(1_i64)), ("Drill/Work/eager", Value::Whole(2_i64)), ("Drill/Work/calm", Value::Whole(1_i64))]
+    }
+
+    fn held(&self, state: StateId) -> &'static [u16] {
+        let _ = state;
+        &[]
+    }
+
+    fn path(&self, leaf: StateId) -> Option<&'static [StateId]> {
+        match leaf.0 {
+            5 => Some(P5),
+            6 => Some(P6),
+            7 => Some(P7),
+            _ => None,
+        }
+    }
+
+    fn start(
+        &self,
+        select: &mut Selection<'_, Compiled>,
+        facts: &Facts<'_>,
+    ) -> Option<Move<StateId>> {
+        into_0(facts).and_then(|path| select.go(path, 0))
+    }
+
+    fn transition(
+        &self,
+        priority: Priority,
+        select: &mut Selection<'_, Compiled>,
+        facts: &Facts<'_>,
+    ) -> Option<Move<StateId>> {
+        match (select.leaf()?.0, priority) {
+            (5, Priority::Critical) => rules_1_critical(select, facts),
+            (5, Priority::Normal) => rules_5_normal(select, facts).or_else(|| rules_4_normal(select, facts)).or_else(|| rules_3_normal(select, facts)),
+            (6, Priority::Critical) => rules_1_critical(select, facts),
+            (6, Priority::Normal) => rules_4_normal(select, facts).or_else(|| rules_3_normal(select, facts)),
+            (7, Priority::Critical) => rules_1_critical(select, facts),
+            _ => None,
+        }
+    }
+
+    fn tasks(&self, state: StateId) -> usize {
+        match state.0 {
+            5 => 3,
+            _ => 0,
+        }
+    }
+
+    fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
+        reached(state, board);
+        match state.0 {
+            2 => {
+                board.put(0, Value::Whole(1_i64));
+            },
+            4 => {
+                board.put(1, Value::Whole(2_i64));
+                board.put(2, Value::Whole(1_i64));
+            },
+            _ => {},
+        }
+    }
+
+    fn tick(&self, state: StateId, level: &mut Level<'_, Failed>, board: &mut Board) {
+        if state.0 == 5 {
+                level.required(0, || {
+                    board.add(0, Value::Whole(1_i64), -1_f64);
+                    Status::Succeeded
+                });
+                level.required(1, || {
+                    board.add(1, Value::Whole(2_i64), -2_f64);
+                    Status::Succeeded
+                });
+                let over = level.elapsed() >= 10_f64;
+                level.required(2, || if over { Status::Succeeded } else { Status::Running });
+            }
+    }
+}
+
+fn into_0(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    into_1(facts)
+}
+
+fn into_1(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    into_2(facts)
+}
+
+fn into_2(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    let facts = &facts.starting(&[(0, Value::Whole(1_i64))]);
+    into_3(facts).or_else(|| into_7(facts))
+}
+
+fn into_3(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    into_4(facts)
+}
+
+fn into_4(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    let facts = &facts.starting(&[(1, Value::Whole(2_i64)), (2, Value::Whole(1_i64))]);
+    let paths = [into_5(facts), into_6(facts)];
+    states_core::best(&paths, &[facts.value(1), facts.value(2)])
+}
+
+fn into_5(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    let value = facts.value(0);
+    if value.is_nan() || value < 1_f64 {
+        return None;
+    }
+    Some(P5)
+}
+
+fn into_6(_: &Facts<'_>) -> Option<&'static [StateId]> {
+    Some(P6)
+}
+
+fn into_7(_: &Facts<'_>) -> Option<&'static [StateId]> {
+    Some(P7)
+}
+
+fn rules_1_critical(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Option<Move<StateId>> {
+    if select.event() == Some(EventId(0)) && let Some(go) = into_1(facts).and_then(|path| select.again(path, 1)) {
+        return Some(go.by_event());
+    }
+    None
+}
+
+fn rules_3_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Option<Move<StateId>> {
+    if select.outcome(3) == Status::Succeeded && let Some(go) = into_7(facts).and_then(|path| select.go(path, 3)) {
+        return Some(go);
+    }
+    None
+}
+
+fn rules_4_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Option<Move<StateId>> {
+    if select.event() == Some(EventId(1)) && let Some(go) = into_4(facts).and_then(|path| select.again(path, 4)) {
+        return Some(go.by_event());
+    }
+    None
+}
+
+fn rules_5_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Option<Move<StateId>> {
+    if select.event() == Some(EventId(2)) && let Some(go) = into_5(facts).and_then(|path| select.again(path, 5)) {
+        return Some(go.by_event());
+    }
+    None
+}
+
+#[cfg(debug_assertions)]
+fn reached(state: StateId, board: &Board) {
+    let _held_0 = match board.value(0) {
+        Some(states_core::Value::Whole(held)) if state.0 != 2 => held,
+        _ => 1_i64,
+    };
+    let _held_1 = match board.value(1) {
+        Some(states_core::Value::Whole(held)) if state.0 != 4 => held,
+        _ => 2_i64,
+    };
+    let _held_2 = match board.value(2) {
+        Some(states_core::Value::Whole(held)) if state.0 != 4 => held,
+        _ => 1_i64,
+    };
+    match state.0 {
+        0 => {
+            let _ = core::hint::black_box(0_u16);
+        }
+        1 => {
+            let _ = core::hint::black_box(1_u16);
+        }
+        2 => {
+            let _ = core::hint::black_box(2_u16);
+        }
+        3 => {
+            let _ = core::hint::black_box(3_u16);
+        }
+        4 => {
+            let _ = core::hint::black_box(4_u16);
+        }
+        5 => {
+            let _ = core::hint::black_box(5_u16);
+        }
+        6 => {
+            let _ = core::hint::black_box(6_u16);
+        }
+        7 => {
+            let _ = core::hint::black_box(7_u16);
+        }
+        _ => {}
+    }
+}
+}
+
 /// Every state tree of the game.
-pub static TREES: &[&dyn states_core::TreeCode] = &[&tree_guard::Tree, &tree_chest::Tree, &tree_scout::Tree, &tree_stalk::Tree, &tree_timer::Tree, &tree_bare::Tree, &tree_every::Tree, &tree_watch::Tree, &tree_door::Tree, &tree_counter::Tree, &tree_chooser::Tree, &tree_step::Tree, &tree_caller::Tree, &tree_hunt::Tree, &tree_nerves::Tree, &tree_triage::Tree];
+pub static TREES: &[&dyn states_core::TreeCode] = &[&tree_guard::Tree, &tree_chest::Tree, &tree_scout::Tree, &tree_stalk::Tree, &tree_timer::Tree, &tree_bare::Tree, &tree_every::Tree, &tree_watch::Tree, &tree_door::Tree, &tree_counter::Tree, &tree_chooser::Tree, &tree_step::Tree, &tree_caller::Tree, &tree_hunt::Tree, &tree_nerves::Tree, &tree_triage::Tree, &tree_volley::Tree, &tree_shooter::Tree, &tree_squad::Tree];
 
 pub mod query_flank {
     use states_core::query::{Context, Costs, Curve, Generator, Pick, Point, QueryCode, Space, Verdict, distance, raised, rise};

@@ -8,7 +8,7 @@ use crate::storage::tests::Scratch;
 use crate::studio::trust::SAFE_MODE;
 use std::fs;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// A change of the one scene, as a preview would have proposed it.
 fn rewritten() -> Batch {
@@ -38,7 +38,8 @@ fn nothing_is_published_when_access_is_lost_before_the_first_row() -> Outcome {
         0 => Ok(()),
         _ => Err(String::from("changed meanwhile")),
     };
-    let (published, _) = publish(Some(&warrant), held, &rewritten(), changed);
+    let never = AtomicBool::new(false);
+    let (published, _) = publish(Some(&warrant), held, &rewritten(), &never, changed);
     let said = published.err().ok_or("it was published")?;
     assert!(said.contains("changed meanwhile"), "{said}");
     assert_eq!(fs::read_to_string(project.join("top.tscn"))?, SCENE);
@@ -46,7 +47,7 @@ fn nothing_is_published_when_access_is_lost_before_the_first_row() -> Outcome {
     // The grant is withdrawn between the two askings.
     let file = desk.studio.preferences.clone().ok_or("no preferences")?;
     let revoked = || fs::remove_file(&file).map_err(|error| error.to_string());
-    let (published, _) = publish(Some(&warrant), held, &rewritten(), revoked);
+    let (published, _) = publish(Some(&warrant), held, &rewritten(), &never, revoked);
     let said = published.err().ok_or("it was published")?;
     assert!(said.contains(SAFE_MODE), "{said}");
     assert_eq!(fs::read_to_string(project.join("top.tscn"))?, SCENE);

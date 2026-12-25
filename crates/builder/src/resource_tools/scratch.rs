@@ -10,7 +10,7 @@ use crate::store::{Generation, StoreError};
 use compiler::Fnv;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -47,6 +47,15 @@ pub(super) fn relative(name: &str) -> Result<String, StoreError> {
         return Err(rejected("Not a file of the project", name));
     }
     Ok(inside.to_owned())
+}
+
+/// Where `relative` is in the project, reached through folders of its own: a link or a junction
+/// leads elsewhere, so nothing is read through one.
+pub(super) fn held_in(project: &Path, relative: &str) -> Result<PathBuf, StoreError> {
+    paths::contained(project, relative).map_err(|error| {
+        let what = [relative, " (", &error.to_string(), ")"].concat();
+        rejected("Not a file of the project", &what)
+    })
 }
 
 /// What one file of the project was when it was read.
@@ -103,7 +112,7 @@ impl Inventory {
             .concat()
         };
         for (name, held) in &self.files {
-            let path = project.join(name);
+            let path = held_in(project, name).map_err(|_| changed(name))?;
             let now = match paths::present(&path) {
                 Ok(true) => paths::read(&path, BYTES).map_err(|_| changed(name))?,
                 Ok(false) => None,
@@ -135,7 +144,7 @@ impl Inventory {
         if self.files.contains_key(relative) {
             return Ok(());
         }
-        let bytes = paths::read(&project.join(relative), BYTES)?
+        let bytes = paths::read(&held_in(project, relative)?, BYTES)?
             .ok_or_else(|| rejected("A scene of the project is missing", relative))?;
         let held = Held::Read {
             size: bytes.len() as u64,
@@ -155,7 +164,7 @@ impl Inventory {
         if self.files.contains_key(relative) {
             return Ok(None);
         }
-        let source = project.join(relative);
+        let source = held_in(project, relative)?;
         let bytes = paths::read(&source, BYTES)?
             .ok_or_else(|| rejected("A resource the tool needs is missing", relative))?;
         self.bytes += bytes.len() as u64;
@@ -190,7 +199,7 @@ impl Inventory {
         scratch: &Path,
         relative: &str,
     ) -> Result<Option<Arc<Vec<u8>>>, StoreError> {
-        if paths::present(&project.join(relative))? {
+        if paths::present(&held_in(project, relative)?)? {
             return self.copy(project, scratch, relative);
         }
         self.files.insert(relative.to_owned(), Held::Absent);
@@ -213,15 +222,12 @@ fn named(from: &str, source: &str) -> Result<Vec<String>, StoreError> {
         .collect()
 }
 
-/// The files the engine made of an imported one, which the `.import` record names.
-pub(crate) fn imported(text: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    for part in text.split('"').skip(1).step_by(2) {
-        if let Some(inside) = part.strip_prefix("res://.godot/") {
-            found.push([".godot/", inside].concat());
-        }
-    }
-    found
+/// The files the engine made of an imported one, which the `.import` record names. A record that
+/// names one by steps leading elsewhere is refused.
+pub(crate) fn imported(text: &str) -> Result<Vec<String>, StoreError> {
+    let quoted = text.split('"').skip(1).step_by(2);
+    let made = quoted.filter(|part| part.starts_with("res://.godot/"));
+    made.map(relative).collect()
 }
 
 /// Copy the scene and what it names, however deep, with the sidecars of each.
@@ -242,7 +248,7 @@ pub(crate) fn loads(
     let mut waiting = Vec::new();
     for name in named.iter().filter(|name| name.starts_with("res://")) {
         let name = relative(name)?;
-        if paths::present(&project.join(&name))? {
+        if paths::present(&held_in(project, &name)?)? {
             waiting.push(name);
         } else {
             read.files.entry(name).or_insert(Held::Absent);
@@ -265,7 +271,7 @@ fn follow(
             waiting.extend(named(&next, &String::from_utf8_lossy(&bytes))?);
         }
         if let Some(record) = read.optional(project, scratch, &[&next, ".import"].concat())? {
-            for made in imported(&String::from_utf8_lossy(&record)) {
+            for made in imported(&String::from_utf8_lossy(&record))? {
                 read.optional(project, scratch, &made)?;
             }
         }

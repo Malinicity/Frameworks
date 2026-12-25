@@ -9,7 +9,7 @@ use super::making::{admitted, stopped};
 use super::params::{Params, wrong};
 use super::project::{going_on, whole};
 use crate::studio::Making;
-use builder::{Argument, Chosen, Json, Proposal, ToolError};
+use builder::{Argument, Chosen, Json, Proposal, Replace, ReportRow, Row, SetRow, ToolError};
 use compiler::{Fnv, Input, LeftOut, ParamKind, Tool, ToolParam};
 use visual::authoring::Authoring;
 
@@ -177,33 +177,45 @@ fn inside(workspace: &Workspace, path: &str) -> Result<(), Refusal> {
     workspace.locate(relative).map(drop)
 }
 
-/// What tells one proposal from another: what a person is shown of it, and the
-/// content of the files it would replace.
+/// What tells one proposal from another: what a person is shown of it, and what
+/// the files it would replace hold and would hold.
 fn identity(proposal: &Proposal) -> String {
+    let (sets, reports) = (&proposal.sets, &proposal.reports);
+    let written = (&*proposal.moves, &*proposal.files);
+    digest(&proposal.title, sets, reports, written)
+}
+
+pub(super) fn digest(
+    title: &str,
+    sets: &[SetRow],
+    reports: &[ReportRow],
+    (moves, files): (&[Row], &[Replace]),
+) -> String {
     let mut sum = Fnv::new();
     let feed = |sum: &mut Fnv, words: &[&str]| {
         for word in words {
             sum.field(word.as_bytes());
         }
     };
-    feed(&mut sum, &[&proposal.title]);
-    for row in &proposal.sets {
+    feed(&mut sum, &[title]);
+    for row in sets {
         let held = [&row.file, &row.node, &row.property, &row.before, &row.after];
         feed(&mut sum, &["set"]);
         feed(&mut sum, &held.map(String::as_str));
     }
-    for row in &proposal.reports {
+    for row in reports {
         let asset = row.asset.as_deref().map_or("", |asset| asset);
         let held = ["report", row.severity.word(), asset, &row.message];
         feed(&mut sum, &held);
     }
-    for row in &proposal.moves {
+    for row in moves {
         let [size, held] = [row.size.to_string(), row.sum.to_string()];
         feed(&mut sum, &["move", &row.from, &row.to, &size, &held]);
     }
-    for file in &proposal.files {
+    for file in files {
         feed(&mut sum, &["file", &file.path]);
         sum.field(&file.before);
+        sum.field(&file.after);
     }
     super::contract::hex(u128::from(sum.finish()), 16)
 }

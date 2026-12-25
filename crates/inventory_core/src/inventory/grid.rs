@@ -28,9 +28,22 @@ impl Grid {
 }
 
 /// The occupied cells of a grid.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Debug, Default, Eq, PartialEq)]
 pub(crate) struct Cells {
     rows: Vec<u64>,
+}
+
+impl Clone for Cells {
+    fn clone(&self) -> Self {
+        Self {
+            rows: self.rows.clone(),
+        }
+    }
+
+    /// Into the rows already held, without allocating.
+    fn clone_from(&mut self, source: &Self) {
+        self.rows.clone_from(&source.rows);
+    }
 }
 
 fn mask(x: u8, width: u8) -> u64 {
