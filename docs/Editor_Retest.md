@@ -5767,6 +5767,17 @@ Tried by hand in the editor, the trial project left unsaved:
 - `cargo xtask verify`, run again with the four: `PASS`, 119 groups, 2785 passed, 0 failed, 26 ignored, GUI and export `NOT_RUN` (`artifacts/retest/audit-577d959-free-verify.log`). The component's case is `crates/gas_godot/tests/engine.rs`.
 - Trial on the PC: `NOT_RUN`. A graph cannot call `free()` (the catalog marks it replaced), so reaching this takes handwritten Rust.
 
+The same for scene abilities and cue nodes, on the owner's condition that it be the correct way (base `02cce50`):
+
+- Reproduced in the engine first (`crates/gas_godot/examples/gas_probe/at_work.rs`): a scene ability that frees its body while a function of the component runs it ended the engine with signal 4 (`destroyed during active bind()`), and a cue hook that frees its body had the `CueNotify` and the child with its hooks destroyed during their own calls. No task of a state tree is a node of a scene, so there is none to protect; the line above that names them was wrong.
+- Unreal at `3eff67728f3af055923319b71972e86b39cc77bd`: `MarkAbilityAsGarbage` (`AbilitySystemComponent_Abilities.cpp`) only marks an ability instance, and a removal asked for while the ability list is locked waits (`PendingRemove`). Nothing is released in the middle of a call.
+- Deletion is now put off while code of the game runs, not only while a signal is emitted: also while the world is at work (`host::at_work`, the depth the host already counts), which covers abilities, cues and the functions of the component that run them. A cue hook and the handlers' `while_active` are inside `telling`, and `cues::tick` runs with the component's borrow released. The `Abilities` holder, and a `CueNotify` leaving with its target, take their children out before the engine frees them. With no code running, `free` is immediate as before.
+- Putting off every deletion, as Unreal's collector does, was dropped: Godot empties its deletion queue in one loop, so a node put off again from it would never leave the loop.
+- `CueNotify` now answers notifications, so the two places where a cue with no target adds a child to itself or moves one away release the borrow first; before that, the case `a_cue_with_no_target_hands_over_what_it_made` logged two `bind_mut() failed` errors.
+- Not covered: a targeting reticle freed by its own listener, and a node of the game's own freed under its own code. No test exercises the removal of an effect skipping a cue that left with its target.
+- `cargo xtask verify`: `PASS`, 119 groups, 2785 passed, 0 failed, 26 ignored, GUI and export `NOT_RUN` (`artifacts/retest/audit-577d959-free-verify.log`). `clippy` on `gas_godot`, `rpg_godot` and `states_godot` without warnings; format checked.
+- Trial on the PC: `NOT_RUN`, for the same reason.
+
 Open:
 
 - Still Windows only, for a later port: `cmd.exe` to read the MSVC environment and `taskkill` to end a tool's tree.

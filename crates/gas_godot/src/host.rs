@@ -135,6 +135,11 @@ pub fn install(mut world: World, library: Library) -> Result<(), InstallError> {
     })
 }
 
+/// Whether work has the world out or lent: code of the game may be running under it.
+pub(crate) fn at_work() -> bool {
+    HOST.with_borrow(|host| host.depth > 0)
+}
+
 /// Drop the world. The library calls this before the engine unloads it.
 pub fn shutdown() {
     crate::net::close();

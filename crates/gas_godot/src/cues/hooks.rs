@@ -4,6 +4,7 @@
 
 use super::args::CueArgs;
 use super::notify::CueNotify;
+use crate::freeing::telling;
 use godot::prelude::*;
 
 /// The child of a cue's node whose methods replace the hooks of the same name.
@@ -100,7 +101,9 @@ impl CueNotify {
         {
             let _released = self.base_mut();
             // The engine says what is wrong with a method it cannot call.
-            child.callv(&name, &list);
+            telling(|| {
+                child.callv(&name, &list);
+            });
         }
         self.hooks.running &= !hook.bit();
         // Nothing of the cue is kept alive between calls.

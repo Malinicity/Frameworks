@@ -5,6 +5,7 @@ use super::args::CueArgs;
 use super::notify::CueNotify;
 use super::stage::{Presenter, Running, with_stage};
 use super::{TARGET_METHOD, event};
+use crate::freeing::telling;
 use crate::host::lend;
 use crate::report::report;
 use gas_core::cues::CueKey;
@@ -254,7 +255,9 @@ impl Job {
             handler.on_removed(&self.args);
             return;
         }
-        if let Some(mut node) = running.node.filter(Gd::is_instance_valid) {
+        // A cue that left with its target is over.
+        let node = running.node.filter(Gd::is_instance_valid);
+        if let Some(mut node) = node.filter(|node| !node.is_queued_for_deletion()) {
             node.bind_mut().end_persistent(self.args.clone());
         }
     }
@@ -375,8 +378,9 @@ pub(super) fn tick(frame: u64) {
             .filter_map(|running| Some((running.handler.clone()?, running.args.clone())))
             .collect::<Vec<_>>()
     });
+    // Outside the world's work: the handlers are code of the game all the same.
     for (handler, args) in handlers {
-        handler.while_active(&args);
+        telling(|| handler.while_active(&args));
     }
 }
 

@@ -76,6 +76,16 @@ fn placement_of(set: &CueEffectSet) -> Option<(PlacementMode, Vector3, bool, boo
 }
 
 impl CueNotify {
+    /// Hand over what the cue made from `first` on. Nothing of the node is lent
+    /// out meanwhile: the engine tells it of each child that leaves.
+    pub(super) fn hand_over(&mut self, first: usize) {
+        let mut spawned = std::mem::take(&mut self.spawned);
+        let seconds = self.destroy_delay;
+        spawned.release(first, &self.base_mut(), seconds);
+        spawned.0.append(&mut self.spawned.0);
+        self.spawned = spawned;
+    }
+
     pub(super) fn play_set(&mut self, set: Option<Gd<CueEffectSet>>, params: &Gd<CueArgs>) {
         let Some(set) = set else {
             return;
@@ -147,12 +157,11 @@ impl CueNotify {
                 target.get_parent()
             }
         });
-        let mut host = if let Some(host) = host {
-            host
-        } else {
-            self.to_gd().upcast()
-        };
-        host.add_child(&node);
+        match host {
+            Some(mut host) => host.add_child(&node),
+            // The engine tells a node of its new child: nothing of it is lent out.
+            None => self.base_mut().add_child(&node),
+        }
     }
 
     fn place(&self, node: &Gd<Node>, set: &CueEffectSet, params: &Gd<CueArgs>) {

@@ -2,6 +2,7 @@
 //! world and definitions in code and drives them from one node of its scene.
 //! `tests/engine.rs` runs it in Godot and reads what it prints.
 
+mod at_work;
 mod dash;
 mod save;
 mod setup;
@@ -92,6 +93,8 @@ fn detached(component: &Gd<AbilitySystemComponent>) -> bool {
 struct GasProbe {
     /// Freed from under their own signals, gone by a later frame.
     freed: Vec<(Gd<AbilitySystemComponent>, Option<EntityId>)>,
+    /// Other nodes freed from under their own code, gone by a later frame.
+    gone: Vec<Gd<Node>>,
     base: Base<Node>,
     held: bool,
     frames: u32,
@@ -368,6 +371,7 @@ impl INode for GasProbe {
         held &= self.questions();
         held &= self.records();
         held &= self.own_signal();
+        held &= self.at_work();
         self.expiry();
         self.held = held;
     }
@@ -382,7 +386,8 @@ impl INode for GasProbe {
         let gone = self
             .freed
             .iter()
-            .all(|(node, entity)| !node.is_instance_valid() && disposed(*entity));
+            .all(|(node, entity)| !node.is_instance_valid() && disposed(*entity))
+            && self.gone.iter().all(|node| !node.is_instance_valid());
         held &= check("what_was_freed_is_gone_by_a_later_frame", gone);
         held &= self.disposal();
         check("probe_passed", held);

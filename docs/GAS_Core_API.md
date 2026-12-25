@@ -126,17 +126,23 @@ passes time and nonces.
 
 A complete game: `examples/action_sample` (rules in `rules.rs`, the scenario in `lib.rs`).
 
-### Freeing a node from a listener
+### Freeing a node while code of the game runs
 
-A listener may free the node it hears from, or its body, as an Unreal delegate may call `DestroyComponent` or `Destroy`. This holds for `AbilitySystemComponent`, `ItemBag`, `QuestJournal`, `DialogueRunner` and `StateTreeRunner`: while a signal of theirs or of a cue is emitted, one of these that is freed leaves its parent at once and its object goes at the end of the frame, saying `is_queued_for_deletion` until then. It holds for a node other than the emitter too, so a dialogue that is giving an item outlasts a listener of the bag that frees their body. A component's entity leaves the world at once.
+A listener, an ability or the hook of a cue may free the node it works for, or its body, as their Unreal counterparts may call `DestroyComponent` or `Destroy`. Code of the game runs while the world is at work, which covers abilities, cues and whoever listens to them, and while an adapter emits a signal or calls a hook. Until it ends:
+
+- An `AbilitySystemComponent`, `ItemBag`, `QuestJournal`, `DialogueRunner` or `StateTreeRunner` that is freed leaves its parent at once and its object goes at the end of the frame, saying `is_queued_for_deletion` until then. It holds for any of them, so a dialogue that is giving an item outlasts a listener of the bag that frees their body. A component's entity leaves the world at once, or as soon as the work at hand ends.
+- A scene ability is not lost with its component: its node is taken from under it and goes at the end of the frame, as Unreal marks an ability instance as garbage.
+- A `CueNotify` that goes with its target does the same, with the child that has its hooks. It is told nothing more.
+
+With no code running, `free` destroys all of them at once, as anywhere in Godot.
 
 Where this differs from Unreal:
 
 - The engine binding refuses `free()` of a node while a function of it runs, which covers its own signals and, for a component, its advance of time each frame. Nothing is destroyed; `queue_free` works everywhere.
 - A body freed during a function of a component is freed, and the entity leaves with the object at the end of the frame. The binding reports that it could not tell the component of the move.
-- Only signals defer. A node freed by code of the game that no signal runs, such as an ability's own, or by a listener of a targeting reticle, is destroyed at once.
+- Only these nodes are protected. A targeting reticle freed by its own listener, or a node of the game's own freed under its own code, is destroyed at once.
 
-A node of the game gets the same with `gas_godot::freeing::guard` in `ready`, and `telling` around what it emits. The cases are held by `crates/gas_godot/tests/engine.rs` and `crates/states_godot/tests/engine.rs`.
+A node of the game gets the same with `gas_godot::freeing::guard` in `ready`, and `telling` around what it emits or calls outside the world's work. The cases are held by `crates/gas_godot/tests/engine.rs` and `crates/states_godot/tests/engine.rs`.
 
 ### Replacing the hooks of a cue
 
