@@ -203,3 +203,39 @@ fn a_save_that_fails_keeps_the_project_and_a_close_leaves_no_fallback() -> Outco
     assert!(editor.studio.warrant().is_none());
     Ok(())
 }
+
+#[test]
+fn a_copy_of_a_document_is_not_written_into_its_project() -> Outcome {
+    let mut editor = Editor::new()?;
+    editor.start_project("Quest")?;
+    let dir = editor.scratch.file("Quest");
+    editor.command(F::Save);
+    editor.settle();
+    editor.act(Action::Name(String::from("Hero")));
+    editor.act(Action::Submit);
+    editor.settle();
+    // The first graph is offered as the startup document.
+    editor.act(Action::Cancel);
+
+    // The chooser starts outside the project, whose documents it copies.
+    editor.command(F::ExportDocument);
+    editor.settle();
+    editor.act(Action::Name(String::from("Again")));
+    editor.act(Action::Submit);
+    editor.settle();
+    assert!(!dir.join("Again.fwdoc").exists());
+    assert!(editor.scratch.file("Again.fwdoc").exists());
+
+    // A place inside the project is refused and keeps the chooser.
+    editor.command(F::ExportDocument);
+    editor.settle();
+    editor.act(Action::Location(crate::storage::display(&dir)));
+    editor.act(Action::Go);
+    editor.settle();
+    editor.act(Action::Name(String::from("Twice")));
+    editor.act(Action::Submit);
+    editor.settle();
+    assert!(!dir.join("Twice.fwdoc").exists());
+    assert!(matches!(editor.dialog(), Some(Dialog::Browse(_))));
+    Ok(())
+}

@@ -11,11 +11,13 @@ mod compare;
 mod connect;
 mod content;
 mod decide;
+mod deliver;
 mod dialog;
 mod diff;
 mod focus;
 mod graphs;
 mod integrate;
+mod issue;
 mod merge;
 mod projects;
 mod recent;
@@ -34,6 +36,7 @@ pub use browse::{Browser, Entry, Listing, Purpose};
 pub use close::After;
 pub use command::FileCommand;
 pub use connect::Offers;
+pub use deliver::Delivery;
 pub use dialog::Dialog;
 pub use diff::{Diff, Msg as DiffMsg};
 pub use focus::Control;
@@ -69,6 +72,8 @@ pub enum Action {
     /// Return a field of the preferences to its default.
     ClearSetting(super::settings::Field),
     Preference(super::settings::Change),
+    /// What Project Settings is asked, and what answers it.
+    ProjectSettings(super::project_settings::Msg),
     Submit,
     Confirm,
     /// Enter outside a text field. Only non-destructive defaults react to it.
@@ -109,6 +114,8 @@ pub enum Action {
     /// What is typed to find a command.
     Commands(String),
     Pick(crate::studio::Command),
+    /// What the editor of the keyboard shortcuts is asked.
+    Keys(super::bindings::Msg),
     MergeRead(merge::Request),
     MergeCheck(merge::Recheck),
     MergeSide(usize),
@@ -275,6 +282,7 @@ impl Studio {
                 Dialog::Browse(_)
                     | Dialog::GraphName(_)
                     | Dialog::Settings(_)
+                    | Dialog::Project(_)
                     | Dialog::Formula { .. }
             ) && Some(std::mem::discriminant(dialog)) != before
         });
@@ -305,6 +313,7 @@ impl Studio {
             Action::Command(command) => self.file_command(command),
             Action::Checked(token, engine) => self.settings_checked(token, engine),
             Action::Preference(change) => self.change_preference(change),
+            Action::ProjectSettings(message) => self.project_message(message),
             Action::Settled(id, result) => self.files_recovered(id, result),
             Action::Hub(message) => self.hub_message(message),
             Action::Startup(message) => self.startup_message(message),
@@ -332,6 +341,7 @@ impl Studio {
             Action::Submit => match self.files.dialog {
                 Some(Dialog::GraphName(_)) => self.submit_graph_name(),
                 Some(Dialog::Settings(_)) => self.submit_settings(),
+                Some(Dialog::Project(_)) => self.submit_project(),
                 Some(Dialog::Formula { .. }) => self.express_formula(),
                 Some(Dialog::Commands(ref query)) => {
                     let first = self.commands(query).first().map(|held| held.command);
@@ -342,7 +352,9 @@ impl Studio {
             Action::Confirm => self.confirm_dialog(),
             Action::Default => match self.files.dialog {
                 Some(Dialog::Unsaved { .. }) => self.confirm_dialog(),
-                Some(Dialog::Notice { .. }) => {
+                // Choosing a scene leaves no field to take Enter.
+                Some(Dialog::Project(_)) => self.submit_project(),
+                Some(Dialog::Notice { .. } | Dialog::BuildSettings) => {
                     self.cancel_dialog();
                     Task::none()
                 }
@@ -397,6 +409,7 @@ impl Studio {
                 Task::none()
             }
             Action::Pick(command) => self.pick_command(command),
+            Action::Keys(message) => self.shortcuts_message(message),
             Action::AskFormula => self.ask_formula(),
             Action::Formula(typed) => {
                 if let Some(Dialog::Formula { text, error }) = &mut self.files.dialog {

@@ -188,7 +188,7 @@ The batch below declares a class with a variable and a function, and makes the f
 | `remove_symbol` | `symbol` | |
 | `restore` | `document` (the text a receipt gave) | |
 
-The sorts of `add_symbol` are `variable`, `function`, `signal`, `class`, `interface`, `structure`, `enumeration`, `macro`, `table`, `timeline`, `dialogue`, `state_tree`, `query`, `widget`, `animation`, `items`, `quests`, `rules`, `host`, `stated` and `construction`. A variable takes as `owner` a class (member) or a function (local); without one it is a constant of the document. A function or a signal takes a class as optional owner. A `table` takes its structure as `owner`; `timeline`, `stated` and `construction` take a class, and `construction` takes no name. The others take no owner.
+The sorts of `add_symbol` are `variable`, `function`, `signal`, `class`, `interface`, `structure`, `enumeration`, `macro`, `table`, `timeline`, `dialogue`, `state_tree`, `query`, `widget`, `animation`, `items`, `quests`, `rules`, `host`, `stated` and `construction`. A variable takes as `owner` a class (member) or a function (local); without one it is a constant of the document. A function takes a class as optional owner. A signal takes a class as `owner` and is refused without one. A `table` takes its structure as `owner`; `timeline`, `stated` and `construction` take a class (the class of a `timeline` has to be a node), and `construction` takes no name. The others take no owner.
 
 ### Words for types, values and pins
 

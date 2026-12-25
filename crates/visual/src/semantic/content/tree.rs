@@ -2,6 +2,7 @@
 //! under one of the ones before it, so a subtree is a run. The compiler writes
 //! it as the Rust of the state tree runtime; nothing here is run.
 
+mod asks;
 mod choose;
 mod edit;
 mod fields;
@@ -10,6 +11,7 @@ mod link;
 mod tasks;
 mod variables;
 
+pub use asks::{TAG_ASKS, TagAsk, TagGroup};
 pub use choose::{PICKS_OF_CHILD, SCORES, TreePick, TreeScore, Weight};
 pub use fields::{ActPart, AskPart, PRIORITIES, TreeField, WHENS};
 pub use link::{TreeLink, TreeUse};
@@ -54,6 +56,8 @@ pub struct TreeState {
     pub requires: Vec<Box<str>>,
     /// Whether it must hold all of them, any of them or none of them.
     pub matching: TagAsk,
+    /// Conditions nested among those tags, matched as they are.
+    pub groups: Vec<TagGroup>,
     /// What must also hold for the state to be chosen.
     pub asks: Check,
     /// A variable it needs for the state to be chosen.
@@ -73,43 +77,14 @@ pub struct TreeState {
     pub trigger: Option<Box<Trigger>>,
     /// Tags the actor holds while the state is active.
     pub tags: Vec<Box<str>>,
+    /// Effects of the game that only grant tags, held the same way, by name.
+    pub effects: Vec<Box<str>>,
     pub tasks: Vec<TreeTask>,
     /// Which each task is, by place.
     pub task_ids: Vec<u32>,
     /// The tasks the state can do without, a bit for each by place.
     pub optional: u8,
     pub rules: Vec<TreeRule>,
-}
-
-/// How the tags a state asks of its actor are matched.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum TagAsk {
-    #[default]
-    All,
-    Any,
-    Absent,
-}
-
-/// The ways tags are asked, as their words.
-pub const TAG_ASKS: [&str; 3] = ["all", "any", "none"];
-
-impl TagAsk {
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::Any => "any",
-            Self::Absent => "none",
-        }
-    }
-
-    pub fn of(word: &str) -> Option<Self> {
-        Some(match word {
-            "all" => Self::All,
-            "any" => Self::Any,
-            "none" => Self::Absent,
-            _ => return None,
-        })
-    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -326,13 +301,14 @@ fn is_word(name: &str) -> bool {
 
 impl TreeState {
     fn admit(&self, states: usize) -> Result<(), ContentError> {
-        let requires =
-            self.requires.len() <= MAX_STATE_TAGS && self.requires.iter().all(|tag| is_tag(tag));
+        let requires = asks::admitted(&self.requires, &self.groups);
         let tags = self.tags.len() <= MAX_STATE_TAGS && self.tags.iter().all(|tag| is_tag(tag));
-        if !(requires && tags) {
+        let effects =
+            self.effects.len() <= MAX_STATE_TAGS && self.effects.iter().all(|name| is_word(name));
+        if !(requires && tags && effects) {
             return Err(ContentError::StateTag);
         }
-        if matches!(self.asks, Check::Tag { .. }) {
+        if matches!(self.asks, Check::Tag { .. } | Check::Number { .. }) {
             return Err(ContentError::StateAsks);
         }
         let task = |task: &TreeTask| match task {

@@ -87,10 +87,26 @@ pub(crate) async fn gone_run(root: &Gd<Node>) -> bool {
         inside.bind_mut().stop();
         inside.bind_mut().start();
     });
+    // The run has ended by the time it is told, so a start alone replaces it.
+    let mut inside = doomed.clone();
+    let start = Callable::from_fn("start", move |_| {
+        inside.bind_mut().start();
+    });
     let mut held = true;
-    for (name, signal, told) in [
-        ("a_run_gone_at_an_event_says_no_end", "event_unhandled", 0),
-        ("a_run_gone_at_its_failure_does_not_finish", "failed", 1),
+    for (name, signal, act, told) in [
+        (
+            "a_run_gone_at_an_event_says_no_end",
+            "event_unhandled",
+            &again,
+            0,
+        ),
+        (
+            "a_run_gone_at_its_failure_does_not_finish",
+            "failed",
+            &again,
+            1,
+        ),
+        ("a_start_alone_replaces_an_ended_run", "failed", &start, 1),
     ] {
         doomed.bind_mut().stop();
         doomed.bind_mut().start();
@@ -101,9 +117,9 @@ pub(crate) async fn gone_run(root: &Gd<Node>) -> bool {
         cancelled.borrow_mut().clear();
         failed.borrow_mut().clear();
         finished.borrow_mut().clear();
-        doomed.connect(signal, &again);
+        doomed.connect(signal, act);
         tick(&mut doomed, 1).await;
-        doomed.disconnect(signal, &again);
+        doomed.disconnect(signal, act);
         let silent = failed.borrow().len() == told && finished.borrow().is_empty();
         held &= check(name, silent && *cancelled.borrow() == ["Nobody"]);
     }

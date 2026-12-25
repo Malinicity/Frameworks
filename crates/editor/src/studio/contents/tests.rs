@@ -5,6 +5,7 @@ mod branches;
 mod chosen;
 mod parameters;
 mod trees;
+mod typed;
 mod widgets;
 
 use super::{Bend, Move, Msg, RowMsg, TimeMsg, TimePart};

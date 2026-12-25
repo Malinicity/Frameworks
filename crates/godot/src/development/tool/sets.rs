@@ -2,7 +2,8 @@
 //! and the whole of it applied to the copy.
 
 use super::super::dict::{number, text};
-use super::place;
+use super::compose::{Planned, Stop, referenced};
+use super::{place, refs};
 use godot::classes::{Node, Object};
 use godot::prelude::*;
 use godot::register::info::PropertyUsageFlags;
@@ -17,6 +18,8 @@ pub(super) struct Set {
     pub(super) file: String,
     /// The place of the node in the scene; of a resource, `::id` inside its file or empty.
     pub(super) node: String,
+    /// What `after` reaches as the scene stood when the change was planned.
+    reaches: Vec<refs::Reference>,
 }
 
 pub(super) fn same(one: &Variant, other: &Variant) -> bool {
@@ -95,6 +98,10 @@ fn checked(change: &VarArray, root: Option<&Gd<Node>>, scene: &str) -> Result<Se
     if !same(&object.get(name.as_str()), &before) {
         return Err([&name, " changed since the tool looked at it"].concat());
     }
+    let held = object.clone().try_cast::<Node>().ok();
+    let reaches = root.zip(held).map_or_else(Vec::new, |(root, held)| {
+        refs::reached(root, &held, &name, &after)
+    });
     Ok(Set {
         object,
         name,
@@ -102,7 +109,23 @@ fn checked(change: &VarArray, root: Option<&Gd<Node>>, scene: &str) -> Result<Se
         after,
         file,
         node,
+        reaches,
     })
+}
+
+/// Refuse a change of nodes that takes away what a value planned before it reaches. The value
+/// is written after those changes, so the check around each of them does not see it.
+fn held_to(root: &Gd<Node>, sets: &[Set]) -> Result<(), Stop> {
+    for (at, held) in sets.iter().enumerate() {
+        let mut later = sets.iter().skip(at + 1);
+        if later.any(|next| next.object == held.object && next.name == held.name) {
+            continue;
+        }
+        if let Some(broken) = refs::broken(root, &held.reaches) {
+            return Err(referenced(broken));
+        }
+    }
+    Ok(())
 }
 
 /// A row of the report: how much it matters, what it is about and what it says.
@@ -112,45 +135,67 @@ pub(super) struct Report {
     pub(super) message: String,
 }
 
-/// Everything the tool said, ready to be done.
+/// Everything the tool said, ready to be done. The changes of nodes are already made on the
+/// copy: what comes after them names the scene as they left it.
 pub(super) struct Plan {
     pub(super) sets: Vec<Set>,
+    pub(super) nodes: Option<Planned>,
     pub(super) moves: Vec<(String, String)>,
     pub(super) reports: Vec<Report>,
 }
 
-pub(super) fn planned(
-    said: &VarArray,
+fn malformed() -> Stop {
+    Stop::Failed(String::from("The tool left a plan that is not well formed"))
+}
+
+/// A change of a node, made at once on the copy.
+fn made(
+    change: &VarArray,
+    nodes: &mut Option<Planned>,
     root: Option<&Gd<Node>>,
     scene: &str,
-) -> Result<Plan, String> {
+) -> Result<(), Stop> {
+    let call = change.get(1).ok_or_else(malformed)?.stringify().to_string();
+    let node = change
+        .get(2)
+        .and_then(|held| held.try_to::<Gd<Node>>().ok());
+    let node = node.ok_or_else(|| String::from("Something the tool changes is gone"))?;
+    let given = change
+        .get(3)
+        .and_then(|held| held.try_to::<VarArray>().ok());
+    let given = given.ok_or_else(malformed)?;
+    let root =
+        root.ok_or_else(|| String::from("The tool changes a node, and no scene was given"))?;
+    let held = match nodes {
+        Some(held) => held,
+        None => nodes.insert(Planned::on(scene, root)?),
+    };
+    held.change(&call, &node, &given)
+}
+
+pub(super) fn planned(said: &VarArray, root: Option<&Gd<Node>>, scene: &str) -> Result<Plan, Stop> {
     let list = said
         .get(1)
         .and_then(|value| value.try_to::<VarArray>().ok())
-        .ok_or_else(|| String::from("The tool left a plan that is not well formed"))?;
+        .ok_or_else(malformed)?;
     let (mut sets, mut moves, mut reports) = (Vec::new(), Vec::new(), Vec::new());
+    let mut nodes = None;
     for change in list.iter_shared() {
-        let change: VarArray = change
-            .try_to()
-            .map_err(|_| String::from("The tool left a plan that is not well formed"))?;
+        let change: VarArray = change.try_to().map_err(|_| malformed())?;
         let kind = change.get(0).map(|value| value.stringify().to_string());
+        let at = |index: usize| change.get(index).map(|value| value.stringify().to_string());
         match kind.as_deref() {
             Some("set") => sets.push(checked(&change, root, scene)?),
+            Some("node") => made(&change, &mut nodes, root, scene)?,
             Some("move") => {
-                let at =
-                    |index: usize| change.get(index).map(|value| value.stringify().to_string());
                 let (Some(from), Some(to)) = (at(1), at(2)) else {
-                    return Err(String::from(
-                        "The tool planned a move that is not well formed",
-                    ));
+                    return Err(malformed());
                 };
                 moves.push((from, to));
             }
             Some("report") => {
-                let at =
-                    |index: usize| change.get(index).map(|value| value.stringify().to_string());
                 let (Some(severity), Some(asset), Some(message)) = (at(1), at(2), at(3)) else {
-                    return Err(String::from("The tool made a row that is not well formed"));
+                    return Err(malformed());
                 };
                 reports.push(Report {
                     severity,
@@ -158,11 +203,15 @@ pub(super) fn planned(
                     message,
                 });
             }
-            _ => return Err(String::from("The tool planned something it cannot do")),
+            _ => return Err(String::from("The tool planned something it cannot do").into()),
         }
+    }
+    if let Some(root) = root {
+        held_to(root, &sets)?;
     }
     Ok(Plan {
         sets,
+        nodes,
         moves,
         reports,
     })

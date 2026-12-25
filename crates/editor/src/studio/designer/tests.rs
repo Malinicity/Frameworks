@@ -59,6 +59,7 @@ fn laid(text: &str) -> Shown {
         }),
         controls: vec![control(".", text)],
         fonts: Vec::new(),
+        pixels: None,
         withheld: Vec::new(),
     }
 }

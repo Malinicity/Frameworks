@@ -1,10 +1,10 @@
 //! What a dialogue names by number is checked against the tables of the game, and the events
 //! that a game names by row alone are given their one key.
 
-use super::{SEVERAL, Tables, count, field, names};
+use super::{SEVERAL, Tables, count, field};
 
-use crate::rows::{Rows, rows};
-use crate::written::Wrong;
+use crate::rows::{Rows, rows, text, whole};
+use crate::written::{GAME, Wrong, declares};
 use visual::semantic::{
     Act, Beat, Check, Held, Symbols, TreeScore, TreeState, TreeTask, TreeValue,
 };
@@ -39,7 +39,10 @@ pub(super) fn local_events(held: &Tables<'_>) -> String {
 /// row alone. `None` when the document is a fragment, where a key is only a number.
 pub(crate) fn local_rows(symbols: &Symbols) -> Option<Vec<bool>> {
     let held = super::tables(symbols).ok().flatten()?;
-    if names(&rows(symbols, "Quest", SEVERAL).ok().flatten()).is_empty() {
+    // With no table of its game, a document whose numbers name no row is source only.
+    if !declares(symbols, &GAME)
+        && (admit(symbols, &held).is_err() || admit_trees(symbols).is_err())
+    {
         return None;
     }
     let events = held.events.as_ref()?;
@@ -60,7 +63,7 @@ pub(super) fn admit(symbols: &Symbols, held: &Tables<'_>) -> Result<(), Wrong> {
     let sizes = Sizes {
         tags: size(&held.tags),
         abilities: size(&held.abilities),
-        items: held.items.rows.len(),
+        items: size(&held.items),
         quests: size(&rows(symbols, "Quest", SEVERAL)?),
         attributes: size(&rows(symbols, "Attribute", SEVERAL)?),
     };
@@ -230,13 +233,15 @@ impl Sizes {
                 Lack::Item,
             ),
             Act::StartQuest(key) => found(within(key, self.quests), Lack::Quest),
-            Act::QuestEvent(_) | Act::Count(_) => Ok(()),
+            Act::QuestEvent(_) | Act::Count(_) | Act::SetNumber { .. } | Act::AddNumber { .. } => {
+                Ok(())
+            }
         }
     }
 
     fn check(&self, check: Check) -> Result<(), Lack> {
         match check {
-            Check::Always => Ok(()),
+            Check::Always | Check::Number { .. } => Ok(()),
             Check::Tag { key } => found(within(key, self.tags), Lack::Tag),
             Check::Item { key, .. } => found(within(key, self.items), Lack::Item),
             Check::Quest { key, .. } => found(within(key, self.quests), Lack::Quest),
@@ -246,4 +251,38 @@ impl Sizes {
             ),
         }
     }
+}
+
+/// The rows the quests name, each in its table: a game that lacks one could not load its
+/// content. Their other fields are admitted where the quests are written.
+pub(super) fn quest_rows(symbols: &Symbols, held: &Tables<'_>) -> Result<(), &'static str> {
+    let wrong = "A field of a quest table has the wrong kind of value.";
+    if let Some(quests) = rows(symbols, "Quest", SEVERAL)? {
+        for row in quests.rows {
+            let name = text(quests.structure, &row.value, "Reward", wrong)?;
+            let lacks = "A quest names a reward that is not in the table of rewards.";
+            held.listed(&held.rewards, name, lacks)?;
+        }
+    }
+    let event = "A quest names an event that is not in the table of events.";
+    let level = "A quest names a level that is not in the table of levels.";
+    // The field that says what a row names, and whether its first value names a quest.
+    for (table, field, of_quest) in [
+        ("Objective", "Goal", false),
+        ("Requirement", "Kind", true),
+        ("Failure", "Kind", false),
+    ] {
+        let Some(named) = rows(symbols, table, SEVERAL)? else {
+            continue;
+        };
+        for row in named.rows {
+            let name = text(named.structure, &row.value, "Name", wrong)?;
+            match whole(named.structure, &row.value, field, wrong)? {
+                0 if of_quest => {}
+                0 => held.listed(&held.events, name, event)?,
+                _ => held.listed(&held.levels, name, level)?,
+            }
+        }
+    }
+    Ok(())
 }

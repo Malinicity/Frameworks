@@ -8,6 +8,15 @@ pub struct DialogueId(pub u32);
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StateId(pub u32);
 
+impl StateId {
+    /// The point that presents a beat, numbered as the editor shows it. Generated code keeps two
+    /// points for each beat: the one that presents it and the one that waits for its answer.
+    #[must_use]
+    pub fn of_beat(beat: u32) -> Option<Self> {
+        beat.checked_mul(2).map(Self)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SpeakerId(pub u16);
 

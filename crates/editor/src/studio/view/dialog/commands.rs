@@ -24,7 +24,9 @@ pub(super) fn palette<'a>(studio: &'a Studio, query: &'a str) -> Element<'a, Mes
             text(held.label).size(13),
             text(held.menu).size(11).color(theme::colors().muted),
             space::horizontal(),
-            text(held.keys).size(11).color(theme::colors().muted),
+            text(crate::studio::bindings::shown(held.command))
+                .size(11)
+                .color(theme::colors().muted),
         ]
         .spacing(8)
         .align_y(iced::alignment::Vertical::Center);

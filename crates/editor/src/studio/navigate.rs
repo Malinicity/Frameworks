@@ -73,7 +73,7 @@ pub enum Place {
 }
 
 /// What a menu entry or a shortcut asks for.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Go {
     Back,
     Forward,

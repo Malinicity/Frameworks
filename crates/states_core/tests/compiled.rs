@@ -9,7 +9,7 @@ use gas_core::values::RandomSource;
 use gas_core::world::{EntitySetup, Limits, World, WorldConfig};
 use states_core::{
     Actor, BindError, Board, Compiled, CompiledTree, EventId, Facts, Failed, GasScope, Instance,
-    Level, Move, Priority, RestoreError, Selection, StateId, Status, TreeCode,
+    Level, Move, Priority, Reads, RestoreError, Selection, StateId, Status, TreeCode,
 };
 use std::error::Error;
 
@@ -43,6 +43,9 @@ impl TreeCode for Lever {
     }
     fn task_names(&self) -> &'static [&'static str] {
         &["Light"]
+    }
+    fn conditions_read(&self) -> Reads {
+        Reads::default()
     }
     fn held(&self, state: StateId) -> &'static [u16] {
         match state {
@@ -192,7 +195,7 @@ fn a_bound_tree_asks_the_game_and_holds_its_tags() -> Outcome {
 fn a_tag_the_game_does_not_declare_is_refused_at_binding() -> Outcome {
     let table = TagTable::build(&TagDeclarations::default()).map_err(|_| "the table")?;
     let refused = Compiled::bind(&LEVER, &table).map(|_| ());
-    assert_eq!(refused, Err(BindError { tag: "Has.Key" }));
+    assert_eq!(refused, Err(BindError::Tag("Has.Key")));
     Ok(())
 }
 

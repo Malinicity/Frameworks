@@ -122,6 +122,12 @@ impl Document {
         Ok(document)
     }
 
+    /// For content that did not come from its file, such as a recovered draft:
+    /// `file` is what the file holds, or nothing if that is not known.
+    pub fn descends_from(&mut self, file: Option<&DocumentData>) {
+        self.ancestry = file.map_or_else(Ancestry::default, Ancestry::opened);
+    }
+
     pub const fn key(&self) -> u64 {
         self.key
     }

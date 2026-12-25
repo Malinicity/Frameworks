@@ -8,7 +8,7 @@ mod flow;
 #[cfg(test)]
 mod tests;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Arrangement {
     Left,
     Center,

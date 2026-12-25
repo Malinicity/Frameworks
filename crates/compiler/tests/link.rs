@@ -310,11 +310,36 @@ fn empty_kits_and_rewards_are_written_without_mutation() -> Outcome {
         .filter(|held| ["Kit", "Reward"].contains(&&*held.name))
         .map(|held| held.id)
         .collect();
+    // With no rewards left, the quests pay none: one that names a reward needs its row.
+    let quest = data.symbols.structures.iter();
+    let quest = quest
+        .filter(|held| &*held.name == "Quest")
+        .find_map(|held| {
+            let mut fields = held.fields.iter();
+            let reward = fields.find(|field| &*field.name == "Reward")?;
+            Some((held.id, reward.id))
+        })
+        .ok_or("no quests")?;
     for held in &mut data.symbols.contents {
-        if let visual::semantic::Held::Table(table) = &mut held.what
-            && emptied.contains(&table.of)
-        {
+        let visual::semantic::Held::Table(table) = &mut held.what else {
+            continue;
+        };
+        if emptied.contains(&table.of) {
             table.rows.clear();
+        }
+        if table.of != quest.0 {
+            continue;
+        }
+        for row in &mut table.rows {
+            if let visual::graph::Literal::Record { fields, .. } = &mut row.value {
+                let mut taken = fields.to_vec();
+                for (id, value) in &mut taken {
+                    if *id == quest.1 {
+                        *value = visual::graph::Literal::Text("".into());
+                    }
+                }
+                *fields = taken.into();
+            }
         }
     }
     let authoring = restore(&data)?;
@@ -363,28 +388,29 @@ fn a_table_that_nothing_takes_in_is_refused() -> Outcome {
     Ok(())
 }
 
-/// A line of dialogue that spells out a function of the content does not make a game of it.
+/// A line of dialogue that spells out a function of the content is only a line: what a game
+/// installs comes from what the document holds, never from its text.
 #[test]
-fn a_line_that_looks_like_code_does_not_pass_for_content() -> Outcome {
-    let mut data = document(1)?;
-    data.symbols
-        .contents
-        .retain(|held| matches!(&held.what, visual::semantic::Held::Dialogue(_)));
-    for held in &mut data.symbols.contents {
-        if let visual::semantic::Held::Dialogue(dialogue) = &mut held.what {
-            for beat in &mut dialogue.beats {
-                if let visual::semantic::Beat::Say { text, .. } = beat {
-                    *text = "pub fn content( pub fn tags( pub fn declare(".into();
-                }
-            }
-        }
-    }
-    let authoring = restore(&data)?;
-    // Dialogues alone are source, not a game: the build refuses, it does not guess from text.
-    let refused = compile(&Input::capture(&authoring, |_| None)?);
-    assert!(refused.is_err_and(|why| matches!(
-        why.all().first().map(|found| &found.reason),
-        Some(compiler::Reason::GameContent(_))
-    )));
+fn a_line_that_looks_like_code_changes_nothing_of_what_is_installed() -> Outcome {
+    let installed = |line: &str| -> Result<Vec<String>, Box<dyn std::error::Error>> {
+        let mut data = document(1)?;
+        data.symbols.contents.retain_mut(|held| {
+            let visual::semantic::Held::Dialogue(dialogue) = &mut held.what else {
+                return false;
+            };
+            dialogue.beats = vec![visual::semantic::Beat::Say {
+                speaker: 1,
+                text: line.into(),
+                then: visual::semantic::Then::End,
+            }];
+            true
+        });
+        let authoring = restore(&data)?;
+        let generated = compile(&Input::capture(&authoring, |_| None)?)?;
+        let paths = generated.cores.iter().map(|file| file.path.clone());
+        Ok(paths.collect())
+    };
+    let spelled = installed("pub fn content( pub fn tags( pub fn declare(")?;
+    assert_eq!(spelled, installed("Good morning.")?);
     Ok(())
 }

@@ -24,6 +24,14 @@ expect_used = "forbid"
 disallowed_methods = "forbid"
 disallowed_macros = "forbid"
 
+# Debug symbols were most of what the build folder held. Line numbers are kept
+# for backtraces; dependencies carry none, as in a built game.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 # Declaring and compiling documents is what the tests spend their time on:
 # unoptimized, the compiler suite takes minutes instead of seconds.
 [profile.dev.package.visual]

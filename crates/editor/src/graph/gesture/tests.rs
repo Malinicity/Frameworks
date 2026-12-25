@@ -1,7 +1,7 @@
 use super::Interaction;
-use crate::graph::GraphView;
 use crate::graph::geometry::{Minimap, NodeHit, anchor, bounds, hit_node, origin};
 use crate::graph::shapes::values;
+use crate::graph::{GraphView, Pointed};
 use crate::studio::{GraphTab, Message, Slot, ValueMsg};
 use iced::advanced::Shell;
 use iced::advanced::widget::operation::Focusable;
@@ -49,6 +49,27 @@ fn send_flagged(
     screen: Point,
     flags: Vec<crate::graph::Flag<'_>>,
 ) -> Vec<Message> {
+    send_with(state, session, event, screen, flags, &Cell::new(None))
+}
+
+fn send_pointed(
+    state: &mut Interaction,
+    session: &Session,
+    event: mouse::Event,
+    screen: Point,
+    pointed: &Cell<Option<Pointed>>,
+) -> Vec<Message> {
+    send_with(state, session, event, screen, Vec::new(), pointed)
+}
+
+fn send_with(
+    state: &mut Interaction,
+    session: &Session,
+    event: mouse::Event,
+    screen: Point,
+    flags: Vec<crate::graph::Flag<'_>>,
+    pointed: &Cell<Option<Pointed>>,
+) -> Vec<Message> {
     let zoom = Cell::new(100);
     let view = GraphView {
         graph: session.graph(),
@@ -61,6 +82,7 @@ fn send_flagged(
         camera: Default::default(),
         minimap: true,
         popup_open: false,
+        pointed: Some(pointed),
         read_only: false,
         flags,
         symbols: None,
@@ -225,6 +247,7 @@ fn window_focus_loss_cancels_the_gesture_and_keeps_keyboard_focus() -> Result<()
         camera: Default::default(),
         minimap: true,
         popup_open: false,
+        pointed: None,
         read_only: false,
         flags: Vec::new(),
         related: None,
@@ -320,6 +343,7 @@ fn every_pin_of_every_kind_is_hit_at_every_admitted_scale() -> Result<(), GraphE
 
 mod aids;
 mod hover;
+mod pointed;
 mod selection;
 mod wiring;
 
@@ -346,6 +370,7 @@ fn asked_at(
         camera: Default::default(),
         minimap: false,
         popup_open: false,
+        pointed: None,
         read_only: false,
         flags: Vec::new(),
         related: None,

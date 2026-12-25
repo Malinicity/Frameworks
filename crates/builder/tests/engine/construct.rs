@@ -85,12 +85,14 @@ impl Maker<'_> {
     }
 }
 
-/// Declare `Body`, a physics body whose construction gives itself a shape:
-/// neither draws anything, and the preview still has to show them.
-fn bodied(make: &mut Maker<'_>, add: SymbolId) -> Made<()> {
-    let base = make.taken("CharacterBody3D")?;
-    let shape = make.taken("CollisionShape3D")?;
-    let class = make.fixture.class("Body")?;
+/// Declare `name`, a `base` whose construction gives itself a `child`.
+fn bodied(
+    make: &mut Maker<'_>,
+    add: SymbolId,
+    name: &str,
+    [base, shape]: [SymbolId; 2],
+) -> Made<()> {
+    let class = make.fixture.class(name)?;
     make.fixture.commit(&Refactor::Reparent {
         class,
         base: Some(base),
@@ -232,7 +234,15 @@ fn a_class_makes_itself_before_it_is_ready_and_again_without_leftovers() -> Outc
         .connect_in(body.graph, (set, Pin::Next), (ret, Pin::Enter))?;
     // One whose construction faults: it divides by the member it starts with.
     broken(&mut make, node)?;
-    bodied(&mut make, add)?;
+    // A physics body with a shape draws nothing, and the preview still has to show it;
+    // a timer is a node the preview does not copy.
+    let physics = [
+        make.taken("CharacterBody3D")?,
+        make.taken("CollisionShape3D")?,
+    ];
+    bodied(&mut make, add, "Body", physics)?;
+    let timed = [node, make.taken("Timer")?];
+    bodied(&mut make, add, "Quiet", timed)?;
     let heir = make.fixture.class("Heir")?;
     make.fixture.commit(&Refactor::Reparent {
         class: heir,
@@ -278,6 +288,12 @@ fn a_class_makes_itself_before_it_is_ready_and_again_without_leftovers() -> Outc
     );
     assert!(told.contains("(CollisionShape3D)"), "{told}{errors}");
     assert!(!errors.contains("ERROR"), "{errors}");
+    assert!(!told.contains("Not shown"), "{told}");
+    // What the preview does not copy is left out and said, and the rest is shown.
+    let (ended, told, errors) = shown(&project, "Quiet")?;
+    assert!(ended, "{told}{errors}");
+    let left = told.lines().find(|line| line.starts_with("Not shown: "));
+    assert_eq!(left, Some("Not shown: Timer"), "{told}{errors}");
     // A construction that faults is not shown as one that made nothing.
     let (ended, told, errors) = shown(&project, "Broken")?;
     assert!(!ended, "{told}{errors}");

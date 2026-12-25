@@ -70,7 +70,7 @@ impl Studio {
                 TreeScore::Attribute(row) => {
                     let stands = Some((("Attribute", 1), row));
                     let part = TreeField::Scored;
-                    line = line.push(self.row_input(state, "Row number", part, stands));
+                    line = line.push(self.row_input(state, "Attribute", part, stands));
                 }
             }
         }

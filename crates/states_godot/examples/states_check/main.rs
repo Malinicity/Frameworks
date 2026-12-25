@@ -8,6 +8,7 @@ mod cost;
 mod drive;
 mod leaving;
 mod look;
+mod needs;
 mod reentry;
 mod replaced;
 mod reports;
@@ -70,6 +71,7 @@ fn calling_back() -> bool {
 fn install() -> Option<()> {
     let mut tags = TagDeclarations::default();
     written::state_tags(&mut tags)?;
+    written::tags(&mut tags)?;
     if calling_back() {
         return reentry::install(tags);
     }
@@ -85,7 +87,9 @@ fn install() -> Option<()> {
     if looking() {
         return look::install(world);
     }
-    gas_godot::install(world, Library::default()).ok()?;
+    let mut library = Library::default();
+    written::declare(&mut library, &TagTable::build(&tags).ok()?)?;
+    gas_godot::install(world, library).ok()?;
     reports::install();
     Some(())
 }

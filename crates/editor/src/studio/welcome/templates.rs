@@ -4,6 +4,7 @@
 use super::publish::{Expected, Output, Plan};
 use crate::storage::{StoreError, classify, manifest};
 use crate::studio::build::project::same_file;
+use crate::studio::project_settings::quoted;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -77,15 +78,9 @@ const EXPORT: &str = concat!(
 
 /// The engine settings of a project called `name`.
 fn settings(name: &str) -> String {
-    let mut text = String::from("config_version=5\n\n[application]\nconfig/name=\"");
-    // A string of the engine's format escapes its quote and the escape itself.
-    for letter in name.chars() {
-        if matches!(letter, '"' | '\\') {
-            text.push('\\');
-        }
-        text.push(letter);
-    }
-    text.push_str("\"\nrun/main_scene=\"res://scenes/main.tscn\"\n");
+    let mut text = String::from("config_version=5\n\n[application]\nconfig/name=");
+    text.push_str(&quoted(name));
+    text.push_str("\nrun/main_scene=\"res://scenes/main.tscn\"\n");
     text.push_str("config/features=PackedStringArray(\"4.8\")\n");
     text
 }

@@ -165,6 +165,7 @@ const fn built(message: &build::Msg) -> Origin {
         | Msg::Build
         | Msg::Cancel
         | Msg::Profile
+        | Msg::Rerun
         | Msg::File(_)
         | Msg::Show(_)
         | Msg::ShowFinding(_)

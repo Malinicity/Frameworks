@@ -7,8 +7,8 @@ use visual::document::{decode, encode};
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
     Animation, AnimationCondition, AnimationEdit, AnimationError, AnimationFault, AnimationMotion,
-    BlendAxes, BlendPoint, BlendSpace, Comparison, LayerWeight, ParameterValue, PartId, RootMotion,
-    StateAlias, TransitionDraft,
+    BlendAxes, BlendAxis, BlendPoint, BlendSpace, BlendSync, Comparison, LayerWeight,
+    ParameterValue, PartId, RootMotion, StateAlias, TransitionDraft,
 };
 
 fn machine(fixture: &Fixture, id: SymbolId) -> Made<Animation> {
@@ -369,10 +369,10 @@ fn blend_spaces_layers_and_root_motion_are_kept_checked_and_written() -> Outcome
     let id = held.id;
     let speed = number(&mut fixture, id, "speed")?;
     let side = number(&mut fixture, id, "side")?;
-    let line = AnimationMotion::Space(BlendSpace {
-        axes: BlendAxes::One(Some(speed)),
-        points: Vec::from([point("walk", 0.0, 0.0)?, point("run", 5.0, 0.0)?]),
-    });
+    let line = AnimationMotion::Space(BlendSpace::new(
+        BlendAxes::One(Some(speed)),
+        Vec::from([point("walk", 0.0, 0.0)?, point("run", 5.0, 0.0)?]),
+    ));
     let what = AnimationEdit::SetMotion {
         part: held.walk,
         motion: line,
@@ -389,10 +389,10 @@ fn blend_spaces_layers_and_root_motion_are_kept_checked_and_written() -> Outcome
             .contains(&AnimationFault::Clip(layer))
     );
     let plane = |points| {
-        AnimationMotion::Space(BlendSpace {
-            axes: BlendAxes::Two([Some(speed), Some(side)]),
+        AnimationMotion::Space(BlendSpace::new(
+            BlendAxes::Two([Some(speed), Some(side)]),
             points,
-        })
+        ))
     };
     let in_line = Vec::from([
         point("a", 0.0, 0.0)?,
@@ -444,10 +444,10 @@ fn blend_spaces_layers_and_root_motion_are_kept_checked_and_written() -> Outcome
     );
 
     // A flag is no axis and no weight, and a number is not waited for.
-    let shared = AnimationMotion::Space(BlendSpace {
-        axes: BlendAxes::One(Some(held.moving)),
-        points: Vec::new(),
-    });
+    let shared = AnimationMotion::Space(BlendSpace::new(
+        BlendAxes::One(Some(held.moving)),
+        Vec::new(),
+    ));
     let what = AnimationEdit::SetMotion {
         part: held.run,
         motion: shared,
@@ -647,5 +647,100 @@ fn an_alias_neither_plays_nor_is_led_to_nor_started_in() -> Outcome {
     let number = AnimationCondition::Parameter(speed);
     let what = AnimationEdit::AddTransition(draft(held.idle, held.walk, 0, number)?);
     assert_eq!(refused(&fixture, id, what), missing, "a number is no flag");
+    Ok(())
+}
+
+#[test]
+fn a_space_is_gridded_smoothed_and_synced_and_a_layer_names_branches() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let held = walker(&mut fixture)?;
+    let id = held.id;
+    let speed = number(&mut fixture, id, "speed")?;
+    let float = |value: f64| Float::new(value).ok_or("not finite");
+    let mut space = BlendSpace::new(
+        BlendAxes::One(Some(speed)),
+        Vec::from([point("walk", 0.0, 0.0)?]),
+    );
+    let set = |space: &BlendSpace| AnimationEdit::SetMotion {
+        part: held.walk,
+        motion: AnimationMotion::Space(space.clone()),
+    };
+    edit(&mut fixture, id, set(&space))?;
+    let layer = made(
+        &mut fixture,
+        id,
+        AnimationEdit::AddLayer {
+            name: "Upper".into(),
+        },
+    )?;
+
+    // What is not asked for is not written, and is read as before.
+    let plain = written(&fixture)?;
+    for record in ["\naxis ", "\nsync ", "\nsynced ", "\nbranch "] {
+        assert!(!plain.contains(record), "{plain}");
+    }
+    let read = machine(&fixture, id)?;
+    let kept = read.state(held.walk).and_then(|state| state.motion.space());
+    let kept = kept.ok_or("no space")?;
+    assert_eq!((kept.axis, kept.sync), Default::default());
+
+    let axis = BlendAxis {
+        low: float(0.0)?,
+        high: float(10.0)?,
+        divisions: 4,
+        snap: true,
+        smoothing: float(0.25)?,
+    };
+    for (given, snapped) in [(3.4, 2.5), (3.8, 5.0), (-7.0, 0.0), (11.0, 10.0)] {
+        assert_eq!(axis.snapped(float(given)?), float(snapped)?);
+    }
+    let free = BlendAxis {
+        snap: false,
+        ..axis
+    };
+    assert_eq!(free.snapped(float(3.4)?), float(3.4)?);
+
+    space.axis[0] = axis;
+    space.sync = BlendSync::Cyclic;
+    edit(&mut fixture, id, set(&space))?;
+    let tune = |sync, branch: &str| AnimationEdit::TuneLayer {
+        layer,
+        sync,
+        branches: Vec::from([branch.into()]),
+    };
+    edit(&mut fixture, id, tune(true, "Skeleton3D:Spine"))?;
+    let text = written(&fixture)?;
+    assert!(text.starts_with("frameworks-document 19\n"), "{text}");
+    for record in ["\naxis ", "\nsync ", "\nsynced ", "\nbranch "] {
+        assert!(text.contains(record), "{record}: {text}");
+    }
+
+    for branch in ["Skeleton3D", ":Spine", "Skeleton3D:"] {
+        assert_eq!(
+            refused(&fixture, id, tune(true, branch)),
+            Some(AnimationError::Layer.message()),
+            "{branch}"
+        );
+    }
+    for wrong in [
+        BlendAxis {
+            divisions: 0,
+            ..axis
+        },
+        BlendAxis {
+            high: float(0.0)?,
+            ..axis
+        },
+        BlendAxis {
+            smoothing: float(-1.0)?,
+            ..axis
+        },
+    ] {
+        space.axis[0] = wrong;
+        assert_eq!(
+            refused(&fixture, id, set(&space)),
+            Some(AnimationError::Space.message())
+        );
+    }
     Ok(())
 }

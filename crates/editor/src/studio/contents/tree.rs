@@ -1,11 +1,15 @@
 //! The states of a state tree. Each change is one refactor of the whole tree,
 //! so each is one step of history.
 
+mod message;
+mod variables;
+
+pub use message::Msg;
+
 use crate::studio::{DockTab, Studio};
-use visual::graph::SymbolId;
 use visual::semantic::{
-    Held, RulePriority, StateTree, TreeField, TreeLink, TreePick, TreeScore, TreeState, TreeTask,
-    TreeVariable, VariablePart,
+    Held, StateTree, TreeField, TreeLink, TreeScore, TreeState, TreeTask, TreeVariable,
+    VariablePart,
 };
 
 /// What is being typed: a part of the open state, or of a variable.
@@ -13,68 +17,6 @@ use visual::semantic::{
 pub enum Typed {
     Field(TreeField),
     Variable(usize, VariablePart),
-}
-
-#[derive(Clone, Debug)]
-pub enum Msg {
-    /// Choose the state the fields are about.
-    Open(usize),
-    AddState,
-    Remove,
-    Shift(bool),
-    /// A task of this kind: `game`, `wait`, `do`, `talk` or `query`.
-    AddTask(&'static str),
-    /// Another kind of condition or act, and the dialogue or query a task runs.
-    PickAsks(&'static str),
-    PickAct(usize, &'static str),
-    Talk(usize, SymbolId),
-    Query(usize, SymbolId),
-    RemoveTask(usize),
-    /// Whether the state can do without the task, the other way around.
-    Optional(usize),
-    AddRule,
-    RemoveRule(usize),
-    /// Change places of a rule or a task with the one before or after it.
-    ShiftRule(usize, bool),
-    ShiftTask(usize, bool),
-    Type(TreeField, String),
-    Commit(TreeField),
-    /// A word chosen for a field, which takes effect at once.
-    Set(TreeField, &'static str),
-    /// Choices made from a list take effect at once.
-    When(usize, &'static str),
-    To(usize, u16),
-    Priority(usize, RulePriority),
-    /// Whether a rule enters again a target that is active already.
-    Reselect(usize, bool),
-    AddVariable,
-    RemoveVariable(usize),
-    PickKind(usize, &'static str),
-    TypeVariable(usize, VariablePart, String),
-    CommitVariable(usize, VariablePart),
-    /// The variable the open state needs, or none.
-    PickNeeds(Option<u16>),
-    /// A task that sets a variable.
-    AddWrite(u16),
-    /// A task that activates an ability on the actor of a variable.
-    AddAim(u16),
-    /// Which actor variable such a task aims at.
-    PickTarget(usize, u16),
-    /// Which variable a task writes, and whether it adds to it.
-    PickWrite(usize, u16, bool),
-    /// The place variable a query task writes into.
-    PickInto(usize, Option<u16>),
-    /// How the open state chooses among its children.
-    PickChildren(TreePick),
-    /// Where the open state's score comes from, and the variable it takes.
-    PickScore(&'static str),
-    ScoreVariable(u16),
-    /// The tree the open state runs, or none.
-    PickRuns(Option<SymbolId>),
-    /// Which of ours a variable of the linked tree is, or its own.
-    PickUse(Box<str>, Option<u16>),
-    /// Whether a debug run stops when the open state is entered.
-    Breakpoint(bool),
 }
 
 #[derive(Default)]
@@ -300,6 +242,9 @@ impl Studio {
             Msg::Set(part, word) => {
                 self.alter_state("State changed", |state| state.set(part, word));
             }
+            Msg::Row(part, row) => {
+                self.alter_state("State changed", |state| state.set(part, &row.to_string()));
+            }
             Msg::When(at, word) => {
                 self.contents.tree.typed = None;
                 self.alter_state("Rule changed", |state| state.pick_when(at, word));
@@ -326,7 +271,8 @@ impl Studio {
             | Msg::RemoveVariable(_)
             | Msg::PickKind(..)
             | Msg::TypeVariable(..)
-            | Msg::CommitVariable(..)) => self.variable_message(message),
+            | Msg::CommitVariable(..)
+            | Msg::PickSource(..)) => self.variable_message(message),
             Msg::PickNeeds(variable) => {
                 self.contents.tree.typed = None;
                 self.alter_state("Condition changed", |state| state.pick_needs(variable));
@@ -383,64 +329,6 @@ impl Studio {
                     Ok(())
                 });
             }
-        }
-    }
-}
-
-impl Studio {
-    /// A variable score starts from the first number variable there is.
-    fn pick_score(&mut self, word: &'static str) {
-        let held = self.content().and_then(|held| held.state_tree());
-        let first = held.and_then(|tree| {
-            let mut variables = (0u16..).zip(&tree.variables);
-            variables.find(|(_, held)| held.start.is_number() && !held.start.is_read())
-        });
-        let Some(first) = first
-            .map(|(at, _)| at)
-            .or((word != "variable").then_some(0))
-        else {
-            self.status = "The tree has no number variable to score by";
-            return;
-        };
-        self.contents.tree.typed = None;
-        self.alter_state("State changed", |state| state.pick_score(word, first));
-    }
-
-    fn variable_message(&mut self, message: Msg) {
-        match message {
-            Msg::AddVariable => {
-                self.alter_tree("Variable added", |tree| {
-                    let added = tree.add_variable("number");
-                    added.map(|_| ()).ok_or("A tree holds at most 32 variables")
-                });
-            }
-            Msg::RemoveVariable(at) => {
-                self.contents.tree.typed = None;
-                self.alter_tree("Variable deleted · Ctrl+Z restores it", |tree| {
-                    tree.remove_variable(at)
-                        .then_some(())
-                        .ok_or("That variable is gone")
-                });
-            }
-            Msg::PickKind(at, word) => {
-                self.contents.tree.typed = None;
-                self.alter_tree("Variable changed", |tree| tree.pick_kind(at, word));
-            }
-            Msg::TypeVariable(at, part, text) => {
-                self.contents.tree.typed = Some((Typed::Variable(at, part), text));
-            }
-            Msg::CommitVariable(at, part) => {
-                let typed = self.contents.tree.typed.take();
-                let wanted = Typed::Variable(at, part);
-                let Some((_, text)) = typed.filter(|(held, _)| *held == wanted) else {
-                    return;
-                };
-                let change = |tree: &mut StateTree| tree.set_variable(at, part, &text);
-                if !self.alter_tree("Variable changed", change) {
-                    self.contents.tree.typed = Some((wanted, text));
-                }
-            }
-            _ => {}
         }
     }
 }

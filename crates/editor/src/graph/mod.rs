@@ -26,7 +26,7 @@ use iced::advanced::widget::{Id, Operation, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, renderer};
 use iced::{Element, Event, Length, Rectangle, Renderer, Size, Theme, mouse};
 use std::cell::{Cell, RefCell};
-use visual::graph::{Graph, NodeId, Revision};
+use visual::graph::{Graph, Link, NodeId, Position, Revision};
 
 pub const CANVAS_ID: Id = Id::new("frameworks-graph-canvas");
 
@@ -49,7 +49,7 @@ impl Direction {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum CameraAction {
     #[default]
     FrameAll,
@@ -102,6 +102,18 @@ impl Bubble {
     }
 }
 
+/// The wire the pointer last rested on, which Insert Reroute splits. The menu
+/// asks for it with the pointer elsewhere, so it outlives the hover.
+#[derive(Clone, Copy, Debug)]
+pub struct Pointed {
+    pub tab: GraphTab,
+    pub revision: Revision,
+    pub link: Link,
+    pub position: Position,
+    /// Whether the pointer is still on it, which the key asks for.
+    pub under: bool,
+}
+
 pub struct GraphView<'a> {
     pub graph: &'a Graph,
     pub tab: GraphTab,
@@ -116,6 +128,8 @@ pub struct GraphView<'a> {
     pub declared: u64,
     pub minimap: bool,
     pub popup_open: bool,
+    /// Where the wire under the pointer is kept, for a canvas that edits.
+    pub pointed: Option<&'a Cell<Option<Pointed>>>,
     /// Only looked at: it pans and zooms, and nothing on it is chosen or
     /// changed.
     pub read_only: bool,

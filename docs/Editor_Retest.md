@@ -5781,3 +5781,237 @@ The same for scene abilities and cue nodes, on the owner's condition that it be 
 Open:
 
 - Still Windows only, for a later port: `cmd.exe` to read the MSVC environment and `taskkill` to end a tool's tree.
+
+## Freeing a node while code runs, and cold audit of `114ff2c`: 25 findings (2026-12-24, base `114ff2c`)
+
+The owner asked to cover the three items the record above left open, and then supplied a second cold audit of `114ff2c` with 25 findings, R01 to R25 (no P0, 11 P1, 14 P2), to check and correct, with token-aware subagents for that task. The work was committed by the owner as `ee24ac0`.
+
+### Freeing a node while code of the game runs
+
+This replaces the guard of the five nodes and of the cues described above.
+
+- A targeting reticle freed by its own listener, and a node of the game's own freed under its own code, both destroyed the node during its own call. Every node of an extension class now takes a hidden guard child as it enters the tree, from the first Frameworks gameplay node on. A guarded node freed while code of the game runs leaves its parent at once and goes at the end of the frame. Engine-class nodes are freed at once. The contract is in `GAS_Core_API.md`.
+- Cases in `gas_godot/examples/gas_probe/at_work.rs`: `a_reticle_outlasts_its_listener`, `a_node_of_the_game_may_free_its_body`, `a_listener_of_the_game_may_free_its_body`, `an_ability_may_free_its_body`, `a_cue_hook_may_free_its_body`, `a_cue_with_no_target_hands_over_what_it_made`.
+- The missing proof for a cue that left with its target: `a_cue_that_left_is_not_told_it_is_over`, which fails without the filter it holds.
+- `NOTIFICATION_PREDELETE` can now reach a guarded node twice.
+
+### Audit R2
+
+All 25 findings were real. Each new case failed before its correction, except where the note says otherwise.
+
+| Finding | Correction | Proof |
+|---|---|---|
+| R01 network absent while at work | it is held as closed, here or out at work (`gas_godot/src/net/held.rs`): a `close` or `open` made meanwhile stands, and a client refuses what it would have had to send | `gas_godot/tests/edges.rs` |
+| R02, R03 tasks, animation and aim on freed nodes | the parent is found before anything is made; freed targets, mixers and sources are checked | same |
+| R04 `count_of`, `compatible_room` overflow | they stop at the largest number | `the_count_of_large_stacks_stops_at_the_largest_number`, `the_room_of_large_stacks_stops_at_the_largest_number` |
+| R05 level objectives of a sequence | they wait for the earlier ones | `a_level_objective_waits_for_the_earlier_ones_of_a_sequence`, `a_level_objective_counts_only_while_it_is_open` |
+| R06, R07 journals blocked or dropped | the folder's name is published whole and repaired when empty; what cannot be read now waits | `storage/tests/journal/transient.rs` |
+| R08 threads left suspended | a step that fails releases them | `a_step_off_a_trap_that_fails_leaves_no_thread_held` |
+| R09 state entry without its score | what it needs starts over all the same | `what_a_state_needs_starts_over_though_its_score_is_not_asked_for` |
+| R10 removed case held inside a record | records of structures not declared there are walked too | `removing_a_case_a_new_record_holds_inside_it_is_asked_about` |
+| R11 locals leave through collapsed graphs | checked at any depth | `a_local_variable_does_not_leave_its_function_inside_collapsed_graphs` |
+| R12 finite `f64` narrowed to infinity | refused | `a_position_too_large_to_narrow_is_refused` |
+| R13 unbounded packet queue | bounded by frame, per peer and in total (`net/inbox.rs`) | three tests there |
+| R14 (a) emission count after an unwind, (b) second `free()`, (c) freed journal in `perform_with` | (a) counted down on drop; (b) no hole for running code, the binding refuses `free()` of a bound object, documented; (c) a freed journal is no journal | `an_emission_that_unwinds_is_not_left_counted`, written with the correction and not seen failing; `a_journal_that_is_gone_is_no_journal`; (b) by reading gdext 0.5.6 |
+| R15 refused text kept its place | the variable is checked first | `a_refused_text_takes_no_place` |
+| R16 accept with a failing level already met | the quest ends failed | `accepting_with_a_failing_level_already_met_fails_the_quest` |
+| R17 files of debug events left open | closed | `ending_a_process_closes_the_files_its_events_handed_over` |
+| R18 child left frozen without symbols | ended | `a_process_whose_symbols_cannot_be_started_is_ended` |
+| R19 truncated name keeps its ends | cut at the first | `a_name_too_long_to_be_read_whole_is_cut_at_its_end` |
+| R20 one bad lock hides all drafts | counted as unreadable, the rest are read | `a_lock_that_cannot_be_used_does_not_hide_the_other_drafts` |
+| R21 claims kept their lock files | released | `a_set_that_stays_unfinished_leaves_no_lock_behind`, `a_record_that_cannot_be_set_aside_leaves_no_lock_behind` |
+| R22 base and interface needs survived changes | they are checked | `a_base_that_stops_being_a_class_while_a_class_came_to_inherit_it_is_asked_about`, `an_interface_that_stops_being_one_while_a_class_came_to_have_it_is_asked_about` |
+| R23 `.TSCN` not followed | endings are compared without case | `what_a_scene_names_is_copied_whatever_the_case_of_its_ending` |
+| R24 escaped quotes | read as written | `a_quote_written_inside_a_text_does_not_hide_what_was_made` |
+| R25 `.tmp` left by a failed stage | removed | `a_staging_that_fails_half_way_leaves_nothing` |
+
+Found while checking, not in the audit, and corrected:
+
+- Every save of more than one document was refused as moved: the journal folder is named `%LOCALAPPDATA%` plain and was compared with its canonical form. `a_folder_of_journals_can_be_named_as_the_system_gives_it`.
+- A document whose structure had changed its fields could not be opened again ("A record is malformed"): `version=` was written under an older schema and only read from schema 8. It is now written as schema 8 and read under any. `a_structure_whose_fields_changed_is_read_back`.
+
+Behavior that changes:
+
+- A level objective that is not latched returns to zero when an earlier one of its sequence stops being done; older saves keep what they had latched out of order.
+- A client refuses to run locally an ability of a networked entity asked for while the network is at work, unless it is local only.
+- A saved record of a deleted structure that holds a removed case is now refused.
+
+Compared with Unreal at `3eff67728f3af055923319b71972e86b39cc77bd`: `AbilitySystemComponent_Abilities.cpp` refuses server abilities off authority (R01); `AbilityTask_SpawnActor` checks before spawning (R02); `PlayMontageAndWait` cancels without an anim instance (R03); `NetConnection` bounds packet size and reliable buffer (R13). No equivalent for R11, R12, the inbox or the debugger cases.
+
+Decided, on the owner's condition that it be the correct behavior: an aim whose source lives but has no spatial avatar keeps passing the range check, and no code changed. There is no distance to measure from nothing. The original does it on purpose (`GAS_Engine` `89d8295`, `gameplay_location_provider_3d.gd`, `within_range`), and Unreal's server takes a client's target data with no range check of its own (`AGameplayAbilityTargetActor::OnReplicatedTargetDataReceived` returns `true`; a game overrides it). The avatar is the server's, so a client cannot bring the case about.
+
+### Verification
+
+Windows x86_64 MSVC, Rust 1.100.1, Godot 4.8.stable.steam.6b1d9928d, NVIDIA GeForce RTX 4080 SUPER.
+
+| Check | Result |
+|---|---|
+| `cargo xtask export --templates target/templates` | `PASS`: 120 test groups, 2819 passed, 0 failed, 26 ignored; engine stages, sample network and export; `audit-r2-114ff2c-export.log` (the copy inside `ee24ac0` was taken before it ended). The first run stopped at the format check |
+| `cargo test --locked -p builder --test perf -- --ignored` | `PASS`: the ratios stay where the round above left them; "calls without the contract", a control, stays over at 2.72; `audit-r2-114ff2c-perf-summary.txt` |
+| Editor on the owner's PC, disposable `GAME_DEV\OpenRPG-trial` and state folder | `PASS`: "Save All" with a changed `main` and a new document wrote both and left no journal; a structure whose fields changed twice was saved, and the document opened again after closing the editor |
+| Game on the owner's PC, the same copy | `PASS`: a module in `rust_modules` freed its own parent from its own `_process`; `alive after free(); frees=1, in tree=false, queued=true`, the dialogue went on and the game closed with code 0; `audit-r2-114ff2c-free-trial.log`. The module was removed afterwards |
+| Reticle freed by its listener, cue that left with its target, network between two peers, other findings in the application | `NOT_RUN` on screen: the tests above hold them |
+
+## Manual audit, findings 1-13 (2026-12-25, base `ee24ac0` with local changes)
+
+Scope: items 1-13 of `artifacts/retest/manual-audit-findings.md`. Reference-first record: `artifacts/retest/manual-audit-reference.md`. The owner asked in chat for parallel subagents (Claude Sonnet 5.6, high effort); six were used, one per group of items without shared files, and their diffs were reviewed here.
+
+| # | Result | Change | Held by |
+|---|---|---|---|
+| 1 | `PASS` | A table kit whose effect is not infinite or has a period is refused; a kit of hand-declared effects or abilities is checked while the content is built | `compiler/tests/kits.rs` |
+| 2 | `PASS` | A second kit row of one item is refused | `compiler/tests/kits.rs` |
+| 3 | `PASS` | More than 16 objectives, no required objective, a target below 1 and a cycle of requirements are refused | `compiler/tests/quests.rs` |
+| 4 | `PASS` | More than 64 members around the asker refuse the query (`TooMany`) instead of being cut | `states_core/tests/crowd.rs` |
+| 5 | `PASS` | A recovered draft bound to its file takes the file, not itself, as the ancestor of a merge; with the file changed since the draft, the ancestry is unknown as before | `a_merge_after_recovery_keeps_the_recovered_work` |
+| 6 | Not reproduced | An unreachable destination ends in `Failed` or `Completed`; no production change, the engine case now also asks again | `what_takes_a_while_ends_fails_or_is_lost` |
+| 7 | `PASS` | A value of the document is offered no write: no read and write access, no Set, no promoted output | `visual/tests/semantics/constants.rs`, `declare/tests/constants.rs`, `declare/tests/carry.rs` |
+| 8 | `PASS` | A signal without a class is not offered, and is refused from the menu and the API | `a_signal_is_offered_and_made_only_for_a_class`, `editor/tests/api_signal_owner.rs` |
+| 9 | `PASS` | Signal names outside snake_case, structure and weak parameters and removing the owner are refused by the model; the form does not offer them | `visual/tests/semantics/signals.rs` |
+| 10 | `PASS` | `number` is offered under `GasGrant`, not `GasNotice` | `the_number_of_a_grant_is_a_read_and_a_notice_has_none` |
+| 11 | `PASS` | A timeline in a class that is not a node is refused as FC0037, and by the model | `compiler/tests/timeline_refusal.rs`, `visual/tests/timeline_class.rs` |
+| 12 | `PASS` | `+ Timeline` is offered only to a node class (a class without a base is one) | `a_timeline_is_offered_and_made_only_for_a_class_of_nodes` |
+| 13 | `PASS`, decided by the owner ("Sí, On ready") | `P` goes to the `On ready` event of the class, or makes it where clicked; unlike `Override _ready` it can wait. From a collapsed graph it is made in the function that holds it | `editor/src/studio/create/tests.rs` (three cases, failing before) |
+
+Behavior that changes: documents that already hold a writable document value, a signal without a class, a capitalized signal name or a structure or weak signal parameter still open and are still refused by the compiler; the editor no longer creates them. An invalid signal name pending in the form holds Save until corrected, as other invalid names do. `add_symbol` of a signal without `owner` is refused (`docs/llms.md`). `docs/manual/index.html` follows.
+
+### Verification
+
+Windows x86_64 MSVC, Rust 1.100.1, Godot 4.8.stable.steam.6b1d9928d.
+
+| Check | Result |
+|---|---|
+| `cargo test --locked -p compiler -p visual -p editor -p states_core --features states_core/gas` | `PASS`: 1982 passed, 0 failed, 6 ignored |
+| `cargo test --locked -p builder --lib` | First run `FAIL` (204 passed, 1 failed: `a_staging_that_fails_half_way_leaves_nothing`, path not found); alone and in a second full run `PASS` (205 passed). Not from this change: `store/build.rs` and `tests.rs` of that crate share the scratch folder `target/builder-unit-staging` and run in parallel |
+| `cargo test --locked -p builder --test native what_takes_a_while_ends_fails_or_is_lost` | `PASS`: 1 passed |
+| `cargo build --locked -p states_godot`, `cargo lint`, `cargo fmt --all -- --check` | `PASS` |
+| Cargo build of a game with a hand-declared kit (the added `kits.get` line), rest of the native suite, `cargo xtask verify` | `NOT_RUN` |
+| Editor on the owner's PC, disposable project and state folder, Safe Mode | `PASS` items 1, 2, 3 (Compile refusals), 5 (forced stop, Recover, file changed from outside, merge kept the recovered enumeration and took only the outside rename), 7, 8, 9; item 12 seen for a node class only; captures in `artifacts/retest/manual-audit-gui/` |
+| Items 4, 10, 11 and the refusing side of 12 on screen | `NOT_RUN`: they need the engine catalog or a running game; the tests above hold them |
+| Item 13 on screen, new project, engine catalog prepared | `PASS`: `On ready` in the `_ready` graph followed by a delay compiles with no findings; `13-on-ready-waits-in-ready-graph.jpg` |
+| Item 13, the gesture itself (`P` held with a click), tried by the owner in the same editor session | `PASS`: the owner reported that it works; computer control could not perform it |
+| After item 13: `cargo test --locked -p editor`, `cargo fmt --all -- --check`, `cargo lint` | `PASS`: 986 passed, 0 failed, 5 ignored |
+| `cargo xtask export`, performance | `NOT_RUN` |
+
+Next action: items 14-77 of the findings are untouched.
+
+## Manual audit, findings 14-32, and the limitations of the manual (2026-12-25, base `ee24ac0` with local changes)
+
+Scope: section 3 of `artifacts/retest/manual-audit-findings.md`, then the limitations the manual listed, solved the way Unreal 5.9 does where the canon admits it (`artifacts/retest/limits-unreal-reference.md`, with the result of each). The owner asked in chat for all the subagents needed, token aware; they ran on Claude Sonnet 5.6 at high effort without shared files. No Workflow tool was available, so plain subagents were used.
+
+| Item | Result |
+|---|---|
+| 14, 15, 16, 19, 20, 22, 24, 26, 28-32 | `PASS`; reference and behavior per item in `artifacts/retest/manual-audit-reference.md` |
+| 17, 18, 21, 23, 25, 27 | Owner decision; unchanged |
+| Limitations built | Widget preview pixels; blend space grid, smoothing and sync; bone branches; viewport orbit; `Stop, Build and Run`; static and variadic extension functions; omitted construction nodes; Build Settings, Insert Reroute, Report Issue, both exports; shortcuts; one compile error per execution path; dialogue session numbers; state effects and nested tags; moved file references; tool node changes |
+| Limitations not built | Graph abilities, linked animation layers, embedded viewport, tools opening scenes with game classes (large); Project Settings, remote game, real reload, game classes in previews (owner decisions) |
+
+A state tree with effects or nested tag groups, a dialogue that writes a number and an animation machine with the new settings are written with schema 19; the editor asks before it raises a file and keeps a copy of the old one.
+
+Slips against the Rust-only and no-probe rules, all removed and none left in the tree: one `perl` edit here, two subagents used a Python one-liner, one subagent used a throwaway Godot probe project.
+
+### Found by the trial and fixed
+
+`File > Export > Graph Document` started in the project folder, and a copy written there made every later compile fail (FC0020, two files are the same document). The chooser now starts outside the project and refuses a document file inside it (`a_copy_of_a_document_is_not_written_into_its_project`, failing before).
+
+### Trial on the owner's PC
+
+Editor built from this tree, disposable state folder and new project, engine catalog prepared.
+
+| Case | Result |
+|---|---|
+| Keyboard Shortcuts: search, record, conflict with Reassign or Keep, remove, menu shows the new keys, only the difference is saved | `PASS` |
+| Build Settings, Report Issue (home folder replaced), Export Rust Source, Export Graph Document and its refusal | `PASS` |
+| State tree: nested tags and held effect typed; a variable reads an item row by its name | `PASS` |
+| Animation: grid divisions and snapping, layer bone branches and sync fields; save asks and writes schema 19 | `PASS` (settings only, no clip played) |
+| Dialogue: `happen` in the action list | `PASS`; event names with declared game events `NOT_RUN` |
+| Widget preview after a build: Godot's pixels, and `Ctrl+Z` still reaches the editor | `PASS` |
+| Viewport orbit, `Stop, Build and Run`, rerouting a wire, resource tool move and undo, tool node changes | `NOT_RUN` on screen |
+
+### Review of the delegated work
+
+Three fresh read-only reviewers (Sonnet 5.6, high effort) read the diff by area. Seven findings, each reproduced by a test that failed first, then fixed.
+
+| Finding | Fix | Held by |
+|---|---|---|
+| A shortcut of `-` was written as "no key" and lost at the next start | No key is written `none` | `a_minus_alone_is_a_key_and_is_kept` |
+| `Stop, Build and Run` during a build ended the game and started nothing | Disabled while work runs | `stop_build_and_run_waits_for_the_work_in_progress` |
+| The same on a construction preview ran the whole project | The preview class is kept | `stop_build_and_run_of_a_preview_shows_the_same_class_again` |
+| Rust source of one project could be exported from another | Cleared when the project changes | `what_one_project_generated_is_not_offered_in_another` |
+| A tool could propose a `NodePath` it set, then rename the node it named | Refused like any other lost reference | `a_tool_proposes_nodes_added_removed_renamed_and_put_elsewhere` |
+| The `.import` beside a moved file kept the old paths | Written and moved with it | `the_import_record_of_a_moved_file_follows_what_it_names`, editor apply and undo |
+| A smoothed blend space that held no number never recovered | Eased from a finite value only | `the_engine_blends_layers_and_hands_over_the_root_motion` |
+
+The engine tests of the tools load `target/development`; they need `cargo build -p godot_adapter --features development --target-dir target/development` after a change of the adapter.
+
+### Verification
+
+Windows x86_64 MSVC, Rust 1.100.1, Godot 4.8.stable.steam.6b1d9928d.
+
+### Finding 10 taken back
+
+The export gate showed that the fix of finding 10 changes `GasGrant.number` from a call into a pure read. A document that already calls it, as `artifacts/retest/gas-visual/GrantDemo-routes.fwdoc` does in its execution chain, is then flagged as out of step with the engine, and updating the member removes the execution pins the chain runs through. The fix and its test were removed, so the entry of the table above no longer holds: finding 10 is open, waiting for the owner.
+
+Two other tests the gate found: the scratch folder two builder unit tests shared (each has its own), and an engine test that still asked the construction preview to refuse a `Timer` it now leaves out and names.
+
+## The pending decisions, settled (2026-12-25, base `ee24ac0` with local changes)
+
+The owner asked for each open item to be settled as Unreal does it, within the canon and `CLAUDE.md`, with subagents. The reference and decision of each is in `artifacts/retest/manual-audit-reference.md`, section "Pending decisions".
+
+| Item | Now | Held by |
+|---|---|---|
+| 10 | `number` of `GasGrant` is a pure read; Update Engine Members takes such a call out of its execution chain and joins the chain past it, in one undo step | `a_number_is_read_of_a_grant_and_not_of_a_notice`, `updated_calls_that_become_pure_keep_their_chain_and_their_values`, `routes` |
+| 17, 18 | A state tree that reads items or quests refuses to start, or to be restored, without the `ItemBag` or `QuestJournal` that answers | `states_core`, the compiler state tests, the `states_godot` engine tests |
+| 21 | A beat is marked where it is presented and `has_visited` takes the beat number of the editor. A memory of the earlier form is refused (version 3) | `a_beat_is_seen_at_the_point_that_presents_it`, `a_memory_with_marks_of_the_earlier_form_is_refused` |
+| 23 | `QuestJournal.objective_hidden`, offered as a value | `quest_core`, `an_objective_is_asked_about_without_an_execution_wire` |
+| 25 | A game installs what its document holds: items with a bag, quests or dialogues each work alone. A name no table holds stops the build; Write Game Content leaves it to the code only when the table is absent | `crates/compiler/tests/host/partial.rs`, `a_game_with_only_some_of_the_content_builds` |
+| 26 | By name, a call acts on the first grant | `gas_godot` edge probe, `dialogue_core`, `states_core` |
+| 27 | Unchanged: the original's code is the authority (canon 6.4, 6.6). A change needs the owner's approval as a discrepancy | - |
+| Project Settings | `File › Project Settings…` edits the project name and main scene | `crates/editor/src/studio/project_settings/tests.rs` |
+| Game classes in a construction preview | A node of a generated class is shown as the engine class it extends | `a_child_of_a_class_of_the_game_is_shown_as_the_class_it_extends` |
+| Remote debugging, live reload, state effects with modifiers | Not built; the reference table says why | - |
+
+Found while verifying the delegated work, each by a failing test first:
+
+- A game of quests alone, with a tag table and no abilities, generated Rust with an unused parameter and did not compile.
+- A name of a table the document lacks (tag, effect, ability, event, level, reward) built and then failed when the library loaded. It now stops the build.
+- A quest naming an event, level or reward its table does not list did the same, also with the table present.
+- `VERSION` of the dialogue memory was not raised with the change of 21: an old save would have read its marks as other beats.
+
+### Trial on the owner's PC
+
+Editor built from this tree, disposable state folder, a copy of `examples/action_sample`. Evidence in `artifacts/retest/pending-decisions/`.
+
+| Case | Result |
+|---|---|
+| Project Settings: new name with quotes and another main scene, Save; only those two lines of `project.godot` changed; reopened shows them; Enter with no change; Escape (the first leaves the field) | `PASS` |
+| Compile of a copy without the `scout` event row: `FC0033` "A quest names an event that is not in the table of events."; the unchanged document compiles | `PASS` |
+| Update Engine Members on `GasGrant.number`, a preview with a class of the game as a child, a state tree without its bag, hidden objective, `has_visited` | `NOT_RUN` on screen (held by the tests above) |
+
+Open: a `QuestJournal` still needs an `ItemBag` to turn a quest in or load a save, also in a game without items; a bag freed while a tree runs is not noticed; a hand-written `TreeCode` must override `conditions_read`.
+
+### Verification
+
+Windows x86_64 MSVC, Rust 1.100.1, Godot 4.8. Logs in `artifacts/local/`.
+
+| Run | Result |
+|---|---|
+| `cargo xtask export --templates target/templates` (`export-decisions.log`) | `FAIL`: a `dialogue_core` gate test still expected two grants of one ability to be refused; it now holds what 26 decided |
+| `cargo test --locked --workspace --no-fail-fast` (`tests-decisions.log`) | `PASS` |
+| `cargo xtask export` again (`export-decisions-2.log`) | `FAIL` in the exported sample: it called `auto_destroy_elapsed` by name, no longer a method since finding 31. The receipt `cue_timer_ends_only_its_own_playback` is kept and now holds it with the real timer: a cue played twice ends once |
+| Exported debug sample with the new library (`sample-direct-run.log`) | `PASS`, 241 `ok`, no `FAIL` or `ERROR` |
+| `cargo xtask export` on the delivered state (`export-decisions-3.log`) | `PASS`: naming, architecture, tests, engine, native, runtime, network in debug and release, export. GUI `NOT_RUN` by this gate (see the trial above) |
+
+## Build folder growth (2026-12-25, base `ee24ac0` with local changes)
+
+The owner found `target/` at 125 GB and asked for it to be emptied, templates apart, and to stop it growing so. Build hygiene of the repository: the Orchestrator and Unreal references of canon 2.5 have no equivalent and were not read.
+
+Cause, measured before deleting: each test game is a whole build of its own (about a dozen editor tests at 2 to 4 GB each; 535 generations in `game-store-debug`), `aot-export` kept every run (30, about 11 GB), and the workspace was built with full debug symbols (41.6 GB of `.pdb` across the folder).
+
+Changes: `xtask test`, `verify` and `export` remove the test folders after a passing run (`xtask/src/scratch.rs`, held by `only_the_folders_of_tests_go`, failed first); the export test keeps only its own run; the dev profile keeps line numbers and no debug information for dependencies.
+
+| Run | Result |
+|---|---|
+| Deletion of `target/` but `templates`, confirmed by the owner | 125 GB to 194 MB |
+| `cargo xtask export --templates target/templates` from that empty folder (`artifacts/local/export-slim.log`) | `PASS` in 30 min; `target/` 11 GB after it (debug 9.0 GB) |
+
+Cost: the run that follows builds the test games again. Open: the editor's own store (`%LOCALAPPDATA%\Frameworks\build`, 2.9 GB with 11 generations here) never removes old generations.

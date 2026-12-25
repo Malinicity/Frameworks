@@ -20,11 +20,13 @@ impl Act {
             Self::PlayCue(_) => "cue",
             Self::ActivateAbility(_) => "ability",
             Self::Count(_) => "count",
+            Self::SetNumber { .. } => "set",
+            Self::AddNumber { .. } => "add",
         }
     }
 
     /// The table whose rows the key stands for, and the number of the first.
-    /// An act on an event or on a kept number stands for no row.
+    /// An act on a number stands for no row.
     pub const fn reads(self) -> Option<(&'static str, u32)> {
         match self {
             Self::SendEvent(_) | Self::AddTag(_) | Self::RemoveTag(_) | Self::PlayCue(_) => {
@@ -33,7 +35,8 @@ impl Act {
             Self::ActivateAbility(_) => Some(("Ability", 0)),
             Self::GiveItem { .. } | Self::TakeItem { .. } | Self::Trade { .. } => Some(("Item", 0)),
             Self::StartQuest(_) => Some(("Quest", 0)),
-            Self::QuestEvent(_) | Self::Count(_) => None,
+            Self::QuestEvent(_) => Some(("Event", Self::FIRST_EVENT)),
+            Self::Count(_) | Self::SetNumber { .. } | Self::AddNumber { .. } => None,
         }
     }
 
@@ -47,18 +50,22 @@ impl Act {
             | Self::PlayCue(key)
             | Self::ActivateAbility(key)
             | Self::Count(key)
+            | Self::SetNumber { key, .. }
+            | Self::AddNumber { key, .. }
             | Self::GiveItem { key, .. }
             | Self::TakeItem { key, .. }
             | Self::Trade { key, .. } => key,
         }
     }
 
-    /// How many, for the acts that move a number of things.
+    /// How many, for the acts that move a number of things, or the value of one on a number.
     pub const fn count(self) -> Option<u32> {
         match self {
             Self::GiveItem { count, .. }
             | Self::TakeItem { count, .. }
-            | Self::Trade { count, .. } => Some(count),
+            | Self::Trade { count, .. }
+            | Self::SetNumber { count, .. }
+            | Self::AddNumber { count, .. } => Some(count),
             _ => None,
         }
     }
@@ -68,7 +75,9 @@ impl Act {
         match self {
             Self::GiveItem { count, .. }
             | Self::TakeItem { count, .. }
-            | Self::Trade { count, .. } => count,
+            | Self::Trade { count, .. }
+            | Self::SetNumber { count, .. }
+            | Self::AddNumber { count, .. } => count,
             _ => 1,
         }
     }
@@ -84,6 +93,8 @@ impl Act {
             Self::PlayCue(_) => Self::PlayCue(key),
             Self::ActivateAbility(_) => Self::ActivateAbility(key),
             Self::Count(_) => Self::Count(key),
+            Self::SetNumber { .. } => Self::SetNumber { key, count },
+            Self::AddNumber { .. } => Self::AddNumber { key, count },
             Self::GiveItem { .. } => Self::GiveItem { key, count },
             Self::TakeItem { .. } => Self::TakeItem { key, count },
             Self::Trade { give, units, .. } => Self::Trade {
@@ -113,6 +124,8 @@ impl Act {
             "cue" => Self::PlayCue(key),
             "ability" => Self::ActivateAbility(key),
             "count" => Self::Count(key),
+            "set" => Self::SetNumber { key, count },
+            "add" => Self::AddNumber { key, count },
             _ => return None,
         })
     }

@@ -8,7 +8,7 @@ use gas_core::world::AbilityDefinition;
 use gas_godot::with_world;
 use godot::prelude::*;
 use rpg_godot::{DialogueRunner, ItemBag, QuestJournal};
-use states_core::{Actor, CompiledTree, Duty, Holdings, MAX_TASKS, StateId, Value};
+use states_core::{Actor, CompiledTree, Duty, Holdings, MAX_TASKS, Reads, StateId, Value};
 use std::rc::Rc;
 
 /// What the actor holds, asked of its nodes one question at a time: the tree
@@ -39,6 +39,54 @@ impl Holdings for Held {
 impl StateTreeRunner {
     fn node<T: GodotClass + Inherits<Node>>(&self, path: &NodePath) -> Option<Gd<T>> {
         self.base().get_node_or_null(path)?.try_cast::<T>().ok()
+    }
+
+    /// Whether the node has what the tree of the run about to be put in place
+    /// reads, or says which is missing.
+    pub(crate) fn supplied(&self, live: Option<&CompiledTree>) -> bool {
+        let lacking = self.lacking(live);
+        if let Some(why) = lacking {
+            fail(why);
+        }
+        lacking.is_none()
+    }
+
+    /// The same of the run about to tick, as a node can be freed under it. Said
+    /// once each time, since the engine asks again every frame.
+    pub(crate) fn still_supplied(&mut self) -> bool {
+        let lacking = self.lacking(self.run.as_ref());
+        if let Some(why) = lacking
+            && !self.starved
+        {
+            fail(why);
+        }
+        self.starved = lacking.is_some();
+        lacking.is_none()
+    }
+
+    /// What is missing of what the tree reads: without it a count or a quest
+    /// would be read as zero, and a rule could pass by accident. The tree is
+    /// that of `live`, else of a kept run, else the named one.
+    fn lacking(&self, live: Option<&CompiledTree>) -> Option<&'static str> {
+        let code = |run: &CompiledTree| run.tree().code();
+        let kept = || self.kept.borrow().as_ref().map(|held| code(&held.run));
+        let named = || find(&self.tree_name.to_string());
+        let Some(tree) = live.map(code).or_else(kept).or_else(named) else {
+            // Binding says that there is no tree.
+            return None;
+        };
+        let reads = Reads::of(tree);
+        if reads.items && self.node::<ItemBag>(&self.bag).is_none() {
+            return Some(
+                "STATES: the tree reads items and there is no ItemBag at the runner's bag path.",
+            );
+        }
+        if reads.quests && self.node::<QuestJournal>(&self.journal).is_none() {
+            return Some(
+                "STATES: the tree reads quests and there is no QuestJournal at the runner's journal path.",
+            );
+        }
+        None
     }
 
     /// Hear the end of the dialogues this node may start.

@@ -180,6 +180,23 @@ pub(super) fn gather(root: &Gd<Node>) -> Vec<Reference> {
     walk.found
 }
 
+/// What a value that is still to be written to `holder` reaches as the scene stands.
+pub(super) fn reached(
+    root: &Gd<Node>,
+    holder: &Gd<Node>,
+    property: &str,
+    value: &Variant,
+) -> Vec<Reference> {
+    let mut walk = Walk {
+        root,
+        holder: holder.clone(),
+        seen: BTreeSet::new(),
+        found: Vec::new(),
+    };
+    walk.value(value, property, false);
+    walk.found
+}
+
 /// The first of `references` that does not reach what it reached, among those whose node is
 /// still in the scene.
 pub(super) fn broken(root: &Gd<Node>, references: &[Reference]) -> Option<Broken> {

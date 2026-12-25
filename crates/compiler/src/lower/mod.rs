@@ -206,7 +206,7 @@ pub(crate) fn program_within(input: &Input<'_>, budget: &mut Budget) -> Result<P
                         &mut states,
                         declared,
                     );
-                    let lowered = builder.function(start);
+                    let lowered = builder.function(start, &mut found);
                     program
                         .functions
                         .extend(found.keep(lowered)?.into_iter().flatten());

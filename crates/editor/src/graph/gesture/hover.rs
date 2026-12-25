@@ -103,6 +103,11 @@ pub(super) fn track(
             None => hit_wire(view.graph, point, radius).map(Target::Wire),
         })
     });
+    let wire = match target {
+        Some(Target::Wire(link)) => Some(link),
+        _ => None,
+    };
+    super::wires::point_at(view, wire, point);
     let held = state.hover.as_ref();
     let held = held.filter(|hover| hover.current(view.revision));
     if held.map(|hover| hover.target) == target && held.is_some() == state.hover.is_some() {

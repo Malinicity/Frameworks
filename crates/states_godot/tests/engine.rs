@@ -139,6 +139,8 @@ mod with_engine {
             "the variable could not be written",
             "the saved state was refused",
             "there is no running tree to save",
+            "the tree reads items and there is no ItemBag",
+            "the tree reads quests and there is no QuestJournal",
         ];
         run("states_trade_project", TRADE, mode, &refused)?;
         Ok(())

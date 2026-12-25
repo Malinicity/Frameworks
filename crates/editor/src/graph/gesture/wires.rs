@@ -5,11 +5,12 @@ use super::super::context::{hit_wire, kept_over};
 use super::super::geometry::{Minimap, NodeHit, hit_node};
 use super::super::shapes::{FULL_DETAIL, values};
 use super::{GraphView, Interaction};
+use crate::graph::Pointed;
 use crate::studio::{Asked, Command, Message, Place, Slot, ValueMsg, WireAct};
 use iced::advanced::Shell;
 use iced::advanced::mouse::{Click, click};
 use iced::{Point, Rectangle, Size, mouse};
-use visual::graph::{Edit, Endpoint, GraphError, Node, Position, Revision};
+use visual::graph::{Edit, Endpoint, GraphError, Link, Node, Position, Revision};
 
 /// The most room a list of nodes takes, with its title and search field.
 const NODES: Size = Size::new(264.0, 362.0);
@@ -191,6 +192,26 @@ pub(super) fn doubled(
         shell.request_redraw();
     }
     spent
+}
+
+/// Keep the wire that is at `point`, and remember it once the pointer is gone.
+pub(super) fn point_at(view: &GraphView<'_>, wire: Option<Link>, point: Option<Point>) {
+    let Some(held) = view.pointed else {
+        return;
+    };
+    held.set(match wire.zip(point) {
+        Some((link, point)) => Some(Pointed {
+            tab: view.tab,
+            revision: view.revision,
+            link,
+            position: Position::new(point.x.round() as i32, point.y.round() as i32),
+            under: true,
+        }),
+        None => held.get().map(|held| Pointed {
+            under: false,
+            ..held
+        }),
+    });
 }
 
 /// The minimap is painted above the graph and owns the pixels it covers.

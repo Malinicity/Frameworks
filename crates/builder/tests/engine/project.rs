@@ -240,3 +240,76 @@ fn a_structure_a_macro_and_a_function_of_one_document_serve_another() -> Outcome
     assert!(!printed.contains("ERROR"), "{printed}");
     Ok(())
 }
+
+const ALONE: &str = "timed_patrol";
+
+/// Whether some field of the row holds `text`.
+fn says(row: &visual::graph::Literal, text: &str) -> bool {
+    let visual::graph::Literal::Record { fields, .. } = row else {
+        return false;
+    };
+    let mut values = fields.iter().map(|(_, value)| value);
+    values.any(|value| matches!(value, visual::graph::Literal::Text(held) if &**held == text))
+}
+
+/// A game with only some of the content of the cores builds: the absent tables are empty.
+#[test]
+fn a_game_with_only_some_of_the_content_builds() -> Outcome {
+    use visual::semantic::{Beat, Held, Then};
+    let text = include_str!("../../../../examples/action_sample/smith.fwdoc");
+    // Items alone, quests alone and, with no table at all, dialogues alone.
+    for kept in [
+        &["Item", "Bag"][..],
+        &["Quest", "Objective", "Event", "Tag"],
+        &[],
+    ] {
+        let mut data = visual::document::decode(text).map_err(|_| "the sample does not decode")?;
+        let tables: Vec<_> = data
+            .symbols
+            .structures
+            .iter()
+            .filter(|held| kept.contains(&&*held.name))
+            .map(|held| held.id)
+            .collect();
+        let named = |name: &str| {
+            let structures = data.symbols.structures.iter();
+            let mut found = structures.filter(|held| &*held.name == name);
+            found.next().map(|held| held.id)
+        };
+        let (quest, objective) = (named("Quest"), named("Objective"));
+        data.symbols
+            .contents
+            .retain_mut(|held| match &mut held.what {
+                Held::Dialogue(dialogue) => {
+                    dialogue.beats = vec![Beat::Say {
+                        speaker: 1,
+                        text: "Hello.".into(),
+                        then: Then::End,
+                    }];
+                    kept.is_empty()
+                }
+                Held::Table(table) => {
+                    // The one quest that names no level and pays nothing, so that
+                    // quests stand on their own.
+                    if Some(table.of) == quest {
+                        table.rows.retain(|row| &*row.name == ALONE);
+                    }
+                    if Some(table.of) == objective {
+                        table.rows.retain(|row| says(&row.value, ALONE));
+                    }
+                    tables.contains(&table.of)
+                }
+                _ => false,
+            });
+        let authoring = visual::authoring::Authoring::restore(&data).map_err(|_| "restore")?;
+        let input = compiler::Input::capture(&authoring, |_| None)?;
+        let generated = compiler::compile(&input)?;
+        let _turn = crate::TURN
+            .lock()
+            .map_err(|_| "the store lock was poisoned")?;
+        let store = crate::store_of(builder::Profile::Debug)?;
+        let idle = std::sync::atomic::AtomicBool::new(false);
+        store.build(&generated, builder::Profile::Debug, &idle)?;
+    }
+    Ok(())
+}

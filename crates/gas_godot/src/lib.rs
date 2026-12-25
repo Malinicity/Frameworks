@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod animation;
+mod audit;
 mod component;
 mod cues;
 mod debug;

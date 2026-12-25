@@ -1,6 +1,8 @@
 //! The rules a game decides for the cores are rows of tables, written with
 //! the items and quests as the one content the game installs.
 
+#[path = "host/partial.rs"]
+mod partial;
 mod tables;
 
 use tables::{Said, add, seconds, text};

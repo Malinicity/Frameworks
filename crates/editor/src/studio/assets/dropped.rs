@@ -11,7 +11,7 @@ use std::path::{Component, Path};
 use std::sync::Arc;
 
 /// What the engine calls `file`, when it is inside the project at `root`.
-pub(super) fn resource_path(root: &Path, file: &Path) -> Option<String> {
+pub(in crate::studio) fn resource_path(root: &Path, file: &Path) -> Option<String> {
     let root = crate::storage::resolve(root).ok()?;
     let file = crate::storage::resolve(file).ok()?;
     let mut named = String::from("res:/");

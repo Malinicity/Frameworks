@@ -31,9 +31,15 @@ impl Tree<'_> {
         for (at, state) in self.states.iter().enumerate() {
             let leaf = self.leaf(at);
             let asks = state.asks != Check::Always;
-            let reads = !state.requires.is_empty() || asks || state.needs.is_some() || !leaf;
+            let tagged = !state.requires.is_empty() || !state.groups.is_empty();
+            let reads = tagged || asks || state.needs.is_some() || !leaf;
             let facts = if reads { "facts" } else { "_" };
-            let body = [self.started(at), self.guards(state), self.chosen(at, state)].concat();
+            let body = [
+                self.started(at),
+                self.guards(at, state),
+                self.chosen(at, state),
+            ]
+            .concat();
             let select = match (self.draws(), leaf) {
                 (false, _) => "",
                 (true, true) => "_: &mut Selection<'_, Compiled>, ",
@@ -97,7 +103,11 @@ impl Tree<'_> {
     }
 
     /// When the tags of the actor are not those the state asks for.
-    fn lacking(&self, state: &TreeState) -> Option<String> {
+    fn lacking(&self, at: usize, state: &TreeState) -> Option<String> {
+        if !state.groups.is_empty() {
+            let query = self.query_of(at).to_string();
+            return Some(text(&["!facts.asks(", &query, ")"]));
+        }
         let asked = state.requires.iter().map(|tag| {
             let at = Words::number(&self.words.tags, tag);
             text(&["facts.has(", &at.to_string(), ")"])
@@ -119,9 +129,9 @@ impl Tree<'_> {
     }
 
     /// What must hold for the state to be entered at all.
-    fn guards(&self, state: &TreeState) -> String {
+    fn guards(&self, at: usize, state: &TreeState) -> String {
         let mut body = String::new();
-        if let Some(refused) = self.lacking(state) {
+        if let Some(refused) = self.lacking(at, state) {
             body.push_str(&text(&[
                 "    if ",
                 &refused,

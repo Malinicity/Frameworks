@@ -250,7 +250,11 @@ fn bridges(
                 _ => break,
             }
         }
-        if let Some(end) = reached.filter(|end| !passes(end.node) && !gone(end.node)) {
+        // Nothing connects to itself: a way that only led back is let go, as
+        // refusing it would hold back the whole change.
+        let stays =
+            |end: &Endpoint| !passes(end.node) && !gone(end.node) && end.node != link.from.node;
+        if let Some(end) = reached.filter(stays) {
             made.push((Wire::Existing(link.from), Wire::Existing(end)));
         }
     }

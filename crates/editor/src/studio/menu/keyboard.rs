@@ -18,7 +18,7 @@ fn reachable(studio: &Studio, entry: &Entry) -> bool {
     match *entry {
         Entry::Divider => false,
         Entry::Group(..) => true,
-        Entry::Action(_, _, command) => command
+        Entry::Action(_, command) => command
             .and_then(|command| command.message(studio))
             .is_some(),
     }
@@ -137,7 +137,7 @@ impl Studio {
                     self.menu_cursor = None;
                     self.step_menu_cursor(false);
                 }
-                Some(Entry::Action(_, _, Some(command))) => {
+                Some(Entry::Action(_, Some(command))) => {
                     if let Some(message) = command.message(self) {
                         self.menu = None;
                         self.submenu = None;

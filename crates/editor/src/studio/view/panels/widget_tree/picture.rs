@@ -19,6 +19,8 @@ pub(super) struct Picture<'a> {
     pub screen: Screen,
     pub controls: &'a [PreviewControl],
     pub fonts: &'a [Typeface],
+    /// Whether Godot's own pixels are shown under this: then only the outlines are drawn.
+    pub drawn: bool,
     pub widget: &'a Widget,
     pub chosen: PartId,
     /// The widget as the build of the picture has it.
@@ -63,9 +65,9 @@ impl Picture<'_> {
         }
     }
 
-    fn paint(&self, frame: &mut Frame, room: Size) {
-        let colors = theme::colors();
-        let mapping = Mapping::new(self.screen, room);
+    /// What stands for the pixels of Godot when there are none: the boxes and texts the
+    /// themes of the controls say.
+    fn approximate(&self, frame: &mut Frame, mapping: Mapping) {
         let window = mapping.window();
         // What the stretch of the project leaves around the canvas is black in the game.
         frame.fill_rectangle(window.position(), window.size(), Color::BLACK);
@@ -86,6 +88,15 @@ impl Picture<'_> {
                 }
             }
         });
+    }
+
+    fn paint(&self, frame: &mut Frame, room: Size) {
+        let colors = theme::colors();
+        let mapping = Mapping::new(self.screen, room);
+        let window = mapping.window();
+        if !self.drawn {
+            self.approximate(frame, mapping);
+        }
         outline(frame, window, (colors.border, 1.0));
         // Those made by hand in the class, which no control of the tree is.
         let own = self.controls.iter().filter(|held| held.visible);
@@ -108,7 +119,9 @@ impl Picture<'_> {
             outline(frame, bounds, (colors.node_border, 1.0));
             // One that draws nothing of its own is told apart by its name.
             let painted = self.controls.iter().any(|held| {
-                let empty = held.paint.boxes.is_empty() && held.paint.label.is_none();
+                // With its pixels, what the theme values cannot say is seen as well.
+                let unsaid = self.drawn && !held.paint.missing.is_empty();
+                let empty = held.paint.boxes.is_empty() && held.paint.label.is_none() && !unsaid;
                 !empty && node_at(self.built, &held.path) == Some(node.id)
             });
             if !painted {

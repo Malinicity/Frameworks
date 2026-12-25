@@ -17,6 +17,7 @@ use crate::limits::Budget;
 use crate::origin::{Origin, SiteId, Sites};
 use crate::readable::Label;
 use crate::refusal::{Reason, Refusal, Unsupported};
+mod apart;
 mod paid;
 mod start;
 
@@ -94,6 +95,8 @@ pub(super) struct Builder<'a, 'i> {
     control: u32,
     pub(super) warnings: &'i mut Vec<SiteId>,
     pub(super) states: &'i mut States,
+    /// What the paths that broke off were refused for.
+    pub(super) faults: Vec<Refusal>,
     pub(super) rests: Rests,
     /// What is pending where the block being built is.
     pub(super) rest: RestId,
@@ -154,6 +157,7 @@ impl<'a, 'i> Builder<'a, 'i> {
             control: 0,
             warnings,
             states,
+            faults: Vec::new(),
             rests: Rests::default(),
             rest: RestId::default(),
             turns: BTreeMap::new(),
@@ -390,6 +394,10 @@ impl<'a, 'i> Builder<'a, 'i> {
 
     /// The block that execution leaving `node` through `out` arrives at.
     pub fn follow(&mut self, frame: FrameId, node: NodeId, out: Pin) -> Result<BlockId, Refusal> {
+        self.apart(|builder| builder.followed(frame, node, out))
+    }
+
+    fn followed(&mut self, frame: FrameId, node: NodeId, out: Pin) -> Result<BlockId, Refusal> {
         let target = self.view(frame)?.next.get(&(node, out)).copied();
         let Some((next, pin)) = target else {
             return self.finish();

@@ -21,7 +21,7 @@ pub use animation::{
     MAX_CURVE_KEYS, MAX_FILTER_TRACKS, MAX_MARK_TIME, MAX_PLAYER_PATH, ParameterValue, RootMotion,
     TransitionDraft,
 };
-pub use animation::{Comparison, StateAlias, transition_sources};
+pub use animation::{BlendAxis, BlendSync, Comparison, StateAlias, transition_sources};
 pub use widget::{
     Area, Areas, Edges, Extent, Focus, FocusMode, Grip, MAX_WIDGET_DEPTH, MAX_WIDGET_NODES,
     MouseFilter, SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange, Widget, WidgetClass,
@@ -44,9 +44,9 @@ pub use timeline::{
 pub use tree::{
     ActPart, AskPart, MAX_PATH_TASKS, MAX_STATE_RULES, MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES,
     MAX_TREE_DEPTH, MAX_TREE_VARIABLES, PICKS_OF_CHILD, PRIORITIES, REMOVED, RulePriority, SCORES,
-    StateTree, TAG_ASKS, TagAsk, TreeField, TreeLink, TreeNeed, TreePick, TreeRule, TreeScore,
-    TreeState, TreeTask, TreeUse, TreeValue, TreeVariable, TreeWhen, VARIABLE_KINDS, VariablePart,
-    WHENS, Weight,
+    StateTree, TAG_ASKS, TagAsk, TagGroup, TreeField, TreeLink, TreeNeed, TreePick, TreeRule,
+    TreeScore, TreeState, TreeTask, TreeUse, TreeValue, TreeVariable, TreeWhen, VARIABLE_KINDS,
+    VariablePart, WHENS, Weight,
 };
 
 use crate::graph::{DataType, Literal, SymbolId};

@@ -246,7 +246,6 @@ impl AbilitySystemComponent {
         // Handlers reached from here may call this node back.
         let _guard = self.base_mut();
         crate::cues::tick(frame);
-        crate::net::pump(frame);
         // A refused step is an update from inside another one.
         if let Err(error) = with_world(|world| world.advance(entity, delta, Some(frame))) {
             report(&["GAS_Core: ", error.reason()]);

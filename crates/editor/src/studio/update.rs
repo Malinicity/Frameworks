@@ -147,8 +147,8 @@ impl Studio {
             match &message {
                 Message::DismissPopup => return self.file_action(Action::Cancel),
                 Message::File(_) | Message::FocusStep(_) | Message::DockScroll(..) => {}
-                // The preferences have this button.
-                Message::Contrast => {}
+                // The preferences and the build settings have these buttons.
+                Message::Contrast | Message::Build(super::build::Msg::Profile) => {}
                 // A pending file decision owns the interaction.
                 _ => return Task::none(),
             }

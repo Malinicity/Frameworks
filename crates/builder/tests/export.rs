@@ -151,6 +151,12 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
     let presets = presets(&templates)?;
     let generated = generated()?;
     let runs = repository().join("target/aot-export");
+    // Only this run is kept: each one holds two whole exported games.
+    match fs::remove_dir_all(&runs) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
     fs::create_dir_all(&runs)?;
     let since = SystemTime::now().duration_since(UNIX_EPOCH)?;
     let root = runs.join([since.as_nanos().to_string(), std::process::id().to_string()].join("-"));

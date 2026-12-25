@@ -1,7 +1,7 @@
 //! What the Help menu tells: about the selected node, and about the tools and
 //! variables that a build uses.
 
-use super::files::{COMMANDS_ID, Dialog};
+use super::files::{COMMANDS_ID, Dialog, NO_FIELD_ID};
 use super::{Message, Studio};
 use iced::Task;
 use visual::document::GraphId;
@@ -20,6 +20,7 @@ pub enum Aid {
     /// The commands of the menus, found by name.
     Commands,
     Shortcuts,
+    BuildSettings,
 }
 
 fn pins<'a>(
@@ -137,14 +138,15 @@ impl Studio {
                 let text = self.environment();
                 self.tell("Environment", "What a build uses on this computer", text);
             }
+            Aid::BuildSettings => {
+                self.files.ask(Dialog::BuildSettings);
+                return iced::widget::operation::focus(NO_FIELD_ID);
+            }
             Aid::Commands => {
                 self.files.ask(Dialog::Commands(String::new()));
                 return iced::widget::operation::focus(COMMANDS_ID);
             }
-            Aid::Shortcuts => {
-                let keys = crate::studio::menu::shortcuts();
-                self.tell("Keyboard Shortcuts", "The keys of the menus", keys);
-            }
+            Aid::Shortcuts => return self.open_shortcuts(),
             Aid::About => {
                 self.status = "Frameworks · Rust / Iced 0.14.0 · Godot 4.8 target";
             }

@@ -142,15 +142,14 @@ fn own_signals(
     for signal in owned.filter(|held| held.owner == Some(declared.id)) {
         let mut params = Vec::new();
         for port in &signal.parameters {
-            let ty = doc.ty(port.ty());
-            if !crate::emit::crosses(&ty) {
+            if !visual::semantic::carried(port.ty()) {
                 let origin = Origin::declaration(doc.authoring.id(), signal.id);
                 return Err(Refusal::at(
                     Reason::Unsupported(Unsupported::SignalParameter),
                     origin,
                 ));
             }
-            params.push((String::from(&*port.name), ty));
+            params.push((String::from(&*port.name), doc.ty(port.ty())));
         }
         signals.push(Signal {
             id: doc.qual(signal.id),

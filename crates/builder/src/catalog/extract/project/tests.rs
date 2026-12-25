@@ -88,14 +88,61 @@ fn a_function_of_a_project_is_offered_only_as_it_can_be_called() -> Result<(), &
             ..
         }
     ));
-    let refused = |owner, name, why| {
-        said(owner, name).is_some_and(|(held, _)| held == Availability::Unavailable(why))
-    };
-    assert!(refused("Enemy", "many", Unavailable::Untyped));
-    assert!(refused("Extension", "shared", Unavailable::Absent));
-    assert!(said("Extension", "own").is_some_and(|(held, _)| held == Availability::Available));
+    let offered =
+        |owner, name| said(owner, name).is_some_and(|(held, _)| held == Availability::Available);
+    assert!(offered("Enemy", "many"));
+    assert!(offered("Extension", "shared"));
+    assert!(offered("Extension", "own"));
+    assert!(matches!(
+        said("Enemy", "many"),
+        Some((_, Form::Method { dynamic: true, .. }))
+    ));
     // A description of an earlier form is asked again, not read.
     let old = parse(r#"{"frameworks": 1, "classes": []}"#).ok_or("not json")?;
     assert!(project(&old, &engine).is_none());
+    Ok(())
+}
+
+/// The number of a grant never changes; that of a notice is not a member to ask for.
+#[test]
+fn a_number_is_read_of_a_grant_and_not_of_a_notice() -> Result<(), &'static str> {
+    let engine = engine().ok_or("no engine catalog")?;
+    let dump = r#"{"frameworks": 2, "broken": [], "classes": [
+        {"name": "GasGrant", "path": "", "inherits": "Node", "methods": [
+            {"name": "number", "return_value": {"type": "int"}}
+        ]},
+        {"name": "GasNotice", "path": "", "inherits": "Node", "methods": [
+            {"name": "number", "return_value": {"type": "int"}}
+        ]}
+    ]}"#;
+    let dump = parse(dump).ok_or("not json")?;
+    let found = project(&dump, &engine).ok_or("not read")?.catalog;
+    let reads = |owner| match found.member(owner, "number", |_| true) {
+        Some((_, entry)) => match &entry.form {
+            Form::Method { reads, .. } => Some(*reads),
+            _ => None,
+        },
+        None => None,
+    };
+    assert_eq!(reads("GasGrant"), Some(true));
+    assert_eq!(reads("GasNotice"), Some(false));
+    Ok(())
+}
+
+/// Asking whether an objective is hidden changes nothing, as asking whether it is done does not.
+#[test]
+fn an_objective_is_asked_about_without_an_execution_wire() -> Result<(), &'static str> {
+    let engine = engine().ok_or("no engine catalog")?;
+    let dump = r#"{"frameworks": 2, "broken": [], "classes": [
+        {"name": "QuestJournal", "path": "", "inherits": "Node", "methods": [
+            {"name": "objective_hidden", "return_value": {"type": "bool"}}
+        ]}
+    ]}"#;
+    let dump = parse(dump).ok_or("not json")?;
+    let found = project(&dump, &engine).ok_or("not read")?.catalog;
+    let (_, entry) = found
+        .member("QuestJournal", "objective_hidden", |_| true)
+        .ok_or("no member")?;
+    assert!(matches!(&entry.form, Form::Method { reads: true, .. }));
     Ok(())
 }

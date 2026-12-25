@@ -103,6 +103,11 @@ impl GasOverlay {
     }
 
     fn draw(&mut self) -> GString {
+        let wanted = self.page.to_string();
+        let Some(page) = Page::parse(&wanted) else {
+            self.unwatch();
+            return GString::from(Page::unknown(&wanted).as_str());
+        };
         let Some(component) = self.target() else {
             self.unwatch();
             return GString::from("GAS_Core: no ability system to show.");
@@ -121,8 +126,6 @@ impl GasOverlay {
             None => Vec::new(),
         };
         let watched = Watched { changes: &changes };
-        let wanted = self.page.to_string();
-        let page = Page::parse_or_first(&wanted);
         let rows = rows_of(&component, page, &watched);
         let mut lines = vec![page.title().to_owned()];
         lines.extend(rows.iter().map(|row| {

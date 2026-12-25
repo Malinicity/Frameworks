@@ -1,20 +1,24 @@
 //! What a quest pays.
 
-use super::{Tables, ability, effect, field, known, list, listed, number, one, tag, variable};
+use super::{Tables, ability, effect, field, known, list, names, number, one, tag, variable};
 use crate::dialogue::words::upper;
 use crate::emit::quoted;
 
 pub(super) fn rewards(held: &Tables<'_>) -> Result<String, &'static str> {
-    let item_names: Vec<&str> = held.items.rows.iter().map(|row| &*row.name).collect();
+    let item_names = names(&held.items);
     let Some(rewards) = held.rewards.as_ref().filter(|held| !held.rows.is_empty()) else {
         return Ok(String::from(
             "    let rewards = quest_core::reward::Rewards::new();\n",
         ));
     };
     let mut out = String::from("    let mut rewards = quest_core::reward::Rewards::new();\n");
-    out.push_str(
-        "    let stock = inventory_core::Inventory::new(std::rc::Rc::clone(&catalog), rules)?;\n",
-    );
+    // Only what is given is offered from a stock, and the game denies an unused one.
+    let gives = |at| field(rewards, at, "Give").is_ok_and(|give| !give.is_empty());
+    if (0..rewards.rows.len()).any(gives) {
+        out.push_str(
+            "    let stock = inventory_core::Inventory::new(std::rc::Rc::clone(&catalog), rules)?;\n",
+        );
+    }
     for (at, row) in rewards.rows.iter().enumerate() {
         let (take, give) = (field(rewards, at, "Take")?, field(rewards, at, "Give")?);
         for name in [take, give] {
@@ -29,17 +33,17 @@ pub(super) fn rewards(held: &Tables<'_>) -> Result<String, &'static str> {
             field(rewards, at, "Ability")?,
         );
         let sent = field(rewards, at, "Event")?;
-        listed(
+        held.listed(
             &held.effects,
             power,
             "A reward names an effect that is not in the table of effects.",
         )?;
-        listed(
+        held.listed(
             &held.abilities,
             spell,
             "A reward names an ability that is not in the table of abilities.",
         )?;
-        listed(
+        held.listed(
             &held.tags,
             sent,
             "A reward names an event tag that is not in the table of tags.",

@@ -53,7 +53,8 @@ pub(super) fn timelines(
         let origin = Origin::declaration(doc.authoring.id(), content.id);
         // Only a node has a step of its own.
         if !symbols.engine_lineage(declared.id).contains(&"Node") {
-            return Err(Refusal::at(Reason::Unsupported(Unsupported::Wait), origin));
+            let why = Reason::Unsupported(Unsupported::TimelineOutsideNode);
+            return Err(Refusal::at(why, origin));
         }
         found.push(Timeline {
             id: doc.qual(content.id),

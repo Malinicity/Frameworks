@@ -8,13 +8,19 @@ use crate::studio::{Message, Studio};
 use iced::Element;
 use iced::widget::{column, row};
 use visual::semantic::{
-    Animation, AnimationLayer, AnimationMotion, BlendAxes, BlendSpace, LayerWeight, ParameterValue,
-    PartId,
+    Animation, AnimationLayer, AnimationMotion, BlendAxes, BlendSpace, BlendSync, LayerWeight,
+    ParameterValue, PartId,
 };
-
 const PLAYS: [&str; 3] = ["one clip", "blend space, one axis", "blend space, two axes"];
+const SYNCS: [(BlendSync, &str); 3] = [
+    (BlendSync::Off, "unseen clips stand still"),
+    (BlendSync::Independent, "unseen clips keep advancing"),
+    (BlendSync::Cyclic, "all clips share one cycle"),
+];
+const GRID: &str = "A grid splits an axis from its minimum to its maximum; while it snaps, a place written or added lands on a line. Smoothing follows the parameter slowly, its time constant in seconds.";
+const BRANCHES: &str = "A bone is named as skeleton:bone, such as Skeleton3D:Spine; the layer touches it and every bone below it.";
 const PLACES: &str = "Number parameters place the blend: each point is a clip at a value of them. A space of two axes needs three points that are not in a line.";
-const TRACKS: &str = "Tracks are named as the clips name them, such as Skeleton3D:Spine. With none, the layer touches every track.";
+const TRACKS: &str = "Tracks are named as the clips name them, such as Skeleton3D:Spine. With no track and no bone, the layer touches every track.";
 
 /// The number parameters of `machine`, each as an offer of `take`.
 fn numbers(
@@ -110,7 +116,46 @@ impl Studio {
         }
         fields
             .push(action("+  Point", Some(say(MachineMsg::AddPoint))))
+            .push(self.tuning_fields(machine, space))
             .into()
+    }
+
+    /// The grid and smoothing of each axis, and how the clips keep time.
+    fn tuning_fields<'a>(&self, machine: &Animation, space: &BlendSpace) -> Element<'a, Message> {
+        let count = match space.axes {
+            BlendAxes::One(_) => 1,
+            BlendAxes::Two(_) => 2,
+        };
+        let mut fields = column![muted(GRID)].spacing(8);
+        let labels = ["Snap the first axis to its grid", "Snap the second axis"];
+        for ((at, axis), label) in (0_u8..).zip(space.axis).take(count).zip(labels) {
+            let low = ("Min", "Minimum of the axis");
+            let high = ("Max", "Maximum of the axis");
+            let cells = ("Divisions", "Divisions of the grid");
+            let slow = ("Smoothing", "Smoothing in seconds");
+            let line = row![
+                self.part_input(machine, low, MachineTyped::AxisLow(at), NARROW),
+                self.part_input(machine, high, MachineTyped::AxisHigh(at), NARROW),
+                self.part_input(machine, cells, MachineTyped::AxisDivisions(at), NARROW),
+                self.part_input(machine, slow, MachineTyped::AxisSmoothing(at), NARROW),
+            ]
+            .spacing(8);
+            let snap = toggle(label, axis.snap, move |snap| {
+                say(MachineMsg::Snap(usize::from(at), snap))
+            });
+            fields = fields.push(line.wrap()).push(snap);
+        }
+        let now = SYNCS.iter().find(|(held, _)| *held == space.sync);
+        let now = now.map_or("", |(_, words)| words);
+        let sync = self.part_choice(MachinePick::Sync, ("Sync", now), || {
+            let offered = SYNCS.iter().map(|(held, words)| Offer {
+                name: String::from(*words),
+                chosen: *held == space.sync,
+                take: say(MachineMsg::Sync(*held)),
+            });
+            offered.collect()
+        });
+        fields.push(sync).into()
     }
 
     pub(super) fn layer_fields<'a>(
@@ -158,6 +203,18 @@ impl Studio {
             weight,
             tracks,
             muted(TRACKS),
+            self.part_input(
+                machine,
+                ("Bones and their descendants", "Bones of the layer"),
+                MachineTyped::Branches,
+                WIDE
+            ),
+            muted(BRANCHES),
+            toggle(
+                "Sync: clips keep advancing while the layer is not seen",
+                held.sync,
+                |synced| say(MachineMsg::LayerSynced(synced))
+            ),
             self.mark_fields(machine, MachineChosen::Layer(held)),
         ]
         .spacing(8)

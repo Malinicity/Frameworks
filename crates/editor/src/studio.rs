@@ -2,6 +2,7 @@ mod app;
 mod assets;
 mod assist;
 mod authoring;
+mod bindings;
 mod build;
 mod commands;
 mod contents;
@@ -26,6 +27,7 @@ pub use given::{Asked, Msg as ValueMsg, Slot};
 pub use selection::{Combine, Reach};
 pub use wires::{Place, WireAct};
 mod navigate;
+mod project_settings;
 mod reference;
 mod resize;
 mod selection;
@@ -104,7 +106,7 @@ impl Menu {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FrameAction {
     Rename,
     Focus,
@@ -233,6 +235,8 @@ pub struct Studio {
     contents: contents::State,
     designer: designer::State,
     zoom: std::cell::Cell<u16>,
+    /// Kept by the canvas as the pointer moves over its wires.
+    pointed: std::cell::Cell<Option<crate::graph::Pointed>>,
     selection: Vec<NodeId>,
     selected_frame: Option<visual::graph::FrameId>,
     menu: Option<Menu>,
@@ -324,6 +328,7 @@ impl Studio {
             contents: contents::State::default(),
             designer: designer::State::default(),
             zoom: std::cell::Cell::new(100),
+            pointed: std::cell::Cell::default(),
             selection,
             selected_frame: None,
             menu: None,

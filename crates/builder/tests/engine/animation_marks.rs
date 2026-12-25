@@ -165,10 +165,10 @@ fn hero(fixture: &mut Fixture) -> Outcome {
             y: Float::ZERO,
         })
     };
-    let space = BlendSpace {
-        axes: BlendAxes::One(Some(speed)),
-        points: Vec::from([point("walk", 0.0)?, point("run", 1.0)?]),
-    };
+    let space = BlendSpace::new(
+        BlendAxes::One(Some(speed)),
+        Vec::from([point("walk", 0.0)?, point("run", 1.0)?]),
+    );
     let what = AnimationEdit::SetMotion {
         part: walk,
         motion: AnimationMotion::Space(space),

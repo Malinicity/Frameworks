@@ -12,13 +12,13 @@ use visual::graph::{
 };
 
 /// Where on the graph and on the screen an operation was asked for.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Place {
     pub position: Position,
     pub screen: Point,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum WireAct {
     /// A wire dragged from a pin was released where there is no node.
     Released {

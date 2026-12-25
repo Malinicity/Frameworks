@@ -8,7 +8,7 @@ use crate::lower::frames::Frames;
 use crate::lower::rest::RestId;
 use crate::origin::{Origin, SiteId};
 use crate::readable::Shown;
-use crate::refusal::{Reason, Refusal, Unsupported};
+use crate::refusal::{Gathered, Reason, Refusal, Unsupported};
 use visual::graph::{Kind, Node, Pin, ValueType};
 
 /// Have a class remove what it made before it makes it again: returns the
@@ -51,7 +51,13 @@ impl Builder<'_, '_> {
     /// Declare the parameters and variables, then build every block.
     /// A function with handlers comes out as several: the body that runs
     /// from its entry, and one for each handler it holds.
-    pub fn function(mut self, start: Start) -> Result<Vec<Function>, Refusal> {
+    /// What its paths were refused for goes to `found`, and then nothing of
+    /// it comes out.
+    pub fn function(
+        mut self,
+        start: Start,
+        found: &mut Gathered,
+    ) -> Result<Vec<Function>, Refusal> {
         let root = Frames::ROOT;
         let site = self.declaration_site();
         let graph = self.doc.graph(self.declared.graph)?;
@@ -134,7 +140,16 @@ impl Builder<'_, '_> {
             node: first,
             entry: begins,
             rest: RestId::default(),
-        })?;
+        });
+        // Told before whatever ended the lowering, if something did.
+        let broke = !self.faults.is_empty();
+        for fault in std::mem::take(&mut self.faults) {
+            found.add(fault);
+        }
+        let begin = begin?;
+        if broke {
+            return Ok(Vec::new());
+        }
         let makes_itself = plain && hook.is_none() && self.is_node();
         let resumes = std::mem::take(&mut self.resumes);
         let blocks: Option<Vec<Block>> = self.blocks.into_iter().collect();

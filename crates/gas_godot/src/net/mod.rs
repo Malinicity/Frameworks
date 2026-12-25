@@ -1,6 +1,6 @@
 //! The network of a game: one core [`Session`] on the one world, carried by a
-//! `SceneMultiplayer`. The game opens it; a component binds to a net id; the
-//! component's frame pumps it.
+//! `SceneMultiplayer`. The game opens it; a component binds to a net id; each
+//! frame of the tree pumps it.
 
 mod held;
 mod inbox;
@@ -31,7 +31,6 @@ struct Net {
     carrier: Carrier,
     /// Tells this network from one opened while it is out at work.
     opening: u64,
-    pumped: u64,
     /// When the authority next tells its peers what changed.
     next_publish: u64,
     /// What the game has not taken yet, the oldest first.
@@ -61,7 +60,6 @@ pub fn open(session: Session, api: Gd<SceneMultiplayer>, sessions: bool) -> bool
         session,
         carrier,
         opening: 0,
-        pumped: 0,
         next_publish: 0,
         heard: VecDeque::new(),
         nodes: BTreeMap::new(),
@@ -127,15 +125,19 @@ fn keep(net: &mut Net) {
     }
 }
 
-/// Carry a session over an ENet `peer` of the tree of `node`.
-fn carry(node: &Gd<Node>, peer: &Gd<ENetMultiplayerPeer>, role: Role, me: PeerId) -> bool {
+/// Carry a session over an ENet `peer` on the game's `api`, that of `node`.
+fn carry(
+    node: &Gd<Node>,
+    mut api: Gd<SceneMultiplayer>,
+    peer: &Gd<ENetMultiplayerPeer>,
+    role: Role,
+    me: PeerId,
+) -> bool {
     let Some(catalog) = library().map(|held| held.catalog().clone()) else {
         report(&["GAS_Core: no world is installed to carry over a network."]);
         return false;
     };
-    let mut api = SceneMultiplayer::new_gd();
-    api.set_multiplayer_peer(peer);
-    node.get_tree().set_multiplayer(&api);
+    transport::lay(&mut api, peer);
     if !open(Session::new(role, me, catalog), api, true) {
         return false;
     }
@@ -157,8 +159,12 @@ pub fn host(node: &Gd<Node>, port: i64) -> bool {
     if carrying() {
         return false;
     }
+    let Some(api) = transport::free_api(node) else {
+        return false;
+    };
     let mut peer = ENetMultiplayerPeer::new_gd();
-    peer.create_server(port) == Error::OK && carry(node, &peer, Role::Authority, AUTHORITY_PEER)
+    peer.create_server(port) == Error::OK
+        && carry(node, api, &peer, Role::Authority, AUTHORITY_PEER)
 }
 
 /// Join the authority at `address` and `port` as a replica.
@@ -169,6 +175,9 @@ pub fn join(node: &Gd<Node>, address: &str, port: i64) -> bool {
     if carrying() {
         return false;
     }
+    let Some(api) = transport::free_api(node) else {
+        return false;
+    };
     let mut peer = ENetMultiplayerPeer::new_gd();
     if peer.create_client(address, port) != Error::OK
         || peer.get_connection_status() == ConnectionStatus::DISCONNECTED
@@ -176,7 +185,7 @@ pub fn join(node: &Gd<Node>, address: &str, port: i64) -> bool {
         return false;
     }
     let me = i64::from(peer.get_unique_id());
-    carry(node, &peer, Role::Client, me)
+    carry(node, api, &peer, Role::Client, me)
 }
 
 /// What activating `handle` does from this end: run here, asked of the
@@ -268,15 +277,13 @@ impl Net {
     }
 }
 
-/// Once a frame: hear what arrived, say what is due, send what is queued.
-pub(crate) fn pump(frame: u64) {
+/// Once a frame of the tree: hear what arrived, say what is due, send what is
+/// queued.
+pub(crate) fn pump() {
     let Some(mut net) = held::take() else {
         return;
     };
-    if net.pumped != frame {
-        net.pumped = frame;
-        run(&mut net);
-    }
+    run(&mut net);
     keep(&mut net);
     let said = std::mem::take(&mut net.said);
     // Closed during the work: what it had left to say goes with it.

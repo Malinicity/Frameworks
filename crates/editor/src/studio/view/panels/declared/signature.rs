@@ -22,6 +22,8 @@ pub(super) struct Rows {
     pub execution: bool,
     /// Nothing can be added, removed or named.
     pub fixed: bool,
+    /// Only what a signal can carry is offered as a type.
+    pub carried: bool,
 }
 
 impl Rows {
@@ -34,10 +36,15 @@ impl Rows {
             typed: true,
             execution: false,
             fixed: false,
+            carried: false,
         }
     }
 
     pub const PARAMETERS: Self = Self::ports("⌄  Parameters", "No parameters", "+  Add parameter");
+    pub const SIGNAL: Self = Self {
+        carried: true,
+        ..Self::PARAMETERS
+    };
     pub const RESULTS: Self = Self {
         output: true,
         ..Self::ports("⌄  Results", "No results", "+  Add result")
@@ -69,10 +76,15 @@ impl Rows {
 
 fn type_choice<'a>(
     symbols: &'a Symbols,
+    carried: bool,
     (index, port): (usize, &'a PortRow),
     edit: impl Fn(PortEdit) -> Message + Copy + 'a,
 ) -> Element<'a, Message> {
-    let options = types::options(symbols, port.ty);
+    let options = if carried {
+        types::carried_options(symbols, port.ty)
+    } else {
+        types::options(symbols, port.ty)
+    };
     let current = types::option(symbols, port.ty);
     let chosen = move |choice: types::TypeOption| edit(PortEdit::Type(index, choice.ty));
     crate::access::choice(
@@ -97,7 +109,7 @@ fn given_row<'a>(
     if port.held == Held::Typed {
         return column![
             text(label).size(12),
-            type_choice(symbols, (index, port), edit)
+            type_choice(symbols, false, (index, port), edit)
         ]
         .spacing(4)
         .into();
@@ -158,7 +170,7 @@ impl Studio {
             if shape.typed && !port.execution {
                 item = item.push(
                     column![
-                        type_choice(symbols, (index, port), edit),
+                        type_choice(symbols, shape.carried, (index, port), edit),
                         crate::access::field(
                             "Port default value",
                             text_input(types::hint(port.ty), &port.value)

@@ -65,7 +65,7 @@ pub(crate) fn declared(authoring: &Authoring, graph: GraphId) -> Vec<(String, Ki
     let mut kinds = titled(symbols, flows);
     for variable in visible_variables(symbols, graph) {
         kinds.push((labelled("Get ", &variable.name), Kind::Get(variable.id)));
-        if variable.access != Access::ReadOnly {
+        if variable.access != Access::ReadOnly && variable.scope != Scope::Member {
             kinds.push((labelled("Set ", &variable.name), Kind::Set(variable.id)));
         }
     }

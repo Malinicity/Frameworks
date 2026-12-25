@@ -1,7 +1,10 @@
 //! What an editor shows of a beat as fields, and how a field that was typed
 //! changes it. The rules live here so every surface edits alike.
 
-use super::{Act, Beat, Check, Dialogue, MAX_ASKED, MAX_BEATS, MAX_OFFERS, MAX_WAIT, Offer, Then};
+use super::{
+    Act, Beat, Check, Dialogue, MAX_ASKED, MAX_BEATS, MAX_NUMBERS, MAX_OFFERS, MAX_WAIT, Offer,
+    Then,
+};
 use crate::graph::SymbolId;
 
 mod check;
@@ -60,15 +63,16 @@ pub struct Field {
     pub choices: &'static [&'static str],
 }
 
-pub const ACTS: [&str; 11] = [
+pub const ACTS: [&str; 13] = [
     "send", "tag", "untag", "give", "take", "trade", "start", "happen", "cue", "ability", "count",
+    "set", "add",
 ];
 /// What a state of a tree may also need; a tree asks tags under its own field.
 pub const CHECKS: [&str; 4] = ["always", "item", "quest", "attribute"];
 /// What an answer of a dialogue may ask.
-const ANSWER_CHECKS: [&str; 5] = ["always", "item", "quest", "attribute", "tag"];
+const ANSWER_CHECKS: [&str; 6] = ["always", "item", "quest", "attribute", "tag", "number"];
 /// What a branch asks: always is no condition to branch on.
-const CONDITIONS: [&str; 4] = ["item", "quest", "attribute", "tag"];
+const CONDITIONS: [&str; 5] = ["item", "quest", "attribute", "tag", "number"];
 /// The states of a quest, in the order the quest log numbers them.
 pub const STATES: [&str; 6] = [
     "locked",
@@ -104,6 +108,16 @@ pub(in crate::semantic::content) fn whole<T: std::str::FromStr>(
     text: &str,
 ) -> Result<T, &'static str> {
     text.trim().parse().map_err(|_| NUMBER)
+}
+
+/// An act on a number of the conversation names one of its slots.
+fn slotted(act: Act) -> Result<Act, &'static str> {
+    match act {
+        Act::SetNumber { key, .. } | Act::AddNumber { key, .. } if key >= MAX_NUMBERS => {
+            Err("A conversation has slots 0 to 9")
+        }
+        _ => Ok(act),
+    }
 }
 
 impl Then {
@@ -155,14 +169,16 @@ impl Beat {
                 field(Part::Then, "Then", then.said()),
             ],
             Self::Do { act, then } => {
+                let (key, count) = if matches!(act, Act::SetNumber { .. } | Act::AddNumber { .. }) {
+                    ("Slot", "Value")
+                } else {
+                    ("Number", "How many")
+                };
                 let mut fields = vec![
                     choice(Part::Act, "Does", act.word(), &ACTS),
-                    field(Part::Key, "Number", act.key()),
+                    field(Part::Key, key, act.key()),
                 ];
-                fields.extend(
-                    act.count()
-                        .map(|count| field(Part::Count, "How many", count)),
-                );
+                fields.extend(act.count().map(|held| field(Part::Count, count, held)));
                 fields.extend(act.handed_fields());
                 fields.push(field(Part::Then, "Then", then.said()));
                 fields
@@ -213,17 +229,19 @@ impl Beat {
                 *millis = held;
             }
             (Self::Do { act, .. }, Part::Act) => {
-                let made = Act::make(text, act.key(), act.amount());
-                *act = made.ok_or("Choose one of the actions")?;
+                // A number that was set to zero moves at least one as another kind.
+                let made = Act::make(text, act.key(), act.amount().max(1));
+                let made = made.ok_or("Choose one of the actions")?;
+                *act = slotted(made)?;
             }
             (Self::Do { act, .. }, Part::Key) => {
                 let key = whole(text)?;
-                *act = act.with(key, act.amount());
+                *act = slotted(act.with(key, act.amount()))?;
             }
             (Self::Do { act, .. }, Part::Count) => {
                 let count: u32 = whole(text)?;
-                if count == 0 {
-                    return Err("Move at least one");
+                if count == 0 && !matches!(act, Act::SetNumber { .. }) {
+                    return Err("Move or add at least one");
                 }
                 *act = act.with(act.key(), count);
             }

@@ -367,7 +367,6 @@ const DECLARE: &str = r#"
 {"op":"add_symbol","sort":"class","name":"Base","as":"base"},
 {"op":"add_symbol","sort":"interface","name":"Openable","as":"openable"},
 {"op":"add_symbol","sort":"signal","name":"swung","owner":"@hinge","as":"swung"},
-{"op":"add_symbol","sort":"signal","name":"loose","as":"loose"},
 {"op":"add_symbol","sort":"function","name":"turn","owner":"@hinge","as":"turn"},
 {"op":"add_symbol","sort":"macro","name":"Twice","as":"twice"},
 {"op":"add_symbol","sort":"variable","name":"amount","type":"i64","as":"amount"},
@@ -439,7 +438,7 @@ fn declarations_change_by_the_commands_of_the_editor() -> Outcome {
     for edit in [
         [
             r#"{"op":"set_symbol","visibility":"private","symbol":"#,
-            &desk.id(file, "loose")?,
+            &desk.id(file, "Item")?,
             "}",
         ],
         [

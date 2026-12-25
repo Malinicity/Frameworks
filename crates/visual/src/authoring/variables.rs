@@ -168,6 +168,9 @@ impl Authoring {
 
     pub(super) fn set_access(&self, id: SymbolId, access: Access) -> Result<Draft, StructureError> {
         self.with_variable(id, |variable| {
+            if variable.scope == Scope::Member && access == Access::ReadWrite {
+                return Err(SymbolError::ConstantValue.into());
+            }
             variable.access = access;
             Ok(())
         })
@@ -257,13 +260,18 @@ impl Authoring {
             Some((function, None)) => Scope::Local(function),
             None => Scope::Member,
         };
+        // A value of the document is a constant, which no output can be kept in.
+        let access = match scope {
+            Scope::Member => Access::ReadOnly,
+            Scope::Local(_) | Scope::Class(_) => Access::ReadWrite,
+        };
         let mut draft = self.draft();
         let id = draft.allocate()?;
         draft.symbols.variables.push(Variable {
             id,
             name: self.free_symbol_name(&identifier_from(spec.label())),
             default: Literal::default_of(ty),
-            access: Access::ReadWrite,
+            access,
             scope,
             visibility: Visibility::Public,
             export: None,
@@ -282,6 +290,11 @@ impl Authoring {
             .symbols
             .contract(kind, |id| self.name(id))
             .ok_or(GraphError::Unresolved)?;
+        // A type that was deleted is left to the commit, which says that.
+        let mut named = ty.nominals();
+        if scope == Scope::Member && output && named.all(|id| self.symbols.declares(id)) {
+            return Err(SymbolError::ConstantValue.into());
+        }
         let added = Wire::Inserted(0, Pin::Value);
         let existing = Wire::Existing(endpoint);
         let rewrite = Rewrite {

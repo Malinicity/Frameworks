@@ -1,16 +1,16 @@
 //! The panel of a dialogue: its beats in the order they were made, each with
 //! the fields it says and where it leads.
 
-use crate::studio::contents::{BEATS_ID, Msg, TalkMsg};
+use crate::studio::contents::{BEATS_ID, Msg, TalkMsg, event_choices};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{column, container, pick_list, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 use std::fmt;
-use visual::semantic::{Answer, Beat, Dialogue, Field, Part};
+use visual::semantic::{Act, Answer, Beat, Dialogue, Field, Part};
 
-/// A dialogue offered to a call, shown by its name.
+/// A dialogue offered to a call, or a row to an action, shown by its name.
 #[derive(Clone, PartialEq)]
 struct Named {
     id: u32,
@@ -67,7 +67,7 @@ impl Studio {
             action("+  Action", Some(say(TalkMsg::Add("do")))),
             action("+  Branch", Some(say(TalkMsg::Add("branch")))),
             space::horizontal(),
-            muted("Beat 0 begins the conversation. A line takes {0} (what was typed in 0), {#0} (a number kept for good), {pause 0.5}, {speed 30}, {effect 2}, {glossary 5}."),
+            muted("Beat 0 begins the conversation. A line takes {0} (what slot 0 holds, typed or a number), {#0} (a number kept for good), {pause 0.5}, {speed 30}, {effect 2}, {glossary 5}."),
         ]
         .spacing(6)
         .padding([4, 10])
@@ -108,7 +108,18 @@ impl Studio {
                 card = card.push(row![muted(answers(on)), remove].spacing(8));
                 answer = Some(on);
             }
-            line.push(self.field(at, &field));
+            let event = match beat {
+                Beat::Do { act, .. }
+                    if matches!(act, Act::QuestEvent(_)) && field.part == Part::Key =>
+                {
+                    self.event(at, *act)
+                }
+                _ => None,
+            };
+            line.push(match event {
+                Some(event) => event,
+                None => self.field(at, &field),
+            });
         }
         card = card.push(wrapped(line));
         if matches!(beat, Beat::Offer { .. }) {
@@ -186,6 +197,31 @@ impl Studio {
             .text_size(11)
             .width(WIDE);
         crate::access::choice(field.label, offered, now, pick, picker)
+    }
+
+    /// The events of the game a build takes, to choose the one an action makes happen by
+    /// name. None without a table of events, where the key is a number of the game's own.
+    fn event<'a>(&'a self, at: usize, act: Act) -> Option<Element<'a, Message>> {
+        let reads = act.reads()?;
+        let symbols = self.workspace.document()?.authoring().symbols();
+        let names: Vec<&str> = (reads.1..)
+            .map_while(|id| symbols.row_name(reads, id))
+            .collect();
+        if names.is_empty() {
+            return None;
+        }
+        let accepted = compiler::accepted_events(symbols);
+        let (offered, now) = event_choices(&names, accepted.as_deref(), act.key());
+        let named = |(id, name)| Named { id, name };
+        let offered: Vec<Named> = offered.into_iter().map(named).collect();
+        let now = now.map(named);
+        let pick = move |held: Named| say(TalkMsg::Row(at, held.id));
+        let picker = pick_list(offered.clone(), now.clone(), pick)
+            .placeholder("Choose an event")
+            .text_size(11)
+            .width(WIDE);
+        let chosen = crate::access::choice("Event", offered, now, pick, picker);
+        Some(column![muted("Event"), chosen].spacing(2).into())
     }
 }
 

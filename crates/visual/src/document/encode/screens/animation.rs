@@ -3,8 +3,8 @@
 
 use crate::document::encode::Writer;
 use crate::semantic::{
-    Animation, AnimationCondition, AnimationMotion, BlendAxes, LayerWeight, ParameterValue, PartId,
-    RootMotion, StateAlias,
+    Animation, AnimationCondition, AnimationMotion, BlendAxes, BlendAxis, BlendSync, LayerWeight,
+    ParameterValue, PartId, RootMotion, StateAlias,
 };
 
 impl Writer {
@@ -41,6 +41,13 @@ impl Writer {
             for track in &layer.tracks {
                 self.word("track ").number(layer.id.0).word(" ");
                 self.text(track).line();
+            }
+            for branch in &layer.branches {
+                self.word("branch ").number(layer.id.0).word(" ");
+                self.text(branch).line();
+            }
+            if layer.sync {
+                self.word("synced ").number(layer.id.0).line();
             }
         }
         for parameter in &held.parameters {
@@ -137,6 +144,24 @@ impl Writer {
             self.word(" ").number(point.y.get());
             self.word(" ").text(&point.clip).line();
         }
+        for (at, axis) in space.axis.iter().enumerate() {
+            if *axis == BlendAxis::default() {
+                continue;
+            }
+            self.word("axis ").number(part.0);
+            self.word(" ").number(at);
+            self.word(" ").number(axis.low.get());
+            self.word(" ").number(axis.high.get());
+            self.word(" ").number(axis.divisions);
+            self.word(" ").number(axis.snap);
+            self.word(" ").number(axis.smoothing.get()).line();
+        }
+        let sync = match space.sync {
+            BlendSync::Off => return,
+            BlendSync::Independent => " independent",
+            BlendSync::Cyclic => " cyclic",
+        };
+        self.word("sync ").number(part.0).word(sync).line();
     }
 }
 

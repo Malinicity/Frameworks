@@ -325,6 +325,18 @@ pub fn invoke(object: Gd<Object>, name: &str, args: &[Variant], site: u32) -> Ou
         .map_err(|_| fault(site, FaultKind::WrongType))
 }
 
+/// Call a function of a class of an extension that needs no instance. The
+/// engine answers one it does not have with nothing, so it is asked first.
+pub fn invoke_static(class: &str, name: &str, args: &[Variant], site: u32) -> Outcome<Variant> {
+    let mut classes = godot::classes::ClassDb::singleton();
+    if !classes.class_has_method(class, name) {
+        return Err(fault(site, FaultKind::MissingMethod));
+    }
+    classes
+        .try_class_call_static(class, name, args)
+        .map_err(|_| fault(site, FaultKind::WrongType))
+}
+
 /// A property by its name. Only a value that is nothing leaves open whether
 /// there is such a property, which is slower to ask.
 pub fn read(object: Gd<Object>, name: &str, site: u32) -> Outcome<Variant> {

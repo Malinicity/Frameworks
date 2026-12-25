@@ -67,7 +67,11 @@ impl Dialogue {
                 return Err(ContentError::TradeAlone);
             }
             run.trades = trade;
-            run.queued += usize::from(!matches!(act, Act::Count(_)));
+            let own = matches!(
+                act,
+                Act::Count(_) | Act::SetNumber { .. } | Act::AddNumber { .. }
+            );
+            run.queued += usize::from(!own);
         }
         if run.queued > MAX_QUEUED_ACTIONS {
             return Err(ContentError::ActionLimit);

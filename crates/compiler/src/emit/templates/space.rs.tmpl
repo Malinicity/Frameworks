@@ -59,10 +59,10 @@ type Sought = (bool, i64, Vec<Ref>);
 
 /// The things the answers name, those of the class the node asks for.
 fn touched(answers: &Array<VarDictionary>, known: impl Fn(&Ref) -> bool) -> Sought {
-    let count = answers.len();
     let all = answers.iter_shared().map(|answer| collider(&answer));
-    let all = all.filter(|held| known(held)).collect();
-    (count > 0, i64::try_from(count).map_or(0, |count| count), all)
+    let all: Vec<Ref> = all.filter(|held| known(held)).collect();
+    let count = i64::try_from(all.len()).map_or(0, |count| count);
+    (!all.is_empty(), count, all)
 }
 
 macro_rules! space {

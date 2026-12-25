@@ -25,6 +25,7 @@ mod interfaces;
 mod lending;
 mod macros;
 mod merging;
+mod named;
 mod natives;
 mod overrides;
 mod paste;

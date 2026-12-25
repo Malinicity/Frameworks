@@ -1,6 +1,7 @@
 //! The fields of a state as they are typed and shown, and what is picked for
 //! its tasks and rules.
 
+use super::asks;
 use super::{
     RulePriority, TagAsk, TreeNeed, TreeRule, TreeScore, TreeState, TreeTask, TreeWhen, Weight,
 };
@@ -12,9 +13,12 @@ use crate::semantic::{Act, Check, STATES};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TreeField {
     Name,
+    /// The tags asked, with any nested conditions.
     Requires,
     /// The tags, separated by commas.
     Tags,
+    /// The effects, by name, separated by commas.
+    Effects,
     /// Whether all, any or none of the required tags are asked.
     Matching,
     /// The name of a game task or the seconds of a wait.
@@ -88,7 +92,8 @@ impl TreeState {
     pub fn shown(&self, part: TreeField) -> String {
         match part {
             TreeField::Name => String::from(&*self.name),
-            TreeField::Requires => listed(&self.requires),
+            TreeField::Requires => asks::shown(&self.requires, &self.groups),
+            TreeField::Effects => listed(&self.effects),
             TreeField::Tags => listed(&self.tags),
             TreeField::Matching => String::from(self.matching.word()),
             TreeField::Task(at) => match self.tasks.get(at) {
@@ -145,7 +150,8 @@ impl TreeState {
         let text = text.trim();
         match part {
             TreeField::Name => self.name = text.into(),
-            TreeField::Requires => self.requires = typed_list(text),
+            TreeField::Requires => (self.requires, self.groups) = asks::typed(text)?,
+            TreeField::Effects => self.effects = typed_list(text),
             TreeField::Tags => self.tags = typed_list(text),
             TreeField::Matching => self.matching = TagAsk::of(text).ok_or(GONE)?,
             TreeField::Task(at) => match self.tasks.get_mut(at).ok_or(GONE)? {

@@ -24,6 +24,7 @@ const fn leads(command: FileCommand) -> bool {
             | FileCommand::Recover
             | FileCommand::RecoverSaves
             | FileCommand::Preferences
+            | FileCommand::ProjectSettings
             | FileCommand::Exit
     )
 }

@@ -47,15 +47,15 @@ pub struct Recovery {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct Receipt {
-    sequence: u64,
-    number: u64,
-    identity: String,
-    manifest_sum: u64,
+pub(super) struct Receipt {
+    pub(super) sequence: u64,
+    pub(super) number: u64,
+    pub(super) identity: String,
+    pub(super) manifest_sum: u64,
 }
 
 impl Receipt {
-    fn text(&self) -> String {
+    pub(super) fn text(&self) -> String {
         let fields = [
             "active-v1",
             &self.sequence.to_string(),
@@ -128,6 +128,14 @@ impl Store {
             }
         }
         found
+    }
+
+    /// The numbers the activations name, or none when one of them cannot be
+    /// read: then what is active is not known.
+    pub(super) fn activated(&self) -> Option<Vec<u64>> {
+        let Receipts { held, problems, .. } = self.receipts();
+        let numbers = held.iter().flatten().map(|receipt| receipt.number);
+        problems.is_empty().then(|| numbers.collect())
     }
 
     /// The generation a receipt names, when it is still exactly that one.

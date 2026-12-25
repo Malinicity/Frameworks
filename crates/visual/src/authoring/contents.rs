@@ -1,5 +1,6 @@
 //! Drafts of the changes that concern what a document holds as data.
 
+use super::named::follow_cells;
 use super::plan::Draft;
 use super::retarget::Moved;
 use super::{Authoring, StructureError};
@@ -21,6 +22,12 @@ impl Authoring {
         self.own(owner)?;
         let held = self.symbols.class(owner);
         held.ok_or(StructureError::MissingSymbol)?;
+        // Only a node has a step of its own. A lineage that cannot be told is
+        // left to the compiler.
+        let lineage = self.symbols.engine_lineage(owner);
+        if !lineage.is_empty() && !lineage.contains(&"Node") {
+            return Err(StructureError::TimelineNeedsNode);
+        }
         self.create_content("Timeline", Held::Timeline(Timeline::new(owner)))
     }
 
@@ -220,7 +227,9 @@ impl Authoring {
         let moved = Moved::new(&structure.name, now, then);
         contents
             .iter_mut()
-            .try_for_each(|held| moved.follow(&mut held.what))
+            .try_for_each(|held| moved.follow(&mut held.what))?;
+        follow_cells(&self.symbols, &structure.name, (now, then), contents);
+        Ok(())
     }
 }
 

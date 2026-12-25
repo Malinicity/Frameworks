@@ -280,11 +280,22 @@ fn go_to_definition_selects_the_function_behind_a_call() -> Outcome {
 #[test]
 fn diagnostics_follow_every_change_and_clear_when_fixed() -> Outcome {
     let mut studio = studio()?;
-    act(&mut studio, Act::Create(NewSymbol::Member));
+    act(&mut studio, Act::Create(NewSymbol::Class));
+    let class = selected(&studio)?;
+    // The new function's graph is in front, and is then code of the class.
+    act(&mut studio, Act::Create(NewSymbol::Function));
+    act(&mut studio, Act::Owner(Some(class)));
+    act(&mut studio, Act::Create(NewSymbol::ClassMember(class)));
     let id = selected(&studio)?;
     act(&mut studio, Act::Access(Access::ReadWrite));
     assert!(studio.declarations.findings().is_empty());
+    let entry = studio.session().graph().nodes();
+    let entry = { entry }
+        .find(|node| matches!(node.kind(), Kind::Entry(_)))
+        .map(|node| node.id())
+        .ok_or(GraphError::MissingNode)?;
     let set = add(&mut studio, Kind::Set(id))?;
+    connect(&mut studio, (entry, Pin::Next), (set, Pin::Enter));
     assert_eq!(studio.declarations.findings().len(), 1);
     let literal = add(&mut studio, Kind::Literal(DataType::Integer))?;
     connect(&mut studio, (literal, Pin::Value), (set, Pin::Value));
@@ -374,6 +385,7 @@ fn placed(node: &visual::graph::Node) -> (NodeId, iced::Rectangle) {
 }
 
 mod carry;
+mod constants;
 mod deletion;
 mod deprecation;
 mod drafts;

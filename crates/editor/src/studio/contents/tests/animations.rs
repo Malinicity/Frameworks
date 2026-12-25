@@ -7,7 +7,7 @@ use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::{DockTab, Message, Studio};
 use visual::graph::{Float, GraphError, SymbolId};
 use visual::semantic::{
-    Animation, AnimationCondition, AnimationMotion, BlendAxes, Comparison, LayerWeight,
+    Animation, AnimationCondition, AnimationMotion, BlendAxes, BlendSync, Comparison, LayerWeight,
     ParameterValue, PartId, StateAlias,
 };
 
@@ -205,10 +205,43 @@ fn blend_spaces_layers_and_root_motion_are_authored_in_the_panel() -> Result<(),
     write(&mut studio, MachineTyped::RootTrack, "Skeleton3D:Root");
     assert_eq!(&*held(&studio)?.root.track, "Skeleton3D:Root");
 
+    // A grid that snaps puts what is written on its lines, and a new point too.
+    say(&mut studio, MachineMsg::Open(Some(idle)));
+    write(&mut studio, MachineTyped::AxisHigh(0), "10");
+    write(&mut studio, MachineTyped::AxisDivisions(0), "5");
+    write(&mut studio, MachineTyped::AxisSmoothing(0), "0.2");
+    say(&mut studio, MachineMsg::Snap(0, true));
+    say(&mut studio, MachineMsg::Sync(BlendSync::Cyclic));
+    write(&mut studio, MachineTyped::PointX(1), "7.4");
+    say(&mut studio, MachineMsg::AddPoint);
+    let tuned = space(&studio, idle)?;
+    assert_eq!(tuned.points.get(1).map(|point| point.x.get()), Some(8.0));
+    let on_line = |x: f64| (x / 2.0).fract() == 0.0;
+    assert!(tuned.points.iter().all(|point| on_line(point.x.get())));
+    assert_eq!(tuned.points.len(), 4);
+    let axis = tuned.axis[0];
+    assert_eq!((axis.divisions, axis.smoothing.get()), (5, 0.2));
+    assert_eq!(tuned.sync, BlendSync::Cyclic);
+    write(&mut studio, MachineTyped::AxisDivisions(0), "several");
+    assert!(studio.declarations.error.is_some());
+    // Another form of the same space keeps what its axes and clips were told.
+    say(&mut studio, MachineMsg::Plays(1));
+    let line = space(&studio, idle)?;
+    assert_eq!((line.axis[0], line.sync), (axis, BlendSync::Cyclic));
+
+    say(&mut studio, MachineMsg::Open(Some(layer)));
+    say(&mut studio, MachineMsg::LayerSynced(true));
+    write(&mut studio, MachineTyped::Branches, "Skeleton3D:Spine");
+    let now = held(&studio)?.layer(layer).cloned();
+    let now = now.ok_or(GraphError::Unresolved)?;
+    let branches: Vec<&str> = now.branches.iter().map(|held| &**held).collect();
+    assert_eq!((now.sync, branches), (true, vec!["Skeleton3D:Spine"]));
+
     // The panel is built for every new part, with each of its lists open.
     let lists = [
         (Some(idle), MachinePick::Plays),
         (Some(idle), MachinePick::Axis(1)),
+        (Some(idle), MachinePick::Sync),
         (Some(layer), MachinePick::Weighed),
         (Some(side), MachinePick::NewParameter),
     ];

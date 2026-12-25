@@ -133,6 +133,10 @@ impl Studio {
                 self.write_profile(&path);
                 Task::none()
             }
+            Purpose::Copy { .. } | Purpose::Source { .. } | Purpose::Report => {
+                self.deliver_copy(purpose, &path);
+                Task::none()
+            }
             Purpose::Open | Purpose::InsertTemplate => {
                 let generation = browser.wait();
                 let lost = Action::Loaded(generation, Err(StoreError::Interrupted));

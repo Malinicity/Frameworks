@@ -12,6 +12,8 @@ pub enum Dialog {
     Diff(Box<super::diff::Diff>),
     /// What is typed to find a command among those of the menus.
     Commands(String),
+    /// The keys of the commands, which are changed there.
+    Shortcuts(Box<crate::studio::bindings::Form>),
     /// A formula to turn into nodes, and why the last one was refused.
     Formula {
         text: String,
@@ -60,6 +62,8 @@ pub enum Dialog {
     },
     GraphName(NameForm),
     Settings(Box<crate::studio::settings::Form>),
+    /// The name and the main scene of the open project.
+    Project(Box<crate::studio::project_settings::Form>),
     Recent(RecentList),
     Revert(Question),
     Merge(Review),
@@ -83,6 +87,10 @@ pub enum Dialog {
     /// An adopted project whose migration report was not written. It is left
     /// only by retrying it or giving it up.
     Report(Box<crate::studio::welcome::Pending>),
+    /// The profile a build uses, and what it builds for.
+    BuildSettings,
+    /// Copies that would replace what is there.
+    Replace(Box<super::Delivery>),
     Notice {
         title: &'static str,
         message: &'static str,

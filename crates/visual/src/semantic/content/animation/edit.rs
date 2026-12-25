@@ -99,6 +99,12 @@ pub enum AnimationEdit {
         weight: LayerWeight,
         tracks: Vec<Box<str>>,
     },
+    /// Whether a layer keeps time while unseen, and the branches it touches.
+    TuneLayer {
+        layer: PartId,
+        sync: bool,
+        branches: Vec<Box<str>>,
+    },
     RemoveLayer(PartId),
     SetRootMotion(RootMotion),
     /// A notify at the start of a clip that a state or layer plays.
@@ -254,6 +260,8 @@ impl Animation {
                     additive: false,
                     weight: LayerWeight::Fixed(Float::ONE),
                     tracks: Vec::new(),
+                    branches: Vec::new(),
+                    sync: false,
                 });
                 return Ok(Some(id));
             }
@@ -277,6 +285,17 @@ impl Animation {
                 held.additive = *additive;
                 held.weight = *weight;
                 held.tracks = tracks.clone();
+            }
+            AnimationEdit::TuneLayer {
+                layer,
+                sync,
+                branches,
+            } => {
+                let mut held = self.layers.iter_mut();
+                let held = held.find(|held| held.id == *layer);
+                let held = held.ok_or(AnimationError::Missing)?;
+                held.sync = *sync;
+                held.branches = branches.clone();
             }
             AnimationEdit::RemoveLayer(layer) => {
                 take(&mut self.layers, *layer, |held| held.id)?;

@@ -5,11 +5,15 @@ use super::super::ty;
 use super::super::writer::Writer;
 use super::{CLIP, marks};
 use crate::ir::Machine;
-use visual::semantic::{AnimationLayer, AnimationMotion, BlendAxes, BlendPoint, LayerWeight};
+use visual::semantic::{
+    AnimationLayer, AnimationMotion, BlendAxes, BlendPoint, BlendSync, LayerWeight,
+};
 
 const TREE_ROOT: &str = "godot::classes::AnimationNodeBlendTree";
 const LINE: &str = "godot::classes::AnimationNodeBlendSpace1D";
 const PLANE: &str = "godot::classes::AnimationNodeBlendSpace2D";
+const LINE_TYPES: &str = "godot::classes::animation_node_blend_space_1d";
+const PLANE_TYPES: &str = "godot::classes::animation_node_blend_space_2d";
 const REPLACE: &str = "godot::classes::AnimationNodeBlend2";
 const ADD: &str = "godot::classes::AnimationNodeAdd2";
 
@@ -66,6 +70,82 @@ pub(super) fn node(
         w.line(&[local, ".add_blend_point(&point, ", &at, ");"].concat());
         w.close("}");
     }
+    let mode = match space.sync {
+        BlendSync::Off => return,
+        BlendSync::Independent => "INDEPENDENT",
+        BlendSync::Cyclic => "CYCLIC_MUTABLE",
+    };
+    let module = if plane { PLANE_TYPES } else { LINE_TYPES };
+    let set = [local, ".set_sync_mode(", module, "::SyncMode::", mode, ");"];
+    w.line(&set.concat());
+}
+
+/// The lines that make a list of the tracks of the branches of each layer, each
+/// bone with all its descendants, read from the skeleton the clips move. A bone
+/// that is not there is told, and then no tree is made.
+pub(super) fn branches(w: &mut Writer, machine: &Machine, site: &str) {
+    for layer in machine
+        .layers
+        .iter()
+        .filter(|held| !held.branches.is_empty())
+    {
+        let list = branched(layer);
+        w.line(&["let mut ", &list, ": Vec<String> = Vec::new();"].concat());
+        for branch in &layer.branches {
+            // No machine is admitted with a branch of another form.
+            let Some((path, bone)) = branch.rsplit_once(':') else {
+                continue;
+            };
+            branch_of(w, &list, (path, bone), site);
+        }
+    }
+}
+
+fn branched(layer: &AnimationLayer) -> String {
+    ["branches", &layer.id.0.to_string()].concat()
+}
+
+fn branch_of(w: &mut Writer, list: &str, (path, bone): (&str, &str), site: &str) {
+    w.open("{");
+    let skeleton = [
+        "let skeleton = player.get_node_or_null(&player.get_root_node()).and_then(|root| ",
+        "root.try_get_node_as::<godot::classes::Skeleton3D>(",
+        &ty::quoted(path),
+        "));",
+    ];
+    w.line(&skeleton.concat());
+    let found = [
+        "let bone = skeleton.as_ref().map_or(-1, |held| held.find_bone(",
+        &ty::quoted(bone),
+        "));",
+    ];
+    w.line(&found.concat());
+    w.open("match skeleton {");
+    w.open("Some(skeleton) if bone >= 0 => {");
+    w.open("for held in 0..skeleton.get_bone_count() {");
+    w.line("let mut at = held;");
+    w.open("while at >= 0 && at != bone {");
+    w.line("at = skeleton.get_bone_parent(at);");
+    w.close("}");
+    w.open("if at == bone {");
+    let track = ty::quoted(&[path, ":"].concat());
+    let push = [
+        list,
+        ".push([",
+        &track,
+        ", &skeleton.get_bone_name(held).to_string()].concat());",
+    ];
+    w.line(&push.concat());
+    w.close("}");
+    w.close("}");
+    w.close("}");
+    w.open("_ => {");
+    let lost = ["There is no bone ", bone, " of a Skeleton3D at ", path, "."];
+    super::report(w, &lost.concat(), site);
+    w.line("whole = false;");
+    w.close("}");
+    w.close("}");
+    w.close("}");
 }
 
 /// The lines that put the layers over `machine` in a blend tree, `root`.
@@ -85,15 +165,24 @@ pub(super) fn layers(w: &mut Writer, machine: &Machine, marks: &[marks::Marked<'
         w.line(&["root.add_node(", &played, ", &", &local, ");"].concat());
         let kind = if layer.additive { ADD } else { REPLACE };
         w.line(&["let mut ", &over, " = ", kind, "::new_gd();"].concat());
-        if !layer.tracks.is_empty() {
+        if layer.sync {
+            w.line(&[&over, ".set_use_sync(true);"].concat());
+        }
+        let filtered = !layer.tracks.is_empty() || !layer.branches.is_empty();
+        if filtered {
             w.line(&[&over, ".set_filter_enabled(true);"].concat());
         }
         for track in &layer.tracks {
             let track = ty::quoted(track);
             w.line(&[&over, ".set_filter_path(", &track, ", true);"].concat());
         }
+        if !layer.branches.is_empty() {
+            w.open(&["for track in &", &branched(layer), " {"].concat());
+            w.line(&[&over, ".set_filter_path(track.as_str(), true);"].concat());
+            w.close("}");
+        }
         // A filtered layer is heard and keys its curves only through these.
-        if !layer.tracks.is_empty() {
+        if filtered {
             let own = marks.iter().filter(|held| held.part == layer.id);
             for track in own.flat_map(marks::Marked::tracks) {
                 w.line(&[&over, ".set_filter_path(", &track, ", true);"].concat());

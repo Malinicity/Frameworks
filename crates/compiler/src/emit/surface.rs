@@ -4,11 +4,12 @@
 use super::contract::auxiliaries;
 use super::exported::shown;
 use super::facade::exposed;
-use super::names::{ident, is_snake};
+use super::names::ident;
 use crate::ir::{Program, Variant};
 use crate::origin::SiteId;
 use crate::refusal::{Reason, Refusal, Unsupported};
 use std::collections::BTreeSet;
+use visual::semantic::signal_name;
 
 pub(super) const OBSERVERS: &str =
     "/// Why the last call from the engine on this thread returned the default of
@@ -89,7 +90,7 @@ pub(super) fn check(program: &Program) -> Result<(), Refusal> {
         );
         for signal in &class.signals {
             // A signal is named in the engine by the name of its Rust function.
-            if !is_snake(&ident(&signal.name)) || !claim(&mut scope, &signal.name) {
+            if !signal_name(&signal.name) || !claim(&mut scope, &signal.name) {
                 return Err(refuse(program, class.site));
             }
         }

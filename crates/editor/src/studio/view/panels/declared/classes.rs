@@ -62,6 +62,11 @@ pub(super) fn scenes_of(class: &str) -> Message {
 /// What finds the classes of the engine to extend.
 const BASES: &str = "Extend Node";
 
+/// Whether the objects of `class` are nodes, which alone see time pass.
+pub(super) fn sees_time(symbols: &Symbols, class: SymbolId) -> bool {
+    symbols.engine_lineage(class).contains(&"Node")
+}
+
 impl Studio {
     pub(super) fn class_form<'a>(
         &'a self,
@@ -146,6 +151,10 @@ impl Studio {
             ];
             return self.finish(form, id);
         }
+        let timeline = sees_time(symbols, id).then(|| {
+            let create = act(Act::Create(NewSymbol::Timeline(id)));
+            action("+  Timeline", Some(create))
+        });
         let form = column![
             section("⌄  Class"),
             self.name_field(),
@@ -177,10 +186,7 @@ impl Studio {
                     "+  Member signal",
                     Some(act(Act::Create(NewSymbol::Signal(Some(id)))))
                 ),
-                action(
-                    "+  Timeline",
-                    Some(act(Act::Create(NewSymbol::Timeline(id))))
-                ),
+                timeline,
                 action("Scenes that use it…", Some(scenes_of(&class.name))),
             ]
             .spacing(6)
@@ -196,8 +202,7 @@ impl Studio {
         symbols: &'a Symbols,
         class: &'a Class,
     ) -> Option<Element<'a, Message>> {
-        let lineage = symbols.engine_lineage(class.id);
-        if !lineage.contains(&"Node") {
+        if !sees_time(symbols, class.id) {
             return None;
         }
         let authoring = self.workspace.document()?.authoring();

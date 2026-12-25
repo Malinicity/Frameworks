@@ -6,7 +6,7 @@ use crate::studio::{Message, Studio};
 use visual::graph::GraphError;
 use visual::semantic::{Beat, Check, Part, Then};
 
-use super::super::TalkMsg;
+use super::super::{TalkMsg, event_choices};
 
 #[test]
 fn a_branch_is_made_in_the_panel_and_reads_a_tag() -> Result<(), GraphError> {
@@ -46,4 +46,26 @@ fn a_branch_is_made_in_the_panel_and_reads_a_tag() -> Result<(), GraphError> {
     drop(studio.update(Message::Undo));
     assert_eq!(beats(&studio)?.first(), Some(&made));
     Ok(())
+}
+
+#[test]
+fn an_action_is_offered_only_the_events_a_build_takes_and_keeps_saying_a_refused_one() {
+    let names = ["Chime", "Tagged", "Bell"];
+    let accepted = [true, false, true];
+    let (offered, now) = event_choices(&names, Some(&accepted), 100);
+    assert_eq!(
+        offered,
+        [(100, String::from("Chime")), (102, String::from("Bell"))]
+    );
+    assert_eq!(now, offered.first().cloned());
+    let (_, now) = event_choices(&names, Some(&accepted), 101);
+    let said = String::from("Tagged (refused: its row has a tag)");
+    assert_eq!(now, Some((101, said)));
+    let (_, now) = event_choices(&names, Some(&accepted), 7);
+    let said = String::from("7 (refused: no such event)");
+    assert_eq!(now, Some((7, said)));
+    // A document that installs no game takes any number.
+    let (offered, now) = event_choices(&names, None, 7);
+    assert_eq!(offered.len(), 3);
+    assert_eq!(now, Some((7, String::from("7"))));
 }

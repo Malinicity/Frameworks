@@ -2,6 +2,7 @@
 //! again where it runs.
 
 use super::*;
+use crate::studio::menu::Command;
 
 #[test]
 fn a_modal_defers_one_current_reply_and_compile_needs_no_store() -> Outcome {
@@ -160,5 +161,38 @@ fn a_worker_that_is_lost_is_a_failure_and_not_a_cancellation() -> Outcome {
     assert_eq!(studio.build.progress, Progress::Failed);
     assert!(!studio.build.building());
     assert_eq!(studio.build.lines.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn what_one_project_generated_is_not_offered_in_another() -> Outcome {
+    let mut desk = studio()?;
+    compiled(&mut desk)?;
+    assert!(desk.build.generated.is_some());
+    let other = Scratch::named("build-other-project").map_err(|_| "no folder")?;
+    desk.choose_project(Some(other.path().to_path_buf()));
+    assert!(desk.build.generated.is_none());
+    Ok(())
+}
+
+#[test]
+fn stop_build_and_run_waits_for_the_work_in_progress() -> Outcome {
+    let mut desk = studio()?;
+    desk.run.start_running();
+    assert!(Command::Rerun.message(&desk).is_some());
+    let work = desk.admit(false).ok_or("no request was taken")?;
+    assert!(Command::Rerun.message(&desk).is_none());
+    drop(settle(&mut desk, work));
+    assert!(Command::Rerun.message(&desk).is_some());
+    Ok(())
+}
+
+#[test]
+fn stop_build_and_run_of_a_preview_shows_the_same_class_again() -> Outcome {
+    let mut desk = studio()?;
+    desk.run.start_previewing("Thing");
+    drop(desk.update(Message::Build(Msg::Rerun)));
+    assert!(desk.run.waiting());
+    assert_eq!(desk.run.previewing(), Some("Thing"));
     Ok(())
 }

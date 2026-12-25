@@ -9,14 +9,16 @@ mod written {
 
 use dialogue_core::Action;
 use gas_core::attributes::{AttributeDeclaration, AttributeRules, SetDefinition, SetId};
+use gas_core::effects::{DurationPolicy, EffectDefinition};
 use gas_core::identity::{AttributeId, EntityId};
+use gas_core::library::Library;
 use gas_core::tags::{TagDeclarations, TagTable};
 use gas_core::values::RandomSource;
 use gas_core::world::{EntitySetup, Limits, World, WorldConfig};
 use states_core::query::{Asked, Costs, Point, Probe, Profile, Queries, Unavailable, distance};
 use states_core::{
-    Actor, Board, Compiled, CompiledTree, Duty, EventId, GasScope, Holdings, Instance, StateId,
-    Value,
+    Actor, BindError, Board, Compiled, CompiledTree, Derived, Duty, EventId, GasScope, Holdings,
+    Instance, Reads, StateId, Value,
 };
 use std::error::Error;
 use std::rc::Rc;
@@ -157,10 +159,9 @@ impl Probe for Field {
         Ok(Some(distance(from, to)))
     }
     fn targets(&mut self, found: &mut [[f64; 3]]) -> Result<usize, Unavailable> {
-        let Some(first) = found.first_mut() else {
-            return Ok(0);
-        };
-        *first = [0.0, 0.0, 10.0];
+        if let Some(first) = found.first_mut() {
+            *first = [0.0, 0.0, 10.0];
+        }
         Ok(1)
     }
 }
@@ -599,5 +600,93 @@ fn an_actor_the_game_names_is_aimed_at_and_is_not_kept_by_a_save() -> Outcome {
     assert_eq!(read(&mut world), 1.0);
     world.dispose(prey).map_err(|_| "dispose")?;
     assert!(read(&mut world).is_nan(), "gone is not the same as none");
+    Ok(())
+}
+
+#[test]
+fn the_written_warden_asks_nested_tags_and_holds_its_effect() -> Outcome {
+    let built = || -> Result<TagTable, &'static str> {
+        let mut declared = TagDeclarations::default();
+        written::state_tags(&mut declared).ok_or("the tags")?;
+        written::tags(&mut declared).ok_or("the tags of the game")?;
+        TagTable::build(&declared).map_err(|_| "the table")
+    };
+    let table = built()?;
+    let mut library = Library::default();
+    written::declare(&mut library, &table).ok_or("the effects")?;
+    let effects = |name: &str| library.find_effect(name).cloned();
+    let code = written::TREES
+        .iter()
+        .find(|code| code.name() == "Warden")
+        .ok_or("no warden")?;
+    let unheld = Compiled::bind(*code, &table).map(|_| ());
+    assert_eq!(unheld, Err(BindError::Effect("Ward")));
+    let passing = |_: &str| Some(Rc::new(EffectDefinition::new(DurationPolicy::Instant)));
+    let refused = Compiled::bind_with(*code, &table, &passing).map(|_| ());
+    assert_eq!(refused, Err(BindError::Unsupported("Ward")));
+
+    let warded = table.find("State.Warded").ok_or("no tag")?;
+    let asked = |held: &[&str]| -> Result<StateId, Box<dyn Error>> {
+        let mut world = World::new(WorldConfig {
+            limits: Limits::default(),
+            table: built()?,
+            random: Box::new(Quiet),
+        })
+        .map_err(|_| "the world")?;
+        let owner = world.spawn(&EntitySetup::default()).map_err(|_| "spawn")?;
+        for name in held {
+            world.add_tag(owner, table.find(name).ok_or("no tag")?);
+        }
+        let bound = Compiled::bind_with(*code, &table, &effects)?;
+        let mut run: CompiledTree =
+            Instance::with_scope(bound, Board::default(), 0, GasScope::default());
+        run.start(&mut actor(&mut world, owner))?;
+        let leaf = run.active().last().copied().ok_or("not running")?;
+        let holds = |world: &World| world.tags(owner).map(|tags| tags.count_exact(warded));
+        assert_eq!(
+            holds(&world),
+            Some(u32::from(leaf == StateId(1))),
+            "{held:?}"
+        );
+        run.stop(&mut actor(&mut world, owner));
+        assert_eq!(holds(&world), Some(0), "left with the state");
+        assert_eq!(world.effects(owner).len(), 0);
+        Ok(leaf)
+    };
+    // Ward: armed, and hurt or not scared. Hide: not both armed and scared.
+    assert_eq!(asked(&["Is.Armed"])?, StateId(1));
+    assert_eq!(asked(&["Is.Armed", "Is.Scared", "Is.Hurt"])?, StateId(1));
+    assert_eq!(asked(&["Is.Armed", "Is.Scared"])?, StateId(3));
+    assert_eq!(asked(&["Is.Scared"])?, StateId(2));
+    Ok(())
+}
+
+#[test]
+fn a_written_tree_says_what_it_reads_of_its_actor() -> Outcome {
+    let read = |name: &str| {
+        let found = written::TREES.iter().find(|code| code.name() == name);
+        found.map(|code| Reads::of(*code)).ok_or("no such tree")
+    };
+    let neither = Reads::default();
+    assert_eq!(read("Guard")?, neither);
+    let items = Reads {
+        items: true,
+        ..neither
+    };
+    // By a condition of a state.
+    assert_eq!(read("Chest")?, items);
+    // By a variable that counts an item.
+    let counted = written::TREES
+        .iter()
+        .filter(|code| {
+            let mut derived = code.derived().iter();
+            derived.any(|held| matches!(held.1, Derived::Items(_)))
+        })
+        .map(|code| Reads::of(*code).items);
+    assert_eq!(counted.collect::<Vec<_>>(), [true]);
+    let quests = written::TREES
+        .iter()
+        .filter(|code| Reads::of(**code).quests);
+    assert!(quests.count() > 0);
     Ok(())
 }

@@ -51,8 +51,8 @@ impl Stage<'_> {
             .ok_or(Refusal::Unmapped)
     }
 
-    /// The one grant of the ability at this row. A grant that is not there, or
-    /// that is there twice, is not guessed at.
+    /// The first grant of the ability at this row, as naming an ability means. A grant that
+    /// is not there is refused.
     fn grant(&self, key: u32) -> Result<AbilityHandle, Refusal> {
         let definition = self
             .keys
@@ -60,7 +60,7 @@ impl Stage<'_> {
             .get(usize::try_from(key).map_err(|_| Refusal::Unmapped)?)
             .ok_or(Refusal::Unmapped)?;
         self.world
-            .unique_grant(self.owner, definition)
+            .first_grant(self.owner, definition)
             .ok_or(Refusal::Refused)
     }
 

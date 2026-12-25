@@ -70,6 +70,8 @@ pub struct StateTreeRunner {
     /// Whether the tree is lent out while the world runs or a state acts.
     pub(crate) lent: bool,
     pub(crate) stopping: bool,
+    /// Whether the last tick was refused for a bag or a journal gone missing.
+    pub(crate) starved: bool,
     /// The dialogue tasks waiting for their dialogue to end.
     pub(crate) talking: Vec<(StateId, u8)>,
     pub(crate) dialogue_over: bool,
@@ -127,11 +129,22 @@ impl StateTreeRunner {
     pub fn query_answered(name: GString, found: bool);
 
     /// Bind the tree by its name and start it. False when it runs already or
-    /// cannot start.
+    /// cannot start, such as with no bag or journal for what it reads. One that
+    /// ended by itself is stopped first.
     #[func]
     pub fn start(&mut self) -> bool {
-        if self.lent || self.run.is_some() {
+        if self.is_running() {
             return false;
+        }
+        if !self.supplied(None) {
+            return false;
+        }
+        if self.run.is_some() {
+            self.stop();
+            // Whoever heard the stop may have started it already.
+            if self.run.is_some() {
+                return false;
+            }
         }
         self.say_kept();
         let held = self.kept.borrow_mut().take();
@@ -299,9 +312,11 @@ impl StateTreeRunner {
         };
         let node = self.base().clone().upcast::<Node>();
         self.owner = find_for_node(&node).and_then(|component| component.bind().entity());
-        let bound = with_world(|world| Compiled::bind(code, world.table()));
+        let library = gas_godot::library();
+        let effect = |name: &str| library.as_ref()?.find_effect(name).cloned();
+        let bound = with_world(|world| Compiled::bind_with(code, world.table(), &effect));
         let Ok(Ok(bound)) = bound else {
-            fail("STATES: the tags of the tree are not declared in the game.");
+            fail("STATES: the game does not declare the tags or effects of the tree.");
             return None;
         };
         self.code = Some(code);
@@ -361,7 +376,8 @@ impl StateTreeRunner {
 
     /// Tick the tree and say what came of it.
     fn advance(&mut self, delta: f64) -> bool {
-        if self.lent || self.run.is_none() {
+        // Refused before anything moves: the run stays as it was.
+        if self.lent || self.run.is_none() || !self.still_supplied() {
             return false;
         }
         if !self.take_step() {

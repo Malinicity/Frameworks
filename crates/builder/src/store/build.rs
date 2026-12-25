@@ -194,6 +194,9 @@ impl Store {
             }
         }
 
+        // Another generation is about to be added: the older ones go first.
+        self.prune()?;
+
         // Bindings and objects made against other tools are never reused.
         let mut shared = Fnv::new();
         shared.blob(environment.text.as_bytes());
@@ -396,7 +399,8 @@ mod tests {
 
     #[test]
     fn a_staging_that_fails_half_way_leaves_nothing() -> Result<(), Box<dyn std::error::Error>> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/builder-unit-staging");
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/builder-unit-half-staged");
         match fs::remove_dir_all(&root) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}

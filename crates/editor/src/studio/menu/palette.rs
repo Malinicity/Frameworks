@@ -1,5 +1,4 @@
-//! Every command the menus offer, found by typing part of its name, and the
-//! keys that run them.
+//! Every command the menus offer, found by typing part of its name.
 
 use super::{Command, Entry, Submenu, entries, subentries};
 use crate::studio::{Menu, Studio};
@@ -24,26 +23,24 @@ const MENUS: [(&str, Menu); 9] = [
 pub struct Listed {
     pub menu: &'static str,
     pub label: &'static str,
-    pub keys: &'static str,
     pub command: Command,
 }
 
 fn gather(menu: &'static str, held: &'static [Entry], out: &mut Vec<Listed>) {
     for entry in held {
         match *entry {
-            Entry::Action(label, keys, Some(command)) => {
+            Entry::Action(label, Some(command)) => {
                 // One that stands in two menus is listed once.
                 if !out.iter().any(|listed| listed.label == label) {
                     out.push(Listed {
                         menu,
                         label,
-                        keys,
                         command,
                     });
                 }
             }
             Entry::Group(_, submenu) => gather(menu, under(submenu), out),
-            Entry::Action(_, _, None) | Entry::Divider => {}
+            Entry::Action(_, None) | Entry::Divider => {}
         }
     }
 }
@@ -52,7 +49,7 @@ fn under(submenu: Submenu) -> &'static [Entry] {
     subentries(submenu)
 }
 
-fn listed() -> Vec<Listed> {
+pub(in crate::studio) fn listed() -> Vec<Listed> {
     let mut out = Vec::new();
     for (name, menu) in MENUS {
         gather(name, entries(menu), &mut out);
@@ -73,14 +70,4 @@ impl Studio {
         });
         found
     }
-}
-
-/// Each command that has keys, a line each.
-pub(in crate::studio) fn shortcuts() -> String {
-    let mut out = String::new();
-    for held in listed().iter().filter(|held| !held.keys.is_empty()) {
-        let name = held.label.trim_end_matches('…');
-        out.extend([held.keys, "  —  ", held.menu, " · ", name, "\n"]);
-    }
-    out
 }

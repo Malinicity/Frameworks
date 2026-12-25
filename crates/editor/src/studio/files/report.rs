@@ -2,6 +2,7 @@
 //! opposed to something the user just did.
 
 use super::{Action, recent, recovery};
+use crate::studio::project_settings::Msg;
 
 impl Action {
     /// A result that background work delivers on its own schedule. It is no act
@@ -39,8 +40,10 @@ impl Action {
             | Self::Compared(..)
             | Self::MergeRead(_)
             | Self::MergeCheck(_)
-            | Self::Checked(..) => true,
-            Self::Command(_)
+            | Self::Checked(..)
+            | Self::ProjectSettings(Msg::Read(..) | Msg::Saved(..)) => true,
+            Self::ProjectSettings(Msg::Name(_) | Msg::Scene(_))
+            | Self::Command(_)
             | Self::Cancel
             | Self::Location(_)
             | Self::Go
@@ -62,6 +65,7 @@ impl Action {
             | Self::Formula(_)
             | Self::Commands(_)
             | Self::Pick(_)
+            | Self::Keys(_)
             | Self::MergeSide(_)
             | Self::MergeShow(_)
             | Self::OfferConnections

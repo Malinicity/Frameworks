@@ -10,7 +10,7 @@ use gas_core::values::RandomSource;
 use gas_core::world::{EntitySetup, Limits, World, WorldConfig};
 use states_core::{
     Actor, Board, Compiled, CompiledTree, Duty, EventId, Facts, Failed, Finished, GasScope,
-    Holdings, Instance, Level, Move, Priority, Selection, StateId, TreeCode,
+    Holdings, Instance, Level, Move, Priority, Reads, Selection, StateId, TreeCode,
 };
 use std::error::Error;
 
@@ -47,6 +47,12 @@ impl TreeCode for Chest {
     }
     fn task_names(&self) -> &'static [&'static str] {
         &[]
+    }
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: true,
+            quests: true,
+        }
     }
     fn held(&self, _: StateId) -> &'static [u16] {
         &[]

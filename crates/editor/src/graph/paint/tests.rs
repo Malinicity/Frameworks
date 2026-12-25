@@ -21,6 +21,7 @@ fn view<'a>(session: &'a Session, selected: &'a [NodeId], zoom: &'a Cell<u16>) -
         camera: Default::default(),
         minimap: true,
         popup_open: false,
+        pointed: None,
         read_only: false,
         flags: Vec::new(),
         related: None,

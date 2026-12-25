@@ -46,8 +46,8 @@ pub use install::{
 pub use json::{Json, parse as parse_json};
 pub use layout::{
     Along, Gap, Layout, LayoutError, LayoutRefusal, Paint, PaintBox, PaintText, PreviewControl,
-    PreviewFile, PreviewFont, Rgba, Screen, ViewRect, ViewSize, Withheld, preview_assets,
-    preview_layout, preview_settings,
+    PreviewFile, PreviewFont, PreviewPixels, Rgba, Screen, ViewRect, ViewSize, Withheld,
+    preview_assets, preview_layout, preview_settings,
 };
 pub use legacy::{Leftover, Legacy, admit, find, remove, scan};
 pub use modules::{MODULES, RustModule, rust_modules};

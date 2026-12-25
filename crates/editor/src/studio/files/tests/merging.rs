@@ -1,6 +1,8 @@
 //! Merging changes written to a document's file by another program.
 
+use super::drafts::crashed_with_changes;
 use super::*;
+use crate::studio::files::recovery::Choice;
 use visual::authoring::{Authoring, Refactor};
 use visual::graph::DataType;
 use visual::semantic::Scope;
@@ -18,8 +20,11 @@ fn saved() -> Result<Editor, Box<dyn Error>> {
 
 /// Rewrite the saved file as another program would, after `change`.
 fn outside(editor: &Editor, change: &Refactor) -> Outcome {
-    let path = editor.scratch.file(NAME);
-    let data = visual::document::decode(&fs::read_to_string(&path)?)
+    rewrite(&editor.scratch.file(NAME), change)
+}
+
+fn rewrite(path: &std::path::Path, change: &Refactor) -> Outcome {
+    let data = visual::document::decode(&fs::read_to_string(path)?)
         .map_err(|_| Failure("the saved file did not decode"))?;
     let mut other =
         Authoring::restore(&data).map_err(|_| Failure("the saved file was not admitted"))?;
@@ -31,7 +36,7 @@ fn outside(editor: &Editor, change: &Refactor) -> Outcome {
         .map_err(|error| Failure(error.message()))?;
     let text = visual::document::encode(&other.snapshot().map_err(|e| Failure(e.message()))?)
         .map_err(|_| Failure("the changed document did not encode"))?;
-    fs::write(&path, text)?;
+    fs::write(path, text)?;
     Ok(())
 }
 
@@ -281,5 +286,32 @@ fn choosing_the_other_side_withdraws_the_acknowledgement() -> Outcome {
     editor.act(Action::Confirm);
     editor.settle();
     assert_eq!(graphs(&editor), 2);
+    Ok(())
+}
+
+#[test]
+fn a_merge_after_recovery_keeps_the_recovered_work() -> Outcome {
+    let scratch = crashed_with_changes()?;
+    let file = scratch.file("Work.fwdoc");
+    let mut editor = Editor::over(scratch)?;
+    drop(editor.studio.scan_drafts(false));
+    editor.settle();
+    editor.act(Action::Recovery(Choice::Recover(0)));
+    editor.settle();
+    assert!(editor.bound() && editor.dirty());
+    let (nodes, held) = (editor.nodes(), variables(&editor));
+
+    rewrite(&file, &variable())?;
+    review(&mut editor);
+    let Some(Dialog::Merge(pending)) = editor.dialog() else {
+        return Err(Box::new(Failure("the review did not open")));
+    };
+    assert_eq!(pending.incoming, ["Added · Declaration variable"]);
+    assert!(pending.clashes.is_empty());
+
+    editor.act(Action::Confirm);
+    editor.settle();
+    assert_eq!(editor.nodes(), nodes);
+    assert_eq!(variables(&editor), held + 1);
     Ok(())
 }

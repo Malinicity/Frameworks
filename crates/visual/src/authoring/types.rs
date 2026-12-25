@@ -4,7 +4,8 @@ use super::plan::{CaseDraft, Draft, PortDraft};
 use super::{Authoring, StructureError};
 use crate::graph::{GraphError, SymbolId};
 use crate::semantic::{
-    Enumeration, Port, Signal, Source, Structure, SymbolError, Visibility, valid_identifier,
+    Enumeration, Port, Signal, Source, Structure, SymbolError, Visibility, carried, signal_name,
+    valid_identifier,
 };
 
 /// The ports an editor proposes, keeping the identity of those it continues
@@ -148,6 +149,9 @@ impl Authoring {
         if parameters == current.parameters {
             return Err(unchanged());
         }
+        if !parameters.iter().all(|port| carried(port.ty())) {
+            return Err(SymbolError::SignalParameter.into());
+        }
         for signal in &mut draft.symbols.signals {
             if signal.id == id {
                 signal.parameters = parameters;
@@ -216,6 +220,9 @@ impl Authoring {
             return Err(SymbolError::InvalidName.into());
         }
         self.own(id)?;
+        if self.symbols.signal(id).is_some() && !signal_name(name) {
+            return Err(SymbolError::SignalName.into());
+        }
         let mut draft = self.draft();
         let symbols = &mut draft.symbols;
         let slot = if let Some(item) = symbols.structures.iter_mut().find(|i| i.id == id) {

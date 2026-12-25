@@ -76,6 +76,7 @@ fn side(diff: &Diff, index: usize, open: GraphTab) -> Element<'_, Message> {
             declared: 0,
             minimap: false,
             popup_open: false,
+            pointed: None,
             read_only: true,
             flags: Vec::new(),
             related: None,

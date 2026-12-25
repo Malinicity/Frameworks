@@ -3,6 +3,7 @@
 //! Each case has a world of its own and a frame of its own, so that one that
 //! panics fails alone.
 
+mod findings;
 mod freed;
 mod network;
 
@@ -16,7 +17,7 @@ use gas_core::world::{
 use gas_godot::{AbilitySystemComponent, GodotRandom, library, with_world};
 use godot::classes::{INode, Node};
 use godot::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 const EVENT: &str = "Event.Probe";
@@ -124,7 +125,7 @@ fn check(name: &str, holds: bool) -> bool {
 
 type Case = (&'static str, fn(&mut EdgeProbe) -> bool);
 
-const CASES: [Case; 11] = [
+const CASES: [Case; 16] = [
     (
         "a_spawn_with_no_parent_makes_nothing",
         EdgeProbe::spawn_alone,
@@ -147,6 +148,21 @@ const CASES: [Case; 11] = [
         EdgeProbe::asked_at_work,
     ),
     ("a_close_or_open_at_work_is_kept", EdgeProbe::opened_at_work),
+    ("an_ability_granted_twice_is_held", EdgeProbe::granted_twice),
+    (
+        "the_games_network_is_not_replaced",
+        EdgeProbe::games_network_kept,
+    ),
+    (
+        "the_network_runs_with_no_component",
+        EdgeProbe::pumped_alone,
+    ),
+    ("an_unknown_overlay_page_is_said", EdgeProbe::unknown_page),
+    (
+        "a_cue_timer_is_not_a_method",
+        EdgeProbe::cue_timer_is_private,
+    ),
+    // Last: it answers a frame later.
     ("a_close_from_a_packet_stops_the_rest", EdgeProbe::packets),
 ];
 
@@ -158,6 +174,8 @@ struct EdgeProbe {
     passed: usize,
     /// What the last case waits a frame for.
     awaited: Option<network::Awaited>,
+    /// Told when the cue with no delay has ended by itself.
+    cue_ended: Option<Rc<Cell<bool>>>,
 }
 
 impl EdgeProbe {
@@ -191,7 +209,9 @@ impl INode for EdgeProbe {
             let held = self.packets_heard(awaited);
             self.passed += usize::from(check("a_close_from_a_packet_stops_the_rest", held));
         }
-        let held = check("probe_passed", self.passed == CASES.len());
+        let ended = self.cue_ended.take().is_some_and(|ended| ended.get());
+        let ended = check("a_cue_with_no_delay_ends_by_itself", ended);
+        let held = check("probe_passed", self.passed == CASES.len() && ended);
         let mut tree = self.base().get_tree();
         tree.quit_ex().exit_code(i32::from(!held)).done();
         self.base_mut().set_process(false);

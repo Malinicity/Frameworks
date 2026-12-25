@@ -44,6 +44,69 @@ pub enum BlendAxes {
 pub struct BlendSpace {
     pub axes: BlendAxes,
     pub points: Vec<BlendPoint>,
+    /// The grid and the smoothing of each axis; a space of one reads the first.
+    pub axis: [BlendAxis; 2],
+    pub sync: BlendSync,
+}
+
+/// The most divisions the grid of an axis has.
+pub const MAX_GRID_DIVISIONS: u16 = 1024;
+
+/// The grid points are placed on along one axis, and how slowly its parameter
+/// is followed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BlendAxis {
+    pub low: Float,
+    pub high: Float,
+    pub divisions: u16,
+    /// Whether a place written or added lands on a line of the grid.
+    pub snap: bool,
+    /// The time constant in seconds: after it, about 63% of a change of the
+    /// parameter is covered. Zero follows it at once.
+    pub smoothing: Float,
+}
+
+/// Whether the clips of a blend space that are not seen keep time with those
+/// that are, as the engine's `sync_mode`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum BlendSync {
+    /// They stand still.
+    #[default]
+    Off,
+    /// They go on at their own pace.
+    Independent,
+    /// All are scaled to one cycle, weighed by how much of each is seen.
+    Cyclic,
+}
+
+impl Default for BlendAxis {
+    fn default() -> Self {
+        Self {
+            low: Float::ZERO,
+            high: Float::ONE,
+            divisions: 4,
+            snap: false,
+            smoothing: Float::ZERO,
+        }
+    }
+}
+
+impl BlendAxis {
+    /// `value`, or the nearest line of the grid while it snaps.
+    pub fn snapped(self, value: Float) -> Float {
+        if !self.snap {
+            return value;
+        }
+        let (low, high) = (self.low.get(), self.high.get());
+        let cells = f64::from(self.divisions);
+        let step = (high - low) / cells;
+        let line = ((value.get() - low) / step).round().clamp(0.0, cells);
+        // Only a grid no machine admits has a line that is no number.
+        let Some(snapped) = Float::new(low + line * step) else {
+            return value;
+        };
+        snapped
+    }
 }
 
 /// A clip at a place of a blend space. A space of one axis has every `y` zero.
@@ -73,8 +136,13 @@ pub struct AnimationLayer {
     /// Added to what is below, instead of taking its place.
     pub additive: bool,
     pub weight: LayerWeight,
-    /// The tracks it touches, as the clips name them; every track when empty.
+    /// The tracks it touches, as the clips name them; every track when this
+    /// and `branches` are empty.
     pub tracks: Vec<Box<str>>,
+    /// Bones it touches with all their descendants, each as `skeleton:bone`.
+    pub branches: Vec<Box<str>>,
+    /// Whether its clips and those below keep advancing while not seen.
+    pub sync: bool,
 }
 
 /// The movement of one track, taken out of the clips and handed to the class.
@@ -106,6 +174,16 @@ impl BlendAxes {
 }
 
 impl BlendSpace {
+    /// A space with no grid to snap to, no smoothing and no sync.
+    pub fn new(axes: BlendAxes, points: Vec<BlendPoint>) -> Self {
+        Self {
+            axes,
+            points,
+            axis: [BlendAxis::default(); 2],
+            sync: BlendSync::Off,
+        }
+    }
+
     /// Whether its points are enough for the engine to play something: one on a
     /// line, three that are not in a line on a plane.
     pub fn covers(&self) -> bool {

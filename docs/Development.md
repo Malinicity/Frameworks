@@ -84,7 +84,7 @@ The engine tests that run Resource Tools or compose scenes load the development 
 cargo build --locked -p godot_adapter --features development --target-dir target/development
 ```
 
-Builds and tests keep their output under `target/`, which grows to many gigabytes. Deleting it frees the space; the export templates under `target/templates` go with it.
+Builds and tests keep their output under `target/`. A test game is a whole build of its own, so `cargo xtask test`, `verify` and `export` remove those folders once the run passes, and keep them after a failure; the next run builds them again. After a plain `cargo test` they stay until the next passing xtask run. The workspace is built with line numbers only, and its dependencies with no debug information. Deleting `target/` frees the rest; the export templates under `target/templates` go with it.
 
 ## Working with Godot
 

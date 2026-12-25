@@ -1,12 +1,13 @@
 //! The picture of a widget: where Godot put each control of the class that makes it and what
 //! its themes make it draw, in a window of a chosen resolution stretched as the project says.
-//! The engine runs headless, off the interface thread, on a preview project made from the last
-//! build and the files of the user's project the class shows. Nothing here lays anything out.
+//! The engine runs unseen, off the interface thread, on a preview project made from the last
+//! build and the files of the user's project the class shows, and draws the pixels of the
+//! picture. Nothing here lays anything out.
 
 use super::build::{Product, Source, spawn};
 use super::trust::SAFE_MODE;
 use super::{Message, Studio};
-use builder::{PreviewControl, Screen, ViewSize};
+use builder::{PreviewControl, PreviewPixels, Screen, ViewSize};
 use iced::Task;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -75,6 +76,8 @@ pub struct Shown {
     pub fonts: Vec<Typeface>,
     /// A line for each file of the project the picture goes without.
     pub withheld: Vec<String>,
+    /// What Godot drew of the canvas; `None` when it drew nothing.
+    pub pixels: Option<PreviewPixels>,
 }
 
 /// The widget a picture is of: the document and its declaration.

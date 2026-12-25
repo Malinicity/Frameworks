@@ -125,3 +125,114 @@ fn a_row_that_is_named_is_not_taken_out() -> Outcome {
     assert_eq!(game.named()?, ["b", "a", "b"]);
     Ok(())
 }
+
+/// The table of the structure `kind`, with its structure and that structure.
+fn table_of(fixture: &Fixture, kind: &str) -> Made<(SymbolId, SymbolId)> {
+    let symbols = fixture.authoring.symbols();
+    let of = symbols.structures.iter().find(|held| *held.name == *kind);
+    let of = of.ok_or("no such structure")?.id;
+    let mut contents = symbols.contents.iter();
+    let found = contents.find(|held| held.table().is_some_and(|table| table.of == of));
+    Ok((found.ok_or("no such table")?.id, of))
+}
+
+type Cells<'a> = &'a [(&'a str, Literal)];
+
+/// Give the table of `kind` these rows, each with what its named cells say.
+fn fill(fixture: &mut Fixture, kind: &str, rows: &[(&str, Cells<'_>)]) -> Outcome {
+    let (id, of) = table_of(fixture, kind)?;
+    let structure = fixture.authoring.symbols().structure(of);
+    let structure = structure.ok_or("no structure")?;
+    let mut made = Vec::new();
+    for (name, cells) in rows {
+        let mut fields = Vec::new();
+        for (field, value) in *cells {
+            let mut ports = structure.fields.iter();
+            let port = ports.find(|port| *port.name == **field);
+            fields.push((port.ok_or("no such field")?.id, value.clone()));
+        }
+        made.push(Row {
+            name: (*name).into(),
+            value: Literal::Record {
+                of,
+                fields: fields.into(),
+            },
+        });
+    }
+    let what = Box::new(Held::Table(Table { of, rows: made }));
+    fixture.plan_commit(&Refactor::SetContent { id, what })?;
+    Ok(())
+}
+
+/// What the cell of `field` says in the row at `at` of the table of `kind`.
+fn cell(fixture: &Fixture, kind: &str, at: usize, field: &str) -> Made<String> {
+    let (id, of) = table_of(fixture, kind)?;
+    let symbols = fixture.authoring.symbols();
+    let table = symbols.content(id).and_then(|held| held.table());
+    let row = table.and_then(|table| table.rows.get(at)).ok_or("no row")?;
+    let structure = symbols.structure(of).ok_or("no structure")?;
+    let port = structure.fields.iter().find(|port| *port.name == *field);
+    let port = port.ok_or("no such field")?.id;
+    let Literal::Record { fields, .. } = &row.value else {
+        return Err("not a record".into());
+    };
+    match fields.iter().find(|(held, _)| *held == port) {
+        Some((_, Literal::Text(said))) => Ok(said.to_string()),
+        _ => Err("no text in that cell".into()),
+    }
+}
+
+fn said(text: &str) -> Literal {
+    Literal::Text(text.into())
+}
+
+#[test]
+fn a_renamed_row_is_renamed_in_the_cells_that_name_it() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    fixture.declare(&Refactor::CreateQuests)?;
+    fixture.declare(&Refactor::CreateRules)?;
+    fixture.declare(&Refactor::CreateItems)?;
+    fixture.declare(&Refactor::CreateHost)?;
+    fill(&mut fixture, "Tag", &[("fx", &[]), ("hit", &[])])?;
+    fill(&mut fixture, "Event", &[("kill", &[("Tag", said("hit"))])])?;
+    let abilities: Cells<'_> = &[("Cue", said("fx, hit"))];
+    fill(&mut fixture, "Ability", &[("strike", abilities)])?;
+    let heard: Cells<'_> = &[("Goal", Literal::Integer(0)), ("Name", said("kill"))];
+    let level: Cells<'_> = &[("Goal", Literal::Integer(1)), ("Name", said("kill"))];
+    fill(
+        &mut fixture,
+        "Objective",
+        &[("heard", heard), ("level", level)],
+    )?;
+
+    fill(&mut fixture, "Tag", &[("fx", &[]), ("blow", &[])])?;
+    assert_eq!(cell(&fixture, "Event", 0, "Tag")?, "blow");
+    assert_eq!(cell(&fixture, "Ability", 0, "Cue")?, "fx, blow");
+    // It is one step: undoing the rename brings the cells back.
+    fixture.undo()?;
+    assert_eq!(cell(&fixture, "Event", 0, "Tag")?, "hit");
+
+    let renamed: Cells<'_> = &[("Tag", said("hit"))];
+    fill(&mut fixture, "Event", &[("slay", renamed)])?;
+    assert_eq!(cell(&fixture, "Objective", 0, "Name")?, "slay");
+    // The other row follows a level, which has a table of its own.
+    assert_eq!(cell(&fixture, "Objective", 1, "Name")?, "kill");
+
+    // Rows replaced all at once are not a rename: the cells stay as written.
+    fill(&mut fixture, "Tag", &[("one", &[]), ("two", &[])])?;
+    assert_eq!(cell(&fixture, "Event", 0, "Tag")?, "hit");
+    Ok(())
+}
+
+#[test]
+fn an_event_that_happens_names_a_row_of_the_events() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    fixture.declare(&Refactor::CreateItems)?;
+    fixture.declare(&Refactor::CreateHost)?;
+    fill(&mut fixture, "Event", &[("kill", &[]), ("open", &[])])?;
+    let act = Act::QuestEvent(Act::FIRST_EVENT + 1);
+    let reads = act.reads().ok_or("it stands for no row")?;
+    let symbols = fixture.authoring.symbols();
+    assert_eq!(symbols.row_name(reads, act.key()), Some("open"));
+    Ok(())
+}

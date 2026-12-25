@@ -7,6 +7,7 @@ mod refusal;
 mod value;
 
 pub use edit::SceneEdit;
+pub(super) use edit::claimed;
 pub use inspect::{Inspection, Property, ValueKind, inspect};
 pub use refusal::Refusal;
 pub use value::PropertyValue;
@@ -70,6 +71,33 @@ impl From<StoreError> for ComposeError {
             ToolError::Failed(why) => Self::Failed(why),
         }
     }
+}
+
+/// What the engine refused to change of a node, in the words of the refusal.
+pub(super) fn refused(held: &Json) -> StoreError {
+    match refusal::answered(held) {
+        Ok(why) => StoreError::Rejected(why.to_string()),
+        Err(error) => error,
+    }
+}
+
+/// Refuse a change that would take a node from where another scene names it, or put one where
+/// another does. The scenes that were looked through must still say the same when applied.
+pub(super) fn unnamed_elsewhere(
+    project: &Path,
+    (scenes, scene): (&Scenes, &str),
+    claimed: impl Iterator<Item = String>,
+    inputs: &mut scratch::Inventory,
+) -> Result<(), ComposeError> {
+    for held in claimed {
+        if let Some(file) = scenes.named_elsewhere(scene, &held) {
+            return Err(Refusal::NamedElsewhere { file }.into());
+        }
+    }
+    for other in scenes.holding(scene) {
+        inputs.note(project, &scratch::relative(&other)?)?;
+    }
+    Ok(())
 }
 
 /// The scene's name inside the project, when it is one of text.
@@ -227,15 +255,9 @@ pub fn compose(request: &Composition<'_>, cancel: &AtomicBool) -> Result<Proposa
         copy,
         _private,
     } = run(request, None, cancel)?;
-    for claimed in request.edits.iter().flat_map(SceneEdit::claims) {
-        if let Some(file) = scenes.named_elsewhere(request.scene, &claimed) {
-            return Err(Refusal::NamedElsewhere { file }.into());
-        }
-    }
-    // The scenes that were looked through for names must still say the same when applied.
-    for other in scenes.holding(request.scene) {
-        inputs.note(request.project, &scratch::relative(&other)?)?;
-    }
+    let claimed = request.edits.iter().flat_map(SceneEdit::claims);
+    let scene = (&scenes, request.scene);
+    unnamed_elsewhere(request.project, scene, claimed, &mut inputs)?;
     let sets: Vec<SetRow> = list(&held, "sets")?
         .iter()
         .map(set_row)

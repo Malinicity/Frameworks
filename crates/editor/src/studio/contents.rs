@@ -25,7 +25,7 @@ pub use query::{
 pub use rows::{Msg as RowMsg, Part as RowPart};
 pub use sheet::{Sheet, read};
 pub use strip::{Bend, Move, Msg as TimeMsg, Part as TimePart, State as Strip, lane, moved};
-pub use talk::{BEATS_ID, Msg as TalkMsg, State as Talk};
+pub use talk::{BEATS_ID, Msg as TalkMsg, State as Talk, event_choices};
 pub use tree::{Msg as TreeMsg, State as Tree};
 pub use widget::{
     Axis as WidgetAxis, Msg as WidgetMsg, Pick as WidgetPick, State as Shown, Typed as WidgetTyped,

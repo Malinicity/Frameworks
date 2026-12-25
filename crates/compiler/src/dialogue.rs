@@ -8,12 +8,15 @@ use crate::fnv::Fnv;
 use crate::written::Wrong;
 use std::collections::BTreeSet;
 
+mod numbers;
 mod offer;
 mod parts;
 pub(crate) mod words;
 use visual::graph::SymbolId;
-use visual::semantic::{Act, Beat, Dialogue, MAX_QUEUED_ACTIONS, Symbols};
+use visual::semantic::{Beat, Dialogue, MAX_QUEUED_ACTIONS, Symbols};
 use words::{camel, hex, read, segments, state, upper};
+
+pub use parts::accepted_events;
 
 /// The first line of what is written, by which the compiler knows a file as its own.
 pub const WRITTEN: &str =
@@ -38,6 +41,7 @@ pub(crate) fn dialogues(symbols: &Symbols) -> Result<Option<String>, Wrong> {
     let ids: Vec<SymbolId> = found.iter().map(|(id, ..)| *id).collect();
     let mut file = File {
         ids,
+        numbers: numbers::slots(&found)?,
         events: crate::host::local_rows(symbols),
         ..File::default()
     };
@@ -51,6 +55,8 @@ pub(crate) fn dialogues(symbols: &Symbols) -> Result<Option<String>, Wrong> {
 struct File {
     /// The identity of each dialogue, in the order they are numbered.
     ids: Vec<SymbolId>,
+    /// The numbers of a conversation that begins with each dialogue.
+    numbers: Vec<BTreeSet<u32>>,
     body: String,
     uses: BTreeSet<&'static str>,
     shown: bool,
@@ -166,26 +172,8 @@ impl File {
                     );
                     self.uses.extend(["SpeakerId", "Prompt", "StateId", "Step"]);
                 }
-                Beat::Do {
-                    act: Act::Count(number),
-                    then,
-                } => {
-                    let n = number.to_string();
-                    put(
-                        &mut arms,
-                        &[
-                            "{\n                    let seen = match cx.memory.declare(",
-                            &n,
-                            ", Value::Int(0)).and_then(|()| cx.memory.get(",
-                            &n,
-                            ")) {\n                        Ok(Value::Int(seen)) => seen,\n                        Ok(_) => {\n                            return Step::Failed(DialogueError::Value(ValueError::Type));\n                        }\n                        Err(error) => return Step::Failed(DialogueError::Value(error)),\n                    };\n                    let Some(next) = seen.checked_add(1) else {\n                        return Step::Failed(DialogueError::CounterOverflow);\n                    };\n                    if let Err(error) = cx.memory.set(",
-                            &n,
-                            ", Value::Int(next)) {\n                        return Step::Failed(DialogueError::Value(error));\n                    }\n                    state = ",
-                            &state(*then, beats),
-                            ";\n                }\n",
-                        ],
-                    );
-                    self.uses.extend(["Value", "ValueError", "Step"]);
+                Beat::Do { act, then } if numbers::on_number(*act) => {
+                    self.number(&mut arms, *act, &state(*then, beats));
                 }
                 Beat::Do { act, then } => {
                     let id = self.ids.get(index).copied();
@@ -215,6 +203,7 @@ impl File {
                     let next = if holds == fails {
                         holds
                     } else {
+                        self.needs(*check);
                         let held = read("cx.view", *check);
                         ["if ", &held, " { ", &holds, " } else { ", &fails, " }"].concat()
                     };
@@ -367,6 +356,7 @@ impl File {
         } else {
             String::from("        match cx.session.state().0 {\n")
         };
+        script.push_str(&self.declared(index));
         script.push_str(&opening);
         script.push_str(&arms);
         let (stop, close) = match (loops, falls) {

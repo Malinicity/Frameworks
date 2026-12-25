@@ -141,6 +141,9 @@ pub fn gas(symbols: &Symbols) -> Result<Option<String>, &'static str> {
         out = out.replacen(DECLARE, &[shared, DECLARE].concat(), 1);
         body.push_str(&written);
     }
+    if !body.contains("library") {
+        out.push_str("    let _ = library;\n");
+    }
     if !body.contains("table.find") {
         out.push_str("    let _ = table;\n");
     }

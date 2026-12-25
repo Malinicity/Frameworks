@@ -4,8 +4,8 @@
 //! written or saved until they are over.
 
 use super::DialogueRunner;
-use crate::content::{current, fail, whole};
-use dialogue_core::{Flow, Session, Value, VarId};
+use crate::content::{current, fail, warn, whole};
+use dialogue_core::{Flow, Session, StateId, Value, VarId};
 use godot::prelude::*;
 
 #[godot_api(secondary)]
@@ -68,19 +68,19 @@ impl DialogueRunner {
         memory.declare(var, Value::Int(0)).is_ok() && memory.set(var, Value::Int(value)).is_ok()
     }
 
-    /// Whether the player has been through a point of a dialogue.
+    /// Whether a beat of a dialogue, numbered as its editor shows it, has been presented.
     #[func]
-    pub fn has_visited(&self, dialogue: StringName, state: i64) -> bool {
-        let (Some(memory), Some(content), Ok(state)) = (
+    pub fn has_visited(&self, dialogue: StringName, beat: i64) -> bool {
+        let (Some(memory), Some(content), Some(point)) = (
             self.memory.as_ref(),
             current(&self.content),
-            u32::try_from(state),
+            u32::try_from(beat).ok().and_then(StateId::of_beat),
         ) else {
             return false;
         };
         let text = dialogue.to_string();
         let talk = content.talks.iter().find(|talk| talk.name == text);
-        talk.is_some_and(|talk| memory.visited(talk.id, dialogue_core::StateId(state)))
+        talk.is_some_and(|talk| memory.visited(talk.id, point))
     }
 
     /// How many lines and choices are remembered of this conversation (at most 64).
@@ -112,12 +112,29 @@ impl DialogueRunner {
         bytes.map_or_else(PackedByteArray::new, PackedByteArray::from)
     }
 
+    /// Takes a saved memory back. One of an earlier version keeps what still means the
+    /// same; a warning counts the marks of beats seen that could not be read.
     #[func]
     pub fn load_memory(&mut self, bytes: PackedByteArray) -> bool {
         let lent = self.actions.is_lent();
-        self.memory
-            .as_mut()
-            .is_some_and(|memory| !lent && memory.restore(bytes.as_slice()).is_ok())
+        let (Some(memory), Some(content)) = (self.memory.as_mut(), self.content.as_ref()) else {
+            return false;
+        };
+        if lent {
+            return false;
+        }
+        let Ok(dropped) = memory.restore(content.scripts.as_ref(), bytes.as_slice()) else {
+            return false;
+        };
+        if dropped > 0 {
+            warn(&[
+                "RPG: the saved memory is of an earlier version; marks of beats seen that ",
+                "could not be read and were dropped: ",
+                &dropped.to_string(),
+                ".",
+            ]);
+        }
+        true
     }
 
     /// The conversation under way, to resume it after loading.

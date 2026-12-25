@@ -239,7 +239,7 @@ fn turn_in(scene: &mut Scene, rewards: &Rewards) -> Result<Paid, TurnInError<Rew
     let mut paid = Paid { events_lost: 0 };
     log.turn_in(QUEST, |id| {
         let id = id.ok_or(RewardRefusal::Unknown)?;
-        paid = rewards.pay(id, ORIGIN, world, *owner, bag)?;
+        paid = rewards.pay(id, ORIGIN, world, *owner, Some(bag))?;
         Ok(())
     })?;
     Ok(paid)
@@ -332,6 +332,75 @@ fn a_lost_event_is_told_and_the_reward_is_not_paid_again() {
         assert_eq!(paid, (2, 1));
         assert_eq!(turn_in(&mut scene, &rewards), Err(TurnInError::NotReady));
         assert_eq!((scene.bag.count_of(HERB), scene.bag.count_of(SWORD)), paid);
+        Some(())
+    };
+    assert_eq!(run(), Some(()));
+}
+
+/// A reward that moves no items: a mark and nothing else.
+fn mark_only(scene: &Scene) -> Option<Rewards> {
+    let mut rewards = Rewards::new();
+    rewards.add(Reward {
+        take: Vec::new(),
+        give: Vec::new(),
+        effects: Vec::new(),
+        tags: vec![scene.marked],
+        abilities: Vec::new(),
+        source: Rc::from("quest"),
+        events: Vec::new(),
+    })?;
+    Some(rewards)
+}
+
+#[test]
+fn only_a_reward_that_moves_items_asks_for_an_inventory() {
+    let run = || {
+        let mut scene = scene()?;
+        let moving = reward(&scene, Vec::new())?;
+        let marked = |scene: &Scene| Some(scene.world.tags(scene.owner)?.count(scene.marked));
+        let paid = moving.pay(
+            quest_core::RewardId(0),
+            ORIGIN,
+            &mut scene.world,
+            scene.owner,
+            None,
+        );
+        assert_eq!(paid, Err(RewardRefusal::NoInventory));
+        assert_eq!(marked(&scene)?, 0);
+        assert_eq!(scene.heard.granted.get(), 0);
+        let paid = mark_only(&scene)?.pay(
+            quest_core::RewardId(0),
+            ORIGIN,
+            &mut scene.world,
+            scene.owner,
+            None,
+        );
+        assert_eq!(paid, Ok(Paid { events_lost: 0 }));
+        assert_eq!(marked(&scene)?, 1);
+        Some(())
+    };
+    assert_eq!(run(), Some(()));
+}
+
+#[test]
+fn a_quest_stands_without_an_inventory_when_it_counts_and_moves_no_items() {
+    let run = || {
+        let scene = scene()?;
+        let (moving, plain) = (reward(&scene, Vec::new())?, mark_only(&scene)?);
+        let book = scene.log.book();
+        // The level of the quest follows herbs, or is a number of the game.
+        let herbs = [(HERB, HERBS)];
+        assert!(plain.needs_inventory(book, &herbs, QUEST));
+        assert!(moving.needs_inventory(book, &[], QUEST));
+        assert!(!plain.needs_inventory(book, &[], QUEST));
+        assert!(plain.stands_without_inventory(&scene.log, &[]));
+        assert!(!moving.stands_without_inventory(&scene.log, &[]));
+        assert!(!plain.stands_without_inventory(&scene.log, &herbs));
+        // Nothing counted and nothing under way: there is no inventory to miss.
+        let mut fresh = QuestLog::new(Rc::clone(book));
+        assert!(moving.stands_without_inventory(&fresh, &herbs));
+        fresh.accept(QUEST).ok()?;
+        assert!(!plain.stands_without_inventory(&fresh, &herbs));
         Some(())
     };
     assert_eq!(run(), Some(()));

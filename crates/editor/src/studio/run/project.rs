@@ -1,6 +1,7 @@
 //! The engine project the game runs in, and the generated lines that belong
 //! to nodes.
 
+use crate::studio::project_settings::main_scene;
 use builder::Generation;
 use iced::futures::channel::oneshot;
 use std::io;
@@ -131,7 +132,7 @@ impl Game {
     /// Why the game cannot be started, for one that can only be built yet.
     pub(in crate::studio) fn lacks(&self) -> Option<&'static str> {
         match self {
-            Self::Own(project) if !has_main_scene(project.settings()) => Some(
+            Self::Own(project) if main_scene(project.settings()).is_none() => Some(
                 "The project has no main scene to run · project.godot sets no run/main_scene in [application]",
             ),
             _ => None,
@@ -160,27 +161,6 @@ pub(in crate::studio) fn game_of(
     let project = builder::Project::capture(&dir)
         .map_err(|why| ["Cannot read project.godot: ", &why.to_string()].concat())?;
     Ok(Game::Own(project))
-}
-
-/// Whether `[application]` names a main scene by path or unique id.
-fn has_main_scene(settings: &str) -> bool {
-    let mut application = false;
-    settings.lines().map(str::trim).any(|line| {
-        if line.starts_with('[') {
-            application = line == "[application]";
-        }
-        application
-            && line
-                .strip_prefix("run/main_scene=")
-                .and_then(|value| value.strip_prefix('"')?.strip_suffix('"'))
-                .is_some_and(|scene| {
-                    ["res://", "uid://"].iter().any(|scheme| {
-                        scene
-                            .strip_prefix(scheme)
-                            .is_some_and(|rest| !rest.is_empty())
-                    })
-                })
-    })
 }
 
 /// Make the project load `generation` and return the installed library. The

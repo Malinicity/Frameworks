@@ -31,6 +31,9 @@ impl Writer {
             for tag in &state.requires {
                 self.word("requires ").text(tag).line();
             }
+            for group in &state.groups {
+                self.word("group ").text(&group.written()).line();
+            }
             if state.matching != TagAsk::All {
                 self.word("match ").word(state.matching.word()).line();
             }
@@ -80,6 +83,9 @@ impl Writer {
             }
             for tag in &state.tags {
                 self.word("tag ").text(tag).line();
+            }
+            for effect in &state.effects {
+                self.word("effect ").text(effect).line();
             }
             for task in &state.tasks {
                 match task {

@@ -306,19 +306,18 @@ impl World {
         self.grant_ref(handle).map(Grant::reading)
     }
 
-    /// The one grant of `definition` the entity holds, none if it holds none or several.
-    pub fn unique_grant(
+    /// The first live grant of `definition` the entity holds: what naming an ability means,
+    /// as "by class" does in the original.
+    pub fn first_grant(
         &self,
         owner: EntityId,
         definition: &Rc<AbilityDefinition>,
     ) -> Option<AbilityHandle> {
-        let mut found = self.abilities(owner).filter(|&handle| {
+        self.abilities(owner).find(|&handle| {
             self.ability(handle).is_some_and(|grant| {
                 !grant.pending_remove && Rc::ptr_eq(grant.definition, definition)
             })
-        });
-        let first = found.next()?;
-        found.next().is_none().then_some(first)
+        })
     }
 
     pub fn abilities(&self, entity: EntityId) -> impl Iterator<Item = AbilityHandle> + '_ {

@@ -12,7 +12,7 @@ use crate::studio::{DockTab, Message, RightTab, Studio};
 use visual::authoring::Extraction;
 use visual::graph::{DisconnectScope, Edit, Endpoint, Position};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
     File(F),
     Graph(GC),
@@ -34,6 +34,11 @@ pub enum Command {
     DisconnectSelected,
     SelectAll,
     SelectLinked(crate::studio::Reach),
+    /// Split the wire the pointer rested on. The key asks for one that is
+    /// still under the pointer; the menu, which takes the pointer away, does not.
+    Reroute {
+        hovered: bool,
+    },
     Wire(crate::studio::WireAct),
     Find,
     SearchPalette,
@@ -70,6 +75,8 @@ pub enum Command {
     Export(builder::Profile),
     Run,
     StopRun,
+    /// Run again with what the documents say now.
+    Rerun,
     PauseRun,
     ContinueRun,
     StepOver,
@@ -100,6 +107,14 @@ impl Command {
             Self::File(command @ F::RecoverSaves) => studio
                 .unfinished_saves()
                 .offered()
+                .then_some(Message::File(FileAction::Command(command))),
+            Self::File(command @ F::ProjectSettings) => studio
+                .project_path()
+                .map(|_| Message::File(FileAction::Command(command))),
+            Self::File(command @ F::ExportSource) => studio
+                .build
+                .generated
+                .is_some()
                 .then_some(Message::File(FileAction::Command(command))),
             Self::File(command) => Some(Message::File(FileAction::Command(command))),
             Self::Graph(command) => Some(Message::File(FileAction::Graph(command))),
@@ -152,6 +167,26 @@ impl Command {
             Self::SelectAll => Some(Message::SelectAll),
             Self::SelectLinked(reach) => Some(Message::SelectLinked(reach)),
             Self::Wire(act) => Some(Message::Wire(act)),
+            Self::Reroute { hovered } => studio
+                .pointed
+                .get()
+                .filter(|held| held.under || !hovered)
+                .filter(|held| {
+                    held.tab == studio.workspace.active
+                        && held.revision == studio.session().revision()
+                })
+                .map(|held| {
+                    Message::Wire(crate::studio::WireAct::Reroute {
+                        tab: held.tab,
+                        revision: held.revision,
+                        link: held.link,
+                        place: crate::studio::Place {
+                            position: held.position,
+                            // Nothing opens beside a reroute.
+                            screen: iced::Point::ORIGIN,
+                        },
+                    })
+                }),
             Self::Find => Some(Message::FocusSearch),
             Self::SearchPalette => Some(Message::FocusPalette),
             Self::AddFrame => Some(Message::AddFrame),
@@ -218,6 +253,12 @@ impl Command {
                 .then_some(Message::Build(Msg::Cancel)),
             Self::Run => Some(Message::Run(run::Msg::Start)),
             Self::StopRun => studio.run.active().then_some(Message::Run(run::Msg::Stop)),
+            // A run that still waits for its build has nothing to stop, and
+            // no game is ended while other work keeps it from starting again.
+            Self::Rerun => {
+                (studio.run.active() && !studio.run.waiting() && !studio.build.building())
+                    .then_some(Message::Build(Msg::Rerun))
+            }
             Self::PauseRun => studio
                 .run
                 .running()

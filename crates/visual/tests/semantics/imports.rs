@@ -43,7 +43,7 @@ fn source() -> Made<Source> {
         visibility: Visibility::Private,
     })?;
     let signal = fixture.declare(&Refactor::CreateSignal { owner: Some(class) })?;
-    fixture.rename(signal, "LevelledUp")?;
+    fixture.rename(signal, "levelled_up")?;
     fixture.plan_commit(&Refactor::SetVisibility {
         id: signal,
         visibility: Visibility::Protected,
@@ -97,7 +97,7 @@ fn an_import_resolves_to_the_members_another_document_may_use() -> Outcome {
     assert_eq!(
         found,
         [
-            ("LevelledUp", Visibility::Protected, MemberKind::Signal),
+            ("levelled_up", Visibility::Protected, MemberKind::Signal),
             (
                 "health",
                 Visibility::Public,

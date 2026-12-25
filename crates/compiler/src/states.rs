@@ -8,7 +8,9 @@ use crate::readable::Scalar;
 use crate::written::Wrong;
 use std::collections::{BTreeMap, BTreeSet};
 use visual::graph::SymbolId;
-use visual::semantic::{Act, Check, Query, StateTree, Symbols, TreeTask, TreeValue, TreeWhen};
+use visual::semantic::{
+    Act, Check, Query, StateTree, Symbols, TagGroup, TreeTask, TreeValue, TreeWhen,
+};
 
 mod check;
 mod code;
@@ -16,6 +18,7 @@ mod expand;
 mod parts;
 mod query;
 mod record;
+mod scopes;
 
 use record::hash;
 
@@ -145,6 +148,8 @@ pub(crate) fn broken(symbols: &Symbols) -> Result<(), Wrong> {
                 "A rule goes to a state that was removed."
             } else if state.lost_variable() {
                 "A state uses a variable that was removed."
+            } else if let Some(why) = scopes::refused(symbols, state) {
+                why
             } else {
                 continue;
             };
@@ -172,7 +177,7 @@ pub(crate) fn tied(symbols: &Symbols) -> bool {
                 TreeTask::Do(_) | TreeTask::Talk(_) | TreeTask::Aim { .. }
             )
         };
-        asks || state.tasks.iter().any(does)
+        asks || !state.effects.is_empty() || state.tasks.iter().any(does)
     })
 }
 
@@ -189,6 +194,9 @@ fn done(act: Act, local: Option<&[bool]>) -> Result<String, &'static str> {
     let (Act::QuestEvent(raw), Some(local)) = (act, local) else {
         if matches!(act, Act::Count(_)) {
             return Err("A state cannot count a number of a dialogue.");
+        }
+        if matches!(act, Act::SetNumber { .. } | Act::AddNumber { .. }) {
+            return Err("A state cannot change a number of a dialogue.");
         }
         return Ok(["Some(Duty::Act(", &action(act), "))"].concat());
     };
@@ -318,6 +326,13 @@ fn place<'a>(list: &mut Vec<&'a str>, word: &'a str) {
     }
 }
 
+fn grouped<'a>(list: &mut Vec<&'a str>, groups: &'a [TagGroup]) {
+    for group in groups {
+        group.tags.iter().for_each(|tag| place(list, tag));
+        grouped(list, &group.groups);
+    }
+}
+
 impl<'a> Words<'a> {
     fn of(tree: &'a StateTree) -> Self {
         let mut words = Self {
@@ -329,6 +344,7 @@ impl<'a> Words<'a> {
             for tag in &state.requires {
                 place(&mut words.tags, tag);
             }
+            grouped(&mut words.tags, &state.groups);
             for tag in &state.tags {
                 place(&mut words.tags, tag);
             }

@@ -90,12 +90,17 @@ impl Page {
         ALL.into_iter().find(|page| page.command() == word)
     }
 
-    /// The page a word names, the attributes when it names none.
-    pub fn parse_or_first(word: &str) -> Self {
-        let Some(page) = Self::parse(word) else {
-            return Self::Attributes;
-        };
-        page
+    /// What to say of a word that names no page.
+    pub fn unknown(word: &str) -> String {
+        let pages = ALL.map(Page::command).join(", ");
+        [
+            "GAS_Core: no page is named '",
+            word,
+            "'; the pages are ",
+            &pages,
+            ".",
+        ]
+        .concat()
     }
 
     pub fn rows(

@@ -57,11 +57,7 @@ impl<'a> Moved<'a> {
     }
 
     fn act(&self, act: &mut Act) -> Result<(), StructureError> {
-        let reads = match act {
-            Act::QuestEvent(_) => Some(("Event", Act::FIRST_EVENT)),
-            _ => act.reads(),
-        };
-        let mut held = act.with(self.number(reads, act.key())?, act.amount());
+        let mut held = act.with(self.number(act.reads(), act.key())?, act.amount());
         if let Some((give, units)) = held.handed() {
             held = held.handing(self.number(held.reads(), give)?, units);
         }
@@ -76,7 +72,8 @@ impl<'a> Moved<'a> {
             Check::Item { key, .. }
             | Check::Quest { key, .. }
             | Check::Attribute { key, .. }
-            | Check::Tag { key } => *key = self.number(reads, *key)?,
+            | Check::Tag { key }
+            | Check::Number { key, .. } => *key = self.number(reads, *key)?,
         }
         Ok(())
     }

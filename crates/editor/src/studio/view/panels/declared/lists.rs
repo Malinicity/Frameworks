@@ -1,5 +1,6 @@
 //! What the document declares, as Explorer rows and as Palette entries.
 
+use super::classes::sees_time;
 use super::{act, answers, catalog_item, contains_ascii, flat_owned, indented, muted, owner};
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::node_palette::{self, is_object, labelled};
@@ -118,7 +119,6 @@ impl Studio {
         let symbols = authoring.symbols();
         let selected = self.declarations.selected();
         let mut declared: Vec<(String, SymbolId)> = Vec::new();
-        let mut create: Vec<(&'static str, NewSymbol)> = Vec::new();
         let suffixed = |name: &str, suffix: &str| labelled(name, suffix);
         match group {
             Group::Functions => {
@@ -137,8 +137,6 @@ impl Studio {
                         declared.push((suffixed(name, suffix), item.id));
                     }
                 }
-                create.push(("+  New function", NewSymbol::Function));
-                create.push(("+  New macro", NewSymbol::Macro));
             }
             Group::Variables => {
                 for variable in self.visible_variables() {
@@ -156,21 +154,11 @@ impl Studio {
                 {
                     declared.push((suffixed(&item.name, "  · timeline"), item.id));
                 }
-                let graph = symbols.home(self.workspace.active.graph());
-                if let Some(class) = symbols.context(graph) {
-                    create.push(("+  New member variable", NewSymbol::ClassMember(class)));
-                    create.push(("+  New timeline", NewSymbol::Timeline(class)));
-                }
-                create.push(("+  New constant", NewSymbol::Member));
-                if let Some(function) = owner(self) {
-                    create.push(("+  New local variable", NewSymbol::Local(function)));
-                }
             }
             Group::Signals => {
                 for signal in &symbols.signals {
                     declared.push((String::from(&*signal.name), signal.id));
                 }
-                create.push(("+  New signal", NewSymbol::Signal(None)));
             }
             Group::Types => {
                 for item in &symbols.structures {
@@ -210,7 +198,6 @@ impl Studio {
                     };
                     declared.push((suffixed(&item.name, sort), item.id));
                 }
-                create.extend(NewSymbol::TYPES);
             }
             Group::Graphs | Group::Modules => {}
         }
@@ -222,7 +209,7 @@ impl Studio {
                 rows = rows.push(indented(entry));
             }
         }
-        for (label, kind) in create {
+        for (label, kind) in self.offered(group) {
             rows = rows.push(indented(flat(label, Some(act(Act::Create(kind))), false)));
         }
         if group == Group::Types {
@@ -232,6 +219,42 @@ impl Studio {
             }
         }
         rows.into()
+    }
+
+    /// What one heading of the Explorer offers to create from the graph in front.
+    pub(in crate::studio) fn offered(&self, group: Group) -> Vec<(&'static str, NewSymbol)> {
+        let mut create = Vec::new();
+        let Some(symbols) = self.authoring().map(Authoring::symbols) else {
+            return create;
+        };
+        let graph = symbols.home(self.workspace.active.graph());
+        let context = symbols.context(graph);
+        match group {
+            Group::Functions => {
+                create.push(("+  New function", NewSymbol::Function));
+                create.push(("+  New macro", NewSymbol::Macro));
+            }
+            Group::Variables => {
+                if let Some(class) = context {
+                    create.push(("+  New member variable", NewSymbol::ClassMember(class)));
+                    if sees_time(symbols, class) {
+                        create.push(("+  New timeline", NewSymbol::Timeline(class)));
+                    }
+                }
+                create.push(("+  New constant", NewSymbol::Member));
+                if let Some(function) = owner(self) {
+                    create.push(("+  New local variable", NewSymbol::Local(function)));
+                }
+            }
+            Group::Signals => {
+                if let Some(class) = context {
+                    create.push(("+  New signal", NewSymbol::Signal(Some(class))));
+                }
+            }
+            Group::Types => create.extend(NewSymbol::TYPES),
+            Group::Graphs | Group::Modules => {}
+        }
+        create
     }
 
     /// Palette entries for what the document declares, as usable from the

@@ -3,6 +3,8 @@ use std::io;
 
 type Made<T> = Result<T, Box<dyn std::error::Error>>;
 
+mod rewrite;
+
 fn project(name: &str, files: &[(&str, &str)]) -> Made<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target")
@@ -192,7 +194,7 @@ fn moved(root: &Path, from: &str, to: &str) -> Result<Vec<Row>, String> {
 }
 
 #[test]
-fn an_id_is_read_from_every_place_that_holds_one() -> Made<()> {
+fn text_that_names_a_file_only_by_its_unique_id_does_not_stop_it() -> Made<()> {
     let root = project(
         "builder-unit-moves-ids",
         &[
@@ -210,8 +212,9 @@ fn an_id_is_read_from_every_place_that_holds_one() -> Made<()> {
         ("res://a/one.png", "res://b/one.png"),
         ("res://a/thing.tres", "res://b/thing.tres"),
     ] {
+        // The id moves with the file, so what names it still finds it.
         let held = moved(&root, from, to);
-        assert!(held.is_err_and(|why| why.contains("res://c/names.json refers to")));
+        assert!(held.is_ok(), "{held:?}");
     }
     // Two identifiers that disagree are not settled by picking one.
     fs::write(root.join("a/one.png.uid"), "uid://other\n")?;
@@ -275,7 +278,8 @@ fn a_model_the_engine_answered_for_stops_only_what_it_names() -> Made<()> {
         vec![String::from("uid://c1::::res://a/one.png")],
     )]);
     let asked = |from: &str, to: &str| {
-        expand_known(&root, &pair(from, to), &known, &AtomicBool::new(false))
+        let (cancel, mut files) = (AtomicBool::new(false), Vec::new());
+        expand_known(&root, &pair(from, to), &known, &mut files, &cancel)
     };
     let named = asked("res://a/one.png", "res://b/one.png");
     assert!(named.is_err_and(|why| why.contains("res://a/model.glb refers to res://a/one.png")));

@@ -91,7 +91,11 @@ impl App {
         match self {
             Self::Ready(studio) => iced::Subscription::batch([
                 studio.sizes.subscription(),
-                iced::event::listen_with(keys::unhandled),
+                if studio.records_keys() {
+                    iced::event::listen_with(super::bindings::recording)
+                } else {
+                    iced::event::listen_with(keys::unhandled)
+                },
                 iced::window::open_events()
                     .map(|id| Message::Access(crate::access::Signal::Opened(id))),
                 if crate::access::active() {
@@ -129,6 +133,7 @@ impl Studio {
         if self.preferences.is_none() {
             self.status = NOT_KEPT;
         }
+        self.load_shortcuts();
         // A file that was asked for wins over reopening.
         let reopen = self
             .startup_project()

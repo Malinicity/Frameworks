@@ -47,6 +47,14 @@ pub enum SymbolError {
     /// Something taken of another document does not say where each part of it
     /// comes from.
     MissingOrigin,
+    /// A value of the document is asked to be changed.
+    ConstantValue,
+    /// A signal is named otherwise than the engine can name it.
+    SignalName,
+    /// A signal is given a parameter of a type the engine cannot carry.
+    SignalParameter,
+    /// A signal is taken from its class, and the document cannot emit one.
+    SignalOwner,
     InvalidDefault(LiteralError),
     Content(ContentError),
 }
@@ -95,6 +103,18 @@ impl SymbolError {
             }
             Self::MissingOrigin => {
                 "A declaration of another document does not say what each of its parts is there."
+            }
+            Self::ConstantValue => {
+                "A value of the document is a constant: no instance owns it, so nothing changes it. Use a class variable or a local instead."
+            }
+            Self::SignalName => {
+                "A signal is named in snake_case: lowercase ASCII letters, digits and single underscores."
+            }
+            Self::SignalParameter => {
+                "A signal cannot carry a structure or a weak reference, not even inside a list, set or map."
+            }
+            Self::SignalOwner => {
+                "A signal belongs to a class: the document has no instance to emit it."
             }
             Self::TooManySymbols => "The document exceeds 4096 declarations.",
             Self::TooManyPorts => {

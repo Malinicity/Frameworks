@@ -91,6 +91,7 @@ impl Studio {
         }
         let mut arguments = vec!["--path".into(), game.dir().as_os_str().to_owned()];
         let preview = self.run.preview.take();
+        self.run.shown.clone_from(&preview);
         // The class shown and the project it is shown in were asked together.
         match (game, &preview) {
             (project::Game::Preview(_), Some(class)) => {

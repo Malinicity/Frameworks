@@ -163,13 +163,13 @@ pub(super) fn asks(class: &str, method: &str) -> bool {
             "is_running",
             "line_cues",
         ],
+        "GasGrant" => &["number"],
         "GasNotice" => &[
             "activation_number",
             "application_succeeded",
             "commit_succeeded",
             "event_tag",
             "notice_kind",
-            "number",
             "was_cancelled",
         ],
         "ItemBag" => &[
@@ -189,6 +189,7 @@ pub(super) fn asks(class: &str, method: &str) -> bool {
             "get_level",
             "is_quest_ready",
             "objective_done",
+            "objective_hidden",
             "quest_progress",
             "quest_state",
         ],

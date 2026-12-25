@@ -46,7 +46,7 @@ mod written;
 
 pub use browse::browse;
 pub use cores::cores_digest;
-pub use dialogue::WRITTEN;
+pub use dialogue::{WRITTEN, accepted_events};
 pub use emit::{
     BoundaryType, Contract, Declared, Export, Generated, Kept, LeftOut, ParamKind, Position,
     Relied, Resumption, SOURCES, Seen, Sort, SourceFile, Tool, ToolParam,

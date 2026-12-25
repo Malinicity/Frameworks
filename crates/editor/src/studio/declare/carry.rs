@@ -6,7 +6,7 @@ use crate::studio::wires::{Choice, Offer, Place};
 use crate::studio::{GraphTab, Studio};
 use iced::keyboard::Modifiers;
 use visual::graph::{End, Endpoint, GraphError, Kind, Revision, Rewire, SymbolId};
-use visual::semantic::Access;
+use visual::semantic::{Access, Scope};
 
 const READ_ONLY: &str = "This value is only read";
 
@@ -65,8 +65,13 @@ impl Studio {
 
     /// Whether a graph of this document may write `variable`.
     pub(in crate::studio) fn writable(&self, variable: SymbolId) -> bool {
-        self.authoring()
-            .is_some_and(|authoring| authoring.symbols().access(variable) != Some(Access::ReadOnly))
+        self.authoring().is_some_and(|authoring| {
+            let symbols = authoring.symbols();
+            // A value of the document is a constant, whatever an older one says.
+            let mut held = symbols.variables.iter();
+            !held.any(|held| held.id == variable && held.scope == Scope::Member)
+                && symbols.access(variable) != Some(Access::ReadOnly)
+        })
     }
 
     fn offer_access(&mut self, variable: SymbolId, place: Place) {

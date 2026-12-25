@@ -11,6 +11,7 @@ use crate::studio::{Message, Studio};
 use iced::Task;
 use std::path::PathBuf;
 use std::time::Duration;
+use visual::document::DocumentData;
 
 mod restore;
 
@@ -99,12 +100,14 @@ pub enum Event {
         result: Result<draft::Scan, StoreError>,
     },
     /// An abandoned draft was moved to `file`, or could not be. `bind` is true
-    /// while the file the draft diverged from is unchanged. `project` is the
-    /// project that file lies in, or why none is opened.
+    /// while the file the draft diverged from is unchanged, and `ancestor` is
+    /// then what that file holds, if it decodes. `project` is the project that
+    /// file lies in, or why none is opened.
     Claimed {
         found: Box<draft::Found>,
         file: PathBuf,
         bind: bool,
+        ancestor: Option<Box<DocumentData>>,
         project: Result<PathBuf, &'static str>,
         result: Result<(), StoreError>,
     },
@@ -320,9 +323,10 @@ impl Studio {
                 found,
                 file,
                 bind,
+                ancestor,
                 project,
                 result,
-            } => self.adopt_draft(*found, file, bind, project, result),
+            } => self.adopt_draft(*found, file, (bind, ancestor), project, result),
             Event::Discarded(result) => {
                 self.discarded_draft(result);
                 Task::none()

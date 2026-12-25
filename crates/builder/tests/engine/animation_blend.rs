@@ -9,8 +9,8 @@ use compiler::{Input, compile};
 use visual::authoring::Refactor;
 use visual::graph::{Builtin, DataType, Float, Literal, SymbolId};
 use visual::semantic::{
-    AnimationEdit, AnimationMotion, BlendAxes, BlendPoint, BlendSpace, Exported, LayerWeight,
-    ParameterValue, PartId, RootMotion,
+    AnimationEdit, AnimationMotion, BlendAxes, BlendPoint, BlendSpace, BlendSync, Exported,
+    LayerWeight, ParameterValue, PartId, RootMotion,
 };
 
 const NUMBERS: [&str; 4] = ["speed", "aim", "lean", "side"];
@@ -79,25 +79,35 @@ fn hero(fixture: &mut Fixture) -> Outcome {
     let [speed, aim, lean, side] = numbers[..] else {
         return Err("four numbers".into());
     };
-    let line = BlendSpace {
-        axes: BlendAxes::One(Some(speed)),
-        points: Vec::from([point("idle", 0.0, 0.0)?, point("run", 10.0, 0.0)?]),
-    };
+    let mut line = BlendSpace::new(
+        BlendAxes::One(Some(speed)),
+        Vec::from([point("idle", 0.0, 0.0)?, point("run", 10.0, 0.0)?]),
+    );
+    line.sync = BlendSync::Independent;
+    line.axis[0].smoothing = Float::new(0.02).ok_or("not finite")?;
     played(fixture, id, entry, AnimationMotion::Space(line))?;
 
     let weight = (LayerWeight::Parameter(aim), "Arm:position");
     let arm = layer(fixture, id, ("Arm", false), weight)?;
     played(fixture, id, arm, AnimationMotion::Clip("wave".into()))?;
+    let what = AnimationEdit::TuneLayer {
+        layer: arm,
+        sync: true,
+        branches: Vec::from(["Bones:Upper".into()]),
+    };
+    edit(fixture, id, what)?;
     let half = LayerWeight::Fixed(Float::new(0.5).ok_or("not finite")?);
     let head = layer(fixture, id, ("Head", true), (half, "Head:position"))?;
-    let plane = BlendSpace {
-        axes: BlendAxes::Two([Some(lean), Some(side)]),
-        points: Vec::from([
+    let mut plane = BlendSpace::new(
+        BlendAxes::Two([Some(lean), Some(side)]),
+        Vec::from([
             point("still", 0.0, 0.0)?,
             point("right", 1.0, 0.0)?,
             point("up", 0.0, 1.0)?,
         ]),
-    };
+    );
+    plane.sync = BlendSync::Cyclic;
+    plane.axis[0].smoothing = Float::new(0.03).ok_or("not finite")?;
     played(fixture, id, head, AnimationMotion::Space(plane))?;
 
     let root = RootMotion {
@@ -117,7 +127,8 @@ fn hero(fixture: &mut Fixture) -> Outcome {
 const INSPECTOR: &str = r#"//! Sets the numbers of the hero and says where its parts are.
 use godot::classes::animation::{LoopMode, TrackType};
 use godot::classes::{
-    Animation, AnimationLibrary, AnimationPlayer, ClassDb, INode, Node, Node2D, Node3D,
+    Animation, AnimationLibrary, AnimationNodeBlendTree, AnimationNodeSync, AnimationPlayer,
+    AnimationTree, ClassDb, INode, Node, Node2D, Node3D, Skeleton3D,
 };
 use godot::prelude::*;
 
@@ -181,11 +192,26 @@ fn made() -> Option<Gd<Node>> {
     library.add_animation("still", &clip([far, none, none]));
     library.add_animation("right", &clip([far, none, (4.0, 0.0)]));
     library.add_animation("up", &clip([far, none, (0.0, 4.0)]));
+    // A bone, its child and one beside them.
+    let mut bones = Skeleton3D::new_alloc();
+    bones.set_name("Bones");
+    let upper = bones.add_bone("Upper");
+    let hand = bones.add_bone("Hand");
+    bones.set_bone_parent(hand, upper);
+    bones.add_bone("Other");
+    hero.add_child(&bones);
     let mut held = AnimationPlayer::new_alloc();
     held.set_name("Player");
     held.add_animation_library("", &library);
     hero.add_child(&held);
     Some(hero)
+}
+
+/// What the node of the arm layer filters, and whether it keeps time.
+fn filtered(hero: &Gd<Node>) -> Option<Gd<AnimationNodeSync>> {
+    let tree = hero.get_node_as::<AnimationTree>("AnimationTree");
+    let root = tree.get_tree_root()?.try_cast::<AnimationNodeBlendTree>().ok()?;
+    root.get_node("blend6")?.try_cast::<AnimationNodeSync>().ok()
 }
 
 impl BlendInspector {
@@ -209,6 +235,24 @@ impl BlendInspector {
     }
 }
 
+fn spoil(hero: &Gd<Node>) {
+    let mut tree = hero.get_node_as::<AnimationTree>("AnimationTree");
+    for held in tree.get_property_list().iter_shared() {
+        let Some(name) = held.get("name") else {
+            continue;
+        };
+        let name = name.to::<GString>().to_string();
+        if !name.ends_with("/blend_position") {
+            continue;
+        }
+        if tree.get(name.as_str()).get_type() == VariantType::VECTOR2 {
+            tree.set(name.as_str(), &Vector2::new(f32::NAN, f32::NAN).to_variant());
+        } else {
+            tree.set(name.as_str(), &f64::NAN.to_variant());
+        }
+    }
+}
+
 #[godot_api]
 impl INode for BlendInspector {
     fn process(&mut self, _delta: f64) {
@@ -221,6 +265,17 @@ impl INode for BlendInspector {
             self.base_mut().add_child(&hero);
             let tree = hero.has_node("AnimationTree").to_string();
             godot::global::print(&[["TREE ", &tree].concat().to_variant()]);
+            if let Some(arm) = filtered(&hero) {
+                let held = |bone: &str| arm.is_path_filtered(bone).to_string();
+                let parts = [
+                    "FILTER".to_string(),
+                    held("Bones:Upper"),
+                    held("Bones:Hand"),
+                    held("Bones:Other"),
+                    arm.is_using_sync().to_string(),
+                ];
+                godot::global::print(&[parts.join(" ").to_variant()]);
+            }
             self.hero = Some(hero);
             return;
         }
@@ -228,7 +283,12 @@ impl INode for BlendInspector {
             return;
         };
         self.watch(&hero);
-        let mut set = |name: &str, held: f64| hero.set(name, &held.to_variant());
+        // A place of the tree without a number, as a bad value of the engine would leave
+        // it: a smoothed space must come back from it.
+        if self.frame == 145 {
+            spoil(&hero);
+        }
+        let mut set =|name: &str, held: f64| hero.set(name, &held.to_variant());
         match self.frame {
             20 => set("speed", 10.0),
             40 => set("speed", 5.0),
@@ -272,6 +332,11 @@ fn the_engine_blends_layers_and_hands_over_the_root_motion() -> Outcome {
     let made = project(&made, "game-project-animation-blend", "BlendInspector")?;
     let said = ran(&made)?;
     assert!(said.contains("TREE true"), "{said}");
+    // The branch is the bone with its child, and not the one beside it.
+    assert!(said.contains("FILTER true true false true"), "{said}");
+    // A step or two after `lean` changes, a smoothed head is part of the way.
+    let [_, _, across, ..] = at(&said, 102)?;
+    assert!(across > 0.1 && across < 1.9, "{said}");
     assert_eq!(said.matches("ERROR").count(), 0, "{said}");
 
     let near = |seen: f64, wanted: f64| (seen - wanted).abs() < 0.01;

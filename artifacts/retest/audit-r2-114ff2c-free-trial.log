@@ -1,0 +1,5 @@
+Initialize godot-rust (API v4.8.stable.steam, runtime v4.8.stable.steam, safeguards strict)
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+OpenGL API 3.3.0 NVIDIA 621.47 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 4080 SUPER
+
+TRIAL: alive after free(); frees=1, in tree=false, queued=true

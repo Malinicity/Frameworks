@@ -25,6 +25,9 @@ pub(super) fn browse(browser: &Browser) -> Element<'_, Message> {
         Purpose::InsertTemplate => ("Insert template", "Insert", "Template file"),
         Purpose::Content { .. } => ("Write game content as Rust", "Write", "File name"),
         Purpose::Profile => ("Export the profile as CSV", "Export", "File name"),
+        Purpose::Copy { .. } => ("Export a copy of the document", "Export", "File name"),
+        Purpose::Source { .. } => ("Export the Rust source", "Export", FOLDER_NAME),
+        Purpose::Report => ("Write an issue report draft", "Write", "File name"),
     };
     let idle = !browser.busy();
     let choose = |entry: &crate::studio::files::Entry, label: &str| {
@@ -89,6 +92,10 @@ pub(super) fn browse(browser: &Browser) -> Element<'_, Message> {
     .spacing(10);
     if browser.first_graph() {
         let told = "This project names no startup document. A graph saved inside it is then proposed as one.";
+        body = body.push(text(told).size(12).color(theme::colors().accent));
+    }
+    if browser.purpose() == (Purpose::Source { stale: true }) {
+        let told = "The generated source is older than the document. Compile first to export what the document says now.";
         body = body.push(text(told).size(12).color(theme::colors().accent));
     }
     let (more, unreadable) = browser.omitted();

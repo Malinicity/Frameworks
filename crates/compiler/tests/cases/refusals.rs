@@ -2,9 +2,9 @@
 
 use super::support::{Fixture, Made, Outcome, port};
 use compiler::{Input, Origin, Reason, compile};
-use visual::authoring::Refactor;
-use visual::document::GraphId;
-use visual::graph::{DataType, Edit, Float, Kind, Literal, NodeId, Pin, Service};
+use visual::authoring::{Authoring, Refactor};
+use visual::document::{DocumentData, GraphId};
+use visual::graph::{DataType, Edit, Float, GraphError, Kind, Literal, NodeId, Pin, Service};
 use visual::semantic::{Access, Exported, Scope};
 
 /// The identifier the compiler refuses `fixture` with.
@@ -324,6 +324,15 @@ fn an_untyped_function_node_is_refused_at_the_node_and_never_compiled_to_a_stub(
     Ok(())
 }
 
+/// Change the stored document as no command would, and read it again.
+fn rewrite(fixture: &mut Fixture, change: impl FnOnce(&mut DocumentData)) -> Outcome {
+    let mut data = fixture.authoring.snapshot().map_err(GraphError::message)?;
+    change(&mut data);
+    let restored = Authoring::restore(&data);
+    fixture.authoring = restored.map_err(|error| error.message())?;
+    Ok(())
+}
+
 #[test]
 fn a_signal_parameter_the_engine_cannot_carry_is_refused_at_its_declaration() -> Outcome {
     let mut fixture = Fixture::new(3)?;
@@ -333,7 +342,15 @@ fn a_signal_parameter_the_engine_cannot_carry_is_refused_at_its_declaration() ->
         of,
         fields: Box::new([]),
     };
-    let signal = fixture.signal(class, "hurt", vec![port("wound", whole)])?;
+    let plain = port("wound", Literal::Integer(0));
+    let signal = fixture.signal(class, "hurt", vec![plain])?;
+    // No command gives a signal such a parameter; a stored document can.
+    rewrite(&mut fixture, |data| {
+        let signals = data.symbols.signals.iter_mut();
+        for port in signals.flat_map(|held| &mut held.parameters) {
+            port.default = whole.clone();
+        }
+    })?;
     let (id, origin) = refused(&fixture)?;
     assert_eq!(id, "FC0013");
     assert!(matches!(origin, Some(Origin::Declaration { symbol, .. }) if symbol == signal));
@@ -347,7 +364,13 @@ fn a_signal_parameter_the_engine_cannot_carry_is_refused_at_its_declaration() ->
 fn a_signal_named_otherwise_than_in_snake_case_is_refused() -> Outcome {
     let mut fixture = Fixture::new(3)?;
     let class = fixture.class("Actor")?;
-    fixture.signal(class, "Hit", vec![])?;
+    fixture.signal(class, "hit", vec![])?;
+    // No command names a signal so; a stored document can.
+    rewrite(&mut fixture, |data| {
+        for signal in &mut data.symbols.signals {
+            signal.name = "Hit".into();
+        }
+    })?;
     let (id, origin) = refused(&fixture)?;
     assert_eq!(id, "FC0015");
     assert!(origin.is_some());

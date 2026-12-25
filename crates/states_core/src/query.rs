@@ -122,7 +122,8 @@ pub trait Probe {
     /// The length of the way between two places, or none when there is no way.
     fn path_cost(&mut self, from: [f64; 3], to: [f64; 3]) -> Result<Option<f64>, Unavailable>;
     /// Where the entities a query is about are, in an order that does not change
-    /// between calls; the number written.
+    /// between calls. Writes as many as `found` holds and returns how many
+    /// there are, so that the caller knows when some did not fit.
     fn targets(&mut self, found: &mut [[f64; 3]]) -> Result<usize, Unavailable>;
 }
 
@@ -303,7 +304,8 @@ pub enum Failure {
     Unavailable(Unavailable),
     /// A score or a place stopped being a number.
     NotFinite,
-    /// The entities around which to make points asked for too many.
+    /// More entities than [`MAX_TARGETS`], or more points around them than
+    /// [`MAX_POINTS`].
     TooMany,
 }
 

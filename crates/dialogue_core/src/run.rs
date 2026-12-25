@@ -83,7 +83,8 @@ impl Cx<'_> {
         true
     }
 
-    /// Names the state that produces the prompt about to be returned, so that a save can rebuild it.
+    /// Names the state that produces the prompt about to be returned: the one memory records as
+    /// seen, and the one a save rebuilds the prompt from.
     pub fn presenting(&mut self, at: StateId) {
         self.presented_at = at;
     }
@@ -258,9 +259,9 @@ impl Session {
                         .any(|held| matches!(held, Action::Trade { .. }))
                     {
                         // The line shows what the trade did: it counts once the trade is made.
-                        self.unsettled = Some((self.dialogue, self.state, speaker));
+                        self.unsettled = Some((self.dialogue, presented_at, speaker));
                     } else {
-                        memory.visit(self.dialogue, self.state);
+                        memory.visit(self.dialogue, presented_at);
                         if let Some(speaker) = speaker {
                             self.remember(Seen::Line(speaker));
                         }

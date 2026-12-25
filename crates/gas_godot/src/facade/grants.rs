@@ -7,7 +7,9 @@ use crate::report::{refused, report};
 use crate::{AbilitySystemComponent, GasGrant};
 use gas_core::identity::{AbilityHandle, EntityId};
 use gas_core::signals::EventData;
-use gas_core::world::{ActivationContext, GrantOptions, GrantSource, RemovalPolicy, World};
+use gas_core::world::{
+    AbilityDefinition, ActivationContext, GrantOptions, GrantSource, RemovalPolicy, World,
+};
 use godot::prelude::*;
 use std::rc::Rc;
 
@@ -17,6 +19,19 @@ fn usable(world: &World, owner: EntityId, handle: AbilityHandle) -> bool {
         && world
             .ability(handle)
             .is_some_and(|grant| !grant.pending_remove)
+}
+
+/// The grants of `definition` that `entity` holds and are not on their way out.
+pub(super) fn grants_of<'a>(
+    world: &'a World,
+    entity: EntityId,
+    definition: &'a Rc<AbilityDefinition>,
+) -> impl Iterator<Item = AbilityHandle> + 'a {
+    world.abilities(entity).filter(move |&handle| {
+        world
+            .ability(handle)
+            .is_some_and(|grant| !grant.pending_remove && Rc::ptr_eq(grant.definition, definition))
+    })
 }
 
 fn refuse_foreign() {
@@ -76,14 +91,7 @@ impl AbilitySystemComponent {
                 report(&["GAS_Core: no ability is named ", &name.to_string()]);
                 return false;
             };
-            found = world
-                .abilities(entity)
-                .filter(|&handle| {
-                    world.ability(handle).is_some_and(|grant| {
-                        !grant.pending_remove && Rc::ptr_eq(grant.definition, definition)
-                    })
-                })
-                .collect();
+            found = grants_of(world, entity, definition).collect();
             true
         });
         found.into_iter().map(GasGrant::wrap).collect()

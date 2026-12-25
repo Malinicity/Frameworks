@@ -3,7 +3,7 @@
 use super::words::{action, camel, upper};
 use super::{File, MAX_QUEUED_ACTIONS, UNKNOWN_EVENT, put};
 use visual::graph::SymbolId;
-use visual::semantic::{Act, Dialogue};
+use visual::semantic::{Act, Dialogue, Symbols};
 
 impl File {
     /// The action as the game runs it: a quest event of a game that is installed names a row
@@ -62,4 +62,10 @@ impl File {
         out.push_str("            _ => None,\n        }\n    }\n}\n");
         out
     }
+}
+
+/// Which rows of the table of events a build takes as the event of an action, row by row;
+/// `None` when the document installs no game and any number is a key.
+pub fn accepted_events(symbols: &Symbols) -> Option<Vec<bool>> {
+    crate::host::local_rows(symbols)
 }

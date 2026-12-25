@@ -19,6 +19,7 @@ mod receivers;
 mod remote;
 mod resolve;
 mod settings;
+mod signals;
 mod source;
 mod types;
 mod unknown;
@@ -33,9 +34,9 @@ pub use content::{
     MAX_LANES, MAX_LINE, MAX_OFFERS, MAX_PATH_TASKS, MAX_QUEUED_ACTIONS, MAX_ROWS, MAX_STATE_RULES,
     MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES, MAX_TRACKS, MAX_TREE_DEPTH, MAX_TREE_VARIABLES,
     Offer, PICKS_OF_CHILD, PRIORITIES, Part, REMOVED, Row, RulePriority, SCORES, STATES, StateTree,
-    TAG_ASKS, Table, TagAsk, Then, Timeline, Track, TrackSort, TreeField, TreeLink, TreeNeed,
-    TreePick, TreeRule, TreeScore, TreeState, TreeTask, TreeUse, TreeValue, TreeVariable, TreeWhen,
-    VARIABLE_KINDS, VariablePart, WHENS, Weight, is_row_name,
+    TAG_ASKS, Table, TagAsk, TagGroup, Then, Timeline, Track, TrackSort, TreeField, TreeLink,
+    TreeNeed, TreePick, TreeRule, TreeScore, TreeState, TreeTask, TreeUse, TreeValue, TreeVariable,
+    TreeWhen, VARIABLE_KINDS, VariablePart, WHENS, Weight, is_row_name,
 };
 pub use content::{
     Animation, AnimationCondition, AnimationCurve, AnimationEdit, AnimationError, AnimationFault,
@@ -52,11 +53,11 @@ pub use content::{
     WidgetEdit, WidgetError, WidgetFault, WidgetGesture, WidgetNode, WidgetProperty, WidgetSide,
     WidgetSignal,
 };
+pub use content::{BlendAxis, BlendSync, Comparison, StateAlias, transition_sources};
 pub use content::{
     CURVES, FROM, GENERATORS, MAX_QUERY_POINTS, MAX_QUERY_TESTS, MEASURES, Measure, PICKS, Query,
     QueryCurve, QueryField, QueryGenerator, QueryPick, QueryTest, SPACES, TestPart,
 };
-pub use content::{Comparison, StateAlias, transition_sources};
 pub use exported::{Accessors, Exported, Hint, Layers, MAX_FLAGS, Range};
 pub use interface::{Origin, Shape, Taken, TakenPort};
 pub use native::{
@@ -67,6 +68,7 @@ pub use promises::ClassSort;
 pub use remote::{Caller, PEER, Remote, SENT, Transfer};
 pub use resolve::{Command, FINISHED, FOUND, SOURCE_LOST, TIMED_OUT, UPDATED};
 pub use settings::{LIBRARY, MAX_MARKS, Mark, Settings};
+pub use signals::{carried, signal_name};
 pub use source::Source;
 pub use types::{
     Carries, Case, Class, Enumeration, Import, MAX_CASES, Macro, Signal, Structure, Tunnel,

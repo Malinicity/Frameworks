@@ -100,6 +100,8 @@ pub enum StructureError {
     NeedsImport,
     /// A table or a timeline is used, and they stay in their document.
     KeptHere,
+    /// A timeline was asked for a class that is not a node.
+    TimelineNeedsNode,
     /// A row that a dialogue or a state tree names was to be taken out.
     RowNamed,
     Unavailable,
@@ -144,6 +146,9 @@ impl StructureError {
             }
             Self::KeptHere => {
                 "That uses a table or a timeline, which other documents reach only through a function of this one."
+            }
+            Self::TimelineNeedsNode => {
+                "A timeline needs a class that is a node: only a node sees time pass."
             }
             Self::RowNamed => {
                 "A dialogue or a state tree names a row that would be taken out. Change it there first."

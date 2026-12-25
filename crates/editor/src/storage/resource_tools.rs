@@ -7,16 +7,17 @@
 //! copies, for the author.
 
 mod aside;
+mod batch;
 mod legacy;
 mod record;
 mod rows;
 
 pub use aside::{Aside, set_aside, unrecognised};
+pub use batch::Batch;
 pub use legacy::remove_legacy;
 
 use super::journal::{self, Claim};
 use super::{Base, Disk, StoreError, classify, manifest, nonce};
-use builder::{Replace, Row};
 use record::{COMMITTED, FileRow, Intent, MoveRow, PENDING, Read, STATE};
 use std::fs::{self, File};
 use std::io;
@@ -28,37 +29,6 @@ const EARLIER: &str = "batch";
 /// What the author is told when the state of the files cannot be settled.
 pub const RECOVERY: &str = "Recovery required";
 const BUSY: &str = "Another window is changing the files of this project";
-
-/// What a tool proposed, as this editor keeps and applies it.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Batch {
-    pub files: Vec<Replace>,
-    /// The files that move, with those beside each, and the primary ones as they were asked.
-    pub moves: Vec<Row>,
-    pub pairs: Vec<(String, String)>,
-}
-
-impl Batch {
-    /// The same batch done the other way: what was written is put back, and what moved returns,
-    /// the last row first.
-    pub fn inverse(&self) -> Self {
-        let files = self.files.iter().rev().map(|held| Replace {
-            path: held.path.clone(),
-            before: held.after.clone(),
-            after: held.before.clone(),
-        });
-        Self {
-            files: files.collect(),
-            moves: self.moves.iter().rev().map(Row::reversed).collect(),
-            pairs: self
-                .pairs
-                .iter()
-                .rev()
-                .map(|(from, to)| (to.clone(), from.clone()))
-                .collect(),
-        }
-    }
-}
 
 /// The step a batch is at, for a test to stop it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

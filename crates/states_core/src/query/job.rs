@@ -122,8 +122,9 @@ impl Job {
         };
         match self.phase {
             Phase::Find => match probe.targets(&mut self.targets) {
+                Ok(found) if found > MAX_TARGETS => self.fail(Failure::TooMany),
                 Ok(found) => {
-                    self.found = found.min(MAX_TARGETS);
+                    self.found = found;
                     match code.generator().count(self.found) {
                         Some(0) => self.phase = Phase::Done(Outcome::Empty),
                         Some(count) if count <= MAX_POINTS => self.phase = Phase::Make(0),

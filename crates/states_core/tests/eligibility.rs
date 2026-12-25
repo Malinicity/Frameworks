@@ -12,7 +12,7 @@ use gas_core::world::{
 };
 use states_core::{
     Actor, Board, Compiled, CompiledTree, Derived, Facts, Failed, GasScope, Holdings, Instance,
-    Level, Move, Priority, Selection, StateId, TreeCode, Value,
+    Level, Move, Priority, Reads, Selection, StateId, TreeCode, Value,
 };
 use std::error::Error;
 use std::rc::Rc;
@@ -57,6 +57,9 @@ impl TreeCode for Caster {
     }
     fn derived(&self) -> &'static [(u16, Derived)] {
         &[(0, Derived::Ready(BOLT))]
+    }
+    fn conditions_read(&self) -> Reads {
+        Reads::default()
     }
     fn held(&self, state: StateId) -> &'static [u16] {
         match state {

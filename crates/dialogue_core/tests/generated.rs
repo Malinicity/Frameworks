@@ -5,6 +5,7 @@ use dialogue_core::{
     Action, DialogueError, DialogueId, Flow, Input, Memory, Prompt, ReadView, Session, StateId,
     Value,
 };
+use snapshot::{SnapshotError, Writer};
 
 #[allow(dead_code)]
 mod turns {
@@ -198,4 +199,46 @@ fn the_written_library_serves_its_dialogues() {
         assert!(turns::Dialogues.script(id).is_some());
     }
     assert!(turns::Dialogues.script(DialogueId(3)).is_none());
+}
+
+/// A memory as version 2 wrote it: each mark at the point the beat led to.
+fn older_memory(version: u16, marks: u64) -> Option<Vec<u8>> {
+    let mut writer = Writer::new(u32::from_le_bytes(*b"DLM1"), version);
+    writer.u64(MEANING);
+    writer.u32(1);
+    writer.u8(0);
+    writer.u32(3);
+    writer.u64(marks);
+    writer.u64(0);
+    writer.u64(0);
+    writer.finish().ok()
+}
+
+fn bits(states: &[u32]) -> u64 {
+    states.iter().fold(0, |held, state| held | (1 << state))
+}
+
+/// A line was kept where it led and a wait at its waiting point: both name one beat, so
+/// they are read as that beat. What no single beat leads to is dropped and counted.
+#[test]
+fn an_older_memory_keeps_the_marks_that_name_one_beat() {
+    // Lines lead to 2, 6 and 20; the waits are 7, 9, 11 and 13; nothing shown leads to 4.
+    let old = older_memory(2, bits(&[2, 4, 6, 7, 9, 11, 13, 20]));
+    let mut taken = memory();
+    let dropped = old.and_then(|old| taken.restore(&turns::Dialogues, &old).ok());
+    assert_eq!(dropped, Some(1));
+    for state in 0..21 {
+        let seen = [0, 4, 6, 8, 10, 12, 18].contains(&state);
+        assert_eq!(taken.visited(turns::TURNS, StateId(state)), seen, "{state}");
+    }
+}
+
+/// The first form says nothing of the content it was made for: it cannot be read.
+#[test]
+fn a_memory_that_does_not_name_its_content_is_refused() {
+    let mut taken = memory();
+    let old = older_memory(1, bits(&[2]));
+    let refused = old.and_then(|old| taken.restore(&turns::Dialogues, &old).err());
+    assert_eq!(refused, Some(SnapshotError::Version));
+    assert!(!taken.visited(turns::TURNS, StateId(0)));
 }

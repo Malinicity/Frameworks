@@ -203,6 +203,9 @@ pub(super) fn lasting(host: &mut Gd<Node>) -> Box<dyn Scenario> {
         }),
     );
     push(5.0, Box::new(go("go_far", &show)));
+    // What ends the way to the far place has to be said before the walk below
+    // takes the agent over and frees it.
+    push(8.4, Box::new(|| say(&[text("RETAKEN")])));
     let (s, w, a) = (show.clone(), Rc::clone(&walks), agent.clone());
     push(
         8.5,

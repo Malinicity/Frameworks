@@ -1,7 +1,5 @@
-//! The commands found by name, the list of keys and the way back to the
-//! panels.
+//! The commands found by name and the way back to the panels.
 
-use super::shortcuts;
 use crate::studio::files::{Action, Dialog, Files};
 use crate::studio::help::Aid;
 use crate::studio::menu::Command;
@@ -48,9 +46,7 @@ fn a_command_is_found_by_name_and_run_and_one_that_cannot_be_done_is_not_offered
 }
 
 #[test]
-fn the_keys_are_listed_and_the_panels_come_back() -> Result<(), GraphError> {
-    let listed = shortcuts();
-    assert!(listed.contains("Ctrl+Z  —  Edit · Undo\n"), "{listed}");
+fn the_panels_come_back() -> Result<(), GraphError> {
     let mut studio = studio()?;
     drop(studio.update(Message::Focus));
     assert!(!studio.explorer && !studio.inspector && !studio.diagnostics);

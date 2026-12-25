@@ -1,12 +1,12 @@
 //! What a document takes of the classes of the project's extensions, held to
 //! what was last read of them.
 
-use super::support::{Fixture, Outcome};
-use compiler::{Input, Origin};
-use visual::authoring::Refactor;
-use visual::catalog::{Availability, Catalog, Owner};
-use visual::graph::DataType;
-use visual::semantic::{Holding, NativeSort};
+use super::support::{Fixture, Made, Outcome, port};
+use compiler::{Input, Origin, compile};
+use visual::authoring::{Refactor, Usage, Use};
+use visual::catalog::{Availability, Catalog, Entry, Form, Owner, Parameter, Slot, Type};
+use visual::graph::{DataType, Literal, Pin, Position};
+use visual::semantic::{Holding, NativeSort, Passing, Receiver};
 
 fn class(name: &str, sort: NativeSort, lineage: &[&str]) -> Owner {
     Owner {
@@ -61,5 +61,106 @@ fn an_extension_class_only_taken_as_a_type_is_held_to_the_last_read() -> Outcome
     assert_eq!(told(&gone, true)?, Some(("FC0031", at)));
     // A catalog of the engine alone says nothing of the project.
     assert_eq!(told(&gone, false)?, None);
+    Ok(())
+}
+
+/// A member of the extension class `Enemy`, taking one integer.
+fn member(name: &str, receiver: Receiver, dynamic: bool) -> Entry {
+    let amount = Parameter {
+        name: "amount".into(),
+        slot: Slot {
+            ty: Type::Plain(DataType::Integer),
+            passing: Passing::Natural,
+        },
+        default: None,
+    };
+    Entry {
+        name: name.into(),
+        revision: 1,
+        form: Form::Method {
+            receiver,
+            overridable: false,
+            dynamic,
+            reads: false,
+            inputs: Vec::from([amount]),
+            output: None,
+        },
+        availability: Availability::Available,
+        help: "".into(),
+    }
+}
+
+/// The source of a function that calls `member` of `Enemy` once.
+fn calls(member: Entry) -> Made<String> {
+    let instance = matches!(
+        member.form,
+        Form::Method {
+            receiver: Receiver::Instance,
+            ..
+        }
+    );
+    let node = class("Node", NativeSort::Class, &[]);
+    let sort = NativeSort::Script {
+        uid: "".into(),
+        path: "".into(),
+        engine: "Node".into(),
+    };
+    let mut enemy = class("Enemy", sort, &["Node"]);
+    let name = member.name.clone();
+    enemy.members.push(member);
+    let catalog = Catalog::new("4.8", Vec::from([node, enemy]), Vec::new());
+    let catalog = catalog.ok_or("not well formed")?;
+    let found = catalog.member("Enemy", &name, |_| true);
+    let (owner, entry) = found.ok_or("no member")?;
+    let offer = catalog.offer(owner, entry).ok_or("it cannot be used")?;
+    let mut fixture = Fixture::new(81)?;
+    let work = fixture.function("work", Vec::new(), Vec::new())?;
+    fixture.commit(&Refactor::Use(Box::new(Use {
+        offer,
+        usage: Usage::Call,
+        graph: work.graph,
+        position: Position::new(0, 0),
+        wire: None,
+    })))?;
+    let session = fixture.authoring.session(work.graph).ok_or("no body")?;
+    let mut nodes = session.graph().nodes().map(|node| node.id());
+    let call = nodes.find(|id| *id != work.entry);
+    drop(nodes);
+    let call = call.ok_or("no call")?;
+    fixture.connect_in(work.graph, (work.entry, Pin::Next), (call, Pin::Enter))?;
+    if instance {
+        let natives = &fixture.authoring.symbols().natives;
+        let held = natives.first().ok_or("no class")?.id;
+        let ty = Literal::default_of(DataType::Object(held));
+        fixture.commit(&Refactor::SetSignature {
+            id: work.id,
+            inputs: Vec::from([port("target", ty)]),
+            outputs: Vec::new(),
+        })?;
+        let target = fixture.port_of(work.id, true, 0)?;
+        fixture.connect_in(work.graph, (work.entry, target), (call, Pin::Target))?;
+    }
+    let generated = compile(&Input::capture(&fixture.authoring, |_| None)?)?;
+    let mut files = generated.files.iter();
+    let functions = files.find(|file| file.path == "src/functions.rs");
+    Ok(functions.ok_or("no functions")?.text.clone())
+}
+
+#[test]
+fn a_static_function_of_an_extension_class_is_called_on_its_class() -> Outcome {
+    for dynamic in [false, true] {
+        let text = calls(member("shared", Receiver::Static, dynamic))?;
+        let call = "support::invoke_static(\"Enemy\", \"shared\", &[";
+        assert!(text.contains(call), "{text}");
+    }
+    Ok(())
+}
+
+/// Only the values it declares are sent, as for those of the engine.
+#[test]
+fn a_function_of_any_number_of_arguments_of_an_extension_class_is_called() -> Outcome {
+    let text = calls(member("gather", Receiver::Instance, true))?;
+    assert!(text.contains("support::invoke("), "{text}");
+    assert!(text.contains("\"gather\", &["), "{text}");
     Ok(())
 }

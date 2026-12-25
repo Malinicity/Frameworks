@@ -181,7 +181,10 @@ pub(super) fn preflight(project: &Path, batch: &Batch) -> Result<(), String> {
     // A file that appeared beside one that moves, or names one, is not missed.
     if !batch.pairs.is_empty() {
         let cancel = std::sync::atomic::AtomicBool::new(false);
-        let mut now = builder::expand(project, &batch.pairs, &cancel)?;
+        // What the batch writes may name a file that moves; nothing else may.
+        let rewritten = batch.files.iter().map(|held| held.path.clone());
+        let rewritten: Vec<_> = rewritten.collect();
+        let mut now = builder::Row::planned(project, &batch.pairs, &rewritten, &cancel)?;
         let mut held = batch.moves.clone();
         now.sort_by(|a, b| a.from.cmp(&b.from));
         held.sort_by(|a, b| a.from.cmp(&b.from));

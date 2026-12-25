@@ -42,7 +42,7 @@ fn settle(studio: &mut Studio, work: Work) -> Next {
     studio.conclude(token, finished)
 }
 
-fn compiled(studio: &mut Studio) -> Result<(), &'static str> {
+pub(in crate::studio) fn compiled(studio: &mut Studio) -> Result<(), &'static str> {
     let work = studio.admit(false).ok_or("no request was taken")?;
     drop(settle(studio, work));
     Ok(())
@@ -319,4 +319,24 @@ fn the_panel_lists_the_first_of_each_level_and_says_how_many_it_leaves_out() {
         Some(builder::Level::Error),
         "the error is not crowded out"
     );
+}
+
+#[test]
+fn stop_build_and_run_ends_the_game_and_asks_for_a_new_run() -> Outcome {
+    let mut studio = studio()?;
+    pretend_engine(&mut studio, "rerun")?;
+    let folder = Scratch::named("rerun-store").map_err(|_| "no folder")?;
+    studio.build.store = Some(folder.path().to_path_buf());
+    studio.scratch.push(folder);
+    let offered = |studio: &Studio| {
+        let found = studio.commands("stop build run");
+        found.first().and_then(|held| held.command.message(studio))
+    };
+    assert!(offered(&studio).is_none(), "nothing runs");
+    studio.run.start_running();
+    let message = offered(&studio).ok_or("not offered while a game runs")?;
+    drop(studio.update(message));
+    assert!(studio.build.building(), "{}", studio.status);
+    assert!(studio.run.waiting());
+    Ok(())
 }

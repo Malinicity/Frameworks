@@ -2,7 +2,7 @@
 
 use super::{Buttons, LIST_HEIGHT, card, message_text};
 use crate::storage;
-use crate::studio::files::{Control, Question, RecentChoice, RecentList};
+use crate::studio::files::{Control, Delivery, Question, RecentChoice, RecentList};
 use crate::studio::welcome::entry::Order;
 use crate::studio::{Message, Studio};
 use crate::theme;
@@ -82,6 +82,34 @@ pub(super) fn recent(list: &RecentList, buttons: Buttons) -> Element<'_, Message
         .push(space::horizontal())
         .push(buttons.secondary("Close", Control::Cancel));
     card("Open recent", body.push(actions))
+}
+
+/// Files named before a copy replaces them; more are summed up.
+const NAMED_COPIES: usize = 6;
+
+pub(super) fn replace(delivery: &Delivery, buttons: Buttons) -> Element<'_, Message> {
+    let mut named = column![].spacing(4);
+    for path in delivery.replaced().take(NAMED_COPIES) {
+        named = named.push(location(path));
+    }
+    let more = delivery.replaced().skip(NAMED_COPIES).count();
+    if more > 0 {
+        named = named.push(row![text(more).size(12), text("more files").size(12)].spacing(5));
+    }
+    card(
+        "Replace what is there?",
+        column![
+            message_text("These files are there and hold something else."),
+            named,
+            row![
+                space::horizontal(),
+                buttons.secondary("Cancel", Control::Cancel),
+                buttons.primary("Replace", Control::Confirm),
+            ]
+            .spacing(8),
+        ]
+        .spacing(12),
+    )
 }
 
 pub(super) fn location(path: &Path) -> Element<'_, Message> {

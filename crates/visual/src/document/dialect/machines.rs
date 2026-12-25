@@ -1,7 +1,10 @@
 //! What a state machine of animations says that asks for a newer schema.
 
 use crate::document::DocumentData;
-use crate::semantic::{Animation, AnimationCondition, AnimationTransition, Content};
+use crate::semantic::{
+    Animation, AnimationCondition, AnimationMotion, AnimationTransition, BlendAxis, BlendSync,
+    Content,
+};
 
 impl DocumentData {
     /// Whether a state machine has an alias or compares a number.
@@ -22,6 +25,25 @@ impl DocumentData {
     pub(super) fn uses_marks(&self) -> bool {
         let mut held = self.symbols.contents.iter().filter_map(Content::animation);
         held.any(|held| !held.notifies.is_empty() || !held.curves.is_empty())
+    }
+
+    /// Whether a blend space has a grid, smoothing or sync, or a layer has sync
+    /// or bone branches.
+    pub(super) fn tunes_motions(&self) -> bool {
+        let tuned = |motion: &AnimationMotion| {
+            motion.space().is_some_and(|space| {
+                let plain: [BlendAxis; 2] = Default::default();
+                space.sync != BlendSync::Off || space.axis != plain
+            })
+        };
+        let mut held = self.symbols.contents.iter().filter_map(Content::animation);
+        held.any(|held| {
+            held.states.iter().any(|state| tuned(&state.motion))
+                || held
+                    .layers
+                    .iter()
+                    .any(|layer| layer.sync || !layer.branches.is_empty() || tuned(&layer.motion))
+        })
     }
 
     /// Whether a state machine says more than clips, flags and one machine.

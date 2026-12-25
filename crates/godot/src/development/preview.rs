@@ -1,22 +1,24 @@
 //! Shows what a class makes of itself, in a project of its own. What is shown is a copy made of
 //! engine types only: nothing generated or scripted enters the tree. Arguments after `--`: the
 //! class, and for a layout the width and height of the window. A layout is not shown: where the
-//! engine put each control and what it draws is written for the builder, and the run ends. With
-//! `--dependencies` and names of files, what those files use is written instead.
+//! engine put each control, what it draws and, when the run is not headless, the pixels of the
+//! canvas are written for the builder, and the run ends. With `--dependencies` and names of
+//! files, what those files use is written instead.
 
 mod copy;
 mod depends;
 mod fonts;
+mod orbit;
 mod paint;
+mod pixels;
 mod refusal;
 mod report;
 mod screen;
+mod view;
 
 use godot::classes::class_db::ApiType;
 use godot::classes::node::ProcessMode;
-use godot::classes::{
-    Camera2D, Camera3D, ClassDb, Control, DirectionalLight3D, INode, Node, Node2D, Node3D, Os,
-};
+use godot::classes::{ClassDb, Control, INode, InputEvent, Node, Os};
 use godot::prelude::*;
 use refusal::Refusal;
 
@@ -52,17 +54,9 @@ fn say(line: &str) {
     godot::global::print(&[line.to_variant()]);
 }
 
-/// Whether `node` or any under it is a `T`.
-fn holds<T: Inherits<Node>>(node: &Gd<Node>) -> bool {
-    node.clone().try_cast::<T>().is_ok()
-        || node
-            .get_children()
-            .iter_shared()
-            .any(|child| holds::<T>(&child))
-}
-
-/// The copy of what an instance of `class` makes, with what it was told to make it.
-fn made(class: &str) -> Result<Gd<Node>, Refusal> {
+/// The copy of what an instance of `class` makes, with what it was told to make it. With `left`
+/// a node the preview does not copy is left out and named there; without, it is refused.
+fn made(class: &str, left: &mut Option<Vec<String>>) -> Result<Gd<Node>, Refusal> {
     let db = ClassDb::singleton();
     let named = StringName::from(class);
     if !db.can_instantiate(&named) {
@@ -106,7 +100,7 @@ fn made(class: &str) -> Result<Gd<Node>, Refusal> {
         " nodes",
     ]
     .concat());
-    let shown = copy::display_only(&node, true, 0);
+    let shown = copy::display_only(&node, 0, left);
     node.free();
     shown
 }
@@ -118,6 +112,8 @@ struct FrameworksPreview {
     /// The copy that is being laid out, until it is told.
     laid: Option<Gd<Control>>,
     frames: u8,
+    /// The cameras of the scene that is shown.
+    view: Option<view::View>,
 }
 
 #[godot_api]
@@ -166,8 +162,13 @@ impl INode for FrameworksPreview {
         }
         self.laid = None;
         let window = self.base().get_tree().get_root();
-        let told = report::controls(&window, &root);
-        let status = match told.and_then(|answer| report::write(&answer)) {
+        let told = report::controls(&window, &root).and_then(|mut answer| {
+            if let Some(size) = pixels::capture(&window)? {
+                answer.set("pixels", &size.to_variant());
+            }
+            report::write(&answer)
+        });
+        let status = match told {
             Ok(()) => 0,
             Err(why) => {
                 godot::global::printerr(&[why.to_variant()]);
@@ -175,6 +176,12 @@ impl INode for FrameworksPreview {
             }
         };
         self.base().get_tree().quit_ex().exit_code(status).done();
+    }
+
+    fn input(&mut self, event: Gd<InputEvent>) {
+        if let Some(view) = self.view.as_mut() {
+            view.input(&event);
+        }
     }
 }
 
@@ -190,7 +197,7 @@ impl FrameworksPreview {
         let (Some(width), Some(height)) = (side(width), side(height)) else {
             return Err(Refusal::Arguments);
         };
-        let display = match made(class)?.try_cast::<Control>() {
+        let display = match made(class, &mut None)?.try_cast::<Control>() {
             Ok(display) => display,
             Err(other) => {
                 other.free();
@@ -198,7 +205,11 @@ impl FrameworksPreview {
             }
         };
         let mut window = self.base().get_tree().get_root();
-        window.set_size(Vector2i::new(width as i32, height as i32));
+        // A window that is not shown is made at this size and cannot be given another.
+        let wanted = Vector2i::new(width as i32, height as i32);
+        if window.get_size() != wanted {
+            window.set_size(wanted);
+        }
         // This node draws nothing, so the control is anchored in the canvas of the window, as
         // one added to a game is.
         self.base_mut().add_child(&display);
@@ -207,31 +218,20 @@ impl FrameworksPreview {
     }
 
     fn show(&mut self, class: &str) -> Result<(), Refusal> {
-        let display = made(class)?;
-        let tree = self.base().get_tree();
-        let mut root = tree.get_root();
-        {
-            root.set_title(&["Preview · ", class].concat());
-            let mut scene = Node::new_alloc();
-            scene.set_process_mode(ProcessMode::DISABLED);
-            // The root is still setting up its children, so the scene hangs from this node.
-            self.base_mut().add_child(&scene);
-            scene.add_child(&display);
-            // Each kind needs its own camera, wherever in the tree it is.
-            if holds::<Node3D>(&display) {
-                let mut camera = Camera3D::new_alloc();
-                scene.add_child(&camera);
-                camera.look_at_from_position(Vector3::new(4.0, 3.0, 6.0), Vector3::ZERO);
-                camera.set_current(true);
-                let mut sun = DirectionalLight3D::new_alloc();
-                sun.set_rotation_degrees(Vector3::new(-50.0, -30.0, 0.0));
-                scene.add_child(&sun);
-            }
-            if holds::<Node2D>(&display) {
-                let mut camera = Camera2D::new_alloc();
-                scene.add_child(&camera);
-                camera.set_enabled(true);
-            }
+        let mut left = Some(Vec::new());
+        let display = made(class, &mut left)?;
+        let mut root = self.base().get_tree().get_root();
+        root.set_title(&["Preview · ", class].concat());
+        let mut scene = Node::new_alloc();
+        scene.set_process_mode(ProcessMode::DISABLED);
+        // The root is still setting up its children, so the scene hangs from this node.
+        self.base_mut().add_child(&scene);
+        scene.add_child(&display);
+        self.view = Some(view::View::of(&mut scene, &display));
+        if let Some(left) = left.filter(|left| !left.is_empty()) {
+            let line = ["Not shown: ", &left.join(", ")].concat();
+            say(&line);
+            self.base_mut().add_child(&view::note(&line));
         }
         Ok(())
     }

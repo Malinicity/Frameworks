@@ -23,11 +23,13 @@ mod tree;
 #[cfg(feature = "gas")]
 pub use compiled::{
     Actor, BindError, Board, Compiled, CompiledTree, Derived, Duty, EventId, Facts, Failed,
-    Holdings, MAX_VARIABLES, Observed, StateId, TreeCode, Value, identity_of,
+    Holdings, MAX_VARIABLES, Observed, Reads, StateId, TagAsks, TreeCode, Value, identity_of,
 };
 pub use events::{Events, PostError};
 #[cfg(feature = "gas")]
 pub use gas::{GasScope, GasTree, GasWorld};
+#[cfg(feature = "gas")]
+pub use gas_core::tags::Operator;
 pub use instance::{
     Finished, Instance, Persist, Report, RestoreError, SaveError, StartError, Stopped, TickError,
 };

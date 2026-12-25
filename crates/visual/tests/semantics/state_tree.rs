@@ -680,3 +680,58 @@ fn rules_and_tasks_move_with_their_identities_and_marks() -> Outcome {
     assert_eq!(held, before);
     Ok(())
 }
+
+/// Tag conditions nest, and a state holds effects. Both are new lines, so a
+/// document without them reads and writes as it did.
+#[test]
+fn tag_conditions_nest_and_a_state_holds_effects() -> Outcome {
+    let mut held = StateTree::new();
+    let at = held.add_child(0).ok_or("no child")?;
+    let state = &mut held.states[at];
+    let typed = "Is.Armed, any(Is.Hurt, none(Is.Scared, Is.Calm))";
+    state.set(TreeField::Requires, typed)?;
+    state.set(TreeField::Effects, "Ward, Deep Chill")?;
+    assert_eq!(state.shown(TreeField::Requires), typed);
+    assert_eq!(state.shown(TreeField::Effects), "Ward, Deep Chill");
+    assert_eq!(state.requires.len(), 1);
+    assert_eq!(state.groups.len(), 1);
+    for wrong in [
+        "some(Is.Hurt)",
+        "any(Is.Hurt",
+        "Is.Hurt)",
+        "any()",
+        "any(A) B",
+    ] {
+        assert!(state.set(TreeField::Requires, wrong).is_err(), "{wrong}");
+    }
+    assert_eq!(
+        state.shown(TreeField::Requires),
+        typed,
+        "a refusal keeps it"
+    );
+    assert_eq!(held.admit(), Ok(()));
+    let mut wrong = held.clone();
+    wrong.states[at].set(TreeField::Requires, "any(lower)")?;
+    assert_eq!(wrong.admit(), Err(ContentError::StateTag));
+    let mut wrong = held.clone();
+    wrong.states[at].set(TreeField::Requires, "A, B, C, D, any(E, F, G, H, I)")?;
+    assert_eq!(wrong.admit(), Err(ContentError::StateTag), "too many tags");
+
+    let mut fixture = Fixture::new()?;
+    kept(&mut fixture, held)?;
+    let data = fixture.authoring.snapshot().map_err(|e| e.message())?;
+    let text = encode(&data).map_err(|_| "the document did not encode")?;
+    assert!(text.starts_with("frameworks-document 19\n"), "{text}");
+    let again = decode(&text).map_err(|_| "the document did not decode")?;
+    assert_eq!(again, data);
+
+    let mut fixture = Fixture::new()?;
+    kept(&mut fixture, fighter()?)?;
+    let data = fixture.authoring.snapshot().map_err(|e| e.message())?;
+    let text = encode(&data).map_err(|_| "the document did not encode")?;
+    let lines = text.lines();
+    let new = lines.filter(|line| line.starts_with("group ") || line.starts_with("effect "));
+    assert_eq!(new.count(), 0, "{text}");
+    assert_eq!(decode(&text).map_err(|_| "no decode")?, data);
+    Ok(())
+}

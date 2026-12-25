@@ -128,6 +128,12 @@ impl Studio {
                 (Refactor::CreateMethod(class), "Function created")
             }
             (NewSymbol::Signal(None), Some(class)) => NewSymbol::Signal(Some(class)).refactor(),
+            // A signal of no class has no instance to emit it.
+            (NewSymbol::Signal(None), None) => {
+                self.status =
+                    "A signal belongs to a class: open the code of one, or use its + Member signal";
+                return Task::none();
+            }
             (kind, _) => kind.refactor(),
         };
         let Some(symbol) = self.refactor(&refactor, status) else {

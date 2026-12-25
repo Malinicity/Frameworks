@@ -1,8 +1,11 @@
 //! What the process of a tool answered, admitted row by row against what it was given.
 
-use super::{Proposal, Replace, SetRow, VERSION, containers, moves, others, scratch, uids};
+use super::{
+    Proposal, Replace, SetRow, VERSION, compose, containers, moves, others, scratch, uids,
+};
 use crate::json::Json;
 use crate::paths;
+use crate::project::Scenes;
 use crate::store::StoreError;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -75,7 +78,11 @@ pub(super) fn read(
     {
         return Err(StoreError::Refused("the answer is not for this question"));
     }
-    if bounded(held, "status")? != "ok" {
+    let status = bounded(held, "status")?;
+    if status == "refused" {
+        return Err(compose::refused(held));
+    }
+    if status != "ok" {
         let why = bounded(held, "why")?;
         let site = held
             .get("site")
@@ -88,8 +95,14 @@ pub(super) fn read(
         };
         return Err(StoreError::Rejected(said));
     }
-    let sets = sets_of(held)?;
-    let files = files_of(held, &sets, (project, scratch), &inputs)?;
+    let mut sets = sets_of(held)?;
+    // The changes of nodes are shown with the properties, and account for the saved scene too.
+    let nodes = list(held, "nodes")?.iter().map(set_row);
+    let nodes = nodes.collect::<Result<Vec<_>, _>>()?;
+    let mut inputs = inputs;
+    unnamed(project, &nodes, &mut inputs, cancel)?;
+    sets.extend(nodes);
+    let mut files = files_of(held, &sets, (project, scratch), &inputs)?;
     let mut pairs = Vec::new();
     for row in list(held, "moves")? {
         let malformed = || StoreError::Refused("the answer of the tool is not well formed");
@@ -101,13 +114,11 @@ pub(super) fn read(
         pairs.push((from.to_owned(), to.to_owned()));
     }
     let known = containers::answered(held)?;
-    let moves =
-        moves::expand_known(project, &pairs, &known, cancel).map_err(StoreError::Rejected)?;
-    let touched: Vec<&str> = files.iter().map(|held| held.path.as_str()).collect();
-    if let Some(row) = moves
-        .iter()
-        .find(|row| touched.contains(&row.from.as_str()))
-    {
+    // What the tool set, before the references of the moves are written beside it.
+    let touched: Vec<String> = files.iter().map(|held| held.path.clone()).collect();
+    let moves = moves::expand_known(project, &pairs, &known, &mut files, cancel)
+        .map_err(StoreError::Rejected)?;
+    if let Some(row) = moves.iter().find(|row| touched.contains(&row.from)) {
         return Err(StoreError::Rejected(
             ["The plan sets and moves the same file: ", &row.from].concat(),
         ));
@@ -129,6 +140,22 @@ pub(super) fn read(
         reports: reports_of(held)?,
         inputs,
     })
+}
+
+/// The nodes changed may not be ones that other scenes name, by where they were or are put.
+fn unnamed(
+    project: &Path,
+    nodes: &[SetRow],
+    inputs: &mut scratch::Inventory,
+    cancel: &AtomicBool,
+) -> Result<(), StoreError> {
+    let Some(first) = nodes.first() else {
+        return Ok(());
+    };
+    let scenes = Scenes::read(project, cancel)?;
+    let claimed = nodes.iter().flat_map(compose::claimed);
+    compose::unnamed_elsewhere(project, (&scenes, &first.file), claimed, inputs)
+        .map_err(|why| StoreError::Rejected(why.to_string()))
 }
 
 /// A list the answer must have, however empty.

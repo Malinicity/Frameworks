@@ -9,8 +9,9 @@ use super::{admit, reserve};
 use crate::graph::{Float, Trigger, Watched};
 use crate::semantic::{
     Check, Content, Held, MAX_STATE_RULES, MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES,
-    MAX_TREE_VARIABLES, PRIORITIES, REMOVED, StateTree, Symbols, TagAsk, TreeLink, TreeNeed,
-    TreePick, TreeRule, TreeScore, TreeState, TreeTask, TreeValue, TreeVariable, TreeWhen, Weight,
+    MAX_TREE_VARIABLES, PRIORITIES, REMOVED, StateTree, Symbols, TagAsk, TagGroup, TreeLink,
+    TreeNeed, TreePick, TreeRule, TreeScore, TreeState, TreeTask, TreeValue, TreeVariable,
+    TreeWhen, Weight,
 };
 
 pub(super) fn state_tree(
@@ -164,6 +165,17 @@ fn part(word: &str, line: &mut Line<'_>, state: &mut TreeState) -> Result<(), Fo
     match word {
         "requires" if state.requires.len() < MAX_STATE_TAGS => {
             state.requires.push(line.text()?.into());
+        }
+        "group" => {
+            admit(line, state.groups.len(), MAX_STATE_TAGS)?;
+            reserve(&mut state.groups, line.number())?;
+            let group = TagGroup::read(&line.text()?).ok_or(line.fail(Problem::Malformed))?;
+            state.groups.push(group);
+        }
+        "effect" => {
+            admit(line, state.effects.len(), MAX_STATE_TAGS)?;
+            reserve(&mut state.effects, line.number())?;
+            state.effects.push(line.text()?.into());
         }
         "match" if state.matching == TagAsk::All => {
             let word = line.word()?;

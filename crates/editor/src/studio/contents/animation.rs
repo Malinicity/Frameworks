@@ -8,7 +8,8 @@ use visual::authoring::{Outcome, Refactor};
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
     Animation, AnimationCondition, AnimationEdit, AnimationLayer, AnimationParameter,
-    AnimationState, AnimationTransition, Comparison, ParameterValue, PartId, TransitionDraft,
+    AnimationState, AnimationTransition, BlendSync, Comparison, ParameterValue, PartId,
+    TransitionDraft,
 };
 
 mod checks;
@@ -33,6 +34,13 @@ pub enum Typed {
     PointClip(u8),
     PointX(u8),
     PointY(u8),
+    /// The bounds, divisions and smoothing of an axis of a blend space.
+    AxisLow(u8),
+    AxisHigh(u8),
+    AxisDivisions(u8),
+    AxisSmoothing(u8),
+    /// The bones a layer touches with their descendants, separated by commas.
+    Branches,
     LayerName,
     Weight,
     /// The tracks of a layer, separated by commas.
@@ -76,6 +84,8 @@ pub enum Pick {
     Axis(u8),
     /// What says the weight of a layer.
     Weighed,
+    /// How the clips of a blend space keep time.
+    Sync,
     /// The clip of a notify or curve.
     MarkClip(PartId),
 }
@@ -117,6 +127,10 @@ pub enum Msg {
     Additive(bool),
     /// The parameter that weighs the layer; none for a fixed weight.
     Weighed(Option<PartId>),
+    /// Whether this axis of the blend space snaps to its grid.
+    Snap(usize, bool),
+    Sync(BlendSync),
+    LayerSynced(bool),
     /// A notify on the first clip of the chosen state or layer.
     AddNotify,
     /// A curve on the first clip of the chosen state or layer.

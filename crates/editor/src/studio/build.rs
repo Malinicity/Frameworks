@@ -6,6 +6,7 @@
 //! one that would be made now. Both report in the Output listing, whose lines
 //! lead to the node that produced what they describe.
 
+use super::workspace::Workspace;
 use super::{Message, Studio};
 use builder::{CommitGate, Level, Profile};
 use compiler::Generated;
@@ -58,6 +59,8 @@ pub enum Msg {
     Build,
     Cancel,
     Profile,
+    /// End the games of the run, build what the documents say now and run it.
+    Rerun,
     File(usize),
     /// List the lines of these levels in the output, or leave them out.
     Show(Group),
@@ -218,6 +221,16 @@ impl State {
             epoch: 0,
             timings: timing::Timings::from_environment(),
         }
+    }
+
+    pub(in crate::studio) const fn profile(&self) -> Profile {
+        self.profile
+    }
+
+    /// Whether the last generated source is of other documents than these are now.
+    pub(in crate::studio) fn generated_stale(&self, workspace: &Workspace) -> bool {
+        let compiled = self.compiled.as_ref();
+        !compiled.is_some_and(|source| workspace.matches(source))
     }
 
     pub(in crate::studio) const fn profile_text(&self) -> &'static str {
@@ -385,6 +398,7 @@ impl Studio {
                 self.build.epoch = self.build.epoch.wrapping_add(1);
                 Next::Nothing
             }
+            Msg::Rerun => return self.run_again(),
             Msg::File(index) => {
                 self.build.file = index;
                 Next::Nothing

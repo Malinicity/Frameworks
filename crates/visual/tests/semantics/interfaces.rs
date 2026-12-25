@@ -51,7 +51,7 @@ fn source() -> Made<Source> {
         outputs: Vec::from([port(None, "healed", Literal::Boolean(false))]),
     })?;
     let died = fixture.declare(&Refactor::CreateSignal { owner: Some(class) })?;
-    fixture.rename(died, "Died")?;
+    fixture.rename(died, "died")?;
     Ok(Source {
         fixture,
         base,
@@ -146,7 +146,7 @@ impl User {
 fn the_members_of_an_imported_class_are_taken_by_name() -> Outcome {
     let source = source()?;
     let user = user(&source)?;
-    assert_eq!(user.names()?, ["Died", "function", "health"]);
+    assert_eq!(user.names()?, ["died", "function", "health"]);
     Ok(())
 }
 
@@ -158,7 +158,7 @@ fn a_private_member_is_not_taken() -> Outcome {
         visibility: Visibility::Private,
     })?;
     let user = user(&source)?;
-    assert_eq!(user.names()?, ["Died", "function"]);
+    assert_eq!(user.names()?, ["died", "function"]);
     Ok(())
 }
 
@@ -207,7 +207,7 @@ fn an_imported_function_is_called_with_its_parameters_and_results() -> Outcome {
 fn an_imported_signal_is_emitted_and_handled() -> Outcome {
     let source = source()?;
     let mut user = user(&source)?;
-    let died = user.member("Died")?;
+    let died = user.member("died")?;
     user.fixture.place(Kind::Emit(died))?;
     user.fixture.place(Kind::Handler(died))?;
     assert_eq!(user.fixture.nodes(), 2);
@@ -319,7 +319,7 @@ fn a_type_change_at_the_source_states_the_connections_it_removes() -> Outcome {
 fn a_member_removed_at_the_source_takes_its_nodes_only_by_a_plan_that_says_so() -> Outcome {
     let mut source = source()?;
     let mut user = user(&source)?;
-    user.fixture.place(Kind::Emit(user.member("Died")?))?;
+    user.fixture.place(Kind::Emit(user.member("died")?))?;
     source.fixture.plan_commit(&Refactor::Delete(source.died))?;
     assert_eq!(user.fixture.nodes(), 1);
     assert_eq!(user.found(Code::StaleImport, Some(&source)), 1);
@@ -366,7 +366,7 @@ fn a_member_whose_type_only_its_document_knows_is_left_out_by_name() -> Outcome 
     })?;
     rename_variable(&mut source.fixture, loot, "loot")?;
     let user = user(&source)?;
-    assert_eq!(user.names()?, ["Died", "function", "health"]);
+    assert_eq!(user.names()?, ["died", "function", "health"]);
     let symbols = user.fixture.authoring.symbols();
     let import = symbols.import(user.import).ok_or("no import")?;
     let left: Vec<&str> = import.withheld.iter().map(|name| &**name).collect();

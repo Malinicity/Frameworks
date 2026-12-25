@@ -53,7 +53,7 @@ pub(super) fn observe(derived: &[(u16, Derived)], actor: &mut Actor<'_>) {
 fn ready(actor: &mut Actor<'_>, key: u32) -> Option<bool> {
     let owner = actor.owner?;
     let definition = actor.holdings?.ability(key)?;
-    // A grant that is not there, or that is there twice, is not guessed at.
-    let handle = actor.gas.unique_grant(owner, &definition)?;
+    // Asked by name, so about the first grant of it.
+    let handle = actor.gas.first_grant(owner, &definition)?;
     Some(actor.gas.can_activate(handle).is_ok())
 }

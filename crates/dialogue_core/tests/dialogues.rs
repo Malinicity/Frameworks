@@ -494,18 +494,18 @@ fn variables_are_typed_and_visited_marks_survive_a_snapshot() {
             },
             Input::Continue,
         )?;
-        assert!(memory.visited(CHATTER, StateId(1)) && !memory.visited(CHATTER, StateId(0)));
+        assert!(memory.visited(CHATTER, StateId(0)) && !memory.visited(CHATTER, StateId(1)));
         let bytes = memory.to_bytes().ok()?;
         let mut fresh = self::memory();
         fresh.declare(0, Value::Int(0)).ok()?;
-        fresh.restore(&bytes).ok()?;
-        assert!(fresh.visited(CHATTER, StateId(1)));
+        assert_eq!(fresh.restore(&library(), &bytes), Ok(0));
+        assert!(fresh.visited(CHATTER, StateId(0)));
         assert_eq!(fresh.get(0), Ok(Value::Int(8)));
         let mut damaged = bytes.clone();
         if let Some(byte) = damaged.get_mut(30) {
             *byte ^= 1;
         }
-        assert!(fresh.restore(&damaged).is_err());
+        assert!(fresh.restore(&library(), &damaged).is_err());
         Some(())
     });
 }
@@ -795,10 +795,12 @@ fn the_line_after_a_trade_is_recorded_only_when_it_is_settled() {
     let (mut made, result) = turn(&Barter(false), &mut memory, &mut actions);
     assert!(matches!(result, Ok(Flow::Suspended(_))));
     assert_eq!(actions.len(), 1);
-    assert!(!memory.visited(DialogueId(0), made.state()));
+    // The script presents its line from state 1 and leaves the session at state 0.
+    assert!(!memory.visited(DialogueId(0), StateId(1)));
     assert_eq!(made.history().count(), 0);
     made.settle(&mut memory);
-    assert!(memory.visited(DialogueId(0), made.state()));
+    assert!(memory.visited(DialogueId(0), StateId(1)));
+    assert!(!memory.visited(DialogueId(0), made.state()));
     assert_eq!(made.history().count(), 1);
     // Settling twice records nothing more.
     made.settle(&mut memory);
@@ -810,7 +812,7 @@ fn the_line_after_a_trade_is_recorded_only_when_it_is_settled() {
     refused.settle(&mut memory);
     assert!(refused.is_over() && refused.prompt().is_none());
     assert_eq!(refused.history().count(), 0);
-    assert!(!memory.visited(DialogueId(0), refused.state()));
+    assert!(!memory.visited(DialogueId(0), StateId(1)));
 }
 
 /// A memory belongs to the dialogues it was made for: another signature, or none, is refused.
@@ -822,8 +824,75 @@ fn a_memory_of_other_dialogues_is_refused() {
         assert!(make(3).to_bytes().is_ok());
         return;
     };
-    assert!(make(3).restore(&bytes).is_ok());
-    assert!(make(4).restore(&bytes).is_err());
-    assert!(make(0).restore(&bytes).is_err());
+    assert!(make(3).restore(&library(), &bytes).is_ok());
+    assert!(make(4).restore(&library(), &bytes).is_err());
+    assert!(make(0).restore(&library(), &bytes).is_err());
     assert!(make(0).to_bytes().is_err());
+}
+
+/// Two lines that lead to one place.
+struct Fork;
+
+impl Script for Fork {
+    fn hash(&self) -> u64 {
+        9
+    }
+    fn restore_prompt(&self, at: StateId, resume: StateId, masks: (u16, u16)) -> Option<Prompt> {
+        (at.0 % 2 == 0 && resume.0 == 4 && masks == (0, 0)).then(|| say(&LINE))
+    }
+    fn advance(&self, _: &mut Cx<'_>, _: Input) -> Step {
+        Step::Return
+    }
+}
+
+impl Library for Fork {
+    fn script(&self, id: DialogueId) -> Option<&dyn Script> {
+        (id == DialogueId(0)).then_some(self as &dyn Script)
+    }
+}
+
+/// An earlier mark where two lines led says one of them was seen and not which: it is
+/// dropped, never read as either of them or as the point it names.
+#[test]
+fn an_earlier_mark_that_could_be_either_of_two_lines_is_dropped() {
+    let mut writer = snapshot::Writer::new(u32::from_le_bytes(*b"DLM1"), 2);
+    writer.u64(3);
+    writer.u32(0);
+    writer.u32(1);
+    writer.u64(1 << 4);
+    let mut taken = Memory::new(0, &[(DialogueId(0), 5)]).with_schema(3);
+    let old = writer.finish().ok();
+    let dropped = old.and_then(|old| taken.restore(&Fork, &old).ok());
+    assert_eq!(dropped, Some(1));
+    assert!((0..5).all(|state| !taken.visited(DialogueId(0), StateId(state))));
+}
+
+/// What has been seen is what was on screen, not the point it leads to.
+#[test]
+fn a_beat_is_seen_at_the_point_that_presents_it() {
+    check(|| {
+        let mut memory = memory();
+        let view = Stub {
+            gold: 9,
+            secret: false,
+        };
+        let mut session = Session::new(INN, StateId(0));
+        run(&mut session, &mut memory, &view, Input::Continue)?;
+        assert!(memory.visited(INN, StateId(0)));
+        assert!(
+            !memory.visited(INN, StateId(1)),
+            "the answers are not on screen yet"
+        );
+        run(&mut session, &mut memory, &view, Input::Continue)?;
+        assert!(memory.visited(INN, StateId(1)));
+        assert!(
+            !memory.visited(INN, StateId(2)),
+            "no answer was presented here"
+        );
+        // Beats as the editor numbers them: beat 0 is presented from point 0, beat 1 from point 2.
+        assert_eq!(StateId::of_beat(0), Some(StateId(0)));
+        assert_eq!(StateId::of_beat(1), Some(StateId(2)));
+        assert_eq!(StateId::of_beat(u32::MAX), None);
+        Some(())
+    });
 }

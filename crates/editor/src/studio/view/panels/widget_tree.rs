@@ -17,6 +17,7 @@ mod gesture;
 mod ghost;
 mod mapping;
 mod picture;
+mod pixels;
 mod preview;
 mod properties;
 

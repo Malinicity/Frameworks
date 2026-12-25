@@ -50,10 +50,10 @@ fn space(clips: &[&str]) -> Made<AnimationMotion> {
             y: Float::ZERO,
         })
     });
-    Ok(AnimationMotion::Space(BlendSpace {
-        axes: BlendAxes::One(None),
-        points: points.collect::<Made<_>>()?,
-    }))
+    Ok(AnimationMotion::Space(BlendSpace::new(
+        BlendAxes::One(None),
+        points.collect::<Made<_>>()?,
+    )))
 }
 
 #[test]

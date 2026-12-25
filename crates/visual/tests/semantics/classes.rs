@@ -15,7 +15,7 @@ use visual::semantic::{Purity, Receiver, Scope, SymbolError, Visibility};
 fn emit_and_handler_present_the_declared_parameters() -> Outcome {
     let mut fixture = Fixture::new()?;
     let signal = fixture.declare(&Refactor::CreateSignal { owner: None })?;
-    fixture.rename(signal, "DamageReceived")?;
+    fixture.rename(signal, "damage_received")?;
     fixture.plan_commit(&Refactor::SetParameters {
         id: signal,
         parameters: Vec::from([

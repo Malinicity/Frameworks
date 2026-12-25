@@ -16,6 +16,8 @@ mod linked;
 mod picks;
 #[path = "cases/relay.rs"]
 mod relay;
+#[path = "cases/scoped.rs"]
+mod scoped;
 #[path = "cases/variables.rs"]
 mod variables;
 
@@ -383,6 +385,12 @@ fn golden() -> Result<Symbols, &'static str> {
             what: Held::StateTree(tree),
         });
     }
+    out.contents.push(Content {
+        id: SymbolId::new(26),
+        name: "Warden".into(),
+        what: Held::StateTree(scoped::warden()),
+    });
+    scoped::effects(&mut out);
     Ok(out)
 }
 
@@ -442,6 +450,16 @@ fn rewrite_what_states_core_runs() -> Outcome {
     let text = written(&golden()?)?;
     std::fs::write(GOLDEN, text)?;
     std::fs::write(STALL, written(&stalled())?)?;
+    Ok(())
+}
+
+/// The method has no default, so tree code cannot leave it out by mistake.
+#[test]
+fn every_written_tree_says_what_it_reads_even_when_that_is_nothing() -> Outcome {
+    let text = written(&golden()?)?;
+    let trees = text.matches("impl TreeCode for").count();
+    assert!(trees > 0);
+    assert_eq!(text.matches("fn conditions_read(").count(), trees);
     Ok(())
 }
 
@@ -583,6 +601,25 @@ fn cheap_tests_run_first_and_a_projection_holds_what_follows_it_back() -> Outcom
         at("rise(context.asked.origin, at.at)")?,
     ];
     assert!(order.is_sorted(), "{order:?}\n{text}");
+    Ok(())
+}
+
+#[test]
+fn a_query_asks_for_its_targets_only_when_something_reads_them() -> Outcome {
+    let asked = |query: Query| -> Result<String, &'static str> {
+        let text = written(&symbols_with(Vec::new(), vec![("Look", query)]))?;
+        let body = text.split("about(&self) -> &'static str").nth(1);
+        let group = body.and_then(|body| body.split('"').nth(1));
+        group.map(str::to_owned).ok_or("no group is written")
+    };
+    let mut query = Query {
+        tests: vec![QueryTest::new(Measure::Free)],
+        ..Query::default()
+    };
+    assert_eq!(asked(query.clone())?, "");
+    query.tests.push(QueryTest::new(Measure::Distance));
+    assert_eq!(asked(query)?, "targets");
+    assert_eq!(asked(surround()?)?, "foes");
     Ok(())
 }
 

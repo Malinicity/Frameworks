@@ -532,3 +532,21 @@ fn an_event_of_the_game_counts_apart_from_the_tags_and_costs_no_room() {
         Some(())
     });
 }
+
+#[test]
+fn a_hidden_objective_says_so_and_an_unknown_one_does_not() {
+    check(|| {
+        let secret = ObjectiveDef {
+            hidden: true,
+            ..objective(Goal::Event(ALARM), 1)
+        };
+        let shown = objective(Goal::Event(KILL), 1);
+        let log = QuestLog::new(book(vec![quest(vec![shown, secret])])?);
+        let id = QuestId(0);
+        assert!(!log.objective_hidden(id, ObjectiveId(0)));
+        assert!(log.objective_hidden(id, ObjectiveId(1)));
+        assert!(!log.objective_hidden(id, ObjectiveId(2)));
+        assert!(!log.objective_hidden(QuestId(1), ObjectiveId(1)));
+        Some(())
+    });
+}

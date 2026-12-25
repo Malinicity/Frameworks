@@ -10,6 +10,7 @@ mod gossip;
 mod talks;
 
 use crate::drive::tick;
+use crate::needs;
 use crate::{active, check};
 use dialogue_core::bridge::Keys;
 use dialogue_core::{Action, StateId};
@@ -23,6 +24,7 @@ use inventory_core::{
 use quest_core::reward::Rewards;
 use quest_core::{Abandon, BookBuilder, EventKey, Goal, Mode, ObjectiveDef, QuestDef, QuestId};
 use rpg_godot::{Content, DialogueRunner, ItemBag, QuestJournal, Talk};
+use states_core::TreeCode;
 use states_godot::StateTreeRunner;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -97,10 +99,17 @@ fn content() -> Option<Content> {
     })
 }
 
-/// The world, the content of the cores and the tree.
+/// The written tree and one that asks about a quest.
+static TREES: &[&dyn TreeCode] = &[
+    &written::tree_stall::Tree,
+    &needs::QUESTING,
+    &needs::COUNTING,
+];
+
+/// The world, the content of the cores and the trees.
 pub(crate) fn install(world: World) -> Option<()> {
     rpg_godot::install_game(world, Library::default(), content()?).ok()?;
-    states_godot::install(written::TREES, written::QUERIES);
+    states_godot::install(TREES, written::QUERIES);
     Some(())
 }
 
@@ -127,9 +136,10 @@ pub(crate) async fn drive(check_node: &Gd<Node>) -> bool {
         .signals()
         .task_ended()
         .connect(move |state, ok| heard.borrow_mut().push((state.to_string(), ok)));
+    let needed = needs::drive(&mut runner, &dialogue).await;
     let started = runner.bind_mut().start();
     let talking = dialogue.bind().is_running();
-    let mut held = check("a_state_starts_its_dialogue", started && talking);
+    let mut held = needed & check("a_state_starts_its_dialogue", started && talking);
     tick(&mut runner, 2).await;
     held &= check(
         "the_tree_waits_for_the_dialogue",

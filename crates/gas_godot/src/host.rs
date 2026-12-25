@@ -126,6 +126,7 @@ pub fn install(mut world: World, library: Library) -> Result<(), InstallError> {
         }
     };
     HOST.with_borrow(check)?;
+    crate::audit::say(&library, world.table());
     library.publish(&mut world);
     HOST.with_borrow_mut(|host| {
         check(host)?;

@@ -16,8 +16,8 @@ pub use marks::{
     MAX_CURVE_KEYS, MAX_MARK_TIME,
 };
 pub use motion::{
-    AnimationLayer, AnimationMotion, BlendAxes, BlendPoint, BlendSpace, LayerWeight,
-    ParameterValue, RootMotion, StateAlias,
+    AnimationLayer, AnimationMotion, BlendAxes, BlendAxis, BlendPoint, BlendSpace, BlendSync,
+    LayerWeight, MAX_GRID_DIVISIONS, ParameterValue, RootMotion, StateAlias,
 };
 pub use rules::{AnimationCondition, Comparison, transition_sources};
 
@@ -152,10 +152,10 @@ impl AnimationError {
                 "The path to the AnimationPlayer has at most 256 characters, without control characters."
             }
             Self::Space => {
-                "The points of a blend space are at different places, those of one axis are on it, and two axes take two parameters."
+                "The points of a blend space are at different places, those of one axis are on it, two axes take two parameters, a grid has a minimum below its maximum and 1 to 1024 divisions, and smoothing lasts 0 to 60 seconds."
             }
             Self::Layer => {
-                "A layer weighs 0 to 1 and names at most 128 different tracks of at most 256 characters."
+                "A layer weighs 0 to 1 and names at most 128 different tracks and 128 different branches, each at most 256 characters, a branch as skeleton:bone."
             }
             Self::Root => {
                 "The root motion track has at most 256 characters, and its variables are named as identifiers."

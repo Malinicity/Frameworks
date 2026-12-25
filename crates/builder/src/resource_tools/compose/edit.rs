@@ -1,6 +1,6 @@
 //! The edits of a scene.
 
-use super::super::quote;
+use super::super::{SetRow, quote};
 use super::value::PropertyValue;
 
 /// One edit. A node is named by its place from the root of the scene, `.` for the root, as
@@ -64,6 +64,20 @@ pub enum SceneEdit {
         node: String,
         property: String,
     },
+}
+
+/// What a row of a change of a node takes and puts, as the edit that makes it does.
+pub(in super::super) fn claimed(row: &SetRow) -> Vec<String> {
+    let (node, after) = (row.node.clone(), row.after.clone());
+    match row.property.as_str() {
+        "name" => SceneEdit::Rename { node, name: after },
+        "parent" => SceneEdit::Reparent {
+            node,
+            parent: after,
+        },
+        _ => SceneEdit::Remove { node },
+    }
+    .claims()
 }
 
 /// The numbers as a list of JSON, or `null` when there are none.

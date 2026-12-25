@@ -283,7 +283,7 @@ fn game(made: &Generated) -> Made<PathBuf> {
 }
 
 /// What the preview tells of the game at `project`, in a project of its own.
-fn previewed(made: &Generated, project: &Path) -> Made<Layout> {
+fn previewed(made: &Generated, project: &Path, view: ViewSize) -> Made<Layout> {
     let apart = repository().join("target/preview-of-widget-theme");
     builder::discard(&apart)?;
     builder::sandbox(
@@ -318,7 +318,7 @@ fn previewed(made: &Generated, project: &Path) -> Made<Layout> {
     // Nothing named it but the binary theme.
     assert!(apart.join("face_font.res").is_file());
     Ok(builder::preview_layout(
-        &engine, &apart, "Themed", WINDOW, &cancel,
+        &engine, &apart, "Themed", view, &cancel,
     )?)
 }
 
@@ -357,12 +357,30 @@ fn as_said(laid: &Layout) -> Vec<String> {
     said
 }
 
+/// The pixel Godot drew at a point of the canvas, red first.
+fn pixel(laid: &Layout, [x, y]: [f64; 2]) -> Made<[u8; 4]> {
+    let pixels = laid.pixels.as_ref().ok_or("no picture")?;
+    let [width, height] = laid.screen.canvas;
+    let at = |point: f64, of: f64, side: u32| (point / of * f64::from(side)) as usize;
+    let row = at(y, height, pixels.height) * pixels.width as usize;
+    let first = (row + at(x, width, pixels.width)) * 4;
+    let held = pixels
+        .data
+        .get(first..first + 4)
+        .ok_or("outside the picture")?;
+    Ok(held.try_into()?)
+}
+
+fn sides(laid: &Layout) -> Option<(u32, u32)> {
+    laid.pixels.as_ref().map(|held| (held.width, held.height))
+}
+
 /// The preview at these settings shows what the game run with them says.
 fn matches_game(made: &Generated, project: &Path, mode: &str, aspect: &str) -> Made<Layout> {
     std::fs::write(project.join("project.godot"), settings(mode, aspect))?;
     let said = ran(project, &[])?;
     assert!(!said.contains("Frameworks: the project has no"), "{said}");
-    let laid = previewed(made, project)?;
+    let laid = previewed(made, project, WINDOW)?;
     let canvas = laid.screen.canvas.map(|side| side.to_string()).join(" ");
     let canvas = ["CANVAS ", &canvas].concat();
     assert!(said.contains(&canvas), "{canvas} not in:\n{said}");
@@ -443,6 +461,36 @@ fn a_preview_shows_the_themes_and_the_stretch_the_game_shows() -> Outcome {
     assert!(widths.last() < widths.first(), "{widths:?}");
     assert!(at(&kept, "Corner")?.paint.missing.is_empty());
 
+    // Godot's own picture of the canvas, without the bars round it: the clear color where
+    // there is nothing, the panel, and the letters of the title with the outline of its theme.
+    assert_eq!(sides(&kept), Some((1280, 720)));
+    let empty = pixel(&kept, [600.0, 10.0])?;
+    assert!(empty[0].abs_diff(128) < 3 && empty[1].abs_diff(64) < 3 && empty[2] < 3);
+    assert_eq!(pixel(&kept, [300.0, 200.0])?, [0, 0, 255, 255]);
+    for color in [[0, 255, 0, 255], [0, 0, 255, 255]] {
+        let mut across = (800..1200).map(|x| f64::from(x) / 2.0);
+        let found = across.any(|x| {
+            let mut down = (40..120).map(|y| f64::from(y) / 2.0);
+            down.any(|y| pixel(&kept, [x, y]).is_ok_and(|held| held == color))
+        });
+        assert!(found, "no {color:?} in the title");
+    }
+    // A window larger than the screen is drawn whole; one too large to hand over is laid out
+    // without a picture.
+    let large = ViewSize {
+        width: 3840,
+        height: 2400,
+    };
+    let laid = previewed(&made, &project, large)?;
+    assert_eq!(laid.screen.window, large);
+    assert_eq!(sides(&laid), Some((3840, 2160)));
+    let vast = ViewSize {
+        width: 4200,
+        height: 4200,
+    };
+    let laid = previewed(&made, &project, vast)?;
+    assert_eq!((laid.screen.window, sides(&laid)), (vast, None));
+
     // The canvas grows downwards, and what is anchored to the bottom goes with it.
     let grown = matches_game(&made, &project, "canvas_items", "expand")?;
     assert_eq!(grown.screen.canvas, [640.0, 500.0]);
@@ -454,6 +502,8 @@ fn a_preview_shows_the_themes_and_the_stretch_the_game_shows() -> Outcome {
     assert_eq!(whole.screen.canvas, [640.0, 360.0]);
     assert_eq!(whole.screen.scale, [2.0, 2.0]);
     assert_eq!(whole.screen.offset, [0.0, 140.0]);
+    assert_eq!(sides(&whole), Some((640, 360)));
+    assert_eq!(pixel(&whole, [300.0, 200.0])?, [0, 0, 255, 255]);
 
     // The project theme named by its identity alone, as the editor of the engine writes it.
     let said = ran(&project, &["--", "identity"])?;
@@ -462,7 +512,7 @@ fn a_preview_shows_the_themes_and_the_stretch_the_game_shows() -> Outcome {
     let named = settings("viewport", "keep").replace("res://project_theme.res", uid);
     std::fs::write(project.join("project.godot"), &named)?;
     ran(&project, &["--import"])?;
-    let laid = previewed(&made, &project)?;
+    let laid = previewed(&made, &project, WINDOW)?;
     assert_eq!(fill(&laid, "Box/Play")?, Some(RED));
     assert_eq!(laid.fonts.len(), 1);
     Ok(())

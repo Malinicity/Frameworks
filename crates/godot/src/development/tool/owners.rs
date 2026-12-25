@@ -268,11 +268,12 @@ pub(super) fn faithful(file: &str, root: &Gd<Node>) -> Result<(), String> {
 }
 
 /// The owner of each file the sets change. A change whose object is not held by that owner is
-/// refused before anything is set.
+/// refused before anything is set. A scene whose nodes were `changed` was held to its file before
+/// the first change, and no longer can be.
 pub(super) fn resolve(
     sets: &[Set],
     root: Option<&Gd<Node>>,
-    scene: &str,
+    (scene, changed): (&str, bool),
 ) -> Result<BTreeMap<String, Owner>, String> {
     let mut owners = BTreeMap::new();
     for file in sets.iter().map(|held| &held.file) {
@@ -311,8 +312,10 @@ pub(super) fn resolve(
             ]
             .concat());
         }
-        let disk = on_disk(file, matches!(owner, Owner::Scene(_)))?;
-        if let Some(what) = said.differs(&disk) {
+        let whole = matches!(owner, Owner::Scene(_));
+        if !(whole && changed)
+            && let Some(what) = said.differs(&on_disk(file, whole)?)
+        {
             return Err([file, " is not as the tool holds it: ", &what].concat());
         }
         owners.insert(file.clone(), owner);

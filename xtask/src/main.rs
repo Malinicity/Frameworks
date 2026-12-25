@@ -7,6 +7,7 @@ mod native;
 mod network;
 mod package;
 mod process;
+mod scratch;
 mod sources;
 
 use process::{Runner, failure, write_line};
@@ -129,6 +130,16 @@ fn check(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
     lint(runner, visual_only)
 }
 
+/// Tests write under the repository's own `target`, wherever Cargo builds to.
+fn clear_scratch(runner: &mut Runner) -> io::Result<()> {
+    let stayed = scratch::clear(Path::new("target"))?;
+    if stayed.is_empty() {
+        return Ok(());
+    }
+    let listed = stayed.join(", ");
+    runner.note(&["FRAMEWORKS_SCRATCH_LEFT ", &listed].concat())
+}
+
 fn test(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
     if !visual_only {
         native::build_development(runner)?;
@@ -194,6 +205,7 @@ fn run(runner: &mut Runner) -> io::Result<()> {
         Some("test") if !open => {
             native::prepare(runner, godot)?;
             test(runner, false)?;
+            clear_scratch(runner)?;
             runner.note(
                 "FRAMEWORKS_TEST_PASS (standalone native verification, consumer, GUI and export NOT_RUN)",
             )
@@ -214,8 +226,10 @@ fn run(runner: &mut Runner) -> io::Result<()> {
             native::verify(runner, &engine)?;
             if action.as_deref() == Some("export") {
                 consumer::verify_exports(runner, &engine, templates)?;
+                clear_scratch(runner)?;
                 runner.note("FRAMEWORKS_LOCAL_VERIFY_PASS (GUI NOT_RUN)")
             } else {
+                clear_scratch(runner)?;
                 runner.note("FRAMEWORKS_LOCAL_VERIFY_PASS (GUI and export NOT_RUN)")
             }
         }

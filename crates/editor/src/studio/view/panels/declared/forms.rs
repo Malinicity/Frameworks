@@ -7,11 +7,14 @@ use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use iced::Element;
 use iced::widget::{checkbox, column, pick_list, row, text_input};
+use offered::{accesses, owners, uses};
 use visual::authoring::{Authoring, Refactor};
 use visual::graph::{DataType, Kind, Listen, SymbolId};
 use visual::semantic::{
-    Access, Dispatch, Function, Purity, Receiver, Scope, Symbols, Variable, Visibility,
+    Dispatch, Function, Purity, Receiver, Scope, Symbols, Variable, Visibility,
 };
+
+mod offered;
 
 /// A declaration offered in a pick list, or the absence of one.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -65,14 +68,10 @@ fn membership<'a>(
     symbols: &Symbols,
     owner: Option<SymbolId>,
     visibility: Visibility,
+    signal: bool,
 ) -> Element<'a, Message> {
-    let mut rows = column![chooser(
-        "Owner",
-        classes(symbols, "Document", None),
-        owner,
-        Act::Owner
-    )]
-    .spacing(10);
+    let choices = owners(symbols, owner, signal);
+    let mut rows = column![chooser("Owner", choices, owner, Act::Owner)].spacing(10);
     if owner.is_some() {
         rows = rows.push(field(
             "Visibility",
@@ -179,7 +178,7 @@ impl Studio {
             let form = column![
                 section("⌄  Signal"),
                 self.name_field(),
-                membership(symbols, signal.owner, signal.visibility),
+                membership(symbols, signal.owner, signal.visibility, true),
                 row![
                     action("Add Emit", Some(act(Act::Place(Kind::Emit(id))))),
                     action("Add Handler", Some(act(Act::Place(Kind::Handler(id))))),
@@ -188,7 +187,7 @@ impl Studio {
                 ]
                 .spacing(6)
                 .wrap(),
-                self.port_form(symbols, Rows::PARAMETERS, None),
+                self.port_form(symbols, Rows::SIGNAL, None),
             ];
             return Some(self.finish(form, id));
         }
@@ -265,7 +264,7 @@ impl Studio {
             section("⌄  Function"),
             self.name_field(),
             muted("Press Enter to apply the name. Calls follow it."),
-            membership(symbols, function.owner, function.visibility),
+            membership(symbols, function.owner, function.visibility, false),
             self.deprecation_form(symbols, id),
             crate::access::check(
                 "",
@@ -360,8 +359,8 @@ impl Studio {
                 let name = owner.and_then(|owner| authoring.name(owner.graph));
                 super::property("Local to", name.map_or("Local", |name| name))
             }
-            Scope::Member => membership(symbols, None, variable.visibility),
-            Scope::Class(class) => membership(symbols, Some(class), variable.visibility),
+            Scope::Member => membership(symbols, None, variable.visibility, false),
+            Scope::Class(class) => membership(symbols, Some(class), variable.visibility, false),
         };
         let form = column![
             section("⌄  Variable"),
@@ -393,15 +392,20 @@ impl Studio {
             }
             _ => None,
         };
+        let offered = accesses(variable.scope);
+        let mut nodes = row![].spacing(6);
+        for (label, kind) in uses(variable.id, variable.scope) {
+            nodes = nodes.push(action(label, Some(act(Act::Place(kind)))));
+        }
         let rest: [Element<'a, Message>; 5] = [
             field(
                 "Access",
                 crate::access::choice(
                     "Access",
-                    Access::ALL.to_vec(),
+                    offered.to_vec(),
                     Some(variable.access),
                     |access| act(Act::Access(access)),
-                    pick_list(Access::ALL, Some(variable.access), |access| {
+                    pick_list(offered, Some(variable.access), |access| {
                         act(Act::Access(access))
                     })
                     .text_size(12)
@@ -411,12 +415,7 @@ impl Studio {
             muted("Press Enter to apply a name or a default value."),
             self.export_form(authoring, variable),
             section("⌄  Use in the open graph"),
-            row![
-                action("Add Get", Some(act(Act::Place(Kind::Get(variable.id))))),
-                action("Add Set", Some(act(Act::Place(Kind::Set(variable.id))))),
-            ]
-            .spacing(6)
-            .into(),
+            nodes.into(),
         ];
         // A local is used only inside the function that declares it.
         let kept = !matches!(variable.scope, Scope::Local(_));

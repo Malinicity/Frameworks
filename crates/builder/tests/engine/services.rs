@@ -183,7 +183,8 @@ fn the_frequent_jobs_of_a_game_work_in_the_engine() -> Outcome {
             "MISS [false, (0.0, 0.0), (0.0, 0.0)]",
             "NEAR true[false, 0, []]",
             "RAY3 [true, (4.5, 0.0, 0.0), (-1.0, 0.0, 0.0), @StaticBody3D",
-            "NEAR3 [true, 1, []]",
+            // The static wall is touched, but it is not the class asked for.
+            "NEAR3 [false, 0, []]",
             "FREE [(0.0, 60.0), false, 0] (0.0, 1.0)",
             "FREE3 [(0.0, 60.0, 0.0), false, 0] (0.0, 1.0, 0.0)",
             "BUMP 0.0 true 1",

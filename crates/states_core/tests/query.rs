@@ -44,12 +44,10 @@ impl Probe for Mock {
         Ok(Some(distance(from, to) * 2.0))
     }
     fn targets(&mut self, found: &mut [[f64; 3]]) -> Result<usize, Unavailable> {
-        let mut held = 0;
         for (slot, foe) in found.iter_mut().zip(&self.foes) {
             *slot = *foe;
-            held += 1;
         }
-        Ok(held)
+        Ok(self.foes.len())
     }
 }
 

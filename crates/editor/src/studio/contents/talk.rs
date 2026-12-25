@@ -4,7 +4,7 @@
 use crate::studio::{DockTab, Message, Studio};
 use iced::Task;
 use iced::widget::{operation, scrollable::RelativeOffset};
-use visual::semantic::{Held, Part};
+use visual::semantic::{Act, Held, Part};
 
 #[derive(Clone, Debug)]
 pub enum Msg {
@@ -17,6 +17,8 @@ pub enum Msg {
     Pick(usize, Part, &'static str),
     /// The dialogue a call runs, by the number of its identity.
     Call(usize, u32),
+    /// The row an action stands for, chosen by its name, as the number the beat keeps.
+    Row(usize, u32),
     AddAnswer(usize),
     RemoveAnswer(usize, usize),
 }
@@ -42,6 +44,43 @@ impl State {
 }
 
 const NO_BEAT: &str = "That beat is gone";
+
+/// An event as the number an action keeps and what it is called.
+pub type EventChoice = (u32, String);
+
+/// The events an action may choose among those `names` lists by row, and the one it holds.
+/// `accepted` says which rows a build takes; without it any number is a key. A held number
+/// the build would refuse is still said, as refused.
+pub fn event_choices(
+    names: &[&str],
+    accepted: Option<&[bool]>,
+    held: u32,
+) -> (Vec<EventChoice>, Option<EventChoice>) {
+    let takes = |row: usize| accepted.is_none_or(|rows| rows.get(row) == Some(&true));
+    let offered: Vec<EventChoice> = (Act::FIRST_EVENT..)
+        .zip(names)
+        .enumerate()
+        .filter(|(row, _)| takes(*row))
+        .map(|(_, (number, name))| (number, String::from(*name)))
+        .collect();
+    // A stored event the list does not offer is still shown, as what it is.
+    let lost = || {
+        let row = held.checked_sub(Act::FIRST_EVENT);
+        let named = row.and_then(|row| names.get(usize::try_from(row).ok()?));
+        let said = match (accepted, named) {
+            (None, _) => held.to_string(),
+            (Some(_), Some(name)) => [name, " (refused: its row has a tag)"].concat(),
+            (Some(_), None) => [&held.to_string(), " (refused: no such event)"].concat(),
+        };
+        (held, said)
+    };
+    let now = offered.iter().find(|(number, _)| *number == held);
+    let now = match now {
+        Some(found) => found.clone(),
+        None => lost(),
+    };
+    (offered, Some(now))
+}
 
 impl Studio {
     /// Show the beat at `at` of the dialogue that is selected, when it is still there.
@@ -126,6 +165,12 @@ impl Studio {
             Msg::Call(at, id) => {
                 self.alter_beat("Beat changed", at, |beat| {
                     beat.set(Part::Target, &id.to_string())
+                });
+            }
+            Msg::Row(at, number) => {
+                self.contents.talk.typed = None;
+                self.alter_beat("Beat changed", at, |beat| {
+                    beat.set(Part::Key, &number.to_string())
                 });
             }
             Msg::AddAnswer(at) => {

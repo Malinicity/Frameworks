@@ -20,6 +20,9 @@ pub const MAX_ASKED: u8 = 4;
 pub const MAX_WAIT: u32 = 3_600_000;
 /// Numbers a game keeps for good, one digit of a line each.
 pub const MAX_KEPT: u32 = 10;
+/// Numbers one conversation keeps for itself, one digit of a line each. They share
+/// their slots with what the player types.
+pub const MAX_NUMBERS: u32 = 10;
 /// Actions a run of beats may queue before the game takes them; the runtime holds the same number.
 pub const MAX_QUEUED_ACTIONS: usize = 64;
 
@@ -53,7 +56,8 @@ pub enum Beat {
     /// Asks something of another system, and goes on.
     Do { act: Act, then: Then },
     /// Goes one way when a condition holds and the other when it does not, without asking
-    /// the player. The condition reads the game as it stood when the turn began.
+    /// the player. The condition reads the game as it stood when the turn began, and a
+    /// number of the conversation as it stands.
     Branch {
         check: Check,
         then: Then,
@@ -101,6 +105,11 @@ pub enum Check {
     Tag {
         key: u32,
     },
+    /// A number of the conversation, by its slot.
+    Number {
+        key: u32,
+        at_least: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -130,6 +139,16 @@ pub enum Act {
     },
     /// Adds one to a number the game keeps for good, which a line can show as `{#n}`.
     Count(u32),
+    /// Sets a number of the conversation, which a line can show as `{n}`.
+    SetNumber {
+        key: u32,
+        count: u32,
+    },
+    /// Adds to a number of the conversation; one never set holds zero.
+    AddNumber {
+        key: u32,
+        count: u32,
+    },
 }
 
 impl Then {
@@ -190,14 +209,18 @@ impl Beat {
                 check,
                 then,
                 otherwise,
-            } => (*check != Check::Always && otherwise.within(beats), *then),
+            } => {
+                let asked = *check != Check::Always && check.admit();
+                (asked && otherwise.within(beats), *then)
+            }
             Self::Offer { options } => {
                 if options.is_empty() || options.len() > MAX_OFFERS {
                     return Err(ContentError::Offers);
                 }
                 let each = |offer: &Offer| {
                     let disabled = offer.disabled.as_deref().is_none_or(spoken);
-                    spoken(&offer.text) && disabled && offer.then.within(beats)
+                    let asked = offer.shown.admit() && offer.usable.admit();
+                    spoken(&offer.text) && disabled && asked && offer.then.within(beats)
                 };
                 return if options.iter().all(each) {
                     Ok(())
@@ -220,6 +243,17 @@ impl Act {
             Self::GiveItem { count, .. } | Self::TakeItem { count, .. } => count > 0,
             Self::Trade { count, units, .. } => count > 0 && units > 0,
             Self::Count(number) => number < MAX_KEPT,
+            Self::SetNumber { key, .. } => key < MAX_NUMBERS,
+            Self::AddNumber { key, count } => key < MAX_NUMBERS && count > 0,
+            _ => true,
+        }
+    }
+}
+
+impl Check {
+    const fn admit(self) -> bool {
+        match self {
+            Self::Number { key, .. } => key < MAX_NUMBERS,
             _ => true,
         }
     }

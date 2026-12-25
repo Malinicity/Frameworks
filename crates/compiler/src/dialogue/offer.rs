@@ -66,6 +66,10 @@ impl File {
                 )
             })
             .collect();
+        for offer in options {
+            self.needs(offer.shown);
+            self.needs(offer.usable);
+        }
         let mutable = if sets.is_empty() { "" } else { "mut " };
         self.shown |= !sets.is_empty();
         put(

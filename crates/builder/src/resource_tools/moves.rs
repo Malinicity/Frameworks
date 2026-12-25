@@ -2,9 +2,13 @@
 //! still be done. Nothing here moves a file; it settles what would move and what stops it.
 
 mod refs;
+mod rewrite;
+mod written;
 
-pub(super) use refs::{external, folder_of, resolved};
+pub(super) use refs::{folder_of, resolved};
+pub(super) use written::external;
 
+use super::Replace;
 use super::others::untouched;
 use crate::paths;
 use compiler::Fnv;
@@ -87,6 +91,19 @@ pub struct Row {
 }
 
 impl Row {
+    /// The rows of a plan that also writes the `rewritten` files, asked again before it is applied:
+    /// refused as [`expand`] is, except that what those files say of a moved file is taken to be
+    /// written anew.
+    pub fn planned(
+        root: &Path,
+        pairs: &[(String, String)],
+        rewritten: &[String],
+        cancel: &AtomicBool,
+    ) -> Result<Vec<Self>, String> {
+        let may = |name: &str| rewritten.iter().any(|held| held == name);
+        plan(root, pairs, &Known::new(), &mut Vec::new(), &may, cancel)
+    }
+
     /// The same row done the other way.
     pub fn reversed(&self) -> Self {
         Self {
@@ -195,14 +212,28 @@ pub fn expand(
     pairs: &[(String, String)],
     cancel: &AtomicBool,
 ) -> Result<Vec<Row>, String> {
-    expand_known(root, pairs, &Known::new(), cancel)
+    let mut files = Vec::new();
+    plan(root, pairs, &Known::new(), &mut files, &|_| false, cancel)
 }
 
-/// [`expand`], with what the engine said some binary containers name.
+/// [`expand`] for a preview, with what the engine said some binary containers name. What other
+/// files of text say of a moved one is written anew into `files`.
 pub(in super::super) fn expand_known(
     root: &Path,
     pairs: &[(String, String)],
     known: &Known,
+    files: &mut Vec<Replace>,
+    cancel: &AtomicBool,
+) -> Result<Vec<Row>, String> {
+    plan(root, pairs, known, files, &|_| true, cancel)
+}
+
+fn plan(
+    root: &Path,
+    pairs: &[(String, String)],
+    known: &Known,
+    files: &mut Vec<Replace>,
+    may: &dyn Fn(&str) -> bool,
     cancel: &AtomicBool,
 ) -> Result<Vec<Row>, String> {
     let mut rows: Vec<Row> = Vec::new();
@@ -240,7 +271,7 @@ pub(in super::super) fn expand_known(
         if refs::extension_of(&to) != kind {
             return Err(["A moved file keeps its type: res://", &to].concat());
         }
-        relocation(root, &from, &to)?;
+        relocation(&from, &to)?;
         for end in BESIDE {
             let (a, b) = ([&from, end].concat(), [&to, end].concat());
             let present = |name: &str| paths::present(&full(root, name)).map_err(|e| e.to_string());
@@ -272,7 +303,7 @@ pub(in super::super) fn expand_known(
             return Err(["Overlapping source and destination: ", &row.from].concat());
         }
     }
-    refs::holding(root, &primaries, known, cancel)?;
+    refs::holding(root, &primaries, known, files, may, cancel)?;
     Ok(rows)
 }
 
@@ -304,34 +335,14 @@ pub fn ready(root: &Path, row: &Row) -> Result<(), String> {
     Ok(())
 }
 
-/// The relative paths a file writes must still mean the same thing after it moves.
-fn relocation(root: &Path, from: &str, to: &str) -> Result<(), String> {
-    let (before, after) = (folder_of(from), folder_of(to));
-    if before == after {
-        return Ok(());
-    }
-    if refs::opaque(from) {
+/// A binary file that changes folders may name what would no longer be where it says.
+fn relocation(from: &str, to: &str) -> Result<(), String> {
+    if folder_of(from) != folder_of(to) && refs::opaque(from) {
         return Err([
             from,
             " is binary and what it refers to cannot be checked, so it stays in its folder",
         ]
         .concat());
-    }
-    let bytes = read(&full(root, from))?;
-    let text = String::from_utf8_lossy(&bytes);
-    let unread = || ["Not read, so nothing moves: res://", from].concat();
-    for path in refs::written(&refs::extension_of(from), &text).ok_or_else(unread)? {
-        if resolved(before, &path) != resolved(after, &path) {
-            return Err([
-                from,
-                " has a relative reference to ",
-                &path,
-                ". Nothing moves: change it to a res:// path in res://",
-                from,
-                " first, then Preview again",
-            ]
-            .concat());
-        }
     }
     Ok(())
 }

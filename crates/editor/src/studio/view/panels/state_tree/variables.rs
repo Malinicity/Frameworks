@@ -1,5 +1,6 @@
 //! The variables of a tree, and what a state needs of them.
 
+use super::tasks::{RowAt, rows_of};
 use super::{NARROW, Named, TreeValue, WIDE, held_at, labelled, muted, say};
 use crate::studio::contents::TreeMsg;
 use crate::studio::view::action;
@@ -122,7 +123,7 @@ impl Studio {
         crate::access::field(label, input)
     }
 
-    /// The row a value of the game is read from, under the name of that row.
+    /// The row a value of the game is read from, chosen by its name.
     fn source_input<'a>(
         &'a self,
         at: usize,
@@ -134,17 +135,18 @@ impl Studio {
             VariablePart::Over => held.start.over_shown(),
             _ => Some(held.start.shown()),
         };
+        let number: Option<u32> = number.and_then(|number| number.parse().ok());
         let document = self.workspace.document();
         let symbols = document.map(|held| held.authoring().symbols());
-        let name = held
-            .start
-            .rows()
-            .zip(symbols)
-            .and_then(|(rows, symbols)| symbols.row_name(rows, number?.parse().ok()?));
-        let said = [label, " · ", name.map_or("no such row", |name| name)].concat();
-        column![muted(said), self.variable_field(at, part, label, held)]
-            .spacing(2)
-            .into()
+        let reads = held.start.rows().zip(symbols);
+        let rows = reads.map_or_else(Vec::new, |(reads, symbols)| rows_of(symbols, reads));
+        let now = rows.iter().find(|row| Some(row.number) == number).cloned();
+        let pick = move |row: RowAt| say(TreeMsg::PickSource(at, part, row.number));
+        let picker = pick_list(rows.clone(), now.clone(), pick)
+            .placeholder("no such row")
+            .text_size(11)
+            .width(WIDE);
+        labelled(label, crate::access::choice(label, rows, now, pick, picker))
     }
 
     /// The local values every run of the tree starts from.

@@ -157,3 +157,79 @@ fn a_quest_that_the_book_could_not_hold_is_refused_by_name() {
         Err(why) if why.contains("quest")
     ));
 }
+
+/// Says `value` in the field of one row of the table at `table` of the sample.
+fn say(symbols: &mut Symbols, table: usize, row: usize, field: u32, value: Literal) {
+    if let Some(Held::Table(held)) = symbols.contents.get_mut(table).map(|held| &mut held.what)
+        && let Some(row) = held.rows.get_mut(row)
+        && let Literal::Record { fields, .. } = &mut row.value
+    {
+        let id = SymbolId::new(field);
+        let mut said = fields.to_vec();
+        said.retain(|(at, _)| *at != id);
+        said.push((id, value));
+        said.sort_by_key(|(at, _)| *at);
+        *fields = said.into();
+    }
+}
+
+/// The sample with `count` more objectives for its first quest, which has one.
+fn crowded(count: usize) -> Symbols {
+    let mut symbols = sample();
+    if let Some(Held::Table(table)) = symbols.contents.get_mut(1).map(|held| &mut held.what)
+        && let Some(first) = table.rows.first().cloned()
+    {
+        table.rows.extend(std::iter::repeat_n(first, count));
+    }
+    symbols
+}
+
+#[test]
+fn a_quest_with_more_objectives_than_the_log_counts_is_refused() {
+    assert!(compiler::content(&crowded(15)).is_ok());
+    assert_eq!(
+        compiler::content(&crowded(16)),
+        Err("A quest has at most 16 objectives.")
+    );
+}
+
+#[test]
+fn a_quest_with_no_required_objective_is_refused() {
+    let mut bad = sample();
+    say(&mut bad, 1, 0, 205, Literal::Boolean(true));
+    assert_eq!(
+        compiler::content(&bad),
+        Err("Every quest needs an objective that is not optional.")
+    );
+}
+
+#[test]
+fn an_objective_with_a_target_below_one_is_refused() {
+    for target in [0, -1] {
+        let mut bad = sample();
+        say(&mut bad, 1, 0, 204, Literal::Integer(target));
+        assert_eq!(
+            compiler::content(&bad),
+            Err("Target of an objective is a whole number from 1."),
+            "{target}"
+        );
+    }
+}
+
+#[test]
+fn quests_that_require_each_other_are_refused() {
+    let circle = Err("The requirements of quests cannot go in a circle.");
+    // `patrol` requires `gather`, which here requires `patrol` in turn.
+    let mut bad = sample();
+    if let Some(Held::Table(table)) = bad.contents.get_mut(2).map(|held| &mut held.what)
+        && let Some(first) = table.rows.first().cloned()
+    {
+        table.rows.push(first);
+    }
+    say(&mut bad, 2, 1, 301, text("gather"));
+    say(&mut bad, 2, 1, 303, text("patrol"));
+    assert_eq!(compiler::content(&bad), circle);
+    let mut own = sample();
+    say(&mut own, 2, 0, 303, text("patrol"));
+    assert_eq!(compiler::content(&own), circle);
+}

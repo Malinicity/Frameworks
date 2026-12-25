@@ -148,6 +148,15 @@ pub(crate) fn read(reader: &str, check: Check) -> String {
         ]
         .concat(),
         Check::Tag { key } => [reader, ".has_tag(", &key.to_string(), ")"].concat(),
+        // A number of the conversation is read from its session, not from the game.
+        Check::Number { key, at_least } => [
+            "matches!(cx.session.get(cx.memory, VarId::Session(",
+            &key.to_string(),
+            ")), Ok(Value::Int(held)) if held >= ",
+            &at_least.to_string(),
+            ")",
+        ]
+        .concat(),
         Check::Attribute { key, at_least } => [
             reader,
             ".attribute(",
@@ -185,6 +194,8 @@ pub(crate) fn action(act: Act) -> String {
         Act::PlayCue(_) => "PlayCue",
         Act::ActivateAbility(_) => "ActivateAbility",
         Act::Count(_) => "Count",
+        Act::SetNumber { .. } => "SetNumber",
+        Act::AddNumber { .. } => "AddNumber",
         Act::GiveItem { .. } => "GiveItem",
         Act::TakeItem { .. } => "TakeItem",
         Act::Trade { .. } => "Trade",

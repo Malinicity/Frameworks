@@ -11,7 +11,7 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use visual::authoring::Refactor;
 use visual::catalog::Form;
-use visual::graph::{Kind, Pin, Refer, Service, ValueType};
+use visual::graph::{Kind, Pin, Refer, Service, SymbolId, ValueType};
 
 /// Run `project` headless for a few frames: whether it ended well, and all it printed.
 fn run(project: &Path, asked: &[&str]) -> Made<(bool, String)> {
@@ -55,20 +55,16 @@ fn what_cannot_be_previewed_is_refused_and_nothing_is_left_behind() -> Outcome {
     Ok(())
 }
 
-/// A descendant with a life of its own is never copied into the tree of the preview.
-#[test]
-fn a_construction_that_makes_an_active_node_is_not_shown() -> Outcome {
+/// Gives `class`, a Node2D, a construction that adds a child of `child`, builds it and shows it.
+fn previewed(
+    mut fixture: Fixture,
+    class: SymbolId,
+    child: SymbolId,
+    into: &str,
+) -> Made<(bool, String)> {
     let engine = crate::catalog::catalog()?;
-    let mut fixture = Fixture::new(0xc07)?;
-    let class = fixture.class("Ticking")?;
-    let mut taken = Vec::new();
-    for name in ["Node2D", "Timer"] {
-        let offer = engine.offer_class(name).ok_or("no class")?;
-        taken.push(fixture.declare(&Refactor::Take(Box::new(offer)))?);
-    }
-    let [base, timer] = taken[..] else {
-        return Err("two classes were asked for".into());
-    };
+    let offer = engine.offer_class("Node2D").ok_or("no class")?;
+    let base = fixture.declare(&Refactor::Take(Box::new(offer)))?;
     let found = engine.member("Node", "add_child", |form| {
         matches!(form, Form::Method { .. })
     });
@@ -83,25 +79,25 @@ fn a_construction_that_makes_an_active_node_is_not_shown() -> Outcome {
     let graph = built.graph.ok_or("no graph")?;
     let session = fixture.authoring.session(graph).ok_or("no body")?;
     let entry = session.graph().nodes().next().ok_or("no entry")?.id();
-    let made = fixture.place_in(graph, Kind::Service(Service::Create, Some(timer)))?;
+    let made = fixture.place_in(graph, Kind::Service(Service::Create, Some(child)))?;
     let added = fixture.place_in(graph, Kind::Call(add))?;
     let this = fixture.place_in(graph, Kind::Refer(Refer::Itself(class)))?;
     let session = fixture.authoring.session(graph).ok_or("no body")?;
     let node = session.graph().node(added).ok_or("no node")?;
     let mut pins = node.inputs().iter();
-    let child = pins.find(|spec| matches!(spec.ty, ValueType::Data(_)) && spec.pin != Pin::Target);
-    let child = child.ok_or("it takes nothing")?.pin;
+    let taken = pins.find(|spec| matches!(spec.ty, ValueType::Data(_)) && spec.pin != Pin::Target);
+    let taken = taken.ok_or("it takes nothing")?.pin;
     for (from, to) in [
         ((entry, Pin::Next), (made, Pin::Enter)),
         ((made, Pin::Next), (added, Pin::Enter)),
         ((this, Pin::Value), (added, Pin::Target)),
-        ((made, Pin::Slot(0)), (added, child)),
+        ((made, Pin::Slot(0)), (added, taken)),
     ] {
         fixture.connect_in(graph, from, to)?;
     }
     let input = Input::capture(&fixture.authoring, |_| None)?;
     let generated = compile(&input.against(None))?;
-    let project = repository().join("target/game-project-inert");
+    let project = repository().join("target").join(into);
     {
         let _turn = crate::TURN
             .lock()
@@ -113,12 +109,43 @@ fn a_construction_that_makes_an_active_node_is_not_shown() -> Outcome {
         fs::write(project.join("project.godot"), "config_version=5\n")?;
         install(&built.generation, &project)?;
     }
-    let (ended, said) = preview(&project, &["Ticking"])?;
-    assert!(!ended, "{said}");
-    assert!(
-        said.contains("Preview cannot safely display Timer"),
-        "{said}"
-    );
+    preview(&project, &["Ticking"])
+}
+
+/// A descendant with a life of its own is never copied into the tree of the preview.
+#[test]
+fn a_construction_that_makes_an_active_node_is_not_shown() -> Outcome {
+    let mut fixture = Fixture::new(0xc07)?;
+    let class = fixture.class("Ticking")?;
+    let offer = crate::catalog::catalog()?
+        .offer_class("Timer")
+        .ok_or("no class")?;
+    let timer = fixture.declare(&Refactor::Take(Box::new(offer)))?;
+    let (ended, said) = previewed(fixture, class, timer, "game-project-inert")?;
+    // The timer is left out and said; the rest is shown.
+    assert!(ended, "{said}");
+    assert!(said.contains("Not shown: Timer"), "{said}");
+    assert!(!said.contains("leaked"), "{said}");
+    Ok(())
+}
+
+/// A child of a class of the game is part of what the construction makes: it is shown as the
+/// engine class it extends.
+#[test]
+fn a_child_of_a_class_of_the_game_is_shown_as_the_class_it_extends() -> Outcome {
+    let engine = crate::catalog::catalog()?;
+    let mut fixture = Fixture::new(0xc08)?;
+    let class = fixture.class("Ticking")?;
+    let marker = fixture.class("Marker")?;
+    let offer = engine.offer_class("Sprite2D").ok_or("no class")?;
+    let base = fixture.declare(&Refactor::Take(Box::new(offer)))?;
+    fixture.commit(&Refactor::Reparent {
+        class: marker,
+        base: Some(base),
+    })?;
+    let (ended, said) = previewed(fixture, class, marker, "game-project-own-child")?;
+    assert!(ended, "{said}");
+    assert!(!said.contains("Not shown"), "{said}");
     assert!(!said.contains("leaked"), "{said}");
     Ok(())
 }

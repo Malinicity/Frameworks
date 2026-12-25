@@ -5,7 +5,7 @@ use crate::origin::PartKind;
 use crate::states::parts::part;
 use crate::states::{Duty, Words};
 use visual::graph::Float;
-use visual::semantic::{TreeTask, TreeValue};
+use visual::semantic::{Check, TreeTask, TreeValue};
 
 /// A task that writes its variable and succeeds.
 fn writing(need: &str, slot: &str, write: &str) -> String {
@@ -74,6 +74,25 @@ impl Tree<'_> {
         method(
             "derived(&self) -> &'static [(u16, Derived)]",
             &text(&["        &[", &read.join(", "), "]\n"]),
+        )
+    }
+
+    /// `conditions_read`: whether the states ask about an item or a quest.
+    pub(super) fn conditions_read(&self) -> String {
+        let mut asked = self.states.iter().map(|state| state.asks);
+        let items = asked.any(|check| matches!(check, Check::Item { .. }));
+        let mut asked = self.states.iter().map(|state| state.asks);
+        let quests = asked.any(|check| matches!(check, Check::Quest { .. }));
+        let (items, quests) = (items.to_string(), quests.to_string());
+        method(
+            "conditions_read(&self) -> Reads",
+            &text(&[
+                "        Reads {\n            items: ",
+                &items,
+                ",\n            quests: ",
+                &quests,
+                ",\n        }\n",
+            ]),
         )
     }
 

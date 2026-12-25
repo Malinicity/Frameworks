@@ -100,7 +100,7 @@ const PROGRESS: [&str; 12] = [
 ];
 
 /// Native visual types with inert lifecycle; a different type is not silently replaced with an
-/// empty node. Only the root and the controls under it may be generated classes.
+/// empty node. A node of a generated class is shown as the engine class it extends.
 fn properties(kind: &str) -> Option<Vec<&'static str>> {
     let more = |base: &[&'static str], extra: &[&'static str]| [base, extra].concat();
     Some(match kind {
@@ -160,17 +160,15 @@ fn core(class: &str) -> bool {
     ClassDb::singleton().class_get_api_type(&StringName::from(class)) == ApiType::CORE
 }
 
-fn display_type(node: &Gd<Node>, is_root: bool) -> String {
+fn display_type(node: &Gd<Node>) -> String {
     let db = ClassDb::singleton();
     let mut kind = node.get_class().to_string();
-    // A control of a generated class under the root is an instance of another widget: it is
-    // shown as the engine class it extends, with what it holds.
-    if is_root || node.clone().try_cast::<Control>().is_ok() {
-        while !kind.is_empty() && !core(&kind) {
-            kind = db
-                .get_parent_class(&StringName::from(kind.as_str()))
-                .to_string();
-        }
+    // A node of a generated class is shown as the engine class it extends, with what it
+    // holds. Only engine types are made: no code of the project runs in the copy.
+    while !kind.is_empty() && !core(&kind) {
+        kind = db
+            .get_parent_class(&StringName::from(kind.as_str()))
+            .to_string();
     }
     for (blind, shown) in BLIND {
         if db.is_parent_class(&StringName::from(kind.as_str()), &StringName::from(blind)) {
@@ -216,7 +214,13 @@ fn overrides(from: &Gd<Node>, to: &mut Gd<Node>) -> Result<(), Refusal> {
 }
 
 /// Give `copy` what `node` holds, and a copy of each node under it.
-fn fill(node: &Gd<Node>, copy: &mut Gd<Node>, shown: &[&str], depth: usize) -> Result<(), Refusal> {
+fn fill(
+    node: &Gd<Node>,
+    copy: &mut Gd<Node>,
+    (shown, left_out): (&[&str], bool),
+    depth: usize,
+    left: &mut Option<Vec<String>>,
+) -> Result<(), Refusal> {
     for property in shown {
         let value = node.get(*property);
         if !plain(&value) {
@@ -225,8 +229,9 @@ fn fill(node: &Gd<Node>, copy: &mut Gd<Node>, shown: &[&str], depth: usize) -> R
         copy.set(*property, &value);
     }
     overrides(node, copy)?;
-    if let Ok(mesh) = node.clone().try_cast::<MeshInstance3D>() {
-        let mut target = copy.clone().cast::<MeshInstance3D>();
+    if let Ok(mesh) = node.clone().try_cast::<MeshInstance3D>()
+        && let Ok(mut target) = copy.clone().try_cast::<MeshInstance3D>()
+    {
         for index in 0..mesh.get_surface_override_material_count() {
             let material: Option<Gd<Material>> = mesh.get_surface_override_material(index);
             let fine = material.as_ref().is_none_or(|held| {
@@ -238,9 +243,10 @@ fn fill(node: &Gd<Node>, copy: &mut Gd<Node>, shown: &[&str], depth: usize) -> R
             target.set_surface_override_material(index, material.as_ref());
         }
     }
+    // What is inside a node that is left out is its own.
     for child in node
         .get_children_ex()
-        .include_internal(true)
+        .include_internal(!left_out)
         .done()
         .iter_shared()
     {
@@ -253,16 +259,39 @@ fn fill(node: &Gd<Node>, copy: &mut Gd<Node>, shown: &[&str], depth: usize) -> R
             ")".to_owned(),
         ]
         .concat());
-        let inner = display_only(&child, false, depth + 1)?;
+        let inner = display_only(&child, depth + 1, left)?;
         copy.add_child(&inner);
     }
     Ok(())
 }
 
+/// What places the children of a node the preview does not copy.
+fn placing(kind: &str) -> &'static str {
+    let db = ClassDb::singleton();
+    let kind = StringName::from(kind);
+    for base in ["Control", "Node2D", "Node3D"] {
+        if db.is_parent_class(&kind, &StringName::from(base)) {
+            return base;
+        }
+    }
+    "Node"
+}
+
+/// How the list of what is left out names a node: a name the engine made up says nothing.
+fn told(name: &str, kind: &str) -> String {
+    if name.is_empty() || name.starts_with('@') {
+        String::from(kind)
+    } else {
+        [name, " (", kind, ")"].concat()
+    }
+}
+
+/// The copy of `node` and of what is under it. A node of a class the preview does not copy is
+/// refused; with `left` it is named there instead, and only places what it holds.
 pub(super) fn display_only(
     node: &Gd<Node>,
-    is_root: bool,
     depth: usize,
+    left: &mut Option<Vec<String>>,
 ) -> Result<Gd<Node>, Refusal> {
     let called = node.get_name().to_string();
     if node.get_script().is_some() {
@@ -271,9 +300,20 @@ pub(super) fn display_only(
     if depth > DEEPEST {
         return Err(Refusal::TooDeep(called));
     }
-    let kind = display_type(node, is_root);
-    let Some(shown) = properties(&kind) else {
-        return Err(Refusal::Unsupported { kind, node: called });
+    let mut kind = display_type(node);
+    let (shown, left_out) = match properties(&kind) {
+        Some(shown) => (shown, false),
+        None => {
+            let Some(named) = left.as_mut() else {
+                return Err(Refusal::Unsupported { kind, node: called });
+            };
+            named.push(told(&called, &kind));
+            kind = String::from(placing(&kind));
+            let Some(placed) = properties(&kind) else {
+                return Err(Refusal::Unmade(kind));
+            };
+            (placed, true)
+        }
     };
     let db = ClassDb::singleton();
     let mut copy = db
@@ -285,7 +325,7 @@ pub(super) fn display_only(
         copy.set_name(&called);
     }
     copy.set_process_mode(ProcessMode::DISABLED);
-    match fill(node, &mut copy, &shown, depth) {
+    match fill(node, &mut copy, (&shown, left_out), depth, left) {
         Ok(()) => Ok(copy),
         Err(why) => {
             copy.free();

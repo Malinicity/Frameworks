@@ -1,10 +1,12 @@
 //! What the files of a project name, and whether one of them holds a file that would move. What
 //! cannot be looked into is taken to hold it.
 
-use super::{BESIDE, Known, key, read};
-use crate::json::{self, Json};
+use super::rewrite::{Because, Moved, retold};
+use super::{Known, OWN, key, ordinary, read, single};
 use crate::paths;
 use crate::project::{Text, project_files};
+use crate::resource_tools::Replace;
+use crate::resource_tools::others::untouched;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -102,121 +104,6 @@ pub(super) fn opaque(relative: &str) -> bool {
     BINARY.contains(&extension.as_str()) || CONTAINERS.contains(&extension.as_str())
 }
 
-/// The paths a scene or a resource of text names, or nothing when it is not one.
-pub(in super::super) fn external(source: &str) -> Option<Vec<String>> {
-    let text = Text::read(source.to_owned()).ok()?;
-    let held = text.sections.iter();
-    let held = held.filter(|section| text.tag(section) == "ext_resource");
-    Some(
-        held.filter_map(|section| text.named(section, "path"))
-            .collect(),
-    )
-}
-
-/// The texture a line of a material names, after the options before it. A name keeps its spaces.
-fn textures(line: &str) -> Vec<String> {
-    let Some((keyword, after)) = line.trim().split_once(char::is_whitespace) else {
-        return Vec::new();
-    };
-    let keyword = keyword.to_ascii_lowercase();
-    let textured = keyword.starts_with("map_")
-        || matches!(
-            keyword.as_str(),
-            "bump" | "disp" | "decal" | "refl" | "norm"
-        );
-    if !textured {
-        return Vec::new();
-    }
-    let mut rest = after.trim();
-    while let Some((option, after)) = rest.split_once(char::is_whitespace)
-        && option.starts_with('-')
-    {
-        let most = match option {
-            "-o" | "-s" | "-t" => 3,
-            "-mm" => 2,
-            "-blendu" | "-blendv" | "-bm" | "-boost" | "-cc" | "-clamp" | "-imfchan"
-            | "-texres" | "-type" => 1,
-            // What it takes is not known: the whole and its last word are both looked for.
-            _ => {
-                let last = rest.split_whitespace().last();
-                return [Some(rest), last]
-                    .into_iter()
-                    .flatten()
-                    .map(str::to_owned)
-                    .collect();
-            }
-        };
-        rest = after.trim_start();
-        for _ in 0..most {
-            let Some((value, after)) = rest.split_once(char::is_whitespace) else {
-                break;
-            };
-            if most == 3 && value.parse::<f64>().is_err() {
-                break;
-            }
-            rest = after.trim_start();
-        }
-    }
-    vec![rest.to_owned()]
-}
-
-fn uri_decoded(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::new();
-    let mut at = 0;
-    while let Some(byte) = bytes.get(at) {
-        let code = bytes
-            .get(at + 1..at + 3)
-            .and_then(|pair| std::str::from_utf8(pair).ok())
-            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
-        match (*byte, code) {
-            (b'%', Some(code)) => {
-                out.push(code);
-                at += 3;
-            }
-            (byte, _) => {
-                out.push(byte);
-                at += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// What a file of each kind names by a path, or nothing when it cannot be read as its kind.
-pub(super) fn written(extension: &str, text: &str) -> Option<Vec<String>> {
-    let mut found = Vec::new();
-    match extension {
-        "tscn" | "tres" => found = external(text)?,
-        "gltf" => {
-            let held = json::parse(text)?;
-            for list in ["buffers", "images"] {
-                let rows = held.get(list).map_or(&[][..], Json::list);
-                let uris = rows.iter().filter_map(|row| row.get("uri"));
-                found.extend(uris.filter_map(Json::text).map(uri_decoded));
-            }
-        }
-        "gdshader" | "gdshaderinc" => {
-            let lines = text.lines().map(str::trim_start);
-            let included = lines.filter(|line| line.starts_with("#include"));
-            found.extend(included.filter_map(|line| line.split('"').nth(1).map(str::to_owned)));
-        }
-        // One name with spaces, or several names: both are looked for.
-        "obj" => {
-            for line in text.lines() {
-                if let Some(rest) = line.trim().strip_prefix("mtllib") {
-                    found.push(rest.trim().to_owned());
-                    found.extend(rest.split_whitespace().map(str::to_owned));
-                }
-            }
-        }
-        "mtl" => found.extend(text.lines().flat_map(textures)),
-        _ => {}
-    }
-    found.retain(|path| !path.is_empty());
-    Some(found)
-}
-
 /// The unique id a file has: in its own header, beside it, or in the record of its import.
 fn unique_id(root: &Path, relative: &str) -> Result<Option<String>, String> {
     let unread = |name: &str| ["Not read, so nothing moves: res://", name].concat();
@@ -308,35 +195,42 @@ fn listable(root: &Path, relative: &str) -> bool {
     ) || root.join([relative, ".import"].concat()).is_file()
 }
 
-/// Why the files cannot move, or nothing when no other file of the project names them, by path or
-/// by unique id. A path a program puts together as it runs cannot be seen: that is the limit of
-/// this look, and what the author is told to check.
+/// Why the files cannot move, or nothing when what other files of the project say of them can be
+/// written anew: by path in text, which is added to `files` when `may` allows writing that file.
+/// A file already there is written over what it would hold. A unique id moves with its file, so
+/// text that names one only by it stays true. A path a program puts together as it runs cannot be
+/// seen: that is the limit of this look, and what the author is told to check.
 pub(super) fn holding(
     root: &Path,
     primaries: &[(String, String)],
     known: &Known,
+    files: &mut Vec<Replace>,
+    may: &dyn Fn(&str) -> bool,
     cancel: &AtomicBool,
 ) -> Result<(), String> {
+    if primaries.is_empty() {
+        return Ok(());
+    }
     let mut wanted: Vec<(&str, Vec<String>)> = Vec::new();
-    for (from, _) in primaries {
+    let mut moved = Moved::new();
+    for (from, to) in primaries {
         let mut names = vec![["res://", from].concat()];
         names.extend(unique_id(root, from)?);
         wanted.push((from, names));
+        moved.insert(from, to);
     }
-    let files = project_files(root, &NAMING, cancel).map_err(|error| error.to_string())?;
-    for path in files {
+    let all = project_files(root, &NAMING, cancel).map_err(|error| error.to_string())?;
+    for path in all {
         let relative = path
             .strip_prefix(root)
             .map_err(|_| String::from("A file outside the project"))?
             .to_string_lossy()
             .replace('\\', "/");
-        if primaries
-            .iter()
-            .any(|(from, _)| BESIDE.iter().any(|end| [from, *end].concat() == relative))
-        {
+        let extension = extension_of(&relative);
+        // What a moved file that is not text names was settled by where it may go.
+        if moved.contains_key(relative.as_str()) && opaque(&relative) {
             continue;
         }
-        let extension = extension_of(&relative);
         let unchecked = |from: &str| {
             [
                 "res://",
@@ -395,20 +289,64 @@ pub(super) fn holding(
             }
         }
         let unread = || ["Not read, so nothing moves: res://", &relative].concat();
-        let mut text = String::from_utf8_lossy(&bytes).into_owned();
+        let held = files.iter().position(|held| held.path == relative);
+        let source = held
+            .and_then(|at| files.get(at))
+            .map_or(&bytes, |held| &held.after);
+        let mut text = String::from_utf8_lossy(source).into_owned();
+        // Only a text that reads whole is written back.
+        let whole = text.as_bytes() == source;
         if extension == "fwdoc" {
             text = without_moves(&text).ok_or_else(unread)?;
         }
-        let relatives = written(&extension, &text).ok_or_else(unread)?;
-        for (from, names) in &wanted {
-            let direct = names.iter().any(|name| text.contains(name.as_str()));
-            let by_path = relatives
-                .iter()
-                .any(|path| resolved(folder_of(&relative), path).as_deref() == Some(*from));
-            if direct || by_path {
-                return Err(refers(from));
-            }
+        let why = |because| match because {
+            Because::Unread => unread(),
+            Because::Refers(from) => refers(&from),
+            Because::Relative(path) => [
+                &relative,
+                " has a relative reference to ",
+                &path,
+                ". Nothing moves: change it to a res:// path in res://",
+                &relative,
+                " first, then Preview again",
+            ]
+            .concat(),
+        };
+        let Some((after, because)) = retold(root, &relative, &text, &moved).map_err(why)? else {
+            continue;
+        };
+        if !whole {
+            return Err(unread());
         }
+        if !may(&relative) {
+            return Err(why(because));
+        }
+        writable(root, &relative)?;
+        match held.and_then(|at| files.get_mut(at)) {
+            Some(held) => held.after = after.into_bytes(),
+            None => files.push(Replace {
+                path: relative,
+                before: bytes,
+                after: after.into_bytes(),
+            }),
+        }
+    }
+    Ok(())
+}
+
+/// Whether the references of `relative` may be written: the file is one of the game's own.
+fn writable(root: &Path, relative: &str) -> Result<(), String> {
+    untouched(root, relative)?;
+    let ours = relative
+        .split('/')
+        .any(|part| OWN.contains(&key(part).as_str()));
+    if ours || !ordinary(root, relative, Some(false)) || !single(&root.join(relative)) {
+        return Err([
+            "res://",
+            relative,
+            " names a moved file and is not one Frameworks writes, so nothing moves",
+        ]
+        .concat());
     }
     Ok(())
 }

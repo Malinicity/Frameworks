@@ -100,7 +100,15 @@ impl Builder<'_, '_> {
                     return self.goto(frame, id, out);
                 }
                 let back = Pin::Slot(turn.saturating_add(1));
-                Ok(Term::Goto(self.held(at, out, back)?))
+                let told = self.faults.len();
+                let target = self.held(at, out, back)?;
+                // A path that broke off may never come back, so the turns
+                // after it are lowered from here.
+                if self.faults.len() > told {
+                    let entry = Some(back);
+                    self.apart(|builder| builder.arrive(At { entry, ..at }))?;
+                }
+                Ok(Term::Goto(target))
             }
             Flow::While => {
                 let condition = self.demand(frame, id, Pin::Condition)?;

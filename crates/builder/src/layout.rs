@@ -1,14 +1,16 @@
 //! What the preview of a class lays out in a view of a given size: each control where the engine
-//! put it, or the kind of the refusal. The engine runs headless on a preview project the caller
-//! has prepared, and the node of the preview answers in a file of that project.
+//! put it, the picture it drew of them, or the kind of the refusal. The engine runs unseen on a
+//! preview project the caller has prepared, and the node of the preview answers in a file of it.
 
 mod assets;
 mod depends;
 mod paint;
+mod pixels;
 mod settings;
 
 pub use assets::{Gap, PreviewFile, Withheld, preview_assets};
 pub use paint::{Along, Paint, PaintBox, PaintText, Rgba, Screen};
+pub use pixels::PreviewPixels;
 pub use settings::preview_settings;
 
 use crate::json::{self, Json};
@@ -79,6 +81,8 @@ pub struct Layout {
     pub screen: Screen,
     pub controls: Vec<PreviewControl>,
     pub fonts: Vec<PreviewFont>,
+    /// What Godot drew of the canvas; `None` for a window too large to draw.
+    pub pixels: Option<PreviewPixels>,
 }
 
 /// Why the preview tells nothing of a class.
@@ -153,7 +157,7 @@ impl From<std::io::Error> for LayoutError {
 /// is added to it and `preview.tscn` holds one `FrameworksPreview`; [`preview_settings`] gives it
 /// the stretch and theme settings of the user's project and [`preview_assets`] copies in the
 /// files of it the class is shown with.
-/// `engine` is run headless and waited for, so this is for a worker thread.
+/// `engine` is run with no window on the screen and waited for, so this is for a worker thread.
 pub fn preview_layout(
     engine: &Path,
     project: &Path,
@@ -173,7 +177,9 @@ pub fn preview_layout(
         view.width.to_string(),
         view.height.to_string(),
     ];
-    let told = ask(engine, project, &asked, cancel)?;
+    let mut command = Command::new(engine);
+    pixels::draw(&mut command, project, view)?;
+    let told = answered(command, project, &asked, cancel)?;
     let unread = || told.unread();
     let held = &told.answer;
     if let Some(word) = held.get("refusal").and_then(Json::text) {
@@ -204,6 +210,7 @@ pub fn preview_layout(
     Ok(Layout {
         screen: screen.ok_or_else(unread)?,
         controls: controls.ok_or_else(unread)?,
+        pixels: pixels::read(project, held)?,
         fonts,
     })
 }
@@ -233,13 +240,24 @@ fn ask(
     asked: &[String],
     cancel: &AtomicBool,
 ) -> Result<Answered, LayoutError> {
+    let mut command = Command::new(engine);
+    command.arg("--headless");
+    answered(command, project, asked, cancel)
+}
+
+/// Run `command`, an engine told how to open, on the node of the preview project at `project`.
+fn answered(
+    mut command: Command,
+    project: &Path,
+    asked: &[String],
+    cancel: &AtomicBool,
+) -> Result<Answered, LayoutError> {
     let answer = project.join(ANSWER);
     if paths::present(&answer)? {
         paths::remove_file(&answer)?;
     }
-    let mut command = Command::new(engine);
     command
-        .args(["--headless", "--quit-after", "600", "--path"])
+        .args(["--quit-after", "600", "--path"])
         .arg(project)
         .args(["res://preview.tscn", "--"])
         .args(asked);

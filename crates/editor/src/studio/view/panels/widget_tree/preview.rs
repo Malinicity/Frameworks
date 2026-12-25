@@ -3,12 +3,13 @@
 
 use super::super::choices::{Offer, choice, input, muted};
 use super::picture::Picture;
+use super::pixels::Drawn;
 use crate::studio::designer::{Msg, SIZES, Shown, Side, places};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
 use builder::{Screen, ViewSize};
-use iced::widget::{canvas, column, row, scrollable, text};
+use iced::widget::{canvas, column, row, scrollable, stack, text};
 use iced::{Element, Fill};
 use std::collections::BTreeMap;
 use visual::semantic::{PartId, Widget};
@@ -98,9 +99,12 @@ impl Studio {
         let laid = picture.and_then(|held| held.laid.as_ref().ok());
         if let Some(shown) = laid {
             notes = notes.push(muted(stretched(shown.screen)));
-            notes = notes.push(muted(
-                "Text has the theme's font, size and color; the engine's own font is the editor's.",
-            ));
+            notes = notes.push(muted(match shown.pixels {
+                Some(_) => "The pixels are Godot's own; the outlines are the editor's.",
+                None => {
+                    "No pixels from Godot (a window over 4096 × 4096 is only laid out): drawn from theme values, the engine's own font being the editor's."
+                }
+            }));
         }
         if let Some(picture) = picture.filter(|_| self.picture_stale()) {
             let why = match picture.built {
@@ -128,7 +132,7 @@ impl Studio {
                     held = held.push(crate::access::status(line));
                 }
                 let lacks = lacking(shown);
-                if !lacks.is_empty() {
+                if shown.pixels.is_none() && !lacks.is_empty() {
                     let mut list = column![muted("Not drawn here:")].spacing(2);
                     for line in lacks {
                         list = list.push(muted(line));
@@ -139,6 +143,7 @@ impl Studio {
                     screen: shown.screen,
                     controls: &shown.controls,
                     fonts: &shown.fonts,
+                    drawn: shown.pixels.is_some(),
                     widget,
                     chosen,
                     built,
@@ -148,7 +153,18 @@ impl Studio {
                     carried: self.designer.carried,
                     keys: self.menu.is_none() && self.files.dialog.is_none(),
                 };
-                held = held.push(canvas(picture).width(Fill).height(Fill));
+                let over = canvas(picture).width(Fill).height(Fill);
+                held = match &shown.pixels {
+                    Some(pixels) => {
+                        let under = Drawn {
+                            screen: shown.screen,
+                            pixels: pixels.clone(),
+                        };
+                        let under = iced::widget::shader(under).width(Fill).height(Fill);
+                        held.push(stack![under, over])
+                    }
+                    None => held.push(over),
+                };
             }
             Some(Err(why)) => {
                 let why = text(why.as_str()).size(12).color(theme::colors().red);

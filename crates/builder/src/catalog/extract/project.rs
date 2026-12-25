@@ -73,27 +73,12 @@ impl Reader<'_> {
         let methods = items(of, "methods").iter();
         // What the engine calls by itself is not for others to call.
         let methods = methods.filter(|held| !is(held, "is_virtual"));
-        // A static function is called on the script it is written in.
-        let pathless = named(of, "path").is_empty();
         members.extend(methods.map(|held| {
-            let unreachable = is(held, "is_static") && pathless;
-            let unavailable = if unreachable {
-                Some(Unavailable::Absent)
-            } else if is(held, "is_vararg") {
-                // No typed node takes any number of values of a script.
-                Some(Unavailable::Untyped)
-            } else {
-                None
-            };
-            let mut entry = self.method(name, held, unavailable);
+            let mut entry = self.method(name, held, None);
             // Nothing says that a function of a project changes nothing, save
             // for those of the runtime that only read.
             if let Form::Method { reads, output, .. } = &mut entry.form {
                 *reads = output.is_some() && binding::asks(name, named(held, "name"));
-            }
-            if unreachable {
-                entry.help =
-                    "A static method of an extension class has no script to be called on.".into();
             }
             entry
         }));

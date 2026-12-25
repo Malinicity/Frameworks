@@ -63,6 +63,8 @@ pub enum Unsupported {
     GameClasses,
     /// A node that is turned off and cannot be passed over.
     TurnedOff,
+    /// A timeline of a class that is not a node.
+    TimelineOutsideNode,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -157,6 +159,7 @@ impl Reason {
             Self::GameContent(_) | Self::BeatContent { .. } | Self::StateContent { .. } => "FC0033",
             Self::Widget { .. } => "FC0035",
             Self::Animation { .. } => "FC0036",
+            Self::Unsupported(Unsupported::TimelineOutsideNode) => "FC0037",
             Self::Internal(_) => "FC0099",
         }
     }
@@ -232,7 +235,7 @@ impl Reason {
                 "The game reaches something that only the Godot editor has. Take it out of this path, or mark the document as an editor tool."
             }
             Self::Unsupported(Unsupported::NotUndone) => {
-                "An editor tool cannot do this: it would change a node, a resource or a file at once, and nothing could undo it. Set its properties, which are planned."
+                "An editor tool cannot do this: it would change a node, a resource or a file at once, and nothing could undo it. A tool plans property changes and adding, removing, renaming and reparenting nodes."
             }
             Self::Unsupported(Unsupported::GameClasses) => {
                 "An editor tool cannot import a document with classes: the library of the game already has them in the editor. Move what it needs to a document of functions and types."
@@ -242,6 +245,9 @@ impl Reason {
             }
             Self::Unsupported(Unsupported::TurnedOff) => {
                 "This node is turned off, or runs in a Debug build only, and cannot be passed over: execution does not go through it by one way only, it waits, or its values are used. Turn it on for every build, or remove it."
+            }
+            Self::Unsupported(Unsupported::TimelineOutsideNode) => {
+                "A timeline needs a class that is a node: only a node sees time pass."
             }
             Self::Unsupported(Unsupported::Reentry) => Code::Reentry.message(),
             Self::Unsupported(Unsupported::OutsideLoop) => Code::OutsideLoop.message(),

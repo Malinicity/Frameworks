@@ -42,7 +42,9 @@ impl Dialog {
             Self::Browse(_)
             | Self::GraphName(_)
             | Self::Settings(_)
+            | Self::Project(_)
             | Self::Commands(_)
+            | Self::Shortcuts(_)
             | Self::Formula { .. }
             | Self::Export(_)
             | Self::Assets(_)
@@ -50,6 +52,7 @@ impl Dialog {
             Self::Confirm { .. }
             | Self::Startup(_)
             | Self::DeleteGraph { .. }
+            | Self::Replace(_)
             | Self::Upgrade { .. }
             | Self::Report(_)
             | Self::Impact { .. }
@@ -65,7 +68,7 @@ impl Dialog {
             Self::Conflict { .. } | Self::Unverified { .. } => {
                 Vec::from([Control::Confirm, Control::Cancel, Control::SaveCopy])
             }
-            Self::Notice { .. } => Vec::from([Control::Cancel]),
+            Self::Notice { .. } | Self::BuildSettings => Vec::from([Control::Cancel]),
             Self::Diff(diff) => {
                 let step = [DiffMsg::Previous, DiffMsg::Next];
                 let mut controls: Vec<_> = step.map(Control::Diff).into();

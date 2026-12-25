@@ -32,11 +32,19 @@ pub enum FileCommand {
     Compare,
     CompareWith,
     Preferences,
+    /// The name and the main scene of the open project.
+    ProjectSettings,
     Exit,
     SaveTemplate,
     /// The dialogues of the document, written as Rust for the game's library.
     WriteContent,
     InsertTemplate,
+    /// A copy of the document in front at another path.
+    ExportDocument,
+    /// The last generated crate, copied to a folder.
+    ExportSource,
+    /// A draft of a report, written where its author chooses.
+    ReportIssue,
 }
 
 impl Studio {
@@ -117,6 +125,7 @@ impl Studio {
             FileCommand::Compare => self.compare_saved(),
             FileCommand::CompareWith => self.compare_with(),
             FileCommand::Preferences => self.open_settings(),
+            FileCommand::ProjectSettings => self.open_project_settings(),
             FileCommand::Exit => self.request_exit(),
             FileCommand::SaveTemplate => self.browse(Purpose::SaveTemplate),
             FileCommand::WriteContent => {
@@ -124,6 +133,12 @@ impl Studio {
                 self.browse(Purpose::Content { key })
             }
             FileCommand::InsertTemplate => self.browse(Purpose::InsertTemplate),
+            FileCommand::ExportDocument => self.browse(Purpose::Copy { key: active }),
+            FileCommand::ExportSource => {
+                let stale = self.build.generated_stale(&self.workspace);
+                self.browse(Purpose::Source { stale })
+            }
+            FileCommand::ReportIssue => self.browse(Purpose::Report),
         }
     }
 }

@@ -40,7 +40,7 @@ fn discarding_a_document_removes_its_draft() -> Outcome {
     Ok(())
 }
 
-fn crashed_with_changes() -> Result<Scratch, Box<dyn Error>> {
+pub(super) fn crashed_with_changes() -> Result<Scratch, Box<dyn Error>> {
     let mut editor = Editor::new()?;
     editor.save_as("Work");
     editor.settle();

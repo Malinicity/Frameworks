@@ -7,6 +7,7 @@ use crate::emit::quoted;
 use crate::origin::{Part, PartKind};
 use visual::semantic::{StateTree, TreeState, TreeValue};
 
+mod asks;
 mod entries;
 mod reads;
 mod rules;
@@ -164,6 +165,7 @@ impl Tree<'_> {
             ));
         }
         out.push_str(&self.derived());
+        out.push_str(&self.conditions_read());
         let held = self.states.iter().enumerate().filter_map(|(at, state)| {
             let tags = state
                 .tags
@@ -181,6 +183,7 @@ impl Tree<'_> {
             "held(&self, state: StateId) -> &'static [u16]",
             &body,
         ));
+        out.push_str(&self.scoped());
         out
     }
 }
@@ -261,8 +264,14 @@ pub(super) fn tree(
     if body.contains("Value::") {
         uses.push("Value");
     }
+    if body.contains("-> Reads") {
+        uses.push("Reads");
+    }
     if body.contains("Derived::") {
         uses.push("Derived");
+    }
+    if body.contains("TagAsks") {
+        uses.extend(["Operator", "TagAsks"]);
     }
     uses.sort_unstable();
     let acts = duties.iter().any(|duty| duty.said.contains("Action::"));

@@ -41,6 +41,7 @@ fn canvas_tag(studio: &Studio) -> Tag {
         declared: 0,
         minimap: false,
         popup_open: false,
+        pointed: None,
         read_only: false,
         flags: Vec::new(),
         values: Vec::new(),

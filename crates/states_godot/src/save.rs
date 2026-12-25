@@ -39,6 +39,9 @@ impl StateTreeRunner {
         if self.lent || self.seeking.iter().any(Seek::by_hand) {
             return Err(Refusal::Busy);
         }
+        if !self.supplied(self.run.as_ref()) {
+            return Err(Refusal::Refused);
+        }
         let limit = <Compiled as Persist>::LIMIT;
         let (replay, record) = unseal(sealed, PROFILE, limit).map_err(|why| match why {
             SealError::Incompatible => Refusal::Incompatible,

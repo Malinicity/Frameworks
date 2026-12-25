@@ -1,7 +1,28 @@
 // The content of the document, as written by the compiler. Do not edit.
 
+
+pub fn tags(declarations: &mut gas_core::tags::TagDeclarations) -> Option<()> {
+    declarations.add("State.Warded").ok()?;
+    Some(())
+}
+
+pub fn declare(library: &mut gas_core::library::Library, table: &gas_core::tags::TagTable) -> Option<()> {
+    let mut effect = gas_core::effects::EffectDefinition::new(gas_core::effects::DurationPolicy::Infinite);
+    effect.components = vec![gas_core::effects::Component::TargetTags(vec![table.find("State.Warded")?])];
+    library.effect("Ward", effect).ok()?;
+    let mut effect = gas_core::effects::EffectDefinition::new(gas_core::effects::DurationPolicy::Duration);
+    effect.duration = 3.0;
+    library.effect("Burn", effect).ok()?;
+    let mut effect = gas_core::effects::EffectDefinition::new(gas_core::effects::DurationPolicy::Infinite);
+    effect.period = 1.0;
+    library.effect("Pulse", effect).ok()?;
+    let effect = gas_core::effects::EffectDefinition::new(gas_core::effects::DurationPolicy::Infinite);
+    library.effect("Drain", effect).ok()?;
+    Some(())
+}
+
 pub mod tree_guard {
-    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, Status, TreeCode};
+    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, Status, TreeCode};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 const P3: &[StateId] = &[StateId(0), StateId(2), StateId(3)];
@@ -33,6 +54,13 @@ impl TreeCode for Tree {
 
     fn task_names(&self) -> &'static [&'static str] {
         &["Swing"]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -198,7 +226,7 @@ fn reached(state: StateId) {
 
 pub mod tree_chest {
     use dialogue_core::Action;
-    use states_core::{Board, Compiled, Duty, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, TreeCode};
+    use states_core::{Board, Compiled, Duty, EventId, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, TreeCode};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 const P2: &[StateId] = &[StateId(0), StateId(2)];
@@ -228,6 +256,13 @@ impl TreeCode for Tree {
 
     fn task_names(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: true,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -340,7 +375,7 @@ fn reached(state: StateId) {
 }
 
 pub mod tree_scout {
-    use states_core::{Board, Compiled, Duty, Facts, Failed, Level, Move, Priority, Selection, StateId, TreeCode};
+    use states_core::{Board, Compiled, Duty, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, TreeCode};
 
 const P0: &[StateId] = &[StateId(0)];
 
@@ -369,6 +404,13 @@ impl TreeCode for Tree {
 
     fn task_names(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -444,7 +486,7 @@ fn reached(state: StateId) {
 }
 
 pub mod tree_stalk {
-    use states_core::{Board, Compiled, Duty, Facts, Failed, Level, Move, Priority, Selection, StateId, TreeCode};
+    use states_core::{Board, Compiled, Duty, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, TreeCode};
 
 const P0: &[StateId] = &[StateId(0)];
 
@@ -473,6 +515,13 @@ impl TreeCode for Tree {
 
     fn task_names(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -548,7 +597,7 @@ fn reached(state: StateId) {
 }
 
 pub mod tree_timer {
-    use states_core::{Board, Compiled, Facts, Failed, Level, Move, Priority, Selection, StateId, Status, TreeCode};
+    use states_core::{Board, Compiled, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, Status, TreeCode};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 
@@ -577,6 +626,13 @@ impl TreeCode for Tree {
 
     fn task_names(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -654,7 +710,7 @@ fn reached(state: StateId) {
 }
 
 pub mod tree_bare {
-    use states_core::{Board, Compiled, Facts, Failed, Level, Move, Priority, Selection, StateId, TreeCode};
+    use states_core::{Board, Compiled, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, TreeCode};
 
 const P0: &[StateId] = &[StateId(0)];
 
@@ -683,6 +739,13 @@ impl TreeCode for Tree {
 
     fn task_names(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -745,7 +808,7 @@ fn reached(state: StateId) {
 
 pub mod tree_every {
     use dialogue_core::Action;
-    use states_core::{Board, Compiled, Duty, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, Status, TreeCode};
+    use states_core::{Board, Compiled, Duty, EventId, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, Status, TreeCode};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 const P2: &[StateId] = &[StateId(0), StateId(2)];
@@ -787,6 +850,13 @@ impl TreeCode for Tree {
 
     fn task_names(&self) -> &'static [&'static str] {
         &["Do.Something"]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: true,
+            quests: true,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -1161,7 +1231,7 @@ fn reached(state: StateId) {
 
 pub mod tree_watch {
     use dialogue_core::Action;
-    use states_core::{Board, Compiled, Duty, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, TreeCode};
+    use states_core::{Board, Compiled, Duty, EventId, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, TreeCode};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 const P2: &[StateId] = &[StateId(0), StateId(2)];
@@ -1191,6 +1261,13 @@ impl TreeCode for Tree {
 
     fn task_names(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: true,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -1301,7 +1378,7 @@ fn reached(state: StateId) {
 }
 
 pub mod tree_door {
-    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, TreeCode};
+    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, TreeCode};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 const P2: &[StateId] = &[StateId(0), StateId(2)];
@@ -1333,6 +1410,13 @@ impl TreeCode for Tree {
 
     fn task_names(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -1461,7 +1545,7 @@ fn reached(state: StateId) {
 }
 
 pub mod tree_counter {
-    use states_core::{Board, Compiled, Duty, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, Status, TreeCode, Value};
+    use states_core::{Board, Compiled, Duty, EventId, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, Status, TreeCode, Value};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 const P2: &[StateId] = &[StateId(0), StateId(2)];
@@ -1497,6 +1581,13 @@ impl TreeCode for Tree {
 
     fn variables(&self) -> &'static [(&'static str, Value)] {
         &[("hits", Value::Whole(0_i64)), ("spot", Value::Place([0.0_f64; 3])), ("ready", Value::Flag(false)), ("ratio", Value::Number(0.5_f64))]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -1671,7 +1762,7 @@ fn reached(state: StateId, board: &Board) {
 }
 
 pub mod tree_chooser {
-    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, TreeCode, Value};
+    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, TreeCode, Value};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 const P3: &[StateId] = &[StateId(0), StateId(2), StateId(3)];
@@ -1709,6 +1800,13 @@ impl TreeCode for Tree {
 
     fn variables(&self) -> &'static [(&'static str, Value)] {
         &[("calm", Value::Number(1_f64)), ("anger", Value::Number(0_f64))]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -1875,7 +1973,7 @@ fn reached(state: StateId, board: &Board) {
 }
 
 pub mod tree_step {
-    use states_core::{Board, Compiled, Facts, Failed, Level, Move, Priority, Selection, StateId, Status, TreeCode, Value};
+    use states_core::{Board, Compiled, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, Status, TreeCode, Value};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 
@@ -1908,6 +2006,13 @@ impl TreeCode for Tree {
 
     fn variables(&self) -> &'static [(&'static str, Value)] {
         &[("total", Value::Whole(0_i64)), ("own", Value::Whole(5_i64))]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -1998,7 +2103,7 @@ fn reached(state: StateId, board: &Board) {
 }
 
 pub mod tree_caller {
-    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, Status, TreeCode, Value};
+    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, Status, TreeCode, Value};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 const P4: &[StateId] = &[StateId(0), StateId(2), StateId(3), StateId(4)];
@@ -2032,6 +2137,13 @@ impl TreeCode for Tree {
 
     fn variables(&self) -> &'static [(&'static str, Value)] {
         &[("steps", Value::Whole(0_i64)), ("Work/own", Value::Whole(5_i64))]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -2163,7 +2275,7 @@ fn reached(state: StateId, board: &Board) {
 }
 
 pub mod tree_hunt {
-    use states_core::{Board, Compiled, Duty, Facts, Failed, Level, Move, Priority, Selection, StateId, TreeCode, Value};
+    use states_core::{Board, Compiled, Duty, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, TreeCode, Value};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 const P2: &[StateId] = &[StateId(0), StateId(2)];
@@ -2197,6 +2309,13 @@ impl TreeCode for Tree {
 
     fn variables(&self) -> &'static [(&'static str, Value)] {
         &[("prey", Value::Actor(None))]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -2303,7 +2422,7 @@ fn reached(state: StateId) {
 }
 
 pub mod tree_nerves {
-    use states_core::{Board, Compiled, Facts, Failed, Level, Move, Priority, Selection, StateId, TreeCode};
+    use states_core::{Board, Compiled, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, TreeCode};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 const P2: &[StateId] = &[StateId(0), StateId(2)];
@@ -2335,6 +2454,13 @@ impl TreeCode for Tree {
 
     fn task_names(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -2439,7 +2565,7 @@ fn reached(state: StateId) {
 }
 
 pub mod tree_triage {
-    use states_core::{Board, Compiled, Derived, Facts, Failed, Level, Move, Priority, Selection, StateId, TreeCode, Value};
+    use states_core::{Board, Compiled, Derived, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, TreeCode, Value};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 const P2: &[StateId] = &[StateId(0), StateId(2)];
@@ -2477,6 +2603,13 @@ impl TreeCode for Tree {
 
     fn derived(&self) -> &'static [(u16, Derived)] {
         &[(0, Derived::Ratio(0, 1)), (1, Derived::Attribute(2)), (2, Derived::Items(0))]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -2560,7 +2693,7 @@ fn reached(state: StateId) {
 }
 
 pub mod tree_volley {
-    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, Status, TreeCode, Value};
+    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, Status, TreeCode, Value};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 const P2: &[StateId] = &[StateId(0), StateId(2)];
@@ -2594,6 +2727,13 @@ impl TreeCode for Tree {
 
     fn variables(&self) -> &'static [(&'static str, Value)] {
         &[("loaded", Value::Whole(1_i64)), ("eager", Value::Whole(2_i64)), ("calm", Value::Whole(1_i64))]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -2720,7 +2860,7 @@ fn reached(state: StateId, board: &Board) {
 }
 
 pub mod tree_shooter {
-    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, Status, TreeCode, Value};
+    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, Status, TreeCode, Value};
 
 const P3: &[StateId] = &[StateId(0), StateId(1), StateId(2), StateId(3)];
 const P4: &[StateId] = &[StateId(0), StateId(1), StateId(2), StateId(4)];
@@ -2755,6 +2895,13 @@ impl TreeCode for Tree {
 
     fn variables(&self) -> &'static [(&'static str, Value)] {
         &[("ammo", Value::Whole(1_i64)), ("Work/eager", Value::Whole(2_i64)), ("Work/calm", Value::Whole(1_i64))]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -2914,7 +3061,7 @@ fn reached(state: StateId, board: &Board) {
 }
 
 pub mod tree_squad {
-    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, Status, TreeCode, Value};
+    use states_core::{Board, Compiled, EventId, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, Status, TreeCode, Value};
 
 const P5: &[StateId] = &[StateId(0), StateId(1), StateId(2), StateId(3), StateId(4), StateId(5)];
 const P6: &[StateId] = &[StateId(0), StateId(1), StateId(2), StateId(3), StateId(4), StateId(6)];
@@ -2949,6 +3096,13 @@ impl TreeCode for Tree {
 
     fn variables(&self) -> &'static [(&'static str, Value)] {
         &[("Drill/ammo", Value::Whole(1_i64)), ("Drill/Work/eager", Value::Whole(2_i64)), ("Drill/Work/calm", Value::Whole(1_i64))]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {
@@ -3138,8 +3292,150 @@ fn reached(state: StateId, board: &Board) {
 }
 }
 
+pub mod tree_warden {
+    use states_core::{Board, Compiled, Facts, Failed, Level, Move, Operator, Priority, Reads, Selection, StateId, TagAsks, TreeCode};
+
+const P1: &[StateId] = &[StateId(0), StateId(1)];
+const P2: &[StateId] = &[StateId(0), StateId(2)];
+const P3: &[StateId] = &[StateId(0), StateId(3)];
+
+pub struct Tree;
+
+impl TreeCode for Tree {
+    fn name(&self) -> &'static str {
+        "Warden"
+    }
+
+    fn hash(&self) -> u64 {
+        10228939922899286360
+    }
+
+    fn state_names(&self) -> &'static [&'static str] {
+        &["Warden", "Ward", "Hide", "Rest"]
+    }
+
+    fn tag_names(&self) -> &'static [&'static str] {
+        &["Is.Armed", "Is.Hurt", "Is.Scared"]
+    }
+
+    fn event_names(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn task_names(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
+    }
+
+    fn held(&self, state: StateId) -> &'static [u16] {
+        let _ = state;
+        &[]
+    }
+
+    fn tag_queries(&self) -> &'static [TagAsks] {
+        &[TagAsks { operator: Operator::AllOf, tags: &[0], inner: &[TagAsks { operator: Operator::AnyOf, tags: &[1], inner: &[TagAsks { operator: Operator::NoneOf, tags: &[2], inner: &[] }] }] }, TagAsks { operator: Operator::NoneOf, tags: &[], inner: &[TagAsks { operator: Operator::AllOf, tags: &[0, 2], inner: &[] }] }]
+    }
+
+    fn held_effects(&self, state: StateId) -> &'static [&'static str] {
+        match state.0 {
+            1 => &["Ward"],
+            _ => &[],
+        }
+    }
+
+    fn path(&self, leaf: StateId) -> Option<&'static [StateId]> {
+        match leaf.0 {
+            1 => Some(P1),
+            2 => Some(P2),
+            3 => Some(P3),
+            _ => None,
+        }
+    }
+
+    fn start(
+        &self,
+        select: &mut Selection<'_, Compiled>,
+        facts: &Facts<'_>,
+    ) -> Option<Move<StateId>> {
+        into_0(facts).and_then(|path| select.go(path, 0))
+    }
+
+    fn transition(
+        &self,
+        priority: Priority,
+        select: &mut Selection<'_, Compiled>,
+        facts: &Facts<'_>,
+    ) -> Option<Move<StateId>> {
+        let _ = (priority, select, facts);
+        None
+    }
+
+    fn tasks(&self, state: StateId) -> usize {
+        let _ = state;
+        0
+    }
+
+    fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
+        reached(state);
+        let _ = (state, board);
+    }
+
+    fn tick(&self, state: StateId, level: &mut Level<'_, Failed>, board: &mut Board) {
+        let _ = (state, level, board);
+    }
+}
+
+fn into_0(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    into_1(facts).or_else(|| into_2(facts)).or_else(|| into_3(facts))
+}
+
+fn into_1(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    if !facts.asks(0) {
+        return None;
+    }
+    Some(P1)
+}
+
+fn into_2(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    if !facts.asks(1) {
+        return None;
+    }
+    Some(P2)
+}
+
+fn into_3(_: &Facts<'_>) -> Option<&'static [StateId]> {
+    Some(P3)
+}
+
+#[cfg(debug_assertions)]
+fn reached(state: StateId) {
+    match state.0 {
+        0 => {
+            let _ = core::hint::black_box(0_u16);
+        }
+        1 => {
+            let _ = core::hint::black_box(1_u16);
+        }
+        2 => {
+            let _ = core::hint::black_box(2_u16);
+        }
+        3 => {
+            let _ = core::hint::black_box(3_u16);
+        }
+        _ => {}
+    }
+}
+}
+
 /// Every state tree of the game.
-pub static TREES: &[&dyn states_core::TreeCode] = &[&tree_guard::Tree, &tree_chest::Tree, &tree_scout::Tree, &tree_stalk::Tree, &tree_timer::Tree, &tree_bare::Tree, &tree_every::Tree, &tree_watch::Tree, &tree_door::Tree, &tree_counter::Tree, &tree_chooser::Tree, &tree_step::Tree, &tree_caller::Tree, &tree_hunt::Tree, &tree_nerves::Tree, &tree_triage::Tree, &tree_volley::Tree, &tree_shooter::Tree, &tree_squad::Tree];
+pub static TREES: &[&dyn states_core::TreeCode] = &[&tree_guard::Tree, &tree_chest::Tree, &tree_scout::Tree, &tree_stalk::Tree, &tree_timer::Tree, &tree_bare::Tree, &tree_every::Tree, &tree_watch::Tree, &tree_door::Tree, &tree_counter::Tree, &tree_chooser::Tree, &tree_step::Tree, &tree_caller::Tree, &tree_hunt::Tree, &tree_nerves::Tree, &tree_triage::Tree, &tree_volley::Tree, &tree_shooter::Tree, &tree_squad::Tree, &tree_warden::Tree];
 
 pub mod query_flank {
     use states_core::query::{Context, Costs, Curve, Generator, Pick, Point, QueryCode, Space, Verdict, distance, raised, rise};
@@ -3318,7 +3614,7 @@ impl QueryCode for Query {
     }
 
     fn about(&self) -> &'static str {
-        "targets"
+        ""
     }
 
     fn stages(&self) -> u8 {

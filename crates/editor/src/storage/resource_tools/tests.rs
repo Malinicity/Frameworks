@@ -1,4 +1,5 @@
 use super::*;
+use builder::{Replace, Row};
 use std::sync::atomic::AtomicBool;
 
 mod aside;
@@ -328,5 +329,52 @@ fn a_record_is_found_without_taking_the_writer_or_creating_anything() -> Made<()
     assert_eq!(recover_project(&state, &game), Ok(Recovery::Reversed));
     assert_eq!(recorded(&state, &game), Ok(false));
     assert!(recorded(&state, &game.join("absent")).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_move_that_rewrites_what_names_it_is_done_whole_and_undone_whole() -> Made<()> {
+    const BEFORE: &str = "[gd_scene format=3]\n[ext_resource path=\"res://thing.tres\" id=\"1\"]\n";
+    const AFTER: &str =
+        "[gd_scene format=3]\n[ext_resource path=\"res://kept/thing.tres\" id=\"1\"]\n";
+    const MOVED: &str = "[gd_resource type=\"Resource\" format=3]\n\n[resource]\n";
+    let (game, state) = project("editor-unit-intent-rewrite")?;
+    fs::write(game.join("level.tscn"), BEFORE)?;
+    // The import record beside a moved file is written and moved with it.
+    const RECORD: &str = "[deps]\n\nsource_file=\"res://thing.tres\"\n";
+    const KEPT: &str = "[deps]\n\nsource_file=\"res://kept/thing.tres\"\n";
+    fs::write(game.join("thing.tres.import"), RECORD)?;
+    let pairs = vec![(
+        String::from("res://thing.tres"),
+        String::from("res://kept/thing.tres"),
+    )];
+    let replace = |path: &str, before: &str, after: &str| Replace {
+        path: path.into(),
+        before: before.into(),
+        after: after.into(),
+    };
+    let files = vec![
+        replace("level.tscn", BEFORE, AFTER),
+        replace("thing.tres", THING, MOVED),
+        replace("thing.tres.import", RECORD, KEPT),
+    ];
+    let rewritten = ["level.tscn", "thing.tres", "thing.tres.import"].map(String::from);
+    let cancel = AtomicBool::new(false);
+    let moves = builder::Row::planned(&game, &pairs, &rewritten, &cancel)?;
+    let batch = Batch {
+        files,
+        moves,
+        pairs,
+    };
+    apply(&state, &game, &batch, |_| Ok(()))?;
+    assert_eq!(fs::read_to_string(game.join("level.tscn"))?, AFTER);
+    assert_eq!(fs::read_to_string(game.join("kept/thing.tres"))?, MOVED);
+    let record = game.join("kept/thing.tres.import");
+    assert_eq!(fs::read_to_string(&record)?, KEPT);
+    apply(&state, &game, &batch.inverse(), |_| Ok(()))?;
+    assert_eq!(fs::read_to_string(game.join("level.tscn"))?, BEFORE);
+    assert_eq!(fs::read_to_string(game.join("thing.tres"))?, THING);
+    assert_eq!(fs::read_to_string(game.join("thing.tres.import"))?, RECORD);
+    assert!(!game.join("kept/thing.tres").exists() && !record.exists());
     Ok(())
 }

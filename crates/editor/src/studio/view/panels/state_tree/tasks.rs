@@ -1,23 +1,54 @@
 //! The condition of a state and its tasks, as the panel shows them.
 
 use super::variables::{offered, takes_number, variable_picker};
-use super::{Named, TreeValue, WIDE, labelled, muted, say, words};
+use super::{Named, TreeValue, WIDE, labelled, say, words};
 use crate::studio::contents::TreeMsg;
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use iced::Element;
 use iced::widget::{checkbox, column, pick_list, row};
+use std::fmt;
 use visual::semantic::{
-    ACTS, Act, ActPart, AskPart, CHECKS, Check, REMOVED, STATES, StateTree, TreeField, TreeState,
-    TreeTask,
+    ACTS, Act, ActPart, AskPart, CHECKS, Check, REMOVED, STATES, StateTree, Symbols, TreeField,
+    TreeState, TreeTask,
 };
 
 /// How a task writes its variable.
 const SET: &str = "set";
 const ADD: &str = "add";
 
-/// What a state cannot do: the numbers a dialogue keeps for good are its own.
-const NOT_A_TREE: &str = "count";
+/// What a state cannot do: the numbers of a dialogue are its own.
+const NOT_A_TREE: [&str; 3] = ["count", "set", "add"];
+
+/// A row offered to a field: shown by its name, stored as the number its table
+/// counts it by.
+#[derive(Clone, PartialEq)]
+pub(super) struct RowAt {
+    pub(super) number: u32,
+    name: String,
+}
+
+impl fmt::Display for RowAt {
+    fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
+        shown.write_str(&self.name)
+    }
+}
+
+/// The rows of the table `reads` names, each with its number counted as that
+/// table counts.
+pub(super) fn rows_of(symbols: &Symbols, reads: (&str, u32)) -> Vec<RowAt> {
+    let named = (reads.1..).map_while(|number| {
+        let name = symbols.row_name(reads, number)?.to_string();
+        Some(RowAt { number, name })
+    });
+    named.collect()
+}
+
+/// A field that picks a row is titled by its table, since a name is picked;
+/// one that is typed asks for the number.
+fn row_title(stands: Option<((&'static str, u32), u32)>) -> &'static str {
+    stands.map_or("Row number", |((table, _), _)| table)
+}
 
 impl Studio {
     /// What must hold besides the tag for the state to be chosen.
@@ -30,7 +61,7 @@ impl Studio {
         if state.asks != Check::Always {
             let key = TreeField::Asks(AskPart::Key);
             let stands = state.asks.reads().map(|reads| (reads, state.asks.pair().0));
-            line = line.push(self.row_input(state, "Row number", key, stands));
+            line = line.push(self.row_input(state, row_title(stands), key, stands));
             line = line.push(match state.asks {
                 Check::Quest { state: at, .. } => {
                     let held = STATES.iter().zip(0u8..).find(|(_, n)| *n == at);
@@ -50,7 +81,7 @@ impl Studio {
         line.wrap().into()
     }
 
-    /// The number that stands for a row, labelled with the name of that row.
+    /// A row is chosen by its name; a number that stands for no row is typed.
     pub(super) fn row_input<'a>(
         &'a self,
         state: &TreeState,
@@ -63,11 +94,14 @@ impl Studio {
         };
         let document = self.workspace.document();
         let symbols = document.map(|held| held.authoring().symbols());
-        let name = symbols.and_then(|held| held.row_name(reads, number));
-        let said = [label, " · ", name.map_or("no such row", |name| name)].concat();
-        column![muted(said), self.state_field(state, label, part)]
-            .spacing(2)
-            .into()
+        let rows = symbols.map_or_else(Vec::new, |held| rows_of(held, reads));
+        let now = rows.iter().find(|row| row.number == number).cloned();
+        let pick = move |row: RowAt| say(TreeMsg::Row(part, row.number));
+        let picker = pick_list(rows.clone(), now.clone(), pick)
+            .placeholder("no such row")
+            .text_size(11)
+            .width(WIDE);
+        labelled(label, crate::access::choice(label, rows, now, pick, picker))
     }
 
     pub(super) fn state_tasks<'a>(
@@ -91,11 +125,14 @@ impl Studio {
                 }
                 TreeTask::Do(act) => {
                     let pick = move |word| say(TreeMsg::PickAct(at, word));
-                    let offered = ACTS.iter().copied().filter(|word| *word != NOT_A_TREE);
+                    let offered = ACTS
+                        .iter()
+                        .copied()
+                        .filter(|word| !NOT_A_TREE.contains(word));
                     let chosen = words("Action", offered.collect(), act.word(), pick);
                     let part = |part| TreeField::Act(at, part);
                     let stands = act.reads().map(|reads| (reads, act.key()));
-                    let key = self.row_input(state, "Row number", part(ActPart::Key), stands);
+                    let key = self.row_input(state, row_title(stands), part(ActPart::Key), stands);
                     let mut line = line.push(chosen).push(key);
                     if act.count().is_some() {
                         line = line.push(self.state_input(state, "Count", part(ActPart::Count)));
@@ -104,7 +141,7 @@ impl Studio {
                         let stands = Some((("Item", 0), give));
                         let given = part(ActPart::Give);
                         line = line
-                            .push(self.row_input(state, "Gives row", given, stands))
+                            .push(self.row_input(state, "Gives item", given, stands))
                             .push(self.state_input(state, "Gives count", part(ActPart::Units)));
                     }
                     line

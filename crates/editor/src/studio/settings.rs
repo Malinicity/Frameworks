@@ -406,6 +406,8 @@ impl Studio {
             self.reference.discard();
             self.hub.leave_bare();
             self.resources.close_composition();
+            // What the last project generated is not this one's to export.
+            self.build.generated = None;
         }
         self.project_active = !closed;
         self.prefs.project = project;

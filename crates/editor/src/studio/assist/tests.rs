@@ -35,6 +35,7 @@ fn published(studio: &Studio) -> Snapshot {
         camera: studio.camera,
         minimap: studio.minimap,
         popup_open: false,
+        pointed: None,
         read_only: false,
         flags: Vec::new(),
         related: None,

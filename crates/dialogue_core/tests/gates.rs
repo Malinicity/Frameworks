@@ -253,14 +253,14 @@ fn an_ability_key_activates_the_grant_of_its_own_actor_only() {
     assert!(taken.is_ok());
     assert_eq!(act(&mut rig.world, other), Err(Refusal::Refused));
     assert_eq!(act(&mut rig.world, owner), Ok(()));
-    // Two grants are ambiguous: nothing is guessed.
+    // Held twice, naming it means the first grant, as naming a class does in the original.
     let Ok(_) = rig
         .world
         .grant(owner, &definition, gas_core::world::GrantOptions::default())
     else {
         panic!("a second grant");
     };
-    assert_eq!(act(&mut rig.world, owner), Err(Refusal::Refused));
+    assert_eq!(act(&mut rig.world, owner), Ok(()));
 }
 
 /// A trade takes and gives as one exchange: what cannot be taken or does not fit changes nothing.

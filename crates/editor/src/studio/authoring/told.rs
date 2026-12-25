@@ -69,7 +69,7 @@ fn without_credentials(text: &str) -> String {
 
 /// `text` with the user's folder named by its variable, however it is written:
 /// Windows takes either separator and any letter case.
-fn without_folder(text: &str, folder: &str) -> String {
+pub(in crate::studio) fn without_folder(text: &str, folder: &str) -> String {
     let folded = |held: &str| held.to_ascii_lowercase().replace('/', "\\");
     let (seen, wanted) = (folded(text), folded(folder));
     let mut out = String::with_capacity(text.len());

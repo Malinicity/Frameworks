@@ -1,4 +1,5 @@
 use super::scope::changed;
+use super::tasks::rows_of;
 use super::variables::{offered, variable_now};
 use super::{Named, outline_name, target_now};
 use visual::graph::SymbolId;
@@ -120,4 +121,20 @@ fn a_rule_says_which_states_it_leaves_and_enters() {
         "Leaves what is active under Root off the way to Cover, and Cover · enters Combat, Cover as far as not active",
     );
     assert_eq!(said(1, REMOVED, false), None);
+}
+
+#[test]
+fn a_row_is_chosen_by_its_name_whatever_its_table_counts_from() {
+    let text = include_str!("../../../../../../../examples/action_sample/smith.fwdoc");
+    let symbols = visual::document::decode(text).ok().map(|held| held.symbols);
+    assert!(symbols.is_some(), "the sample decodes");
+    for reads in [("Attribute", 1), ("Item", 0)] {
+        let rows = symbols.as_ref().map(|held| rows_of(held, reads));
+        let first = rows.as_ref().and_then(|rows| rows.first());
+        assert_eq!(first.map(|row| row.number), Some(reads.1));
+        let name = symbols
+            .as_ref()
+            .and_then(|held| held.row_name(reads, reads.1));
+        assert_eq!(first.map(ToString::to_string).as_deref(), name);
+    }
 }

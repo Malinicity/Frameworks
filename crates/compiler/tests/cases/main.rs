@@ -1,6 +1,7 @@
 //! What the compiler does with documents, from graph to source.
 
 mod animations;
+mod apart;
 mod calls;
 mod corpus;
 mod development;

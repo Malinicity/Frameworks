@@ -3,7 +3,10 @@
 //! meant, or would leave something pointing nowhere, is refused before the scene is written.
 
 mod act;
+mod planned;
 mod property;
+
+pub(super) use self::planned::Planned;
 
 use super::owners::{self, Owner};
 use super::{instance_as, refs};
@@ -72,7 +75,7 @@ impl Scene {
     }
 }
 
-fn answer(scene: &Scene) -> VarDictionary {
+fn rows(scene: &Scene) -> VarArray {
     let mut rows = VarArray::new();
     for held in &scene.rows {
         let mut row = VarDictionary::new();
@@ -83,10 +86,39 @@ fn answer(scene: &Scene) -> VarDictionary {
         row.set("after", &held.after.to_variant());
         rows.push(&row.to_variant());
     }
+    rows
+}
+
+fn answer(scene: &Scene) -> VarDictionary {
     let mut answer = VarDictionary::new();
-    answer.set("sets", &rows.to_variant());
+    answer.set("sets", &rows(scene).to_variant());
     answer.set("files", &varray![scene.path.as_str()].to_variant());
     answer
+}
+
+/// Make one edit, held to what the scene said just before it, and give back what it took out.
+fn one(scene: &mut Scene, edit: &VarArray) -> Result<Vec<Gd<Node>>, Stop> {
+    let references = refs::gather(&scene.root);
+    let removed = act::make(scene, edit)?;
+    if let Some(broken) = refs::broken(&scene.root, &references) {
+        for node in removed {
+            node.free();
+        }
+        return Err(referenced(broken));
+    }
+    Ok(removed)
+}
+
+/// The refusal of a change that would leave a reference reaching something else or nothing.
+pub(super) fn referenced(broken: refs::Broken) -> Stop {
+    Stop::Refused(Refused {
+        code: "referenced",
+        fields: vec![
+            ("by", broken.by),
+            ("property", broken.property),
+            ("path", broken.path),
+        ],
+    })
 }
 
 fn run_on(scene: &mut Scene, edits: &VarArray) -> Result<(), Stop> {
@@ -94,22 +126,8 @@ fn run_on(scene: &mut Scene, edits: &VarArray) -> Result<(), Stop> {
         let edit = edit
             .try_to::<VarArray>()
             .map_err(|_| String::from("tool: an edit is not well formed"))?;
-        // Each edit is held to what the scene said just before it.
-        let references = refs::gather(&scene.root);
-        let removed = act::make(scene, &edit)?;
-        let broken = refs::broken(&scene.root, &references);
-        for node in removed {
+        for node in one(scene, &edit)? {
             node.free();
-        }
-        if let Some(broken) = broken {
-            return Err(Stop::Refused(Refused {
-                code: "referenced",
-                fields: vec![
-                    ("by", broken.by),
-                    ("property", broken.property),
-                    ("path", broken.path),
-                ],
-            }));
         }
     }
     Ok(())

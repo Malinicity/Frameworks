@@ -40,6 +40,10 @@ impl Studio {
                 self.confirm_impact(key, *plan);
                 Task::none()
             }
+            Some(Dialog::Replace(delivery)) => {
+                self.write_delivery(*delivery);
+                Task::none()
+            }
             Some(Dialog::Rows(sheet)) => {
                 match sheet.plan {
                     Some(plan) => self.confirm_impact(sheet.key, plan),

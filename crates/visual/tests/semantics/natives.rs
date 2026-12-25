@@ -244,6 +244,124 @@ fn a_function_that_stops_changing_nothing_is_reported_and_updated() -> Outcome {
     Ok(())
 }
 
+/// Execution goes on past calls that an update makes pure, as one step.
+#[test]
+fn updated_calls_that_become_pure_keep_their_chain_and_their_values() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let before = fixture.place(Kind::Branch)?;
+    let first = fixture.use_native("CharacterBody2D", "move_and_slide", Usage::Call)?;
+    let second = fixture.use_native("CharacterBody2D", "move_and_slide", Usage::Call)?;
+    let after = fixture.place(Kind::Branch)?;
+    fixture.connect((before, Pin::True), (first.node, Pin::Enter))?;
+    fixture.connect((first.node, Pin::Next), (second.node, Pin::Enter))?;
+    fixture.connect((second.node, Pin::Next), (after, Pin::Enter))?;
+    let session = fixture.authoring.session(fixture.main);
+    let node = session.and_then(|s| s.graph().node(first.node));
+    let mut outputs = node.ok_or("no node")?.outputs().iter();
+    let given = outputs.find(|spec| spec.label() == "result");
+    let given = given.ok_or("no result")?.pin;
+    fixture.connect((first.node, given), (after, Pin::Condition))?;
+    let mut owners = engine::owners();
+    for owner in owners.iter_mut().filter(|o| &*o.name == "CharacterBody2D") {
+        for member in &mut owner.members {
+            if let Form::Method { reads, .. } = &mut member.form {
+                *reads = true;
+            }
+        }
+    }
+    let other = Catalog::new("Engine 4.8", owners, engine::domains()).ok_or("not well formed")?;
+    let told = fixture.authoring.drifted(&other);
+    let [(_, Drift::Changed(offer))] = told.as_slice() else {
+        return Err("the difference was not reported".into());
+    };
+    fixture.plan_commit(&Refactor::UpdateNatives(Vec::from([(**offer).clone()])))?;
+    for node in [first.node, second.node] {
+        assert_eq!(fixture.labels(node)?, ["Target", "result"]);
+    }
+    let session = fixture.authoring.session(fixture.main);
+    let graph = session.ok_or("no graph")?.graph();
+    let mut links: Vec<_> = graph
+        .edges()
+        .map(|link| (link.from.node, link.from.pin, link.to.node, link.to.pin))
+        .collect();
+    links.sort_by_key(|(from, ..)| *from);
+    assert_eq!(
+        links,
+        [
+            (before, Pin::True, after, Pin::Enter),
+            (first.node, given, after, Pin::Condition),
+        ]
+    );
+    fixture.undo()?;
+    assert_eq!(fixture.links(), 4);
+    assert_eq!(
+        fixture.labels(first.node)?,
+        ["Exec", "Target", "Exec", "result"]
+    );
+    fixture.redo()?;
+    assert_eq!(fixture.links(), 2);
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+    Ok(())
+}
+
+/// Every way into a call made pure goes on past it. One with nowhere to go, or
+/// only back to where it left from, is let go; the reverse wires nothing.
+#[test]
+fn ways_into_calls_that_become_pure_go_on_or_are_let_go() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let fork = fixture.place(Kind::Branch)?;
+    let after = fixture.place(Kind::Branch)?;
+    let ends = fixture.place(Kind::Branch)?;
+    let again = fixture.place(Kind::Branch)?;
+    let mut calls = Vec::new();
+    for _ in 0..3 {
+        let call = fixture.use_native("CharacterBody2D", "move_and_slide", Usage::Call)?;
+        calls.push(call.node);
+    }
+    let [shared, last, back] = calls[..] else {
+        return Err("three calls".into());
+    };
+    fixture.connect((fork, Pin::True), (shared, Pin::Enter))?;
+    fixture.connect((fork, Pin::False), (shared, Pin::Enter))?;
+    fixture.connect((shared, Pin::Next), (after, Pin::Enter))?;
+    fixture.connect((ends, Pin::True), (last, Pin::Enter))?;
+    fixture.connect((again, Pin::True), (back, Pin::Enter))?;
+    fixture.connect((back, Pin::Next), (again, Pin::Enter))?;
+    let mut owners = engine::owners();
+    for owner in owners.iter_mut().filter(|o| &*o.name == "CharacterBody2D") {
+        for member in &mut owner.members {
+            if let Form::Method { reads, .. } = &mut member.form {
+                *reads = true;
+            }
+        }
+    }
+    let pure = Catalog::new("Engine 4.8", owners, engine::domains()).ok_or("not well formed")?;
+    for (catalog, labels) in [
+        (pure, &["Target", "result"][..]),
+        (known()?, &["Exec", "Target", "Exec", "result"][..]),
+    ] {
+        let told = fixture.authoring.drifted(&catalog);
+        let [(_, Drift::Changed(offer))] = told.as_slice() else {
+            return Err("the difference was not reported".into());
+        };
+        fixture.plan_commit(&Refactor::UpdateNatives(Vec::from([(**offer).clone()])))?;
+        assert_eq!(fixture.labels(shared)?, labels);
+        let session = fixture.authoring.session(fixture.main);
+        let graph = session.ok_or("no graph")?.graph();
+        let links: Vec<_> = graph
+            .edges()
+            .map(|link| (link.from.node, link.from.pin, link.to.node))
+            .collect();
+        assert_eq!(links.len(), 2);
+        assert!(links.contains(&(fork, Pin::True, after)));
+        assert!(links.contains(&(fork, Pin::False, after)));
+    }
+    fixture.undo()?;
+    fixture.undo()?;
+    assert_eq!(fixture.links(), 6);
+    Ok(())
+}
+
 #[test]
 fn a_copy_means_the_same_in_another_document() -> Outcome {
     let mut from = Fixture::new()?;

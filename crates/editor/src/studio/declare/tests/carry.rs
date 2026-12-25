@@ -5,7 +5,9 @@ use crate::studio::declare::Landing;
 use crate::studio::{Message, Studio, WireAct, wires::Place};
 use iced::Point;
 use iced::keyboard::Modifiers;
+use visual::authoring::Refactor;
 use visual::graph::{DataType, Endpoint, GraphError, Kind, Position, SymbolId};
+use visual::semantic::Scope;
 
 /// A studio with one Boolean member variable of a class.
 fn with_variable() -> Result<(Studio, SymbolId), GraphError> {
@@ -49,6 +51,25 @@ fn a_value_that_is_only_read_is_never_offered_a_write() -> Outcome {
     let offered = studio.declared_kinds(authoring);
     assert!(offered.iter().any(|(_, kind)| *kind == Kind::Get(constant)));
     assert!(!offered.iter().any(|(_, kind)| *kind == Kind::Set(constant)));
+    Ok(())
+}
+
+/// A document made before may still say that one of its values can be written.
+#[test]
+fn a_document_value_that_says_it_is_writable_is_not_offered_a_write() -> Outcome {
+    let mut studio = studio()?;
+    let create = Refactor::CreateVariable {
+        scope: Scope::Member,
+        ty: DataType::Integer,
+    };
+    let value = studio.refactor(&create, "Variable created");
+    let value = value.ok_or(GraphError::Unresolved)?;
+    land(&mut studio, value, None, Modifiers::ALT);
+    assert!(kinds(&studio).is_empty());
+    land(&mut studio, value, None, Modifiers::default());
+    let offer = studio.offer.as_ref().ok_or(GraphError::NoChange)?;
+    let labels: Vec<&str> = offer.choices.iter().map(|held| &*held.label).collect();
+    assert_eq!(labels.len(), 1, "{labels:?}");
     Ok(())
 }
 

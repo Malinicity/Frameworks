@@ -219,6 +219,8 @@ pub struct State {
     ended: Arc<AtomicBool>,
     /// The class the next run shows instead of the game.
     preview: Option<String>,
+    /// The class the run that was launched shows instead of the game.
+    shown: Option<String>,
     /// What the status says once the game prints: it does not start while
     /// Godot prepares the files of its project.
     waited: Option<&'static str>,
@@ -274,6 +276,7 @@ impl State {
             form: None,
             ended: Arc::default(),
             preview: None,
+            shown: None,
             waited: None,
             view: DebugView::default(),
             scope: Scope::default(),
@@ -323,9 +326,21 @@ impl State {
                 .is_some_and(|source| !workspace.unchanged(source))
     }
 
+    /// A game as it stands while it runs, with no process behind it.
+    #[cfg(test)]
+    pub(super) fn start_running(&mut self) {
+        self.standing = Standing::Running;
+    }
+
     #[cfg(test)]
     pub(super) fn start_waiting(&mut self) {
         self.standing = Standing::Building;
+    }
+
+    #[cfg(test)]
+    pub(super) fn start_previewing(&mut self, class: &str) {
+        self.shown = Some(String::from(class));
+        self.start_running();
     }
 
     /// The class the waiting run is to show, when it is a preview.

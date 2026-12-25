@@ -5,7 +5,8 @@ use crate::fnv::Fnv;
 use std::collections::BTreeMap;
 use visual::graph::SymbolId;
 use visual::semantic::{
-    Query, RulePriority, StateTree, TagAsk, TreePick, TreeRule, TreeState, TreeTask, TreeWhen,
+    Query, RulePriority, StateTree, TagAsk, TagGroup, TreePick, TreeRule, TreeState, TreeTask,
+    TreeWhen,
 };
 
 /// The tags a state asks for; one asked for all of them hashes as it did when
@@ -20,6 +21,22 @@ fn hash_tags(hash: &mut Fnv, state: &TreeState) {
             hash.number(tags.len() as u128);
             tags.iter().for_each(|tag| hash.field(tag.as_bytes()));
         }
+    }
+    hash_groups(hash, &state.groups);
+}
+
+/// Nested conditions, when there are any.
+fn hash_groups(hash: &mut Fnv, groups: &[TagGroup]) {
+    if groups.is_empty() {
+        return;
+    }
+    hash.field(b"groups");
+    hash.number(groups.len() as u128);
+    for group in groups {
+        hash.field(group.matching.word().as_bytes());
+        hash.number(group.tags.len() as u128);
+        group.tags.iter().for_each(|tag| hash.field(tag.as_bytes()));
+        hash_groups(hash, &group.groups);
     }
 }
 
@@ -62,6 +79,13 @@ pub(super) fn hash(
         }
         for tag in &state.tags {
             hash.field(tag.as_bytes());
+        }
+        if !state.effects.is_empty() {
+            hash.field(b"effects");
+            hash.number(state.effects.len() as u128);
+            for name in &state.effects {
+                hash.field(name.as_bytes());
+            }
         }
         for task in &state.tasks {
             match task {

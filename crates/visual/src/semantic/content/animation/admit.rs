@@ -4,8 +4,8 @@ use super::super::widget::{is_node_name, is_short};
 use super::{
     Animation, AnimationError, AnimationMotion, AnimationTransition, BlendAxes, LayerWeight,
     MAX_ANIMATION_LAYERS, MAX_ANIMATION_PARAMETERS, MAX_ANIMATION_STATES,
-    MAX_ANIMATION_TRANSITIONS, MAX_BLEND_POINTS, MAX_CROSSFADE, MAX_FILTER_TRACKS, MAX_PLAYER_PATH,
-    ParameterValue, PartId, StateAlias,
+    MAX_ANIMATION_TRANSITIONS, MAX_BLEND_POINTS, MAX_CROSSFADE, MAX_FILTER_TRACKS,
+    MAX_GRID_DIVISIONS, MAX_PLAYER_PATH, ParameterValue, PartId, StateAlias,
 };
 use crate::semantic::valid_identifier;
 use std::collections::BTreeSet;
@@ -40,7 +40,14 @@ fn admit_motion(motion: &AnimationMotion) -> Result<(), AnimationError> {
     let plane = matches!(space.axes, BlendAxes::Two(_));
     let level = plane || space.points.iter().all(|point| point.y.get() == 0.0);
     let shared = x.is_some() && x == y;
-    (apart && level && !shared)
+    let gridded = space.axis.iter().all(|held| {
+        let length = held.high.get() - held.low.get();
+        length > 0.0
+            && length.is_finite()
+            && (1..=MAX_GRID_DIVISIONS).contains(&held.divisions)
+            && (0.0..=MAX_CROSSFADE).contains(&held.smoothing.get())
+    });
+    (apart && level && !shared && gridded)
         .then_some(())
         .ok_or(AnimationError::Space)
 }
@@ -122,7 +129,17 @@ impl Animation {
                     .tracks
                     .iter()
                     .all(|track| !track.is_empty() && is_path(track) && tracks.insert(&**track));
-            if !weighed || !named {
+            let mut branches = BTreeSet::new();
+            let bone = |branch: &str| {
+                let parts = branch.rsplit_once(':');
+                parts.is_some_and(|(skeleton, bone)| !skeleton.is_empty() && !bone.is_empty())
+            };
+            let branched = layer.branches.len() <= MAX_FILTER_TRACKS
+                && layer
+                    .branches
+                    .iter()
+                    .all(|branch| bone(branch) && is_path(branch) && branches.insert(&**branch));
+            if !weighed || !named || !branched {
                 return Err(AnimationError::Layer);
             }
         }

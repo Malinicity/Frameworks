@@ -40,7 +40,8 @@ fn entry(tree: &StateTree, at: usize) -> Ways {
     let Some(state) = tree.states.get(at) else {
         return Ways::default();
     };
-    let free = state.requires.is_empty() && state.asks == Check::Always && state.needs.is_none();
+    let tagged = !state.requires.is_empty() || !state.groups.is_empty();
+    let free = !tagged && state.asks == Check::Always && state.needs.is_none();
     if child(tree, at).is_none() {
         return Ways {
             leaves: vec![at],

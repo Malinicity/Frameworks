@@ -65,6 +65,7 @@ impl Job {
             screen: laid.screen,
             controls: laid.controls,
             fonts: laid.fonts.iter().map(fonts::load).collect(),
+            pixels: laid.pixels,
             withheld: withheld.iter().map(ToString::to_string).collect(),
         })
     }

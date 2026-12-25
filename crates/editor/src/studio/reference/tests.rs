@@ -187,7 +187,7 @@ fn what_the_palette_shows_follows_the_class_that_is_looked_at() -> Outcome {
     pick(&mut studio, "Extend Body")?;
     let symbols = studio.authoring().ok_or("no document")?.symbols();
     let class = symbols.classes.first().ok_or("no class")?.id;
-    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Signal(None)))));
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Structure))));
     assert!(!search(&mut studio, "process").contains(&String::from("Override _process")));
 
     drop(studio.update(Message::Declare(Act::Select(class))));

@@ -148,10 +148,16 @@ fn what_takes_a_while_ends_fails_or_is_lost() -> Outcome {
             "go_walk ended",
             "BODY true",
             "go_far failed",
+            "RETAKEN",
             "go_walk failed",
             "go_wave failed",
         ],
     );
+    // The far place is off the floor: the walk there fails by itself, not
+    // because its agent is taken for another walk later.
+    let failed = printed.find("go_far failed");
+    let retaken = printed.find("RETAKEN");
+    assert!(failed < retaken, "{printed}");
     assert!(!printed.contains("fault"), "{printed}");
     Ok(())
 }

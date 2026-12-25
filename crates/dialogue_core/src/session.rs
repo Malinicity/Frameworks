@@ -142,7 +142,7 @@ impl Memory {
         self.undo = [None; UNDO];
     }
 
-    fn bit(&self, dialogue: DialogueId, state: StateId) -> Option<(usize, u64)> {
+    pub(crate) fn bit(&self, dialogue: DialogueId, state: StateId) -> Option<(usize, u64)> {
         let (_, start, states) = self.shape.iter().find(|(id, _, _)| *id == dialogue)?;
         let at = usize::try_from(state.0).ok().filter(|at| at < states)?;
         Some((start + at / 64, 1 << (at % 64)))
@@ -156,7 +156,7 @@ impl Memory {
         }
     }
 
-    /// Whether the player has been through this point.
+    /// Whether this point has presented a prompt to the player.
     #[must_use]
     pub fn visited(&self, dialogue: DialogueId, state: StateId) -> bool {
         self.bit(dialogue, state)

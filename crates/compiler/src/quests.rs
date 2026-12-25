@@ -12,6 +12,9 @@ use visual::graph::Literal;
 use visual::semantic::{Structure, Symbols, Table};
 
 const NAMES: &str = "A quest, objective, requirement or failure needs a name.";
+const TARGET: &str = "Target of an objective is a whole number from 1.";
+/// The bound of the quest core, which counts no more in one quest.
+const MAX_OBJECTIVES: usize = 16;
 
 struct Rows<'a> {
     structure: &'a Structure,
@@ -76,15 +79,10 @@ fn objective(structure: &Structure, row: &Literal) -> Result<String, &'static st
         "Goal",
         "Goal of an objective is 0 (event), 1 (level) or 2 (level kept once reached).",
     )?;
-    let target = small(
-        whole(
-            structure,
-            row,
-            "Target",
-            "Target of an objective is a whole number from 1.",
-        )?,
-        "Target of an objective is a whole number from 1.",
-    )?;
+    let target = small(whole(structure, row, "Target", TARGET)?, TARGET)?;
+    if target < 1 {
+        return Err(TARGET);
+    }
     let goal = match goal {
         0 => [
             "quest_core::Goal::Event(find(names.events, ",
@@ -235,8 +233,47 @@ pub fn quests(symbols: &Symbols) -> Result<Option<String>, &'static str> {
             [&goals, &needs, &fails],
         )?);
     }
+    if circular(&required(&needs, &names)?) {
+        return Err("The requirements of quests cannot go in a circle.");
+    }
     out.push_str("    book.build().ok()\n}\n");
     Ok(Some(out))
+}
+
+/// The quests each quest requires, by their numbers.
+fn required(needs: &Option<Rows<'_>>, names: &[&str]) -> Result<Vec<Vec<usize>>, &'static str> {
+    let wrong = "A requirement field has the wrong kind of value.";
+    let mut required = vec![Vec::new(); names.len()];
+    for (at, name) in names.iter().enumerate() {
+        for (structure, row) in of(needs, names, name)? {
+            if whole(structure, row, "Kind", wrong)? == 0
+                && let Some(list) = required.get_mut(at)
+            {
+                list.push(quest_of(names, text(structure, row, "Name", wrong)?)?);
+            }
+        }
+    }
+    Ok(required)
+}
+
+/// Whether some quest can never be offered, as it waits for itself.
+fn circular(required: &[Vec<usize>]) -> bool {
+    let mut open = vec![true; required.len()];
+    loop {
+        let mut moved = false;
+        for (at, needs) in required.iter().enumerate() {
+            if open.get(at) == Some(&true)
+                && needs.iter().all(|need| open.get(*need) == Some(&false))
+                && let Some(held) = open.get_mut(at)
+            {
+                *held = false;
+                moved = true;
+            }
+        }
+        if !moved {
+            return open.contains(&true);
+        }
+    }
 }
 
 const PRELUDE: &str =
@@ -297,6 +334,16 @@ fn definition(
         .collect::<Result<Vec<_>, _>>()?;
     if objectives.is_empty() {
         return Err("Every quest needs an objective.");
+    }
+    if objectives.len() > MAX_OBJECTIVES {
+        return Err("A quest has at most 16 objectives.");
+    }
+    let mut required = false;
+    for (structure, row) in of(goals, names, own)? {
+        required |= !yes(structure, row, "Optional", wrong)?;
+    }
+    if !required {
+        return Err("Every quest needs an objective that is not optional.");
     }
     let requires = of(needs, names, own)?
         .into_iter()

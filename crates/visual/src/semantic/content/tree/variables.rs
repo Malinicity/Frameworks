@@ -359,9 +359,9 @@ impl StateTree {
             || self.renumbered()
             || self.broken()
             || tasks.any(|task| matches!(task, TreeTask::Aim { .. }))
-            || self
-                .states
-                .iter()
-                .any(|state| state.requires.len() > 1 || state.matching != TagAsk::All)
+            || self.states.iter().any(|state| {
+                let asked = state.requires.len() > 1 || state.matching != TagAsk::All;
+                asked || !state.groups.is_empty() || !state.effects.is_empty()
+            })
     }
 }

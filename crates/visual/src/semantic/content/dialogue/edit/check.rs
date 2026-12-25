@@ -1,6 +1,6 @@
 //! How a condition is named, shown as fields and made from what an editor types.
 
-use super::{Check, Field, NUMBER, Part, STATES, choice, field, whole};
+use super::{Check, Field, MAX_NUMBERS, NUMBER, Part, STATES, choice, field, whole};
 
 /// The part of a condition that is changed.
 #[derive(Clone, Copy)]
@@ -18,13 +18,14 @@ impl Check {
             Self::Quest { .. } => "quest",
             Self::Attribute { .. } => "attribute",
             Self::Tag { .. } => "tag",
+            Self::Number { .. } => "number",
         }
     }
 
     /// The table whose rows its number stands for, and the number of the first.
     pub const fn reads(self) -> Option<(&'static str, u32)> {
         match self {
-            Self::Always => None,
+            Self::Always | Self::Number { .. } => None,
             Self::Item { .. } => Some(("Item", 0)),
             Self::Quest { .. } => Some(("Quest", 0)),
             Self::Attribute { .. } => Some(("Attribute", 1)),
@@ -37,7 +38,9 @@ impl Check {
         match self {
             Self::Always => (0, 0),
             Self::Quest { key, state } => (key, state as u32),
-            Self::Item { key, at_least } | Self::Attribute { key, at_least } => (key, at_least),
+            Self::Item { key, at_least }
+            | Self::Attribute { key, at_least }
+            | Self::Number { key, at_least } => (key, at_least),
             Self::Tag { key } => (key, 0),
         }
     }
@@ -58,6 +61,10 @@ impl Check {
                 at_least: value,
             },
             "tag" if value == 0 => Self::Tag { key },
+            "number" => Self::Number {
+                key,
+                at_least: value,
+            },
             _ => return None,
         })
     }
@@ -74,7 +81,12 @@ impl Check {
             return fields;
         }
         let (number, compared) = self.pair();
-        fields.push(field(key, "Number", number));
+        let named = if matches!(self, Self::Number { .. }) {
+            "Slot"
+        } else {
+            "Number"
+        };
+        fields.push(field(key, named, number));
         match self {
             Self::Quest { .. } => {
                 let named = usize::try_from(compared)
@@ -111,6 +123,9 @@ pub(in crate::semantic::content) fn change(
     };
     if word == "attribute" && key == 0 {
         return Err("Attributes count from 1");
+    }
+    if word == "number" && key >= MAX_NUMBERS {
+        return Err("A conversation has slots 0 to 9");
     }
     Check::make(word, key, value).ok_or("Choose one of the conditions")
 }

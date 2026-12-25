@@ -60,6 +60,18 @@ fn test(held: &QueryTest, volume: bool) -> String {
     }
 }
 
+/// The group a query looks at, when something of it reads a target. A query
+/// that reads none is asked without one, as an empty context in Unreal affects
+/// only the test that needs it.
+fn about(held: &Query) -> &str {
+    let around = matches!(held.generator, QueryGenerator::Around { .. });
+    let read = held.tests.iter().any(|test| {
+        let elsewhere = matches!(test.what, Measure::Free | Measure::Project);
+        test.from_target && !elsewhere
+    });
+    if around || read { &held.targets } else { "" }
+}
+
 fn generator(held: QueryGenerator) -> String {
     let number = |value: Float| real(value.get());
     let (kind, parts): (&str, Vec<(&str, String)>) = match held {
@@ -206,10 +218,7 @@ pub(super) fn query(module: &str, id: SymbolId, name: &str, held: &Query) -> (St
         ),
         method("pick(&self) -> Pick", &line(&pick(held.pick))),
         method("mask(&self) -> u32", &line(&held.mask.to_string())),
-        method(
-            "about(&self) -> &'static str",
-            &line(&quoted(&held.targets)),
-        ),
+        method("about(&self) -> &'static str", &line(&quoted(about(held)))),
         method("stages(&self) -> u8", &line(&tests.len().to_string())),
         method("label(&self, stage: u8) -> &'static str", &labelled),
         method("cost(&self, stage: u8, costs: &Costs) -> u32", &costed),

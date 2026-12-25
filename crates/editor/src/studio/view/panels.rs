@@ -283,7 +283,9 @@ impl Studio {
                         .padding([6, 0])
                         .size(12)
                 ),
-                text("Ctrl+K").size(10).color(theme::colors().muted),
+                text(crate::studio::bindings::hint(crate::studio::Command::Find))
+                    .size(10)
+                    .color(theme::colors().muted),
             ]
             .spacing(6)
             .align_y(iced::alignment::Vertical::Center),

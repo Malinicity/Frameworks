@@ -1,14 +1,18 @@
 //! Trees compiled to Rust, bound to one game: the code is shared and static,
 //! the tags are the game's, and an instance keeps only its pending tasks.
 
+mod asks;
 mod board;
 mod facts;
 mod observed;
+mod reads;
 mod value;
 
+pub use asks::TagAsks;
 pub use board::Board;
 pub use facts::Facts;
 pub use observed::Observed;
+pub use reads::Reads;
 pub use value::{MAX_VARIABLES, Value};
 
 use crate::gas::{GasScope, GasTree, GasWorld};
@@ -20,9 +24,10 @@ use crate::{MAX_EVENTS, MAX_TASKS};
 use core::error::Error;
 use core::fmt;
 use dialogue_core::Action;
+use gas_core::effects::EffectDefinition;
 use gas_core::identity::EntityId;
-use gas_core::tags::{TagId, TagTable};
-use gas_core::world::{AbilityDefinition, ScopeSet, World};
+use gas_core::tags::{TagId, TagQuery, TagTable};
+use gas_core::world::{AbilityDefinition, ScopeSet, World, holdable};
 use snapshot::{Reader, SnapshotError, Writer};
 use std::rc::Rc;
 
@@ -122,8 +127,20 @@ pub trait TreeCode: Sync {
     fn derived(&self) -> &'static [(u16, Derived)] {
         &[]
     }
+    /// What the conditions on its states ask of the actor beyond the world; its
+    /// variables say theirs in `derived`. It has no default: an unsaid read
+    /// would be answered with zero where there is nothing to read it from.
+    fn conditions_read(&self) -> Reads;
     /// The tags the actor holds while `state` is active, by place.
     fn held(&self, state: StateId) -> &'static [u16];
+    /// The effects the actor holds while `state` is active, by name.
+    fn held_effects(&self, _state: StateId) -> &'static [&'static str] {
+        &[]
+    }
+    /// The conditions on tags that nest, by number.
+    fn tag_queries(&self) -> &'static [TagAsks] {
+        &[]
+    }
     /// The whole path to `leaf`, root first.
     fn path(&self, leaf: StateId) -> Option<&'static [StateId]>;
     fn start(
@@ -156,15 +173,27 @@ pub trait TreeCode: Sync {
     fn tick(&self, state: StateId, level: &mut Level<'_, Failed>, board: &mut Board);
 }
 
-/// A tag a tree names that the game does not declare.
+/// What a tree names that the game cannot give it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct BindError {
-    pub tag: &'static str,
+pub enum BindError {
+    /// A tag the game does not declare.
+    Tag(&'static str),
+    /// An effect the game does not declare.
+    Effect(&'static str),
+    /// An effect that does more than grant tags while it stays.
+    Unsupported(&'static str),
+    /// A condition names a tag past the ones the tree lists.
+    Place,
 }
 
 impl fmt::Display for BindError {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        out.write_str("the game does not declare a tag the tree names")
+        out.write_str(match self {
+            Self::Tag(_) => "the game does not declare a tag the tree names",
+            Self::Effect(_) => "the game does not declare an effect the tree names",
+            Self::Unsupported(_) => "an effect of the tree does more than grant tags",
+            Self::Place => "a condition of the tree names a tag it does not list",
+        })
     }
 }
 
@@ -175,6 +204,8 @@ impl Error for BindError {}
 pub struct Compiled {
     code: &'static dyn TreeCode,
     tags: Rc<[TagId]>,
+    /// The nested conditions, by number.
+    queries: Rc<[TagQuery]>,
     /// What each state holds, by state.
     scopes: Rc<[Option<ScopeSet>]>,
 }
@@ -183,23 +214,43 @@ pub struct Compiled {
 pub type CompiledTree = Instance<Compiled, GasScope>;
 
 impl Compiled {
+    /// Bind a tree whose states hold no effects.
     pub fn bind(code: &'static dyn TreeCode, table: &TagTable) -> Result<Self, BindError> {
+        Self::bind_with(code, table, &|_| None)
+    }
+
+    /// Bind a tree, finding the effects its states hold by name.
+    pub fn bind_with(
+        code: &'static dyn TreeCode,
+        table: &TagTable,
+        effect: &dyn Fn(&str) -> Option<Rc<EffectDefinition>>,
+    ) -> Result<Self, BindError> {
         let mut tags = Vec::new();
         for name in code.tag_names() {
-            tags.push(table.find(name).ok_or(BindError { tag: name })?);
+            tags.push(table.find(name).ok_or(BindError::Tag(name))?);
         }
-        let states = (0u16..).take(code.state_names().len());
-        let scopes = states.map(|state| {
-            let held = code.held(StateId(state));
-            let found = held.iter().filter_map(|at| tags.get(usize::from(*at)));
-            (!held.is_empty()).then(|| ScopeSet {
-                tags: found.copied().collect(),
+        let mut scopes = Vec::new();
+        for state in (0u16..).take(code.state_names().len()) {
+            let held = code.held(StateId(state)).iter();
+            let found = held.filter_map(|at| tags.get(usize::from(*at)).copied());
+            let mut set = ScopeSet {
+                tags: found.collect(),
                 effects: Vec::new(),
-            })
-        });
+            };
+            for name in code.held_effects(StateId(state)) {
+                let definition = effect(name).ok_or(BindError::Effect(name))?;
+                if !holdable(&definition) {
+                    return Err(BindError::Unsupported(name));
+                }
+                set.effects.push(definition);
+            }
+            let holds = !set.tags.is_empty() || !set.effects.is_empty();
+            scopes.push(holds.then_some(set));
+        }
         Ok(Self {
             code,
-            scopes: scopes.collect(),
+            queries: asks::queries(code.tag_queries(), &tags)?.into(),
+            scopes: scopes.into(),
             tags: tags.into(),
         })
     }
@@ -222,6 +273,7 @@ impl Compiled {
             world: actor.gas,
             owner: actor.owner,
             tags: &self.tags,
+            queries: &self.queries,
             holdings: actor.holdings,
             observed: actor.observed,
             starts: &[],

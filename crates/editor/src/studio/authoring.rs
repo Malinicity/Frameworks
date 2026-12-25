@@ -2,7 +2,7 @@
 //! preferences. One state holds it, every answer carries the token of the
 //! request it answers, and nothing is installed without consent.
 
-mod told;
+pub(in crate::studio) mod told;
 mod work;
 
 use super::{Message, Studio};

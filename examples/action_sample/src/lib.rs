@@ -86,6 +86,7 @@ struct ActionSample {
     impacts: Rc<Cell<u32>>,
     /// What the nodes of the cores and of the hero said, heard through their signals.
     ears: Option<listen::Ears>,
+    timed: Option<cues::Timed>,
 }
 
 impl ActionSample {
@@ -327,6 +328,7 @@ impl ActionSample {
         match self.step {
             0 => {
                 self.poison_hero();
+                self.timed = Some(cues::Timed::play(self.base().clone().upcast()));
                 self.note("first_strike_lands", struck == Some(Ok(())));
                 self.note("foe_lost_health", read(foe, HEALTH) == Some(75.0));
                 self.note("hero_paid_mana", read(hero, MANA) == Some(30.0));
@@ -351,6 +353,8 @@ impl ActionSample {
                 self.note("mana_left", read(hero, MANA) == Some(10.0));
                 self.note("impact_cue_twice", self.impacts.get() == 2);
                 self.note("flash_scene_returned_to_pool", pooled_count(FLASH) > 0);
+                let ended = self.timed.take().is_some_and(cues::Timed::ended_once);
+                self.note("cue_timer_ends_only_its_own_playback", ended);
                 self.by_name();
                 self.by_talk();
                 self.by_pack();

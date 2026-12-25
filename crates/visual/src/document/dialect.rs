@@ -4,11 +4,11 @@ use super::names::wide;
 use super::{DocumentData, NamedGraph};
 use crate::graph::{DataType, Kind, Literal, Pin};
 use crate::semantic::{
-    Act, Beat, Check, ClassSort, Content, Dispatch, Held, Purity, Receiver, Scope, Visibility,
-    WidgetNode,
+    ClassSort, Content, Dispatch, Held, Purity, Receiver, Scope, Visibility, WidgetNode,
 };
 
 mod machines;
+mod talk;
 
 /// Newest schema this build reads. Schema 2 adds the graph identity counter,
 /// schema 3 adds declarations and typed literals, schema 4 adds nominal types,
@@ -26,9 +26,13 @@ mod machines;
 /// motion of a state machine, and schema 17 its notifies and curves and the
 /// theme, clipping, tooltip and input handling a widget gives a control, and the
 /// controls that are instances of other widgets, and schema 18 the state aliases
-/// and number comparisons of a state machine.
+/// and number comparisons of a state machine, and schema 19 the numbers a
+/// conversation keeps for itself, the grid, smoothing and sync of a blend space,
+/// the sync and bone branches of a layer, and the effects and nested tag groups
+/// of a state.
 /// Content is written in the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 18;
+pub const SCHEMA_VERSION: u32 = 19;
+pub(super) const TUNING_SCHEMA: u32 = 19;
 pub(super) const RULES_SCHEMA: u32 = 18;
 pub(super) const MARKS_SCHEMA: u32 = 17;
 pub(super) const MOTION_SCHEMA: u32 = 16;
@@ -126,7 +130,9 @@ impl Dialect {
 impl DocumentData {
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.uses_rules() {
+        if self.tunes() {
+            TUNING_SCHEMA
+        } else if self.uses_rules() {
             RULES_SCHEMA
         } else if self.uses_marks() || self.dresses_widgets() {
             MARKS_SCHEMA
@@ -270,9 +276,22 @@ impl DocumentData {
         contents.any(|held| matches!(held.what, Held::Widget(_) | Held::Animation(_)))
     }
 
+    /// Whether it says what only the newest schema can.
+    fn tunes(&self) -> bool {
+        let holds = self.symbols.contents.iter().any(|held| match &held.what {
+            Held::StateTree(tree) => {
+                let mut states = tree.states.iter();
+                states.any(|state| !state.groups.is_empty() || !state.effects.is_empty())
+            }
+            _ => false,
+        });
+        holds || self.uses_numbers() || self.tunes_motions()
+    }
+
     /// Whether it holds what a document of this schema could not say.
     pub(super) fn outgrows(&self, schema: u32) -> bool {
-        (schema < RULES_SCHEMA && self.uses_rules())
+        (schema < TUNING_SCHEMA && self.tunes())
+            || (schema < RULES_SCHEMA && self.uses_rules())
             || (schema < MARKS_SCHEMA && (self.uses_marks() || self.dresses_widgets()))
             || (schema < MOTION_SCHEMA && self.uses_motions())
             || (schema < SCREEN_SCHEMA && (self.uses_screens() || self.uses_triggers()))
@@ -298,29 +317,6 @@ impl DocumentData {
     fn dresses_widgets(&self) -> bool {
         let mut held = self.symbols.contents.iter().filter_map(Content::widget);
         held.any(|held| held.nodes.iter().any(WidgetNode::dressed))
-    }
-
-    /// Whether a dialogue branches, or asks whether a tag is held.
-    fn uses_branches(&self) -> bool {
-        let tag = |check| matches!(check, Check::Tag { .. });
-        let mut contents = self.symbols.contents.iter();
-        contents.any(|held| match &held.what {
-            Held::Dialogue(dialogue) => dialogue.beats.iter().any(|beat| match beat {
-                Beat::Branch { .. } => true,
-                Beat::Offer { options } => options
-                    .iter()
-                    .any(|offer| tag(offer.shown) || tag(offer.usable)),
-                _ => false,
-            }),
-            _ => false,
-        })
-    }
-
-    /// Whether a dialogue trades two items in one act.
-    pub(super) fn uses_trade(&self) -> bool {
-        self.symbols.contents.iter().any(|held| {
-            matches!(&held.what, Held::Dialogue(dialogue) if dialogue.beats.iter().any(|beat| matches!(beat, Beat::Do { act: Act::Trade { .. }, .. })))
-        })
     }
 
     fn marks_deprecated(&self) -> bool {

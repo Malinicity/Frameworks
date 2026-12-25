@@ -59,7 +59,7 @@ impl Library for Dialogues {
 
 pub mod tree_stall {
     use dialogue_core::Action;
-    use states_core::{Board, Compiled, Derived, Duty, EventId, Facts, Failed, Level, Move, Priority, Selection, StateId, Status, TreeCode, Value};
+    use states_core::{Board, Compiled, Derived, Duty, EventId, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId, Status, TreeCode, Value};
 
 const P1: &[StateId] = &[StateId(0), StateId(1)];
 const P2: &[StateId] = &[StateId(0), StateId(2)];
@@ -98,6 +98,13 @@ impl TreeCode for Tree {
 
     fn derived(&self) -> &'static [(u16, Derived)] {
         &[(0, Derived::Items(0))]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
     }
 
     fn held(&self, state: StateId) -> &'static [u16] {

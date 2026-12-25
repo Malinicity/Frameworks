@@ -2,7 +2,7 @@
 
 use super::{Board, Derived, Holdings, Observed, Value};
 use gas_core::identity::{AttributeId, EntityId};
-use gas_core::tags::{Match, TagId};
+use gas_core::tags::{Match, TagId, TagQuery};
 use gas_core::world::World;
 
 /// What the rules of a compiled tree can ask of the game.
@@ -10,6 +10,7 @@ pub struct Facts<'a> {
     pub(super) world: &'a World,
     pub(super) owner: Option<EntityId>,
     pub(super) tags: &'a [TagId],
+    pub(super) queries: &'a [TagQuery],
     pub(super) holdings: Option<&'a dyn Holdings>,
     pub(super) board: Option<&'a Board>,
     pub(super) observed: Observed,
@@ -69,6 +70,15 @@ impl Facts<'_> {
             (Some(held), Some(tag)) => held.has(*tag, Match::Hierarchical),
             _ => false,
         }
+    }
+
+    /// Whether the tags of the actor meet the nested condition of this number.
+    pub fn asks(&self, query: usize) -> bool {
+        let held = self.owner.and_then(|owner| self.world.tags(owner));
+        let has = |tag| held.is_some_and(|held| held.has(tag, Match::Hierarchical));
+        self.queries
+            .get(query)
+            .is_some_and(|query| query.holds_with(has))
     }
 
     /// How many of this item the actor holds; none without a bag.

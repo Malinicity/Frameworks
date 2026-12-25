@@ -11,6 +11,7 @@ mod owners;
 mod refs;
 mod sets;
 
+use self::compose::Stop;
 use self::sets::{Report, Set, apply, planned};
 use super::dict::{plain_list, text};
 use godot::classes::ResourceLoader;
@@ -171,18 +172,18 @@ fn reported(reports: &[Report], scene: &str) -> VarArray {
 }
 
 /// Run the function and say what it proposes, or why it proposes nothing.
-fn execute(asked: &Asked) -> Result<VarDictionary, (String, i64)> {
-    let given = arguments::made(&asked.arguments).map_err(|why| (why, -1))?;
+fn execute(asked: &Asked) -> Result<VarDictionary, (Stop, i64)> {
+    let given = arguments::made(&asked.arguments).map_err(|why| (why.into(), -1))?;
     let held = match &asked.scene {
         Some((scene, wanted)) => {
             // As the engine's editor makes a scene it opens: saved again, it keeps what an
             // instance in it holds differently from the scene it instances.
-            let root = instance_as(scene, GenEditState::MAIN).map_err(|why| (why, -1))?;
+            let root = instance_as(scene, GenEditState::MAIN).map_err(|why| (why.into(), -1))?;
             match chosen(&root, wanted) {
                 Ok(nodes) => Some((scene.clone(), root, nodes)),
                 Err(why) => {
                     root.free();
-                    return Err((why, -1));
+                    return Err((why.into(), -1));
                 }
             }
         }
@@ -211,17 +212,26 @@ fn execute(asked: &Asked) -> Result<VarDictionary, (String, i64)> {
     let outcome = if fault.is_empty() {
         said.map_err(|_| {
             (
-                String::from("The tool left a plan that is not well formed"),
+                Stop::Failed(String::from("The tool left a plan that is not well formed")),
                 -1,
             )
         })
         .and_then(|said| planned(&said, root.as_ref(), &scene).map_err(|why| (why, -1)))
         .and_then(|plan| {
             // Who keeps each object is settled before any of them is changed.
-            let owners = owners::resolve(&plan.sets, root.as_ref(), &scene);
-            let owners = owners.map_err(|why| (why, -1))?;
-            apply(&plan.sets).map_err(|why| (why, -1))?;
-            owners::save(&owners).map_err(|why| (why, -1))?;
+            let held = (scene.as_str(), plan.nodes.is_some());
+            let owners = owners::resolve(&plan.sets, root.as_ref(), held);
+            let mut owners = owners.map_err(|why| (why.into(), -1))?;
+            apply(&plan.sets).map_err(|why| (why.into(), -1))?;
+            // A node added or taken out changes the scene, with or without a property set.
+            let changed = plan
+                .nodes
+                .as_ref()
+                .is_some_and(|held| !held.rows().is_empty());
+            if let Some(root) = root.as_ref().filter(|_| changed) {
+                owners.insert(scene.clone(), owners::Owner::Scene(root.clone()));
+            }
+            owners::save(&owners).map_err(|why| (why.into(), -1))?;
             Ok((plan, owners.into_keys().collect::<Vec<_>>()))
         })
     } else {
@@ -233,7 +243,7 @@ fn execute(asked: &Asked) -> Result<VarDictionary, (String, i64)> {
             ""
         };
         Err((
-            ["The tool stopped (", &fault, "). Nothing changed", missing].concat(),
+            Stop::Failed(["The tool stopped (", &fault, "). Nothing changed", missing].concat()),
             site,
         ))
     };
@@ -244,6 +254,12 @@ fn execute(asked: &Asked) -> Result<VarDictionary, (String, i64)> {
     let mut answer = VarDictionary::new();
     answer.set("reports", &reported(&plan.reports, &scene).to_variant());
     answer.set("sets", &rows(&plan.sets).to_variant());
+    // A tool that planned no node change answers no rows.
+    let nodes = plan
+        .nodes
+        .as_ref()
+        .map_or_else(VarArray::new, compose::Planned::rows);
+    answer.set("nodes", &nodes.to_variant());
     let mut moves = VarArray::new();
     for (from, to) in &plan.moves {
         moves.push(&varray![from.as_str(), to.as_str()].to_variant());
@@ -272,11 +288,11 @@ fn failed(why: &str, site: i64) -> VarDictionary {
     answer
 }
 
-fn composed(scene: &str, edits: &VarArray) -> VarDictionary {
-    match compose::run(scene, edits) {
-        Ok(answer) => done(answer),
-        Err(compose::Stop::Failed(why)) => failed(&why, -1),
-        Err(compose::Stop::Refused(refused)) => {
+/// The answer of what stopped: a failure in words, or a refusal of a change of a node.
+fn stopped(stop: Stop, site: i64) -> VarDictionary {
+    match stop {
+        Stop::Failed(why) => failed(&why, site),
+        Stop::Refused(refused) => {
             let mut answer = VarDictionary::new();
             answer.set("status", &"refused".to_variant());
             answer.set("code", &refused.code.to_variant());
@@ -288,6 +304,13 @@ fn composed(scene: &str, edits: &VarArray) -> VarDictionary {
     }
 }
 
+fn composed(scene: &str, edits: &VarArray) -> VarDictionary {
+    match compose::run(scene, edits) {
+        Ok(answer) => done(answer),
+        Err(stop) => stopped(stop, -1),
+    }
+}
+
 /// Read the question, run the tool and write the answer. The process ends well when the answer
 /// is written, whatever it says.
 pub(super) fn run() -> Result<String, String> {
@@ -296,7 +319,7 @@ pub(super) fn run() -> Result<String, String> {
         Some((scene, edits)) => composed(scene, edits),
         None => match execute(&asked) {
             Ok(answer) => done(answer),
-            Err((why, site)) => failed(&why, site),
+            Err((stop, site)) => stopped(stop, site),
         },
     };
     answer.set("version", &VERSION.to_variant());

@@ -86,6 +86,7 @@ fn pictured(studio: &mut Studio, controls: Vec<PreviewControl>) -> Outcome {
         controls,
         fonts: Vec::new(),
         withheld: Vec::new(),
+        pixels: None,
     };
     drop(studio.update(Message::Designer(Msg::Laid(token, Ok(shown)))));
     Ok(())
@@ -104,6 +105,7 @@ fn send(studio: &mut Studio, hand: &mut Hand, event: Event, at: Point) -> Outcom
             screen: shown.screen,
             controls: &shown.controls,
             fonts: &shown.fonts,
+            drawn: shown.pixels.is_some(),
             widget,
             chosen: chosen.id,
             built,

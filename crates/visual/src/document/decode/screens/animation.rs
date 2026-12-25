@@ -5,10 +5,10 @@ use crate::document::decode::{admit, reserve};
 use crate::graph::{Float, SymbolId};
 use crate::semantic::{
     Animation, AnimationCondition, AnimationLayer, AnimationMotion, AnimationParameter,
-    AnimationState, AnimationTransition, BlendAxes, BlendPoint, BlendSpace, Comparison, Content,
-    Held, LayerWeight, MAX_ANIMATION_LAYERS, MAX_ANIMATION_PARAMETERS, MAX_ANIMATION_STATES,
-    MAX_ANIMATION_TRANSITIONS, MAX_BLEND_POINTS, MAX_FILTER_TRACKS, ParameterValue, PartId,
-    RootMotion, StateAlias, Symbols,
+    AnimationState, AnimationTransition, BlendAxes, BlendAxis, BlendPoint, BlendSpace, BlendSync,
+    Comparison, Content, Held, LayerWeight, MAX_ANIMATION_LAYERS, MAX_ANIMATION_PARAMETERS,
+    MAX_ANIMATION_STATES, MAX_ANIMATION_TRANSITIONS, MAX_BLEND_POINTS, MAX_FILTER_TRACKS,
+    ParameterValue, PartId, RootMotion, StateAlias, Symbols,
 };
 
 mod marks;
@@ -88,6 +88,10 @@ pub(in crate::document::decode) fn animation(
             "space" => space(&mut line, &mut held)?,
             "point" => point(&mut line, &mut held)?,
             "track" => track(&mut line, &mut held)?,
+            "branch" => branch(&mut line, &mut held)?,
+            "synced" => layer_of(&mut line, &mut held)?.sync = true,
+            "axis" => axis_grid(&mut line, &mut held)?,
+            "sync" => sync(&mut line, &mut held)?,
             "alias" => alias(&mut line, &mut held)?,
             "member" => member(&mut line, &mut held)?,
             "notify" => marks::notify(&mut line, &mut held)?,
@@ -133,6 +137,8 @@ fn layer(line: &mut Line<'_>) -> Result<AnimationLayer, FormatError> {
         additive,
         weight,
         tracks: Vec::new(),
+        branches: Vec::new(),
+        sync: false,
     })
 }
 
@@ -167,10 +173,44 @@ fn space(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
         "2" => BlendAxes::Two([axis(line)?, axis(line)?]),
         _ => return Err(line.fail(Problem::Malformed)),
     };
-    *motion = AnimationMotion::Space(BlendSpace {
-        axes,
-        points: Vec::new(),
-    });
+    *motion = AnimationMotion::Space(BlendSpace::new(axes, Vec::new()));
+    Ok(())
+}
+
+/// The blend space of the state or layer that the next word of `line` names.
+fn space_of<'a>(
+    line: &mut Line<'_>,
+    held: &'a mut Animation,
+) -> Result<&'a mut BlendSpace, FormatError> {
+    let number = line.number();
+    match motion_of(line, held)? {
+        AnimationMotion::Space(space) => Ok(space),
+        _ => Err(FormatError::new(number, Problem::Malformed)),
+    }
+}
+
+fn axis_grid(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
+    let space = space_of(line, held)?;
+    let at: usize = line.parse()?;
+    let axis = BlendAxis {
+        low: number(line)?,
+        high: number(line)?,
+        divisions: line.parse()?,
+        snap: line.parse()?,
+        smoothing: number(line)?,
+    };
+    let kept = space.axis.get_mut(at);
+    *kept.ok_or(line.fail(Problem::Malformed))? = axis;
+    Ok(())
+}
+
+fn sync(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
+    let space = space_of(line, held)?;
+    space.sync = match line.word()? {
+        "independent" => BlendSync::Independent,
+        "cyclic" => BlendSync::Cyclic,
+        _ => return Err(line.fail(Problem::Malformed)),
+    };
     Ok(())
 }
 
@@ -186,10 +226,26 @@ fn point(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
     Ok(())
 }
 
-fn track(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
+/// The layer that the next word of `line` names.
+fn layer_of<'a>(
+    line: &mut Line<'_>,
+    held: &'a mut Animation,
+) -> Result<&'a mut AnimationLayer, FormatError> {
     let id = part(line)?;
     let found = held.layers.iter_mut().find(|held| held.id == id);
-    let layer = found.ok_or(line.fail(Problem::Malformed))?;
+    found.ok_or(line.fail(Problem::Malformed))
+}
+
+fn branch(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
+    let layer = layer_of(line, held)?;
+    admit(line, layer.branches.len(), MAX_FILTER_TRACKS)?;
+    reserve(&mut layer.branches, line.number())?;
+    layer.branches.push(line.text()?.into());
+    Ok(())
+}
+
+fn track(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
+    let layer = layer_of(line, held)?;
     admit(line, layer.tracks.len(), MAX_FILTER_TRACKS)?;
     reserve(&mut layer.tracks, line.number())?;
     layer.tracks.push(line.text()?.into());

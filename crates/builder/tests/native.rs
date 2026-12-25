@@ -45,6 +45,8 @@ mod members;
 mod moving;
 #[path = "engine/network.rs"]
 mod network;
+#[path = "engine/nodes.rs"]
+mod nodes;
 #[path = "../../compiler/tests/cases/owners.rs"]
 mod owners;
 #[path = "export/pack.rs"]

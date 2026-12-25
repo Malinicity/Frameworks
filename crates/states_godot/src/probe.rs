@@ -344,12 +344,10 @@ impl Probe for Stage<'_> {
     fn targets(&mut self, found: &mut [[f64; 3]]) -> Result<usize, Unavailable> {
         let (place, _) = self.current.as_ref().ok_or(Unavailable::Targets)?;
         place.others(&mut self.asking.found);
-        let mut held = 0;
         for (into, (_, at)) in found.iter_mut().zip(&self.asking.found) {
             *into = *at;
-            held += 1;
         }
-        Ok(held)
+        Ok(self.asking.found.len())
     }
 }
 

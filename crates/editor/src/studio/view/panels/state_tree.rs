@@ -202,6 +202,7 @@ impl Studio {
                 self.state_input(state, "Needs tags", TreeField::Requires),
                 self.state_matching(state),
                 self.state_input(state, "Holds tags", TreeField::Tags),
+                self.state_input(state, "Holds effects", TreeField::Effects),
             ]
             .spacing(8)
             .wrap(),

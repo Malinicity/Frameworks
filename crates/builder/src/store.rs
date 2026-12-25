@@ -9,6 +9,7 @@
 mod activation;
 mod build;
 mod layout;
+mod prune;
 
 pub(crate) use layout::named;
 

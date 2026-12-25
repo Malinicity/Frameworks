@@ -207,8 +207,24 @@ const FOLDER_READS: [&str; 7] = [
     "get_directories_at",
 ];
 
+/// The calls of a node that a tool plans instead of making them.
+const PLANNED: [&str; 3] = ["add_child", "reparent", "queue_free"];
+
+/// What the plan of a tool calls the use of a node that adds it, frees it, renames it or puts
+/// it under another.
+pub(crate) fn planned(owner: &NativeClass, what: &Native) -> Option<&'static str> {
+    if owner.sort != NativeSort::Class || &*owner.name != "Node" {
+        return None;
+    }
+    match &what.act {
+        Act::Call { dynamic: false, .. } => PLANNED.into_iter().find(|held| *held == &*what.name),
+        Act::Write { .. } if &*what.name == "name" => Some("set_name"),
+        _ => None,
+    }
+}
+
 /// Whether a use of the engine may change something at once. Only what is known
-/// to leave all as it was is admitted, and the properties that are planned.
+/// to leave all as it was is admitted, and what is planned.
 fn changes(program: &Program, what: &Native) -> bool {
     let Some(owner) = program.native(what.owner) else {
         return true;
@@ -237,19 +253,20 @@ fn changes(program: &Program, what: &Native) -> bool {
         (_, name) => match &what.act {
             // Without a getter of its own, it is asked for by name.
             Act::Read { getter, .. } => getter.is_empty(),
+            _ if planned(owner, what).is_some() => false,
             Act::Write { .. } => !is_kept(owner),
             _ => !(matches!(name, "Node" | "Object") && named(&SCENE_READS)),
         },
     }
 }
 
-/// Whether an object of `class` is data that does nothing when it is made.
+/// Whether an object of `class` does nothing when it is made: data, or a node that is in no scene.
 fn is_inert(program: &Program, class: Option<Qual>) -> bool {
     let held = class.and_then(|class| program.native(class));
     held.is_some_and(|held| {
-        let inert = ["Mesh", "Shape2D", "Shape3D"];
+        let inert = ["Mesh", "Shape2D", "Shape3D", "Node"];
         let is = |name: &&str| held.lineage.iter().any(|of| of == name);
-        matches!(held.sort, NativeSort::Class) && inert.iter().any(is)
+        matches!(held.sort, NativeSort::Class) && (&*held.name == "Node" || inert.iter().any(is))
     })
 }
 

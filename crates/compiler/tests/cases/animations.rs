@@ -7,7 +7,7 @@ use visual::catalog::{Availability, Catalog, Owner};
 use visual::graph::{DataType, Float, Literal, SymbolId};
 use visual::semantic::{
     AnimationCondition, AnimationEdit, AnimationMotion, BlendAxes, BlendPoint, BlendSpace,
-    Comparison, Holding, LayerWeight, NativeSort, ParameterValue, PartId, RootMotion,
+    BlendSync, Comparison, Holding, LayerWeight, NativeSort, ParameterValue, PartId, RootMotion,
     TransitionDraft,
 };
 
@@ -259,10 +259,10 @@ fn blend_spaces_layers_and_root_motion_are_nodes_of_the_engine_tree() -> Outcome
         x: Float::ONE,
         y: Float::ZERO,
     };
-    let space = AnimationMotion::Space(BlendSpace {
-        axes: BlendAxes::One(Some(speed)),
-        points: Vec::from([point]),
-    });
+    let space = AnimationMotion::Space(BlendSpace::new(
+        BlendAxes::One(Some(speed)),
+        Vec::from([point]),
+    ));
     let what = AnimationEdit::SetMotion {
         part: held.walk,
         motion: space,
@@ -441,6 +441,88 @@ fn a_notify_is_a_signal_and_a_curve_a_float_variable_of_the_class() -> Outcome {
     for (part, freed) in [(setup, "values.free();"), (shown, "tree.free();")] {
         let ways = part.matches("return;").count();
         assert!(ways > 0 && part.matches(freed).count() == ways, "{part}");
+    }
+    Ok(())
+}
+
+#[test]
+fn smoothing_sync_and_branch_filters_are_calls_of_the_engine() -> Outcome {
+    let mut fixture = Fixture::new(0xa9)?;
+    let held = machine(&mut fixture)?;
+    let id = held.id;
+    let mut numbers = Vec::new();
+    for name in ["speed", "side"] {
+        let zero = Literal::Float(Float::ZERO);
+        fixture.member(held.class, name, DataType::Float, zero)?;
+        let what = AnimationEdit::AddParameter {
+            name: name.into(),
+            start: ParameterValue::Number(Float::ZERO),
+        };
+        numbers.push(made(&mut fixture, id, what)?);
+    }
+    let [speed, side] = numbers[..] else {
+        return Err("two numbers".into());
+    };
+    let point = |clip: &str, x: Float, y: Float| BlendPoint {
+        clip: clip.into(),
+        x,
+        y,
+    };
+    let (zero, one) = (Float::ZERO, Float::ONE);
+    let smoothing = Float::new(0.25).ok_or("not finite")?;
+    let mut line = BlendSpace::new(
+        BlendAxes::One(Some(speed)),
+        Vec::from([point("walk", one, zero)]),
+    );
+    line.axis[0].smoothing = smoothing;
+    line.sync = BlendSync::Cyclic;
+    let mut plane = BlendSpace::new(
+        BlendAxes::Two([Some(speed), Some(side)]),
+        Vec::from([
+            point("a", zero, zero),
+            point("b", one, zero),
+            point("c", zero, one),
+        ]),
+    );
+    plane.axis[1].smoothing = smoothing;
+    plane.sync = BlendSync::Independent;
+    for (part, space) in [(held.walk, line), (held.run, plane)] {
+        let motion = AnimationMotion::Space(space);
+        edit(&mut fixture, id, AnimationEdit::SetMotion { part, motion })?;
+    }
+    let what = AnimationEdit::AddLayer {
+        name: "Upper".into(),
+    };
+    let layer = made(&mut fixture, id, what)?;
+    let motion = AnimationMotion::Clip("aim".into());
+    let what = AnimationEdit::SetMotion {
+        part: layer,
+        motion,
+    };
+    edit(&mut fixture, id, what)?;
+    let what = AnimationEdit::TuneLayer {
+        layer,
+        sync: true,
+        branches: Vec::from(["Model/Skeleton3D:Spine".into()]),
+    };
+    edit(&mut fixture, id, what)?;
+
+    let generated = compiled(&fixture)?;
+    let mut files = generated.files.iter();
+    let classes = files.find(|file| file.path == "src/classes.rs");
+    let classes = &classes.ok_or("no classes.rs")?.text;
+    for wanted in [
+        "animation_node_blend_space_1d::SyncMode::CYCLIC_MUTABLE",
+        "animation_node_blend_space_2d::SyncMode::INDEPENDENT",
+        ".set_use_sync(true)",
+        ".set_filter_enabled(true)",
+        "try_get_node_as::<godot::classes::Skeleton3D>(\"Model/Skeleton3D\")",
+        "find_bone(\"Spine\")",
+        "get_bone_parent(",
+        "get_process_delta_time()",
+        ").exp_m1()",
+    ] {
+        position(classes, wanted)?;
     }
     Ok(())
 }

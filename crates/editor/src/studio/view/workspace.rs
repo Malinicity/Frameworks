@@ -52,7 +52,11 @@ impl Studio {
                 false,
                 true
             ),
-            text("Ctrl+S").size(11).color(theme::colors().muted),
+            text(crate::studio::bindings::shown(Command::File(
+                FileCommand::Save
+            )))
+            .size(11)
+            .color(theme::colors().muted),
             separator(),
             icon_action(Icon::Undo, "", Command::Undo.message(self), false, false).name("Undo"),
             icon_action(Icon::Redo, "", Command::Redo.message(self), false, false).name("Redo"),
@@ -182,6 +186,7 @@ impl Studio {
                 .map_or(0, visual::authoring::Authoring::declared),
             minimap: self.minimap,
             popup_open: self.popup_open(),
+            pointed: Some(&self.pointed),
             read_only: false,
             flags: self.flags(),
             related: self.related_nodes(),

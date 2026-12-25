@@ -3,8 +3,7 @@
 //! are read as data, and changed only in Godot.
 
 mod dropped;
-#[cfg(test)]
-use dropped::resource_path;
+pub(super) use dropped::resource_path;
 #[cfg(test)]
 mod tests;
 

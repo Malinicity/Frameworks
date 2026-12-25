@@ -190,6 +190,18 @@ fn add(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     Ok(())
 }
 
+/// Add a node a tool made apart, under the name it was given.
+pub(super) fn adopt(scene: &mut Scene, at: &str, node: Gd<Node>) -> Result<(), Stop> {
+    let (name, class) = (node.get_name().to_string(), node.get_class().to_string());
+    let parent = new_child(scene, at, &name)?;
+    if OURS.contains(&class.as_str()) {
+        return Err(refuse("unknown_class", "class", &class));
+    }
+    let at = put(scene, &parent, node, &name);
+    scene.row(&at, "added", String::new(), class);
+    Ok(())
+}
+
 fn instance(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     let (at, name, part) = (text(edit, 1)?, text(edit, 2)?, text(edit, 3)?);
     let parent = new_child(scene, &at, &name)?;

@@ -13,6 +13,15 @@ use iced::futures::channel::oneshot;
 use std::time::Instant;
 
 impl Studio {
+    /// Run again with what the documents say now. A running game cannot take a
+    /// new library, so it is ended first. A preview is shown again.
+    pub(in crate::studio) fn run_again(&mut self) -> Task<Message> {
+        let shown = self.run.shown.clone();
+        let stopped = self.run_message(Msg::Stop);
+        self.run.preview = shown;
+        Task::batch([stopped, self.run_message(Msg::Start)])
+    }
+
     pub(in crate::studio) fn run_message(&mut self, message: Msg) -> Task<Message> {
         match message {
             Msg::Preview(class) => {

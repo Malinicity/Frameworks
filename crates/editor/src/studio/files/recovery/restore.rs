@@ -9,7 +9,7 @@ use crate::studio::workspace::Binding;
 use crate::studio::{Message, Studio};
 use iced::Task;
 use std::path::PathBuf;
-use visual::document::{DocumentId, MAX_BYTES};
+use visual::document::{DocumentData, DocumentId, MAX_BYTES, decode};
 
 const KEPT_BOTH: &str = "Recovered as a copy · no project was opened";
 const OUTSIDE: &str = "Recovered unsaved work · it lies in no project";
@@ -92,6 +92,7 @@ impl Studio {
             found: Box::new(found.clone()),
             file: file.clone(),
             bind: false,
+            ancestor: None,
             project: Err(KEPT_BOTH),
             result: Err(StoreError::Interrupted),
         });
@@ -102,18 +103,23 @@ impl Studio {
             } else {
                 Err(KEPT_BOTH)
             };
-            let bind = recover
-                && result.is_ok()
-                && found.draft.as_ref().is_ok_and(|draft| {
-                    draft.origin.as_ref().is_some_and(|origin| {
-                        Disk.read(&origin.path, MAX_BYTES)
-                            .is_ok_and(|bytes| Base::of(&bytes) == origin.base)
-                    })
+            let origin = found.draft.as_ref().ok().and_then(|d| d.origin.as_ref());
+            let unchanged = origin
+                .filter(|_| recover && result.is_ok())
+                .and_then(|origin| {
+                    let bytes = Disk.read(&origin.path, MAX_BYTES).ok()?;
+                    (Base::of(&bytes) == origin.base).then_some(bytes)
                 });
+            let bind = unchanged.is_some();
+            // A later merge is worked out against the file, never the draft.
+            let ancestor = unchanged
+                .and_then(|bytes| decode(std::str::from_utf8(&bytes).ok()?).ok())
+                .map(Box::new);
             Action::Draft(Event::Claimed {
                 found: Box::new(found),
                 file,
                 bind,
+                ancestor,
                 project,
                 result,
             })
@@ -134,7 +140,7 @@ impl Studio {
         &mut self,
         found: draft::Found,
         file: PathBuf,
-        bind: bool,
+        (bind, ancestor): (bool, Option<Box<DocumentData>>),
         project: Result<PathBuf, &'static str>,
         result: Result<(), StoreError>,
     ) -> Task<Message> {
@@ -175,6 +181,7 @@ impl Studio {
             Ok(key) => {
                 if let Some(document) = self.workspace.get_mut(key) {
                     document.mark_unwritten();
+                    document.descends_from(ancestor.as_deref());
                     let seen = document.version();
                     self.files.drafts.tracks.push(Track {
                         key,

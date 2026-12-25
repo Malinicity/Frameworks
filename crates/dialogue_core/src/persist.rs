@@ -12,7 +12,10 @@ use snapshot::{Reader, SnapshotError, Writer};
 
 const MEMORY: u32 = u32::from_le_bytes(*b"DLM1");
 const SESSION: u32 = u32::from_le_bytes(*b"DLS1");
-const VERSION: u16 = 2;
+/// Marks are kept at the point that presents a beat.
+const VERSION: u16 = 3;
+/// Marks were kept at the point the beat led to. The form before it does not name its content.
+const LED_TO: u16 = 2;
 /// The session records the prompt on screen with its origin and masks, so a load needs no replay.
 const SESSION_VERSION: u16 = 2;
 const SESSION_LIMIT: usize = 64 * 1024;
@@ -103,13 +106,21 @@ impl Memory {
     }
 
     /// Reads a snapshot into this memory, which must have the same shape; it
-    /// is untouched when the record is refused.
-    pub fn restore(&mut self, bytes: &[u8]) -> Result<(), SnapshotError> {
+    /// is untouched when the record is refused. A record of version 2 is read
+    /// through `library`: the answer is how many of its marks no single beat
+    /// accounts for, which are dropped. A current record drops none.
+    pub fn restore(
+        &mut self,
+        library: &dyn Library,
+        bytes: &[u8],
+    ) -> Result<usize, SnapshotError> {
         let mut reader = Reader::open(bytes, MEMORY, VERSION, self.snapshot_limit())?;
+        let older = match reader.version() {
+            VERSION => false,
+            LED_TO => true,
+            _ => return Err(SnapshotError::Version),
+        };
         let schema = reader.u64()?;
-        if reader.version() != VERSION {
-            return Err(SnapshotError::Version);
-        }
         if schema == 0 || schema != self.schema() {
             return Err(SnapshotError::Content);
         }
@@ -132,9 +143,44 @@ impl Memory {
             visited.push(reader.u64()?);
         }
         reader.end()?;
+        let mut dropped = 0;
+        if older {
+            (visited, dropped) = self.presented(library, &visited);
+        }
         self.vars = vars;
         self.visited = visited;
-        Ok(())
+        Ok(dropped)
+    }
+
+    /// Marks kept where beats led, moved to the points that presented them, and how many
+    /// could not be: a mark is moved only when exactly one prompt leads where it stands.
+    fn presented(&self, library: &dyn Library, led: &[u64]) -> (Vec<u64>, usize) {
+        let mut marks = vec![0; led.len()];
+        let mut dropped: usize = led.iter().map(|word| word.count_ones() as usize).sum();
+        for (dialogue, _, states) in &self.shape {
+            let Some(script) = library.script(*dialogue) else {
+                continue;
+            };
+            let points = || (0_u32..).map(StateId).take(*states);
+            for to in points() {
+                let marked = self
+                    .bit(*dialogue, to)
+                    .and_then(|(word, bit)| led.get(word).map(|held| held & bit != 0));
+                if marked != Some(true) {
+                    continue;
+                }
+                let mut shown = points()
+                    .filter(|at| script.restore_prompt(*at, to, (0, 0)).is_some());
+                if let (Some(at), None) = (shown.next(), shown.next())
+                    && let Some((word, bit)) = self.bit(*dialogue, at)
+                    && let Some(held) = marks.get_mut(word)
+                {
+                    *held |= bit;
+                    dropped = dropped.saturating_sub(1);
+                }
+            }
+        }
+        (marks, dropped)
     }
 }
 

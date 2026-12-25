@@ -84,6 +84,7 @@ fn found(w: &mut Writer, machine: &Machine, marks: &[marks::Marked<'_>]) {
             w.close("}");
         }
     }
+    motion::branches(w, machine, &site);
     marks::checks(w, marks, &site);
     w.open("if !whole {");
     w.line("return;");
@@ -214,6 +215,7 @@ pub(super) fn write(w: &mut Writer, names: &Names<'_>, class: &Class) {
     marks::libraries(w, &marks, &machine.site.number().to_string());
     w.line("tree.set_active(true);");
     motion::weights(w, machine);
+    feed::start(w, names, class, machine);
     w.line(&["this.clone().bind_mut().", TREE, " = Some(tree);"].concat());
     marks::keep(w, &marks);
     w.close("}");

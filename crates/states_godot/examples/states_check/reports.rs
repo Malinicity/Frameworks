@@ -6,7 +6,8 @@ use crate::{active, check, replaced, written};
 use godot::classes::Node;
 use godot::prelude::*;
 use states_core::{
-    Board, Compiled, Duty, Facts, Failed, Level, Move, Priority, Selection, StateId, TreeCode,
+    Board, Compiled, Duty, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId,
+    TreeCode,
 };
 use states_godot::StateTreeRunner;
 use std::cell::Cell;
@@ -35,6 +36,9 @@ impl TreeCode for Doomed {
     }
     fn task_names(&self) -> &'static [&'static str] {
         &["Try"]
+    }
+    fn conditions_read(&self) -> Reads {
+        Reads::default()
     }
     fn held(&self, _: StateId) -> &'static [u16] {
         &[]
@@ -87,6 +91,9 @@ impl TreeCode for Asking {
     }
     fn task_names(&self) -> &'static [&'static str] {
         &[]
+    }
+    fn conditions_read(&self) -> Reads {
+        Reads::default()
     }
     fn held(&self, _: StateId) -> &'static [u16] {
         &[]
@@ -210,6 +217,11 @@ async fn doomed(root: &Gd<Node>) -> bool {
     held &= check(
         "a_root_failure_says_its_cause",
         *failed.borrow() == ["Doomed 0"] && *finished.borrow() == ["false"],
+    );
+    let again = doomed.bind_mut().start();
+    held &= check(
+        "a_finished_tree_starts_again_with_no_stop",
+        again && active(&doomed) == "Doomed",
     );
     doomed.bind_mut().stop();
     states_godot::install(CHANGED, written::QUERIES);

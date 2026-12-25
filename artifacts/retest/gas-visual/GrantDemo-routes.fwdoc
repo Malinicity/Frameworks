@@ -81,7 +81,7 @@ end native
 native 8 script counted "GasGrant" "" "" "RefCounted"
 ancestor "RefCounted"
 ancestor "Object"
-function 50 revision=8615802816644341841 "number"
+function 50 revision=8615802816644341841 pure "number"
 output 51 51 "result" i64 0
 end function
 end native
@@ -143,7 +143,7 @@ counters nodes=0 edges=0 frames=0
 layout
 end graph
 graph 1 "GrantDemo._ready"
-counters nodes=100 edges=225 frames=0
+counters nodes=100 edges=227 frames=0
 node 0 entry=3 character
 node 1 call=6 character with p4  path "Hero/AbilitySystemComponent"
 node 2 call=11 character with p9  name "Mend"
@@ -347,10 +347,6 @@ edge 148 53.result -> 78.target
 edge 149 78.p86 -> 79.value
 edge 150 79.result -> 80.message
 edge 151 80.next -> 11.enter
-edge 201 16.next -> 31.enter
-edge 202 31.next -> 32.enter
-edge 203 32.next -> 34.enter
-edge 204 34.next -> 35.enter
 edge 219 56.next -> 59.enter
 edge 220 59.next -> 61.enter
 edge 221 63.next -> 66.enter
@@ -358,6 +354,8 @@ edge 222 66.next -> 69.enter
 edge 223 70.next -> 72.enter
 edge 224 74.next -> 77.enter
 edge 225 77.next -> 80.enter
+edge 226 16.next -> 32.enter
+edge 227 32.next -> 35.enter
 layout
 place 0 -3700 260
 place 1 -3700 361
@@ -471,7 +469,7 @@ place 0 80 120
 place 1 380 120
 end graph
 graph 5 "GrantDemo.on_activated"
-counters nodes=8 edges=13 frames=0
+counters nodes=8 edges=14 frames=0
 node 0 entry=56 character
 node 1 call=52 character
 node 2 call=50 character
@@ -489,8 +487,7 @@ edge 7 5.p5 -> 6.value
 edge 8 6.next -> 7.enter
 edge 9 6.result -> 7.target
 edge 11 0.next -> 1.enter
-edge 12 1.next -> 2.enter
-edge 13 2.next -> 4.enter
+edge 14 1.next -> 4.enter
 layout
 place 0 80 120
 place 1 300 240

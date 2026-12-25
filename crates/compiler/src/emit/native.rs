@@ -206,10 +206,18 @@ fn text(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>, site: &str) -> (String
         });
         each.collect()
     };
+    // A tool changes the nodes of a scene by planning it, like it does their properties.
+    if let Some(call) = crate::tools::planned(owner, what).filter(|_| cx.program.tools) {
+        let object = anything(cx, held);
+        let call = ["\"", call, "\""].concat();
+        let given = ["&[", &loose().join(", "), "]"].concat();
+        let plan = [&object, ", ", &call, ", ", &given, ", ", site].concat();
+        return (["crate::plan::node(", &plan, ")?"].concat(), None);
+    }
     let name = ["\"", &what.name, "\""].concat();
     let scripted = matches!(owner.sort, NativeSort::Script { .. });
     match &what.act {
-        Act::Invoke { .. } => {
+        Act::Invoke { receiver } => {
             let given = slots.clone().filter_map(|(((slot, place), cross), kept)| {
                 if let Some(kept) = kept {
                     return Some([kept, ".to_variant()"].concat());
@@ -218,8 +226,11 @@ fn text(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>, site: &str) -> (String
             });
             let given: Vec<String> = given.collect();
             let args = ["&[", &given.join(", "), "]"].concat();
-            let (function, object) = ("support::invoke(", anything(cx, held));
-            let call = [&object, ", ", &name, ", ", &args, ", ", site].concat();
+            let (function, on) = match receiver {
+                Receiver::Static => ("support::invoke_static(", super::ty::quoted(&owner.name)),
+                Receiver::Instance => ("support::invoke(", anything(cx, held)),
+            };
+            let call = [&on, ", ", &name, ", ", &args, ", ", site].concat();
             ([function, &call, ")?"].concat(), Some(Passing::Variant))
         }
         Act::Call { dynamic, .. } => {

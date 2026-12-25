@@ -42,6 +42,7 @@ fn delivered(
         camera: Default::default(),
         minimap: false,
         popup_open: false,
+        pointed: None,
         read_only: false,
         flags: Vec::new(),
         symbols: None,

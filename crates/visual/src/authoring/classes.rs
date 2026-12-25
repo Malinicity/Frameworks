@@ -8,8 +8,8 @@ use crate::catalog::Offer;
 use crate::document::DocumentId;
 use crate::graph::{GraphError, Literal, SymbolId};
 use crate::semantic::{
-    Class, ClassSort, Import, Receiver, Scope, Settings, SymbolError, Visibility, unqualified,
-    valid_identifier,
+    Access, Class, ClassSort, Import, Receiver, Scope, Settings, SymbolError, Visibility,
+    unqualified, valid_identifier,
 };
 
 impl Authoring {
@@ -95,9 +95,15 @@ impl Authoring {
                 return Err(GraphError::NoChange.into());
             }
             variable.scope = scope;
+            if scope == Scope::Member {
+                variable.access = Access::ReadOnly;
+            }
         } else if let Some(signal) = symbols.signals.iter_mut().find(|i| i.id == id) {
             if signal.owner == owner {
                 return Err(GraphError::NoChange.into());
+            }
+            if owner.is_none() {
+                return Err(SymbolError::SignalOwner.into());
             }
             signal.owner = owner;
         } else {

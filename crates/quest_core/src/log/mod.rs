@@ -191,6 +191,15 @@ impl QuestLog {
         }
     }
 
+    /// Whether the game keeps an objective out of sight; false if there is no such objective.
+    #[must_use]
+    pub fn objective_hidden(&self, quest: QuestId, objective: ObjectiveId) -> bool {
+        self.book
+            .get(quest)
+            .and_then(|def| def.objectives.get(usize::from(objective.0)))
+            .is_some_and(|def| def.hidden)
+    }
+
     /// Whether every required objective is done.
     #[must_use]
     pub fn ready(&self, quest: QuestId) -> bool {

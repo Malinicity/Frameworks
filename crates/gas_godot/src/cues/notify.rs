@@ -82,16 +82,17 @@ impl CueNotify {
         }
         let mut tree = self.base().get_tree();
         let mut timer: Gd<SceneTreeTimer> = tree.create_timer(self.destroy_delay);
-        let elapsed = Callable::from_object_method(&self.to_gd(), "auto_destroy_elapsed");
-        timer.connect(
-            "timeout",
-            &elapsed.bind(&[(self.playback as i64).to_variant()]),
-        );
+        let (mut cue, scheduled) = (self.to_gd(), self.playback);
+        // Linked to the node, so a cue freed first is never called; not a
+        // method of the class, so no graph is offered it.
+        let elapsed = Callable::from_linked_fn("auto_destroy_elapsed", &self.to_gd(), move |_| {
+            cue.bind_mut().auto_destroy_elapsed(scheduled);
+        });
+        timer.connect("timeout", &elapsed);
     }
 
-    #[func]
-    fn auto_destroy_elapsed(&mut self, scheduled: i64) {
-        if scheduled as u64 == self.playback {
+    fn auto_destroy_elapsed(&mut self, scheduled: u64) {
+        if scheduled == self.playback {
             self.finish_cue();
         }
     }

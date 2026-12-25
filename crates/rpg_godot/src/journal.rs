@@ -59,6 +59,11 @@ fn number(state: QuestState) -> i64 {
     i64::from(state as u8)
 }
 
+/// How many times an event is counted; none for what counts nothing.
+fn times(amount: i64) -> Option<i32> {
+    i32::try_from(amount).ok().filter(|amount| *amount > 0)
+}
+
 impl QuestJournal {
     fn bag_node(&self) -> Option<Gd<ItemBag>> {
         self.base()
@@ -219,6 +224,22 @@ impl QuestJournal {
         })
     }
 
+    /// Whether an objective is authored as hidden, so that the game keeps it out of sight.
+    #[func]
+    pub fn objective_hidden(&self, name: StringName, objective: i64) -> bool {
+        let (Some(log), Some(content), Ok(objective)) = (
+            self.fresh_log(),
+            current(&self.content),
+            u8::try_from(objective),
+        ) else {
+            return false;
+        };
+        content.quest(&name.to_string()).is_some_and(|id| {
+            log.borrow()
+                .objective_hidden(id, quest_core::ObjectiveId(objective))
+        })
+    }
+
     #[func]
     pub fn is_quest_ready(&self, name: StringName) -> bool {
         let (Some(log), Some(content)) = (self.fresh_log(), current(&self.content)) else {
@@ -232,7 +253,7 @@ impl QuestJournal {
     /// Tells the quests an event of the game happened, `amount` times.
     #[func]
     pub fn hear_event(&mut self, name: StringName, amount: i64) -> bool {
-        let Ok(amount) = i32::try_from(amount) else {
+        let Some(amount) = times(amount) else {
             return false;
         };
         self.edit(|log, content| {
@@ -393,5 +414,18 @@ impl INode for QuestJournal {
             log.borrow_mut().tick(delta);
         }
         self.announce();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::times;
+
+    #[test]
+    fn an_event_that_happens_no_times_counts_nothing() {
+        assert_eq!(times(3), Some(3));
+        assert_eq!(times(0), None);
+        assert_eq!(times(-1), None);
+        assert_eq!(times(i64::MAX), None);
     }
 }

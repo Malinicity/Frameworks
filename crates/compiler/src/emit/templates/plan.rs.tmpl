@@ -14,6 +14,12 @@ enum Change {
         before: Variant,
         after: Variant,
     },
+    /// A node added, freed, renamed or put under another: the call a tool would have made.
+    Node {
+        node: Gd<Object>,
+        call: &'static str,
+        given: VarArray,
+    },
     Move {
         from: GString,
         to: GString,
@@ -86,6 +92,13 @@ pub fn set(object: Gd<Object>, name: &'static str, value: &Variant, site: u32) -
     Ok(())
 }
 
+/// Change the nodes of the scene: the call is kept and the node stays as it is.
+pub fn node(node: Gd<Object>, call: &'static str, given: &[Variant], _site: u32) -> Outcome<()> {
+    let given: VarArray = given.iter().cloned().collect();
+    PLAN.with_borrow_mut(|plan| plan.changes.push(Change::Node { node, call, given }));
+    Ok(())
+}
+
 /// A value as it is now. A list or a dictionary is shared until it is copied,
 /// and what was planned would change with it.
 fn kept(value: &Variant) -> Variant {
@@ -150,6 +163,7 @@ pub fn take() -> VarArray {
             before,
             after,
         } => varray!["set", &object, name, &before, &after].to_variant(),
+        Change::Node { node, call, given } => varray!["node", call, &node, &given].to_variant(),
         Change::Move { from, to } => varray!["move", &from, &to].to_variant(),
         Change::Report {
             severity,

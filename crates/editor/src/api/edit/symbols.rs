@@ -165,6 +165,9 @@ impl Batch<'_> {
         let refactor = match (sort.as_str(), owner) {
             ("function", None) => Refactor::CreateFunction,
             ("function", Some(class)) => Refactor::CreateMethod(class),
+            ("signal", None) => {
+                return Err(refusal("A signal belongs to a class: name it in `owner`"));
+            }
             ("signal", owner) => Refactor::CreateSignal { owner },
             ("table", Some(of)) => Refactor::CreateTable(of),
             ("timeline", Some(class)) => Refactor::CreateTimeline(class),

@@ -189,6 +189,7 @@ mod tests {
                 camera: CameraRequest { sequence, action },
                 minimap: true,
                 popup_open: false,
+                pointed: None,
                 read_only: false,
                 flags: Vec::new(),
                 related: None,

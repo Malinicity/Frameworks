@@ -83,6 +83,7 @@ fn a_font_the_editor_cannot_load_is_listed_with_the_controls_that_use_it() {
             face("Serif", Some(iced::Font::MONOSPACE)),
         ],
         withheld: Vec::new(),
+        pixels: None,
     };
     assert_eq!(
         lacking(&shown),

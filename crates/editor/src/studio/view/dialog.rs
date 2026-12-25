@@ -3,6 +3,7 @@
 mod assets;
 mod authoring;
 mod browse;
+mod build_settings;
 mod commands;
 mod diff;
 mod documents;
@@ -11,9 +12,11 @@ mod formula;
 mod graphs;
 mod merge;
 mod migrate;
+mod project;
 mod resource_tools;
 mod rows;
 mod settings;
+mod shortcuts;
 mod spread;
 
 pub(in crate::studio) use authoring::section as environment;
@@ -107,6 +110,7 @@ impl Studio {
         Some(match dialog {
             Dialog::Browse(browser) => browse::browse(browser),
             Dialog::Commands(query) => commands::palette(self, query),
+            Dialog::Shortcuts(form) => shortcuts::editor(form),
             Dialog::Formula { text, error } => formula::formula(text, *error),
             Dialog::Diff(held) => diff::sides(held, self.workspace.active, buttons),
             Dialog::Unsaved { key, after } => self.unsaved(*key, *after, buttons),
@@ -127,6 +131,8 @@ impl Studio {
             Dialog::Upgrade { path, .. } => documents::upgrade(path, buttons),
             Dialog::Unproven { files, .. } => documents::unproven(files, buttons),
             Dialog::Export(form) => export::export(form),
+            Dialog::BuildSettings => build_settings::build_settings(self),
+            Dialog::Replace(delivery) => documents::replace(delivery, buttons),
             Dialog::Assets(form) => assets::assets(form),
             Dialog::ResourceTools(form) => {
                 let blocked = self.tools_blocked(form);
@@ -142,6 +148,7 @@ impl Studio {
             Dialog::Connect(list) => graphs::connections(list, buttons),
             Dialog::GraphName(form) => graphs::name_form(form),
             Dialog::Settings(form) => settings::preferences(self, form),
+            Dialog::Project(form) => project::project(form),
             Dialog::DeleteGraph { tab } => self.deletion(*tab, buttons),
             Dialog::Impact { key, plan } => {
                 let document = self.workspace.get(*key);

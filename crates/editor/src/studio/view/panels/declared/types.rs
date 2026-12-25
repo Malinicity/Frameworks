@@ -1,7 +1,7 @@
 //! The types an author can choose for a variable, port or field, by name.
 
 use visual::graph::{Builtin, DataType, Element, Form, Key, Literal};
-use visual::semantic::{Native, Symbols};
+use visual::semantic::{Native, Symbols, carried};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct TypeOption {
@@ -85,6 +85,13 @@ pub(super) fn options(symbols: &Symbols, current: DataType) -> Vec<TypeOption> {
     all.into_iter().map(|ty| option(symbols, ty)).collect()
 }
 
+/// The same, of those a signal can carry.
+pub(super) fn carried_options(symbols: &Symbols, current: DataType) -> Vec<TypeOption> {
+    let mut offered = options(symbols, current);
+    offered.retain(|option| carried(option.ty));
+    offered
+}
+
 /// An example of what is typed into the value field of `ty`.
 pub(super) const fn hint(ty: DataType) -> &'static str {
     match ty {
@@ -111,11 +118,11 @@ pub(super) const fn hint(ty: DataType) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{Builtin, DataType, Element, Key, Literal, options};
+    use super::{Builtin, DataType, Element, Key, Literal, carried_options, options};
     use std::error::Error;
     use visual::graph::SymbolId;
     use visual::semantic::{
-        Access, Holding, Native, NativeSort, Scope, Symbols, Variable, Visibility,
+        Access, Class, Holding, Native, NativeSort, Scope, Symbols, Variable, Visibility,
     };
 
     type Outcome = Result<(), Box<dyn Error>>;
@@ -149,6 +156,20 @@ mod tests {
         assert!(types.contains(&DataType::Map(Key::Boolean, Element::Text)));
         assert_eq!(types.iter().filter(|ty| **ty == map).count(), 1);
         assert!(offered(&Symbols::default(), cell).contains(&map));
+    }
+
+    #[test]
+    fn a_signal_parameter_is_offered_only_what_the_engine_carries() {
+        let mut symbols = Symbols::default();
+        symbols
+            .classes
+            .push(Class::new(SymbolId::new(0), "Actor".into()));
+        let weak = DataType::Weak(SymbolId::new(0));
+        let signal = carried_options(&symbols, weak).into_iter();
+        let signal: Vec<DataType> = signal.map(|option| option.ty).collect();
+        assert!(offered(&symbols, weak).contains(&weak));
+        assert!(!signal.iter().any(|ty| matches!(ty, DataType::Weak(_))));
+        assert!(signal.contains(&DataType::Object(SymbolId::new(0))));
     }
 
     #[test]

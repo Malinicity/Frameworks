@@ -11,6 +11,7 @@ pub mod preferences;
 pub mod recent;
 pub mod recent_projects;
 pub mod resource_tools;
+pub mod shortcuts;
 #[cfg(test)]
 pub(crate) mod tests;
 

@@ -220,7 +220,15 @@ impl AbilitySystemComponent {
 
     #[func]
     pub fn has_ability(&self, name: StringName) -> bool {
-        self.with_ability(&name, |_, _| true)
+        on_entity(self, |world, library, entity| {
+            let Some(definition) = library.find_ability(&name.to_string()) else {
+                report(&["GAS_Core: no ability is named ", &name.to_string()]);
+                return false;
+            };
+            grants::grants_of(world, entity, definition)
+                .next()
+                .is_some()
+        })
     }
 
     /// Asks the granted ability to activate; the world may refuse for a cost, a cooldown or a tag.
@@ -307,7 +315,8 @@ impl AbilitySystemComponent {
         value
     }
 
-    /// Runs `work` on the grant of the named ability, when there is exactly one.
+    /// Runs `work` on the grant of the named ability. With several, the name means the
+    /// first one, as `ability_grants` lists them.
     fn with_ability(
         &self,
         name: &StringName,
@@ -315,16 +324,17 @@ impl AbilitySystemComponent {
     ) -> bool {
         on_entity(self, |world, library, entity| {
             let text = name.to_string();
-            if library.find_ability(&text).is_none() {
+            let Some(definition) = library.find_ability(&text) else {
                 report(&["GAS_Core: no ability is named ", &text]);
                 return false;
-            }
-            ability_handle(world, entity, &text).is_some_and(|handle| work(world, handle))
+            };
+            let held = world.first_grant(entity, definition);
+            held.is_some_and(|handle| work(world, handle))
         })
     }
 }
 
-/// The grant of the named ability that `entity` holds, if it holds exactly one.
+/// The first grant of the named ability that `entity` holds.
 pub fn ability_handle(
     world: &mut World,
     entity: gas_core::identity::EntityId,
@@ -332,5 +342,5 @@ pub fn ability_handle(
 ) -> Option<gas_core::identity::AbilityHandle> {
     let library = crate::host::library()?;
     let definition = library.find_ability(name)?;
-    world.unique_grant(entity, definition)
+    world.first_grant(entity, definition)
 }
