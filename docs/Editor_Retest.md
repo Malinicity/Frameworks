@@ -5648,3 +5648,41 @@ Then on the copy, with a tool that places the chosen `Node2D` nodes: the preview
 |---|---|
 | `cargo test -p compiler --test cases unnamed_library` | `PASS` |
 | `cargo test -p builder --test native` (`tools::`, `resources::`, `reports::`, `compose`), with the engine | `PASS`, 19 tests; `a_tool_keeps_a_value_set_back_to_its_default_in_an_instanced_scene` failed before the fix with the refusal seen on screen |
+| `cargo xtask export --templates target/templates`, on the tree with these changes | `PASS`, 119 groups, 2738 tests, 0 failed, 24 ignored; GUI `NOT_RUN` |
+| `cargo test -p builder --test perf -- --ignored` | `PASS` |
+| `cargo test -p editor --test docs_examples --test api_compile -- --include-ignored` | `PASS` |
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS` |
+
+**Packaging was broken since `d34e05a`.** `cargo xtask package` stopped with `cannot read what the editor imports`: the check lower-cased the whole program and then looked for its `MZ` header in that copy. The imports are now read from the bytes as built and only the folder names are looked for in the lower-cased copy; `the_imports_are_read_from_the_program_as_it_was_built` fails without the fix with the same message. After it: `cargo test -p xtask` `PASS` (16), `cargo xtask package` `PASS` (verification `NOT_RUN`). The packaged `editor.exe` was started on screen with a disposable state folder and opened the rewritten game: `PASS`. The full gate above ran before this fix, which touches only `xtask` and test code.
+
+## Play-test of the rewritten game (2026-12-24, base `577d959` with local changes)
+
+The owner asked for the game already rewritten to be played through, everything in it tried on screen, and what was missing added, rather than rebuilt. It was played on the disposable copy `GAME_DEV\OpenRPG-trial` with computer control (Godot 4.8 stable, the game library last published), and the GDScript original was run beside it where the look or the behavior was in doubt.
+
+**Four differences from the original, corrected in the game.** None needed a change to Frameworks.
+
+| Difference | Change in the game |
+|---|---|
+| The camera stopped at the edges of the map; the original's follows the player past them | the limits of `Camera2D` removed in `scenes/world.tscn` |
+| The dialogue box was a small translucent panel with no face of the speaker | box, face, name and text size as in the original, in `scenes/main.tscn` |
+| The bubbles over characters and things stayed up while something was said; the original hides them | `set_busy` now calls `popups`, which puts them away while the game is busy, in `graphs/main.fwdoc` |
+| The choices were small buttons above the box | 96 px buttons at the lower right, as in the original, in `scenes/main.tscn` |
+
+The changes are in `GAME_DEV\OpenRPG` and in the copy. `main.fwdoc` was published from `GAME_DEV\OpenRPG` in Debug and Release (content `98c2b8eff89c1632`, no refusals).
+
+| Tried on screen | Result |
+|---|---|
+| Opening, dialogue with face and name, the runner's patrol and its dialogue | `PASS` |
+| Walking by click (destination marker, hover cursor) and by arrows and `D` | `PASS` |
+| Strange tree, key, locked and opened door, the house and its way back | `PASS` |
+| Chest, pedestals (place and take back, by mouse and by keyboard), puzzle and spikes, sign | `PASS` |
+| Every character's dialogue, coins and count, the fan's two wand trades | `PASS` |
+| Both fights won (menu, description, targeting, damage, victory lines, the ghost removed) | `PASS` |
+| Fight against the ghost knight lost: the defeat line, the knight's line, back on the map with the knight still there | `PASS` |
+| Town, forest, house and the ending up to its last screen | `PASS` |
+| F5, then F9 in the same run and after starting the game again | `PASS` |
+| Gamepad, the other `WASD` keys, sound and music, the floating damage and miss text, the flip of the characters standing still | `NOT_RUN` |
+
+The ghost knight can be beaten here and cannot in the original: the owner chose active time battle, and `DESIGN.md` of the game records it. No error or panic was printed in the logs searched (runs 5 to 8 of the copy and the last run of `GAME_DEV\OpenRPG`). One click did not move the player once, just after the first walk below the smith; the same steps worked in later runs and the fault was not reproduced.
+
+No Frameworks source changed in this round, so no gate was run.
