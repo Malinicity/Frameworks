@@ -182,9 +182,7 @@ fn no_hit_is_lost_while_two_threads_stand_on_breakpoints() -> Result<(), Box<dyn
     Ok(())
 }
 
-fn unexpected(stop: &Stop) -> Box<dyn std::error::Error> {
-    std::io::Error::other(std::format_args!("unexpected {stop:?}").to_string()).into()
-}
+const UNEXPECTED: &str = "a stop other than the one awaited";
 
 /// The program's own lines, loaded before any of it runs.
 fn with_lines(session: &mut Session, created: &Event) -> Result<(), Box<dyn std::error::Error>> {
@@ -242,11 +240,11 @@ fn a_breakpoint_where_a_stepped_call_returns_is_asked_about_once()
         match session.only_instance(stop, LIMIT, &every, &mut Vec::new())? {
             Stop::Breakpoint { index: 0, .. } => {}
             Stop::Exited(0) => break,
-            other => return Err(unexpected(&other)),
+            _ => return Err(UNEXPECTED.into()),
         }
         match session.step(&[])? {
             Stop::Stepped { frame } => assert_eq!(frame.line, Some(IN_TURN + 5)),
-            other => return Err(unexpected(&other)),
+            _ => return Err(UNEXPECTED.into()),
         }
         arrivals += 1;
         assert_eq!(asked.load(Ordering::Relaxed), arrivals);
@@ -293,7 +291,7 @@ fn a_step_stays_on_its_thread_while_another_is_passed_over()
         let frame = match session.only_instance(stop, LIMIT, &every, &mut Vec::new())? {
             Stop::Breakpoint { index: 0, frame } => frame,
             Stop::Exited(0) => break,
-            other => return Err(unexpected(&other)),
+            _ => return Err(UNEXPECTED.into()),
         };
         steps += 1;
         let last = steps == STEPS;
@@ -312,7 +310,7 @@ fn a_step_stays_on_its_thread_while_another_is_passed_over()
             } if last => {
                 assert_ne!(end.thread, frame.thread);
             }
-            other => return Err(unexpected(&other)),
+            _ => return Err(UNEXPECTED.into()),
         }
     }
     assert_eq!(steps, STEPS);
