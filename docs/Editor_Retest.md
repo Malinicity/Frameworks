@@ -5686,3 +5686,82 @@ The changes are in `GAME_DEV\OpenRPG` and in the copy. `main.fwdoc` was publishe
 The ghost knight can be beaten here and cannot in the original: the owner chose active time battle, and `DESIGN.md` of the game records it. No error or panic was printed in the logs searched (runs 5 to 8 of the copy and the last run of `GAME_DEV\OpenRPG`). One click did not move the player once, just after the first walk below the smith; the same steps worked in later runs and the fault was not reproduced.
 
 No Frameworks source changed in this round, so no gate was run.
+
+## Cold audit of `577d959`: 22 findings checked and corrected (2026-12-24, base `cbb13af`)
+
+The owner supplied an external cold audit of `577d959` with 22 findings, F01 to F22, to check whether each is real, correct it in the best way and compare it with Unreal Engine. `cbb13af` differs from `577d959` only in documentation, so the audit applies. The owner authorized subagents for this task (Claude Sonnet, high effort). Unreal was read at `3eff67728f3af055923319b71972e86b39cc77bd` through the GitHub API; nothing was copied or saved. The owner committed the work while it was under way, as `1b1df57` and `aed461e`.
+
+| Finding | Verdict | Correction and proof |
+|---|---|---|
+| F01 `ItemBag::wear` holds the bag while GAS emits | real | the inventory is lent out of the node for the work and writes are refused meanwhile (`bag/lend.rs`); `listeners_call_back_while_the_game_is_at_work` |
+| F02 `turn_in_quest` holds the journal and the bag | real | quest and bag are committed before listeners are told (`journal/pay.rs`); same engine test |
+| F03 `run_actions` never frees `base_mut` | real | released around the actions; `items_changed` after settling; same engine test |
+| F08 `perform_with` borrows the bag for pure actions | real | borrowed for item actions only; same engine test |
+| F09 `StateTreeRunner::lend` | real | the bag and journal are borrowed per question; same engine test |
+| F04 path traversal in `.import` records | real | paths leaving the project, junctions and links are refused; `a_record_that_leads_out_of_the_project_copies_nothing`, `a_file_behind_a_junction_is_not_copied` |
+| F16 `legacy::scan` skips `res://.godot/` | real | what is referred to there is looked into, and what Godot's identity caches name; `what_an_identity_leads_to_is_looked_into`, `a_cache_of_identities_that_is_not_whole_is_refused` |
+| F17 stop leaves children running | partly real: Cargo's own tree already ended; other tools lost only the direct child | the whole tree is ended with `taskkill /T` first; `cancelling_a_tool_ends_what_it_started` |
+| F05 passes and traces close menus | real and wider: also kept runs, navigation reads, export results, window resizes and disk answers | every message is placed by name, with no catch-all (`fields/origin.rs`, `welcome/answers.rs`, `files/report.rs`); `what_arrives_by_itself_leaves_the_field_and_the_popups_alone`, `background_reports_leave_an_open_menu_open` |
+| F06 consecutive breakpoints | real | an armed trap the step-over arrives at is a hit; `a_breakpoint_on_the_next_instruction_is_hit` |
+| F07 breakpoint disarmed between threads | real | the other threads are suspended for the one-instruction step; `no_hit_is_lost_while_two_threads_stand_on_breakpoints` |
+| F18 borrowed trap not remembered | real | every removed trap address stays known; `a_trap_given_back_is_still_known_to_a_thread_that_ran_it` |
+| F19 stale addresses after unload | real | reset with the library; `nothing_found_in_a_library_outlives_it`, `nothing_of_a_table_outlives_its_library` |
+| F10 cancel does not stop the import | real | the cancel reaches the engine; `a_cancelled_call_starts_no_import` |
+| F11 merge misses deleted-and-used content | real and wider: added members, subclasses, overrides, locals and values too | admission and merge share one list of needs, and a merged document is admitted or refused; `merge_needs.rs`, `merge_dependents.rs` |
+| F12 `certain` ignores `needs` | real, in both directions | rewritten in `states/check.rs`; four cases in `relay.rs` |
+| F13 linked locals reset too late | real | a call being entered reads its variables as they start; `a_tree_is_chosen_into_with_the_values_it_starts_over_with` |
+| F14 JSON-RPC answers | half real: notifications were answered; omitting `"id": null` is right, MCP forbids a null id | notifications are never answered; `tests/mcp` |
+| F15 digest without `after` | real | what would be written is part of it; `a_proposal_is_told_apart_by_what_it_would_write` |
+| F20 late error replaces a newer list | real | ignored once a list is held; `a_late_failure_of_the_first_read_leaves_a_newer_list_alone` |
+| F21 animation nodes left behind | real | freed before each early return; a refused set-up in `tests/engine/animation_marks.rs` |
+| F22 documents without graphs skip checks | not real: a `.fwdoc` with no graph is refused by the decoder | none |
+
+Found while checking, not in the audit, and corrected:
+
+- A step over a line could go on in another thread after passing over its breakpoint: `a_step_stays_on_its_thread_while_another_is_passed_over`.
+- A breakpoint where a stepped call returns was asked about twice, so its hit count and log point ran twice: `a_breakpoint_where_a_stepped_call_returns_is_asked_about_once` failed with 2 against 1.
+- The first adapter correction cloned the inventory for each loan, which allocates and loses the capacity warmed operations rely on. A copy of `Inventory` now keeps it and the bag keeps the room for the loan: `a_kept_copy_takes_the_content_and_works_without_allocating` failed with 58 allocations.
+- Disk answers such as a save receipt could be refused while a build was being activated, leaving the write marked as under way. `is_report` now places every file action by name.
+
+Compared with Unreal:
+
+- Merge and widgets: `SBlueprintMerge` takes a whole side; ours merges by declaration, so it goes on asking. `WidgetBlueprintCompiler` checks the widget tree with no graph node.
+- Paths and processes: `Paths.cpp` contains by prefix. `TerminateProc` with a tree walks process ids, as `taskkill /T` does. `ManagedProcess.cs` uses job objects, which are stronger and need unsafe code that `builder` forbids; not changed.
+- Writes during notifications: GAS locks its containers and queues the writes, and Lyra broadcasts after the change. Ours refuses the write and says so.
+- StateTree: linked instance data exists before enter conditions, as ours now does. Only linked recursion is refused when compiled, with five iterations at run time; ours keeps its refusal. Unreal checks by default the enter conditions of a deep target's ancestors (`bCheckPrerequisitesWhenActivatingChildDirectly`) and ours does not; unchanged, the owner's decision.
+- Debugger: `KismetDebugUtilities` debugs a virtual machine. Only the consecutive-node case has a counterpart, which ours now matches.
+
+Two items left open by the audit work, closed on the owner's request (base `aed461e`):
+
+- **No PowerShell.** The volume table and two tests ran it, against canon chapter 3 and lines 71 and 205, and it would tie a port to Windows. The room on a volume and the processes running are now two functions of the module that alone calls the system, `debugger/src/sys/host.rs`, which a Linux port answers its own way. `builder` takes `debugger` as a normal dependency, where it was a test one; no crate entered `Cargo.lock`. The tool time limit is tested with the test binary as the tool. The cancellation test now waits for a `rustc.exe` it started, directly or through Cargo, that is still there after a second, where it matched the command line of the generated crate. `cargo xtask check` refuses the words in Rust sources and templates. Unreal does the same per platform: `FWindowsPlatformMisc::GetDiskTotalAndFreeSpace` calls `GetDiskFreeSpaceEx` and `FWindowsPlatformProcess` walks `CreateToolhelp32Snapshot`.
+- **`free()` from a node's own signal.** The journal and the dialogue runner already refused it: they hold themselves while they tell, and the engine binding does not free a held object. `ItemBag` did not hold itself, so a listener freed it in the middle of the emission, which Godot reports as undefined behavior. All its `items_changed`, and the journal's `reward_events_lost`, are now told held (`ItemBag::tell_changed`); listeners still ask and write. `listeners_call_back_while_the_game_is_at_work` frees each of the three from its own signal. `queue_free` is how such a node leaves, as Unreal defers destruction with `MarkAsGarbage`.
+
+Verification of the delivered state (`aed461e` with the two items above), Windows x86_64 MSVC, Rust 1.100.1, Godot 4.8.stable.steam.6b1d9928d:
+
+| Check | Result |
+|---|---|
+| `cargo xtask export --templates target/templates` | `PASS`: 119 test groups, 2785 passed, 0 failed, 26 ignored; clippy with the new refusal, engine stages, sample debug and release export and run; `audit-577d959-final-export.log` |
+| `cargo test --locked -p builder --test perf -- --ignored` | `PASS`: generated against handwritten stays where it was, same allocations; `audit-577d959-perf-summary.txt` |
+| `cargo test --locked -p editor --test docs_examples --test api_compile -- --include-ignored` | `PASS`: 2 and 2; `audit-577d959-docs.log` |
+| Editor on the owner's PC, disposable `GAME_DEV\OpenRPG-trial` and state folder | `PASS` for the five cases below |
+| Other findings in the application | `NOT_RUN`: no visible gesture was tried for them; the tests in the table above hold them |
+
+Tried by hand in the editor, the trial project left unsaved:
+
+- "Check environment" reads every row ready, disk space as 1180 GiB free, now asked of the system.
+- F06: with breakpoints on `Call Board.build` and the node after it, `Call Board.take`, Run stopped at the first and Continue at the second. Step over then stopped at the next node, `Get player`.
+- F05: an open View menu stayed open while the running game sent traces, and through maximizing and restoring the window.
+- F19: after Stop and a second Run the same breakpoint held the game again.
+- The game built, ran and stopped from the editor, leaving no process behind.
+
+`AbilitySystemComponent` freed from its own signal, corrected on the owner's request to model it on Unreal:
+
+- Reproduced in the engine: `free()` of the component or of its body from a listener freed the emitter mid-emission (`object.cpp:2399`), and a body freed during a function of the component ended the engine with signal 4.
+- Unreal at `3eff67728f3af055923319b71972e86b39cc77bd`: `UActorComponent::DestroyComponent` shuts the component down and takes it from its actor at once (`UAbilitySystemComponent::OnUnregister` cancels and clears abilities) and only marks it as garbage, so its memory outlasts the broadcast.
+- Godot at `6b1d9928d`: `Object::cancel_free` keeps the object, and `Node` still leaves its parent and frees its children. The component now does as Unreal does: while one of its signals is emitted, its deletion is cancelled and queued for the end of the frame (`GasAbilities`, the class of the `Abilities` node). The node does this because the engine frees it from inside the component's deletion and can notify it even while a call holds the component.
+- Holding the component while it emits was tried first and dropped: it refused the `free()` but broke moving the component from a listener.
+- Differences from Unreal, kept: the binding refuses `free()` of a component that is itself at work (a function of it, or its advance each frame), and nothing is destroyed; a body freed during a function of it takes the entity out of the world with the object, not at once, and reports the notifications it could not take. `ItemBag`, the journal, the dialogue runner and the state tree runner still refuse instead of deferring.
+
+Open:
+
+- Still Windows only, for a later port: `cmd.exe` to read the MSVC environment and `taskkill` to end a tool's tree.

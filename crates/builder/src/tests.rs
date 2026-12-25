@@ -277,7 +277,14 @@ fn a_process_that_failed_is_not_a_success_even_without_an_error_message() -> Out
     let root = scratch("builder-unit-exit")?;
     std::fs::create_dir_all(&root)?;
     let mut command = std::process::Command::new("cargo");
-    command.args(["metadata", "--offline"]).current_dir(&root);
+    // Without a named manifest cargo finds the workspace's and may succeed.
+    let failing = [
+        "metadata",
+        "--offline",
+        "--manifest-path",
+        "absent/Cargo.toml",
+    ];
+    command.args(failing).current_dir(&root);
     let ran = crate::run::run(command, &AtomicBool::new(false));
     let output = ran.map_err(|_| "cargo could not be run")?;
     assert!(

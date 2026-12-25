@@ -1,51 +1,28 @@
 //! Room on the volumes authoring writes to.
 
-use crate::run::{Failure, capture};
-use std::path::{Component, Path, PathBuf, Prefix};
-use std::process::Command;
-use std::sync::atomic::AtomicBool;
-use std::time::Duration;
+use std::path::Path;
 
-/// Every file system drive and its free bytes, one per line. Nothing of the
-/// machine or the user is put into it.
-const QUERY: &str =
-    "Get-PSDrive -PSProvider FileSystem | ForEach-Object { $_.Name + [char]9 + $_.Free }";
-
-/// The letter of the volume an absolute Windows path is on.
-fn letter(path: &Path) -> Option<char> {
-    let Some(Component::Prefix(prefix)) = path.components().next() else {
+/// The free bytes of the volume `path` is on, as the system answers for the
+/// nearest folder of it that exists. Nothing for a path that names no volume.
+pub(super) fn free(path: &Path) -> Option<u64> {
+    if !path.is_absolute() {
         return None;
-    };
-    match prefix.kind() {
-        Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => {
-            Some(char::from(letter).to_ascii_uppercase())
-        }
-        _ => None,
     }
+    let held = path.ancestors().find(|held| held.is_dir())?;
+    debugger::free_bytes(held).ok()
 }
 
-/// The free bytes the volume table gives the volume of `path`.
-pub(super) fn free(told: &str, path: &Path) -> Option<u64> {
-    let wanted = letter(path)?;
-    told.lines().find_map(|line| {
-        let (name, free) = line.split_once('\t')?;
-        let mut letters = name.trim().chars();
-        let held = letters.next()?.to_ascii_uppercase();
-        if letters.next().is_some() || held != wanted {
-            return None;
-        }
-        free.trim().parse().ok()
-    })
-}
+#[cfg(test)]
+mod tests {
+    use super::free;
+    use std::path::Path;
 
-/// The volume table of this moment.
-pub(super) fn volumes(system: &Path, cancel: &AtomicBool) -> Result<String, Failure> {
-    let program: PathBuf = system.join("WindowsPowerShell\\v1.0\\powershell.exe");
-    let mut command = Command::new(program);
-    command.args(["-NoProfile", "-NonInteractive", "-Command", QUERY]);
-    let answer = capture(command, cancel, Duration::from_secs(60))?;
-    if !answer.success {
-        return Err(std::io::Error::other("the volumes could not be listed").into());
+    #[test]
+    fn a_path_has_the_free_space_of_the_nearest_folder_of_it() {
+        let temp = std::env::temp_dir();
+        assert!(free(&temp).is_some_and(|bytes| bytes > 0));
+        let missing = temp.join("frameworks-no-such-folder").join("below");
+        assert!(free(&missing).is_some());
+        assert_eq!(free(Path::new("relative")), None);
     }
-    Ok(answer.stdout)
 }

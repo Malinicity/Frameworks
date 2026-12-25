@@ -24,7 +24,7 @@ use quest_core::reward::{Reward, Rewards};
 use quest_core::{Abandon, BookBuilder, EventKey, Goal, Mode, ObjectiveDef, QuestDef, QuestId};
 use rpg_godot::{Content, DialogueRunner, ItemBag, QuestJournal, Talk};
 use states_godot::StateTreeRunner;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 const YES: DialogueId = DialogueId(0);
@@ -130,6 +130,7 @@ fn content(table: &TagTable) -> Option<Content> {
     let mut quests = BookBuilder::default();
     quests.add(quest(0, Some(paid))).ok()?;
     quests.add(quest(1, None)).ok()?;
+    quests.add(quest(2, None)).ok()?;
     Some(Content {
         catalog: Rc::new(items.build()),
         rules: Rules {
@@ -141,7 +142,11 @@ fn content(table: &TagTable) -> Option<Content> {
         slots: vec![("Finger", finger)],
         kits,
         book: Rc::new(quests.build().ok()?),
-        quests: vec![("Errand", QuestId(0)), ("Chore", QuestId(1))],
+        quests: vec![
+            ("Errand", QuestId(0)),
+            ("Chore", QuestId(1)),
+            ("Later", QuestId(2)),
+        ],
         events: vec![("Done", EventKey(0))],
         levels: Vec::new(),
         rewards,
@@ -349,6 +354,41 @@ pub(crate) async fn drive(root: &Gd<Node>) -> bool {
         "a_listener_writes_during_a_tick",
         started && told && active(&runner) == "Attack",
     );
+
+    // A node is not freed from inside its own signal: the engine writes to the
+    // emitter once each listener returns. The binding refuses, and the node is
+    // whole afterwards; `queue_free` is how it leaves.
+    let answered = Rc::new(Cell::new(false));
+    let (own, held_answer) = (bag.clone(), answered.clone());
+    bag.signals().items_changed().connect(move || {
+        // A write is still taken from under the signal.
+        let node = own.clone().upcast::<Node>();
+        held_answer.set(ask(&node, "can_add_item", &[text("Key"), 1.to_variant()]) == "true");
+        own.clone().free();
+    });
+    ask(&reach.bag, "add_item", &[text("Key"), 1.to_variant()]);
+    let own = journal.clone();
+    journal
+        .signals()
+        .quest_state_changed()
+        .connect(move |_, _| own.clone().free());
+    ask(&reach.journal, "accept_quest", &[text("Later")]);
+    let own = dialogue.clone();
+    dialogue
+        .signals()
+        .dialogue_ended()
+        .connect(move || own.clone().free());
+    ask(&reach.dialogue, "continue_dialogue", &[]);
+    let whole = [
+        bag.is_instance_valid(),
+        journal.is_instance_valid(),
+        dialogue.is_instance_valid(),
+    ];
+    held &= check(
+        "a_node_is_not_freed_from_its_own_signal",
+        whole == [true; 3] && answered.get(),
+    );
+    reach.said.borrow_mut().clear();
 
     // What is worn leaves with its bag, and the tag it brought is told then.
     bag.free();

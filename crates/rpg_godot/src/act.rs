@@ -26,7 +26,7 @@ pub fn perform(
     let mut bag = bag;
     let done = perform_with(&content, owner, &mut bag, &mut journal, action);
     if let Some(bag) = bag.filter(|_| done && moves_items(action)) {
-        bag.signals().items_changed().emit();
+        ItemBag::tell_changed(bag);
     }
     done
 }

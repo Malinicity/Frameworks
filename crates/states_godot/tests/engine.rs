@@ -148,13 +148,23 @@ mod with_engine {
     fn listeners_call_back_while_the_game_is_at_work() -> Made {
         const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Bag\" type=\"ItemBag\" parent=\"Hero\"]\n\n[node name=\"Journal\" type=\"QuestJournal\" parent=\"Hero\"]\nbag = NodePath(\"../Bag\")\n\n[node name=\"Dialogue\" type=\"DialogueRunner\" parent=\"Hero\"]\nbag = NodePath(\"../Bag\")\njournal = NodePath(\"../Journal\")\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Guard\"\nauto_start = false\nauto_tick = false\nbag = NodePath(\"../Bag\")\njournal = NodePath(\"../Journal\")\ndialogue = NodePath(\"../Dialogue\")\n";
         let mode = Some(("STATES_CHECK_REENTRY", "1"));
-        // What is asked to write while the game is at work says so.
+        // What is asked to write while the game is at work says so, and so does
+        // the engine binding asked to free a node from under its own signal.
         let refused = [
             "RPG: the bag is already at work.",
             "RPG: the journal is already at work.",
             "RPG: the conversation is at work and cannot be saved.",
+            "gd.rs:909]",
+            "Error calling from signal 'items_changed' to callable: 'ItemBag::'",
+            "Error calling from signal 'quest_state_changed' to callable: 'QuestJournal::'",
+            "Error calling from signal 'dialogue_ended' to callable: 'DialogueRunner::'",
         ];
-        run("states_reentry_project", SCENE, mode, &refused)?;
+        let said = run("states_reentry_project", SCENE, mode, &refused)?;
+        // Nothing but that refusal is raised at that place of the binding.
+        let told = said.matches("called free() while a bind() or bind_mut() call is active");
+        let told = told.count();
+        assert!(told >= 3, "{said}");
+        assert_eq!(said.matches("gd.rs:909]").count(), told, "{said}");
         Ok(())
     }
 

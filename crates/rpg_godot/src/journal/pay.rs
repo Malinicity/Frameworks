@@ -89,13 +89,13 @@ impl QuestJournal {
             held.announce();
         }
         if done {
-            if bag.is_instance_valid() {
-                bag.signals().items_changed().emit();
-            }
+            ItemBag::tell_changed(&mut bag);
             if let Some(lost) = paid.filter(|lost| *lost > 0)
                 && this.is_instance_valid()
             {
-                this.signals().reward_events_lost().emit(&name, whole(lost));
+                // Held while it tells, as the journal's other signals are.
+                let mut held = this.bind_mut();
+                held.signals().reward_events_lost().emit(&name, whole(lost));
             }
         }
         done

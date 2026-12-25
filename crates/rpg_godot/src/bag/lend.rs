@@ -75,6 +75,16 @@ impl ItemBag {
         }
     }
 
+    /// Tells listeners the items changed. The node is held meanwhile, so the
+    /// engine binding refuses a `free` from under the signal: the engine writes
+    /// to the emitter after each listener. They may still ask and write, and
+    /// `queue_free` it. A bag already freed tells nothing.
+    pub(crate) fn tell_changed(this: &mut Gd<Self>) {
+        if this.is_instance_valid() {
+            this.bind_mut().signals().items_changed().emit();
+        }
+    }
+
     /// Runs `work` on the equipment of this entity, the world and the inventory,
     /// with the node free for whoever hears it, and tells listeners afterwards.
     pub(crate) fn wear(
@@ -97,8 +107,8 @@ impl ItemBag {
         })
         .is_ok_and(|done| done);
         Self::give_back(this, inventory);
-        if done && this.is_instance_valid() {
-            this.signals().items_changed().emit();
+        if done {
+            Self::tell_changed(this);
         }
         done
     }

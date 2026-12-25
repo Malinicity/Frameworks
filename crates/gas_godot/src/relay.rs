@@ -1,6 +1,7 @@
 //! What the world tells of an entity, said again as the signals of its node. A
 //! signal nobody is connected to costs its question and no more.
 
+use crate::component::telling;
 use crate::host::{component_of, lend};
 use crate::report::report;
 use crate::{AbilitySystemComponent, GasNotice, failure_tag, library, node_of};
@@ -230,9 +231,11 @@ impl Listener for Relay {
             }
             let arguments = arguments(world, entity, signal, notice);
             let lent = lend(world, || {
-                if node.try_emit_signal(name, &arguments).is_err() {
-                    report(&["GAS_Core: a signal could not be emitted."]);
-                }
+                telling(self.component, || {
+                    if node.try_emit_signal(name, &arguments).is_err() {
+                        report(&["GAS_Core: a signal could not be emitted."]);
+                    }
+                });
             });
             if let Err(error) = lent {
                 report(&["GAS_Core: ", error.reason()]);

@@ -138,7 +138,7 @@ impl Engine {
     }
 }
 
-/// The system folder that holds the shell and PowerShell.
+/// The system folder that holds the shell.
 fn system() -> io::Result<PathBuf> {
     std::env::var_os("SystemRoot")
         .map(|root| PathBuf::from(root).join("System32"))

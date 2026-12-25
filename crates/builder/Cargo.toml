@@ -12,12 +12,11 @@ visual.workspace = true
 # Already in the lock file; only its parser.
 toml_edit = { version = "=0.25.21", default-features = false, features = ["parse"] }
 sha2 = { version = "=0.11.3", default-features = false }
+# What the system alone answers, such as the room on a volume.
+debugger = { path = "../debugger" }
 
 [target.'cfg(windows)'.dependencies]
 winapi-util = "=0.1.11"
-
-[dev-dependencies]
-debugger = { path = "../debugger" }
 
 [lints]
 workspace = true

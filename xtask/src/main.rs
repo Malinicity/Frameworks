@@ -50,7 +50,27 @@ fn source_limits(path: &Path) -> io::Result<()> {
 
 fn lint(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
     // Clippy cannot distinguish these gdext-generated calls from direct calls.
-    // Git checks only the first-party Rust source, including untracked files.
+    prohibited(
+        runner,
+        "format[_]args(_nl)?|godot[_](print|warn|error|script_error|script_warn)",
+        "prohibited first-party formatting construct",
+    )?;
+    // A second shell language ties a build to one system, and is scripting.
+    prohibited(
+        runner,
+        "[Pp]ower[Ss]hell|p[w]sh",
+        "prohibited first-party call into a shell language",
+    )?;
+    let mut args = vec!["clippy"];
+    scope(&mut args, visual_only);
+    args.extend(["--all-targets", "--all-features", "--", "-D", "warnings"]);
+    runner.cargo("clippy", &args)?;
+    Ok(())
+}
+
+/// Refuse `pattern` as a word of the first-party Rust source, which is what
+/// Git holds or is about to, templates included.
+fn prohibited(runner: &mut Runner, pattern: &str, why: &str) -> io::Result<()> {
     let output = Command::new("git")
         .args([
             "grep",
@@ -59,28 +79,20 @@ fn lint(runner: &mut Runner, visual_only: bool) -> io::Result<()> {
             "-n",
             "-w",
             "-E",
-            "format[_]args(_nl)?|godot[_](print|warn|error|script_error|script_warn)",
-            "--",
-            "*.rs",
-            "*.rs.tmpl",
         ])
+        .args([pattern, "--", "*.rs", "*.rs.tmpl"])
         .output()?;
     match output.status.code() {
-        Some(1) => (),
+        Some(1) => Ok(()),
         Some(0) => {
             runner.note(&String::from_utf8_lossy(&output.stdout))?;
-            return Err(failure("prohibited first-party formatting construct"));
+            Err(failure(why))
         }
         _ => {
             runner.note(&String::from_utf8_lossy(&output.stderr))?;
-            return Err(failure("source policy check could not run"));
+            Err(failure("source policy check could not run"))
         }
     }
-    let mut args = vec!["clippy"];
-    scope(&mut args, visual_only);
-    args.extend(["--all-targets", "--all-features", "--", "-D", "warnings"]);
-    runner.cargo("clippy", &args)?;
-    Ok(())
 }
 
 fn scope(args: &mut Vec<&str>, visual_only: bool) {

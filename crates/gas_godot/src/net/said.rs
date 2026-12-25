@@ -2,6 +2,7 @@
 //! free so that a handler may ask it again.
 
 use super::with_net;
+use crate::component::telling;
 use crate::{AbilitySystemComponent, GasGrant};
 use gas_core::identity::{AbilityHandle, DefinitionId};
 use gas_core::net::{NetEntityId, PeerId};
@@ -40,8 +41,10 @@ impl Said {
                 (node, "activation_requested", grant)
             }
         };
-        if let Ok(mut node) = Gd::<AbilitySystemComponent>::try_from_instance_id(node) {
-            node.emit_signal(signal, &[value]);
+        if let Ok(mut component) = Gd::<AbilitySystemComponent>::try_from_instance_id(node) {
+            telling(node, || {
+                component.emit_signal(signal, &[value]);
+            });
         }
     }
 }

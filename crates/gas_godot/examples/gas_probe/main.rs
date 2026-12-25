@@ -6,6 +6,7 @@ mod dash;
 mod save;
 mod setup;
 
+use gas_core::identity::EntityId;
 use gas_core::world::{ActorInfo, GrantOptions, RemovalPolicy};
 use gas_godot::{AbilitySystemComponent, component_of, find_for_node, library, with_world};
 use godot::classes::{INode, Node};
@@ -73,9 +74,24 @@ fn stun(component: &Gd<AbilitySystemComponent>, held: bool) {
     });
 }
 
+fn disposed(entity: Option<EntityId>) -> bool {
+    entity.is_some_and(|entity| {
+        component_of(entity).is_none() && with_world(|world| !world.contains(entity)) == Ok(true)
+    })
+}
+
+/// Out of its parent, and its memory still there.
+fn detached(component: &Gd<AbilitySystemComponent>) -> bool {
+    component.is_instance_valid()
+        && component.is_queued_for_deletion()
+        && component.get_parent().is_none()
+}
+
 #[derive(GodotClass)]
 #[class(init, base=Node)]
 struct GasProbe {
+    /// Freed from under their own signals, gone by a later frame.
+    freed: Vec<(Gd<AbilitySystemComponent>, Option<EntityId>)>,
     base: Base<Node>,
     held: bool,
     frames: u32,
@@ -281,6 +297,53 @@ impl GasProbe {
         apply(&hero, "Brief");
     }
 
+    /// A listener may move the component that tells it, free it or free its
+    /// body: the component leaves at once and its memory outlasts the signal.
+    fn own_signal(&mut self) -> bool {
+        let told = self.component("Told/AbilitySystemComponent");
+        let (mut body, again) = (self.base().get_node_as::<Node>("Told"), told.clone());
+        told.signals().tag_added().connect(move |_| {
+            body.remove_child(&again);
+            body.add_child(&again);
+            again.clone().free();
+            // As a second listener would, with `DestroyComponent` again.
+            again.clone().free();
+        });
+        let entity = told.bind().entity();
+        stun(&told, true);
+        let mut held = check(
+            "a_listener_may_free_the_component_that_tells_it",
+            detached(&told) && disposed(entity),
+        );
+        self.freed.push((told, entity));
+
+        let told = self.component("Gone/AbilitySystemComponent");
+        let body = self.base().get_node_as::<Node>("Gone");
+        told.signals()
+            .tag_added()
+            .connect(move |_| body.clone().free());
+        let entity = told.bind().entity();
+        stun(&told, true);
+        held &= check(
+            "a_listener_may_free_its_body",
+            detached(&told) && disposed(entity),
+        );
+        self.freed.push((told, entity));
+
+        // The signal comes from a call of the component, which holds it: the
+        // entity leaves when the object does.
+        let told = self.component("Called/AbilitySystemComponent");
+        let body = self.base().get_node_as::<Node>("Called");
+        told.signals()
+            .tag_added()
+            .connect(move |_| body.clone().free());
+        let entity = told.bind().entity();
+        told.bind().add_loose_tag(STUNNED.into());
+        held &= check("a_body_may_be_freed_during_a_call", detached(&told));
+        self.freed.push((told, entity));
+        held
+    }
+
     fn disposal(&self) -> bool {
         let hero = self.component("Hero/AbilitySystemComponent");
         let entity = hero.bind().entity();
@@ -304,6 +367,7 @@ impl INode for GasProbe {
         held &= self.turns();
         held &= self.questions();
         held &= self.records();
+        held &= self.own_signal();
         self.expiry();
         self.held = held;
     }
@@ -315,6 +379,11 @@ impl INode for GasProbe {
             return;
         }
         let mut held = self.held && check("an_effect_expires_as_frames_pass", expired);
+        let gone = self
+            .freed
+            .iter()
+            .all(|(node, entity)| !node.is_instance_valid() && disposed(*entity));
+        held &= check("what_was_freed_is_gone_by_a_later_frame", gone);
         held &= self.disposal();
         check("probe_passed", held);
         let mut tree = self.base().get_tree();

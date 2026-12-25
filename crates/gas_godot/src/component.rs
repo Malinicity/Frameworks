@@ -62,6 +62,30 @@ pub struct AbilitySystemComponent {
 /// leaves it out. It answers `false` when it cannot tell now.
 pub type Brought = Box<dyn Fn(&World, &mut Derived) -> bool>;
 
+thread_local! {
+    /// The components whose signals are being emitted now, outermost first.
+    static TELLING: RefCell<Vec<InstanceId>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Runs `emit`, which emits a signal of the component `id`. Until it returns,
+/// [`put_off`] keeps that component's object.
+pub(crate) fn telling(id: InstanceId, emit: impl FnOnce()) {
+    TELLING.with_borrow_mut(|held| held.push(id));
+    emit();
+    TELLING.with_borrow_mut(|held| held.pop());
+}
+
+/// Called while the engine is deleting `component`: if one of its signals is
+/// being emitted, the object is kept until the end of the frame. The engine
+/// still takes it from its parent and frees its children.
+pub(crate) fn put_off(mut component: Gd<Node>) {
+    let id = component.instance_id();
+    if TELLING.with_borrow(|held| held.contains(&id)) {
+        component.cancel_free();
+        component.queue_free();
+    }
+}
+
 #[godot_api]
 impl AbilitySystemComponent {
     #[signal]
@@ -216,7 +240,7 @@ impl AbilitySystemComponent {
         };
         self.entity = Some(entity);
         let id = self.base().instance_id();
-        let mut holder = Node::new_alloc();
+        let mut holder = crate::scene::GasAbilities::new_alloc();
         holder.set_name(crate::scene::HOLDER);
         self.base_mut()
             .add_child_ex(&holder)
@@ -277,6 +301,9 @@ impl INode for AbilitySystemComponent {
     fn on_notification(&mut self, what: NodeNotification) {
         if what == NodeNotification::PREDELETE {
             self.finish();
+            // Every `free()` of it under one of its signals is put off, as
+            // Unreal ignores a second `DestroyComponent`.
+            put_off(self.to_gd().upcast());
         }
     }
 }

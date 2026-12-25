@@ -2,20 +2,18 @@
 
 use super::check::{kept, lacking_templates, room};
 use super::config::{changes_the_build, conflicting, home};
-use super::disk::free;
 use super::msvc::{
     Vars, batch, installations, launcher, libraries, microsoft_linker, scripted, variables,
 };
 use super::toolchain::{listed, pinned};
 use super::tools::Tools;
 use super::{CheckReport, Component, Finding, FindingKind, Purpose, Refusal, system};
-use crate::run::{Failure, capture};
+use crate::run::capture;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -311,25 +309,16 @@ fn variables_that_would_replace_a_validated_tool_are_left_out_of_the_child() {
 }
 
 #[test]
-fn the_volume_table_gives_the_free_space_of_a_path() {
-    let told = "C\t1000\r\nD\t5\r\nHKLM\t\r\n";
-    assert_eq!(free(told, Path::new("D:\\work")), Some(5));
-    assert_eq!(free(told, Path::new("\\\\?\\c:\\work")), Some(1000));
-    assert_eq!(free(told, Path::new("E:\\")), None);
-    assert_eq!(free(told, Path::new("relative")), None);
-}
-
-#[test]
 fn the_free_space_of_the_store_is_shown_and_warned_about_only_when_short() {
     let mut report = CheckReport::default();
     let root = Path::new("C:\\frameworks\\build");
-    room(root, "C\t107374182400\r\nD\t107374182400\r\n", &mut report);
+    room(root, |_| Some(100 << 30), &mut report);
     let shown = (Component::Disk, String::from("100 GiB free"));
     assert_eq!(report.versions, [shown]);
     assert!(report.warnings.is_empty());
 
     let mut report = CheckReport::default();
-    room(root, "C\t1073741824\r\nD\t1073741824\r\n", &mut report);
+    room(root, |_| Some(1 << 30), &mut report);
     assert_eq!(report.versions.len(), 1);
     let short = |held: &Finding| held.kind == FindingKind::InsufficientSpace;
     assert!(report.warnings.iter().any(short), "{:?}", report.warnings);
@@ -356,18 +345,6 @@ fn an_environment_script_that_fails_is_a_lack_of_the_build_tools() {
         .map(|held| (held.component, held.kind))
         .collect();
     assert_eq!(told, [(Component::Msvc, FindingKind::Unusable)]);
-}
-
-#[test]
-fn a_tool_that_does_not_answer_in_time_is_stopped() {
-    let mut command = Command::new("powershell.exe");
-    command.args(["-NoProfile", "-Command", "Start-Sleep -Seconds 30"]);
-    let started = Instant::now();
-    let limit = Duration::from_millis(200);
-    let outcome = capture(command, &AtomicBool::new(false), limit);
-    let timed_out = |error: &std::io::Error| error.kind() == std::io::ErrorKind::TimedOut;
-    assert!(matches!(outcome, Err(Failure::Process(ref error)) if timed_out(error)));
-    assert!(started.elapsed() < Duration::from_secs(10));
 }
 
 #[test]

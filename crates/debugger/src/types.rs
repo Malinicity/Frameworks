@@ -46,6 +46,15 @@ pub enum ReceiverRole {
     Unavailable,
 }
 
+/// One process that was running when [`crate::processes`] was asked.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Process {
+    pub id: u32,
+    pub parent: u32,
+    /// The file name of its program.
+    pub program: String,
+}
+
 /// The lines of one breakpoint, grouped by each writing of its code.
 pub type Writings = Vec<Vec<Breakpoint>>;
 

@@ -126,6 +126,15 @@ passes time and nonces.
 
 A complete game: `examples/action_sample` (rules in `rules.rs`, the scenario in `lib.rs`).
 
+### Freeing a component from its own signals
+
+A listener may free the component it hears from, or its body, as an Unreal delegate may call `DestroyComponent` or `Destroy`. The component is taken from its parent and its entity leaves the world at once; the object goes at the end of the frame and says `is_queued_for_deletion` until then. Two cases differ, both while the component is itself at work:
+
+- `free()` of the component itself is refused with an error, and nothing is destroyed, during a function of it or its advance of time each frame. `queue_free` works everywhere.
+- A body freed during a function of the component is freed, and the entity leaves with the object at the end of the frame. The engine binding reports that it could not tell the component of the move.
+
+`crates/gas_godot/tests/engine.rs` holds the deferred cases.
+
 ### Replacing the hooks of a cue
 
 A graph cannot extend `CueNotify`: a library class is not a base for generated code, and its virtual methods reach scripts only. Instead, each hook (`executed`, `play_cue`, `on_active`, `while_active`, `on_removed`) calls the method of the same name on a child of the node named `CueHooks` (`HOOKS_NODE`), when that child has it, in place of its default. The method takes the hook's `CueArgs`. The parent's `default_` method of each hook (`default_executed`, `default_play_cue`, `default_on_active`, `default_while_active`, `default_on_removed`) always does what the hook does with no child, before or after a wait, and never calls the method of that hook (`default_executed` calls the hook `play_cue`, which may be replaced; `default_while_active` does nothing). Calling the hook itself from inside its method also runs the default, but after a wait it is a new call and runs the method again, so ask for the `default_` method then. What `on_removed` takes away (spawned effects, processing) is not replaceable; `default_on_removed` plays the removal set only. A default asked after the cue is over still plays, and what it spawns is freed after `destroy_delay`. A default asked after the node began another playback plays into that one. A graph waits in the handler of a signal of its class, and a timed wait advances only while the child runs: a pooled cue node leaves the tree when the cue is over, so a timed wait still pending then (any begun in `on_removed`) stands still until the pool uses the node again, and goes on into that playback. A node placed by hand stays in the tree and its waits go on. A warmed hook makes no Rust allocation, with a child or without: each keeps the argument list of its call. `crates/builder/tests/cue_hooks.rs` holds both at zero; its counter does not see the allocations of the engine.

@@ -2,7 +2,7 @@
 
 use super::findings::{Component, Finding, FindingKind, Refusal};
 use super::setup::lay_out;
-use super::{Engine, Private, Tools, cargo_home, disk, msvc, options, system};
+use super::{Engine, Private, Tools, cargo_home, disk, msvc, options};
 use crate::run::{Failure, capture};
 use crate::store::Profile;
 use compiler::Generated;
@@ -147,7 +147,7 @@ fn dependencies(
 
 /// The volumes of the store and of Cargo's home, warned about when they may not
 /// hold a setup.
-pub(super) fn room(root: &Path, told: &str, report: &mut CheckReport) {
+pub(super) fn room(root: &Path, free: impl Fn(&Path) -> Option<u64>, report: &mut CheckReport) {
     let home = cargo_home();
     let same = home
         .as_deref()
@@ -160,8 +160,8 @@ pub(super) fn room(root: &Path, told: &str, report: &mut CheckReport) {
         ),
         ("Cargo's home", home.filter(|_| !same), HOME_ROOM),
     ];
-    if let Some(free) = disk::free(told, root) {
-        let shown = [&(free / GIB).to_string(), " GiB free"].concat();
+    if let Some(bytes) = free(root) {
+        let shown = [&(bytes / GIB).to_string(), " GiB free"].concat();
         report.versions.push((Component::Disk, shown));
     }
     for (name, path, needed) in wanted {
@@ -169,7 +169,7 @@ pub(super) fn room(root: &Path, told: &str, report: &mut CheckReport) {
             continue;
         };
         let lack = |kind: FindingKind, detail: String| Finding::new(Component::Disk, kind, detail);
-        match disk::free(told, &path) {
+        match free(&path) {
             None => {
                 let why = ["the free space of ", name, " cannot be measured"].concat();
                 report.warnings.push(lack(FindingKind::Unverified, why));
@@ -245,17 +245,6 @@ pub fn check(
         let lack = lacking_templates(purpose, &engine.version, data);
         report.findings.extend(lack);
     }
-    match system()
-        .map_err(Failure::from)
-        .and_then(|system| disk::volumes(&system, cancel))
-    {
-        Ok(told) => room(root, &told, &mut report),
-        Err(Failure::Cancelled) => return Err(Failure::Cancelled),
-        Err(Failure::Process(error)) => report.warnings.push(Finding::new(
-            Component::Disk,
-            FindingKind::Unverified,
-            error.to_string(),
-        )),
-    }
+    room(root, disk::free, &mut report);
     Ok(report)
 }

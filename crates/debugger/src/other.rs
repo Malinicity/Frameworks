@@ -1,11 +1,22 @@
 //! Targets without a supported native debugger.
 
 use crate::{
-    Breakpoint, Error, Frame, Launch, Local, Operations, ReceiverRole, Sink, Stop, Writings,
+    Breakpoint, Error, Frame, Launch, Local, Operations, Process, ReceiverRole, Sink, Stop,
+    Writings,
 };
+use std::io;
+use std::path::Path;
 use std::sync::atomic::AtomicU64;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
+
+pub fn free_bytes(_folder: &Path) -> io::Result<u64> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+pub fn processes() -> io::Result<Vec<Process>> {
+    Err(io::ErrorKind::Unsupported.into())
+}
 
 pub struct Session;
 

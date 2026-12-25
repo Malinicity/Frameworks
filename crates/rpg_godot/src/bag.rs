@@ -71,7 +71,7 @@ impl ItemBag {
             work(inventory, &content)
         };
         if done {
-            this.signals().items_changed().emit();
+            Self::tell_changed(this);
         }
         done
     }
@@ -335,8 +335,8 @@ impl ItemBag {
         };
         if done {
             // Both borrows are over: a listener may read either bag again.
-            other.signals().items_changed().emit();
-            this.signals().items_changed().emit();
+            Self::tell_changed(&mut other);
+            Self::tell_changed(&mut this);
         }
         done
     }

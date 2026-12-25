@@ -48,11 +48,14 @@ pub use session::Session;
 
 mod types;
 pub use types::{
-    Breakpoint, Error, Frame, Judge, Launch, Local, Operation, Operations, Pass, Passage,
+    Breakpoint, Error, Frame, Judge, Launch, Local, Operation, Operations, Pass, Passage, Process,
     ReceiverRole, Sink, Step, Stop, Writings,
 };
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+pub use sys::{free_bytes, processes};
 
 #[cfg(not(all(windows, target_arch = "x86_64")))]
 mod other;
 #[cfg(not(all(windows, target_arch = "x86_64")))]
-pub use other::Session;
+pub use other::{Session, free_bytes, processes};

@@ -120,6 +120,18 @@ fn output_left_open_is_told_and_does_not_hold_the_caller() -> io::Result<()> {
 }
 
 #[test]
+fn a_tool_that_does_not_answer_in_time_is_stopped() -> io::Result<()> {
+    let tool = this_test("run::tests::holds_the_output")?;
+    let started = Instant::now();
+    let limit = Duration::from_millis(200);
+    let outcome = capture(tool, &AtomicBool::new(false), limit);
+    let timed_out = |error: &io::Error| error.kind() == io::ErrorKind::TimedOut;
+    assert!(matches!(outcome, Err(Failure::Process(ref error)) if timed_out(error)));
+    assert!(started.elapsed() < HOLDS / 2);
+    Ok(())
+}
+
+#[test]
 fn a_time_limit_returns_while_a_descendant_keeps_the_output() -> io::Result<()> {
     let tool = this_test("run::tests::leaves_a_descendant_and_stays")?;
     let started = Instant::now();

@@ -162,9 +162,9 @@ impl DialogueRunner {
         }
         // Told once the dialogue is settled. A refused trade changed nothing: the bag has
         // nothing new to tell.
-        if done && let Some(bag) = bag.as_mut().filter(|bag| bag.is_instance_valid()) {
+        if done && let Some(bag) = bag.as_mut() {
             let _released = self.base_mut();
-            bag.signals().items_changed().emit();
+            ItemBag::tell_changed(bag);
         }
         Fed::Went(flow)
     }

@@ -15,6 +15,8 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
+mod host;
+pub use host::{free_bytes, processes};
 mod symbols;
 pub use symbols::{
     address_of, function_at, line_at, local, module_of, symbol_address, symbols_load,
