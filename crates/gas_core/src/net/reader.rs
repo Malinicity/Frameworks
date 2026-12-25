@@ -162,7 +162,8 @@ impl<'a> BitReader<'a> {
                 } else {
                     self.float32()?
                 };
-                whole as f32
+                // A finite 64-bit float may narrow to an infinity.
+                Some(whole as f32).filter(|narrow| narrow.is_finite())?
             } else if width > 31 {
                 return None;
             } else {

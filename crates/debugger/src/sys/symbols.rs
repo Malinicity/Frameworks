@@ -338,14 +338,14 @@ pub fn function_at(process: usize, address: u64) -> Option<String> {
             &raw mut symbol,
         )
     };
-    let length = usize::try_from(symbol.name_length).ok()?;
     if status == 0 {
         return None;
     }
-    symbol
-        .name
-        .get(..length.min(NAME))
-        .map(String::from_utf16_lossy)
+    // A name cut short ends in a zero before the length that is told.
+    let length = usize::try_from(symbol.name_length).ok()?;
+    let name = symbol.name.iter().take(length).copied();
+    let name: Vec<u16> = name.take_while(|unit| *unit != 0).collect();
+    Some(String::from_utf16_lossy(&name))
 }
 
 /// Where a local or parameter of the frame at `rip`/`rsp`/`rbp` is kept:

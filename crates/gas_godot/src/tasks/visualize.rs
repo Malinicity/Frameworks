@@ -1,4 +1,4 @@
-use super::avatar;
+use super::{place_for, standing};
 use crate::targeting::{Aimer, TargetReticle2D, TargetReticle3D};
 use gas_core::signals::TargetData;
 use gas_core::targeting::ProviderState;
@@ -31,7 +31,7 @@ impl VisualizeTargeting {
     }
 
     fn follow(&self, data: &TargetData) {
-        let Some(reticle) = self.reticle.borrow().clone() else {
+        let Some(reticle) = standing(&self.reticle.borrow()) else {
             return;
         };
         if let Ok(mut flat) = reticle.clone().try_cast::<TargetReticle2D>() {
@@ -52,12 +52,12 @@ impl VisualizeTargeting {
 
 impl Task for VisualizeTargeting {
     fn start(&self, cx: &mut TaskCx<'_>) -> TaskStep {
-        let parent = self
-            .into
-            .clone()
-            .or_else(|| avatar(cx).and_then(|body| body.get_parent()));
-        let (Some(mut parent), Some(made)) = (parent, self.scene.instantiate()) else {
-            // Nothing to show is not a failure of the aim.
+        // Nothing to show is not a failure of the aim, and nothing is made
+        // before there is a place for it.
+        let Some(mut parent) = place_for(self.into.as_ref(), cx) else {
+            return TaskStep::Succeeded(Payload::None);
+        };
+        let Some(made) = self.scene.instantiate() else {
             return TaskStep::Succeeded(Payload::None);
         };
         parent.add_child(&made);

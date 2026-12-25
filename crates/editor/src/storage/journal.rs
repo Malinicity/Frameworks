@@ -194,13 +194,10 @@ impl Claim {
             // A journal that stays is found complete by the next recovery.
             Ok(()) | Err(_) => {}
         }
-        drop(self._held);
-        match fs::remove_file(&self.lock) {
-            Ok(()) | Err(_) => {}
-        }
+        self.release();
     }
 
-    /// Let go of the journal, leaving it as it is.
+    /// Let go of the journal, leaving it as it is, to be claimed again.
     fn release(self) {
         drop(self._held);
         match fs::remove_file(&self.lock) {
@@ -210,11 +207,9 @@ impl Claim {
 
     fn retire(self) -> Result<(), StoreError> {
         let retired = self.journal.with_extension(RETIRED_EXTENSION);
-        fs::rename(&self.journal, retired).map_err(|error| classify(&error))?;
-        drop(self._held);
-        match fs::remove_file(&self.lock) {
-            Ok(()) | Err(_) => Ok(()),
-        }
+        let renamed = fs::rename(&self.journal, retired).map_err(|error| classify(&error));
+        self.release();
+        renamed
     }
 }
 
@@ -298,13 +293,13 @@ fn parse(bytes: &[u8]) -> Option<Parsed> {
 
 /// Record `entries` as a new, locked journal in `journals`.
 fn record(files: &impl Fs, journals: &Path, entries: &[Entry]) -> Result<Claim, StoreError> {
-    let origin = origin::of(journals)?;
+    let text = written(&origin::of(files, journals)?, entries)?;
     let mut name = nonce().to_string();
     name.push('.');
     name.push_str(EXTENSION);
-    let journal = journals.join(name);
+    // A publication takes the path as the filesystem resolves it.
+    let journal = files.resolve(&journals.join(name))?;
     let claim = Claim::of(&journal)?.ok_or(StoreError::Busy)?;
-    let text = written(&origin, entries)?;
     match disk::publish(files, &journal, text.as_bytes(), Expect::Absent) {
         Ok(_) => Ok(claim),
         Err(failed) => {
@@ -363,6 +358,9 @@ pub fn publish(files: &impl Fs, journals: &Path, changes: &[Change]) -> SetResul
             if published.is_empty() {
                 claim.finish(files);
                 discard(files, &entries);
+            } else {
+                // The journal stays for recovery to claim.
+                claim.release();
             }
             let path = entry.path.clone();
             let error = classify(&error);

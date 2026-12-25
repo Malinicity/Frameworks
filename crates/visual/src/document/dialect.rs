@@ -182,6 +182,8 @@ impl DocumentData {
                 .iter()
                 .any(|item| !item.source.is_here())
             || symbols.structures.iter().any(|item| !item.source.is_here())
+            // The count of a structure's changes is written in the newest form.
+            || symbols.structures.iter().any(|item| item.version > 1)
             || symbols.macros.iter().any(|item| !item.source.is_here())
             || symbols.imports.iter().any(|item| item.symbol.is_none())
             || symbols.imports.iter().any(|item| !item.roots.is_empty())

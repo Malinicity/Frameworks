@@ -12,7 +12,7 @@ use crate::content::{Content, content, current, fail, whole};
 use crate::journal::QuestJournal;
 use dialogue_core::bridge::Reads;
 use dialogue_core::{Action, DialogueId, Flow, Input, Memory, Prompt, Session};
-use gas_godot::freeing::{self, telling};
+use gas_godot::freeing;
 use gas_godot::{AbilitySystemComponent, find_for_node, with_world};
 use godot::classes::{INode, Node};
 use godot::prelude::*;
@@ -200,14 +200,14 @@ impl DialogueRunner {
             if !done {
                 all = false;
                 let index = whole(at);
-                telling(|| self.signals().action_refused().emit(index));
+                self.signals().action_refused().emit(index);
             }
         }
         all || !trades
     }
 
     fn show(&mut self, flow: Flow) {
-        telling(|| match flow {
+        match flow {
             Flow::Ended => {
                 self.tell_end();
             }
@@ -226,13 +226,13 @@ impl DialogueRunner {
                 Prompt::WaitEvent(key) => self.signals().event_awaited().emit(i64::from(key)),
                 Prompt::Input(_) => self.signals().input_requested().emit(),
             },
-        });
+        }
     }
 
     /// Says a conversation is over, keeping which one for whoever hears it.
     fn tell_end(&mut self) {
         self.told = self.session.as_ref().map(Session::root);
-        telling(|| self.signals().dialogue_ended().emit());
+        self.signals().dialogue_ended().emit();
     }
 
     fn is_named(&self, name: &str, dialogue: Option<DialogueId>) -> bool {

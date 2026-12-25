@@ -1,14 +1,15 @@
 //! What a document keeps of the engine, and nodes over it.
 
 use crate::engine::{self, VECTOR, catalog, entry, method, offered, pin, plain};
+use crate::merging::version;
 use crate::support::{Fixture, Made, Outcome};
 use visual::authoring::{Authoring, Code, Drift, Refactor, Usage, Use};
 use visual::catalog::{Catalog, Dragged, Form, Found, Index, Type, Wanted, read, write};
-use visual::document::{DocumentData, DocumentId, MergeError, Proposal};
+use visual::document::{DocumentData, DocumentId, MergeError, Proposal, Reason, Subject};
 use visual::graph::{
     Builtin, DataType, Float, Kind, Literal, NodeId, Pin, Position, Session, SymbolId,
 };
-use visual::semantic::{Holding, Purity, Scope};
+use visual::semantic::{Holding, NativeSort, Purity, Scope};
 
 fn known() -> Made<Catalog> {
     Ok(catalog().ok_or("the engine is not well formed")?)
@@ -65,6 +66,36 @@ fn a_chosen_member_is_kept_and_placed_in_one_step() -> Outcome {
     fixture.redo()?;
     assert_eq!(fixture.nodes(), 1);
     assert_eq!(fixture.reopened()?, fixture.snapshot()?);
+    Ok(())
+}
+
+#[test]
+fn a_base_that_stops_being_a_class_while_a_class_came_to_inherit_it_is_asked_about() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    fixture.use_native("CharacterBody2D", "move_and_slide", Usage::Call)?;
+    let symbols = fixture.authoring.symbols();
+    let engine = symbols.natives.first().ok_or("nothing was taken")?.id;
+    let class = fixture.declare(&Refactor::CreateClass)?;
+    let base = fixture.snapshot()?;
+    let mut restated = base.clone();
+    for held in &mut restated.symbols.natives {
+        held.sort = NativeSort::Singleton;
+    }
+    let inherited = version(&base, |f| {
+        f.plan_commit(&Refactor::Reparent {
+            class,
+            base: Some(engine),
+        })?;
+        Ok(())
+    })?;
+    for (local, external) in [(&restated, &inherited), (&inherited, &restated)] {
+        let proposal = Proposal::new(&base, local, external).map_err(MergeError::message)?;
+        let [conflict] = proposal.conflicts() else {
+            return Err("expected the change to be asked about".into());
+        };
+        assert_eq!(conflict.subject, Subject::Declaration(engine));
+        assert_eq!(conflict.reason, Reason::DeletedAndUsed);
+    }
     Ok(())
 }
 

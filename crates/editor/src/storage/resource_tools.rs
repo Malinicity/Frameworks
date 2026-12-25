@@ -15,7 +15,7 @@ pub use aside::{Aside, set_aside, unrecognised};
 pub use legacy::remove_legacy;
 
 use super::journal::{self, Claim};
-use super::{Base, StoreError, classify, manifest, nonce};
+use super::{Base, Disk, StoreError, classify, manifest, nonce};
 use builder::{Replace, Row};
 use record::{COMMITTED, FileRow, Intent, MoveRow, PENDING, Read, STATE};
 use std::fs::{self, File};
@@ -184,7 +184,7 @@ impl Guard {
         let key = key_of(&named);
         let claim = Claim::of(&folder.join(&key))?.ok_or(StoreError::Busy)?;
         Ok(Self {
-            origin: journal::origin(&folder)?,
+            origin: journal::origin(&Disk, &folder)?,
             root: project.to_path_buf(),
             project: named,
             folder,

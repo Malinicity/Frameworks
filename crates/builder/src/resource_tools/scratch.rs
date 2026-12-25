@@ -6,6 +6,7 @@ use super::moves::{external, folder_of, resolved};
 use crate::catalog::extensions;
 use crate::development;
 use crate::paths;
+use crate::project::unquoted;
 use crate::store::{Generation, StoreError};
 use compiler::Fnv;
 use std::collections::BTreeMap;
@@ -22,6 +23,8 @@ const FILES: usize = 4096;
 const BYTES: u64 = 512 << 20;
 /// Resources a tool can change: their bytes are kept, the rest only by size and digest.
 const EDITABLE: [&str; 4] = [".res", ".scn", ".tres", ".tscn"];
+/// Resources of text, whose dependencies are read from them.
+const TEXT: [&str; 2] = [".tres", ".tscn"];
 /// An installed library of the tools is never loaded: a tool brings its own, and composing a scene
 /// runs none.
 const TOOLS: [&str; 1] = ["frameworks_tools.gdextension"];
@@ -69,6 +72,12 @@ enum Held {
         sum: u64,
     },
     Absent,
+}
+
+/// Whether `name` has one of `endings`, in any case: the engine tells a file's kind so.
+fn ends_in(name: &str, endings: &[&str]) -> bool {
+    let lower = name.to_ascii_lowercase();
+    endings.iter().any(|end| lower.ends_with(end))
 }
 
 fn sum_of(bytes: &[u8]) -> u64 {
@@ -179,8 +188,7 @@ impl Inventory {
         }
         paths::new_file(&target, &bytes)?;
         let bytes = Arc::new(bytes);
-        let lower = relative.to_ascii_lowercase();
-        let held = if EDITABLE.iter().any(|end| lower.ends_with(end)) {
+        let held = if ends_in(relative, &EDITABLE) {
             Held::Editable(Arc::clone(&bytes))
         } else {
             Held::Read {
@@ -222,12 +230,33 @@ fn named(from: &str, source: &str) -> Result<Vec<String>, StoreError> {
         .collect()
 }
 
+/// The texts between quotes of `text`, as they are written, quotes and all. A quote after a
+/// backslash is part of its text.
+fn between_quotes(text: &str) -> impl Iterator<Item = &str> {
+    let (mut open, mut escaped) = (None, false);
+    text.char_indices().filter_map(move |(at, letter)| {
+        let Some(start) = open else {
+            open = (letter == '"').then_some(at);
+            return None;
+        };
+        if escaped || letter == '\\' {
+            escaped = !escaped;
+            return None;
+        }
+        if letter != '"' {
+            return None;
+        }
+        open = None;
+        text.get(start..=at)
+    })
+}
+
 /// The files the engine made of an imported one, which the `.import` record names. A record that
 /// names one by steps leading elsewhere is refused.
 pub(crate) fn imported(text: &str) -> Result<Vec<String>, StoreError> {
-    let quoted = text.split('"').skip(1).step_by(2);
-    let made = quoted.filter(|part| part.starts_with("res://.godot/"));
-    made.map(relative).collect()
+    let said = between_quotes(text).filter_map(unquoted);
+    let made = said.filter(|part| part.starts_with("res://.godot/"));
+    made.map(|part| relative(&part)).collect()
 }
 
 /// Copy the scene and what it names, however deep, with the sidecars of each.
@@ -267,7 +296,7 @@ fn follow(
         let Some(bytes) = read.copy(project, scratch, &next)? else {
             continue;
         };
-        if next.ends_with(".tscn") || next.ends_with(".tres") {
+        if ends_in(&next, &TEXT) {
             waiting.extend(named(&next, &String::from_utf8_lossy(&bytes))?);
         }
         if let Some(record) = read.optional(project, scratch, &[&next, ".import"].concat())? {

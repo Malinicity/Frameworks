@@ -6,16 +6,13 @@ use crate::ids::{EventKey, LevelKey, ObjectiveId, QuestId};
 use std::rc::Rc;
 
 impl QuestLog {
-    /// Whether an event may count toward this objective now: the objective is
-    /// open and, in a sequential quest, the earlier required ones are done.
-    fn eligible(&self, quest: u32, objective: u8) -> bool {
+    /// Whether the order of the quest lets this objective count: in a sequential
+    /// quest, the earlier required ones are done.
+    fn in_turn(&self, quest: u32, objective: u8) -> bool {
         let Some(def) = self.book.quests.get(quest as usize) else {
             return false;
         };
         let id = QuestId(quest);
-        if self.objective_done(id, ObjectiveId(objective)) {
-            return false;
-        }
         def.mode == Mode::All
             || def
                 .objectives
@@ -68,7 +65,8 @@ impl QuestLog {
         let book = Rc::clone(&self.book);
         for hook in book.by_event.of(key) {
             if self.state.get(hook.quest as usize) != Some(&QuestState::Active)
-                || !self.eligible(hook.quest, hook.objective)
+                || self.objective_done(QuestId(hook.quest), ObjectiveId(hook.objective))
+                || !self.in_turn(hook.quest, hook.objective)
             {
                 continue;
             }
@@ -90,6 +88,8 @@ impl QuestLog {
                 held.saturating_add(amount).min(objective.target),
                 objective.target,
             );
+            // What this completed may open a level objective.
+            self.follow_levels(hook.quest);
             self.settle(hook.quest, was);
         }
         for quest in book.fail_by_event.of(key) {
@@ -145,7 +145,8 @@ impl QuestLog {
         }
     }
 
-    /// Brings the level objectives of an active quest up to the levels.
+    /// Brings the level objectives of an active quest up to the levels. One whose
+    /// turn has not come counts nothing; a latched one stays done.
     pub(super) fn follow_levels(&mut self, quest: u32) {
         let book = Rc::clone(&self.book);
         let Some(def) = book.quests.get(quest as usize) else {
@@ -161,8 +162,10 @@ impl QuestLog {
             let held = read(self.latched.get(quest as usize));
             let count = if latch && held & bit != 0 {
                 objective.target
-            } else {
+            } else if self.in_turn(quest, at) {
                 value
+            } else {
+                0
             };
             if latch
                 && count >= objective.target

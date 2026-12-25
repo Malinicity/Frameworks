@@ -72,7 +72,11 @@ pub(crate) fn perform_with(
     journal: &mut Option<&mut Gd<QuestJournal>>,
     action: Action,
 ) -> bool {
-    match (action, journal.as_mut()) {
+    // As the bag below: a journal that was freed is no journal.
+    match (
+        action,
+        journal.as_mut().filter(|node| node.is_instance_valid()),
+    ) {
         (Action::StartQuest(key), Some(journal)) => {
             journal.bind_mut().accept_id(quest_core::QuestId(key))
         }

@@ -2,9 +2,11 @@
 //! suspension points and one `match`. The runtime around them is what is tested.
 
 use dialogue_core::run::Cx;
+use dialogue_core::session::{MAX_LOCALS, MAX_TEXTS};
 use dialogue_core::{
     Action, Choice, ChoiceSet, ChoiceState, DialogueError, DialogueId, Flow, Input, Library,
-    Memory, Prompt, ReadView, Script, Segment, Session, SpeakerId, StateId, Step, Value, VarId,
+    Memory, Prompt, ReadView, Script, Segment, Session, SpeakerId, StateId, Step, Value,
+    ValueError, VarId,
 };
 use std::cell::Cell;
 
@@ -443,6 +445,21 @@ fn history_ring_is_bounded_and_sessions_are_separate() {
         }
         assert_eq!(one.history().count(), 64);
         assert_eq!(two.history().count(), 0);
+        Some(())
+    });
+}
+
+/// A text refused for its variable keeps none of the places a session has for texts.
+#[test]
+fn a_refused_text_takes_no_place() {
+    check(|| {
+        let mut session = Session::new(CHATTER, StateId(0));
+        let beyond = u8::try_from(MAX_LOCALS).ok()?;
+        for _ in 0..MAX_TEXTS {
+            assert_eq!(session.set_text(beyond, "lost"), Err(ValueError::Unknown));
+        }
+        session.set_text(0, "kept").ok()?;
+        assert_eq!(session.text(0), Some("kept"));
         Some(())
     });
 }

@@ -1,7 +1,7 @@
 //! Traps in a real process: this test program started again under the debugger,
 //! with the code of two of its functions written over.
 
-use super::{Module, Session};
+use super::{Held, Module, Session};
 use crate::sys::{self, Event};
 use crate::{Breakpoint, Error, Launch, ReceiverRole, Stop};
 use std::hint::black_box;
@@ -318,6 +318,61 @@ fn a_step_stays_on_its_thread_while_another_is_passed_over()
     // Every arrival is asked about once.
     let counts = [hammered, after].map(|count| count.load(Ordering::Relaxed));
     assert_eq!(counts, [HAMMERS, STEPS]);
+    Ok(())
+}
+
+/// Getting off a trap fails part way: the trap goes back and the threads go on,
+/// so the run can be asked for again.
+#[test]
+fn a_step_off_a_trap_that_fails_leaves_no_thread_held() -> Result<(), Box<dyn std::error::Error>> {
+    // No thread has this id.
+    const NOBODY: u32 = 0x7fff_fff0;
+    // What fails is suspending another thread, or letting the event go.
+    for refuses_the_event in [false, true] {
+        let (mut session, created) = held(ONE_THREAD)?;
+        let address = entry(first);
+        ask(&mut session, address, 0)?;
+        session.handle(&created)?;
+        let Stop::Breakpoint { index: 0, .. } = session.run(LIMIT)? else {
+            return Err(UNEXPECTED.into());
+        };
+        let own = session.held.ok_or(Error::NotStopped)?;
+        if refuses_the_event {
+            session.held = Some(Held {
+                event: NOBODY,
+                ..own
+            });
+        } else {
+            session.threads.insert(NOBODY);
+        }
+        assert!(session.run(LIMIT).is_err());
+        assert!(session.passing.is_none(), "threads are still held");
+        assert!(session.armed(address), "the trap was not put back");
+        session.threads.remove(&NOBODY);
+        session.held = Some(own);
+        assert_eq!(hits(&mut session)?, [0].repeat(ALONE - 1));
+    }
+    Ok(())
+}
+
+/// A type whose name, repeated, is longer than a symbol's name is read.
+struct LongEnoughToFillTheBufferOfASymbolNameOnceItIsRepeatedFourTimesInATuple;
+type Long = LongEnoughToFillTheBufferOfASymbolNameOnceItIsRepeatedFourTimesInATuple;
+
+#[inline(never)]
+fn named<T>() {
+    black_box(std::mem::size_of::<T>());
+}
+
+#[test]
+fn a_name_too_long_to_be_read_whole_is_cut_at_its_end() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut session, created) = held(ONE_THREAD)?;
+    with_lines(&mut session, &created)?;
+    let long = entry(named::<(Long, Long, Long, Long)>);
+    let name = sys::function_at(session.process, long).ok_or("no name")?;
+    session.handle(&created)?;
+    assert!(name.contains("named<"), "{name:?}");
+    assert!(!name.contains('\0'), "{name:?}");
     Ok(())
 }
 

@@ -353,6 +353,51 @@ fn a_kept_copy_takes_the_content_and_works_without_allocating() {
     });
 }
 
+/// A weightless item whose stack holds as many units as a count can say, and a bag for it.
+fn coins() -> Option<(Inventory, ItemProtoId)> {
+    let mut builder = CatalogBuilder::new();
+    let coin = builder
+        .add(ItemPrototype {
+            size: (1, 1),
+            mass: Mass(0),
+            max_stack: u32::MAX,
+            slots: SlotSet::default(),
+            fills: 0,
+            state: StateSchema::none(),
+        })
+        .ok()?;
+    let rules = Rules {
+        grid: None,
+        capacity: None,
+        max_items: 4,
+    };
+    Some((Inventory::new(Rc::new(builder.build()), rules)?, coin))
+}
+
+#[test]
+fn the_count_of_large_stacks_stops_at_the_largest_number() {
+    check(|| {
+        let (mut bag, coin) = coins()?;
+        bag.add(bag.offer(coin, u32::MAX)?).ok()?;
+        bag.add(bag.offer(coin, u32::MAX)?).ok()?;
+        assert_eq!(bag.count_of(coin), u32::MAX);
+        Some(())
+    });
+}
+
+#[test]
+fn the_room_of_large_stacks_stops_at_the_largest_number() {
+    check(|| {
+        let (mut bag, coin) = coins()?;
+        bag.add(bag.offer(coin, 1)?).ok()?;
+        bag.add(bag.offer(coin, 1)?).ok()?;
+        assert_eq!(bag.space_for(&bag.offer(coin, 1)?), Ok(u32::MAX));
+        bag.add_units(bag.offer(coin, 5)?).ok()?;
+        assert_eq!((bag.len(), bag.count_of(coin)), (2, 7));
+        Some(())
+    });
+}
+
 /// A save belongs to the content it was made for: the same shape under another signature, or
 /// under none, is refused, and a bag of content with no signature cannot be saved.
 #[test]

@@ -8,7 +8,7 @@
 use super::stepping::Selection;
 use super::{Ev, Held, Session, TRAP};
 use crate::Error;
-use crate::sys;
+use crate::sys::{self, Registers};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
@@ -42,19 +42,14 @@ impl Session {
             let held = self.held.ok_or(Error::NotStopped)?;
             let regs = sys::registers(held.focus)?;
             let over = !held.paused && self.armed(regs.rip);
-            if over {
-                self.pass(held.focus, regs.rip)?;
+            if let Err(error) = self.depart(held, regs, over, single) {
+                // The trap goes back and the threads go on: the next try would
+                // otherwise suspend them once more and let them go only once.
+                return Err(match self.release() {
+                    Err(Error::Io(left)) => Error::Frozen(Box::new(error), left),
+                    _ => error,
+                });
             }
-            let flags = if single || over {
-                regs.eflags | TRAP
-            } else {
-                regs.eflags & !TRAP
-            };
-            if flags != regs.eflags {
-                sys::jump(held.focus, regs.rip, flags)?;
-            }
-            self.stepping = (single || over).then_some(held.focus);
-            sys::resume(self.pid, held.event, true)?;
             self.held = None;
             let event = self.wait_event(deadline)?;
             if single || !over || !matches!(event, Ev::Step) {
@@ -71,6 +66,30 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// Set the held thread going: `over` the trap it stands on, for one
+    /// instruction when that or `single`, and its event let go.
+    fn depart(
+        &mut self,
+        held: Held,
+        regs: Registers,
+        over: bool,
+        single: bool,
+    ) -> Result<(), Error> {
+        if over {
+            self.pass(held.focus, regs.rip)?;
+        }
+        let flags = if single || over {
+            regs.eflags | TRAP
+        } else {
+            regs.eflags & !TRAP
+        };
+        if flags != regs.eflags {
+            sys::jump(held.focus, regs.rip, flags)?;
+        }
+        self.stepping = (single || over).then_some(held.focus);
+        Ok(sys::resume(self.pid, held.event, true)?)
     }
 
     /// One instruction of the thread that is held. A breakpoint reached

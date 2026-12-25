@@ -61,15 +61,18 @@ impl Authoring {
         let body = draft.allocate_graph()?;
         let (boundary, name) = self.declare(&mut draft, &cut, graph, body, into)?;
         // Collapsed graphs that came along now belong to the new body.
+        let mut collapsed = Vec::new();
         for item in &mut draft.symbols.macros {
             let moved = records.iter().any(|r| r.kind == Kind::Expand(item.id));
             if moved && item.parent == Some(graph) {
                 item.parent = Some(body);
+                collapsed.push(item.graph);
             }
         }
         for record in &records {
             draft.symbols.visible(record.kind, body)?;
         }
+        self.admit_moved(&draft, collapsed)?;
 
         let content = body_data(&data, &records, &cut, &boundary, into);
         let named = NamedGraph {
@@ -106,6 +109,23 @@ impl Authoring {
         }
         draft.outcome.graph = Some(body);
         Ok(draft)
+    }
+
+    /// What is inside the collapsed graphs that moved, at any depth, must
+    /// still see what it names from where those graphs now are.
+    fn admit_moved(&self, draft: &Draft, mut pending: Vec<GraphId>) -> Result<(), StructureError> {
+        while let Some(graph) = pending.pop() {
+            let session = self.session(graph).ok_or(GraphError::StaleRevision)?;
+            for node in session.graph().nodes() {
+                draft.symbols.visible(node.kind(), graph)?;
+                if let Kind::Expand(id) = node.kind() {
+                    let inner = draft.symbols.expansion(id);
+                    let inner = inner.filter(|item| item.parent == Some(graph));
+                    pending.extend(inner.map(|item| item.graph));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Declare what the new body is the body of. Returns its boundary and the

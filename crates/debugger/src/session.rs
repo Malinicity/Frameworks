@@ -126,6 +126,14 @@ impl Session {
     /// Start the process under the debugger. It runs until `run` is called
     /// for the first time; nothing of it is observed before.
     pub fn launch(launch: &Launch) -> Result<Self, Error> {
+        Self::launch_with(launch, sys::symbols_start)
+    }
+
+    /// `launch`, with what starts the symbols of the new process.
+    fn launch_with(
+        launch: &Launch,
+        symbols: fn(usize, &str) -> std::io::Result<()>,
+    ) -> Result<Self, Error> {
         let log = File::create(&launch.log)?;
         let child = Command::new(&launch.program)
             .args(&launch.arguments)
@@ -141,8 +149,7 @@ impl Session {
             .iter()
             .map(|path| path.to_string_lossy().into_owned())
             .collect();
-        sys::symbols_start(process, &search.join(";"))?;
-        Ok(Self {
+        let session = Self {
             pid: child.id(),
             child,
             process,
@@ -173,7 +180,10 @@ impl Session {
             judge: None,
             lifted: BTreeSet::new(),
             report: None,
-        })
+        };
+        // From here on a failure drops the session, which ends the process.
+        symbols(session.process, &search.join(";"))?;
+        Ok(session)
     }
 
     /// Take the breakpoints anew from `changes` each time one arrives there,

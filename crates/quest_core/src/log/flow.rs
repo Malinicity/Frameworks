@@ -21,7 +21,8 @@ impl QuestLog {
         self.state(quest).map(|_| quest.0).ok_or(FlowError::Unknown)
     }
 
-    /// Takes an offered (or abandoned) quest.
+    /// Takes an offered (or abandoned) quest. It fails at once when a level that fails it is
+    /// already met.
     pub fn accept(&mut self, quest: QuestId) -> Result<(), FlowError> {
         let number = self.known(quest)?;
         if !matches!(
@@ -35,9 +36,7 @@ impl QuestLog {
             *at = limit.map_or(f64::INFINITY, |seconds| self.clock + seconds);
         }
         self.put(number, QuestState::Active);
-        let was = self.ready(quest);
-        self.follow_levels(number);
-        self.settle(number, was);
+        self.refresh(number);
         Ok(())
     }
 

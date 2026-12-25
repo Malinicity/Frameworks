@@ -15,10 +15,10 @@
 //! machine, one restored without its folder, or one from a build that did not
 //! name its folder.
 
-use crate::storage::disk::classify;
-use crate::storage::{StoreError, nonce};
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use crate::storage::disk::{self, Failed, Fs, classify};
+use crate::storage::{Base, Expect, StoreError, nonce};
+use std::fs;
+use std::io;
 use std::path::Path;
 
 const FILE: &str = "origin";
@@ -37,35 +37,49 @@ fn valid(name: &str) -> bool {
         && name.bytes().all(|b| b.is_ascii_digit() || b == b'-')
 }
 
-/// The name of `journals`, if it has one. Nothing is created.
-pub(super) fn known(journals: &Path) -> Option<String> {
-    let text = fs::read_to_string(journals.join(FILE)).ok()?;
-    let name = text.trim();
+/// What the file of the name holds, if there is one.
+fn held(files: &impl Fs, journals: &Path) -> Result<Option<Vec<u8>>, StoreError> {
+    match files.read(&journals.join(FILE), MAX_LEN) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(classify(&error)),
+    }
+}
+
+fn named(bytes: &[u8]) -> Option<String> {
+    let name = std::str::from_utf8(bytes).ok()?.trim();
     valid(name).then(|| name.to_owned())
 }
 
-/// The name of `journals`, given to it now if it has none.
-pub fn of(journals: &Path) -> Result<String, StoreError> {
+/// The name of `journals`, if it has one. Nothing is created. A name that
+/// cannot be read now is an error, not the absence of one.
+pub(super) fn known(files: &impl Fs, journals: &Path) -> Result<Option<String>, StoreError> {
+    Ok(held(files, journals)?.as_deref().and_then(named))
+}
+
+/// The name of `journals`, given to it now if it has none. It is published
+/// whole, so a stopped write leaves no part of it.
+pub fn of(files: &impl Fs, journals: &Path) -> Result<String, StoreError> {
     fs::create_dir_all(journals).map_err(|error| classify(&error))?;
-    if let Some(name) = known(journals) {
+    let found = held(files, journals)?;
+    if let Some(name) = found.as_deref().and_then(named) {
         return Ok(name);
     }
-    let name = fresh();
-    let created = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(journals.join(FILE));
-    match created {
-        Ok(mut file) => {
-            file.write_all(name.as_bytes())
-                .map_err(|error| classify(&error))?;
-            Ok(name)
-        }
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-            // Another editor is writing it now, or someone left a file that is
-            // not a name. Nothing is replaced either way.
-            known(journals).ok_or(StoreError::Busy)
-        }
-        Err(error) => Err(classify(&error)),
+    let expect = match found {
+        None => Expect::Absent,
+        // A file left without content by a stopped write names nothing.
+        Some(bytes) if bytes.iter().all(|&byte| byte == 0) => Expect::Matches(Base::of(&bytes)),
+        // Someone left a file that is not a name. It is not replaced.
+        Some(_) => return Err(StoreError::Busy),
+    };
+    let file = files.resolve(&journals.join(FILE))?;
+    match disk::publish(files, &file, fresh().as_bytes(), expect) {
+        // Published by this editor, or by another one first: what is there counts.
+        Ok(_)
+        | Err(Failed {
+            error: StoreError::Exists | StoreError::Changed,
+            ..
+        }) => known(files, journals)?.ok_or(StoreError::Busy),
+        Err(failed) => Err(failed.error),
     }
 }

@@ -43,6 +43,34 @@ fn a_path_written_from_the_folder_of_a_scene_is_copied() -> Made<()> {
 }
 
 #[test]
+fn what_a_scene_names_is_copied_whatever_the_case_of_its_ending() -> Made<()> {
+    let (project, copy) = folders(
+        "builder-unit-scratch-case",
+        &[
+            (
+                "Main.TSCN",
+                "[gd_scene format=3]\n[ext_resource type=\"Resource\" path=\"res://Held.Tres\" id=\"1\"]\n",
+            ),
+            (
+                "Held.Tres",
+                "[gd_resource format=3]\n[ext_resource path=\"res://deep.png\" id=\"1\"]\n[resource]\n",
+            ),
+            ("deep.png", "pixels"),
+        ],
+    )?;
+    scene(&project, &copy, "res://Main.TSCN")?;
+    assert!(copy.join("deep.png").is_file());
+    Ok(())
+}
+
+#[test]
+fn a_quote_written_inside_a_text_does_not_hide_what_was_made() -> Made<()> {
+    let record = "[remap]\nmetadata={\"label\": \"a \\\" quote\"}\n\n[deps]\ndest_files=[\"res://.godot/imported/a.ctex\"]\n";
+    assert_eq!(imported(record)?, [".godot/imported/a.ctex"]);
+    Ok(())
+}
+
+#[test]
 fn a_record_that_leads_out_of_the_project_copies_nothing() -> Made<()> {
     let record = "[remap]\npath=\"res://.godot/../../outside.txt\"\n";
     let scene_text = "[gd_scene format=3]\n[ext_resource path=\"res://one.png\" id=\"1\"]\n";

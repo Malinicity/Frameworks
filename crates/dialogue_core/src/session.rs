@@ -321,7 +321,12 @@ impl Session {
         if text.len() > MAX_TEXT_BYTES {
             return Err(ValueError::Type);
         }
-        let place = match self.locals.get(usize::from(number)).copied().flatten() {
+        // The variable is checked before a place is taken: a refusal keeps every place.
+        let held = *self
+            .locals
+            .get(usize::from(number))
+            .ok_or(ValueError::Unknown)?;
+        let place = match held {
             Some(Value::Text(place)) => usize::from(place),
             Some(_) => return Err(ValueError::Type),
             None if self.texts.len() < MAX_TEXTS => {

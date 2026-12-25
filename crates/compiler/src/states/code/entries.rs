@@ -85,10 +85,9 @@ impl Tree<'_> {
             let above = state.parent.filter(|_| held != at);
             let above = above.and_then(|parent| self.states.get(usize::from(parent)));
             let scored = match state.score {
-                TreeScore::Variable(variable) => {
-                    above.filter(|above| above.pick == TreePick::Highest)?;
-                    Some(variable)
-                }
+                TreeScore::Variable(variable) => above
+                    .is_some_and(|above| above.pick == TreePick::Highest)
+                    .then_some(variable),
                 TreeScore::None | TreeScore::Attribute(_) => None,
             };
             Some((state.needs.map(|need| need.variable), scored))

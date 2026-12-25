@@ -3,7 +3,6 @@
 
 use crate::fail;
 use crate::runner::StateTreeRunner;
-use gas_godot::freeing::telling;
 use godot::prelude::*;
 use states_core::{EventId, Finished, MAX_TASKS, PostError, Report, StateId, TreeCode};
 
@@ -55,7 +54,7 @@ impl StateTreeRunner {
         let after = self.leaf();
         if after.is_some() && after != before {
             let name = self.name_of(after);
-            telling(|| self.signals().state_changed().emit(&name));
+            self.signals().state_changed().emit(&name);
         }
         let code = self.code;
         for (_, _, task) in news.into_iter().flatten() {
@@ -66,7 +65,7 @@ impl StateTreeRunner {
             let names = code.map(TreeCode::task_names);
             let name = task.and_then(|task| names?.get(usize::from(task)));
             if let Some(name) = name {
-                telling(|| self.signals().task_started().emit(&GString::from(*name)));
+                self.signals().task_started().emit(&GString::from(*name));
             }
         }
         if let Some(report) = report
@@ -89,7 +88,7 @@ impl StateTreeRunner {
                 break;
             }
             let name = self.name_of(Some(state));
-            telling(|| self.signals().task_ended().emit(&name, ok));
+            self.signals().task_ended().emit(&name, ok);
         }
         // Keep the room for the next ones.
         if self.ended.is_empty() {
@@ -109,7 +108,7 @@ impl StateTreeRunner {
                 .code
                 .and_then(|code| code.event_names().get(usize::from(event.0)));
             if let Some(name) = name {
-                telling(|| self.signals().event_unhandled().emit(&GString::from(*name)));
+                self.signals().event_unhandled().emit(&GString::from(*name));
             }
         }
         let Some(finished) = finished else {
@@ -126,11 +125,11 @@ impl StateTreeRunner {
         {
             let state = self.name_of(Some(cause.state));
             let task = i64::from(cause.task);
-            telling(|| self.signals().failed().emit(&state, task));
+            self.signals().failed().emit(&state, task);
         }
         if self.turn == turn {
             let succeeded = finished == Finished::Succeeded;
-            telling(|| self.signals().finished().emit(succeeded));
+            self.signals().finished().emit(succeeded);
         }
     }
 }

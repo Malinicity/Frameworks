@@ -15,8 +15,11 @@ pub const MAX_PEERS: usize = 256;
 pub const RETRY_MSEC: u64 = 500;
 const CHALLENGE_MSEC: u64 = 5_000;
 const DATA_WINDOW_MSEC: u64 = 1_000;
-const MAX_DATA_PACKETS: u32 = 512;
-const MAX_DATA_BYTES: usize = 4_194_304;
+/// The most data taken from one peer in a window of a second.
+pub const MAX_DATA_PACKETS: u32 = 512;
+pub const MAX_DATA_BYTES: usize = 4_194_304;
+/// The largest frame either end sends.
+pub const MAX_FRAME_BYTES: usize = HEADER_BYTES + TOKEN_BYTES + MAX_BYTES;
 
 pub type Nonce = [u8; NONCE_BYTES];
 
@@ -179,7 +182,7 @@ impl Envelope {
         let mut reading = Reading::default();
         if peer <= 0
             || packet.len() < HEADER_BYTES
-            || packet.len() > HEADER_BYTES + TOKEN_BYTES + MAX_BYTES
+            || packet.len() > MAX_FRAME_BYTES
             || packet[0] != PREFIX
             || packet[1] != VERSION
         {

@@ -7,7 +7,7 @@ use crate::support::{Fixture, Made, Outcome, field};
 use visual::authoring::{CaseDraft, Inherited, Refactor};
 use visual::document::{DocumentData, Loss, MergeError, Reason, Side, Subject};
 use visual::graph::{DataType, Literal, SymbolId};
-use visual::semantic::Scope;
+use visual::semantic::{ClassSort, Scope};
 
 /// The addition stays with what it needs, or goes with it and is listed.
 fn taken_along(gone: SymbolId, left: &[Choice]) {
@@ -300,6 +300,91 @@ fn removing_a_case_a_new_value_holds_is_asked_about() -> Outcome {
         let found = held.symbols.enumeration(of).ok_or("no enumeration")?;
         let kept = found.case(shut).is_some();
         assert_eq!(held.symbols.variables.len(), usize::from(kept));
+    }
+    Ok(())
+}
+
+#[test]
+fn removing_a_case_a_new_record_holds_inside_it_is_asked_about() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let of = fixture.declare(&Refactor::CreateEnumeration)?;
+    let draft = |name: &str| CaseDraft {
+        id: None,
+        name: name.into(),
+    };
+    fixture.plan_commit(&Refactor::SetCases {
+        id: of,
+        cases: Vec::from([draft("Open"), draft("Shut")]),
+    })?;
+    let cases = fixture.authoring.symbols().enumeration(of);
+    let cases = cases.ok_or("no enumeration")?.cases.clone();
+    let [open, shut] = cases.as_slice() else {
+        return Err("expected two cases".into());
+    };
+    let outer = fixture.declare(&Refactor::CreateStructure)?;
+    let held = Literal::Case { of, case: open.id };
+    fixture.plan_commit(&Refactor::SetFields {
+        id: outer,
+        fields: Vec::from([
+            field("door", held),
+            field("width", Literal::default_of(DataType::Float)),
+        ]),
+    })?;
+    let base = fixture.snapshot()?;
+    let fields = base.symbols.structure(outer).ok_or("no structure")?;
+    let door = fields.fields.first().ok_or("no field")?.id;
+    let removed = version(&base, |f| {
+        let cases = Vec::from([CaseDraft {
+            id: Some(open.id),
+            name: open.name.to_string(),
+        }]);
+        f.plan_commit(&Refactor::SetCases { id: of, cases })?;
+        Ok(())
+    })?;
+    let used = version(&base, |f| {
+        let ty = DataType::Struct(outer);
+        let scope = Scope::Member;
+        let id = f.declare(&Refactor::CreateVariable { scope, ty })?;
+        let value = Literal::Record {
+            of: outer,
+            fields: Box::from([(door, Literal::Case { of, case: shut.id })]),
+        };
+        f.plan_commit(&Refactor::SetDefault { id, value })?;
+        Ok(())
+    })?;
+    let reason = Reason::DeletedAndUsed;
+    for held in disputed(&base, &removed, &used, of, reason)?.concat() {
+        let found = held.symbols.enumeration(of).ok_or("no enumeration")?;
+        let kept = found.case(shut.id).is_some();
+        assert_eq!(held.symbols.variables.len(), usize::from(kept));
+    }
+    Ok(())
+}
+
+#[test]
+fn an_interface_that_stops_being_one_while_a_class_came_to_have_it_is_asked_about() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let interface = fixture.declare(&Refactor::CreateInterface)?;
+    let class = fixture.declare(&Refactor::CreateClass)?;
+    let base = fixture.snapshot()?;
+    let mut plain = base.clone();
+    let classes = plain.symbols.classes.iter_mut();
+    for held in classes.filter(|held| held.id == interface) {
+        held.sort = ClassSort::Concrete;
+    }
+    let had = version(&base, |f| {
+        f.plan_commit(&Refactor::Implement {
+            class,
+            interface,
+            has: true,
+        })?;
+        Ok(())
+    })?;
+    let reason = Reason::DeletedAndUsed;
+    for held in disputed(&base, &plain, &had, interface, reason)?.concat() {
+        let kept = held.symbols.is_interface(interface);
+        let found = held.symbols.class(class).ok_or("the class is gone")?;
+        assert_eq!(found.implements.contains(&interface), kept);
     }
     Ok(())
 }

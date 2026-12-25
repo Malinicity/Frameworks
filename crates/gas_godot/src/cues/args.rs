@@ -75,6 +75,13 @@ pub struct CueArgs {
 }
 
 impl CueArgs {
+    /// The target, if it is still there: a hook or a listener may have freed it,
+    /// and the reference to a freed node cannot even be copied.
+    pub(super) fn living_target(&self) -> Option<Gd<Node>> {
+        let target = self.target.as_ref();
+        target.filter(|node| node.is_instance_valid()).cloned()
+    }
+
     pub(crate) fn read(world: &World, params: &CueParams, matched: Option<TagId>) -> Gd<Self> {
         let node = |actor: Option<Actor>| actor.and_then(node_of);
         let target = params

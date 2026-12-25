@@ -172,6 +172,97 @@ fn item_objective_follows_the_level_unless_latched() {
 }
 
 #[test]
+fn a_level_objective_waits_for_the_earlier_ones_of_a_sequence() {
+    check(|| {
+        let kept = Goal::Level {
+            key: FAME,
+            latch: true,
+        };
+        let def = QuestDef {
+            mode: Mode::Sequential,
+            ..quest(vec![
+                objective(Goal::Event(TALK), 1),
+                objective(kept, 2),
+                objective(Goal::Event(KILL), 1),
+            ])
+        };
+        let mut log = QuestLog::new(book(vec![def])?);
+        let id = QuestId(0);
+        log.set_level(FAME, 2);
+        log.accept(id).ok()?;
+        assert_eq!(log.progress(id, ObjectiveId(1)), Some(0));
+        log.set_level(FAME, 0);
+        log.hear(TALK, 1);
+        assert_eq!(log.progress(id, ObjectiveId(1)), Some(0));
+        log.set_level(FAME, 2);
+        log.set_level(FAME, 0);
+        assert_eq!(log.progress(id, ObjectiveId(1)), Some(2));
+        log.hear(KILL, 1);
+        assert!(log.ready(id));
+        Some(())
+    });
+}
+
+/// The event that completes the earlier objective opens the level one at once, and a level
+/// objective stops counting when an earlier one that follows its level is no longer done.
+#[test]
+fn a_level_objective_counts_only_while_it_is_open() {
+    check(|| {
+        let follow = |key| Goal::Level { key, latch: false };
+        let def = QuestDef {
+            mode: Mode::Sequential,
+            ..quest(vec![
+                objective(Goal::Event(TALK), 1),
+                objective(follow(HERBS), 1),
+                objective(follow(FAME), 1),
+            ])
+        };
+        let mut log = QuestLog::new(book(vec![def])?);
+        let id = QuestId(0);
+        log.set_level(HERBS, 1);
+        log.set_level(FAME, 1);
+        log.accept(id).ok()?;
+        notices(&mut log);
+        log.hear(TALK, 1);
+        assert!(log.ready(id));
+        assert_eq!(notices(&mut log).last(), Some(&Notice::Ready(id)));
+        log.set_level(HERBS, 0);
+        assert_eq!(log.progress(id, ObjectiveId(2)), Some(0));
+        log.set_level(HERBS, 1);
+        assert!(log.ready(id));
+        Some(())
+    });
+}
+
+/// A level that fails a quest does so however late the quest is taken.
+#[test]
+fn accepting_with_a_failing_level_already_met_fails_the_quest() {
+    check(|| {
+        let def = QuestDef {
+            fail_when: vec![Failure::Level {
+                key: FAME,
+                at_least: 3,
+            }],
+            ..quest(vec![objective(Goal::Event(KILL), 1)])
+        };
+        let mut log = QuestLog::new(book(vec![def])?);
+        let id = QuestId(0);
+        log.set_level(FAME, 3);
+        assert_eq!(log.state(id), Some(QuestState::Available));
+        log.accept(id).ok()?;
+        assert_eq!(log.state(id), Some(QuestState::Failed));
+        assert_eq!(
+            notices(&mut log),
+            [
+                Notice::State(id, QuestState::Active),
+                Notice::State(id, QuestState::Failed)
+            ]
+        );
+        Some(())
+    });
+}
+
+#[test]
 fn locked_quest_unlocks_on_a_quest_and_on_a_level() {
     check(|| {
         let second = QuestDef {

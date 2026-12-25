@@ -206,10 +206,11 @@ fn part(line: &mut Line<'_>, source: &mut Source) -> Result<(), FormatError> {
     Ok(())
 }
 
-/// The version of a structure, stated once its fields have changed.
-fn version(head: &mut Line<'_>, dialect: Dialect) -> Result<u32, FormatError> {
+/// The version of a structure, stated once its fields have changed. It is read
+/// under any schema: earlier builds wrote it under older ones too.
+fn version(head: &mut Line<'_>) -> Result<u32, FormatError> {
     let mut ahead = head.clone();
-    if !dialect.engine() || head.is_done() || !ahead.word()?.starts_with(VERSION) {
+    if head.is_done() || !ahead.word()?.starts_with(VERSION) {
         return Ok(1);
     }
     let version = head.assignment(VERSION)?;
@@ -229,7 +230,7 @@ fn structure(
     let mut structure = Structure {
         id: identity(&mut head)?,
         name: head.text()?.into_boxed_str(),
-        version: version(&mut head, dialect)?,
+        version: version(&mut head)?,
         fields: Vec::new(),
         source: source(&mut head, dialect)?,
     };

@@ -352,6 +352,31 @@ fn a_refused_document_says_which_names_repeat_and_which_graph_is_wrong() -> Outc
     Ok(())
 }
 
+/// The count of a structure's changes is read back, alone in an older document.
+#[test]
+fn a_structure_whose_fields_changed_is_read_back() -> Outcome {
+    let mut authoring = Authoring::new(DocumentId::new(0x72), [])?;
+    authoring.create_graph("Main")?;
+    let row = run(&mut authoring, Refactor::CreateStructure)?;
+    let wide = PortDraft {
+        id: None,
+        name: String::from("wide"),
+        default: Literal::Integer(0),
+    };
+    let fields = vec![wide];
+    run(&mut authoring, Refactor::SetFields { id: row, fields })?;
+    let saved = text(&authoring)?;
+    let held = authoring.snapshot()?;
+    assert_eq!(decode(&saved)?, held);
+
+    // A build that wrote the count under an older schema left a file that
+    // has to open all the same.
+    let older = saved.replacen("frameworks-document 8", "frameworks-document 4", 1);
+    assert_ne!(older, saved);
+    assert_eq!(decode(&older)?, held);
+    Ok(())
+}
+
 #[test]
 fn a_repeated_name_says_what_declares_it_whatever_it_is() -> Outcome {
     let mut authoring = Authoring::new(DocumentId::new(0x71), [])?;

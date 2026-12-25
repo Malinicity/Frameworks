@@ -104,7 +104,8 @@ impl Symbols {
             },
             Literal::Record { of, fields } => {
                 let Some(owner) = self.structure(*of) else {
-                    return Ok(());
+                    // The fields cannot be told, but what they hold can.
+                    return fields.iter().try_for_each(|(_, held)| self.check(held));
                 };
                 for (id, held) in fields {
                     let field = owner.fields.iter().find(|field| field.id == *id);
@@ -141,13 +142,13 @@ impl Symbols {
                 _ => value.clone(),
             },
             Literal::Record { of, fields } => {
-                let Some(owner) = self.structure(*of) else {
-                    return value.clone();
-                };
+                let owner = self.structure(*of);
                 let fields = fields.iter().filter_map(|(id, held)| {
-                    let field = owner.fields.iter().find(|field| field.id == *id)?;
-                    if field.ty() != held.data_type() {
-                        return None;
+                    if let Some(owner) = owner {
+                        let field = owner.fields.iter().find(|field| field.id == *id)?;
+                        if field.ty() != held.data_type() {
+                            return None;
+                        }
                     }
                     Some((*id, kept(held)?))
                 });

@@ -21,6 +21,12 @@ workspace = true
 name = "gas_probe"
 crate-type = ["cdylib"]
 
+# The library `tests/edges.rs` loads: freed nodes and calls made from inside
+# the network.
+[[example]]
+name = "edge_probe"
+crate-type = ["cdylib"]
+
 # The host of the test of the hooks of a cue, loaded by `crates/builder/tests/cue_hooks.rs`.
 [[example]]
 name = "cue_host"

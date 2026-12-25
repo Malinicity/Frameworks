@@ -2,6 +2,8 @@
 //! `SceneMultiplayer`. The game opens it; a component binds to a net id; the
 //! component's frame pumps it.
 
+mod held;
+mod inbox;
 mod said;
 mod trace;
 mod transport;
@@ -12,20 +14,23 @@ use crate::report::report;
 use crate::{AbilitySystemComponent, library, with_world};
 use gas_core::identity::{AbilityHandle, EntityId};
 use gas_core::net::Transport;
-use gas_core::net::{NetEntityId, NetNotice, PeerId, Role, Session, Start};
+use gas_core::net::{NetEntityId, NetNotice, PeerId, Role, Session, Start, start_for};
 use gas_core::world::World;
 use godot::classes::multiplayer_peer::ConnectionStatus;
 use godot::classes::{ENetMultiplayerPeer, SceneMultiplayer};
 use godot::global::Error;
 use godot::prelude::*;
+use held::Where;
+use inbox::Event;
 use said::Said;
-use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
-use transport::{Carrier, Event};
+use transport::Carrier;
 
 struct Net {
     session: Session,
     carrier: Carrier,
+    /// Tells this network from one opened while it is out at work.
+    opening: u64,
     pumped: u64,
     /// When the authority next tells its peers what changed.
     next_publish: u64,
@@ -44,70 +49,59 @@ const PUBLISH_MSEC: u64 = 50;
 const HEARD: usize = 256;
 const AUTHORITY_PEER: PeerId = 1;
 
-thread_local! {
-    /// Taken out while it works: a call from inside a call finds nothing.
-    static NET: RefCell<Option<Net>> = const { RefCell::new(None) };
-}
-
 /// Carry `session` over `api`. With `sessions`, peers prove themselves before
 /// the game hears them. Whether it opened; an open network stays.
 pub fn open(session: Session, api: Gd<SceneMultiplayer>, sessions: bool) -> bool {
-    NET.with_borrow_mut(|held| {
-        if held.is_some() {
-            return false;
-        }
-        let mut carrier = Carrier::bind(api, sessions);
-        carrier.hello();
-        *held = Some(Net {
-            session,
-            carrier,
-            pumped: 0,
-            next_publish: 0,
-            heard: VecDeque::new(),
-            nodes: BTreeMap::new(),
-            said: Vec::new(),
-            opener: None,
-        });
-        true
-    })
+    if carrying() {
+        return false;
+    }
+    let mut carrier = Carrier::bind(api, sessions);
+    carrier.hello();
+    held::put(Net {
+        session,
+        carrier,
+        opening: 0,
+        pumped: 0,
+        next_publish: 0,
+        heard: VecDeque::new(),
+        nodes: BTreeMap::new(),
+        said: Vec::new(),
+        opener: None,
+    });
+    true
 }
 
-/// Close the session and let go of the carrier.
+/// Close the session and let go of the carrier. Asked from inside its work, it
+/// is closed for every later call and let go of when the work ends.
 pub fn close() {
-    let Some(mut net) = NET.with_borrow_mut(Option::take) else {
-        return;
-    };
-    net.carrier.unbind();
-    if with_world(|world| net.session.close(world)).is_err() {
-        report(&["GAS_Core: the network was closed while the world was at work."]);
-    }
+    held::close();
 }
 
 /// Work with the session and the world. None when no network is open or it is
 /// at work already.
 pub fn with_net<R>(work: impl FnOnce(&mut Session, &mut World) -> R) -> Option<R> {
-    let mut net = NET.with_borrow_mut(Option::take)?;
+    let mut net = held::take()?;
+    held::remember(&net.session);
     let done = with_world(|world| work(&mut net.session, world)).ok();
-    NET.with_borrow_mut(|held| *held = Some(net));
+    held::give_back(net);
     done
 }
 
 /// The last packets sent and received, newest first. Empty with no network.
 pub fn recent_traffic() -> Vec<Span> {
-    NET.with_borrow(|held| {
-        held.as_ref()
-            .map_or_else(Vec::new, |net| net.carrier.trace.recent())
-    })
+    let mut spans = Vec::new();
+    held::here(|net| spans = net.carrier.trace.recent());
+    spans
 }
 
 /// What the game has to hear of the network since the last call.
 pub fn take_notices() -> Vec<NetNotice> {
-    NET.with_borrow_mut(|held| {
-        held.as_mut().map_or_else(Vec::new, |net| {
-            keep(net);
-            net.heard.drain(..).collect()
-        })
-    })
+    let mut heard = Vec::new();
+    held::here(|net| {
+        keep(net);
+        heard.extend(net.heard.drain(..));
+    });
+    heard
 }
 
 /// Take what the session noted: kept for the game, and the answers for the
@@ -146,17 +140,13 @@ fn carry(node: &Gd<Node>, peer: &Gd<ENetMultiplayerPeer>, role: Role, me: PeerId
         return false;
     }
     let opener = node.instance_id();
-    NET.with_borrow_mut(|held| {
-        if let Some(net) = held {
-            net.opener = Some(opener);
-        }
-    });
+    held::here(|net| net.opener = Some(opener));
     true
 }
 
 /// Whether a network is open, or at work.
 fn carrying() -> bool {
-    NET.with(|held| held.try_borrow().map_or(true, |held| held.is_some()))
+    !matches!(held::whereabouts(), Where::Closed)
 }
 
 /// Serve on `port` and be the authority.
@@ -192,8 +182,10 @@ pub fn join(node: &Gd<Node>, address: &str, port: i64) -> bool {
 /// What activating `handle` does from this end: run here, asked of the
 /// authority, or refused.
 pub(crate) fn start(entity: EntityId, handle: AbilityHandle) -> Start {
-    if !carrying() {
-        return Start::RunNow;
+    match held::whereabouts() {
+        Where::Closed => return Start::RunNow,
+        Where::Out { authority } => return start_while_out(entity, handle, authority),
+        Where::Here => {}
     }
     let decided = with_net(|session, world| {
         let Some(id) = session.registry().id_of(entity) else {
@@ -208,6 +200,23 @@ pub(crate) fn start(entity: EntityId, handle: AbilityHandle) -> Start {
     match decided {
         Some(decided) => decided,
         None => Start::Refused,
+    }
+}
+
+/// Asked from inside the network's own work, the session cannot be asked
+/// anything. The authority runs what it is asked, and any end what is local or
+/// not on the network; the rest would have to be sent, and is refused.
+fn start_while_out(entity: EntityId, handle: AbilityHandle, authority: bool) -> Start {
+    if authority || !held::knew(entity) {
+        return Start::RunNow;
+    }
+    let policy = with_world(|world| {
+        let held = world.ability(handle);
+        held.map(|held| held.definition.net_execution_policy)
+    });
+    match policy {
+        Ok(Some(policy)) if start_for(false, policy) == Start::RunNow => Start::RunNow,
+        _ => Start::Refused,
     }
 }
 
@@ -236,11 +245,7 @@ pub(crate) fn attach(
     if bound != Some(true) {
         return false;
     }
-    NET.with_borrow_mut(|held| {
-        if let Some(net) = held {
-            net.nodes.insert(id, node);
-        }
-    });
+    held::here(|net| net.nodes.insert(id, node));
     true
 }
 
@@ -265,7 +270,7 @@ impl Net {
 
 /// Once a frame: hear what arrived, say what is due, send what is queued.
 pub(crate) fn pump(frame: u64) {
-    let Some(mut net) = NET.with_borrow_mut(Option::take) else {
+    let Some(mut net) = held::take() else {
         return;
     };
     if net.pumped != frame {
@@ -274,7 +279,10 @@ pub(crate) fn pump(frame: u64) {
     }
     keep(&mut net);
     let said = std::mem::take(&mut net.said);
-    NET.with_borrow_mut(|held| *held = Some(net));
+    // Closed during the work: what it had left to say goes with it.
+    if !held::give_back(net) {
+        return;
+    }
     // Said with the network free: a handler may ask it again.
     for one in said {
         one.emit();
@@ -290,8 +298,11 @@ fn run(net: &mut Net) {
         next_publish,
         said,
         opener,
+        opening,
         ..
     } = net;
+    let opening = *opening;
+    held::remember(session);
     let publishing = session.is_authority() && now >= *next_publish;
     if publishing {
         *next_publish = now + PUBLISH_MSEC;
@@ -303,6 +314,10 @@ fn run(net: &mut Net) {
     };
     let worked = with_world(|world| {
         for event in events {
+            // A handler may have closed the network: nothing more is taken.
+            if !held::wanted(opening) {
+                return;
+            }
             if let Some(peer) = hear(session, carrier, world, event, now)
                 && let Some(node) = *opener
             {
@@ -315,6 +330,9 @@ fn run(net: &mut Net) {
     });
     if let Err(error) = worked {
         report(&["GAS_Core: ", error.reason()]);
+        return;
+    }
+    if !held::wanted(opening) {
         return;
     }
     carrier.hello();

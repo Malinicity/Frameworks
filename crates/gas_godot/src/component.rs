@@ -216,6 +216,7 @@ impl AbilitySystemComponent {
             }
         };
         self.entity = Some(entity);
+        crate::freeing::watch();
         let id = self.base().instance_id();
         // The holder of the scene abilities is the component's guard too.
         let mut holder = GasFreeGuard::new_alloc();
@@ -279,8 +280,8 @@ impl INode for AbilitySystemComponent {
     fn on_notification(&mut self, what: NodeNotification) {
         if what == NodeNotification::PREDELETE {
             self.finish();
-            // Every `free()` of it while listeners run is put off, as Unreal
-            // ignores a second `DestroyComponent`.
+            // A second `free()` while code of the game runs waits too, as
+            // Unreal ignores a second `DestroyComponent`.
             put_off(self.to_gd().upcast());
         }
     }

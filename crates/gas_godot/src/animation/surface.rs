@@ -16,7 +16,12 @@ pub struct Surface {
 }
 
 impl Surface {
-    pub fn of(mixer: &Gd<AnimationMixer>) -> Self {
+    /// None for a mixer that has been freed. One freed later is asked nothing.
+    pub fn of(mixer: &Gd<AnimationMixer>) -> Option<Self> {
+        // A freed node cannot even be cloned.
+        if !mixer.is_instance_valid() {
+            return None;
+        }
         let machine = mixer
             .clone()
             .try_cast::<AnimationTree>()
@@ -26,10 +31,14 @@ impl Surface {
                     .try_to::<Gd<AnimationNodeStateMachinePlayback>>()
                     .ok()
             });
-        Self {
+        Some(Self {
             mixer: mixer.clone(),
             machine,
-        }
+        })
+    }
+
+    fn held(&self) -> Option<&Gd<AnimationMixer>> {
+        Some(&self.mixer).filter(|mixer| mixer.is_instance_valid())
     }
 
     pub fn can_play(&self, animation: &StringName) -> bool {
@@ -61,21 +70,22 @@ impl Surface {
 
     /// Where the marker is in the animation, if both exist.
     pub fn marker_time(&self, animation: &StringName, marker: &StringName) -> Option<f64> {
-        let held = self.mixer.get_animation(animation)?;
+        let held = self.held()?.get_animation(animation)?;
         held.has_marker(marker)
             .then(|| held.get_marker_time(marker))
     }
 
     pub fn length_of(&self, animation: &StringName) -> f64 {
-        self.mixer
-            .get_animation(animation)
+        self.held()
+            .and_then(|mixer| mixer.get_animation(animation))
             .map_or(0.0, |held| held.get_length())
     }
 
     /// Only a player has a rate and a position to set; a tree's state machine
     /// runs by its own.
     pub fn shape(&mut self, rate: f64, from: f64) {
-        if let Ok(mut player) = self.mixer.clone().try_cast::<AnimationPlayer>() {
+        let held = self.held().cloned();
+        if let Some(Ok(mut player)) = held.map(|mixer| mixer.try_cast::<AnimationPlayer>()) {
             player.set_speed_scale(rate as f32);
             if from > 0.0 {
                 player.seek_ex(from).update(true).done();

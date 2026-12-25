@@ -110,8 +110,14 @@ impl Aimer {
         self.provider.cancel()
     }
 
+    /// Whether the node the aim is taken from is still there. Without it
+    /// there is no avatar to hold a range from, so nothing is aimed or taken.
+    fn has_source(&self) -> bool {
+        self.source.is_instance_valid()
+    }
+
     fn entity(&self) -> Option<EntityId> {
-        self.source.bind().entity()
+        self.has_source().then(|| self.source.bind().entity())?
     }
 
     fn avatar(&self) -> Option<Gd<Node>> {
@@ -157,6 +163,9 @@ impl Aimer {
     fn aim_now(&mut self) -> TargetData {
         let source = self.entity();
         self.landed = None;
+        if !self.has_source() {
+            return TargetData::new();
+        }
         match self.aim.clone() {
             Aim::Ray2D(ray) => self
                 .world_2d()
@@ -232,7 +241,7 @@ impl Aimer {
 
     /// Whether the server accepts an aim a client sent for `checking`.
     pub fn validate(&self, data: &TargetData, checking: EntityId) -> bool {
-        if !Self::alive(checking) {
+        if !self.has_source() || !Self::alive(checking) {
             return false;
         }
         match &self.aim {

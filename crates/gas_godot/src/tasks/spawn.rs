@@ -1,4 +1,4 @@
-use super::avatar;
+use super::{place_for, standing};
 use crate::report::report;
 use gas_core::identity::EntityId;
 use gas_core::targeting::TargetFilter;
@@ -43,18 +43,19 @@ impl SpawnActor {
         self
     }
 
+    /// What was spawned, while it is still there.
     pub fn spawned(&self) -> Option<Gd<Node>> {
-        self.spawned.borrow().clone()
+        standing(&self.spawned.borrow())
     }
 }
 
 impl Task for SpawnActor {
     fn start(&self, cx: &mut TaskCx<'_>) -> TaskStep {
-        let parent = self
-            .into
-            .clone()
-            .or_else(|| avatar(cx).and_then(|body| body.get_parent()));
-        let (Some(mut parent), Some(made)) = (parent, self.scene.instantiate()) else {
+        // Nothing is made before there is a place for it: it would be nobody's.
+        let Some(mut parent) = place_for(self.into.as_ref(), cx) else {
+            return TaskStep::Cancelled(CancelReason::Aborted);
+        };
+        let Some(made) = self.scene.instantiate() else {
             return TaskStep::Cancelled(CancelReason::Aborted);
         };
         parent.add_child(&made);
@@ -100,9 +101,9 @@ impl WaitOverlap {
         })
     }
 
-    /// What entered.
+    /// What entered, while it is still there.
     pub fn entered(&self) -> Option<Gd<Node>> {
-        self.entered.borrow().clone()
+        standing(&self.entered.borrow())
     }
 
     fn listen(&self, source: EntityId) -> Callable {

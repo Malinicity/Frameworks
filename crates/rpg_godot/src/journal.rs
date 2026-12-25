@@ -7,7 +7,7 @@
 use crate::bag::ItemBag;
 use crate::content::{Content, content, current, fail, warn, whole};
 use gas_core::signals::Origin;
-use gas_godot::freeing::{self, telling};
+use gas_godot::freeing;
 use gas_godot::with_world;
 use godot::classes::notify::NodeNotification;
 use godot::classes::{INode, Node};
@@ -89,36 +89,34 @@ impl QuestJournal {
         };
         let mut notices = Vec::new();
         log.borrow_mut().take_notices(&mut notices);
-        telling(|| {
-            for notice in notices {
-                match notice {
-                    Notice::State(id, state) => {
-                        let name = StringName::from(content.quest_name(id));
-                        self.signals()
-                            .quest_state_changed()
-                            .emit(&name, number(state));
-                    }
-                    Notice::Progress(id, objective, count) => {
-                        let name = StringName::from(content.quest_name(id));
-                        self.signals().objective_progressed().emit(
-                            &name,
-                            i64::from(objective.0),
-                            i64::from(count),
-                        );
-                    }
-                    Notice::ObjectiveDone(id, objective) => {
-                        let name = StringName::from(content.quest_name(id));
-                        self.signals()
-                            .objective_completed()
-                            .emit(&name, i64::from(objective.0));
-                    }
-                    Notice::Ready(id) => {
-                        let name = StringName::from(content.quest_name(id));
-                        self.signals().quest_ready().emit(&name);
-                    }
+        for notice in notices {
+            match notice {
+                Notice::State(id, state) => {
+                    let name = StringName::from(content.quest_name(id));
+                    self.signals()
+                        .quest_state_changed()
+                        .emit(&name, number(state));
+                }
+                Notice::Progress(id, objective, count) => {
+                    let name = StringName::from(content.quest_name(id));
+                    self.signals().objective_progressed().emit(
+                        &name,
+                        i64::from(objective.0),
+                        i64::from(count),
+                    );
+                }
+                Notice::ObjectiveDone(id, objective) => {
+                    let name = StringName::from(content.quest_name(id));
+                    self.signals()
+                        .objective_completed()
+                        .emit(&name, i64::from(objective.0));
+                }
+                Notice::Ready(id) => {
+                    let name = StringName::from(content.quest_name(id));
+                    self.signals().quest_ready().emit(&name);
                 }
             }
-        });
+        }
     }
 
     /// A dialogue or a game asks to take a quest by number.

@@ -152,6 +152,49 @@ fn refused(trees: Vec<(&str, StateTree)>) -> Result<Option<String>, &'static str
     compiler::content(&symbols(trees))
 }
 
+/// A score kept from when the parent picked the highest does not hide what the
+/// state needs: the variable still starts over before the choice reads it.
+#[test]
+fn what_a_state_needs_starts_over_though_its_score_is_not_asked_for() -> Outcome {
+    for pick in [TreePick::Ordered, TreePick::Weighted] {
+        let mut inner = StateTree {
+            issued: 0,
+            states: vec![state("Inner", None), state("Fire", Some(0))],
+            variables: vec![
+                variable("loaded", TreeValue::Whole(1)),
+                variable("eager", TreeValue::Whole(2)),
+            ],
+        };
+        if let Some(root) = inner.states.get_mut(0) {
+            root.pick = pick;
+        }
+        if let Some(fire) = inner.states.get_mut(1) {
+            fire.needs = Some(TreeNeed {
+                variable: 0,
+                at_least: seconds(1.0)?,
+            });
+            fire.score = TreeScore::Variable(1);
+        }
+        let mut runner = StateTree {
+            issued: 0,
+            states: vec![state("Runner", None), state("Work", Some(0))],
+            variables: Vec::new(),
+        };
+        if let Some(work) = runner.states.get_mut(1) {
+            work.runs = Some(TreeLink::new(SymbolId::new(2)));
+        }
+        let text = refused(vec![("Runner", runner), ("Inner", inner)])?.ok_or("nothing")?;
+        let started = text
+            .split_once("facts.starting(&[")
+            .and_then(|(_, rest)| rest.split_once("]);"))
+            .map(|(started, _)| started);
+        let started = started.ok_or("nothing starts over")?;
+        assert!(started.starts_with("(0, "), "{started}");
+        assert!(!started.contains("(1, "), "{started}");
+    }
+    Ok(())
+}
+
 #[test]
 fn a_tree_that_runs_itself_or_binds_what_is_not_there_is_refused() -> Outcome {
     // The only tree is number one: its own state runs it.

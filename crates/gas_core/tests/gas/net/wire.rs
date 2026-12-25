@@ -113,6 +113,21 @@ fn positions_and_normals_are_quantized_as_the_original_does() -> Outcome {
     Ok(())
 }
 
+/// A whole float too large for a coordinate is no coordinate: narrowed it
+/// would be infinite.
+#[test]
+fn a_position_too_large_to_narrow_is_refused() -> Outcome {
+    for whole in [1e39, -1e39] {
+        let mut writer = BitWriter::new(None);
+        // Width zero and flagged: the components are whole 64-bit floats.
+        writer.bits(1 << 6, 7).needed()?;
+        writer.float64(whole).needed()?;
+        let bytes = writer.finish().needed()?;
+        assert_eq!(BitReader::new(&bytes, None).position(1), None);
+    }
+    Ok(())
+}
+
 #[test]
 fn a_grant_is_the_bytes_of_the_format() -> Outcome {
     let mut grant = Message::new(MessageKind::Grant, entity(7)?);

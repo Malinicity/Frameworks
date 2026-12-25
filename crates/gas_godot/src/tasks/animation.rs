@@ -169,10 +169,10 @@ impl PlayAnimation {
 
 impl Task for PlayAnimation {
     fn start(&self, _cx: &mut TaskCx<'_>) -> TaskStep {
-        let mut surface = Surface::of(&self.mixer);
-        if !surface.can_play(&self.animation) {
+        let surface = Surface::of(&self.mixer);
+        let Some(mut surface) = surface.filter(|held| held.can_play(&self.animation)) else {
             return self.fail();
-        }
+        };
         if self.shape.rate <= 0.0 {
             report(&["an animation rate that is not above zero cannot be played"]);
             return self.fail();

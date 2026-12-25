@@ -43,7 +43,10 @@ impl Need<'_> {
                 let private = held.is_some_and(|held| held.visibility == Visibility::Private);
                 !private && changed.variable_type(member) == Some(ty)
             }
-            Self::Value(value) => changed.admit_value(value).is_ok(),
+            // A base or an interface can stay declared and stop being one.
+            Self::Base(_) | Self::Interface(_) | Self::Value(_) => {
+                changed.meet(self, |_| false).is_ok()
+            }
             _ => true,
         }
     }

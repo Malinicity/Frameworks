@@ -4,7 +4,7 @@
 use crate::support::{Fixture, Made, Outcome};
 use visual::authoring::{Extraction, Refactor, SelectionError, StructureError, TunnelDraft};
 use visual::document::GraphId;
-use visual::graph::{DataType, Kind, Literal, NodeId, Pin, SymbolId};
+use visual::graph::{DataType, GraphError, Kind, Literal, NodeId, Pin, SymbolId};
 use visual::semantic::{Carries, Scope};
 
 /// `Get count` added to a literal and written back by `Set count`, between two
@@ -210,6 +210,54 @@ fn an_empty_selection_is_refused() -> Outcome {
         refusal(&chain, &[], Extraction::Collapse),
         Some(StructureError::Selection(SelectionError::Empty))
     );
+    Ok(())
+}
+
+#[test]
+fn a_local_variable_does_not_leave_its_function_inside_collapsed_graphs() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let outcome = fixture.plan_commit(&Refactor::CreateFunction)?;
+    let (function, body) = outcome.symbol.zip(outcome.graph).ok_or("no function")?;
+    let ty = DataType::Integer;
+    let local = fixture.declare(&Refactor::CreateVariable {
+        scope: Scope::Local(function),
+        ty,
+    })?;
+    let count = fixture.declare(&Refactor::CreateVariable {
+        scope: Scope::Member,
+        ty,
+    })?;
+    let before = fixture.place_in(body, Kind::Set(count), 0)?;
+    let mut held = fixture.place_in(body, Kind::Set(local), 300)?;
+    let after = fixture.place_in(body, Kind::Set(count), 600)?;
+    fixture.connect_in(body, (before, Pin::Next), (held, Pin::Enter))?;
+    fixture.connect_in(body, (held, Pin::Next), (after, Pin::Enter))?;
+    // One collapsed graph around the local, then another around that one.
+    for _ in 0..2 {
+        let collapsed = fixture.plan_commit(&Refactor::Extract {
+            graph: body,
+            nodes: Vec::from([held]),
+            into: Extraction::Collapse,
+        })?;
+        let usage = Kind::Expand(collapsed.symbol.ok_or("nothing was declared")?);
+        let session = fixture.authoring.session(body).ok_or("missing body")?;
+        let mut nodes = session.graph().nodes();
+        held = nodes
+            .find(|node| node.kind() == usage)
+            .ok_or("no usage")?
+            .id();
+        for into in [Extraction::Macro, Extraction::Function] {
+            let moved = fixture.authoring.plan(&Refactor::Extract {
+                graph: body,
+                nodes: Vec::from([held]),
+                into,
+            });
+            assert_eq!(
+                moved.err(),
+                Some(StructureError::Graph(GraphError::OutOfScope))
+            );
+        }
+    }
     Ok(())
 }
 

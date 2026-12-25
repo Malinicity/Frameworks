@@ -26,6 +26,7 @@ pub use authority::{honours_request, start_for};
 pub use catalog::{Catalog, CatalogError};
 pub use codec::{DecodeError, EncodeError, SCHEMA_VERSION, decode, encode};
 pub use envelope::{Envelope, MAX_PEERS, NONCE_BYTES, Nonce, RETRY_MSEC, Reading};
+pub use envelope::{MAX_DATA_BYTES, MAX_DATA_PACKETS, MAX_FRAME_BYTES};
 pub use message::{Batch, Body, Message, MessageKind, NetEntityId};
 pub use names::NameTable;
 pub use notice::{NetNotice, NetRefusal};

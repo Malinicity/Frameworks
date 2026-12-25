@@ -72,6 +72,7 @@ fn library() -> Option<Library> {
 fn world() -> Option<World> {
     let mut tags = TagDeclarations::default();
     tags.add(STUNNED).ok()?;
+    tags.add(crate::at_work::CUE).ok()?;
     World::new(WorldConfig {
         limits: Limits::default(),
         table: TagTable::build(&tags).ok()?,

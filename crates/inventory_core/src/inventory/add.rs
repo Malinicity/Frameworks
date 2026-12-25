@@ -111,8 +111,9 @@ impl Inventory {
             .filter(|(_, item)| {
                 item.proto == offer.proto && same_state(&item.state, &offer.state, shape.state_len)
             })
-            .map(|(_, item)| shape.max_stack.saturating_sub(item.count))
-            .sum()
+            .fold(0, |room, (_, item)| {
+                room.saturating_add(shape.max_stack.saturating_sub(item.count))
+            })
     }
 
     /// Finds and marks places for `stacks` new stacks; marks nothing on failure.

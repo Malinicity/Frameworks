@@ -7,8 +7,6 @@ use super::args::CueArgs;
 use super::effects::CueEffectSet;
 use super::hooks::{Hook, Hooks};
 use super::spawn::Spawned;
-use crate::freeing::{put_off, take_out, telling};
-use godot::classes::notify::NodeNotification;
 use godot::classes::{INode, SceneTreeTimer};
 use godot::prelude::*;
 
@@ -103,10 +101,8 @@ impl CueNotify {
         self.spawned.clear();
         self.current = None;
         let (me, tag) = (self.to_gd(), self.gameplay_cue_tag.clone());
-        telling(|| {
-            self.base_mut()
-                .emit_signal("cue_finished", &[me.to_variant(), tag.to_variant()]);
-        });
+        self.base_mut()
+            .emit_signal("cue_finished", &[me.to_variant(), tag.to_variant()]);
     }
 
     #[func]
@@ -189,7 +185,8 @@ impl CueNotify {
         if !self.delegated(Hook::Removed, &params) {
             self.default_on_removed(params);
         }
-        self.hand_over(0);
+        let node = self.to_gd().upcast::<Node>();
+        self.spawned.release(0, &node, self.destroy_delay);
     }
 
     /// The removal set only: taking away is `on_removed`'s alone.
@@ -219,7 +216,8 @@ impl CueNotify {
             self.play_set(set, params);
         }
         if self.playback > 0 && self.current.is_none() {
-            self.hand_over(first);
+            let node = self.to_gd().upcast::<Node>();
+            self.spawned.release(first, &node, self.destroy_delay);
         }
     }
 }
@@ -228,19 +226,6 @@ impl CueNotify {
 impl INode for CueNotify {
     fn ready(&mut self) {
         self.base_mut().set_process(false);
-    }
-
-    /// A cue that goes with its target while code runs is not lost under it:
-    /// neither it nor the child with its hooks.
-    fn on_notification(&mut self, what: NodeNotification) {
-        if what != NodeNotification::PREDELETE {
-            return;
-        }
-        let parent = self.base().get_parent();
-        if parent.is_some_and(|parent| parent.get_parent().is_none()) {
-            take_out(&mut self.base_mut());
-            put_off(self.to_gd().upcast());
-        }
     }
 
     fn process(&mut self, delta: f64) {

@@ -223,7 +223,8 @@ pub struct Scan {
     pub found: Vec<Found>,
     /// Abandoned drafts beyond the scan limit. They stay on disk.
     pub more: usize,
-    /// Folder entries the operating system refused to describe.
+    /// Folder entries the operating system refused to describe, and drafts
+    /// whose owner it would not say is running or not.
     pub unreadable: usize,
 }
 
@@ -247,13 +248,18 @@ pub fn scan(folder: &Path) -> Result<Scan, StoreError> {
             .extension()
             .is_some_and(|value| value == LOCK_EXTENSION)
         {
-            clear_stale_lock(folder, &file)?;
+            // Housekeeping: a lock that stays grants nothing and is tried again.
+            match clear_stale_lock(folder, &file) {
+                Ok(()) | Err(_) => {}
+            }
             continue;
         }
         if file.extension().is_some_and(|value| value == EXTENSION) {
-            match owner_of(&file) {
-                Some(owner) if is_running(folder, owner)? => {}
-                _ => files.push(file),
+            match owner_of(&file).map(|owner| is_running(folder, owner)) {
+                Some(Ok(true)) => {}
+                // It may be in use by a running editor, so it is not offered.
+                Some(Err(_)) => scan.unreadable += 1,
+                Some(Ok(false)) | None => files.push(file),
             }
         }
     }

@@ -11,8 +11,8 @@ mod talks;
 
 use crate::drive::tick;
 use crate::{active, check};
-use dialogue_core::StateId;
 use dialogue_core::bridge::Keys;
+use dialogue_core::{Action, StateId};
 use gas_core::library::Library;
 use gas_core::world::World;
 use godot::prelude::*;
@@ -104,6 +104,18 @@ pub(crate) fn install(world: World) -> Option<()> {
     Some(())
 }
 
+/// Whether an action on a journal that was freed is refused.
+fn gone_journal(check_node: &Gd<Node>) -> bool {
+    let hero = check_node.get_node_as::<Node>("Hero");
+    let component = gas_godot::find_for_node(&hero);
+    let owner = component.and_then(|component| component.bind().entity());
+    owner.is_some_and(|owner| {
+        let mut gone = QuestJournal::new_alloc();
+        gone.clone().free();
+        !rpg_godot::perform(owner, None, Some(&mut gone), Action::StartQuest(0))
+    })
+}
+
 pub(crate) async fn drive(check_node: &Gd<Node>) -> bool {
     let mut runner = check_node.get_node_as::<StateTreeRunner>("Hero/Runner");
     let mut dialogue = check_node.get_node_as::<DialogueRunner>("Hero/Dialogue");
@@ -133,6 +145,10 @@ pub(crate) async fn drive(check_node: &Gd<Node>) -> bool {
     held &= check("a_state_pays_into_the_bag", paid);
     let accepted = journal.bind().quest_state(StringName::from("Errand")) == 2;
     held &= check("a_state_starts_a_quest", accepted);
+    held &= check(
+        "a_journal_that_is_gone_is_no_journal",
+        gone_journal(check_node),
+    );
     let told = ended.borrow().clone();
     let paid = told.contains(&(String::from("Pay"), true));
     held &= check("the_tasks_a_state_did_are_heard", paid);

@@ -6,7 +6,7 @@ use crate::storage::journal::{self, Recovered};
 /// A journal as this editor writes them for `folder`, origin and checksum
 /// included, for paths of the test's choosing.
 fn forge(folder: &Path, path: &Path, staged: &Path, before: &[u8], after: &[u8]) -> Outcome {
-    let origin = journal::origin(folder).map_err(Failure)?;
+    let origin = journal::origin(&Disk, folder).map_err(Failure)?;
     forge_as(Some(&origin), folder, path, staged, before, after)
 }
 
@@ -195,7 +195,7 @@ fn unproven_set(origin: Option<&str>) -> Result<Unproven, Box<dyn std::error::Er
     let folder = Scratch::new()?;
     let journals = Scratch::new()?;
     // The folder has an origin of its own, as it has once a set was saved in it.
-    journal::origin(journals.path()).map_err(Failure)?;
+    journal::origin(&Disk, journals.path()).map_err(Failure)?;
     let path = folder.file("player.fwdoc");
     let staged = folder.file(".player.fwdoc.7.tmp");
     let (before, after) = (text("Player")?, text("PlayerNext")?);
@@ -379,10 +379,13 @@ fn a_folder_without_an_origin_completes_nothing() -> Outcome {
 #[test]
 fn every_save_of_a_set_names_the_folder_it_was_written_for() -> Outcome {
     let journals = Scratch::new()?;
-    let first = journal::origin(journals.path()).map_err(Failure)?;
-    assert_eq!(journal::origin(journals.path()).map_err(Failure)?, first);
+    let first = journal::origin(&Disk, journals.path()).map_err(Failure)?;
+    assert_eq!(
+        journal::origin(&Disk, journals.path()).map_err(Failure)?,
+        first
+    );
     fs::write(journals.file("origin"), "not a name")?;
-    assert!(journal::origin(journals.path()).is_err());
+    assert!(journal::origin(&Disk, journals.path()).is_err());
     Ok(())
 }
 

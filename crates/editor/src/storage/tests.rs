@@ -258,6 +258,40 @@ fn a_scan_states_how_many_drafts_it_left_out() -> Outcome {
     Ok(())
 }
 
+/// One lock another program holds says nothing about the other drafts.
+#[cfg(windows)]
+#[test]
+fn a_lock_that_cannot_be_used_does_not_hide_the_other_drafts() -> Outcome {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const SHARE_READ_WRITE: u32 = 3;
+    let scratch = Scratch::new()?;
+    let folder = scratch.file("recovery");
+    fs::create_dir(&folder)?;
+    for owner in [1, 2] {
+        fs::write(
+            folder.join(draft::file_name(owner, DocumentId::new(42), 7)),
+            "work",
+        )?;
+    }
+    fs::write(folder.join("1.lock"), "")?;
+    // It cannot be opened, so whether its owner runs cannot be told.
+    let closed = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(folder.join("1.lock"))?;
+    let scan = draft::scan(&folder).map_err(Failure)?;
+    assert_eq!((scan.found.len(), scan.unreadable), (1, 1));
+    drop(closed);
+    // It can be read and not removed: it is stale and stays for later.
+    let _kept = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(SHARE_READ_WRITE)
+        .open(folder.join("1.lock"))?;
+    let scan = draft::scan(&folder).map_err(Failure)?;
+    assert_eq!((scan.found.len(), scan.unreadable), (2, 0));
+    Ok(())
+}
+
 fn damaged(scratch: &Scratch, content: &str) -> Result<draft::Found, Box<dyn std::error::Error>> {
     let folder = scratch.file("recovery");
     fs::create_dir_all(&folder)?;

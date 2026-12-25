@@ -7,7 +7,6 @@
 
 use super::ItemBag;
 use crate::content::{Content, current, fail};
-use gas_godot::freeing::telling;
 use gas_godot::with_world;
 use godot::prelude::*;
 use inventory_core::equipment::Equipment;
@@ -82,7 +81,7 @@ impl ItemBag {
     /// `queue_free` it, or free its body. A bag already freed tells nothing.
     pub(crate) fn tell_changed(this: &mut Gd<Self>) {
         if this.is_instance_valid() {
-            telling(|| this.bind_mut().signals().items_changed().emit());
+            this.bind_mut().signals().items_changed().emit();
         }
     }
 

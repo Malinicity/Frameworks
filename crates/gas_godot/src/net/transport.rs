@@ -1,6 +1,7 @@
 //! A `SceneMultiplayer` as the carrier of the core's packets. What arrives is
 //! held until the next pump, so no game code runs inside an engine signal.
 
+use super::inbox::{Event, Inbox};
 use super::trace::{Trace, Way};
 use gas_core::net::{Envelope, NetRefusal, Nonce, PeerId, Transport};
 use godot::classes::multiplayer_peer::{ConnectionStatus, TransferMode};
@@ -10,19 +11,13 @@ use godot::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-pub(super) enum Event {
-    Packet(PeerId, Vec<u8>),
-    Joined,
-    Departed(PeerId),
-}
-
 const SIGNALS: [&str; 3] = ["peer_packet", "peer_connected", "peer_disconnected"];
 
 pub(super) struct Carrier {
     api: Gd<SceneMultiplayer>,
     /// Present when peers must prove themselves before data is taken.
     pub envelope: Option<Envelope>,
-    inbox: Rc<RefCell<Vec<Event>>>,
+    inbox: Rc<RefCell<Inbox>>,
     hooks: Vec<Callable>,
     crypto: Gd<Crypto>,
     framed: Vec<u8>,
@@ -32,7 +27,7 @@ pub(super) struct Carrier {
 impl Carrier {
     pub fn bind(mut api: Gd<SceneMultiplayer>, sessions: bool) -> Self {
         api.set_allow_object_decoding(false);
-        let inbox: Rc<RefCell<Vec<Event>>> = Rc::default();
+        let inbox: Rc<RefCell<Inbox>> = Rc::default();
         let (packets, joins, leaves) = (Rc::clone(&inbox), Rc::clone(&inbox), Rc::clone(&inbox));
         let hooks = vec![
             Callable::from_fn("peer_packet", move |said| {
@@ -41,17 +36,15 @@ impl Carrier {
                     .get(1)
                     .and_then(|held| held.try_to::<PackedByteArray>().ok());
                 if let (Some(from), Some(bytes)) = (from, bytes) {
-                    packets
-                        .borrow_mut()
-                        .push(Event::Packet(from, bytes.to_vec()));
+                    packets.borrow_mut().packet(from, bytes.as_slice());
                 }
             }),
             Callable::from_fn("peer_connected", move |_| {
-                joins.borrow_mut().push(Event::Joined);
+                joins.borrow_mut().note(Event::Joined);
             }),
             Callable::from_fn("peer_disconnected", move |said| {
                 if let Some(peer) = said.first().and_then(|held| held.try_to::<i64>().ok()) {
-                    leaves.borrow_mut().push(Event::Departed(peer));
+                    leaves.borrow_mut().note(Event::Departed(peer));
                 }
             }),
         ];
@@ -80,8 +73,14 @@ impl Carrier {
         }
     }
 
-    pub fn take_events(&self) -> Vec<Event> {
-        std::mem::take(&mut *self.inbox.borrow_mut())
+    /// What arrived since the last call. What a limit refused is traced, one
+    /// span for each peer.
+    pub fn take_events(&mut self) -> Vec<Event> {
+        let (events, refused) = self.inbox.borrow_mut().take();
+        for (peer, bytes) in refused {
+            self.record_received(peer, bytes, Some(NetRefusal::Policy));
+        }
+        events
     }
 
     pub fn now(&self) -> u64 {

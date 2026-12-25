@@ -7,6 +7,8 @@ use crate::storage::journal::{self, Change, Recovered, SetResult};
 use std::cell::Cell;
 use std::fs::OpenOptions;
 
+mod transient;
+
 /// Two saved documents and a separate folder for journals.
 struct Set {
     documents: Scratch,
@@ -68,6 +70,8 @@ impl Set {
 struct Failing {
     replace_at: Option<usize>,
     fill_at: Option<usize>,
+    /// The disk is full when the folder of journals is given its name.
+    full_origin: bool,
     replaced: Cell<usize>,
     filled: Cell<usize>,
 }
@@ -92,6 +96,10 @@ impl Fs for Failing {
     }
     fn fill(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         if is_document(path) && Some(count(&self.filled)) == self.fill_at {
+            return Err(io::ErrorKind::StorageFull.into());
+        }
+        let name = path.file_name().map(|name| name.to_string_lossy());
+        if self.full_origin && name.is_some_and(|name| name.starts_with(".origin.")) {
             return Err(io::ErrorKind::StorageFull.into());
         }
         Disk.fill(path, bytes)
@@ -296,8 +304,11 @@ fn a_journal_another_editor_is_working_on_is_left_alone() -> Outcome {
     let mut lock = None;
     for entry in fs::read_dir(set.journals.path())? {
         let path = entry?.path();
-        if path.extension().is_some_and(|value| value == "lock") {
-            let file = OpenOptions::new().write(true).open(&path)?;
+        if path.extension().is_some_and(|value| value == "fwjournal") {
+            let file = OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(path.with_extension("lock"))?;
             file.try_lock()?;
             lock = Some(file);
         }

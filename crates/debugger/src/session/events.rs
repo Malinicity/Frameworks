@@ -58,6 +58,12 @@ impl Session {
             let Some(event) = sys::wait(100) else {
                 continue;
             };
+            // An event that is only drained hands over its file all the same.
+            // Its process and thread handles are the system's to close.
+            if let CREATE_PROCESS | LOAD_DLL = event.code {
+                let [file, ..] = event.words;
+                sys::close(file as usize);
+            }
             failed = failed.or(sys::resume(event.process, event.thread, true).err());
             exited = event.code == EXIT_PROCESS;
         }
@@ -285,10 +291,79 @@ impl Drop for Session {
 mod tests {
     use super::{Held, Session};
     use crate::Launch;
+    use std::os::windows::fs::OpenOptionsExt;
     use std::path::PathBuf;
     use std::sync::Arc;
     use std::sync::atomic::AtomicBool;
     use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    /// A copy of this program, alone in a folder of its own.
+    fn copied(name: &str) -> std::io::Result<PathBuf> {
+        let own = std::process::id().to_string();
+        let folder = std::env::temp_dir().join(["debugger-", name, "-", &own].concat());
+        std::fs::create_dir_all(&folder)?;
+        let program = folder.join([name, ".exe"].concat());
+        std::fs::copy(std::env::current_exe()?, &program)?;
+        Ok(program)
+    }
+
+    /// A process of `program` that nothing is asked of.
+    fn untouched(program: PathBuf) -> Launch {
+        Launch {
+            program,
+            arguments: vec!["--list".into()],
+            log: PathBuf::from("NUL"),
+            library: None,
+            symbols: Vec::new(),
+            pause: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// An event that is only drained hands over the handle of its file too.
+    #[test]
+    fn ending_a_process_closes_the_files_its_events_handed_over()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let program = copied("drained")?;
+        let session = Session::launch(&untouched(program.clone()))?;
+        // Time for its creation to be waiting to be heard of.
+        std::thread::sleep(Duration::from_secs(1));
+        drop(session);
+        // A file can be opened sharing nothing only when no handle of it is left.
+        let alone = || {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&program)
+        };
+        let until = Instant::now() + Duration::from_secs(10);
+        let mut opened = alone();
+        while opened.is_err() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(100));
+            opened = alone();
+        }
+        drop(opened?);
+        std::fs::remove_file(&program)?;
+        Ok(program.parent().map_or(Ok(()), std::fs::remove_dir)?)
+    }
+
+    #[test]
+    fn a_process_whose_symbols_cannot_be_started_is_ended() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let program = copied("refused")?;
+        let refused = Session::launch_with(&untouched(program.clone()), |_, _| {
+            Err(std::io::Error::other("refused"))
+        });
+        assert!(refused.is_err());
+        let own = std::process::id();
+        let left = crate::sys::processes()?
+            .into_iter()
+            .filter(|held| held.parent == own && held.program == "refused.exe")
+            .count();
+        assert_eq!(left, 0, "the process was left behind");
+        std::fs::remove_file(&program)?;
+        Ok(program.parent().map_or(Ok(()), std::fs::remove_dir)?)
+    }
 
     #[test]
     fn what_ending_a_process_could_not_do_is_reported() -> Result<(), Box<dyn std::error::Error>> {

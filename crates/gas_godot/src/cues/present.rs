@@ -5,7 +5,6 @@ use super::args::CueArgs;
 use super::notify::CueNotify;
 use super::stage::{Presenter, Running, with_stage};
 use super::{TARGET_METHOD, event};
-use crate::freeing::telling;
 use crate::host::lend;
 use crate::report::report;
 use gas_core::cues::CueKey;
@@ -119,9 +118,9 @@ impl Job {
     fn told(&self, what: i64) {
         let (target, tag) = {
             let held = self.args.bind();
-            (held.target.clone(), held.cue_tag.clone())
+            (held.living_target(), held.cue_tag.clone())
         };
-        let Some(mut target) = target.filter(Gd::is_instance_valid) else {
+        let Some(mut target) = target else {
             return;
         };
         if target.has_method(TARGET_METHOD) {
@@ -133,8 +132,8 @@ impl Job {
     /// The node of the cue's scene, under the target.
     fn parented(&self) -> Option<Gd<CueNotify>> {
         let matched = self.matched?;
-        let target = self.args.bind().target.clone();
-        let mut target = target.filter(|node| node.is_instance_valid() && node.is_inside_tree())?;
+        let target = self.args.bind().living_target();
+        let mut target = target.filter(|node| node.is_inside_tree())?;
         let cue = acquire(matched)?;
         let node = cue.clone().upcast::<Node>();
         if let Some(mut previous) = node.get_parent() {
@@ -378,9 +377,8 @@ pub(super) fn tick(frame: u64) {
             .filter_map(|running| Some((running.handler.clone()?, running.args.clone())))
             .collect::<Vec<_>>()
     });
-    // Outside the world's work: the handlers are code of the game all the same.
     for (handler, args) in handlers {
-        telling(|| handler.while_active(&args));
+        handler.while_active(&args);
     }
 }
 

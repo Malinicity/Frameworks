@@ -309,30 +309,18 @@ impl Store {
         checkpoint(cancel)
     }
 
-    /// Reserve a number and copy the artifact into its marked staging.
+    /// Reserve a number and copy the artifact into its marked staging, which
+    /// goes again when it cannot be filled.
     fn stage(&self, artifact: &Path, description: &mut Manifest) -> Result<PathBuf, StoreError> {
         let _alone = self.exclusive()?;
         let number = self.next_number()?;
         let generations = self.root.join("generations");
         let staging = generations.join([number.to_string(), ".tmp".into()].concat());
         fs::create_dir(&staging)?;
-        paths::new_file(&staging.join(manifest::MARKER), manifest::STAGING)?;
-        let library = manifest::library_name(number);
-        paths::ordinary(artifact, false)?;
-        fs::copy(artifact, staging.join(&library))?;
-        description.number = number;
-        description.library = Part::of(&staging, library)?;
-        // The debug symbols belong to the library they were made with; keeping
-        // them is what lets a generation be debugged after newer builds have
-        // replaced the files Cargo keeps.
-        let symbols = artifact.with_extension("pdb");
-        if managed(&symbols, false)? {
-            fs::copy(&symbols, staging.join(manifest::SYMBOLS))?;
-            description.symbols = Some(Part::of(&staging, String::from(manifest::SYMBOLS))?);
-        } else if description.profile == Profile::Debug {
-            return Err(StoreError::Refused("a debug build without its symbols"));
+        if let Err(error) = fill(&staging, number, artifact, description) {
+            discard(&staging)?;
+            return Err(error);
         }
-        paths::new_file(&staging.join(manifest::FILE), description.text().as_bytes())?;
         Ok(staging)
     }
 
@@ -360,12 +348,80 @@ impl Store {
             Ok::<Generation, StoreError>(self.read(number)?)
         })();
         if published.is_err() && !moved {
-            match fs::remove_dir_all(&staging) {
-                Ok(()) => {}
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error.into()),
-            }
+            discard(&staging)?;
         }
         published
+    }
+}
+
+/// The marker, the library, its symbols and the manifest of generation
+/// `number`, in `staging`.
+fn fill(
+    staging: &Path,
+    number: u64,
+    artifact: &Path,
+    description: &mut Manifest,
+) -> Result<(), StoreError> {
+    paths::new_file(&staging.join(manifest::MARKER), manifest::STAGING)?;
+    let library = manifest::library_name(number);
+    paths::ordinary(artifact, false)?;
+    fs::copy(artifact, staging.join(&library))?;
+    description.number = number;
+    description.library = Part::of(staging, library)?;
+    // The debug symbols belong to the library they were made with; keeping
+    // them is what lets a generation be debugged after newer builds have
+    // replaced the files Cargo keeps.
+    let symbols = artifact.with_extension("pdb");
+    if managed(&symbols, false)? {
+        fs::copy(&symbols, staging.join(manifest::SYMBOLS))?;
+        description.symbols = Some(Part::of(staging, String::from(manifest::SYMBOLS))?);
+    } else if description.profile == Profile::Debug {
+        return Err(StoreError::Refused("a debug build without its symbols"));
+    }
+    paths::new_file(&staging.join(manifest::FILE), description.text().as_bytes())?;
+    Ok(())
+}
+
+/// Remove the staging of a publication that failed.
+fn discard(staging: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(staging) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_staging_that_fails_half_way_leaves_nothing() -> Result<(), Box<dyn std::error::Error>> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/builder-unit-staging");
+        match fs::remove_dir_all(&root) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        let store = Store::open(&root)?;
+        let artifact = root.join("library.dll");
+        fs::write(&artifact, "a library without its symbols")?;
+        let mut description = Manifest {
+            number: 0,
+            identity: String::new(),
+            engine: String::new(),
+            api: String::new(),
+            profile: Profile::Debug,
+            sources: None,
+            library: Part {
+                name: String::new(),
+                size: 0,
+                sum: 0,
+            },
+            symbols: None,
+        };
+        let staged = store.stage(&artifact, &mut description);
+        assert!(matches!(staged, Err(StoreError::Refused(_))));
+        assert_eq!(fs::read_dir(root.join("generations"))?.count(), 0);
+        Ok(())
     }
 }

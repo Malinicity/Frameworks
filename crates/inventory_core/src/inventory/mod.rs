@@ -198,13 +198,12 @@ impl Inventory {
         self.revision
     }
 
-    /// Units of a prototype held, in all its stacks.
+    /// Units of a prototype held, in all its stacks; it stops at `u32::MAX`.
     #[must_use]
     pub fn count_of(&self, proto: ItemProtoId) -> u32 {
         self.iter()
             .filter(|(_, item)| item.proto == proto)
-            .map(|(_, item)| item.count)
-            .sum()
+            .fold(0, |total, (_, item)| total.saturating_add(item.count))
     }
 
     pub(crate) fn proto_of(

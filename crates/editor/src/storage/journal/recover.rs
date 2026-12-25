@@ -11,7 +11,7 @@ use super::{
     parse,
 };
 use crate::storage::disk::{Fs, Held, classify, is_staging_of};
-use crate::storage::{Base, Disk, StoreError};
+use crate::storage::{Base, StoreError};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -61,10 +61,16 @@ fn state(files: &impl Fs, entry: &Entry) -> Result<State, StoreError> {
             State::Foreign
         });
     }
-    let Ok(staged) = files.read(&entry.staged, MAX_BYTES) else {
+    if current != entry.before {
         return Ok(State::Conflicting);
+    }
+    let staged = match files.read(&entry.staged, MAX_BYTES) {
+        Ok(staged) => staged,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(State::Conflicting),
+        // Not read is not different: it is read again later.
+        Err(error) => return Err(classify(&error)),
     };
-    if current != entry.before || Base::of(&staged) != entry.after {
+    if Base::of(&staged) != entry.after {
         return Ok(State::Conflicting);
     }
     let ours = |bytes: &[u8]| is_ours(&entry.path, bytes);
@@ -73,6 +79,12 @@ fn state(files: &impl Fs, entry: &Entry) -> Result<State, StoreError> {
     } else {
         State::Foreign
     })
+}
+
+/// Leave the journal as it is for a later attempt.
+fn wait(claim: Claim, path: PathBuf, error: StoreError) -> Recovered {
+    claim.release();
+    Recovered::Deferred { path, error }
 }
 
 fn set_aside(claim: Claim, journal: &Path, outcome: Recovered) -> Recovered {
@@ -86,16 +98,13 @@ fn set_aside(claim: Claim, journal: &Path, outcome: Recovered) -> Recovered {
 }
 
 fn finish_set(files: &impl Fs, claim: Claim, journal: &Path, entries: &[Entry]) -> Recovered {
-    let deferred = |entry: &Entry, error| Recovered::Deferred {
-        path: entry.path.clone(),
-        error,
-    };
+    let deferred = |claim, entry: &Entry, error| wait(claim, entry.path.clone(), error);
     // Every record is admitted before anything is touched, staging files included.
     for entry in entries {
         match names_a_publication(files, entry) {
             Ok(true) => {}
             Ok(false) => return set_aside(claim, journal, Recovered::Foreign(journal.into())),
-            Err(error) => return deferred(entry, error),
+            Err(error) => return deferred(claim, entry, error),
         }
     }
     let mut pending = Vec::new();
@@ -113,7 +122,7 @@ fn finish_set(files: &impl Fs, claim: Claim, journal: &Path, entries: &[Entry]) 
                 let path = entry.path.clone();
                 return set_aside(claim, journal, Recovered::Conflicted { path, kept });
             }
-            Err(error) => return deferred(entry, error),
+            Err(error) => return deferred(claim, entry, error),
         }
     }
     for entry in published {
@@ -121,7 +130,7 @@ fn finish_set(files: &impl Fs, claim: Claim, journal: &Path, entries: &[Entry]) 
     }
     for (entry, _held) in &pending {
         if let Err(error) = files.replace(&entry.staged, &entry.path) {
-            return deferred(entry, classify(&error));
+            return deferred(claim, entry, classify(&error));
         }
     }
     claim.finish(files);
@@ -140,17 +149,24 @@ fn one(files: &impl Fs, journals: &Path, journal: PathBuf) -> Option<Recovered> 
             });
         }
     };
-    let Ok(bytes) = Disk.read(&journal, MAX_JOURNAL_BYTES) else {
-        return Some(set_aside(
-            claim,
-            &journal,
-            Recovered::Unreadable(journal.clone()),
-        ));
+    let bytes = match files.read(&journal, MAX_JOURNAL_BYTES) {
+        Ok(bytes) => bytes,
+        // Finished by another editor since it was listed.
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            claim.release();
+            return None;
+        }
+        // Not read is not damaged.
+        Err(error) => return Some(wait(claim, journal, classify(&error))),
     };
     Some(match parse(&bytes) {
-        Some(parsed) if parsed.origin.is_some() && parsed.origin == origin::known(journals) => {
-            finish_set(files, claim, &journal, &parsed.entries)
-        }
+        Some(parsed) if parsed.origin.is_some() => match origin::known(files, journals) {
+            Ok(ours) if parsed.origin == ours => {
+                finish_set(files, claim, &journal, &parsed.entries)
+            }
+            Ok(_) => ask(claim, journal, parsed, &bytes),
+            Err(error) => wait(claim, journal, error),
+        },
         Some(parsed) => ask(claim, journal, parsed, &bytes),
         None => set_aside(claim, &journal, Recovered::Unreadable(journal.clone())),
     })
@@ -198,8 +214,9 @@ pub fn adopt(files: &impl Fs, journals: &Path, journal: &Path, seal: Base) -> Re
         Ok(None) => return deferred(StoreError::Busy),
         Err(error) => return deferred(error),
     };
-    let Ok(bytes) = Disk.read(journal, MAX_JOURNAL_BYTES) else {
-        return set_aside(claim, journal, Recovered::Unreadable(journal.to_path_buf()));
+    let bytes = match files.read(journal, MAX_JOURNAL_BYTES) {
+        Ok(bytes) => bytes,
+        Err(error) => return wait(claim, journal.to_path_buf(), classify(&error)),
     };
     match parse(&bytes) {
         Some(parsed) if Base::of(&bytes) == seal => {
