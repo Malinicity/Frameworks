@@ -7,6 +7,7 @@
 
 use super::ItemBag;
 use crate::content::{Content, current, fail};
+use gas_godot::freeing::telling;
 use gas_godot::with_world;
 use godot::prelude::*;
 use inventory_core::equipment::Equipment;
@@ -77,11 +78,11 @@ impl ItemBag {
 
     /// Tells listeners the items changed. The node is held meanwhile, so the
     /// engine binding refuses a `free` from under the signal: the engine writes
-    /// to the emitter after each listener. They may still ask and write, and
-    /// `queue_free` it. A bag already freed tells nothing.
+    /// to the emitter after each listener. They may still ask and write,
+    /// `queue_free` it, or free its body. A bag already freed tells nothing.
     pub(crate) fn tell_changed(this: &mut Gd<Self>) {
         if this.is_instance_valid() {
-            this.bind_mut().signals().items_changed().emit();
+            telling(|| this.bind_mut().signals().items_changed().emit());
         }
     }
 

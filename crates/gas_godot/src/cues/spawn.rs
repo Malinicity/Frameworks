@@ -3,6 +3,7 @@
 use super::args::CueArgs;
 use super::effects::{CueEffectSet, CuePlacement, PlacementMode};
 use super::notify::CueNotify;
+use crate::freeing::telling;
 use godot::classes::{
     AudioStream, AudioStreamPlayer, AudioStreamPlayer3D, Node3D, PackedScene, SceneTreeTimer,
 };
@@ -94,14 +95,16 @@ impl CueNotify {
             self.spawn_scene(&scene, &held, params);
         }
         let mut base = self.base_mut();
-        if !held.camera_shake.is_empty() {
-            let shake = held.camera_shake.to_variant();
-            base.emit_signal("camera_shake_requested", &[shake, params.to_variant()]);
-        }
-        if !held.haptics.is_empty() {
-            let haptics = held.haptics.to_variant();
-            base.emit_signal("haptics_requested", &[haptics, params.to_variant()]);
-        }
+        telling(|| {
+            if !held.camera_shake.is_empty() {
+                let shake = held.camera_shake.to_variant();
+                base.emit_signal("camera_shake_requested", &[shake, params.to_variant()]);
+            }
+            if !held.haptics.is_empty() {
+                let haptics = held.haptics.to_variant();
+                base.emit_signal("haptics_requested", &[haptics, params.to_variant()]);
+            }
+        });
     }
 
     fn spawn_sound(&mut self, stream: Gd<AudioStream>, set: &CueEffectSet, params: &Gd<CueArgs>) {

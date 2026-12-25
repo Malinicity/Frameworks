@@ -3,6 +3,7 @@
 
 use crate::fail;
 use crate::runner::StateTreeRunner;
+use gas_godot::freeing::telling;
 use gas_godot::with_world_or_later;
 use godot::prelude::*;
 use states_core::{Actor, CompiledTree, EventId, ScopeError, TreeCode};
@@ -21,7 +22,7 @@ impl StateTreeRunner {
             let names = self.code.map(TreeCode::event_names);
             let name = names.and_then(|names| names.get(usize::from(event.0)));
             if let Some(name) = name {
-                self.signals().event_cancelled().emit(&GString::from(*name));
+                telling(|| self.signals().event_cancelled().emit(&GString::from(*name)));
             }
         }
     }
@@ -29,7 +30,7 @@ impl StateTreeRunner {
     pub(crate) fn say_release_refused(&mut self, why: ScopeError) {
         fail("STATES: what a state holds could not be given up; it is kept.");
         let why = GString::from(&why.to_string());
-        self.signals().release_refused().emit(&why);
+        telling(|| self.signals().release_refused().emit(&why));
     }
 
     /// Say a release that was refused, once.

@@ -6,6 +6,7 @@ use crate::queries::Unseen;
 use crate::runner::StateTreeRunner;
 use crate::show::{self, Mark};
 use crate::{fail, queries};
+use gas_godot::freeing::telling;
 use godot::classes::Node;
 use godot::prelude::*;
 use states_core::StateId;
@@ -276,9 +277,11 @@ impl StateTreeRunner {
             if self.turn != turn {
                 break;
             }
-            self.signals()
-                .query_answered()
-                .emit(&GString::from(name), found);
+            telling(|| {
+                self.signals()
+                    .query_answered()
+                    .emit(&GString::from(name), found);
+            });
         }
         // Keep the room for the next ones.
         if self.heard.is_empty() {

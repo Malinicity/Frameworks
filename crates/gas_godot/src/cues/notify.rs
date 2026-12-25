@@ -7,6 +7,7 @@ use super::args::CueArgs;
 use super::effects::CueEffectSet;
 use super::hooks::{Hook, Hooks};
 use super::spawn::Spawned;
+use crate::freeing::telling;
 use godot::classes::{INode, SceneTreeTimer};
 use godot::prelude::*;
 
@@ -101,8 +102,10 @@ impl CueNotify {
         self.spawned.clear();
         self.current = None;
         let (me, tag) = (self.to_gd(), self.gameplay_cue_tag.clone());
-        self.base_mut()
-            .emit_signal("cue_finished", &[me.to_variant(), tag.to_variant()]);
+        telling(|| {
+            self.base_mut()
+                .emit_signal("cue_finished", &[me.to_variant(), tag.to_variant()]);
+        });
     }
 
     #[func]

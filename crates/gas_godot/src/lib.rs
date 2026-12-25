@@ -9,6 +9,7 @@ mod cues;
 mod debug;
 mod facade;
 mod failure;
+pub mod freeing;
 mod host;
 #[cfg(debug_assertions)]
 mod inspect;

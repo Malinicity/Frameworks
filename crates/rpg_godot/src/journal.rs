@@ -7,6 +7,7 @@
 use crate::bag::ItemBag;
 use crate::content::{Content, content, current, fail, warn, whole};
 use gas_core::signals::Origin;
+use gas_godot::freeing::{self, telling};
 use gas_godot::with_world;
 use godot::classes::notify::NodeNotification;
 use godot::classes::{INode, Node};
@@ -88,34 +89,36 @@ impl QuestJournal {
         };
         let mut notices = Vec::new();
         log.borrow_mut().take_notices(&mut notices);
-        for notice in notices {
-            match notice {
-                Notice::State(id, state) => {
-                    let name = StringName::from(content.quest_name(id));
-                    self.signals()
-                        .quest_state_changed()
-                        .emit(&name, number(state));
-                }
-                Notice::Progress(id, objective, count) => {
-                    let name = StringName::from(content.quest_name(id));
-                    self.signals().objective_progressed().emit(
-                        &name,
-                        i64::from(objective.0),
-                        i64::from(count),
-                    );
-                }
-                Notice::ObjectiveDone(id, objective) => {
-                    let name = StringName::from(content.quest_name(id));
-                    self.signals()
-                        .objective_completed()
-                        .emit(&name, i64::from(objective.0));
-                }
-                Notice::Ready(id) => {
-                    let name = StringName::from(content.quest_name(id));
-                    self.signals().quest_ready().emit(&name);
+        telling(|| {
+            for notice in notices {
+                match notice {
+                    Notice::State(id, state) => {
+                        let name = StringName::from(content.quest_name(id));
+                        self.signals()
+                            .quest_state_changed()
+                            .emit(&name, number(state));
+                    }
+                    Notice::Progress(id, objective, count) => {
+                        let name = StringName::from(content.quest_name(id));
+                        self.signals().objective_progressed().emit(
+                            &name,
+                            i64::from(objective.0),
+                            i64::from(count),
+                        );
+                    }
+                    Notice::ObjectiveDone(id, objective) => {
+                        let name = StringName::from(content.quest_name(id));
+                        self.signals()
+                            .objective_completed()
+                            .emit(&name, i64::from(objective.0));
+                    }
+                    Notice::Ready(id) => {
+                        let name = StringName::from(content.quest_name(id));
+                        self.signals().quest_ready().emit(&name);
+                    }
                 }
             }
-        }
+        });
     }
 
     /// A dialogue or a game asks to take a quest by number.
@@ -335,6 +338,7 @@ impl QuestJournal {
 #[godot_api]
 impl INode for QuestJournal {
     fn ready(&mut self) {
+        freeing::guard(&mut self.base_mut());
         let Some(content) = content() else {
             fail(&["RPG: install the content before a journal is ready."]);
             return;

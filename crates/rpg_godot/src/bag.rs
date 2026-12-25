@@ -5,7 +5,7 @@
 //! (`item_index_at`), which a graph can store and give back.
 
 use crate::content::{Content, content, current, fail, whole};
-use gas_godot::{AbilitySystemComponent, find_for_node, with_world_or_later};
+use gas_godot::{AbilitySystemComponent, find_for_node, freeing, with_world_or_later};
 use godot::classes::notify::NodeNotification;
 use godot::classes::{INode, Node};
 use godot::prelude::*;
@@ -345,6 +345,7 @@ impl ItemBag {
 #[godot_api]
 impl INode for ItemBag {
     fn ready(&mut self) {
+        freeing::guard(&mut self.base_mut());
         let Some(content) = content() else {
             fail(&["RPG: install the content before a bag is ready."]);
             return;

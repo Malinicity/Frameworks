@@ -8,7 +8,7 @@ use crate::save::Refusal;
 use crate::seek::{Answer, Seek};
 use crate::{fail, find};
 use gas_core::identity::EntityId;
-use gas_godot::{find_for_node, with_world};
+use gas_godot::{find_for_node, freeing, with_world};
 use godot::classes::{Engine, INode, Node};
 use godot::obj::Singleton;
 use godot::prelude::*;
@@ -396,6 +396,7 @@ impl StateTreeRunner {
 #[godot_api]
 impl INode for StateTreeRunner {
     fn ready(&mut self) {
+        freeing::guard(&mut self.base_mut());
         self.posted.reserve(WAITING);
         self.answered.reserve(WAITING);
         self.talking.reserve(MAX_TASKS);

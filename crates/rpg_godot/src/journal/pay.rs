@@ -3,6 +3,7 @@
 use super::{ORIGIN, QuestJournal};
 use crate::bag::ItemBag;
 use crate::content::{current, fail, whole};
+use gas_godot::freeing::telling;
 use gas_godot::with_world;
 use godot::prelude::*;
 use quest_core::{QuestLog, QuestState};
@@ -95,7 +96,7 @@ impl QuestJournal {
             {
                 // Held while it tells, as the journal's other signals are.
                 let mut held = this.bind_mut();
-                held.signals().reward_events_lost().emit(&name, whole(lost));
+                telling(|| held.signals().reward_events_lost().emit(&name, whole(lost)));
             }
         }
         done

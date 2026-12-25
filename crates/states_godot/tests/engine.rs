@@ -147,6 +147,8 @@ mod with_engine {
     #[test]
     fn listeners_call_back_while_the_game_is_at_work() -> Made {
         const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Bag\" type=\"ItemBag\" parent=\"Hero\"]\n\n[node name=\"Journal\" type=\"QuestJournal\" parent=\"Hero\"]\nbag = NodePath(\"../Bag\")\n\n[node name=\"Dialogue\" type=\"DialogueRunner\" parent=\"Hero\"]\nbag = NodePath(\"../Bag\")\njournal = NodePath(\"../Journal\")\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Guard\"\nauto_start = false\nauto_tick = false\nbag = NodePath(\"../Bag\")\njournal = NodePath(\"../Journal\")\ndialogue = NodePath(\"../Dialogue\")\n";
+        // A body for each node that a listener frees from under it.
+        const LEAVING: &str = "\n[node name=\"Packed\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Packed\"]\n\n[node name=\"Bag\" type=\"ItemBag\" parent=\"Packed\"]\n\n[node name=\"Logged\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Logged\"]\n\n[node name=\"Journal\" type=\"QuestJournal\" parent=\"Logged\"]\n\n[node name=\"Spoken\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Spoken\"]\n\n[node name=\"Dialogue\" type=\"DialogueRunner\" parent=\"Spoken\"]\n\n[node name=\"Thinking\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Thinking\"]\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Thinking\"]\ntree_name = \"Guard\"\nauto_start = false\nauto_tick = false\n\n[node name=\"Shared\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Shared\"]\n\n[node name=\"Bag\" type=\"ItemBag\" parent=\"Shared\"]\n\n[node name=\"Dialogue\" type=\"DialogueRunner\" parent=\"Shared\"]\nbag = NodePath(\"../Bag\")\n";
         let mode = Some(("STATES_CHECK_REENTRY", "1"));
         // What is asked to write while the game is at work says so, and so does
         // the engine binding asked to free a node from under its own signal.
@@ -159,7 +161,8 @@ mod with_engine {
             "Error calling from signal 'quest_state_changed' to callable: 'QuestJournal::'",
             "Error calling from signal 'dialogue_ended' to callable: 'DialogueRunner::'",
         ];
-        let said = run("states_reentry_project", SCENE, mode, &refused)?;
+        let scene = [SCENE, LEAVING].concat();
+        let said = run("states_reentry_project", &scene, mode, &refused)?;
         // Nothing but that refusal is raised at that place of the binding.
         let told = said.matches("called free() while a bind() or bind_mut() call is active");
         let told = told.count();

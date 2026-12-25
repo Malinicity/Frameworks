@@ -3,7 +3,7 @@
 //! tick of a tree and the removal of a bag, and from the signals of the cores.
 
 use crate::drive::tick;
-use crate::{active, check, written};
+use crate::{active, check, leaving, written};
 use dialogue_core::bridge::Keys;
 use dialogue_core::run::Cx;
 use dialogue_core::{
@@ -393,5 +393,7 @@ pub(crate) async fn drive(root: &Gd<Node>) -> bool {
     // What is worn leaves with its bag, and the tag it brought is told then.
     bag.free();
     let told = reach.heard(&["gone 0"]);
-    held & check("a_listener_calls_a_bag_that_is_leaving", told)
+    held &= check("a_listener_calls_a_bag_that_is_leaving", told);
+
+    held & leaving::drive(root).await
 }
