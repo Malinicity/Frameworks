@@ -2,14 +2,14 @@
 //! file has it beside the graph as the document has it, and what is said
 //! about the chosen change below them.
 
-use super::{Buttons, secondary};
+use super::{Bar, Buttons, card, closes, secondary};
 use crate::access::button;
 use crate::graph::{CameraRequest, GraphView};
 use crate::studio::files::{Action, Control, Diff, DiffMsg};
 use crate::studio::view::line;
 use crate::studio::{GraphTab, Message};
 use crate::theme;
-use iced::widget::{Column, column, container, opaque, row, scrollable, space, text};
+use iced::widget::{Column, column, container, row, scrollable, space, text};
 use iced::{Element, Fill};
 
 const LIST: f32 = 320.0;
@@ -157,16 +157,14 @@ pub(super) fn sides(diff: &Diff, open: GraphTab, buttons: Buttons) -> Element<'_
     } else {
         secondary("Go to it", None)
     };
-    let top = row![
-        text(&diff.title).size(14).width(Fill),
-        buttons.secondary("Previous", Control::Diff(DiffMsg::Previous)),
-        buttons.secondary("Next", Control::Diff(DiffMsg::Next)),
-        go,
-        buttons.primary("Close", Control::Cancel),
-    ]
-    .spacing(6)
-    .padding([8, 12])
-    .align_y(iced::alignment::Vertical::Center);
+    let bar = Bar {
+        left: Vec::from([
+            buttons.secondary("Previous", Control::Diff(DiffMsg::Previous)),
+            buttons.secondary("Next", Control::Diff(DiffMsg::Next)),
+            go,
+        ]),
+        answers: Vec::from([buttons.primary("Close", Control::Cancel)]),
+    };
     let list = if diff.changes.is_empty() {
         column![container(text("Nothing is different").size(12)).padding(8)]
     } else {
@@ -192,20 +190,11 @@ pub(super) fn sides(diff: &Diff, open: GraphTab, buttons: Buttons) -> Element<'_
         right,
     ]
     .height(Fill);
-    let content = column![top, line(), body];
-    crate::access::dialog(
+    card(
         &diff.title,
-        opaque(
-            container(
-                container(content)
-                    .width(Fill)
-                    .height(Fill)
-                    .style(theme::popup),
-            )
-            .padding(16)
-            .width(Fill)
-            .height(Fill)
-            .style(theme::scrim),
-        ),
+        closes(),
+        body,
+        bar,
+        crate::studio::view::frame::FULL,
     )
 }

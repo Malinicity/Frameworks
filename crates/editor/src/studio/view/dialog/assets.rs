@@ -1,10 +1,9 @@
 //! Choosing a scene, a node of it or a resource of the project.
 
-use super::{LIST_HEIGHT, card, file, message_text, secondary};
+use super::{LIST_HEIGHT, NARROW, answers, card, closes, message_text, primary, secondary};
 use crate::access::button;
 use crate::studio::Message;
 use crate::studio::assets::{Form, Msg, Sort};
-use crate::studio::files::Action;
 use crate::theme;
 use builder::{Asset, SceneNode};
 use iced::widget::{Column, column, row, scrollable, space, text, text_input};
@@ -59,12 +58,6 @@ fn node_row(scene: usize, at: usize, node: &SceneNode) -> Element<'_, Message> {
 /// What can be done with the scene at `at`, and the nodes it holds.
 fn opened(at: usize, asset: &Asset) -> Column<'_, Message> {
     let mut shown = column![
-        row![
-            secondary("Use the scene", Some(say(Msg::Take(at)))),
-            secondary("New class for its root", Some(say(Msg::Derive(at)))),
-        ]
-        .spacing(6)
-        .wrap(),
         text("Choose a node to reach it from a class the scene is used with")
             .size(11)
             .color(theme::colors().muted),
@@ -141,11 +134,18 @@ pub(super) fn assets(form: &Form) -> Element<'_, Message> {
         (None, Sort::Scenes) => "Scenes of the project",
         (None, Sort::Resources) => "Resources of the project",
     };
-    card(
-        title,
-        body.push(row![
-            space::horizontal(),
-            secondary("Close", Some(file(Action::Cancel))),
-        ]),
-    )
+    // What can be done with the opened scene answers the picker.
+    let chosen = form
+        .rows()
+        .into_iter()
+        .find(|(at, asset)| form.chosen == Some(*at) && !asset.nodes.is_empty());
+    let mut bar = answers([]);
+    if let Some((at, _)) = chosen {
+        bar.answers.extend([
+            primary("Use the scene", Some(say(Msg::Take(at)))),
+            secondary("New class for its root", Some(say(Msg::Derive(at)))),
+        ]);
+    }
+    bar.answers.push(secondary("Close", closes()));
+    card(title, closes(), body, bar, NARROW)
 }

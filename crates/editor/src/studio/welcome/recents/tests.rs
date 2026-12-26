@@ -162,6 +162,36 @@ fn rows_are_filled_pinned_filtered_and_removed() -> Outcome {
 }
 
 #[test]
+fn a_tile_is_always_chosen_and_going_back_only_closes_its_menu() -> Outcome {
+    let mut desk = Desk::new("tiles", None)?;
+    let alpha = desk.game("Alpha", "Alpha Quest")?;
+    let beta = desk.game("Beta", "Beta Run")?;
+    desk.visit(&alpha);
+    desk.visit(&beta);
+    fn chosen(desk: &Desk) -> Option<&str> {
+        desk.studio.hub.recents().selected().map(Row::title)
+    }
+    assert_eq!(chosen(&desk), Some("Beta Run"));
+    assert!(!desk.studio.escape_goes_back());
+
+    let root = desk.root_of("Alpha Quest")?;
+    desk.hub(Msg::TileMenu(Some(root.clone())));
+    assert_eq!(chosen(&desk), Some("Alpha Quest"));
+    assert!(desk.studio.escape_goes_back());
+    desk.send(Message::Escape);
+    assert_eq!(desk.studio.hub.recents().menu(), None);
+    assert_eq!(desk.studio.hub.screen(), HOME);
+
+    // Anything else that is done closes it, and a choice the filter hides
+    // gives way to a tile that is shown.
+    desk.hub(Msg::TileMenu(Some(root)));
+    desk.hub(Msg::Filter(String::from("beta")));
+    assert_eq!(desk.studio.hub.recents().menu(), None);
+    assert_eq!(chosen(&desk), Some("Beta Run"));
+    Ok(())
+}
+
+#[test]
 fn a_damaged_list_is_kept_until_the_user_resets_it() -> Outcome {
     let mut desk = Desk::new("damaged", Some("not a list\n"))?;
     let file = desk.base.join("projects.txt");

@@ -77,13 +77,7 @@ pub(in crate::studio) fn answers(name: &str, group: &str, query: &str) -> bool {
         .all(|word| contains_ascii(name, word) || contains_ascii(group, word) || spoken(word))
 }
 
-pub(super) fn section(title: &str) -> Element<'_, Message> {
-    container(text(title).size(12))
-        .padding([5, 7])
-        .width(Fill)
-        .style(theme::panel)
-        .into()
-}
+pub(super) use super::frame::category as section;
 
 pub(super) fn property<'a>(name: &'a str, value: &'a str) -> Element<'a, Message> {
     row![
@@ -243,7 +237,7 @@ impl Studio {
                     row![
                         text(if expanded { "⌄" } else { "›" }).size(13),
                         glyph(group).view(theme::colors().muted),
-                        text(group.label()).size(12),
+                        text(group.label()).size(12).font(theme::strong()),
                         self.group_count(group),
                         space::horizontal(),
                     ]
@@ -253,7 +247,7 @@ impl Studio {
                 .padding([5, 6])
                 .width(Fill)
                 .name(group.label())
-                .style(theme::flat)
+                .style(theme::fold)
                 .on_press(Message::ToggleGroup(group)),
             ];
             if expanded {

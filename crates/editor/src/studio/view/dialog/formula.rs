@@ -1,11 +1,11 @@
 //! Where a formula is typed.
 
-use super::{card, file, primary, secondary};
+use super::{NARROW, answers, card, closes, file, primary, secondary};
 use crate::studio::Message;
 use crate::studio::files::{Action, FORMULA_ID};
 use crate::theme;
 use iced::Element;
-use iced::widget::{column, row, space, text, text_input};
+use iced::widget::{column, text, text_input};
 
 pub(super) fn formula<'a>(typed: &'a str, error: Option<&'static str>) -> Element<'a, Message> {
     let field = crate::access::field(
@@ -24,10 +24,9 @@ pub(super) fn formula<'a>(typed: &'a str, error: Option<&'static str>) -> Elemen
     if let Some(error) = error {
         body = body.push(text(error).size(12).color(theme::colors().red));
     }
-    let buttons = row![
-        space::horizontal(),
-        secondary("Cancel", Some(file(Action::Cancel))),
+    let bar = answers([
         primary("Add nodes", Some(file(Action::Submit))),
-    ];
-    card("Math expression", body.push(buttons.spacing(8)))
+        secondary("Cancel", closes()),
+    ]);
+    card("Math expression", closes(), body, bar, NARROW)
 }

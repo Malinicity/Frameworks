@@ -1,14 +1,13 @@
 //! What to export the game with, and where to.
 
-use super::{card, file, message_text, primary, secondary};
+use super::{NARROW, answers, card, category, closes, field, message_text, primary, secondary};
 use crate::access::button;
 use crate::studio::Message;
 use crate::studio::build::{Event, Form, Msg};
-use crate::studio::files::Action;
 use crate::theme;
 use builder::Profile;
 use iced::Element;
-use iced::widget::{column, row, space, text, text_input};
+use iced::widget::{column, row, text, text_input};
 
 fn say(event: Event) -> Message {
     Message::Build(Msg::Export(event))
@@ -33,16 +32,18 @@ pub(super) fn export(form: &Form) -> Element<'_, Message> {
         message_text(
             "The saved documents of the project are built and installed in it, and Godot packages the game. A game that is already there stays until the new one is complete."
         ),
-        text("Preset of the project").size(12).color(colors.muted),
-        presets.wrap(),
-        text("Game").size(12).color(colors.muted),
-        crate::access::field(
+        category("Export"),
+        field("Preset of the project", presets.wrap()),
+        field(
             "Game",
-            text_input("out/game.exe", &form.output)
-                .size(13)
-                .padding(8)
-                .on_input(|text| say(Event::Output(text)))
-                .on_submit(say(Event::Start)),
+            crate::access::field(
+                "Game",
+                text_input("out/game.exe", &form.output)
+                    .size(13)
+                    .padding(8)
+                    .on_input(|text| say(Event::Output(text)))
+                    .on_submit(say(Event::Start)),
+            ),
         ),
     ]
     .spacing(8);
@@ -58,18 +59,13 @@ pub(super) fn export(form: &Form) -> Element<'_, Message> {
     } else {
         "Export"
     };
-    card(
-        match form.profile {
-            Profile::Debug => "Export the game · Debug",
-            Profile::Release => "Export the game · Release",
-        },
-        body.push(
-            row![
-                space::horizontal(),
-                secondary("Cancel", Some(file(Action::Cancel))),
-                primary(start, Some(say(Event::Start))),
-            ]
-            .spacing(8),
-        ),
-    )
+    let title = match form.profile {
+        Profile::Debug => "Export the game · Debug",
+        Profile::Release => "Export the game · Release",
+    };
+    let bar = answers([
+        primary(start, Some(say(Event::Start))),
+        secondary("Cancel", closes()),
+    ]);
+    card(title, closes(), body, bar, NARROW)
 }

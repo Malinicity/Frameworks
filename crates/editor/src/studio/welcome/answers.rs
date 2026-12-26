@@ -50,6 +50,8 @@ impl Msg {
             | Self::OpenSafe
             | Self::TrustProject
             | Self::Filter(_)
+            | Self::Pick(_)
+            | Self::TileMenu(_)
             | Self::Pin(..)
             | Self::Forget(_)
             | Self::ResetList => false,

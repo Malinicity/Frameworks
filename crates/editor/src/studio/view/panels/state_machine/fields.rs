@@ -28,7 +28,7 @@ const PRIORITY: &str = "Of the transitions that are ready, one that waits for a 
 const ROOT: &str = "Root motion takes the movement of one track out of the clips. At each step the Vector3 and Quaternion variables named here are given how far it moved and turned, to read with their Get nodes.";
 
 fn section<'a>(name: &'static str) -> Element<'a, Message> {
-    text(name).size(12).into()
+    crate::studio::view::frame::category(name)
 }
 
 impl Studio {

@@ -7,7 +7,7 @@ use crate::studio::resource_tools::Msg as Tools;
 use crate::studio::resource_tools::compose::{
     Field, Msg, Node, Origin, Pick, Space, Stage, State, parents,
 };
-use crate::studio::view::{action, proposed};
+use crate::studio::view::{action, proceed, proposed};
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{Column, column, container, row, scrollable, space, text, text_input};
@@ -37,7 +37,7 @@ fn muted<'a>(content: impl iced::widget::text::IntoFragment<'a>) -> Element<'a, 
 }
 
 fn heading<'a>(content: &'static str) -> Element<'a, Message> {
-    text(content).size(12).into()
+    crate::studio::view::frame::category(content)
 }
 
 /// The choices of an open list, each a button the keyboard reaches.
@@ -383,6 +383,6 @@ fn staged<'a>(state: &'a State, blocked: Option<&'static str>) -> Element<'a, Me
     } else {
         action("Preview", can_preview.then(|| say(Msg::Preview)))
     };
-    held.push(row![run, action("Apply", can_apply.then(|| say(Msg::Apply)))].spacing(6))
+    held.push(row![run, proceed("Apply", can_apply.then(|| say(Msg::Apply)))].spacing(6))
         .into()
 }

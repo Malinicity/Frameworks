@@ -2,15 +2,16 @@
 //! and the decision. Everything it shows was prepared off this thread.
 
 use super::new::{alert, listed};
-use super::steps::{leave, page, place};
+use super::steps::{Sheet, place};
 use super::{hub, muted, press, primary};
 use crate::studio::trust::WARNING;
+use crate::studio::view::frame;
 use crate::studio::welcome::adopt::{Msg as Review, PAGE};
 use crate::studio::welcome::{Candidate, Msg, Request};
 use crate::studio::{Message, Studio};
 use crate::theme;
-use iced::widget::{Column, checkbox, column, container, row, scrollable, text};
-use iced::{Element, Fill};
+use iced::widget::{Column, checkbox, column, row, scrollable, text};
+use iced::{Element, Fill, FillPortion};
 use std::path::Path;
 
 const TITLE: &str = "Review Project";
@@ -57,8 +58,15 @@ fn way<'a>(
     }
 }
 
+fn column_of<'a>(content: Column<'a, Message>, portion: u16) -> Element<'a, Message> {
+    scrollable(content.spacing(14).padding([0, 8]).width(Fill))
+        .width(FillPortion(portion))
+        .height(Fill)
+        .into()
+}
+
 impl Studio {
-    pub(super) fn review_page(&self) -> Element<'_, Message> {
+    pub(super) fn review_sheet(&self) -> Sheet<'_> {
         let root = self.hub.reviewing().map(Candidate::root);
         if self.hub.adoption().stopped().is_some() {
             return self.stopped_adoption(root);
@@ -66,51 +74,40 @@ impl Studio {
         if self.hub.adoption().held().is_none() {
             return self.unplanned(root);
         }
-        let body = column![
-            self.summary(),
-            self.decisions(),
-            self.outputs(),
-            self.inventory()
+        let parts = row![
+            column_of(column![self.outputs(), self.inventory()], 3),
+            column_of(column![self.decisions()], 2),
         ]
-        .spacing(14)
-        .padding([0, 8]);
-        let panel = column![
-            text(TITLE).size(22),
-            scrollable(body).width(Fill).height(Fill),
-            self.confirmation(),
-        ]
-        .spacing(12);
-        let panel = container(panel)
-            .padding(20)
-            .max_width(760)
-            .width(Fill)
-            .height(Fill)
-            .style(theme::panel);
-        container(panel)
-            .center_x(Fill)
-            .height(Fill)
-            .padding(16)
-            .into()
+        .spacing(12)
+        .height(Fill);
+        let (confirmation, answers) = self.confirmation();
+        let body = column![self.summary(), parts, confirmation]
+            .spacing(12)
+            .height(Fill);
+        let mut sheet = Sheet::new(TITLE, body);
+        // What is being written is not left.
+        sheet.close = (!self.hub.adoption().writing()).then(|| hub(Msg::Cancel));
+        sheet.answers = answers;
+        sheet.width = frame::WIDE;
+        sheet.scrolls = false;
+        sheet
     }
 
     /// Still being read, or why it could not be. Nothing can be adopted.
-    fn unplanned<'a>(&'a self, root: Option<&Path>) -> Element<'a, Message> {
+    fn unplanned<'a>(&'a self, root: Option<&Path>) -> Sheet<'a> {
         let body = column![].push(root.map(place)).spacing(10);
-        let body = match self.hub.adoption().failed() {
+        match self.hub.adoption().failed() {
             Some(why) => {
                 let retry = primary("Retry", Some(hub(Msg::Retry)));
-                body.push(alert(why)).push(leave(vec![retry.into()]))
+                Sheet::new(TITLE, body.push(alert(why))).back(vec![retry.into()])
             }
-            None => body
-                .push(muted("Inspecting the project…"))
-                .push(leave(Vec::new())),
-        };
-        page(TITLE, body)
+            None => Sheet::new(TITLE, body.push(muted("Inspecting the project…"))).back(Vec::new()),
+        }
     }
 
-    fn stopped_adoption<'a>(&'a self, root: Option<&Path>) -> Element<'a, Message> {
+    fn stopped_adoption<'a>(&'a self, root: Option<&Path>) -> Sheet<'a> {
         let Some(stopped) = self.hub.adoption().stopped() else {
-            return page(TITLE, column![leave(Vec::new())]);
+            return Sheet::new(TITLE, column![]).back(Vec::new());
         };
         let mut body = column![place(&stopped.path), alert(stopped.why.as_str())].spacing(10);
         if stopped.staging_left {
@@ -122,13 +119,20 @@ impl Studio {
             .push(listed("Created", &stopped.published))
             .push(listed("Missing", &stopped.missing))
             .push(text("What was created is kept. Nothing was replaced or deleted.").size(13));
-        let mut buttons = Vec::new();
-        if let Some(root) = root.filter(|_| stopped.upgrade) {
+        let mut answers = Vec::new();
+        let upgrade = root.filter(|_| stopped.upgrade);
+        if let Some(root) = upgrade {
             let ask = hub(Msg::Ask(Request::OpenFolder(root.to_path_buf())));
-            buttons.push(primary("Upgrade Project", Some(ask)).into());
+            answers.push(primary("Upgrade Project", Some(ask)).into());
         }
-        buttons.push(press("Inspect Again", Some(hub(Msg::Retry))).into());
-        page(stopped.title, body.push(leave(buttons)))
+        let again = Some(hub(Msg::Retry));
+        let again = if upgrade.is_some() {
+            press("Inspect Again", again)
+        } else {
+            primary("Inspect Again", again)
+        };
+        answers.push(again.into());
+        Sheet::new(stopped.title, body).back(answers)
     }
 
     fn summary(&self) -> Column<'_, Message> {
@@ -152,7 +156,7 @@ impl Studio {
         };
         let (plan, options) = (&held.plan, held.options);
         let free = !adoption.writing();
-        let ways = row![
+        let ways = column![
             way(
                 "Create visual workspace",
                 "Create visual workspace, selected",
@@ -170,7 +174,7 @@ impl Studio {
         ]
         .spacing(8);
         let candidates = !plan.classes().is_empty();
-        let mut body = column![text("Decisions").size(13), ways.wrap()].spacing(8);
+        let mut body = column![frame::category("Decisions"), ways].spacing(8);
         if !plan.catalog() {
             let prepare = free.then(|| hub(Msg::PrepareCatalog));
             body = body.push(press("Prepare Catalog from Home", prepare));
@@ -215,22 +219,22 @@ impl Studio {
                 "FRAMEWORKS_MIGRATION.md is there already and is not touched. The project is adopted without a report.",
             ));
         }
-        body
+        body.push(muted(if plan.blocked() {
+            "Execution: native code does not run until the migration blockers are resolved."
+        } else {
+            "Execution: no migration blockers were found."
+        }))
     }
 
     fn outputs(&self) -> Column<'_, Message> {
         let Some(held) = self.hub.adoption().held() else {
             return Column::new();
         };
-        let mut body = column![text("Files to be created").size(13)].spacing(3);
+        let mut body = column![frame::category("Files to be created")].spacing(3);
         for path in held.plan.outputs(held.options) {
             body = body.push(muted(path));
         }
-        body.push(muted(if held.plan.blocked() {
-            "Execution: native code does not run until the migration blockers are resolved."
-        } else {
-            "Execution: no migration blockers were found."
-        }))
+        body
     }
 
     /// One page of the inventory, with the way to the others.
@@ -259,7 +263,7 @@ impl Studio {
         let next = held.page.saturating_add(1);
         let next = (next < held.pages()).then(|| review(Review::Page(next)));
         let pages = row![press("Previous", previous), press("Next", next)].spacing(8);
-        let mut body = column![text(counted).size(13), pages].spacing(8);
+        let mut body = column![text(counted).size(13).font(theme::strong()), pages].spacing(8);
         for found in shown {
             let title = text(&found.title)
                 .size(12)
@@ -281,11 +285,12 @@ impl Studio {
         body
     }
 
-    /// The mandatory text and the buttons, always in view.
-    fn confirmation(&self) -> Column<'_, Message> {
+    /// The mandatory text, always in view, and the answers.
+    fn confirmation(&self) -> (Column<'_, Message>, Vec<Element<'_, Message>>) {
         let adoption = self.hub.adoption();
         let (Some(held), Some(candidate)) = (adoption.held(), self.hub.reviewing()) else {
-            return column![leave(Vec::new())];
+            let back = press("Back", Some(hub(Msg::Cancel)));
+            return (column![], vec![back.into()]);
         };
         let free = !adoption.writing();
         let ready = free && held.plan.unfit(held.options).is_none();
@@ -296,19 +301,18 @@ impl Studio {
         if !free {
             body = body.push(muted("Writing the project files…"));
         }
-        let mut buttons = row![].spacing(8);
+        let mut answers = Vec::new();
         if self.allowed(candidate) {
             let confirm = ready.then(|| review(Review::Confirm));
-            buttons = buttons.push(primary("Adopt Project", confirm));
+            answers.push(primary("Adopt Project", confirm).into());
         } else {
             body = body.push(text(WARNING).size(12));
             let safe = ready.then(|| hub(Msg::OpenSafe));
             let trusted = ready.then(|| hub(Msg::TrustAndOpen));
-            buttons = buttons
-                .push(primary("Adopt and Open in Safe Mode", safe))
-                .push(press("Adopt, Trust and Open", trusted));
+            answers.push(primary("Adopt and Open in Safe Mode", safe).into());
+            answers.push(press("Adopt, Trust and Open", trusted).into());
         }
-        let cancel = press("Cancel", free.then(|| hub(Msg::Cancel)));
-        body.push(buttons.push(cancel).wrap())
+        answers.push(press("Cancel", free.then(|| hub(Msg::Cancel))).into());
+        (body, answers)
     }
 }

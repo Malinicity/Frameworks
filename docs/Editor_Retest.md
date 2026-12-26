@@ -6121,3 +6121,44 @@ EQS and conversations their own editors. Nothing changes. Read at 5.9 `7db6902`.
 | State Tree | `StateTreeEditorModule` | Unreal shows transitions in the state's row |
 | Query | `EnvironmentQueryEditor` | A node graph there, a form here; Unreal previews in the editor |
 
+## One identity for windows, dialogs and the visual editor (2026-12-25, base `1aa3f25` with local changes)
+
+The owner approved `docs/Frameworks_Dialogs_Mockup.html` as the identity of all
+of Frameworks, the visual editor included. The rules are in
+`docs/editor-design.md`, "Windows, dialogs and forms". The start window follows
+Unreal's Project Browser (`Editor/GameProjectGeneration/Private/SProjectBrowser.cpp`,
+5.9): sidebar, tiles, Open in the bottom bar, double-click opens (line 387).
+Menus, context menus, the node search and the dragged-wire list stay dark lists.
+
+Changed: `view/frame.rs` (new shared window, category bar and field), every
+dialog, the start screens (`view/progress.rs` new), Preferences with three
+sections (`settings/section.rs` new), the keyboard order of the decisions (the
+first focus is never the destructive answer), category bars in the Explorer,
+Inspector and panels, accented Apply and Compile, and Compare at full width.
+
+Windows x86_64 MSVC, Rust 1.100.1. The popups were written by two Claude Sonnet
+5.6 agents at high effort (449,925 tokens) and reviewed by the session, which
+wrote the rest.
+
+| Scope | Result |
+|---|---|
+| `cargo build --locked -p editor` | PASS |
+| `cargo fmt --all -- --check`, `cargo lint` | PASS |
+| `cargo test --locked -p editor` | PASS, 1021 passed and 3 ignored in the main target, the others pass |
+| Owner's PC: Project Browser, tile menu button, Open, Trust, progress, New Project, file browser, Upgrade, Review, Project Settings, Preferences, Save changes, Apply, Tool History, Build settings, Compare, Open Recent, Recover | PASS |
+| Owner's PC: Explorer, document, function and node Inspector, Apply, Compile, Connect pins | PASS |
+| Right click, double-click, typing, focus order, the dragged-wire list, hover of the Explorer groups | NOT_RUN (background control) |
+| Timeline, Data Table, Debugger, State Tree, Query, Dialogue, Scene, Widget and State Machine panels on screen (later, while retaking the manual captures; appearance only) | PASS |
+| Manual captures: 35 of 40 retaken on this build | PASS |
+| `node-menu`, `canvas-menu`, `tutorial-pickup`: cropped from the earlier captures to the canvas, which did not change (background control cannot right click) | NOT_RUN |
+| `diagnostics`, `palette`: unchanged, their look did not change | PASS |
+
+While retaking the captures, the last two launches of the demo editor could not be
+captured (`target_hung`) although Windows reported the process as responding. The
+three launches before them, of the same binary, were captured. Cause unknown.
+
+The trial used a disposable project and `FRAMEWORKS_STATE`. Captures:
+`artifacts/retest/ui-identity/`. Seen and not changed here: Preferences can show
+the game project folder with its `\\?\` prefix. Next: the owner tries the NOT_RUN
+gestures.
+

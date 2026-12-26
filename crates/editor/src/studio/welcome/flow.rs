@@ -60,6 +60,10 @@ pub enum Msg {
     TrustProject,
     /// The text that narrows the recent projects.
     Filter(String),
+    /// Choose the tile of the recent project at a root.
+    Pick(PathBuf),
+    /// Open the menu of a tile, or close whichever is open.
+    TileMenu(Option<PathBuf>),
     /// Pin or unpin the recent project at a root.
     Pin(PathBuf, bool),
     /// Take the project at a root out of the recent ones.
@@ -123,7 +127,17 @@ impl Studio {
                 return Task::none();
             }
         }
+        // The menu of a tile is over Home: going back only closes it, and
+        // anything else that is done closes it too.
+        if matches!(message, Msg::Cancel) && self.hub.recents.close_menu() {
+            return Task::none();
+        }
+        if !message.is_answer() {
+            self.hub.recents.close_menu();
+        }
         match message {
+            Msg::Pick(root) => self.hub.recents.pick(root),
+            Msg::TileMenu(root) => self.hub.recents.open_menu(root),
             Msg::Ask(request) => {
                 self.hub.navigated();
                 return self.inspect(request);
@@ -222,6 +236,7 @@ impl Studio {
         };
         self.hub.issued = id;
         self.hub.stop();
+        self.hub.recents.close_menu();
         if self.hub.screen == Screen::Workspace {
             self.hub.from_workspace = true;
         }

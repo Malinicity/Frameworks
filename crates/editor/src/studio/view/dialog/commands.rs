@@ -1,6 +1,6 @@
 //! The list of the commands of the menus, found by typing.
 
-use super::{card, file};
+use super::{Bar, NARROW, card, closes, file};
 use crate::access::{button, field};
 use crate::studio::files::{Action, COMMANDS_ID};
 use crate::studio::{Message, Studio};
@@ -40,5 +40,5 @@ pub(super) fn palette<'a>(studio: &'a Studio, query: &'a str) -> Element<'a, Mes
         );
     }
     let body = column![typed, scrollable(list).height(super::LIST_HEIGHT)].spacing(8);
-    card("Command Palette", body)
+    card("Command Palette", closes(), body, Bar::default(), NARROW)
 }

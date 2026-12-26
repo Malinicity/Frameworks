@@ -1,11 +1,11 @@
 //! What a new library would change in the scenes and resources of a project.
 
-use super::{Buttons, card, message_text};
+use super::{Buttons, WIDE, answers, card, closes, message_text};
 use crate::studio::Message;
 use crate::studio::files::Control;
 use crate::theme;
 use builder::Migration;
-use iced::widget::{column, container, row, scrollable, space, text};
+use iced::widget::{column, container, row, scrollable, text};
 use iced::{Element, Fill};
 
 /// How many of them are named; more are summed up.
@@ -57,31 +57,31 @@ pub(super) fn changes(made: &Migration, buttons: Buttons) -> Element<'static, Me
         &made.unread.len().to_string(),
     ]
     .concat();
-    let mut decide = row![
-        space::horizontal(),
-        buttons.secondary("Keep the old library", Control::Cancel),
-    ]
-    .spacing(8);
-    let (title, said) = if made.blocked() {
+    let keep = buttons.secondary("Keep the old library", Control::Cancel);
+    let (title, said, bar) = if made.blocked() {
         (
             "The new library cannot be installed",
             "These scenes or resources could not be inspected. Convert or repair them in Godot and build again. The installed library has not changed.",
+            answers([keep]),
         )
     } else {
-        decide = decide.push(buttons.primary("Migrate", Control::Confirm));
+        let migrate = buttons.primary("Migrate", Control::Confirm);
         (
             "Scenes of your project use what changed",
             "Save and close these files in Godot first. Migrate changes them and puts the new library in your project; what they say now is kept in the folder of the editor.",
+            answers([migrate, keep]),
         )
     };
     card(
         title,
+        closes(),
         column![
             message_text(said),
             text(counts).size(11).color(muted),
             container(scrollable(list).width(Fill)).max_height(360),
-            decide,
         ]
         .spacing(12),
+        bar,
+        WIDE,
     )
 }

@@ -215,7 +215,7 @@ impl Studio {
             Element::from(why)
         });
         let mut numbers = column![
-            section("⌄  Timeline"),
+            section("Timeline"),
             self.typed(held, "Length", TimePart::Length),
             named("Moves", clock),
             check("Loops", held.repeats, TimeMsg::Repeats),
@@ -236,7 +236,7 @@ impl Studio {
         let add = TimeMsg::AddKey(track.id, self.contents.strip.head);
         let remove = Some(say(TimeMsg::RemoveTrack));
         column![
-            section("⌄  Track"),
+            section("Track"),
             self.typed(held, "Name", TimePart::Track),
             property("Gives", track.sort.label()),
             row![
@@ -257,7 +257,7 @@ impl Studio {
         key: &'a Key,
     ) -> Column<'a, Message> {
         let mut numbers = column![
-            section("⌄  Key"),
+            section("Key"),
             self.typed(held, "Time", TimePart::Time),
             self.lanes(held, track, TimePart::Value),
         ]

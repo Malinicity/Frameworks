@@ -50,6 +50,10 @@ pub struct Recents {
     reading: bool,
     /// The rows that the filter lets through, as they are shown.
     rows: Vec<Row>,
+    /// The tile chosen by hand; the first one shown stands in for it.
+    picked: Option<PathBuf>,
+    /// The tile whose menu is open.
+    menu: Option<PathBuf>,
 }
 
 impl Recents {
@@ -84,6 +88,34 @@ impl Recents {
 
     pub fn rows(&self) -> &[Row] {
         &self.rows
+    }
+
+    /// The tile that Open opens: always one of those shown.
+    pub fn selected(&self) -> Option<&Row> {
+        let mut rows = self.rows.iter();
+        let picked = rows.find(|row| self.picked.as_deref() == Some(row.root()));
+        picked.or_else(|| self.rows.first())
+    }
+
+    pub fn menu(&self) -> Option<&Path> {
+        self.menu.as_deref()
+    }
+
+    pub(super) fn pick(&mut self, root: PathBuf) {
+        self.picked = Some(root);
+    }
+
+    /// The tile of the menu that opens is the chosen one.
+    pub(super) fn open_menu(&mut self, root: Option<PathBuf>) {
+        if let Some(root) = &root {
+            self.picked = Some(root.clone());
+        }
+        self.menu = root;
+    }
+
+    /// Whether there was a menu to close.
+    pub(super) fn close_menu(&mut self) -> bool {
+        self.menu.take().is_some()
     }
 
     /// The intent to write now. One that arrives during a write waits for it if

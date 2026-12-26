@@ -105,7 +105,7 @@ impl Studio {
         let Scope::Class(_) = variable.scope else {
             return column![].into();
         };
-        let mut form = column![section("⌄  Godot Inspector")].spacing(10);
+        let mut form = column![section("Godot Inspector")].spacing(10);
         let Some(export) = variable.export.as_deref() else {
             if !authoring.symbols().is_exportable(variable.ty()) {
                 return form

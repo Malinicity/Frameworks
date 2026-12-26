@@ -3,7 +3,7 @@
 
 use super::{act, muted, section, types};
 use crate::studio::declare::{Act, Held, PortEdit, PortRow};
-use crate::studio::view::{action, flat};
+use crate::studio::view::{action, flat, proceed};
 use crate::studio::{Message, Studio};
 use iced::widget::{checkbox, column, pick_list, row, text, text_input};
 use iced::{Element, Fill};
@@ -40,14 +40,14 @@ impl Rows {
         }
     }
 
-    pub const PARAMETERS: Self = Self::ports("⌄  Parameters", "No parameters", "+  Add parameter");
+    pub const PARAMETERS: Self = Self::ports("Parameters", "No parameters", "+  Add parameter");
     pub const SIGNAL: Self = Self {
         carried: true,
         ..Self::PARAMETERS
     };
     pub const RESULTS: Self = Self {
         output: true,
-        ..Self::ports("⌄  Results", "No results", "+  Add result")
+        ..Self::ports("Results", "No results", "+  Add result")
     };
     /// Those another states, of which only open types are for the author.
     pub const STATED: Self = Self {
@@ -58,19 +58,19 @@ impl Rows {
         fixed: true,
         ..Self::RESULTS
     };
-    pub const FIELDS: Self = Self::ports("⌄  Fields", "No fields", "+  Add field");
+    pub const FIELDS: Self = Self::ports("Fields", "No fields", "+  Add field");
     pub const CASES: Self = Self {
         typed: false,
-        ..Self::ports("⌄  Cases", "No cases", "+  Add case")
+        ..Self::ports("Cases", "No cases", "+  Add case")
     };
     pub const INPUTS: Self = Self {
         execution: true,
-        ..Self::ports("⌄  Input tunnels", "No input tunnels", "+  Add input")
+        ..Self::ports("Input tunnels", "No input tunnels", "+  Add input")
     };
     pub const OUTPUTS: Self = Self {
         output: true,
         execution: true,
-        ..Self::ports("⌄  Output tunnels", "No output tunnels", "+  Add output")
+        ..Self::ports("Output tunnels", "No output tunnels", "+  Add output")
     };
 }
 
@@ -218,7 +218,7 @@ impl Studio {
         }
         form.push(
             row![
-                action("Apply", Some(act(Act::ApplySignature))),
+                proceed("Apply", Some(act(Act::ApplySignature))),
                 action("Reset", Some(act(Act::ResetSignature))),
             ]
             .spacing(6),

@@ -234,7 +234,7 @@ fn the_keyboard_reaches_every_choice_and_starts_on_none() -> Outcome {
     }
     assert_eq!(
         reached,
-        [Control::Discard, Control::Cancel, Control::Confirm]
+        [Control::Discard, Control::Confirm, Control::Cancel]
     );
     Ok(())
 }

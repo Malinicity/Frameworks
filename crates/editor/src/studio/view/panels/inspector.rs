@@ -55,7 +55,7 @@ impl Studio {
         {
             return column![
                 text(frame.title()).size(16).wrapping(text::Wrapping::WordOrGlyph),
-                section("⌄  Comment Frame"),
+                section("Comment Frame"),
                 field("Name", crate::access::field("Frame name", text_input("Frame name", &self.name).id(crate::studio::keys::NAME_ID).on_input(Message::Name).on_submit(Message::Rename).padding([6,8]).size(12).width(168))),
                 self.name_feedback(),
                 field("Width", text(frame.rect().width()).size(12)),
@@ -66,7 +66,7 @@ impl Studio {
         }
         if self.selection.len() > 1 {
             return column![
-                section("⌄  Selection"),
+                section("Selection"),
                 field("Nodes", text(self.selection.len()).size(12)),
                 text("Group actions are available in Edit and Graph.")
                     .size(12)
@@ -83,7 +83,7 @@ impl Studio {
             .and_then(|id| self.session().graph().node(id))
         else {
             return column![
-                section("⌄  Graph"),
+                section("Graph"),
                 property("Name", self.workspace.label(self.workspace.active)),
                 field(
                     "Nodes",
@@ -152,7 +152,7 @@ impl Studio {
             ]
             .spacing(10)
             .align_y(iced::alignment::Vertical::Center),
-            section("⌄  General"),
+            section("General"),
             property("Type", node.kind().category()),
             field(
                 "Name",
@@ -176,7 +176,7 @@ impl Studio {
                 }
                 (kind, _) => shape(kind),
             },
-            section("⌄  Inputs"),
+            section("Inputs"),
         ]
         .spacing(10);
         let promote = |spec: &visual::graph::PinSpec, output| {
@@ -228,7 +228,7 @@ impl Studio {
         if node.inputs().is_empty() {
             fields = fields.push(text("No inputs").size(12).color(theme::colors().muted));
         }
-        fields = fields.push(section("⌄  Outputs"));
+        fields = fields.push(section("Outputs"));
         for spec in node.outputs() {
             fields = fields.push(field(
                 spec.label(),
@@ -245,7 +245,7 @@ impl Studio {
                 .align_y(iced::alignment::Vertical::Center),
             ));
         }
-        fields = fields.push(section("⌄  Documentation"));
+        fields = fields.push(section("Documentation"));
         let description = node.kind().description();
         let references = self
             .session()
@@ -255,7 +255,7 @@ impl Studio {
             .count();
         fields
             .push(text(description).size(12).color(theme::colors().muted))
-            .push(section("⌄  State"))
+            .push(section("State"))
             .push(field(
                 "Validation",
                 text("Editable").size(12).color(theme::colors().green),
@@ -272,7 +272,7 @@ impl Studio {
                         .on_toggle(Message::SetBreakpoint),
                 ),
             ))
-            .push(section("⌄  Metadata"))
+            .push(section("Metadata"))
             .push(field(
                 "Stable ID",
                 row![text("n").size(12), text(node.id().number() + 1).size(12)],

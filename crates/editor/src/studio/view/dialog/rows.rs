@@ -1,6 +1,6 @@
 //! What the rows of a spreadsheet would do to a table, before they do.
 
-use super::{Buttons, LIST_HEIGHT, card, message_text};
+use super::{Buttons, LIST_HEIGHT, WIDE, answers, card, closes, message_text};
 use crate::studio::Message;
 use crate::studio::contents::Sheet;
 use crate::studio::files::Control;
@@ -53,13 +53,13 @@ pub(super) fn sheet(sheet: &Sheet, buttons: Buttons) -> Element<'_, Message> {
             ))
             .push(counts);
     }
-    let mut actions = row![space::horizontal()].spacing(8);
-    if sheet.plan.is_some() {
-        actions = actions
-            .push(buttons.secondary("Cancel", Control::Cancel))
-            .push(buttons.secondary("Import rows", Control::Confirm));
+    let bar = if sheet.plan.is_some() {
+        answers([
+            buttons.primary("Import rows", Control::Confirm),
+            buttons.secondary("Cancel", Control::Cancel),
+        ])
     } else {
-        actions = actions.push(buttons.secondary("Close", Control::Cancel));
-    }
-    card("Import rows", body.push(actions))
+        answers([buttons.secondary("Close", Control::Cancel)])
+    };
+    card("Import rows", closes(), body, bar, WIDE)
 }

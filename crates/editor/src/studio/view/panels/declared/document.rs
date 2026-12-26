@@ -26,7 +26,7 @@ impl Studio {
         let exclude = |excluded| act(Act::Exclude(excluded));
         let tool = |tool| act(Act::Tool(tool));
         column![
-            section("⌄  Document"),
+            section("Document"),
             field(
                 "Functions class",
                 crate::access::field(

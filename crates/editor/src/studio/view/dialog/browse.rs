@@ -1,11 +1,11 @@
 //! The integrated file chooser.
 
-use super::{LIST_HEIGHT, card, file, primary, secondary};
+use super::{LIST_HEIGHT, NARROW, answers, card, closes, file, primary, secondary};
 use crate::access::button;
 use crate::studio::Message;
 use crate::studio::files::{Action, Browser, NAME_ID, Purpose};
 use crate::theme;
-use iced::widget::{column, container, row, scrollable, space, text, text_input};
+use iced::widget::{column, container, row, scrollable, text, text_input};
 use iced::{Element, Fill};
 
 const FOLDER_NAME: &str = "Folder inside, or empty for this one";
@@ -131,15 +131,9 @@ pub(super) fn browse(browser: &Browser) -> Element<'_, Message> {
     if browser.busy() {
         body = body.push(text("Reading…").size(12).color(theme::colors().muted));
     }
-    card(
-        title,
-        body.push(
-            row![
-                space::horizontal(),
-                secondary("Cancel", Some(file(Action::Cancel))),
-                primary(accept, idle.then(|| file(Action::Submit))),
-            ]
-            .spacing(8),
-        ),
-    )
+    let bar = answers([
+        primary(accept, idle.then(|| file(Action::Submit))),
+        secondary("Cancel", closes()),
+    ]);
+    card(title, closes(), body, bar, NARROW)
 }

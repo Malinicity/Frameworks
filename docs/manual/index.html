@@ -767,7 +767,7 @@ cargo run --locked -p editor</code></pre>
 <section class="page" id="p-first-launch">
 <nav class="crumbs"><a href="#p-home">Home</a><span>/</span><span>Getting started</span><span>/</span><span>First launch and environment setup</span></nav>
 <h1>First launch and environment setup<a class="anchor" href="#p-first-launch">¶</a></h1>
-<p class="lead">The editor opens on the welcome hub. Before you build a game, tell it where Godot is and let it check that your computer can compile.</p>
+<p class="lead">The editor opens on the Project Browser, the welcome hub. Before you build a game, tell it where Godot is and let it check that your computer can compile.</p>
 <div class="toc-local"><p>On this page</p><ul>
 <li><a href="#p-first-launch--checklist">Checklist</a></li>
 <li><a href="#p-first-launch--hub">The welcome hub</a></li>
@@ -783,15 +783,16 @@ cargo run --locked -p editor</code></pre>
 <ol class="steps">
 <li>Start the editor (see <a href="#p-install--source">Build and start the editor</a>).</li>
 <li>Press the gear (<span class="ui">Preferences</span>) and choose the <span class="ui">Godot 4.8 executable</span>, then <span class="ui">Save</span>.</li>
-<li>Under <span class="ui">Authoring environment</span> press <span class="ui">Check environment</span> and follow what it asks until it says <span class="ui">Ready</span>.</li>
+<li>In the <span class="ui">Authoring</span> section, under <span class="ui">Authoring environment</span>, press <span class="ui">Check environment</span> and follow what it asks until it says <span class="ui">Ready</span>.</li>
 <li>Create a project with <span class="ui">New Project</span>. If it asks for a catalog, press <span class="ui">Prepare Godot 4.8 catalog</span>.</li>
 </ol>
 
 <h2 id="p-first-launch--hub">The welcome hub<a class="anchor" href="#p-first-launch--hub">¶</a></h2>
-<figure><a class="zoom" href="img/welcome.jpg" target="_blank" title="Open at full size"><img src="img/welcome.jpg" alt="The welcome hub with recent projects and start actions" loading="lazy"></a><figcaption>The welcome hub.</figcaption></figure>
-<p>The bar at the top shows <span class="ui">Frameworks</span> and a gear button, <span class="ui">Preferences</span>. The status line at the bottom says what is happening (<span class="ui">Ready</span> when idle). On a wide window the <a href="#p-projects--recent">recent projects</a> are on the left and the actions on the right; on a narrow one the actions come first.</p>
+<figure><a class="zoom" href="img/welcome.jpg" target="_blank" title="Open at full size"><img src="img/welcome.jpg" alt="The Project Browser with a sidebar of ways to start and tiles of recent projects" loading="lazy"></a><figcaption>The Project Browser.</figcaption></figure>
+<p>The bar at the top shows <span class="ui">Frameworks Project Browser</span> and a gear button, <span class="ui">Preferences</span>. A sidebar on the left holds the ways to start; the <a href="#p-projects--recent">recent projects</a> fill the rest as tiles. The bar at the bottom holds <span class="ui">Reopen last project on startup</span>, <span class="ui">Open Project</span> and <span class="ui">Open</span> (the selected tile). The status line under it says what is happening (<span class="ui">Ready</span> when idle). Every question the editor asks (trust, upgrade, recovery and the rest) is a window over this one.</p>
 <div class="table-wrap"><table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
-<tr><td><span class="ui">New Project</span></td><td>Opens the <a href="#p-projects--new">new project form</a>.</td></tr>
+<tr><td><span class="ui">Recent Projects</span></td><td>Shows the <a href="#p-projects--recent">recent project tiles</a>.</td></tr>
+<tr><td><span class="ui">New Project</span></td><td>Opens the <a href="#p-projects--new">new project page</a>.</td></tr>
 <tr><td><span class="ui">Open Project</span></td><td><a href="#p-projects--open">Open an existing project</a>.</td></tr>
 <tr><td><span class="ui">Import Godot Project</span></td><td><a href="#p-projects--import">Review and adopt</a> a Godot project.</td></tr>
 <tr><td><span class="ui">Resume Workspace</span></td><td>Returns to the editor, when there is something to return to.</td></tr>
@@ -802,8 +803,8 @@ cargo run --locked -p editor</code></pre>
 <p>If unsaved work from an earlier session is found, the editor offers to recover it first (see <a href="#p-recovery">Recovery</a>). In the hub, <kbd>Ctrl</kbd>+<kbd>N</kbd> starts a new project and <kbd>Ctrl</kbd>+<kbd>O</kbd> opens one; <kbd>Esc</kbd> goes back one step.</p>
 
 <h2 id="p-first-launch--preferences">Preferences<a class="anchor" href="#p-first-launch--preferences">¶</a></h2>
-<figure><a class="zoom" href="img/preferences.jpg" target="_blank" title="Open at full size"><img src="img/preferences.jpg" alt="The Preferences dialog with engine, project, contrast and environment check" loading="lazy"></a><figcaption>Preferences.</figcaption></figure>
-<p>Open it with the gear button, <span class="ui">File › Preferences…</span>, <span class="ui">Edit › Preferences…</span> or <kbd>Ctrl</kbd>+<kbd>,</kbd>.</p>
+<figure><a class="zoom" href="img/preferences.jpg" target="_blank" title="Open at full size"><img src="img/preferences.jpg" alt="The Preferences window, its three sections listed on the left: engine, project, contrast and environment check" loading="lazy"></a><figcaption>Preferences.</figcaption></figure>
+<p>Open it with the gear button, <span class="ui">File › Preferences…</span>, <span class="ui">Edit › Preferences…</span> or <kbd>Ctrl</kbd>+<kbd>,</kbd>. It has three sections listed on the left: <span class="ui">General</span> (engine, game project folder, reopen), <span class="ui">Appearance</span> (contrast) and <span class="ui">Authoring</span> (the environment check). <span class="ui">Save</span> and <span class="ui">Cancel</span> act on all of them.</p>
 <div class="table-wrap"><table><thead><tr><th>Setting</th><th>Meaning</th><th>Default</th></tr></thead><tbody>
 <tr><td><span class="ui">Godot 4.8 executable</span></td><td>The engine games are built against and run with. You can paste a path copied with Explorer's "Copy as path" (quotes are removed).</td><td>Empty: <code>GDRUST_GODOT_BIN</code> is used</td></tr>
 <tr><td><span class="ui">Game project folder</span></td><td>The folder with <code>project.godot</code> to work in. Naming another folder opens it like any other project.</td><td>Empty: keeps the open project; with none open, Run uses the editor's sandbox project</td></tr>
@@ -935,9 +936,9 @@ entry graphs/main.fwdoc</code></pre>
 <figure><a class="zoom" href="img/new-project.jpg" target="_blank" title="Open at full size"><img src="img/new-project.jpg" alt="The New Project form with name, location and 2D or 3D template" loading="lazy"></a><figcaption>The New Project form.</figcaption></figure>
 <ol class="steps">
 <li>Press <span class="ui">New Project</span> on the hub (or <span class="ui">File › New Project…</span>).</li>
+<li>Pick the <span class="ui">Blank 2D</span> (default) or <span class="ui">Blank 3D</span> card.</li>
+<li>In the bar at the bottom, press <span class="ui">Browse…</span> beside <span class="ui">Project Location</span> and choose the folder that will contain the project.</li>
 <li>Type the <span class="ui">Project Name</span>. It becomes the folder name, the manifest name and the Godot project name.</li>
-<li>Press <span class="ui">Browse…</span> under <span class="ui">Parent Location</span> and choose the folder that will contain the project.</li>
-<li>Pick <span class="ui">Blank 2D</span> (default) or <span class="ui">Blank 3D</span>.</li>
 <li>Check <span class="ui">Project file</span> and <span class="ui">Files to be created</span>, then press <span class="ui">Create</span> (or <kbd>Enter</kbd> in the name field).</li>
 </ol>
 <p>If the form says <span class="ui">Creating a project needs a catalog of a Godot 4.8 engine, and none is stored.</span>, set the engine in <a href="#p-first-launch--preferences">Preferences</a> and press <span class="ui">Prepare Godot 4.8 catalog</span>.</p>
@@ -965,7 +966,7 @@ entry graphs/main.fwdoc</code></pre>
 <ul>
 <li><span class="ui">Open Project</span> (hub) or <span class="ui">File › Open Project…</span>: choose the <code>.fwks</code> file, or <code>project.godot</code> when there is no manifest or it is broken.</li>
 <li><span class="ui">File › Open Folder…</span>: choose a folder and let Frameworks decide what it is.</li>
-<li>Recent projects: press <span class="ui">Open</span> on a row.</li>
+<li>Recent projects: double-click a tile, or select it and press <span class="ui">Open</span>.</li>
 <li>From a terminal or Explorer: pass one manifest path to the editor:
 <pre><code class="lang-powershell">editor.exe "C:\Games\Garden\Garden.fwks"</code></pre></li>
 </ul>
@@ -997,18 +998,18 @@ entry graphs/main.fwdoc</code></pre>
 <tr><td><span class="ui">Not opened yet</span></td><td>A reopen at startup needs a step first.</td><td><span class="ui">Continue</span></td></tr>
 <tr><td><span class="ui">The folder could not be looked at</span></td><td>The inspection task was lost.</td><td><span class="ui">Retry</span></td></tr>
 </tbody></table></div>
-<p>Each step has <span class="ui">Back</span>. Opening another project while one is open first closes the current one, asking about unsaved documents.</p>
+<p>Each step is a window over the Project Browser; its <span class="ui">Back</span> or <span class="ui">Cancel</span> button, or the × in its title bar, leaves it. Opening another project while one is open first closes the current one, asking about unsaved documents.</p>
 
 <h2 id="p-projects--recent">Recent projects<a class="anchor" href="#p-projects--recent">¶</a></h2>
-<p>The left side of the hub lists up to 24 projects, pinned ones first, then the most recently used. Type in <span class="ui">Filter by name or path</span> to narrow it.</p>
-<p>Each row shows the project name (from <code>project.godot</code>, else the folder name), <span class="ui">Pinned</span>, a state (<span class="ui">Available</span>, <span class="ui">Missing</span>, <span class="ui">Access denied</span>, <span class="ui">Unknown</span> or <span class="ui">Checking…</span>), the path, and a detail line: Godot version, manifest name, document count when known, and age (<span class="ui">Today</span>, <span class="ui">Yesterday</span>, <span class="ui">N days ago</span>).</p>
-<div class="table-wrap"><table><thead><tr><th>Button</th><th>Effect</th></tr></thead><tbody>
+<p>The Project Browser shows up to 24 projects as tiles, pinned ones first, then the most recently used. Type in <span class="ui">Filter by name or path</span> to narrow them.</p>
+<p>Each tile shows the project's initial, a state (<span class="ui">Available</span>, <span class="ui">Missing</span>, <span class="ui">Access denied</span>, <span class="ui">Unknown</span> or <span class="ui">Checking…</span>), <span class="ui">Startup</span> and <span class="ui">Pinned</span> when they apply, the project name (from <code>project.godot</code>, else the folder name), a detail line (Godot version, manifest name, document count when known, and age: <span class="ui">Today</span>, <span class="ui">Yesterday</span>, <span class="ui">N days ago</span>) and the path. A click selects a tile; a double click, or <span class="ui">Open</span> in the bottom bar, opens it. The <span class="ui">⋯</span> button or a right click opens its menu:</p>
+<div class="table-wrap"><table><thead><tr><th>Menu item</th><th>Effect</th></tr></thead><tbody>
 <tr><td><span class="ui">Open</span></td><td>Opens the project.</td></tr>
 <tr><td><span class="ui">Pin</span> / <span class="ui">Unpin</span></td><td>Pinned projects stay on top and are never dropped to make room.</td></tr>
 <tr><td><span class="ui">Remove</span></td><td>Takes it off the list only; the project on disk is not touched. If it is also the project reopened or offered at startup, the status says so.</td></tr>
-<tr><td><span class="ui">Locate…</span> (missing folders)</td><td>Choose the moved project's <code>.fwks</code>; its row is updated.</td></tr>
+<tr><td><span class="ui">Locate…</span> (missing folders)</td><td>Choose the moved project's <code>.fwks</code>; its tile is updated.</td></tr>
 </tbody></table></div>
-<p>An empty list says <span class="ui">No recent projects yet.</span>, <span class="ui">No project matches the filter.</span> or, without a state folder, <span class="ui">Recent projects are not kept without a user state folder.</span> If every row is pinned, a new project is not added: <span class="ui">Every recent project is pinned · this one was not added to the list</span>. If the list file is damaged or from another version, you see why and can press <span class="ui">Reset Recent Projects List</span>. Recent <em>documents</em> are a separate list under <span class="ui">File › Open Recent…</span> (see <a href="#p-files">Documents and files</a>).</p>
+<p>An empty list says <span class="ui">No recent projects yet.</span>, <span class="ui">No project matches the filter.</span> or, without a state folder, <span class="ui">Recent projects are not kept without a user state folder.</span> If all 24 are pinned, a new project is not added: <span class="ui">Every recent project is pinned · this one was not added to the list</span>. If the list file is damaged or from another version, you see why and can press <span class="ui">Reset Recent Projects List</span>. Recent <em>documents</em> are a separate list under <span class="ui">File › Open Recent…</span> (see <a href="#p-files">Documents and files</a>).</p>
 
 <h2 id="p-projects--import">Import a Godot project<a class="anchor" href="#p-projects--import">¶</a></h2>
 <p><strong>What it does:</strong> looks at an existing Godot project without running anything, shows what it found, and only after you confirm adds a manifest, optionally a first document with class skeletons, and a migration report. <strong>Your scenes, scripts and project settings are not changed.</strong> Scripts are not translated: the behavior must be rebuilt as graphs or Rust.</p>
@@ -1107,7 +1108,7 @@ entry graphs/main.fwdoc</code></pre>
 
 <h2 id="p-interface--screens">The two screens<a class="anchor" href="#p-interface--screens">¶</a></h2>
 <dl class="def">
-<dt>Welcome screen (hub)</dt><dd>What you see when Frameworks starts without a project to reopen: recent projects, new project, open, import. It has no menu bar. <kbd>Ctrl</kbd>+<kbd>N</kbd> starts a new project there, <kbd>Ctrl</kbd>+<kbd>O</kbd> opens one, and <kbd>Esc</kbd> goes back one step. See <a href="#p-projects">Projects</a>.</dd>
+<dt>Welcome screen (hub, Project Browser)</dt><dd>What you see when Frameworks starts without a project to reopen: recent projects, new project, open, import. It has no menu bar. <kbd>Ctrl</kbd>+<kbd>N</kbd> starts a new project there, <kbd>Ctrl</kbd>+<kbd>O</kbd> opens one, and <kbd>Esc</kbd> goes back one step. See <a href="#p-projects">Projects</a>.</dd>
 <dt>Workspace</dt><dd>The editor itself, described on this page. It opens when a project or document is in front.</dd>
 <dt>Project without visual documents</dt><dd>If the project has no visual documents, the Workspace shows only the message <span class="ui">This project has no visual documents</span> with two buttons, <span class="ui">Open Document</span> and <span class="ui">New Document</span>. There is no toolbar and no canvas. Menu commands that would act on a graph are refused with the status <span class="ui">This project has no visual documents · open or create one</span>.</dd>
 </dl>
@@ -1386,8 +1387,8 @@ entry graphs/main.fwdoc</code></pre>
 <li>On the welcome screen choose <span class="ui">New Project</span> (or <span class="ui">File › New Project…</span>).</li>
 <li>If the form says that no catalog is stored, choose <span class="ui">Prepare Godot 4.8 catalog</span> and wait.</li>
 <li>In <span class="ui">Project Name</span> type <code>Coin Chase</code>.</li>
-<li>Under <span class="ui">Parent Location</span> choose <span class="ui">Browse…</span> and pick a folder. The project folder must be new or empty.</li>
-<li>Choose <span class="ui">Blank 2D</span>, then <span class="ui">Create</span>.</li>
+<li>Beside <span class="ui">Project Location</span> choose <span class="ui">Browse…</span> and pick a folder. The project folder must be new or empty.</li>
+<li>Choose the <span class="ui">Blank 2D</span> card, then <span class="ui">Create</span>.</li>
 </ol>
 <figure><a class="zoom" href="img/new-project.jpg" target="_blank" title="Open at full size"><img src="img/new-project.jpg" alt="The New Project form" loading="lazy"></a><figcaption>The New Project form.</figcaption></figure>
 <p>Frameworks writes these files:</p>
@@ -2218,7 +2219,7 @@ cd Frameworks</code></pre>
 
 <h2 id="p-canvas--context-menus">Right-click menus<a class="anchor" href="#p-canvas--context-menus">¶</a></h2>
 <figure><a class="zoom" href="img/canvas-menu.jpg" target="_blank" title="Open at full size"><img src="img/canvas-menu.jpg" alt="The menu of the empty canvas." loading="lazy"></a><figcaption>The menu of the empty canvas.</figcaption></figure>
-<figure><a class="zoom" href="img/node-menu.jpg" target="_blank" title="Open at full size"><img src="img/node-menu.jpg" alt="The menu of a node, with the Inspector showing the selected node." loading="lazy"></a><figcaption>The menu of a node, with the Inspector showing the selected node.</figcaption></figure>
+<figure><a class="zoom" href="img/node-menu.jpg" target="_blank" title="Open at full size"><img src="img/node-menu.jpg" alt="The menu of a node, over the graph." loading="lazy"></a><figcaption>The menu of a node, over the graph.</figcaption></figure>
 <p>Click the right button <em>without dragging</em> to open a menu for what is under the pointer. If you move more than a few pixels, it pans instead. No menu opens over the minimap. Right-clicking a node that is not selected selects it first.</p>
 <div class="table-wrap"><table><thead><tr><th>You right-click</th><th>Entries</th></tr></thead><tbody>
 <tr><td>Empty canvas</td><td><span class="ui">Add Node…</span>, <span class="ui">Paste</span>, <span class="ui">Frame All</span>, <span class="ui">Validate Graph</span>, <span class="ui">Add Bookmark…</span></td></tr>
@@ -4489,7 +4490,7 @@ cd Frameworks</code></pre>
 </ol>
 <p>With nothing chosen the panel says <code>Choose a widget to see its controls.</code> The Inspector's <span class="ui">Widget</span> section has <span class="ui">Name</span>, <span class="ui">Open panel</span>, <span class="ui">Find references</span>, <span class="ui">Uses in the project</span>, <span class="ui">Rename in the project…</span>, <span class="ui">Duplicate</span> and <span class="ui">Delete</span>. Every change is one step of history (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).</p>
 
-<figure><a class="zoom" href="img/widget.jpg" target="_blank" title="Open at full size"><img src="img/widget.jpg" alt="The widget designer with the tree of controls, the preview picture and the property column" loading="lazy"></a><figcaption>The Widget panel: tree, preview and properties.</figcaption></figure>
+<figure><a class="zoom" href="img/widget.jpg" target="_blank" title="Open at full size"><img src="img/widget.jpg" alt="The widget designer with the tree of controls, the window size with its Show preview button and the property column" loading="lazy"></a><figcaption>The Widget panel: tree, preview size and properties. A project in Safe Mode shows no preview.</figcaption></figure>
 
 <h2 id="p-widgets--panel">The Widget panel<a class="anchor" href="#p-widgets--panel">¶</a></h2>
 <p>Three columns: the <em>outline</em> (the tree of controls, rows like <span class="ui">name  · Class</span> or <span class="ui">name  · widget X</span>, broken ones prefixed with <code>!</code>), the <em>preview</em> picture, and the <em>properties</em> of the chosen control.</p>
@@ -4677,7 +4678,7 @@ cd Frameworks</code></pre>
 <li>Choose a scene in <span class="ui">Scene: choose one  ▾</span>. <span class="ui">Refresh</span> reads them again.</li>
 </ol>
 <p>Only text scenes (<code>.tscn</code>) are listed; with none it says <code>The project has no scene of text (.tscn)</code>. A scene that cannot be read is listed as <code>path cannot be read: why</code>. The picker is disabled while you have staged edits.</p>
-<figure><a class="zoom" href="img/scene.jpg" target="_blank" title="Open at full size"><img src="img/scene.jpg" alt="The Scene panel with the node tree and the fields of the selected node" loading="lazy"></a><figcaption>The Scene panel: node tree on the left, node fields and staged edits.</figcaption></figure>
+<figure><a class="zoom" href="img/scene.jpg" target="_blank" title="Open at full size"><img src="img/scene.jpg" alt="The Scene panel before a scene is chosen, with its scene picker and node buttons" loading="lazy"></a><figcaption>The Scene panel before a scene is chosen. With one chosen it shows the node tree, the node fields and the staged edits.</figcaption></figure>
 
 <h2 id="p-scenes--tree">The tree and its actions<a class="anchor" href="#p-scenes--tree">¶</a></h2>
 <p>Rows read <span class="ui">Scene root</span> and <span class="ui">name  · Class</span>, with <span class="ui">· inherits X</span>, <span class="ui">· instance of X</span> or <span class="ui">· from an instanced scene</span>. A node written inside an instanced scene cannot be changed here: <code>This node is written in an instanced scene. Change it by composing that scene.</code></p>
@@ -5542,7 +5543,7 @@ Potion,25,true
 <li>Press <kbd>F8</kbd> to step to the next node, or <kbd>F5</kbd> to continue.</li>
 <li>Press <kbd>Shift</kbd>+<kbd>F5</kbd> to end the game.</li>
 </ol>
-<figure><a class="zoom" href="img/debugger.jpg" target="_blank" title="Open at full size"><img src="img/debugger.jpg" alt="The Debugger panel while the game is stopped at a breakpoint" loading="lazy"></a><figcaption>The Debugger panel with the game stopped.</figcaption></figure>
+<figure><a class="zoom" href="img/debugger.jpg" target="_blank" title="Open at full size"><img src="img/debugger.jpg" alt="The Execution view of the Debugger panel before a run, with the run and step buttons, the call stack and the values" loading="lazy"></a><figcaption>The Debugger panel before a run. The call stack and the values fill while the game is stopped.</figcaption></figure>
 
 <h2 id="p-debugging--run">Running, pausing and stopping<a class="anchor" href="#p-debugging--run">¶</a></h2>
 <ul>
@@ -5888,7 +5889,7 @@ Potion,25,true
 <p>Open the views from the <span class="ui">Debugger</span> panel (<span class="ui">Profiler</span>, <span class="ui">Async Trace</span>) or with <span class="ui">Debug › Profiler…</span> and <span class="ui">Debug › Async Trace…</span>. With several games, each view shows the selected game; see <a href="#p-debugging--games">Several games at once</a>.</p>
 
 <h2 id="p-profiling--profiler">Profiler<a class="anchor" href="#p-profiling--profiler">¶</a></h2>
-<figure><a class="zoom" href="img/profiler.jpg" target="_blank" title="Open at full size"><img src="img/profiler.jpg" alt="The profiler view listing node costs" loading="lazy"></a><figcaption>The profiler, costliest rows first.</figcaption></figure>
+<figure><a class="zoom" href="img/profiler.jpg" target="_blank" title="Open at full size"><img src="img/profiler.jpg" alt="The profiler view before a run, with the Nodes, Functions, Graphs and Classes tabs and Export CSV" loading="lazy"></a><figcaption>The profiler before a run. A run of a Debug build fills it, costliest rows first.</figcaption></figure>
 <p>The profiler lists what has been spent since the game started, the largest total time first. Choose what a row is with the buttons at the top:</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Scope</th><th>A row is</th><th>Pressing its name</th></tr></thead>
@@ -7127,7 +7128,7 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <tr><td><span class="ui">Import CSV…</span></td><td>Replaces the rows with those of a spreadsheet file.</td></tr>
 <tr><td><span class="ui">Find a row</span></td><td>Shows only rows whose name or any cell contains the text, ignoring case.</td></tr>
 </tbody></table></div>
-<p>Select a row to edit it in the Inspector, under <span class="ui">⌄  Row editor</span>. Text and number fields are applied when you press <kbd>Enter</kbd>; true/false fields are check boxes. A value in a muted tone comes from the structure's default and changes when the default changes. The <span class="ui">↺</span> button (<span class="ui">Leave as declared</span>) returns a field to that default.</p>
+<p>Select a row to edit it in the Inspector, under <span class="ui">Row editor</span>. Text and number fields are applied when you press <kbd>Enter</kbd>; true/false fields are check boxes. A value in a muted tone comes from the structure's default and changes when the default changes. The <span class="ui">↺</span> button (<span class="ui">Leave as declared</span>) returns a field to that default.</p>
 <p>The table's Inspector also has <span class="ui">Open structure</span>, and <span class="ui">Add Get Row</span> and <span class="ui">Add Row Names</span>, which place graph nodes that read the table while the game runs. See <a href="#p-tables-timelines">Data tables and timelines</a>.</p>
 
 <h2 id="p-content--csv">Import rows from a CSV file<a class="anchor" href="#p-content--csv">¶</a></h2>
@@ -7614,7 +7615,7 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <div class="admonition note"><p class="title">Note</p><p>A dialogue is a list of numbered beats, not a node graph with wires. You connect beats by typing the number of the next one.</p></div>
 
 <h2 id="p-dialogues--create">Create a dialogue<a class="anchor" href="#p-dialogues--create">¶</a></h2>
-<figure><a class="zoom" href="img/dialogue.jpg" target="_blank" title="Open at full size"><img src="img/dialogue.jpg" alt="The Dialogue panel with numbered beat cards for lines, answers and actions." loading="lazy"></a><figcaption>The Dialogue panel: one card per beat.</figcaption></figure>
+<figure><a class="zoom" href="img/dialogue.jpg" target="_blank" title="Open at full size"><img src="img/dialogue.jpg" alt="The Dialogue panel with the buttons that add beats and two numbered beat cards, a line and a wait for an event." loading="lazy"></a><figcaption>The Dialogue panel: one card per beat.</figcaption></figure>
 <ol class="steps">
 <li>In the Project Explorer, open <span class="ui">Types</span> and click <span class="ui">+  New dialogue</span>. The status bar shows <span class="ui">Dialogue created</span>.</li>
 <li>Rename it in the Inspector. The name is what your game passes to <code>start_dialogue</code>.</li>
@@ -12438,7 +12439,7 @@ frameworks_generated/
 <h2 id="p-glossary--product">Product and projects<a class="anchor" href="#p-glossary--product">¶</a></h2>
 <dl class="def">
 <dt>Frameworks</dt><dd>The desktop application and the libraries behind it for making Godot 4.8 games with graphs and Rust.</dd>
-<dt>Welcome hub</dt><dd>The start screen: recent projects and the ways to create, open and import.</dd>
+<dt>Welcome hub</dt><dd>The start screen, titled Project Browser: recent projects and the ways to create, open and import.</dd>
 <dt>Workspace</dt><dd>The editing window with its panels, menus and canvas.</dd>
 <dt>Project</dt><dd>A Godot project with one <code>.fwks</code> manifest beside <code>project.godot</code>.</dd>
 <dt>Manifest (<code>.fwks</code>)</dt><dd>The small text file that identifies a project and names its startup document.</dd>

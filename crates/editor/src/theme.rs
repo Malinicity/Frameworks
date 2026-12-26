@@ -253,6 +253,77 @@ pub fn popup(_: &Theme) -> container::Style {
     }
 }
 
+/// The body of a dialog or entry window.
+pub fn window(_: &Theme) -> container::Style {
+    container::Style {
+        background: Some(colors().panel.into()),
+        border: Border {
+            color: colors().border,
+            width: 1.0,
+            radius: 6.0.into(),
+        },
+        shadow: iced::Shadow {
+            color: Color::BLACK.scale_alpha(0.6),
+            offset: iced::Vector::new(0.0, 14.0),
+            blur_radius: 36.0,
+        },
+        ..Default::default()
+    }
+}
+
+/// The title bar of a window, rounded where the window is.
+pub fn window_title(_: &Theme) -> container::Style {
+    rounded(colors().title, iced::border::top(5.0))
+}
+
+/// The bar of answers of a window, rounded where the window is.
+pub fn window_foot(_: &Theme) -> container::Style {
+    rounded(colors().shell, iced::border::bottom(5.0))
+}
+
+/// The bar over a group of fields.
+pub fn category(_: &Theme) -> container::Style {
+    surface(colors().raised)
+}
+
+fn rounded(color: Color, radius: iced::border::Radius) -> container::Style {
+    container::Style {
+        border: Border {
+            radius,
+            ..Default::default()
+        },
+        ..surface(color)
+    }
+}
+
+/// A category bar that opens and closes what is under it.
+pub fn fold(_: &Theme, status: button::Status) -> button::Style {
+    let c = colors();
+    let (text_color, border) = match status {
+        button::Status::Hovered => (c.text, c.selected_border),
+        button::Status::Pressed => (c.accent, c.selected_border),
+        _ => (c.text, Color::TRANSPARENT),
+    };
+    button::Style {
+        background: Some(c.raised.into()),
+        text_color,
+        border: Border {
+            color: border,
+            width: 1.0,
+            radius: 0.0.into(),
+        },
+        ..Default::default()
+    }
+}
+
+/// The weight of a name that heads something.
+pub fn strong() -> iced::Font {
+    iced::Font {
+        weight: iced::font::Weight::Semibold,
+        ..iced::Font::with_name("Segoe UI")
+    }
+}
+
 pub fn scrim(_: &Theme) -> iced::widget::container::Style {
     iced::widget::container::Style {
         background: Some(iced::Color::from_rgba8(5, 7, 10, 0.72).into()),

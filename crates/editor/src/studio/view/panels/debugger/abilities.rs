@@ -98,7 +98,7 @@ fn drawn<'a>(line: &Line<'a>) -> Element<'a, Message> {
         Line::Title(title) => text(*title).size(13).into(),
         Line::Head(columns) => {
             let names = columns.iter().map(|(name, width)| {
-                let name = text(*name).size(12);
+                let name = text(*name).size(12).font(crate::theme::strong());
                 let muted = name.color(crate::theme::colors().muted);
                 muted.width(*width).into()
             });

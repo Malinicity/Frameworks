@@ -41,7 +41,7 @@ impl Studio {
 
     fn machine_form<'a>(&'a self, content: &'a Content) -> Element<'a, Message> {
         let form = column![
-            section("⌄  State machine"),
+            section("State machine"),
             self.name_field(),
             row![action(
                 "Open panel",
@@ -57,7 +57,7 @@ impl Studio {
 
     fn widget_form<'a>(&'a self, content: &'a Content) -> Element<'a, Message> {
         let form = column![
-            section("⌄  Widget"),
+            section("Widget"),
             self.name_field(),
             row![action("Open panel", Some(Message::Dock(DockTab::Widget)))].spacing(6),
             muted("Its controls and their properties are in the panel below the graph."),
@@ -67,7 +67,7 @@ impl Studio {
 
     fn dialogue_form<'a>(&'a self, content: &'a Content) -> Element<'a, Message> {
         let form = column![
-            section("⌄  Dialogue"),
+            section("Dialogue"),
             self.name_field(),
             row![action("Open panel", Some(Message::Dock(DockTab::Dialogue)))].spacing(6),
             muted(
@@ -79,7 +79,7 @@ impl Studio {
 
     fn tree_form<'a>(&'a self, content: &'a Content) -> Element<'a, Message> {
         let form = column![
-            section("⌄  State tree"),
+            section("State tree"),
             self.name_field(),
             row![action(
                 "Open panel",
@@ -95,7 +95,7 @@ impl Studio {
 
     fn query_form<'a>(&'a self, content: &'a Content) -> Element<'a, Message> {
         let form = column![
-            section("⌄  Spatial query"),
+            section("Spatial query"),
             self.name_field(),
             row![action("Open panel", Some(Message::Dock(DockTab::Query)))].spacing(6),
             muted(
@@ -114,7 +114,7 @@ impl Studio {
         let owner = symbols.class(held.owner).map_or("", |class| &*class.name);
         let place = act(Act::Place(Kind::Timeline(content.id)));
         let form = column![
-            section("⌄  Timeline"),
+            section("Timeline"),
             self.name_field(),
             super::property("Belongs to", owner),
             row![
@@ -139,7 +139,7 @@ impl Studio {
         let fields = structure.map_or(&[][..], |held| held.fields.as_slice());
         let place = |kind| Some(act(Act::Place(kind)));
         let mut form = column![
-            section("⌄  Table"),
+            section("Table"),
             self.name_field(),
             row![
                 super::property("Rows of", of),
@@ -152,7 +152,7 @@ impl Studio {
             ]
             .spacing(6)
             .wrap(),
-            section("⌄  Row editor"),
+            section("Row editor"),
         ];
         if fields.is_empty() {
             form = form.push(muted(NO_FIELDS));

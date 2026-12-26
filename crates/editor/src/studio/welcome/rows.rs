@@ -24,6 +24,8 @@ pub fn age(used: u64, now: u64) -> String {
 /// The names that tell the buttons of one row from those of a homonym.
 #[derive(Debug)]
 pub struct Names {
+    pub select: String,
+    pub more: String,
     pub open: String,
     pub pin: String,
     pub remove: String,
@@ -34,6 +36,8 @@ pub struct Names {
 pub struct Row {
     root: PathBuf,
     title: String,
+    /// The letter that stands for the project on its tile.
+    initial: String,
     path: String,
     details: String,
     /// What the path leads to, once it was looked at.
@@ -81,6 +85,8 @@ impl Row {
         let pinned = entry.pinned();
         let named = |verb: &str| [verb, " ", &title, " at ", &path].concat();
         let names = Names {
+            select: named("Select"),
+            more: named("More actions for"),
             open: named("Open"),
             pin: named(if pinned { "Unpin" } else { "Pin" }),
             remove: named("Remove"),
@@ -89,6 +95,7 @@ impl Row {
         Self {
             root: root.to_path_buf(),
             place: card.map(Card::place),
+            initial: title.chars().take(1).flat_map(char::to_uppercase).collect(),
             title,
             path,
             details,
@@ -103,6 +110,10 @@ impl Row {
 
     pub fn title(&self) -> &str {
         &self.title
+    }
+
+    pub fn initial(&self) -> &str {
+        &self.initial
     }
 
     pub fn path(&self) -> &str {

@@ -35,8 +35,11 @@ impl Control {
 }
 
 impl Dialog {
-    /// Buttons in the order they appear. Forms return none: their text fields
-    /// take the ordinary widget focus and submit with Enter.
+    /// Buttons in the order the keyboard reaches them: those of the rows, then
+    /// the left of the bar, then its answers. A decision between doing something
+    /// and nothing starts on nothing, wherever the two are drawn. Forms return
+    /// none: their text fields take the ordinary widget focus and submit with
+    /// Enter.
     fn controls(&self) -> Vec<Control> {
         match self {
             Self::Browse(_)
@@ -60,13 +63,13 @@ impl Dialog {
             Self::Rows(sheet) if sheet.plan.is_none() => Vec::from([Control::Cancel]),
             Self::Rows(_) => Vec::from([Control::Cancel, Control::Confirm]),
             Self::Unsaved { .. } | Self::Unproven { .. } => {
-                Vec::from([Control::Discard, Control::Cancel, Control::Confirm])
+                Vec::from([Control::Discard, Control::Confirm, Control::Cancel])
             }
             // What could not be read cannot be migrated over.
             Self::Migrate(made) if made.blocked() => Vec::from([Control::Cancel]),
             Self::Migrate(_) | Self::Spread(_) => Vec::from([Control::Cancel, Control::Confirm]),
             Self::Conflict { .. } | Self::Unverified { .. } => {
-                Vec::from([Control::Confirm, Control::Cancel, Control::SaveCopy])
+                Vec::from([Control::Confirm, Control::SaveCopy, Control::Cancel])
             }
             Self::Notice { .. } | Self::BuildSettings => Vec::from([Control::Cancel]),
             Self::Diff(diff) => {

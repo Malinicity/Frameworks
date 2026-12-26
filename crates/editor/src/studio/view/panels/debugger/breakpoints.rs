@@ -4,7 +4,7 @@ use crate::studio::build::Target;
 use crate::studio::run::Msg as Run;
 use crate::studio::run::form::{Choice, Form, HitRule, Msg};
 use crate::studio::run::points::{Point, Standing};
-use crate::studio::view::{action, flat};
+use crate::studio::view::{action, flat, proceed};
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{Column, checkbox, column, container, pick_list, row, scrollable, text};
@@ -196,7 +196,7 @@ impl Studio {
         }
         body.push(
             row![
-                action("Apply", Some(asked(Msg::Apply))),
+                proceed("Apply", Some(asked(Msg::Apply))),
                 action("Cancel", Some(asked(Msg::Close))),
             ]
             .spacing(6),

@@ -208,13 +208,12 @@ fn tab_reaches_every_button_of_a_decision_and_enter_activates_it() -> Outcome {
         seen,
         [
             Some(Control::Discard),
-            Some(Control::Cancel),
-            Some(Control::Confirm)
+            Some(Control::Confirm),
+            Some(Control::Cancel)
         ]
     );
     editor.send(Message::FocusStep(false));
     assert_eq!(editor.studio.files.focused(), Some(Control::Discard));
-    editor.send(Message::FocusStep(true));
     editor.send(Message::FocusStep(true));
     assert_eq!(editor.studio.files.focused(), Some(Control::Cancel));
     editor.act(Action::Default);

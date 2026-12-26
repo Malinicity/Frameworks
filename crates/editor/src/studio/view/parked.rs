@@ -1,6 +1,7 @@
-//! A part of the interface that is out of sight and keeps its state: the
-//! Workspace behind the hub, with the pan and zoom of its canvas, and Home
-//! behind a step, with the control that had the keyboard.
+//! A part of the interface that takes no part and keeps its state: out of
+//! sight, the Workspace behind the hub with the pan and zoom of its canvas and
+//! Home behind the form of a new project; in sight, Home behind the dialog of a
+//! step, with the control that had the keyboard.
 
 use crate::studio::Message;
 use iced::advanced::widget::{Tree, tree};
@@ -13,11 +14,18 @@ pub(super) fn kept(inner: Element<'_, Message>, shown: bool) -> Element<'_, Mess
     if shown {
         inner
     } else {
-        Element::new(Parked(inner))
+        Element::new(Parked(inner, false))
     }
 }
 
-struct Parked<'a>(Element<'a, Message>);
+/// `inner` seen behind a dialog: drawn, and reached by neither the pointer nor
+/// the keyboard.
+pub(super) fn behind(inner: Element<'_, Message>) -> Element<'_, Message> {
+    Element::new(Parked(inner, true))
+}
+
+/// The part and whether it is drawn.
+struct Parked<'a>(Element<'a, Message>, bool);
 
 impl Widget<Message, Theme, Renderer> for Parked<'_> {
     fn tag(&self) -> tree::Tag {
@@ -56,13 +64,20 @@ impl Widget<Message, Theme, Renderer> for Parked<'_> {
 
     fn draw(
         &self,
-        _tree: &Tree,
-        _renderer: &mut Renderer,
-        _theme: &Theme,
-        _style: &renderer::Style,
-        _layout: Layout<'_>,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
         _cursor: mouse::Cursor,
-        _viewport: &Rectangle,
+        viewport: &Rectangle,
     ) {
+        if self.1 {
+            // Nothing in it looks hovered.
+            let away = mouse::Cursor::Unavailable;
+            self.0
+                .as_widget()
+                .draw(tree, renderer, theme, style, layout, away, viewport);
+        }
     }
 }

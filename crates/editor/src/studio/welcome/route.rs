@@ -106,11 +106,14 @@ impl Studio {
     }
 
     /// Whether Escape goes back a step of the hub. A dialog is closed first,
-    /// and Home with nothing to dismiss is never left.
+    /// and Home with nothing to dismiss, the menu of a tile included, is never
+    /// left.
     pub(in crate::studio) fn escape_goes_back(&self) -> bool {
         self.files.dialog.is_none()
             && match self.hub.screen {
-                Screen::Welcome(Step::Home) => !matches!(self.hub.shown, Shown::Nothing),
+                Screen::Welcome(Step::Home) => {
+                    !matches!(self.hub.shown, Shown::Nothing) || self.hub.recents.menu().is_some()
+                }
                 Screen::Welcome(_) => true,
                 Screen::Workspace => false,
             }

@@ -1,12 +1,12 @@
 //! Open Recent and Revert to Saved.
 
-use super::{Buttons, LIST_HEIGHT, card, message_text};
+use super::{Bar, Buttons, LIST_HEIGHT, NARROW, WIDE, answers, card, closes, message_text, split};
 use crate::storage;
 use crate::studio::files::{Control, Delivery, Question, RecentChoice, RecentList};
 use crate::studio::welcome::entry::Order;
 use crate::studio::{Message, Studio};
 use crate::theme;
-use iced::widget::{column, container, row, scrollable, space, text};
+use iced::widget::{column, container, row, scrollable, text};
 use iced::{Element, Fill};
 use std::path::{Path, PathBuf};
 
@@ -69,19 +69,17 @@ pub(super) fn recent(list: &RecentList, buttons: Buttons) -> Element<'_, Message
                 .color(theme::colors().muted),
         );
     }
-    let mut actions = row![].spacing(8);
+    let mut bar = answers([buttons.secondary("Close", Control::Cancel)]);
     if !list.items().is_empty() {
         let clear = if list.armed() {
             "Confirm clearing the list"
         } else {
             "Clear list"
         };
-        actions = actions.push(buttons.secondary(clear, Control::Recent(RecentChoice::Clear)));
+        bar.left
+            .push(buttons.secondary(clear, Control::Recent(RecentChoice::Clear)));
     }
-    actions = actions
-        .push(space::horizontal())
-        .push(buttons.secondary("Close", Control::Cancel));
-    card("Open recent", body.push(actions))
+    card("Open recent", closes(), body, bar, NARROW)
 }
 
 /// Files named before a copy replaces them; more are summed up.
@@ -98,17 +96,17 @@ pub(super) fn replace(delivery: &Delivery, buttons: Buttons) -> Element<'_, Mess
     }
     card(
         "Replace what is there?",
+        closes(),
         column![
             message_text("These files are there and hold something else."),
             named,
-            row![
-                space::horizontal(),
-                buttons.secondary("Cancel", Control::Cancel),
-                buttons.primary("Replace", Control::Confirm),
-            ]
-            .spacing(8),
         ]
         .spacing(12),
+        answers([
+            buttons.primary("Replace", Control::Confirm),
+            buttons.secondary("Cancel", Control::Cancel),
+        ]),
+        WIDE,
     )
 }
 
@@ -133,6 +131,7 @@ pub(super) fn unproven(files: &[PathBuf], buttons: Buttons) -> Element<'_, Messa
     }
     card(
         "Finish an interrupted save?",
+        closes(),
         column![
             message_text(
                 "A record of an interrupted save was found, and this editor cannot show that it wrote it. It may come from another profile, another computer or an older version. Nothing has been changed."
@@ -142,15 +141,16 @@ pub(super) fn unproven(files: &[PathBuf], buttons: Buttons) -> Element<'_, Messa
             message_text(
                 "Setting it aside changes no file and keeps the record, renamed. Deciding later asks again at the next start."
             ),
-            row![
-                buttons.secondary("Set aside", Control::Discard),
-                space::horizontal(),
-                buttons.secondary("Decide later", Control::Cancel),
-                buttons.primary("Replace these files", Control::Confirm),
-            ]
-            .spacing(8),
         ]
         .spacing(12),
+        split(
+            buttons.secondary("Set aside", Control::Discard),
+            [
+                buttons.primary("Replace these files", Control::Confirm),
+                buttons.secondary("Decide later", Control::Cancel),
+            ],
+        ),
+        NARROW,
     )
 }
 
@@ -165,6 +165,7 @@ pub(super) fn startup(order: &Order, buttons: Buttons) -> Element<'_, Message> {
     .concat();
     card(
         "Set as Startup Document",
+        closes(),
         column![
             text(storage::display(&order.manifest_path()))
                 .size(12)
@@ -174,33 +175,32 @@ pub(super) fn startup(order: &Order, buttons: Buttons) -> Element<'_, Message> {
             message_text(
                 "Only the project file is replaced. The project opens this document next time."
             ),
-            row![
-                space::horizontal(),
-                buttons.secondary("Cancel", Control::Cancel),
-                buttons.primary("Set as Startup", Control::Confirm),
-            ]
-            .spacing(8),
         ]
         .spacing(12),
+        answers([
+            buttons.primary("Set as Startup", Control::Confirm),
+            buttons.secondary("Cancel", Control::Cancel),
+        ]),
+        NARROW,
     )
 }
 
 pub(super) fn upgrade(path: &Path, buttons: Buttons) -> Element<'_, Message> {
     card(
         "Update the file format?",
+        closes(),
         column![
             location(path),
             message_text(
                 "This document now contains content that needs a newer file format, such as variables, functions or deleted graph identities. Earlier versions of Frameworks may not open it. A copy of the current file is kept next to it, named for its format, before it is replaced."
             ),
-            row![
-                space::horizontal(),
-                buttons.secondary("Cancel", Control::Cancel),
-                buttons.primary("Keep a copy and save", Control::Confirm),
-            ]
-            .spacing(8),
         ]
         .spacing(12),
+        answers([
+            buttons.primary("Keep a copy and save", Control::Confirm),
+            buttons.secondary("Cancel", Control::Cancel),
+        ]),
+        NARROW,
     )
 }
 
@@ -226,17 +226,15 @@ impl Studio {
         }
         card(
             "Revert to saved?",
+            closes(),
             body.push(message_text(
                 "The open document is replaced by the file. Unsaved changes and the undo history of this document are discarded. The file itself is not modified.",
-            ))
-            .push(
-                row![
-                    space::horizontal(),
-                    buttons.secondary("Cancel", Control::Cancel),
-                    buttons.secondary("Revert", Control::Confirm),
-                ]
-                .spacing(8),
+            )),
+            split(
+                buttons.secondary("Revert", Control::Confirm),
+                [buttons.primary("Cancel", Control::Cancel)],
             ),
+            NARROW,
         )
     }
 }
@@ -260,17 +258,11 @@ impl Studio {
                     .color(theme::colors().muted),
             );
         }
-        card(
-            "Save not confirmed",
-            body.push(
-                row![
-                    buttons.secondary("Save a copy…", Control::SaveCopy),
-                    space::horizontal(),
-                    buttons.secondary("Keep editing", Control::Cancel),
-                    buttons.primary("Check again", Control::Confirm),
-                ]
-                .spacing(8),
-            ),
-        )
+        let bar: Bar<'_> = answers([
+            buttons.primary("Check again", Control::Confirm),
+            buttons.secondary("Save a copy…", Control::SaveCopy),
+            buttons.secondary("Keep editing", Control::Cancel),
+        ]);
+        card("Save not confirmed", closes(), body, bar, NARROW)
     }
 }

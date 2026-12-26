@@ -1,11 +1,11 @@
 //! Project Settings: the name and the main scene of the open project.
 
-use super::{card, file, primary, secondary};
+use super::{NARROW, answers, card, category, closes, field, file, primary, secondary};
 use crate::studio::Message;
 use crate::studio::files::Action;
 use crate::studio::project_settings::{Form, Msg, NAME_FIELD};
 use crate::theme;
-use iced::widget::{column, pick_list, row, space, text, text_input};
+use iced::widget::{column, pick_list, text, text_input};
 use iced::{Element, Fill};
 
 fn say(message: Msg) -> Message {
@@ -33,16 +33,12 @@ pub(super) fn project(form: &Form) -> Element<'_, Message> {
         .padding(8)
         .width(Fill);
     let mut body = column![
-        column![
-            label("Project name"),
-            crate::access::field("Project name", name)
-        ]
-        .spacing(4),
-        column![
-            label("Main scene"),
+        category("Project"),
+        field("Project name", crate::access::field("Project name", name)),
+        field(
+            "Main scene",
             crate::access::choice("Main scene", scenes, current, take, list)
-        ]
-        .spacing(4),
+        ),
     ]
     .spacing(12);
     if let Some(error) = form.error() {
@@ -51,15 +47,6 @@ pub(super) fn project(form: &Form) -> Element<'_, Message> {
         body = body.push(label("Reading project.godot…"));
     }
     let save = (ready && !form.saving()).then(|| file(Action::Submit));
-    card(
-        "Project Settings",
-        body.push(
-            row![
-                space::horizontal(),
-                secondary("Cancel", Some(file(Action::Cancel))),
-                primary("Save", save),
-            ]
-            .spacing(8),
-        ),
-    )
+    let bar = answers([primary("Save", save), secondary("Cancel", closes())]);
+    card("Project Settings", closes(), body, bar, NARROW)
 }

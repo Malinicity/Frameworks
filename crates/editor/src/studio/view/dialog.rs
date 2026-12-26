@@ -23,16 +23,16 @@ pub(in crate::studio) use authoring::section as environment;
 pub(in crate::studio) use resource_tools::proposed;
 pub(in crate::studio) use settings::reopen;
 
-use super::{action, line};
+use super::action;
+use super::frame::{self, Bar, NARROW, WIDE, category, field};
 use crate::access::button;
 use crate::storage::{self, Expect, draft};
 use crate::studio::files::{Action, After, Choice, Control, Dialog, Recovery};
 use crate::studio::{Message, Studio};
 use crate::theme;
-use iced::widget::{Column, center, column, container, opaque, row, scrollable, space, text};
+use iced::widget::{column, container, row, scrollable, text};
 use iced::{Element, Fill, Theme};
 
-const WIDTH: u32 = 540;
 const LIST_HEIGHT: u32 = 260;
 
 fn file(action: Action) -> Message {
@@ -82,21 +82,38 @@ impl Buttons {
     }
 }
 
-fn card<'a>(title: &'a str, body: Column<'a, Message>) -> Element<'a, Message> {
-    let content = column![text(title).size(15), line(), body].spacing(12);
-    crate::access::dialog(
-        title,
-        opaque(
-            center(
-                container(content)
-                    .padding(16)
-                    .max_width(WIDTH)
-                    .style(theme::popup),
-            )
-            .padding(12)
-            .style(theme::scrim),
-        ),
-    )
+/// What the close button of a title bar sends: what Cancel and Close send.
+fn closes() -> Option<Message> {
+    Some(file(Action::Cancel))
+}
+
+/// A bar with nothing on its left.
+fn answers<'a, const N: usize>(answers: [Element<'a, Message>; N]) -> Bar<'a> {
+    Bar {
+        left: Vec::new(),
+        answers: Vec::from(answers),
+    }
+}
+
+/// A bar with what discards or removes apart from the answers.
+fn split<'a, const N: usize>(
+    left: Element<'a, Message>,
+    answers: [Element<'a, Message>; N],
+) -> Bar<'a> {
+    Bar {
+        left: Vec::from([left]),
+        answers: Vec::from(answers),
+    }
+}
+
+fn card<'a>(
+    title: &'a str,
+    close: Option<Message>,
+    body: impl Into<Element<'a, Message>>,
+    bar: Bar<'a>,
+    width: u32,
+) -> Element<'a, Message> {
+    frame::modal(title, frame::window(title, close, body, bar, width))
 }
 
 fn message_text(content: &str) -> Element<'_, Message> {
@@ -156,21 +173,22 @@ impl Studio {
                 graphs::impact((plan, symbols), buttons)
             }
             Dialog::Rows(held) => rows::sheet(held, buttons),
+            // Leaving would discard the report, so the title bar offers no way out.
             Dialog::Report(pending) => card(
                 "Project adopted. Migration report was not written.",
+                None,
                 column![
                     text(pending.why()).size(12).color(theme::colors().red),
                     message_text(
                         "Retry Report writes only the report. Continuing without it discards it."
                     ),
-                    row![
-                        space::horizontal(),
-                        buttons.secondary("Continue Without Report", Control::Cancel),
-                        buttons.primary("Retry Report", Control::Confirm),
-                    ]
-                    .spacing(8),
                 ]
                 .spacing(12),
+                split(
+                    buttons.secondary("Continue Without Report", Control::Cancel),
+                    [buttons.primary("Retry Report", Control::Confirm)],
+                ),
+                NARROW,
             ),
             Dialog::Notice {
                 title,
@@ -178,6 +196,7 @@ impl Studio {
                 path,
             } => card(
                 title,
+                closes(),
                 column![
                     message_text(message),
                     container(scrollable(
@@ -188,12 +207,10 @@ impl Studio {
                             .width(iced::Fill),
                     ))
                     .max_height(420),
-                    row![
-                        space::horizontal(),
-                        buttons.primary("Close", Control::Cancel)
-                    ],
                 ]
                 .spacing(12),
+                answers([buttons.primary("Close", Control::Cancel)]),
+                NARROW,
             ),
         })
     }
@@ -213,40 +230,44 @@ impl Studio {
         };
         card(
             "Save changes?",
+            closes(),
             column![
                 text(self.document_name(key)).size(14).color(theme::colors().accent),
                 message_text(
                     "This document has changes that are not saved. Discarding them cannot be undone."
                 ),
-                row![
-                    buttons.secondary(discard, Control::Discard),
-                    space::horizontal(),
-                    buttons.secondary("Cancel", Control::Cancel),
-                    buttons.primary("Save", Control::Confirm),
-                ]
-                .spacing(8),
             ]
             .spacing(12),
+            split(
+                buttons.secondary(discard, Control::Discard),
+                [
+                    buttons.primary("Save", Control::Confirm),
+                    buttons.secondary("Cancel", Control::Cancel),
+                ],
+            ),
+            NARROW,
         )
     }
 
     fn conflict(&self, key: u64, buttons: Buttons) -> Element<'_, Message> {
         card(
             "The file changed on disk",
+            closes(),
             column![
                 text(self.document_name(key)).size(14).color(theme::colors().accent),
                 message_text(
                     "Another program changed or removed this file since it was opened or last saved. Cancel keeps both the file and your changes as they are."
                 ),
-                row![
-                    buttons.secondary("Overwrite", Control::Confirm),
-                    space::horizontal(),
-                    buttons.secondary("Cancel", Control::Cancel),
-                    buttons.primary("Save As…", Control::SaveCopy),
-                ]
-                .spacing(8),
             ]
             .spacing(12),
+            split(
+                buttons.secondary("Overwrite", Control::Confirm),
+                [
+                    buttons.primary("Save As…", Control::SaveCopy),
+                    buttons.secondary("Cancel", Control::Cancel),
+                ],
+            ),
+            NARROW,
         )
     }
 }
@@ -277,14 +298,13 @@ fn confirm(
     let accept = if replace { "Replace" } else { "Save here" };
     card(
         "Confirm location",
-        body.push(
-            row![
-                space::horizontal(),
-                buttons.secondary("Cancel", Control::Cancel),
-                buttons.primary(accept, Control::Confirm),
-            ]
-            .spacing(8),
-        ),
+        closes(),
+        body,
+        answers([
+            buttons.primary(accept, Control::Confirm),
+            buttons.secondary("Cancel", Control::Cancel),
+        ]),
+        NARROW,
     )
 }
 
@@ -372,16 +392,15 @@ fn recover(recovery: &Recovery, buttons: Buttons) -> Element<'_, Message> {
     }
     card(
         "Recover unsaved work",
+        closes(),
         column![
             message_text(
                 "Frameworks closed while these documents had unsaved changes. Nothing is replaced until you save."
             ),
             container(scrollable(rows).width(Fill)).max_height(LIST_HEIGHT + 40),
-            row![
-                space::horizontal(),
-                buttons.secondary("Decide later", Control::Cancel)
-            ],
         ]
         .spacing(12),
+        answers([buttons.secondary("Decide later", Control::Cancel)]),
+        WIDE,
     )
 }

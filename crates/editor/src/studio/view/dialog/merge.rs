@@ -1,11 +1,11 @@
 //! The review of changes another program wrote to the open document's file.
 
 use super::documents::location;
-use super::{Buttons, card, message_text};
+use super::{Buttons, WIDE, answers, card, closes, message_text, split};
 use crate::studio::Message;
 use crate::studio::files::{Control, Review};
 use crate::theme;
-use iced::widget::{column, container, row, scrollable, space, text};
+use iced::widget::{column, container, row, scrollable, text};
 use iced::{Element, Fill};
 use visual::document::Side;
 
@@ -66,26 +66,30 @@ pub(super) fn review(review: &Review, buttons: Buttons) -> Element<'_, Message> 
             list = list.push(text(loss).size(12));
         }
     }
-    let apply = if review.acknowledged {
-        "Remove these and merge"
+    // Once the merge is said to remove things, applying it stands apart.
+    let bar = if review.acknowledged {
+        split(
+            buttons.secondary("Remove these and merge", Control::Confirm),
+            [buttons.primary("Cancel", Control::Cancel)],
+        )
     } else {
-        "Apply merge"
+        answers([
+            buttons.primary("Apply merge", Control::Confirm),
+            buttons.secondary("Cancel", Control::Cancel),
+        ])
     };
     card(
         "Merge changes from the file",
+        closes(),
         column![
             location(review.path()),
             message_text(
                 "The result is one step in history and is not saved until you save it. The file is not modified now."
             ),
             container(scrollable(list).width(Fill)).max_height(360),
-            row![
-                space::horizontal(),
-                buttons.secondary("Cancel", Control::Cancel),
-                buttons.secondary(apply, Control::Confirm),
-            ]
-            .spacing(8),
         ]
         .spacing(12),
+        bar,
+        WIDE,
     )
 }

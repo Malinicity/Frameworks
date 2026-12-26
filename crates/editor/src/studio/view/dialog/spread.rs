@@ -1,6 +1,6 @@
 //! The documents of the project that a new name changes.
 
-use super::{Buttons, card, message_text};
+use super::{Buttons, WIDE, answers, card, closes, message_text};
 use crate::studio::Message;
 use crate::studio::files::Control;
 use crate::studio::navigate::Spread;
@@ -20,19 +20,19 @@ pub(super) fn documents(spread: &Spread, buttons: Buttons) -> Element<'_, Messag
     }
     card(
         "Rename in the project",
+        closes(),
         column![
             text(spread.title.as_str()).size(13),
             message_text(
                 "These documents change and are saved together, with what they had unsaved: all of them or none. Each keeps its own Undo."
             ),
             container(scrollable(list)).max_height(320),
-            row![
-                space::horizontal(),
-                buttons.secondary("Cancel", Control::Cancel),
-                buttons.primary("Rename and save", Control::Confirm),
-            ]
-            .spacing(8),
         ]
         .spacing(12),
+        answers([
+            buttons.primary("Rename and save", Control::Confirm),
+            buttons.secondary("Cancel", Control::Cancel),
+        ]),
+        WIDE,
     )
 }

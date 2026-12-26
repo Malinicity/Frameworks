@@ -1,5 +1,6 @@
 mod dialog;
 mod footer;
+pub(in crate::studio) mod frame;
 pub(super) mod panels;
 mod parked;
 mod safe;
@@ -38,6 +39,11 @@ pub(super) fn action<'a>(label: &'a str, message: Option<Message>) -> crate::acc
         .padding([5, 8])
         .style(theme::control)
         .on_press_maybe(message)
+}
+
+/// The button that takes what a panel holds forward.
+pub(super) fn proceed<'a>(label: &'a str, message: Option<Message>) -> crate::access::Button<'a> {
+    action(label, message).style(theme::primary)
 }
 
 pub(super) fn icon_action(
@@ -151,11 +157,15 @@ impl Studio {
         let hub = matches!(screen, Screen::Welcome(_));
         let home =
             screen == Screen::Welcome(Step::Home) && matches!(self.hub.shown(), Shown::Nothing);
+        // A step is a dialog over Home, which stays in sight; only the form of
+        // a new project takes its place.
+        let form = screen == Screen::Welcome(Step::New);
         // One slot each, so that what is out of sight keeps its state. An
         // empty slot is not `void`, or the stack would leave it out.
         let window = parked::kept(self.editor_window(), !hub);
         let front = match hub {
-            true => parked::kept(self.home_view(), home),
+            true if home || form => parked::kept(self.home_view(), home),
+            true => parked::behind(self.home_view()),
             false => space().into(),
         };
         let step = match screen {

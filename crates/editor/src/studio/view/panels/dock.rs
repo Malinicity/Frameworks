@@ -1,7 +1,7 @@
 use crate::studio::menu::Command;
 use crate::studio::resize::Edge;
 use crate::studio::run::DebugView;
-use crate::studio::view::{action, flat, icon_action, line};
+use crate::studio::view::{action, flat, icon_action, line, proceed};
 use crate::studio::{DOCK_SCROLL_ID, DockTab, GraphTab, Message, Studio};
 use crate::{icons::Icon, theme};
 use iced::widget::{column, container, row, scrollable, space, text};
@@ -32,7 +32,7 @@ impl Studio {
                 text("Compile it to read the Rust it becomes, node by node.")
                     .size(12)
                     .color(theme::colors().muted),
-                action("Compile", Command::Compile.message(self)),
+                proceed("Compile", Command::Compile.message(self)),
             ]
             .spacing(8),
         )

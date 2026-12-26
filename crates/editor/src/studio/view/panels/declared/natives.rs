@@ -18,9 +18,9 @@ const DYNAMIC: &str = "Called by its name. Nothing checks it before the game run
 /// What the Inspector calls a class taken from outside the documents.
 const fn heading(sort: &NativeSort) -> &'static str {
     match sort {
-        NativeSort::Script { path, .. } if path.is_empty() => "⌄  Class of an extension",
-        NativeSort::Script { .. } => "⌄  Script (no longer supported)",
-        _ => "⌄  Class of the engine",
+        NativeSort::Script { path, .. } if path.is_empty() => "Class of an extension",
+        NativeSort::Script { .. } => "Script (no longer supported)",
+        _ => "Class of the engine",
     }
 }
 
@@ -73,7 +73,7 @@ impl Studio {
     ) -> Element<'a, Message> {
         let id = member.id;
         let stated = member.route == Route::Stated;
-        let mut form = column![section("⌄  Member of an object")];
+        let mut form = column![section("Member of an object")];
         form = if stated {
             form.push(self.name_field())
         } else {
@@ -119,11 +119,11 @@ mod tests {
             path: path.into(),
             engine: "Node".into(),
         };
-        assert_eq!(heading(&class("")), "⌄  Class of an extension");
+        assert_eq!(heading(&class("")), "Class of an extension");
         assert_eq!(
             heading(&class("res://a.gd")),
-            "⌄  Script (no longer supported)"
+            "Script (no longer supported)"
         );
-        assert_eq!(heading(&NativeSort::Class), "⌄  Class of the engine");
+        assert_eq!(heading(&NativeSort::Class), "Class of the engine");
     }
 }

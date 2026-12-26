@@ -85,7 +85,7 @@ const fn side_name(side: WidgetSide) -> &'static str {
 }
 
 fn section<'a>(name: &'static str) -> Element<'a, Message> {
-    text(name).size(12).into()
+    crate::studio::view::frame::category(name)
 }
 
 impl Studio {

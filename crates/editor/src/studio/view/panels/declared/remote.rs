@@ -68,7 +68,7 @@ pub(super) fn form<'a>(
         id,
         remote: on.then(Remote::default),
     });
-    let mut form = column![section("⌄  Network"), mark].spacing(10);
+    let mut form = column![section("Network"), mark].spacing(10);
     let Some(remote) = function.remote else {
         return Some(form.into());
     };

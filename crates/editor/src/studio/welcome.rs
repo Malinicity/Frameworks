@@ -403,6 +403,7 @@ impl Hub {
         self.recovered = None;
         self.entering = None;
         self.decided = None;
+        self.recents.close_menu();
         self.stop();
         self.adoption.abandon();
         if self.screen == Screen::Welcome(Step::Inspecting) {

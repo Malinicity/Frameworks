@@ -1,16 +1,17 @@
 //! The run of one tool (what it takes, what it works on, what it would change, applying it) and
 //! the history of what was applied.
 
-use super::{LIST_HEIGHT, card, file, message_text, primary, secondary};
+use super::{
+    Bar, LIST_HEIGHT, NARROW, answers, card, closes, message_text, primary, secondary, split,
+};
 use crate::access::button;
 use crate::storage::resource_tools::Aside;
 use crate::studio::Message;
-use crate::studio::files::Action;
 use crate::studio::resource_tools::{Form, History, Msg, Run, Stage};
 use crate::studio::trust::SAFE_MODE;
 use crate::theme;
 use builder::{Proposal, SceneNode};
-use iced::widget::{Column, Row, column, container, row, scrollable, space, text};
+use iced::widget::{Column, column, container, row, scrollable, space, text};
 use iced::{Element, Fill};
 use visual::catalog::Catalog;
 
@@ -262,34 +263,36 @@ fn unrecognised(at: usize, held: &Aside, busy: bool) -> Column<'_, Message> {
 }
 
 /// A run of the tool offers what moves it forward from its stage; the history, what was applied.
-fn buttons<'a>(form: &Form, history: &History, blocked: Option<&'static str>) -> Row<'a, Message> {
+fn buttons<'a>(form: &Form, history: &History, blocked: Option<&'static str>) -> Bar<'a> {
     let safe = blocked == Some(SAFE_MODE);
     let undo = secondary(
         "Undo",
         (!safe && history.can_undo()).then_some(say(Msg::Undo)),
     );
-    let close = secondary("Close", Some(file(Action::Cancel)));
-    let cancel = secondary("Cancel", Some(file(Action::Cancel)));
-    let end = row![space::horizontal()].spacing(8);
+    let close = secondary("Close", closes());
+    let cancel = secondary("Cancel", closes());
     let Some(run) = &form.run else {
         let redo = secondary(
             "Redo",
             (!safe && history.can_redo()).then_some(say(Msg::Redo)),
         );
-        return row![undo, redo, space::horizontal(), close].spacing(8);
+        return Bar {
+            left: Vec::from([undo, redo]),
+            answers: Vec::from([close]),
+        };
     };
     match &form.stage {
         Stage::Idle => {
             let ready = blocked.is_none() && !run.waiting();
-            end.push(cancel)
-                .push(primary("Run", ready.then_some(say(Msg::Preview))))
+            let start = primary("Run", ready.then_some(say(Msg::Preview)));
+            answers([start, cancel])
         }
-        Stage::Running(_) => end.push(cancel),
-        Stage::Proposed(held, _) if !held.is_empty() => end
-            .push(cancel)
-            .push(primary("Apply", Some(say(Msg::Apply)))),
-        Stage::Proposed(..) | Stage::Applying => end.push(close),
-        Stage::Applied => end.push(undo).push(close),
+        Stage::Running(_) => answers([cancel]),
+        Stage::Proposed(held, _) if !held.is_empty() => {
+            answers([primary("Apply", Some(say(Msg::Apply))), cancel])
+        }
+        Stage::Proposed(..) | Stage::Applying => answers([close]),
+        Stage::Applied => split(undo, [close]),
     }
 }
 
@@ -364,8 +367,7 @@ pub(super) fn resource_tools<'a>(
             }
         }
     }
-    card(
-        run.map_or("Tool History", |run| &run.label),
-        body.push(buttons(form, history, blocked)),
-    )
+    let title = run.map_or("Tool History", |run| &run.label);
+    let bar = buttons(form, history, blocked);
+    card(title, closes(), body, bar, NARROW)
 }

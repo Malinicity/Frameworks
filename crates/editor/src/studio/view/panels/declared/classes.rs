@@ -35,7 +35,7 @@ fn had<'a>(authoring: &'a Authoring, class: &'a Class) -> Element<'a, Message> {
     if known.is_empty() {
         return rows.into();
     }
-    rows = rows.push(section("⌄  Interfaces"));
+    rows = rows.push(section("Interfaces"));
     let owed = authoring.owed(class.id);
     for (id, name) in known {
         let has = class.implements.contains(&id);
@@ -142,11 +142,11 @@ impl Studio {
         }
         if interface {
             let form = column![
-                section("⌄  Interface"),
+                section("Interface"),
                 self.name_field(),
                 chooser("Its objects extend", bases, class.base, Act::Base),
                 muted(STATED),
-                section("⌄  Functions"),
+                section("Functions"),
                 members,
             ];
             return self.finish(form, id);
@@ -156,7 +156,7 @@ impl Studio {
             action("+  Timeline", Some(create))
         });
         let form = column![
-            section("⌄  Class"),
+            section("Class"),
             self.name_field(),
             chooser("Base", bases, class.base, Act::Base),
             self.engine_bases(),
@@ -174,7 +174,7 @@ impl Studio {
             required,
             had(authoring, class),
             self.starts(symbols, class),
-            section("⌄  Members"),
+            section("Members"),
             members,
             self.construction(symbols, class),
             row![
@@ -239,7 +239,7 @@ impl Studio {
         if inherited.is_empty() {
             return rows.into();
         }
-        rows = rows.push(section("⌄  Inherited values"));
+        rows = rows.push(section("Inherited values"));
         for (member, name) in inherited {
             let typed = self.declarations.start.as_ref();
             let typed = typed.filter(|(held, _)| *held == member);

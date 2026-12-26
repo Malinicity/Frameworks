@@ -1,6 +1,6 @@
 //! The list of the commands with their keys, which are changed here.
 
-use super::{card, file};
+use super::{WIDE, card, closes, file, secondary, split};
 use crate::access::{button, field};
 use crate::studio::bindings::{self, Chord, Form, Msg, ROWS};
 use crate::studio::files::Action;
@@ -122,14 +122,12 @@ pub(super) fn editor(form: &Form) -> Element<'_, Message> {
     if let Some(asked) = asked(form, &titles) {
         body = body.push(asked);
     }
-    let footer = row![
-        small("Reset All", ask(Msg::ResetAll)),
-        space::horizontal(),
-        small("Close", file(Action::Cancel)),
-    ];
+    let bar = split(
+        secondary("Reset All", Some(ask(Msg::ResetAll))),
+        [secondary("Close", closes())],
+    );
+    // Room for the scroll bar, which is drawn over what it scrolls.
     let body = body
-        // Room for the scroll bar, which is drawn over what it scrolls.
-        .push(scrollable(list.padding(iced::Padding::ZERO.right(14))).height(super::LIST_HEIGHT))
-        .push(footer);
-    card("Keyboard Shortcuts", body)
+        .push(scrollable(list.padding(iced::Padding::ZERO.right(14))).height(super::LIST_HEIGHT));
+    card("Keyboard Shortcuts", closes(), body, bar, WIDE)
 }

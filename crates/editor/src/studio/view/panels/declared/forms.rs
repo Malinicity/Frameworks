@@ -155,7 +155,7 @@ impl Studio {
             if foreign {
                 return Some(self.foreign_form(authoring, id, &uses));
             }
-            let title = "⌄  Structure";
+            let title = "Structure";
             let form = self.typed_form(symbols, id, title, Rows::FIELDS, &uses);
             let table = act(Act::Create(NewSymbol::Table(id)));
             let table = action("+  New table of these", Some(table));
@@ -170,13 +170,13 @@ impl Studio {
             if foreign {
                 return Some(self.foreign_form(authoring, id, &uses));
             }
-            let title = "⌄  Enumeration";
+            let title = "Enumeration";
             return Some(self.typed_form(symbols, id, title, Rows::CASES, &uses));
         }
         if let Some(signal) = symbols.signal(id) {
             let [joins, ..] = Listen::of(id);
             let form = column![
-                section("⌄  Signal"),
+                section("Signal"),
                 self.name_field(),
                 membership(symbols, signal.owner, signal.visibility, true),
                 row![
@@ -201,9 +201,9 @@ impl Studio {
             let collapsed = item.parent.is_some();
             let form = column![
                 section(if collapsed {
-                    "⌄  Collapsed graph"
+                    "Collapsed graph"
                 } else {
-                    "⌄  Macro"
+                    "Macro"
                 }),
                 self.name_field(),
                 row![
@@ -261,7 +261,7 @@ impl Studio {
         let id = function.id;
         let inside = owner(self) == Some(id);
         let mut form = column![
-            section("⌄  Function"),
+            section("Function"),
             self.name_field(),
             muted("Press Enter to apply the name. Calls follow it."),
             membership(symbols, function.owner, function.visibility, false),
@@ -363,7 +363,7 @@ impl Studio {
             Scope::Class(class) => membership(symbols, Some(class), variable.visibility, false),
         };
         let form = column![
-            section("⌄  Variable"),
+            section("Variable"),
             self.name_field(),
             place,
             field(
@@ -414,7 +414,7 @@ impl Studio {
             ),
             muted("Press Enter to apply a name or a default value."),
             self.export_form(authoring, variable),
-            section("⌄  Use in the open graph"),
+            section("Use in the open graph"),
             nodes.into(),
         ];
         // A local is used only inside the function that declares it.

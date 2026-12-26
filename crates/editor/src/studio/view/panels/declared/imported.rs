@@ -35,7 +35,7 @@ impl Studio {
         uses: &[(&'static str, Kind)],
     ) -> Element<'a, Message> {
         let symbols = authoring.symbols();
-        let mut form = column![section("⌄  Declared elsewhere")];
+        let mut form = column![section("Declared elsewhere")];
         if let Some(name) = declared_name(authoring, id) {
             form = form.push(text(name).size(13));
         }
@@ -85,11 +85,11 @@ impl Studio {
         let import = authoring.symbols().import(id)?;
         let mut form = column![
             section(if matches!(resolved, ImportedClass::Widget { .. }) {
-                "⌄  Imported widget"
+                "Imported widget"
             } else if import.symbol.is_some() {
-                "⌄  Imported class"
+                "Imported class"
             } else {
-                "⌄  Imported functions"
+                "Imported functions"
             }),
             self.name_field()
         ];

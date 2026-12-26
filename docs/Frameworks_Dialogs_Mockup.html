@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frameworks · Entry windows and popups</title>
+<style>
+:root{--canvas:#151515;--shell:#1c1c1d;--panel:#232324;--raised:#2b2b2c;--control:#252526;--border:#3b3b3d;--text:#f2f0ec;--muted:#b5b2ad;--accent:#d4a86a;--green:#8ab99a;--red:#d78480;--title:#181819;--selected:#38312a;--selline:#69533b}
+*{box-sizing:border-box}
+body{margin:0;background:#0d0d0d;color:var(--text);font:13px "Segoe UI",system-ui,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:22px;margin:0 0 6px}
+h2{font-size:16px;margin:40px 0 4px;scroll-margin-top:52px}
+p{margin:0 0 10px}
+.note{color:var(--muted)}
+nav{position:sticky;top:0;background:#0d0d0d;padding:10px 0;display:flex;flex-wrap:wrap;gap:6px;z-index:2}
+nav a{color:var(--muted);text-decoration:none;border:1px solid var(--border);border-radius:4px;padding:4px 9px}
+nav a:hover{color:var(--accent);border-color:var(--selline)}
+.win{background:var(--canvas);border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-top:8px}
+.bar{display:flex;justify-content:space-between;background:var(--title);padding:7px 12px;border-bottom:1px solid var(--border);color:var(--muted)}
+.bar b{color:var(--text);font-weight:600}
+.browser{display:grid;grid-template-columns:200px 1fr;min-height:430px}
+.side{background:var(--shell);border-right:1px solid var(--border);padding:10px}
+.side div{padding:10px 12px;border-radius:5px;margin-bottom:4px;border:1px solid transparent}
+.side .on{background:var(--selected);border-color:var(--selline);color:var(--accent)}
+.side small{display:block;color:var(--muted)}
+.body{padding:14px;min-width:0}
+.input{display:block;background:var(--control);border:1px solid var(--border);border-radius:4px;padding:7px 10px;color:var(--muted);min-width:0}
+.tiles{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}
+.tile{width:168px;background:var(--panel);border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.tile.on{border-color:var(--accent)}
+.thumb{height:96px;display:flex;align-items:center;justify-content:center;font-size:34px;background:var(--raised);color:var(--accent)}
+.tile div.meta{padding:8px}
+.tile small{display:block;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{float:right;font-size:11px;color:var(--green)}
+.tag.bad{color:var(--red)}
+.ctx{align-self:center;width:150px;background:var(--raised);border:1px solid var(--border);border-radius:5px;padding:4px;box-shadow:0 8px 20px #000a}
+.ctx div{padding:6px 10px;border-radius:3px}
+.ctx div:first-child{background:var(--selected)}
+.foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;border-top:1px solid var(--border);padding:12px 14px;background:var(--shell)}
+.foot .grow{margin-right:auto}
+.btn{display:inline-block;background:var(--control);border:1px solid var(--border);border-radius:4px;padding:6px 14px;white-space:nowrap}
+.btn.main{background:var(--selected);border-color:var(--selline);color:var(--accent)}
+.link{color:var(--accent);text-decoration:underline}
+.stage{background:#101010;padding:34px 16px;display:flex;justify-content:center}
+.dlg{width:640px;max-width:100%;background:var(--panel);border:1px solid var(--border);border-radius:6px;box-shadow:0 18px 40px #000c;overflow:hidden}
+.dlg.wide{width:900px}
+.dhead{display:flex;background:var(--title);padding:8px 12px;border-bottom:1px solid var(--border)}
+.dhead span:first-child{flex:1;text-align:center}
+.dbody{padding:16px}
+.field{display:grid;grid-template-columns:190px 1fr;gap:8px;align-items:center;margin-bottom:8px}
+.field>span:first-child{color:var(--muted)}
+.cat{background:var(--raised);padding:5px 10px;margin:12px -16px 10px;border-block:1px solid var(--border);font-weight:600}
+.cat:first-child{margin-top:-16px}
+.tree{background:var(--canvas);border:1px solid var(--border);border-radius:4px;padding:8px;line-height:1.9}
+.tree .in{padding-left:18px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--muted);font-weight:600}
+.prog{height:8px;background:var(--control);border-radius:4px;overflow:hidden;margin:10px 0}
+.prog i{display:block;width:38%;height:100%;background:var(--accent)}
+.two{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
+.two>:first-child{flex:1 1 220px;min-width:0}
+.two>:last-child{flex:0 1 280px}
+.prefs{display:grid;grid-template-columns:170px 1fr;min-height:260px}
+.prefs .side{padding:8px}
+.warn{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<h1>Entry windows and popups</h1>
+<p class="note">Approved by the owner and built on 2026-12-25; the rules are in editor-design.md, "Windows, dialogs and forms". The shapes follow Unreal's Project Browser, Convert Project, Asset Report, Restore Packages and Editor Preferences. Colors are Frameworks'. Labels and buttons are the editor's own.</p>
+<nav>
+<a href="#home">Home</a><a href="#new">New Project</a><a href="#upgrade">Upgrade</a><a href="#trust">Trust</a><a href="#review">Review</a><a href="#repair">Repair</a><a href="#progress">Progress</a><a href="#question">Question</a><a href="#list">List</a><a href="#form">Form</a><a href="#picker">Picker</a><a href="#prefs">Preferences</a><a href="#all">Every popup</a>
+</nav>
+
+<h2 id="home">1 · Home, as a project browser</h2>
+<p class="note">Projects become tiles. Pin, Remove and Locate move to the tile's right-click menu.</p>
+<div class="win">
+<div class="bar"><b>Frameworks Project Browser</b><span>&#9881; &nbsp; &#8211; &nbsp; &#9633; &nbsp; &#10005;</span></div>
+<div class="browser">
+<div class="side"><div class="on">Recent Projects</div><div>New Project</div><div>Import Godot Project</div><div>Authoring environment<small>Not checked · Check environment</small></div></div>
+<div class="body">
+<span class="input">Filter by name or path</span>
+<div class="tiles">
+<div class="tile on"><div class="thumb">C</div><div class="meta"><span class="tag">Available</span>Coin Chase<small>Godot 4.8 · Today</small><small>…\tutorial\Coin Chase</small></div></div>
+<div class="tile"><div class="thumb">A</div><div class="meta"><span class="tag">Startup</span>Action Sample<small>Godot 4.8 · Today</small><small>…\FrameworksDemo\game</small></div></div>
+<div class="tile"><div class="thumb">?</div><div class="meta"><span class="tag bad">Missing</span>Old Test<small>Godot 4.8 · 3 days</small><small>Folder not found</small></div></div>
+<div class="ctx"><div>Open</div><div>Pin</div><div>Remove</div><div>Locate…</div></div>
+</div>
+</div>
+</div>
+<div class="foot"><span class="grow">&#9745; Reopen last project on startup</span><span class="btn">Open Project…</span><span class="btn main">Open</span></div>
+</div>
+
+<h2 id="new">2 · New Project, in the same window</h2>
+<p class="note">Templates as cards, what the chosen one is on the right, name and location at the bottom.</p>
+<div class="win">
+<div class="bar"><b>Frameworks Project Browser</b><span>&#9881; &nbsp; &#8211; &nbsp; &#9633; &nbsp; &#10005;</span></div>
+<div class="browser">
+<div class="side"><div>Recent Projects</div><div class="on">New Project</div><div>Import Godot Project</div></div>
+<div class="body two">
+<div class="tiles" style="margin-top:0;align-content:flex-start">
+<div class="tile on"><div class="thumb">2D</div><div class="meta">Blank 2D</div></div>
+<div class="tile"><div class="thumb">3D</div><div class="meta">Blank 3D</div></div>
+</div>
+<div class="tree"><div class="thumb" style="height:120px">2D</div><p style="margin-top:10px"><b>Blank 2D</b></p><p class="note">An empty Godot 4.8 project in 2D.</p><p class="warn">Creating a project needs a catalog of a Godot 4.8 engine, and none is stored.</p><span class="btn">Prepare Godot 4.8 catalog</span></div>
+</div>
+</div>
+<div class="foot"><span class="grow row">Project Location <span class="input" style="width:250px">No folder chosen</span><span class="btn">Browse…</span></span><span class="row">Project Name <span class="input" style="width:170px">My Game</span></span><span class="btn main">Create</span><span class="btn">Cancel</span></div>
+</div>
+
+<h2 id="upgrade">3 · Upgrade Project, a dialog over Home</h2>
+<div class="win"><div class="stage"><div class="dlg">
+<div class="dhead"><span>Upgrade Project</span><span>&#10005;</span></div>
+<div class="dbody">
+<p>This engine project has documents and no project file.</p>
+<div class="field"><span>Project file to write</span><span class="input">C:\…\game\game.fwks</span></div>
+<div class="field"><span>Startup document</span><span class="row"><span class="btn main">smith.fwdoc</span></span></div>
+<p class="note">Only the project file is written, naming this document. Nothing else is created or changed.</p>
+<p>Trust and open this project? Building or running it can execute Rust build scripts, procedural macros and native libraries from this folder. Only trust projects whose source you know.</p>
+</div>
+<div class="foot"><span class="grow link">Open Document…</span><span class="btn main">Upgrade and Open in Safe Mode</span><span class="btn">Upgrade, Trust and Open</span><span class="btn">Cancel</span></div>
+</div></div></div>
+
+<h2 id="trust">4 · Trust Project</h2>
+<div class="win"><div class="stage"><div class="dlg">
+<div class="dhead"><span>Trust Project</span><span>&#10005;</span></div>
+<div class="dbody"><p class="note">C:\…\FrameworksDemo\game</p><p>Trust and open this project? Building or running it can execute Rust build scripts, procedural macros and native libraries from this folder. Only trust projects whose source you know.</p></div>
+<div class="foot"><span class="btn main">Open in Safe Mode</span><span class="btn">Trust and Open</span><span class="btn">Cancel</span></div>
+</div></div></div>
+
+<h2 id="review">5 · Review Project, as a report</h2>
+<p class="note">What would be written is a tree on the left, the decisions on the right.</p>
+<div class="win"><div class="stage"><div class="dlg wide">
+<div class="dhead"><span>Review Project</span><span>&#10005;</span></div>
+<div class="dbody">
+<p class="note">C:\…\my_godot_game</p>
+<div class="two">
+<div>
+<p><b>Files to be created</b></p>
+<div class="tree">&#9662; my_godot_game<div class="in">my_godot_game.fwks</div><div class="in">FRAMEWORKS_MIGRATION.md</div><div class="in">&#9662; class skeletons<div class="in">player.fwdoc</div></div></div>
+<p style="margin-top:12px"><b>Inventory</b></p>
+<div class="tree">res://player.gd <span class="note">· script, listed with its reason</span><br>res://main.tscn <span class="note">· scene</span></div>
+<p class="row" style="margin-top:8px"><span class="btn">Previous</span><span class="btn">Next</span></p>
+</div>
+<div class="tree">
+<p><b>Decisions</b></p>
+<p>&#9673; Create visual workspace<br>&#9675; Register without visual documents</p>
+<p>&#9745; Generate class skeletons<br>&#9745; Write FRAMEWORKS_MIGRATION.md</p>
+<p class="note">Execution: no migration blockers were found.</p>
+</div>
+</div>
+</div>
+<div class="foot"><span class="btn main">Adopt and Open in Safe Mode</span><span class="btn">Adopt, Trust and Open</span><span class="btn">Cancel</span></div>
+</div></div></div>
+
+<h2 id="repair">6 · Repair Project</h2>
+<div class="win"><div class="stage"><div class="dlg">
+<div class="dhead"><span>Repair Project</span><span>&#10005;</span></div>
+<div class="dbody">
+<div class="field"><span>Project file to replace</span><span class="input">C:\…\game\game.fwks</span></div>
+<div class="field"><span>Current startup document</span><span class="input">graphs/old.fwdoc</span></div>
+<div class="field"><span>Startup document</span><span class="row"><span class="btn main">smith.fwdoc</span><span class="btn">Open Document…</span></span></div>
+<p class="note">Repairing grants no permission to run the project.</p>
+</div>
+<div class="foot"><span class="btn main">Repair</span><span class="btn">Cancel</span></div>
+</div></div></div>
+
+<h2 id="progress">7 · Inspecting and writing, as a progress dialog</h2>
+<div class="win"><div class="stage"><div class="dlg">
+<div class="dhead"><span>Inspecting…</span><span>&#10005;</span></div>
+<div class="dbody"><p class="note">C:\…\FrameworksDemo\game</p><div class="prog"><i></i></div></div>
+<div class="foot"><span class="btn">Cancel</span></div>
+</div></div></div>
+
+<h2 id="question">8 · Popup shape: question</h2>
+<p class="note">A title, one sentence, the thing it is about, and the answers at the bottom right.</p>
+<div class="win"><div class="stage"><div class="dlg">
+<div class="dhead"><span>Save changes?</span><span>&#10005;</span></div>
+<div class="dbody"><p class="warn">own</p><p>This document has changes that are not saved. Discarding them cannot be undone.</p></div>
+<div class="foot"><span class="btn grow">Discard changes</span><span class="btn main">Save</span><span class="btn">Cancel</span></div>
+</div></div></div>
+
+<h2 id="list">9 · Popup shape: list or report</h2>
+<div class="win"><div class="stage"><div class="dlg wide">
+<div class="dhead"><span>Recover unsaved work</span><span>&#10005;</span></div>
+<div class="dbody"><p>Frameworks closed while these documents had unsaved changes. Nothing is replaced until you save.</p>
+<table><tr><th>Document</th><th>Contents</th><th></th></tr>
+<tr><td>…\Coin Chase\graphs\main.fwdoc</td><td>2 graphs · 1 node</td><td class="row"><span class="btn main">Recover</span><span class="btn">Keep both</span><span class="btn">Discard</span></td></tr>
+<tr><td>…\game\smith.fwdoc</td><td>5 graphs · 12 nodes</td><td class="row"><span class="btn main">Recover</span><span class="btn">Keep both</span><span class="btn">Discard</span></td></tr></table></div>
+<div class="foot"><span class="btn">Decide later</span></div>
+</div></div></div>
+
+<h2 id="form">10 · Popup shape: form</h2>
+<p class="note">Fields under category bars, names on the left and values on the right.</p>
+<div class="win"><div class="stage"><div class="dlg">
+<div class="dhead"><span>Project Settings</span><span>&#10005;</span></div>
+<div class="dbody"><div class="cat">Project</div>
+<div class="field"><span>Project name</span><span class="input">game</span></div>
+<div class="field"><span>Main scene</span><span class="input">res://top.tscn</span></div></div>
+<div class="foot"><span class="btn main">Save</span><span class="btn">Cancel</span></div>
+</div></div></div>
+
+<h2 id="picker">11 · Popup shape: picker</h2>
+<div class="win"><div class="stage"><div class="dlg">
+<div class="dhead"><span>Scenes of the project</span><span>&#10005;</span></div>
+<div class="dbody"><span class="input">Filter by name or class</span>
+<div class="tree" style="margin-top:8px">&#9662; res://top.tscn <span class="note">Node2D</span><div class="in">The scene itself</div><div class="in" style="background:var(--selected)">One <span class="note">Node2D</span></div><div class="in">Two <span class="note">Node2D</span></div></div></div>
+<div class="foot"><span class="btn main">Use the scene</span><span class="btn">Close</span></div>
+</div></div></div>
+
+<h2 id="prefs">12 · Preferences, as a window with sections</h2>
+<div class="win"><div class="stage"><div class="dlg wide">
+<div class="dhead"><span>Preferences</span><span>&#10005;</span></div>
+<div class="prefs">
+<div class="side"><div class="on">General</div><div>Appearance</div><div>Authoring</div></div>
+<div class="dbody"><div class="cat">General</div>
+<div class="field"><span>Godot 4.8 executable</span><span class="row"><span class="input" style="flex:1">C:\Godot\Godot_v4.8-stable_win64.exe</span><span class="btn">Default</span></span></div>
+<div class="field"><span>Game project folder</span><span class="row"><span class="input" style="flex:1">Folder with project.godot</span><span class="btn">Default</span></span></div>
+<div class="field"><span>Reopen Last Project</span><span>&#9745;</span></div>
+<p class="note">Build and Run use the engine chosen here, else GDRUST_GODOT_BIN; Run uses the open project, else the sandbox. Changes apply to the next Build and Run.</p></div>
+</div>
+<div class="foot"><span class="btn main">Save</span><span class="btn">Cancel</span></div>
+</div></div></div>
+
+<h2 id="all">Every popup and the shape it takes</h2>
+<table>
+<tr><th>Shape</th><th>Popups that take it</th></tr>
+<tr><td>Question</td><td>Save changes · File changed on disk · Confirm where to save · Upgrade an old document file · Change startup document · Interrupted save to apply · Save not verified · Revert · Delete graph · Migration report not written · Notice · Upgrade Project · Trust Project · Repair Project</td></tr>
+<tr><td>List or report</td><td>Recover unsaved work · What a declaration change removes · Copies that would replace files · Rows a spreadsheet would change · Engine members a new library changes · What a rename changes in other documents · Merge · Compare with a file · Review Project</td></tr>
+<tr><td>Form</td><td>Graph name · Project Settings · Build settings · Export · Formula to nodes · Editor tool run and Tool History</td></tr>
+<tr><td>Picker</td><td>Open file browser · Scenes, nodes and resources · Recent documents · Connection offers · Command list · Startup document</td></tr>
+<tr><td>Preferences window</td><td>Preferences · Keyboard shortcuts</td></tr>
+<tr><td>Progress</td><td>Inspecting · Creating or writing the project</td></tr>
+<tr><td>Unchanged</td><td>Menus, context menus and the node search, which Unreal draws as dark lists too</td></tr>
+</table>
+<p class="note" style="margin-top:12px">Every dialog gets the same parts: a title bar with a close button, the content, and one bottom bar with links on the left and buttons on the right, the safe answer highlighted.</p>
+</main>
+</body>
+</html>

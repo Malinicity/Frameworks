@@ -17,6 +17,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+mod section;
+
+pub use section::Section;
+
 pub const ENGINE_FIELD: &str = "frameworks-settings-engine";
 pub const PROJECT_FIELD: &str = "frameworks-settings-project";
 
@@ -43,6 +47,8 @@ pub enum Change {
     ReopenLast(bool),
     /// Take what is on disk, keeping the project of this session.
     Reload,
+    /// Show another section; nothing is saved.
+    Section(Section),
 }
 
 /// What a path says about itself, shown under its field as it is typed.
@@ -65,6 +71,7 @@ pub struct Form {
     checking: Option<u64>,
     /// Whether a project was in use when the form was filled.
     open: bool,
+    section: Section,
 }
 
 impl Form {
@@ -79,6 +86,7 @@ impl Form {
             error: None,
             checking: None,
             open: project.is_some(),
+            section: Section::default(),
         };
         form.engine_hint = form.hint_of(Field::Engine, &form.engine);
         form.project_hint = form.hint_of(Field::Project, &form.project);
@@ -243,6 +251,7 @@ impl Studio {
         match change {
             Change::ReopenLast(on) => self.set_reopen(on),
             Change::Reload => self.reload_preferences(),
+            Change::Section(section) => self.show_section(section),
         }
         Task::none()
     }
@@ -291,13 +300,15 @@ impl Studio {
         let engine = self.prefs.engine.as_deref();
         let reloaded = Form::new(engine, self.project_path());
         if let Some(Dialog::Settings(form)) = &mut self.files.dialog {
-            **form = reloaded;
+            **form = reloaded.keeping(form);
         }
         self.status = "Preferences reloaded";
     }
 
     pub(super) fn open_settings(&mut self) -> Task<Message> {
         if self.files.dialog.is_some() {
+            // Asked again from inside them, for the engine field.
+            self.show_section(Section::General);
             return Task::none();
         }
         let engine = self.prefs.engine.as_deref();

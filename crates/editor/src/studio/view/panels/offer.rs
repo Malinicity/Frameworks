@@ -39,7 +39,7 @@ impl Studio {
         let rows = offer.choices.len() as f32;
         let list = scrollable(container(items).padding(iced::Padding::ZERO.right(SCROLL)))
             .height((rows * (ROW_HEIGHT + 1.0)).min(LIST_LIMIT));
-        let title = text(offer.title).size(11).color(theme::colors().muted);
+        let title = crate::studio::view::frame::category(offer.title);
         let mut content = column![title].spacing(6);
         if offer.narrows() {
             let seek = |text| Message::Reference(Msg::Seek(text));
