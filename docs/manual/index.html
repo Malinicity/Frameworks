@@ -364,7 +364,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <p>It has two main capabilities that work on their own or together:</p>
 <dl class="def">
 <dt>Visual programming</dt>
-<dd>A general-purpose graph language, modeled on Unreal Engine Blueprint.</dd>
+<dd>A general-purpose graph language.</dd>
 <dt>GAS_Core</dt>
 <dd>A gameplay ability system written in Rust: tags, attributes, effects, abilities, costs, cooldowns, cues, targeting, tasks and networking. It is a port of the GAS_Engine addon.</dd>
 </dl>
@@ -411,7 +411,6 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <li>It is not a Godot editor plugin, and it does not replace the Godot editor. Scenes are composed as a tree with their transforms; there is no 2D or 3D scene viewport, and animation clips are authored in Godot.</li>
 <li>It is not a GDScript or C# tool. A project with scripts can be brought in, but the scripts are left as they are and such a project is not run or exported.</li>
 <li>It is not available for Linux or macOS.</li>
-<li>Its graphs are modeled on Unreal Blueprint; they are not a copy of it, and Blueprint files are not read.</li>
 </ul>
 
 <h2 id="p-introduction--example">A complete game made with it<a class="anchor" href="#p-introduction--example">¶</a></h2>
@@ -523,9 +522,6 @@ cargo run --locked -p editor</code></pre>
 
 <h3 id="p-faq--price">What license is it under?<a class="anchor" href="#p-faq--price">¶</a></h3>
 <p>Mozilla Public License 2.0. See <a href="#p-license">License and third-party notices</a>.</p>
-
-<h3 id="p-faq--unreal">Is it the same as Unreal Blueprint?<a class="anchor" href="#p-faq--unreal">¶</a></h3>
-<p>No. The visual language is modeled on Unreal Blueprint, so many ideas will look familiar (typed pins, execution wires, functions, macros, breakpoints), but it is a separate tool and does not behave identically.</p>
 
 <h2 id="p-faq--code">Code and compilation<a class="anchor" href="#p-faq--code">¶</a></h2>
 
@@ -654,7 +650,7 @@ cargo run --locked -p editor</code></pre>
 <tr><td><code>sha2</code> 0.11.3 (with RustCrypto <code>digest</code>, <code>typenum</code>)</td><td>Digests of files kept while a project is migrated</td><td>MIT OR Apache-2.0</td><td>No</td></tr>
 <tr><td><code>winapi-util</code> 0.1.11 (with <code>windows-sys</code>, <code>windows-link</code>)</td><td>File identity on Windows</td><td>Unlicense OR MIT</td><td>No</td></tr>
 <tr><td><code>allocation-counter</code> 0.8.1</td><td>Allocation measurement in tests only</td><td>See crate</td><td>No</td></tr>
-<tr><td><a href="https://github.com/CraterCrash/godot-orchestrator/tree/92d72754989e5367a470b29718b46c2d6ed12033">Orchestrator</a> and Unreal Blueprint</td><td>Behavioral references only</td><td>No code, tests or assets included</td><td>No</td></tr>
+<tr><td><a href="https://github.com/CraterCrash/godot-orchestrator/tree/92d72754989e5367a470b29718b46c2d6ed12033">Orchestrator</a></td><td>Behavioral reference only</td><td>No code, tests or assets included</td><td>No</td></tr>
 </tbody></table></div>
 <p>The list is maintained in <code>THIRD_PARTY.md</code> at the root of the repository.</p>
 <div class="admonition seealso"><p class="title">See also</p><p><a href="#p-export">Exporting your game</a>.</p></div>
@@ -1114,12 +1110,7 @@ entry graphs/main.fwdoc</code></pre>
 </dl>
 
 <h2 id="p-interface--titlebar">Title and menu bar<a class="anchor" href="#p-interface--titlebar">¶</a></h2>
-<p>From left to right:</p>
-<ul>
-<li>The cube icon, the name <span class="ui">Frameworks</span> and the name of the open project (<span class="ui">No project</span> when none is open).</li>
-<li>Nine menus: <span class="ui">File</span>, <span class="ui">Edit</span>, <span class="ui">Graph</span>, <span class="ui">Refactor</span>, <span class="ui">Build</span>, <span class="ui">Debug</span>, <span class="ui">View</span>, <span class="ui">Tools</span>, <span class="ui">Help</span>. Every command is listed in <a href="#p-ref-menus">Menus and commands</a>.</li>
-<li>The label <span class="ui">NATIVE EDITOR</span> at the right end. It is a label.</li>
-</ul>
+<p>The window's title bar carries the cube icon and the name <span class="ui">Frameworks</span>. Under it the menu bar holds nine menus, starting at its left edge: <span class="ui">File</span>, <span class="ui">Edit</span>, <span class="ui">Graph</span>, <span class="ui">Refactor</span>, <span class="ui">Build</span>, <span class="ui">Debug</span>, <span class="ui">View</span>, <span class="ui">Tools</span>, <span class="ui">Help</span>. Every command is listed in <a href="#p-ref-menus">Menus and commands</a>.</p>
 <p>Click a menu name to open it and click it again to close it. Press <kbd>Ctrl</kbd>+<kbd>M</kbd> to use the menus from the keyboard. Entries that cannot be used right now are dimmed.</p>
 
 <h2 id="p-interface--safe">Safe Mode bar<a class="anchor" href="#p-interface--safe">¶</a></h2>
@@ -1138,7 +1129,7 @@ entry graphs/main.fwdoc</code></pre>
 <tr><td><span class="ui">Stop</span></td><td>Stops a run. Enabled only while a run is active.</td><td><span class="ui">Debug › Stop</span></td></tr>
 <tr><td>Build state text</td><td>One of <span class="ui">Not compiled</span>, <span class="ui">Compiling…</span>, <span class="ui">Building…</span>, <span class="ui">Activating…</span>, <span class="ui">Installing…</span>, <span class="ui">Exporting…</span>, <span class="ui">Compiled</span>, <span class="ui">Compiled with warnings</span>, <span class="ui">Built</span>, <span class="ui">Built with warnings</span>, <span class="ui">Built · not installed</span>, <span class="ui">Built · installation failed</span>, <span class="ui">Build failed</span>, <span class="ui">Build canceled</span>, <span class="ui">Refused</span>, <span class="ui">Superseded</span>, <span class="ui">Stale</span> (the document changed since it was compiled).</td><td>—</td></tr>
 <tr><td>Magnifier icon (<span class="ui">Node palette</span>)</td><td>Shows the <span class="ui">Palette</span> tab of the right panel.</td><td><span class="ui">Palette</span> tab</td></tr>
-<tr><td>Dot and engine state</td><td><span class="ui">Godot 4.8 (Not running)</span>, <span class="ui">(Starting)</span>, <span class="ui">(Running)</span> or <span class="ui">(Stopped)</span> (paused by the debugger). The dot is amber while a run is active and red otherwise.</td><td>—</td></tr>
+<tr><td>Dot and engine state</td><td><span class="ui">Engine: Off</span>, <span class="ui">Engine: Starting</span>, <span class="ui">Engine: On</span> or <span class="ui">Engine: Paused</span> (paused by the debugger). The dot is amber while a run is active and red otherwise.</td><td>—</td></tr>
 </tbody></table></div>
 
 <h2 id="p-interface--explorer">Explorer<a class="anchor" href="#p-interface--explorer">¶</a></h2>
@@ -1178,7 +1169,7 @@ entry graphs/main.fwdoc</code></pre>
 <p>The <span class="ui">Dialogue</span>, <span class="ui">State Tree</span>, <span class="ui">Query</span>, <span class="ui">Widget</span>, <span class="ui">State Machine</span> and <span class="ui">Scene</span> panels, and the <span class="ui">Debugger</span> on any view other than execution, open taller (380) than the others (250), until you drag the separator yourself.</p>
 
 <h2 id="p-interface--footer">Status line<a class="anchor" href="#p-interface--footer">¶</a></h2>
-<p>The line at the bottom of the window shows, from left to right: a dot, <span class="ui">Project:</span> and its name, <span class="ui">Profile: Debug</span> or <span class="ui">Profile: Release</span>, <span class="ui">Target: Godot 4.8</span>, the build state, the document name with its state (<span class="ui">Saved</span>, <span class="ui">Modified</span>, <span class="ui">Saving…</span> or <span class="ui">Not saved to a file</span>), <span class="ui">Rev</span> and the revision number, the <strong>status message</strong>, the number of selected items, the zoom percentage (click to reset) and an <span class="ui">Iced 0.14</span> button that writes the version line in the status.</p>
+<p>The line at the bottom of the window shows, from left to right: a dot, <span class="ui">Project:</span> and its name, <span class="ui">Profile: Debug</span> or <span class="ui">Profile: Release</span>, the build state, the document name with its state (<span class="ui">Saved</span>, <span class="ui">Modified</span>, <span class="ui">Saving…</span> or <span class="ui">Not saved to a file</span>), <span class="ui">Rev</span> and the revision number, the <strong>status message</strong>, the number of selected items and the zoom percentage (click to reset).</p>
 <div class="admonition tip"><p class="title">Tip</p><p>The status message tells you the result of a command. Refusals are explained there, for example <span class="ui">Select exactly two nodes to connect them</span>.</p></div>
 
 <h2 id="p-interface--popups">Menus, popups and dialogs<a class="anchor" href="#p-interface--popups">¶</a></h2>
@@ -3782,7 +3773,7 @@ cd Frameworks</code></pre>
 <h2 id="p-flow--sequence">Order: Sequence and Merge<a class="anchor" href="#p-flow--sequence">¶</a></h2>
 <h3 id="p-flow--sequence-node">Sequence<a class="anchor" href="#p-flow--sequence-node">¶</a></h3>
 <p><span class="ui">Sequence</span> runs <code>Then 0</code>, then <code>Then 1</code>, and so on: each output starts only when everything after the previous one has ended. It has 2 to 32 outputs (Inspector <span class="ui">Outputs</span>).</p>
-<div class="admonition important"><p class="title">A wait holds the rest back</p><p>If something in <code>Then 0</code> waits, <code>Then 1</code> does not start until that wait is over. This differs from Unreal Blueprint. To start work without waiting for it, emit a signal and let a handler do it.</p></div>
+<div class="admonition important"><p class="title">A wait holds the rest back</p><p>If something in <code>Then 0</code> waits, <code>Then 1</code> does not start until that wait is over. To start work without waiting for it, emit a signal and let a handler do it.</p></div>
 <h3 id="p-flow--merge">Merge<a class="anchor" href="#p-flow--merge">¶</a></h3>
 <p><span class="ui">Merge</span> has two execution inputs, <code>A</code> and <code>B</code>, and continues when execution arrives through either. It does not wait for both.</p>
 
@@ -5553,7 +5544,7 @@ Potion,25,true
 <li><b>Stop</b> (<kbd>Shift</kbd>+<kbd>F5</kbd>) ends every game of the run. While the editor is still <code>Building to run…</code>, Stop cancels the build.</li>
 </ul>
 <p>If a build is already running when you press Run, the status bar says <code>A build is running · press Run when it is done</code>. See <a href="#p-build-run">Compile, build and run</a> for where the game runs (your Godot project or the editor's sandbox) and what is imported first. A project you have not trusted cannot be run; see <a href="#p-projects">Projects</a>.</p>
-<p>The panel also shows <span class="ui">State</span>: <code>Not running</code>, <code>Building to run…</code>, <code>Running</code> or <code>Stopped</code>. The toolbar engine label reads <code>Godot 4.8 (Not running)</code>, <code>(Starting)</code>, <code>(Running)</code> or <code>(Stopped)</code>.</p>
+<p>The panel also shows <span class="ui">State</span>: <code>Not running</code>, <code>Building to run…</code>, <code>Running</code> or <code>Stopped</code>. The toolbar engine label reads <code>Engine: Off</code>, <code>Engine: Starting</code>, <code>Engine: On</code> or <code>Engine: Paused</code>.</p>
 
 <h2 id="p-debugging--menu">The Debug menu<a class="anchor" href="#p-debugging--menu">¶</a></h2>
 <figure><a class="zoom" href="img/menu-debug.jpg" target="_blank" title="Open at full size"><img src="img/menu-debug.jpg" alt="The open Debug menu" loading="lazy"></a><figcaption>The Debug menu.</figcaption></figure>
@@ -6328,7 +6319,7 @@ Potion,25,true
 <h2 id="p-gas-overview--what">What an ability system is<a class="anchor" href="#p-gas-overview--what">¶</a></h2>
 <p>Most action games, role-playing games and strategy games repeat the same ideas: a character has numbers (health, stamina, damage), something changes those numbers (a potion, poison, armor), and the character can do things (swing a sword, dash, cast a fireball) that may cost something and may need to wait before they can be done again. An <em>ability system</em> is one shared piece of code that handles all of this, so you do not write it again for every character.</p>
 <p>You describe the rules once (what "Fireball" costs, what "Stunned" blocks) and then ask the system to carry them out. It checks the conditions, pays the costs, applies the changes, counts down durations and tells you what happened.</p>
-<p>GAS_Core is a Rust port of GAS_Engine, an ability system for Godot modelled on Unreal's Gameplay Ability System. It has no dependency on the engine: the core is the crate <code>gas_core</code>, and the crate <code>gas_godot</code> connects it to Godot nodes. A game links both into its own native library. Nothing runs in a script or a virtual machine.</p>
+<p>GAS_Core is a Rust port of GAS_Engine, an ability system for Godot. It has no dependency on the engine: the core is the crate <code>gas_core</code>, and the crate <code>gas_godot</code> connects it to Godot nodes. A game links both into its own native library. Nothing runs in a script or a virtual machine.</p>
 
 <h2 id="p-gas-overview--terms">Core terms<a class="anchor" href="#p-gas-overview--terms">¶</a></h2>
 <dl class="def">
@@ -12456,8 +12447,6 @@ frameworks_generated/
 <dt>Class skeleton</dt><dd>An empty class made by import for a script used in your scenes; it holds no behavior.</dd>
 <dt>Authoring environment</dt><dd>The tools needed to compile games: Godot, Rust, C++ build tools, Windows SDK and dependencies.</dd>
 <dt>Canon</dt><dd>The product's technical specification (<code>docs/Frameworks_Canon.md</code>).</dd>
-<dt>Blueprint</dt><dd>Unreal Engine's visual scripting system, the reference Frameworks' graphs are modeled on.</dd>
-<dt>Parity</dt><dd>Matching the behavior of a reference product, such as Blueprint.</dd>
 </dl>
 
 <h2 id="p-glossary--graph">Graphs and editing<a class="anchor" href="#p-glossary--graph">¶</a></h2>

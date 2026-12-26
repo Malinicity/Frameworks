@@ -1,7 +1,5 @@
 //! The line under the workspace: the project, the build and the document.
 
-use super::flat;
-use crate::studio::help::Aid;
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{container, row, text};
@@ -17,7 +15,6 @@ impl Studio {
             text(self.project_name()).size(11),
             text(self.build.profile_text()).size(11),
             text("│").size(11).color(theme::colors().muted),
-            text("Target: Godot 4.8").size(11),
             text(self.build_label())
                 .size(11)
                 .color(theme::colors().muted),
@@ -35,7 +32,6 @@ impl Studio {
                 text(" selected").size(11)
             ],
             self.zoom_button(),
-            flat("Iced 0.14", Some(Message::Aid(Aid::About)), false),
         ]
         .spacing(9)
         .align_y(iced::alignment::Vertical::Center);

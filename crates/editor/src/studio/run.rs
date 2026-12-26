@@ -369,11 +369,12 @@ impl State {
     /// What the toolbar says about the engine.
     pub(in crate::studio) fn engine_label(&self) -> &'static str {
         match self.standing {
-            Standing::Idle if self.others_active() => "Godot 4.8 (Running)",
-            Standing::Idle => "Godot 4.8 (Not running)",
-            Standing::Building => "Godot 4.8 (Starting)",
-            Standing::Running => "Godot 4.8 (Running)",
-            Standing::Stopped => "Godot 4.8 (Stopped)",
+            Standing::Idle if self.others_active() => "Engine: On",
+            Standing::Idle => "Engine: Off",
+            Standing::Building => "Engine: Starting",
+            Standing::Running => "Engine: On",
+            // The debugger holds the game; "Off" would say it ended.
+            Standing::Stopped => "Engine: Paused",
         }
     }
 

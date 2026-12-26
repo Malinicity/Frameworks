@@ -238,6 +238,76 @@ impl Icon {
     pub fn view(self, color: Color) -> Element<'static, Message> {
         Element::new(IconView { icon: self, color })
     }
+
+    /// How far `at` is from the nearest line of the icon, in the units of its lines.
+    fn distance(self, at: Point) -> f32 {
+        self.lines()
+            .iter()
+            .flat_map(|line| line.windows(2))
+            .filter_map(|ends| match ends {
+                &[from, to] => Some(from_segment(at, from, to)),
+                _ => None,
+            })
+            .fold(f32::INFINITY, f32::min)
+    }
+}
+
+/// How far `at` is from the segment between `from` and `to`.
+fn from_segment(at: Point, (ax, ay): (f32, f32), (bx, by): (f32, f32)) -> f32 {
+    let (dx, dy) = (bx - ax, by - ay);
+    let length = dx * dx + dy * dy;
+    let along = if length > 0.0 {
+        (((at.x - ax) * dx + (at.y - ay) * dy) / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (at.x - ax - along * dx).hypot(at.y - ay - along * dy)
+}
+
+/// The side of the window's icon; Windows scales it to the title bar.
+const WINDOW_SIDE: u16 = 32;
+/// Half the width of a line of the window's icon, in its pixels.
+const WINDOW_STROKE: f32 = 1.2;
+
+/// The cube as the window's own icon, from the lines the app draws it with.
+pub fn window_icon(color: Color) -> Option<iced::window::Icon> {
+    let side = u32::from(WINDOW_SIDE);
+    iced::window::icon::from_rgba(window_pixels(color), side, side).ok()
+}
+
+/// The pixels of the window's icon, row by row, four bytes each.
+fn window_pixels(color: Color) -> Vec<u8> {
+    let [red, green, blue, _] = color.into_rgba8();
+    let scale = f32::from(WINDOW_SIDE) / 24.0;
+    let centre = |pixel: u16| (f32::from(pixel) + 0.5) / scale;
+    (0..WINDOW_SIDE)
+        .flat_map(|y| (0..WINDOW_SIDE).map(move |x| (x, y)))
+        .flat_map(|(x, y)| {
+            let away = Icon::Cube.distance(Point::new(centre(x), centre(y))) * scale;
+            // A pixel the edge of a line crosses is covered only in part.
+            let covered = (WINDOW_STROKE + 0.5 - away).clamp(0.0, 1.0);
+            [red, green, blue, (covered * 255.0).round() as u8]
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WINDOW_SIDE, window_icon, window_pixels};
+    use iced::Color;
+
+    #[test]
+    fn the_window_icon_is_the_cube_on_a_clear_ground() {
+        let pixels = window_pixels(Color::WHITE);
+        let alpha = |x: u16, y: u16| {
+            let at = usize::from(y) * usize::from(WINDOW_SIDE) + usize::from(x);
+            pixels.get(at * 4 + 3).copied()
+        };
+        // A corner is outside the cube; its middle edge runs down the centre.
+        assert_eq!(alpha(0, 0), Some(0));
+        assert_eq!(alpha(16, 21), Some(255));
+        assert!(window_icon(Color::WHITE).is_some());
+    }
 }
 
 struct IconView {

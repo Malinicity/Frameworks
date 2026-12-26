@@ -19,6 +19,8 @@ use iced::widget::{column, container, mouse_area, row, space, text};
 use iced::{Element, Fill};
 
 pub(super) const TITLE_HEIGHT: u32 = 39;
+/// The space left of the first menu, which the panel of a menu is placed from.
+pub(super) const TITLE_PADDING: u16 = 10;
 
 pub(in crate::studio) use dialog::{environment, proposed, reopen};
 pub(in crate::studio) use footer::FOOT_HEIGHT;
@@ -112,22 +114,7 @@ impl Studio {
     }
 
     fn titlebar(&self) -> Element<'_, Message> {
-        let mut bar = row![
-            container(
-                row![
-                    Icon::Cube.view(theme::colors().accent),
-                    text("Frameworks").size(15),
-                    text("|").size(12).color(theme::colors().muted),
-                    text(self.project_name())
-                        .size(12)
-                        .color(theme::colors().muted),
-                ]
-                .spacing(7)
-                .align_y(iced::alignment::Vertical::Center)
-            )
-            .width(200),
-        ]
-        .align_y(iced::alignment::Vertical::Center);
+        let mut bar = row![].align_y(iced::alignment::Vertical::Center);
         for menu in Menu::ALL {
             bar = bar.push(
                 flat(
@@ -138,11 +125,8 @@ impl Studio {
                 .width(menu.width()),
             );
         }
-        bar = bar
-            .push(space::horizontal())
-            .push(text("NATIVE EDITOR").size(10).color(theme::colors().accent));
         container(bar)
-            .padding([0, 10])
+            .padding([0, TITLE_PADDING])
             .height(TITLE_HEIGHT - 1)
             .width(Fill)
             .align_y(iced::alignment::Vertical::Center)

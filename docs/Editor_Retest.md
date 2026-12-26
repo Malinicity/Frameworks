@@ -6162,3 +6162,42 @@ The trial used a disposable project and `FRAMEWORKS_STATE`. Captures:
 the game project folder with its `\\?\` prefix. Next: the owner tries the NOT_RUN
 gestures.
 
+## Header: window icon, menus at the left, engine state (2026-12-25, base `106f487` with local changes)
+
+Owner decision. The cube is the window's icon, drawn from the same lines as in the
+app (`icons.rs`, no new dependency). The menu bar holds the menus alone, from its
+left edge; `NATIVE EDITOR`, the brand and the project name left it. The toolbar
+reads `Engine: Off` or `Engine: On`, and `Engine: Starting` or `Engine: Paused`
+for the two states the request did not name.
+
+| Check (Windows x86_64 MSVC) | Result |
+| --- | --- |
+| `cargo build --locked -p editor` | PASS |
+| `cargo test --locked -p editor` (1022 passed, 3 ignored, and its other test binaries) | PASS |
+| `cargo fmt --all -- --check`, `cargo lint` | PASS |
+| Owner's PC: the new header on screen | NOT_RUN |
+| Manual screenshots show the new header | NOT_RUN |
+
+The window capture answered `target_hung` while Windows reported the editor as
+responding, and the full-screen capture was blank. The editor was left open on a
+disposable project for the owner to look at. The owner's screenshot then showed
+the cube in the title bar, the menus at the left edge and `Engine: Off`.
+
+The owner then asked for three more changes, and for the manual to drop every
+mention of Unreal Engine: the title bar says `Frameworks`; the status bar lost
+`Target: Godot 4.8` and the `Iced 0.14` button (About stays in Help).
+
+| Check (Windows x86_64 MSVC) | Result |
+| --- | --- |
+| `cargo build --locked -p editor` | PASS |
+| `cargo test --locked -p editor` (1022 passed, 3 ignored, and its other test binaries) | PASS |
+| `cargo fmt --all -- --check`, `cargo lint` | PASS |
+| `docs/manual/index.html`: no mention of Unreal or Blueprint left | PASS |
+| Owner's PC: the running window's title, as Windows reports it, is `Frameworks` | PASS |
+| Owner's PC: the status bar on screen (window capture still answers `target_hung`) | NOT_RUN |
+| Manual screenshots show the new header and status bar | NOT_RUN |
+
+At the owner's further request the mentions of Unreal Blueprint also left
+`README.md`, `THIRD_PARTY.md` and `docs/Status.md` (prose only; no build needed).
+The engineering documents that use it as a working reference keep it.
+

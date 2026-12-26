@@ -72,7 +72,7 @@ fn main() -> ExitCode {
 fn window(boot: impl Fn() -> (studio::App, iced::Task<studio::Message>) + 'static) -> iced::Result {
     iced::application(boot, studio::App::update, studio::App::view)
         .subscription(studio::App::subscription)
-        .title("")
+        .title("Frameworks")
         .theme(|_: &studio::App| theme::theme())
         .default_font(iced::Font::with_name("Segoe UI"))
         .window(iced::window::Settings {
@@ -80,6 +80,7 @@ fn window(boot: impl Fn() -> (studio::App, iced::Task<studio::Message>) + 'stati
             // Assistive technology is attached first. The window is shown after.
             visible: cfg!(not(windows)),
             exit_on_close_request: false,
+            icon: icons::window_icon(theme::colors().accent),
             ..iced::window::Settings::default()
         })
         .antialiasing(true)

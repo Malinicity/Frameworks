@@ -60,4 +60,4 @@ These are limits of the product and its scope.
 - Generated code is not free of allocations on every path: a text written in a graph, a text a graph builds on each tick, and a value handed to a function, the engine or an operation that keeps it are allocated or copied each time. A value that is only looked at is borrowed.
 - No overall compliance with the canon's performance budgets is claimed. Measurements are from one machine, some paired cases against handwritten Rust have been over budget, the time from a change to the running game has only a few samples, and Godot's native allocations are not measured.
 - Screen-reader support on Windows is provided through AccessKit and verified with UI Automation; no full evaluation with Narrator or NVDA has been made. Display scales of 125% and 150% are verified on a single display; two displays with different scales have not been tried. Known limits are listed in [editor-design.md](editor-design.md).
-- Windows x86_64 is the only platform. No parity with Unreal Blueprint is claimed; what matches and what does not is in [visual-editor-audit.md](visual-editor-audit.md), section 7.
+- Windows x86_64 is the only platform.

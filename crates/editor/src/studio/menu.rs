@@ -23,7 +23,7 @@ use super::help::Aid;
 use super::navigate::Go;
 use super::resource_tools::tool_label;
 use super::run::DebugView;
-use super::view::TITLE_HEIGHT;
+use super::view::{TITLE_HEIGHT, TITLE_PADDING};
 use super::{DockTab, Menu, Message, Studio};
 use crate::access::button;
 use crate::{graph::CameraAction, theme};
@@ -259,7 +259,7 @@ impl Menu {
     }
 
     pub(super) fn offset(self) -> f32 {
-        210.0
+        f32::from(TITLE_PADDING)
             + Self::ALL
                 .iter()
                 .take_while(|menu| **menu != self)
