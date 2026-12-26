@@ -1,6 +1,6 @@
 //! Open graph tabs and the saved state of their documents.
 
-use super::{Icon, flat, icon_action};
+use super::{Icon, chip, icon_action};
 use crate::access::button;
 use crate::studio::{GraphTab, Message, Studio};
 use crate::theme;
@@ -55,9 +55,11 @@ impl Studio {
         row![
             button(content)
                 .padding([5, 8])
-                .style(if active { theme::selected } else { theme::flat })
+                .style(theme::tab(active))
                 .on_press(Message::OpenGraph(tab)),
-            flat("×", Some(Message::CloseGraph(tab)), false).name("Close tab"),
+            chip("×", Some(Message::CloseGraph(tab)), false)
+                .name("Close tab")
+                .style(theme::flat),
         ]
         .into()
     }

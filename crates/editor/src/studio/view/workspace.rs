@@ -1,6 +1,6 @@
 //! The workspace: the toolbar over the explorer, the graph and the inspector.
 
-use super::{action, flat, icon_action, line};
+use super::{action, chip, icon_action, line};
 use crate::access::reachable;
 use crate::graph::{CameraAction, GraphView};
 use crate::studio::build;
@@ -126,8 +126,8 @@ impl Studio {
     fn central(&self) -> Element<'_, Message> {
         let tabs = self.tab_strip();
         let crumbs = row![
-            flat("‹", Command::Go(Go::Back).message(self), false).name("Back"),
-            flat("›", Command::Go(Go::Forward).message(self), false).name("Forward"),
+            chip("‹", Command::Go(Go::Back).message(self), false).name("Back"),
+            chip("›", Command::Go(Go::Forward).message(self), false).name("Forward"),
             text(self.workspace.document().map_or("", Document::name))
                 .size(12)
                 .color(theme::colors().muted),

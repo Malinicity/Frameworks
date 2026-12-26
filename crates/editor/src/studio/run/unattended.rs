@@ -1,0 +1,292 @@
+//! The game of a project run with nobody at the window, for the machine
+//! interface: what Run builds, guards and starts, bounded in time. The process
+//! started here is the only one ended here.
+
+use super::project;
+use super::sites::Sites;
+use super::values::{Call, levels};
+use super::worker::{place_of, with_uses};
+use crate::storage;
+use crate::studio::build::{Made, Making, Target};
+use crate::studio::trust::{self, SAFE_MODE};
+use debugger::{Launch, Session, Step, Stop};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+use visual::document::GraphId;
+
+/// The end of what a game printed that is answered.
+const TAIL_BYTES: usize = 32 * 1024;
+const TAIL_LINES: usize = 100;
+const LINE_CHARS: usize = 500;
+
+/// Why nothing ran, or did not run to an end.
+pub(crate) enum Failed {
+    /// Building or installing did not end.
+    Build(String),
+    /// The library is in the project, and the game could not be started on it.
+    Start(String),
+}
+
+/// A node to stop at.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Point {
+    pub(crate) document: u128,
+    pub(crate) graph: GraphId,
+    pub(crate) node: usize,
+}
+
+/// What is asked of one session.
+#[derive(Default)]
+pub(crate) struct Plan {
+    pub(crate) points: Vec<Point>,
+    /// What is done after each stop, in order; `None` goes on to the next
+    /// breakpoint. The session ends at the stop after the last one.
+    pub(crate) steps: Vec<Option<Step>>,
+    /// Whether the values each call holds are read.
+    pub(crate) values: bool,
+}
+
+/// One time the game stopped.
+pub(crate) struct Moment {
+    /// The breakpoint that was reached, by its place in the plan; none after a
+    /// step.
+    pub(crate) point: Option<usize>,
+    /// The nodes the line stands for.
+    pub(crate) nodes: Vec<Target>,
+    /// The calls inside the code of nodes, innermost first.
+    pub(crate) calls: Vec<Call>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Ending {
+    /// The game ended by itself, with this code.
+    Exited(u32),
+    TimeLimit,
+    /// Every stop that was asked for was taken.
+    Stopped,
+    /// No breakpoint of the plan is at a node that has code.
+    NotStarted,
+}
+
+pub(crate) struct Played {
+    pub(crate) ending: Ending,
+    pub(crate) moments: Vec<Moment>,
+    /// Breakpoints of the plan whose node has no line to stop at.
+    pub(crate) unmapped: Vec<usize>,
+    /// The last lines the game printed.
+    pub(crate) log: Vec<String>,
+}
+
+/// A project that was built, installed and may be started.
+pub(crate) struct Ready {
+    launch: Launch,
+    sites: Sites,
+    /// Holds the installed library for as long as the game may run.
+    _made: Made,
+}
+
+/// Build the project of `making` as Run does and put its library in it, under
+/// the same guards. Nothing of the game is started.
+pub(crate) fn ready(making: &Making, cancel: &Arc<AtomicBool>) -> Result<Ready, Failed> {
+    let named = Some(making.project.as_os_str().to_owned());
+    let game = project::game_of(named, PathBuf::new()).map_err(Failed::Start)?;
+    if let Some(why) = game.lacks() {
+        return Err(Failed::Start(String::from(why)));
+    }
+    let dir = game.dir().to_path_buf();
+    admitted(making, &dir)?;
+    let made = making.run(cancel).map_err(Failed::Build)?;
+    let parts = made.code.as_ref().zip(made.installed());
+    let Some(((generated, crate_dir), library)) = parts else {
+        let why = String::from("The project has no documents to run");
+        return Err(Failed::Build(why));
+    };
+    // A grant can be withdrawn, and the project changed, while it was built.
+    admitted(making, &dir)?;
+    let failed = |error: std::io::Error| Failed::Start(error.to_string());
+    if builder::import_due(&dir, cancel).map_err(failed)? {
+        builder::import(&making.engine, &dir, cancel).map_err(failed)?;
+        trust::check(making.warrant.as_ref()).map_err(Failed::Start)?;
+    }
+    library.installed.check().map_err(failed)?;
+    let library = library.installed.library();
+    // The symbols stay with the generation that was built, not in the project.
+    let built = made.generation.as_ref().map(builder::Generation::library);
+    let symbols = built.and_then(Path::parent).map(Path::to_path_buf);
+    let symbols =
+        symbols.ok_or_else(|| Failed::Start(String::from("The library has no folder")))?;
+    let log = ["engine-api-", &storage::nonce().to_string(), ".log"].concat();
+    let mut arguments = vec!["--path".into(), dir.as_os_str().to_owned()];
+    // No window is opened by a test.
+    if cfg!(test) {
+        arguments.push("--headless".into());
+    }
+    Ok(Ready {
+        launch: Launch {
+            program: making.engine.clone(),
+            arguments,
+            log: making.state.join(log),
+            library: Some(library.to_path_buf()),
+            symbols: vec![symbols],
+            pause: Arc::new(AtomicBool::new(false)),
+        },
+        sites: Sites::new(generated, crate_dir),
+        _made: made,
+    })
+}
+
+/// The guards of a start: the grant of this folder, saves that are settled and
+/// a project that holds no script or plugin Frameworks does not run.
+fn admitted(making: &Making, dir: &Path) -> Result<(), Failed> {
+    let warrant = making.warrant.as_ref();
+    trust::check(warrant).map_err(Failed::Start)?;
+    if warrant.is_some_and(|held| !held.is_for(dir)) {
+        return Err(Failed::Start(String::from(SAFE_MODE)));
+    }
+    storage::resource_tools::settled(&making.state, dir).map_err(Failed::Start)?;
+    builder::admit(dir, &AtomicBool::new(false)).map_err(Failed::Start)
+}
+
+impl Ready {
+    /// Start the game under a session of its own, do what `plan` says within
+    /// `limit`, and end it.
+    pub(crate) fn play(
+        self,
+        plan: &Plan,
+        limit: Duration,
+        cancel: &AtomicBool,
+    ) -> Result<Played, Failed> {
+        let marked = |target: Target| plan.points.iter().any(|point| point.is(target));
+        let groups = self.sites.groups(marked);
+        let unmapped: Vec<usize> = (plan.points.iter().enumerate())
+            .filter(|(_, point)| !groups.iter().any(|(target, _)| point.is(*target)))
+            .map(|(at, _)| at)
+            .collect();
+        if !plan.points.is_empty() && unmapped.len() == plan.points.len() {
+            return Ok(Played {
+                ending: Ending::NotStarted,
+                moments: Vec::new(),
+                unmapped,
+                log: Vec::new(),
+            });
+        }
+        let deadline = Instant::now() + limit;
+        let done = AtomicBool::new(false);
+        let pause = Arc::clone(&self.launch.pause);
+        let driven = thread::scope(|scope| {
+            // The session is busy while the game runs: this interrupts it.
+            scope.spawn(|| {
+                while !done.load(Ordering::Acquire) {
+                    if cancel.load(Ordering::Acquire) || Instant::now() >= deadline {
+                        pause.store(true, Ordering::Release);
+                    }
+                    thread::sleep(Duration::from_millis(20));
+                }
+            });
+            let driven = self.drive(plan, &groups, deadline);
+            done.store(true, Ordering::Release);
+            driven
+        });
+        // The session is gone by now, and its game with it.
+        let log = tail(&self.launch.log);
+        // A log that cannot be removed stays in the folder of the editor.
+        drop(std::fs::remove_file(&self.launch.log));
+        let (ending, moments) = driven.map_err(|error| Failed::Start(error.to_string()))?;
+        Ok(Played {
+            ending,
+            moments,
+            unmapped,
+            log,
+        })
+    }
+
+    fn drive(
+        &self,
+        plan: &Plan,
+        groups: &[(Target, super::sites::Group)],
+        deadline: Instant,
+    ) -> Result<(Ending, Vec<Moment>), debugger::Error> {
+        let mut session = Session::launch(&self.launch)?;
+        // The place in the plan of each breakpoint of the session.
+        let mut placed = Vec::new();
+        for (target, group) in groups {
+            session.add_group(group.clone())?;
+            placed.push(plan.points.iter().position(|point| point.is(*target)));
+        }
+        session.step_by(self.sites.operations());
+        if plan.values {
+            session.follow_values(compiler::VALUES_SYMBOL, compiler::PASSED_SYMBOL);
+        }
+        session.link_waits(compiler::WAITS_SYMBOL, self.sites.links());
+        let mut steps = plan.steps.iter();
+        let mut next = None;
+        let mut moments = Vec::new();
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let stop = match next {
+                None => session.run(left)?,
+                Some(how) => {
+                    let only = AtomicU64::new(0);
+                    session.step_selected(how, self.sites.files(), &only, &mut Vec::new())?
+                }
+            };
+            let point = match &stop {
+                Stop::Exited(code) => return Ok((Ending::Exited(*code), moments)),
+                Stop::Paused { .. } => return Ok((Ending::TimeLimit, moments)),
+                Stop::Breakpoint { index, .. } => placed.get(*index).copied().flatten(),
+                Stop::Stepped { .. } => None,
+            };
+            moments.push(self.moment(&mut session, plan, &stop, point));
+            match steps.next() {
+                Some(step) => next = *step,
+                None => return Ok((Ending::Stopped, moments)),
+            }
+        }
+    }
+
+    fn moment(
+        &self,
+        session: &mut Session,
+        plan: &Plan,
+        stop: &Stop,
+        point: Option<usize>,
+    ) -> Moment {
+        self.sites.viewing(place_of(stop), session.use_depth());
+        let nodes = place_of(stop).map(|(file, line)| self.sites.targets(file, line));
+        let shown = plan.values.then(|| session.shown()).flatten();
+        let calls = levels(session, &self.sites, shown.as_ref());
+        let mut calls = with_uses(session, &self.sites, calls);
+        if !plan.values {
+            calls.iter_mut().for_each(|call| call.readings.clear());
+        }
+        Moment {
+            point,
+            nodes: nodes.into_iter().flatten().collect(),
+            calls,
+        }
+    }
+}
+
+impl Point {
+    fn is(&self, target: Target) -> bool {
+        matches!(target, Target::Node { document, graph, node }
+            if document == self.document && graph == self.graph && node.number() == self.node)
+    }
+}
+
+/// The last lines of the log, each cut to a length.
+fn tail(log: &Path) -> Vec<String> {
+    let Ok(bytes) = std::fs::read(log) else {
+        return Vec::new();
+    };
+    let from = bytes.len().saturating_sub(TAIL_BYTES);
+    let text = String::from_utf8_lossy(bytes.get(from..).map_or(&[][..], |held| held));
+    let lines: Vec<&str> = text.lines().collect();
+    let from = lines.len().saturating_sub(TAIL_LINES);
+    let kept = lines.iter().skip(from);
+    kept.map(|line| line.chars().take(LINE_CHARS).collect())
+        .collect()
+}

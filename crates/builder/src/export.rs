@@ -37,8 +37,10 @@ const DEVELOPMENT: &str = "frameworks_development";
 const BRIDGE: &str = "addons/frameworks_bridge";
 /// Every library Frameworks builds for a game starts with this.
 const LIBRARY: &str = "frameworks_game";
-/// What the engine says of a library it has no file for.
-const LACKING: &str = "library found for GDExtension";
+/// What the line still names when the engine says it has no file for a declared
+/// library. It says so in the language of its editor, so only the descriptor and
+/// the features it lists are told the same in every one.
+const LACKING: [&str; 3] = [".gdextension\"", "windows", "x86_64"];
 
 /// What to export and where to.
 #[derive(Clone, Debug)]
@@ -153,7 +155,8 @@ fn product_only(project: &Path, cancel: &AtomicBool) -> Result<(), ExportError> 
 /// The engine ends well although a declared library is missing from the game,
 /// whether that library was generated or written by hand.
 fn complete(said: &str) -> Result<(), ExportError> {
-    if said.contains(LACKING) {
+    let lacking = |line: &str| LACKING.iter().all(|mark| line.contains(mark));
+    if said.lines().any(lacking) {
         return Err(refused(&[
             "Godot found no library for this game:\n",
             last_words(said),

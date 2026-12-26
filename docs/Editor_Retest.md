@@ -6201,3 +6201,258 @@ At the owner's further request the mentions of Unreal Blueprint also left
 `README.md`, `THIRD_PARTY.md` and `docs/Status.md` (prose only; no build needed).
 The engineering documents that use it as a working reference keep it.
 
+
+## Windows parity with the Linux branch and the machine interface (2026-12-26, base `dda6ab4` with local changes)
+
+The owner asked for every fix and product feature of `origin/Frameworks-Linux`
+(`3704f73`) that Windows lacked, and for the MCP server to reach the whole
+framework, taking the design of NeoCortex (a separate project of the owner's)
+as a reference. Eight Claude Sonnet 5.6 subagents at high effort researched and
+implemented it under the owner's permission for this task. Nothing is committed.
+
+Environment: Windows 11 x86_64 MSVC, Rust 1.100.1, Godot
+`4.8.stable.steam.6b1d9928d`, Vulkan 1.4.357 Forward+, NVIDIA RTX 4080 SUPER.
+Raw evidence: `artifacts/retest/linux-parity/`.
+
+The comparison was with the Linux branch. The canon §2.5 check against
+Orchestrator and Unreal was `NOT_RUN` for these items.
+
+### Defects corrected
+
+| Case | Owner of the fix | Change |
+|---|---|---|
+| Export published an incomplete game when the editor of Godot spoke another language | `builder/src/export.rs` | The missing-library warning is told by its file, platform and architecture, not by an English sentence |
+| A save of several documents with a read-only member wrote the others | `editor/src/storage/journal.rs` | The set is refused before the first file is replaced |
+| Paused outside node code, the status line said the stop was before a node | `editor/src/studio/run/report.rs` | It says the game is held outside the code of a node |
+| A lock file removed between its opening and its lock was taken as held | `editor/src/storage/held.rs` | The locked file is checked to be the one at the path |
+| Undoing a tool removed a read-only file | `editor/src/storage/resource_tools/rows.rs` | Refused, as replacing one is |
+| `delete_document` and `move_document` removed a read-only document (found in review, test failed first) | `editor/src/api/files.rs` | Refused with `write_failed` |
+| Caller frames of the call stack read the line after the call | `debugger/src/sys/unwind.rs` | Each physical frame reads the call it returns to |
+| A stack that crossed another module lost its outer frames | `debugger/src/session/events.rs` | Every loaded image is registered with dbghelp |
+| A game without a PDB gave no reason | `debugger/src/session/traps.rs` | `NoSymbols` names the missing file |
+
+`a_program_built_again_after_another_is_built_from_its_own_sources` failed with
+`os error 32` in the workspace run: since `6d3448d` a held generation keeps its
+library open, and the test removed the folder while holding it. The test now
+lets go of both generations first; no assertion changed.
+
+Not ported: the tests of `xtask package`, of its timeout report, of the Godot
+resolution, of the real-library export check and of debugger stepping. The
+`<name>.console.exe` of a Debug export stays; it is a product decision.
+
+### Machine interface
+
+From 23 to 40 verbs. New: `search_project`, `trace_impact`, `find_path`,
+`edit_documents`, `recover`, `delete_document`, `move_document`, `run_game`,
+`debug_game`, `sync_catalog`, `read_source`, `write_source`, `read_settings`,
+`change_settings`, `create_project`, `list_assets`, `read_drafts`. New flags:
+`--allow-delete`, `--allow-create` and `--allow-all`, which is not trust. New
+refusals: `in_use`, `launch_failed`. Canon §19 holds: no system command, no
+write to addons, no trust granted by the interface, destructive verbs confirmed.
+What it still cannot do is listed in `docs/llms.md`.
+
+With `--allow-edit`, `--allow-execute` and trust, a client can write Rust in the
+project and run it. Project code is not sandboxed.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS` |
+| `cargo xtask check` | `PASS` (native tests `NOT_RUN` there) |
+| `cargo xtask test` | `FAIL` on the first run, at the store test above; it stops at the first failing binary |
+| `cargo test --locked --workspace --all-features --no-fail-fast` | `PASS` 122 binaries, 2975 passed, 0 failed, 28 ignored |
+| `cargo xtask export --templates target/templates` | `PASS` on the final tree, 963 s, `export.log`; its GUI scope `NOT_RUN` |
+
+### Tried on the owner's PC
+
+A disposable project made by `create_project`, with its own `FRAMEWORKS_STATE`.
+
+| Case | Result |
+|---|---|
+| `sync_catalog` with `engine_only` on the real engine | `PASS`: 1091 classes |
+| `debug_game`, breakpoints in a function and in one reached through a signal | `PASS`: both stacks name the calling node, and the second keeps the frames across the engine (`trial-debug.json`) |
+| `edit_documents` on two documents, one read-only | `PASS`: refused, both files byte for byte as before, no journal left |
+| `delete_document` and `move_document` of the read-only document | `PASS`: refused, files unchanged |
+| `editor mcp`: `initialize`, `tools/list`, `search_project`, `trace_impact` | `PASS`: 40 tools |
+| Godot export of a disposable project with no release library | `PASS`: exit code 0 and a game written; the only notice is a warning that holds `.gdextension"`, `windows` and `x86_64`, the marks the exporter reads (`trial-missing-library.log`). With the editor in another language `NOT_RUN` |
+| Editor window: status line after Pause outside node code | `PASS` with computer control, the game idle and stopped in `ZwDelayExecution`: "Stopped · the game is held outside the code of a node" (`trial-pause-status.jpg`) |
+| Editor window: `Tools › Sync Project Catalog` | `PASS`: "The catalog of the engine is up to date", with the engine and project catalogs written again (`trial-sync-status.jpg`) |
+| Tool undo over a read-only file, lock-file race, missing PDB | `NOT_RUN` on screen; covered by their tests |
+
+Risks and next action: `delete_document` and `move_document` are not journaled,
+so a process killed between their steps can leave both copies or the manifest
+changed; the copies under `deleted/` are never removed. The cost of registering
+the images of Godot in the debugger was not measured.
+
+The two window cases ran later the same day, on a build that also held changes
+another session was making in this folder. The gates above were run before those
+changes and do not cover them.
+
+After that session ended, `cargo xtask export --templates target/templates` ran
+once on the combined tree: `PASS` in 1296 s (`combined-export.log`), with 122 test
+binaries, 2976 passed, 0 failed and 28 ignored (`combined-export-tests.log`),
+`graph_members` and `routes` among them. No file of `crates`, `xtask` or `docs`
+changed during the run; its GUI scope is `NOT_RUN`. A first attempt stopped on a
+test file of 454 lines, which was split.
+
+## Asset folders, the file list of a property and the starter guide (2026-12-26, base `dda6ab4` with local changes)
+
+Environment: Windows 11 x86_64, Rust 1.100.1, Godot 4.8 (Steam build). The tree
+also held uncommitted work of another session; it was kept, and the editor test
+run below covers it together with this change.
+
+### Faults
+
+1. The list of a resource property offered every file of the project, so a sound
+   could be picked for `texture` and a picture for `stream`. Cause: the editor
+   only sorted exact class names first and dropped nothing.
+2. A new project had no place for pictures and sounds, and the only guide copied
+   them from `artifacts/`, a temporary development folder.
+3. Two tests of `builder` read their data from `artifacts/retest/gas-visual/`.
+
+### Reference
+
+| Source | Behavior | Decision |
+|---|---|---|
+| Unreal 5.9.0 `3eff677`, `SPropertyMenuAssetPicker.cpp` | `AllowedClasses` with `bRecursiveClasses = true`, plus an exclusion set | Offer the classes the property takes and the classes that inherit them |
+| Orchestrator `311b310`, `src/orchestration/variable.cpp` | `PROPERTY_HINT_RESOURCE_TYPE`: Godot's `EditorResourcePicker` keeps the class and its subclasses | Same |
+| Unreal 5.9.0 `3eff677`, `GameProjectUtils.cpp:1473` | A new project gets a `Content` folder | A new project gets `assets/images` and `assets/audio`, empty; Godot reads any other folder too |
+
+### Change
+
+- The development library sends the classes a property takes, expanded to those
+  that inherit them (`godot/src/development/tool/compose/property.rs`); the
+  editor lists only files of those classes (`State::files_for`).
+- New Project makes the two folders, its form names them, and a creation cut
+  short is still recognized with the folders in place.
+- The two test data files moved to `crates/builder/tests/data/`, unchanged.
+  `members-by-declaration.txt` in the old folder still cites the old paths.
+- Manual: new page "A flying game with art and sound" (English, the manual's
+  theme), "Pictures, sounds and other files" under Projects, the file list in
+  Scene composition and the new project tables.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Editor test `only_files_of_a_class_the_property_takes_are_offered`, engine test `compose_properties` | `FAIL` before, `PASS` after |
+| Welcome tests of the editor | `FAIL` before the folders (68 passed, 3 failed), `PASS` after (71 passed) |
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS` |
+| `cargo test --locked -p editor` | `PASS` (main binary 1036 passed, 0 failed, 5 ignored) |
+| `builder` tests `graph_members` and `routes` with the moved data | compiled (`--no-run`), `PASS`; not executed |
+| Manual in the browser: images, internal links, duplicate ids, page order | `PASS` |
+| `cargo xtask check`, `test`, `export` | `NOT_RUN` by this session |
+| Line limit of `cargo xtask check`, found by the combined export of the other session | `FAIL` at `welcome/choose/tests.rs` (454 lines; `cargo lint` does not measure it). The unfinished project case moved to `choose/tests/unfinished.rs`: 425 and 34 lines, 71 welcome tests `PASS` |
+
+### Tried on the owner's PC
+
+A project made by New Project with its own `FRAMEWORKS_STATE`, then a copy of an
+already wired one with the files under `assets/`.
+
+| Case | Result |
+|---|---|
+| New Project form and disk: `assets/images`, `assets/audio` | `PASS` (`artifacts/retest/asset-folders/`) |
+| Build, add a `Sprite2D` and an `AudioStreamPlayer`, Preview, Apply | `PASS` |
+| `texture` offers only the four pictures, `stream` only the three sounds | `PASS` |
+| Run imports the files and the game starts; the wired copy runs without errors | `PASS` |
+| Guide, earlier walk: project, variables, whole scene, stage 1 of the logic, the bird falls | `PASS` |
+| Guide, stages 2 to 4 wired by hand, `Space` in the game, export, clean install | `NOT_RUN` |
+
+Risks and next action: files copied into a project are not listed by the Scene
+panel until a Run imports them; importing when the panel reads the project would
+remove that step. The first hand-built copy printed "4 ObjectDB instances were
+leaked" and "2 resources still in use at exit" when closed while a sound played;
+cause not investigated.
+
+## Automatic import of new files (2026-12-26, base `dda6ab4` with local changes)
+
+Environment: Windows 11 x86_64, Rust 1.100.1, Godot 4.8 stable (Steam build,
+`6b1d9928d`). The tree holds the uncommitted work of the two entries above.
+
+### Lists of a resource property, in the window
+
+A disposable copy of the flying game, opened with the editor and the development
+library built from this tree: `texture` of a `Sprite2D` offered the four pictures
+and nothing else, `stream` of an `AudioStreamPlayer` the three sounds. `PASS`
+(`artifacts/retest/auto-import/texture-list.jpg`, `stream-list.jpg`).
+
+### Fault
+
+A drawing or sound copied into the project was in no list until a Run imported
+the project: the previous entry's first open point.
+
+### Reference
+
+| Source | Behavior | Decision |
+|---|---|---|
+| Unreal 5.9, `Engine/Source/Editor/UnrealEd/Private/AutoReimport/AutoReimportManager.cpp`, `EditorLoadingSavingSettings.h` | A directory watcher on the content folders when "Monitor Content Directories" is on, with a threshold, automatic creation of new assets and an optional prompt | Keep the automatic import of new files; no watcher and no new dependency |
+| Godot `4.8-stable`, `editor/editor_node.cpp`, `editor/file_system/editor_file_system.cpp` | `NOTIFICATION_APPLICATION_FOCUS_IN` calls `scan_changes()`, which defers when a scan is running | Same: look when the window is focused again, and when the Scene panel opens |
+| Orchestrator `92d7275` | A Godot plugin: it relies on Godot's scan | Nothing to take |
+
+### Change
+
+- `crates/editor/src/studio/assets/intake.rs`: one look at a time, off the
+  thread of the interface. Only for a project that may run (never in Safe Mode),
+  with an engine chosen and no game, build, export or resource change at work.
+  It is stopped by a change of project, of access or by a resource write.
+- One lock for every import of this process (`run/worker.rs`): Run, Import
+  again, the resource writes, the export and the new look.
+- An import that failed is not asked for again until a source file or the engine
+  changes (`builder::import_mark`).
+- After an import the Scene panel takes the new files. What is chosen, loaded or
+  staged stays.
+- `builder::imported` leaves out a `.import` record whose file was deleted
+  outside Godot: it was still offered in every list.
+
+### Messages when a game is closed while a sound plays
+
+"4 ObjectDB instances were leaked" and "2 resources still in use at exit" are a
+fault of Godot 4.8, not of Frameworks: godotengine/godot issue 76745 quotes the
+same messages (`AudioStreamPlaybackOggVorbis`, `OggPacketSequence` and the
+stream). `AudioServer` drops a playback only in a mix step, and none runs once
+the drivers stop. Pull request 122742 (`253a07b`, merged 2026-12-14) empties the
+list on exit; `4.8-stable` (2026-12-10) does not hold it. Nothing changes in
+Frameworks. The messages are printed as the game closes and affect no play.
+
+### Trial on the owner's PC and correction (same date)
+
+Disposable copy of the flying game, editor and development library built from
+this tree. Evidence in `artifacts/retest/auto-import/`.
+
+| Case | Result |
+|---|---|
+| `texture` offers the pictures and `stream` the sounds, nothing else | `PASS` |
+| A picture and a sound copied in are imported when the window is looked at again, and listed without F5 or Run | `PASS` |
+| Safe Mode imports nothing | `PASS` |
+| A picture deleted outside the editor leaves the list | `FAIL`, corrected, retried `PASS` (`deleted-after-fix.jpg`) |
+
+Cause of the failure: a look with nothing to import answered nothing, so the
+open list was never read again. A look now lists the project each time and
+reports only an import. `what_was_copied_into_a_project_is_imported_and_listed`
+deletes a source and failed before the change (`[]` for `["res://first.svg"]`).
+
+The second launch of the editor, used to take the focus from the first one, is
+the trigger of the retry; the file dialog of the editor is drawn inside its
+window and moves no focus.
+
+Limitation kept: a file replaced by one with an older date than the last import
+is not seen as changed.
+
+### Checks
+
+| Command | Result |
+|---|---|
+| `cargo test --locked -p editor intake::` | 5 passed |
+| `cargo test --locked -p editor -- intake only_files_of_a_class_the_property_takes_are_offered` | 6 passed |
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS` |
+| `cargo test --locked -p editor -p builder` (before the fixture correction) | 1422 passed, 1 failed, 19 ignored; the failure was a fixture without its source files. Cargo stops at the first failing binary, so this run is not the full gate |
+
+### Documentation
+
+`docs/manual/index.html`, `README.md`, `docs/Status.md`, `docs/Development.md`
+and one sentence of `docs/llms.md` now state Windows and Linux (the latter on
+branch `Frameworks-Linux`). `docs/Linux_Parity.md` lists what that branch lacks.
+Manual: 1274 ids, none repeated, no broken anchor, tags balanced, and the
+Windows and Linux table renders in a browser. `NOT_RUN`: the Linux wording was
+taken from that branch and its documents, not tried on Linux.

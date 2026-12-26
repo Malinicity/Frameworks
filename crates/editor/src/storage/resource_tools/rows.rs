@@ -87,7 +87,13 @@ fn expected(path: &Path, bytes: &[u8], identity: Option<(u64, u64)>) -> io::Resu
 /// Remove the file at `path`, which must hold `before`; no writer opens it in between.
 pub(super) fn removed(path: &Path, before: &[u8]) -> io::Result<()> {
     let held = expected(path, before, None)?;
-    let done = fs::remove_file(path);
+    // A removal asks no right of a read-only file, so it is refused here, as
+    // replacing one is.
+    let done = if fs::metadata(path)?.permissions().readonly() {
+        Err(io::ErrorKind::PermissionDenied.into())
+    } else {
+        fs::remove_file(path)
+    };
     drop(held.file);
     done
 }

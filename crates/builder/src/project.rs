@@ -17,7 +17,7 @@ pub use adopt::{
 };
 pub use files::{IGNORED, is_skipped, project_files};
 pub(crate) use import::SOURCES;
-pub use import::{import, import_due, never_imported};
+pub use import::{import, import_due, import_mark, never_imported};
 pub use imported::imported;
 pub use migrate::{Edit, Migration, Use, migration};
 pub use scenes::{Asset, Held, Origin, SceneNode, Scenes, is_scene};

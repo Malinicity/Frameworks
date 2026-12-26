@@ -237,3 +237,18 @@ fn stopping_an_import_does_not_start_another_process() -> Outcome {
     assert!(super::super::never_imported(&root));
     Ok(())
 }
+
+/// Godot keeps the record of a picture that was deleted outside its editor:
+/// it is not a file of the project any more.
+#[test]
+fn a_record_whose_file_is_gone_is_no_resource() -> Outcome {
+    let root = folder("orphan-record")?;
+    let record = "[remap]\n\nimporter=\"texture\"\ntype=\"CompressedTexture2D\"\n";
+    fs::write(root.join("held.png.import"), record)?;
+    fs::write(root.join("held.png"), "")?;
+    fs::write(root.join("gone.png.import"), record)?;
+    let found = crate::project::imported(&root, &AtomicBool::new(false))?;
+    let paths: Vec<_> = found.iter().map(|held| held.path.as_str()).collect();
+    assert_eq!(paths, ["res://held.png"]);
+    Ok(())
+}

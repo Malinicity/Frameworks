@@ -192,6 +192,24 @@ pub(super) const fn named(profile: Profile) -> &'static str {
 
 /// A line of the build and the place it leads to.
 pub(super) fn line(level: Level, message: &str, target: Option<Target>) -> Json {
+    let [document, graph, node, symbol] = leads(target);
+    let severity = match level {
+        Level::Error => "error",
+        Level::Warning => "warning",
+        Level::Note | Level::Help => "note",
+    };
+    object([
+        ("severity", text(severity)),
+        ("message", text(message)),
+        ("document", document),
+        ("graph", graph),
+        ("node", node),
+        ("symbol", symbol),
+    ])
+}
+
+/// The document, graph, node and declaration of `target`, each when it is one.
+pub(super) fn leads(target: Option<Target>) -> [Json; 4] {
     let (mut document, mut graph, mut node, mut symbol) =
         (Json::Null, Json::Null, Json::Null, Json::Null);
     let named = |held: u128| identity(DocumentId::new(held));
@@ -244,19 +262,7 @@ pub(super) fn line(level: Level, message: &str, target: Option<Target>) -> Json 
         }
         None => {}
     }
-    let severity = match level {
-        Level::Error => "error",
-        Level::Warning => "warning",
-        Level::Note | Level::Help => "note",
-    };
-    object([
-        ("severity", text(severity)),
-        ("message", text(message)),
-        ("document", document),
-        ("graph", graph),
-        ("node", node),
-        ("symbol", symbol),
-    ])
+    [document, graph, node, symbol]
 }
 
 pub(super) fn artifact(generation: &builder::Generation) -> Json {

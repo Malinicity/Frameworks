@@ -4,7 +4,14 @@ How to build, run and verify Frameworks, and where things live. The [README](../
 
 ## Requirements
 
-Windows x86_64, Git, Rust through rustup (the repository pins 1.100.1) and Visual Studio Build Tools with *Desktop development with C++* and a Windows SDK. Building the editor does not need Godot. Building or running a graph needs Godot 4.8 stable (Steam or official).
+Git and Rust through rustup (the repository pins 1.100.1), and:
+
+- **Windows x86_64**, on the `main` branch: Visual Studio Build Tools with *Desktop development with C++* and a Windows SDK.
+- **Linux x86_64**, on the `Frameworks-Linux` branch: GLIBC 2.44 or newer, a Wayland or X11 desktop, `gcc` and the glibc development files. Add `-b Frameworks-Linux` to the clone command below.
+
+Building the editor does not need Godot. Building or running a graph needs Godot 4.8 stable: the Steam or official build on Windows, the distribution's package or the official build on Linux.
+
+The commands on this page are written for Windows. The Cargo commands are the same on Linux; the paths are Linux paths, the export preset is `Linux` and the game ends in `.x86_64`. The `Development.md` of the Linux branch has its own examples.
 
 ## Build and start the editor
 

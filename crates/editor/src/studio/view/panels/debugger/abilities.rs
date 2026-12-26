@@ -3,7 +3,7 @@
 
 use super::recorded::{cell, said};
 use crate::studio::run::Msg;
-use crate::studio::view::flat;
+use crate::studio::view::chip;
 use crate::studio::{Message, Studio};
 use debugger::{Inspection, Part};
 use iced::Element;
@@ -148,13 +148,13 @@ impl Studio {
     fn system_choice<'a>(&'a self, found: &'a Inspection) -> Element<'a, Message> {
         let choice = self.run.traced.choice;
         let follow = Message::Run(Msg::Inspect(None));
-        let mut choices = row![flat("Selected instance", Some(follow), choice.is_none())]
+        let mut choices = row![chip("Selected instance", Some(follow), choice.is_none())]
             .spacing(6)
             .align_y(iced::alignment::Vertical::Center);
         for system in &found.systems {
             let choose = Message::Run(Msg::Inspect(Some(system.node)));
             let name = system.name.as_str();
-            choices = choices.push(flat(name, Some(choose), system.node == found.shown));
+            choices = choices.push(chip(name, Some(choose), system.node == found.shown));
         }
         if found.systems_left_out > 0 {
             let count = found.systems_left_out.to_string();

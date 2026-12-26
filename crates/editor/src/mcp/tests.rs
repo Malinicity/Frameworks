@@ -1,7 +1,8 @@
 //! That what a schema says a tool takes is what the interface takes.
 
 use super::edits::EDITS;
-use super::tools::{Kind, Param, params};
+use super::schema::{Kind, Param};
+use super::tools::params;
 use crate::api::{self, Permissions, Verb, Workspace, object, text};
 use builder::{Json, parse_json};
 use std::error::Error;
@@ -23,7 +24,7 @@ fn sample(kind: Kind) -> Option<Json> {
         Kind::TextOrNull => "null",
         Kind::Flag => "true",
         Kind::Count | Kind::Whole | Kind::Reference => "0",
-        Kind::Limit => "1",
+        Kind::Limit | Kind::UpTo(_) => "1",
         Kind::Revision => r#"{"length":0,"hash":"0000000000000000"}"#,
         Kind::End => r#"{"node":0,"pin":"next"}"#,
         Kind::OneOf(names) => return names.first().map(|name| text(name)),
@@ -33,6 +34,12 @@ fn sample(kind: Kind) -> Option<Json> {
         Kind::Lines => r#"["a"]"#,
         Kind::Ports => r#"[{"name":"a"}]"#,
         Kind::Texts => r#"{"a":"b"}"#,
+        Kind::Target => r#"{"path":"a.fwdoc"}"#,
+        Kind::Breakpoints => r#"[{"path":"a.fwdoc","graph":0,"node":0}]"#,
+        Kind::Steps => r#"["over"]"#,
+        Kind::Documents => {
+            r#"[{"path":"a.fwdoc","revision":{"length":0,"hash":"0000000000000000"},"edits":[{"op":"create_graph","name":"x"}]}]"#
+        }
     };
     parse_json(written)
 }

@@ -62,7 +62,7 @@ fn grid_row<'a>(
                 .clip(true),
         );
     }
-    let style = if open { theme::selected } else { theme::flat };
+    let style = if open { theme::selected } else { theme::raised };
     crate::access::button(cells.align_y(iced::alignment::Vertical::Center))
         .name(&held.name)
         .padding(0)

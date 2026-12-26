@@ -1,4 +1,4 @@
-use super::{flat, icon_action, line};
+use super::{chip, icon_action, line};
 mod choices;
 mod debugger;
 mod declared;
@@ -119,7 +119,7 @@ fn tree_item(
     .style(if selected {
         theme::selected
     } else {
-        theme::flat
+        theme::raised
     })
     .on_press(message)
     .into()
@@ -329,7 +329,7 @@ impl Studio {
                     )
                     .name("Open the palette"),
                     space::horizontal(),
-                    flat("‹", Some(Message::Explorer), false).name("Hide the explorer"),
+                    chip("‹", Some(Message::Explorer), false).name("Hide the explorer"),
                 ]
                 .spacing(5)
             )

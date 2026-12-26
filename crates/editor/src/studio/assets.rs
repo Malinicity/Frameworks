@@ -4,6 +4,7 @@
 
 mod dropped;
 pub(super) use dropped::resource_path;
+pub(super) mod intake;
 #[cfg(test)]
 mod tests;
 
@@ -79,6 +80,8 @@ pub enum Msg {
     Dropped(PathBuf),
     /// The file at this resource path, among what the project holds.
     Located(String, Result<Arc<Found>, String>),
+    /// What a look for new files of the project at this folder ended with.
+    Arrived(PathBuf, intake::Answer),
 }
 
 impl Form {
@@ -127,6 +130,14 @@ pub(super) fn read(root: &Path, class: Option<&str>) -> Result<Arc<Found>, Strin
     }))
 }
 
+/// The assets of a project, and each file that could not be read with why.
+type Listed = (Vec<Asset>, Vec<(String, String)>);
+
+pub(crate) fn listed_assets(root: &Path) -> Result<Listed, String> {
+    let found = read(root, None)?;
+    Ok((found.assets.clone(), found.broken.clone()))
+}
+
 impl Studio {
     fn asset_form(&mut self) -> Option<&mut Form> {
         match &mut self.files.dialog {
@@ -136,9 +147,15 @@ impl Studio {
     }
 
     pub(super) fn assets_message(&mut self, msg: Msg) -> Task<Message> {
+        // What a worker answers closes no menu.
+        let msg = match msg {
+            Msg::Arrived(project, answer) => return self.arrived(&project, answer),
+            msg => msg,
+        };
         self.menu = None;
         self.submenu = None;
         match msg {
+            Msg::Arrived(..) => {}
             Msg::Pick(sort) => return self.ask_assets(sort, None),
             Msg::Using(class) => return self.ask_assets(Sort::Scenes, Some(class)),
             Msg::Read(token, found) => {

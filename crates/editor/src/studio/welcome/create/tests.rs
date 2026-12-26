@@ -111,6 +111,9 @@ fn nothing_is_written_before_create_and_one_publication_opens_trusted() -> Test 
         assert_eq!(desk.written()?, 1);
         let scene = fs::read_to_string(root.join("scenes").join("main.tscn"))?;
         assert!(scene.contains("type=\"MainController\""));
+        for folder in ["images", "audio"] {
+            assert!(root.join("assets").join(folder).is_dir(), "{folder}");
+        }
         assert_eq!(
             fs::read_to_string(root.join("Quest.fwks"))?,
             "frameworks-project 1\nentry graphs/main.fwdoc\n"

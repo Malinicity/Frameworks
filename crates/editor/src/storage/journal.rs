@@ -13,11 +13,12 @@ mod recover;
 
 pub(crate) use origin::of as origin;
 pub use recover::pending;
-pub use recover::{adopt, decline, recover};
+pub use recover::{adopt, decline, recover, recover_within, within};
 
 use super::disk::{self, Fs, Held, classify, staging_path};
+use super::held;
 use super::{Base, Expect, StoreError, nonce};
-use std::fs::{self, File, OpenOptions, TryLockError};
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 const HEADER: &str = "frameworks-journal 2";
 /// Journals written before they named the folder they belong to.
@@ -161,6 +162,16 @@ fn hold(files: &impl Fs, path: &Path, expected: Base) -> Result<Held, StoreError
     }
 }
 
+/// A read-only destination reads and holds like any other and only refuses when
+/// it is replaced, by then after others of its set.
+fn writable(path: &Path) -> Result<(), StoreError> {
+    let found = fs::metadata(path).map_err(|error| classify(&error))?;
+    if found.permissions().readonly() {
+        return Err(StoreError::Denied);
+    }
+    Ok(())
+}
+
 /// A journal on disk, locked for as long as this value lives.
 pub(super) struct Claim {
     journal: PathBuf,
@@ -172,21 +183,12 @@ impl Claim {
     /// `Ok(None)` while another editor works on the same journal.
     pub(super) fn of(journal: &Path) -> Result<Option<Self>, StoreError> {
         let lock = journal.with_extension(LOCK_EXTENSION);
-        let file = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(&lock)
-            .map_err(|error| classify(&error))?;
-        match file.try_lock() {
-            Ok(()) => Ok(Some(Self {
-                journal: journal.to_path_buf(),
-                lock,
-                _held: file,
-            })),
-            Err(TryLockError::WouldBlock) => Ok(None),
-            Err(TryLockError::Error(error)) => Err(classify(&error)),
-        }
+        let held = held::alone(&lock, held::created).map_err(|error| classify(&error))?;
+        Ok(held.map(|held| Self {
+            journal: journal.to_path_buf(),
+            lock,
+            _held: held,
+        }))
     }
 
     fn finish(self, files: &impl Fs) {
@@ -199,10 +201,11 @@ impl Claim {
 
     /// Let go of the journal, leaving it as it is, to be claimed again.
     fn release(self) {
-        drop(self._held);
+        // Removed while still held, so that nobody locks a file that is going.
         match fs::remove_file(&self.lock) {
             Ok(()) | Err(_) => {}
         }
+        drop(self._held);
     }
 
     fn retire(self) -> Result<(), StoreError> {
@@ -337,7 +340,8 @@ pub fn publish(files: &impl Fs, journals: &Path, changes: &[Change]) -> SetResul
     // last one has.
     let mut held = Vec::new();
     for (change, entry) in changes.iter().zip(&entries) {
-        match hold(files, &entry.path, entry.before) {
+        let kept = hold(files, &entry.path, entry.before);
+        match kept.and_then(|guard| writable(&entry.path).map(|()| guard)) {
             Ok(guard) => held.push(guard),
             Err(error) => {
                 discard(files, &entries);

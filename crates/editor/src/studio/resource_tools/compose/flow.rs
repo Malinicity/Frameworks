@@ -4,7 +4,7 @@
 
 use super::super::apply::{Direction, answered, batch_of, publish};
 use super::super::{BUSY, Change, NEEDS_ENGINE, STALE};
-use super::{Msg, Stage, State, listing};
+use super::{Listing, Msg, Stage, State, listing};
 use crate::studio::assets::NO_PROJECT;
 use crate::studio::build::spawn;
 use crate::studio::trust::{self, SAFE_MODE, Warrant};
@@ -79,11 +79,25 @@ pub(super) fn granted(
 }
 
 impl Studio {
-    /// The scenes are read again each time their panel is asked for.
+    /// The scenes are read again each time their panel is asked for, and the files that
+    /// arrived in the project meanwhile are imported.
     pub(in crate::studio) fn dock_opened(&mut self, tab: DockTab) -> Task<Message> {
         match tab {
-            DockTab::Scene => self.read_composition(),
+            DockTab::Scene => Task::batch([self.read_composition(), self.take_in()]),
             _ => Task::none(),
+        }
+    }
+
+    /// Offer the files an import added to the panel that read `project`; what it has
+    /// chosen, loaded and staged stays.
+    pub(in crate::studio) fn files_arrived(&mut self, project: &Path, found: &Listing) {
+        let state = &mut self.resources.composing;
+        if state.project.as_deref() == Some(project)
+            && let Some(Ok(held)) = &mut state.listing
+        {
+            let held = Arc::make_mut(held);
+            held.resources.clone_from(&found.resources);
+            held.broken.clone_from(&found.broken);
         }
     }
 

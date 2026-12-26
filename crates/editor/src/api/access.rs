@@ -19,6 +19,10 @@ pub(crate) enum Permission {
     Execute,
     /// Writing a game made of the project.
     Export,
+    /// Taking a document away from where it is.
+    Delete,
+    /// Writing a new project beside that of the session.
+    Create,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

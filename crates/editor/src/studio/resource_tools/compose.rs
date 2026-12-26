@@ -16,6 +16,7 @@ use builder::{Inspection, Proposal, SceneEdit};
 pub use flow::Ticket;
 pub use form::{Field, Space, Typed, parents};
 pub use listing::Listing;
+pub(in crate::studio) use listing::read as read_files;
 pub use properties::{Change, Properties};
 use std::path::PathBuf;
 use std::sync::Arc;

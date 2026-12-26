@@ -2,7 +2,7 @@
 //! one whose session is shown and driven.
 
 use crate::studio::run::{GAMES, Msg};
-use crate::studio::view::{action, flat};
+use crate::studio::view::{action, chip};
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::Element;
@@ -21,7 +21,7 @@ impl Studio {
         for game in games {
             let label = [&game.number.to_string(), " · ", game.standing].concat();
             let choose = Message::Run(Msg::Game(game.number));
-            body = body.push(flat(label, Some(choose), game.selected));
+            body = body.push(chip(label, Some(choose), game.selected));
         }
         let stop = self
             .run
@@ -49,7 +49,7 @@ impl Studio {
             .align_y(iced::alignment::Vertical::Center);
             if launches.len() > 1 {
                 let remove = Message::Run(Msg::RemoveGame(at));
-                line = line.push(flat("Remove", Some(remove), false));
+                line = line.push(chip("Remove", Some(remove), false));
             }
             body = body.push(line);
         }

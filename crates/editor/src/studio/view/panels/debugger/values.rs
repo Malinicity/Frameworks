@@ -3,7 +3,7 @@
 
 use super::note;
 use crate::studio::run::{Msg, Reading};
-use crate::studio::view::flat;
+use crate::studio::view::chip;
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{Column, column, row, text};
@@ -94,7 +94,7 @@ fn value_row<'a>(
 ) -> Element<'a, Message> {
     let head = row![
         text(name).size(12).width(Fill),
-        flat(label, Some(Message::Run(Msg::Watch(target, of))), false),
+        chip(label, Some(Message::Run(Msg::Watch(target, of))), false),
     ]
     .spacing(8)
     .align_y(iced::alignment::Vertical::Center);

@@ -175,6 +175,69 @@ fn write(root: &Path, base: Base, made: &str) -> Result<Option<Warning>, String>
         .map_err(|failed| unsaved(failed.error))
 }
 
+/// The settings as the machine interface reads them.
+pub(crate) struct Shown {
+    pub(crate) base: Base,
+    pub(crate) name: String,
+    pub(crate) main_scene: Option<String>,
+    pub(crate) scenes: Vec<String>,
+}
+
+pub(crate) fn shown_settings(root: &Path) -> Result<Shown, String> {
+    let held = read(root)?;
+    let scene = |choice: &Choice| match choice {
+        Choice::Unset => None,
+        Choice::Scene(path) => Some(path.clone()),
+    };
+    Ok(Shown {
+        base: held.base,
+        main_scene: scene(&held.scene),
+        scenes: held.choices.iter().filter_map(scene).collect(),
+        name: held.name,
+    })
+}
+
+/// Why the settings were left as they were.
+pub(crate) enum Kept {
+    /// The file is not the one the change was made from.
+    Stale,
+    Refused(String),
+    Failed(String),
+}
+
+/// What the dialog writes, from the file at `expected`: the name, the main
+/// scene, or both. Whether anything changes is answered.
+pub(crate) fn change_settings(
+    root: &Path,
+    expected: Base,
+    (name, scene): (Option<&str>, Option<Option<&str>>),
+    dry_run: bool,
+) -> Result<bool, Kept> {
+    let held = read(root).map_err(Kept::Failed)?;
+    if held.base != expected {
+        return Err(Kept::Stale);
+    }
+    let name = name.map_or(held.name.as_str(), |name| name);
+    if name != held.name && name.trim().is_empty() {
+        return Err(Kept::Refused(String::from(UNNAMED)));
+    }
+    let scene = scene.map_or_else(
+        || held.scene.clone(),
+        |scene| scene.map_or(Choice::Unset, |path| Choice::Scene(path.to_owned())),
+    );
+    if !held.choices.contains(&scene) {
+        let why = "The main scene is a scene of the project, or none";
+        return Err(Kept::Refused(String::from(why)));
+    }
+    let Some(made) = changed(&held, name, &scene) else {
+        return Ok(false);
+    };
+    if !dry_run {
+        write(root, held.base, &made).map_err(Kept::Failed)?;
+    }
+    Ok(true)
+}
+
 fn say(message: Msg) -> Action {
     Action::ProjectSettings(message)
 }

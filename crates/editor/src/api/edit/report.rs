@@ -5,7 +5,7 @@ use super::super::access::Workspace;
 use super::super::check::judge;
 use super::super::contract::{DocumentStamp, Refusal, Revision, number, object, text};
 use super::super::project::Listed;
-use super::super::query::{count, graph_json, opened, pin_json, symbol_json};
+use super::super::query::{count, graph_json, opened, pin_json, restore, symbol_json};
 use super::batch::Batch;
 use crate::storage::Base;
 use builder::Json;
@@ -72,6 +72,7 @@ pub(super) fn outcome(
     home: &DocumentStamp,
     before: &DocumentData,
     held: &Authoring,
+    pending: &[&DocumentData],
 ) -> Result<Vec<(String, Json)>, Refusal> {
     let after = held.snapshot().map_err(|error| {
         Refusal::new(super::super::contract::Code::EditRefused, error.message())
@@ -81,7 +82,13 @@ pub(super) fn outcome(
     let total = count(changes.len());
     let changes = changes.iter().take(most);
     let changes = changes.map(|held_change| difference(held_change, held.symbols()));
-    let (others, unread) = opened(workspace, home, held)?;
+    let (mut others, unread) = opened(workspace, home, held)?;
+    for other in &mut others {
+        let coming = pending.iter().find(|data| data.id == other.id());
+        if let Some(coming) = coming {
+            *other = restore(&home.path, coming)?;
+        }
+    }
     let mut found = judge(held, &others).found;
     let found_total = count(found.len());
     found.truncate(most);

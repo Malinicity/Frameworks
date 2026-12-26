@@ -1,0 +1,62 @@
+   Compiling editor v0.1.0 (C:\Users\Edward\Documents\Projectos\Frameworks\crates\editor)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.06s
+     Running unittests src\main.rs (target\debug\build\editor/21bc1e8da8ff24fc\out\editor-21bc1e8da8ff24fc.exe)
+
+running 6 tests
+test studio::assets::intake::tests::a_project_that_may_not_run_is_never_imported ... ok
+test studio::resource_tools::compose::tests::properties::only_files_of_a_class_the_property_takes_are_offered ... ok
+test studio::assets::intake::tests::what_a_look_did_is_said_and_one_that_found_nothing_is_silent ... ok
+test studio::assets::intake::tests::a_look_asked_for_meanwhile_is_taken_after_the_one_in_progress ... ok
+test studio::assets::intake::tests::a_change_of_project_or_safe_mode_stops_the_look_and_ignores_its_answer ... ok
+test studio::assets::intake::tests::with_engine::what_was_copied_into_a_project_is_imported_and_listed ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1040 filtered out; finished in 7.80s
+
+     Running tests\api.rs (target\debug\build\editor/b8a547b4f3f6de06\out\api-b8a547b4f3f6de06.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+     Running tests\api_compile.rs (target\debug\build\editor/1d82083b5f2b724b\out\api_compile-1d82083b5f2b724b.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+     Running tests\api_edit.rs (target\debug\build\editor/1ce5e1dbb150865f\out\api_edit-1ce5e1dbb150865f.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+     Running tests\api_signal_owner.rs (target\debug\build\editor/ef2a58a94de79198\out\api_signal_owner-ef2a58a94de79198.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+     Running tests\cli.rs (target\debug\build\editor/2781db047a299b3c\out\cli-2781db047a299b3c.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+     Running tests\delivery.rs (target\debug\build\editor/30cfbfcefb28e3a1\out\delivery-30cfbfcefb28e3a1.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+     Running tests\docs_examples.rs (target\debug\build\editor/b42b94121e2a2cb5\out\docs_examples-b42b94121e2a2cb5.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+     Running tests\mcp\main.rs (target\debug\build\editor/880ba07ba7e7f0b3\out\mcp-880ba07ba7e7f0b3.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.00s
+

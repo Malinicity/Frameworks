@@ -1,7 +1,7 @@
 //! What a game may not carry, and what it may not lack.
 
 use super::{ExportError, Outcome, check, folder};
-use crate::export::{LACKING, complete, product_only};
+use crate::export::{complete, product_only};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -55,7 +55,20 @@ fn a_project_that_holds_what_only_development_runs_is_not_exported() -> Outcome 
 /// A game without documents is as broken by a missing library as any other.
 #[test]
 fn a_declared_library_that_the_engine_lacks_refuses_the_game() {
-    let said = ["ERROR: No GDExtension ", LACKING, " mine."].concat();
-    assert!(refusal(complete(&said)).contains(LACKING));
-    assert!(complete("savepack: end").is_ok());
+    // As Godot 4.8 says it in English and in Spanish.
+    for said in [
+        "WARNING: GDExtension: No \"x86_64\" library found for GDExtension: \
+         \"res://mine.gdextension\". Possible feature flags for your platform: pc, windows, \
+         x86_64",
+        "WARNING: GDExtensi\u{f3}n: No se encontr\u{f3} la librer\u{ed}a \"x86_64\" para \
+         GDExtension: \"res://mine.gdextension\". Indicadores posibles de caracter\u{ed}sticas \
+         para tu plataforma: pc, windows, x86_64",
+    ] {
+        assert!(
+            refusal(complete(said)).contains("res://mine.gdextension"),
+            "{said}"
+        );
+    }
+    // A file of the game that only shares a word with that line is not one.
+    assert!(complete("savepack: end\nsavepack: Storing res://mine.gdextension\nwindows").is_ok());
 }

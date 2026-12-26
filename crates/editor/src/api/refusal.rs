@@ -34,6 +34,10 @@ pub(crate) enum Code {
     ToolFailed,
     /// A manifest of an extension is broken or was removed.
     InvalidManifest,
+    /// Another document needs what was to be taken away.
+    InUse,
+    /// The game was built and could not be started or followed.
+    LaunchFailed,
 }
 
 impl Code {
@@ -60,6 +64,8 @@ impl Code {
             Self::RecoveryRequired => "recovery_required",
             Self::ToolFailed => "tool_failed",
             Self::InvalidManifest => "invalid_manifest",
+            Self::InUse => "in_use",
+            Self::LaunchFailed => "launch_failed",
         }
     }
 }

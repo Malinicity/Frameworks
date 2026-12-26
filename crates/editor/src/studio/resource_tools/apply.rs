@@ -34,13 +34,14 @@ pub(super) fn batch_of(proposal: &Proposal) -> Batch {
 
 /// Have the engine import a project again, when its files are settled and its author still allows
 /// it to run. No warrant is the grant of one invocation, which nothing withdraws.
-pub(super) fn import(
+pub(in crate::studio) fn import(
     warrant: Option<&Warrant>,
     state: &Path,
     engine: &Path,
     project: &Path,
     cancel: &AtomicBool,
 ) -> Result<(), String> {
+    let _turn = crate::studio::run::importing();
     settled(state, project)?;
     trust::check(warrant)?;
     let imported = builder::import(engine, project, cancel);
@@ -88,6 +89,8 @@ impl Studio {
     ) -> u64 {
         let operation = self.operation();
         self.resources.busy = true;
+        // The write imports what it leaves: a look in progress would only be in its way.
+        self.intake.stop();
         self.pending_batch = Some(Pending {
             operation,
             project,
@@ -288,11 +291,7 @@ impl Studio {
                 .as_ref()
                 .is_none_or(|(change, _)| !change.batch.moves.is_empty());
             if imports {
-                let unimported = &mut self.resources.unimported;
-                unimported.retain(|held| *held != project);
-                if imported.is_err() {
-                    unimported.push(project.clone());
-                }
+                self.note_import(&project, imported.is_ok());
             }
             if let Some((change, direction)) = batch
                 && self.resources.project.as_ref() == Some(&project)

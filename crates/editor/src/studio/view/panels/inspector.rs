@@ -2,7 +2,7 @@ use super::flow::shape;
 use super::listen::joined;
 use super::{property, section};
 use crate::studio::resize::Edge;
-use crate::studio::view::{flat, icon_action, line};
+use crate::studio::view::{chip, icon_action, line};
 use crate::studio::{Message, RightTab, Studio};
 use crate::{icons::Icon, theme};
 use iced::widget::{checkbox, column, container, row, scrollable, space, text, text_input};
@@ -186,10 +186,10 @@ impl Studio {
                 pin: spec.pin,
             };
             let promote = Some(Message::Declare(Act::Promote(endpoint, output)));
-            let mut actions = row![flat("Promote", promote, false)].spacing(2);
+            let mut actions = row![chip("Promote", promote, false)].spacing(2);
             if let ValueType::Data(DataType::Struct(_)) = spec.ty {
                 let split = Some(Message::Declare(Act::Split(endpoint, output)));
-                actions = actions.push(flat("Split", split, false));
+                actions = actions.push(chip("Split", split, false));
             }
             Element::from(actions)
         };
@@ -298,7 +298,8 @@ impl Studio {
                 self.right == RightTab::Inspector,
                 false
             )
-            .width(Fill),
+            .width(Fill)
+            .style(theme::tab(self.right == RightTab::Inspector)),
             icon_action(
                 Icon::Grid,
                 "Palette",
@@ -306,7 +307,8 @@ impl Studio {
                 self.right == RightTab::Palette,
                 false
             )
-            .width(Fill),
+            .width(Fill)
+            .style(theme::tab(self.right == RightTab::Palette)),
             icon_action(
                 Icon::Book,
                 "Library",
@@ -314,7 +316,8 @@ impl Studio {
                 self.right == RightTab::Library,
                 false
             )
-            .width(Fill),
+            .width(Fill)
+            .style(theme::tab(self.right == RightTab::Library)),
         ]
         .spacing(2);
         let content = match self.right {

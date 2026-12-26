@@ -128,7 +128,7 @@ impl Studio {
             let style = if at == open {
                 theme::selected
             } else {
-                theme::flat
+                theme::raised
             };
             let chosen = crate::access::button(text(outline_name(state)).size(12))
                 .padding([4, 8])

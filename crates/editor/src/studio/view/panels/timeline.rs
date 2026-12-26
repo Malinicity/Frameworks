@@ -175,7 +175,7 @@ impl Studio {
                 .width(Fill)
                 .height(LANE)
                 .clip(true)
-                .style(if open { theme::selected } else { theme::flat })
+                .style(if open { theme::selected } else { theme::raised })
                 .on_press(say(TimeMsg::Track(track.id)));
             let rest = strip::lane_height(track, chosen) - LANE;
             names = names.push(press).push(space::vertical().height(rest));

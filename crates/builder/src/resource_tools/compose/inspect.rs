@@ -17,7 +17,7 @@ pub enum ValueKind {
     Text,
     /// A vector, a rectangle or a colour of this many numbers.
     Numbers(usize),
-    /// A resource of one of these classes; any when none is named.
+    /// A resource of one of these classes, every one that fits named; any when none is.
     Resource(Vec<String>),
     /// A node of one of these classes; any when none is named.
     Node(Vec<String>),

@@ -16,7 +16,8 @@
 
 ```text
 editor api --project DIR [--allow-edit] [--allow-compile] [--allow-execute]
-           [--allow-artifact-write] [--allow-export] [--godot EXE] [--trust]
+           [--allow-artifact-write] [--allow-export] [--allow-delete]
+           [--allow-create] [--allow-all] [--godot EXE] [--trust]
 ```
 
 `DIR` is a folder that holds `project.godot`. One invocation reads one request from its input until the input ends and writes one answer. The exit code is 0 for a `done` answer, 1 for `refused` or `failed`, and 2 for a wrong command line, which prints the usage and reads nothing.
@@ -38,7 +39,7 @@ A name that is given twice, a member that is not in this table and a parameter t
 |---|---|
 | `version` | `1` |
 | `id` | The id of the request, or `null` when none could be read |
-| `outcome` | `done`, `failed` (a `compile`, `build`, `publish`, `export`, `list_tools` or `run_tool` that did not come about) or `refused` |
+| `outcome` | `done`, `failed` (a `compile`, `build`, `publish`, `export`, `list_tools` or `run_tool` that did not come about, or a `recover` that left something unsettled) or `refused` |
 | `receipt` | With `done` and `failed`: `{ verb, result }` |
 | `refusal` | With `refused`: `{ code, message }` |
 
@@ -58,18 +59,25 @@ The examples from here on are one session, in order, on a project that starts wi
 
 ## Permissions and trust
 
-Reading is always granted. Each other permission comes from its own flag, for that invocation (for `editor mcp`, for that server process). None includes another, and every one a verb needs is asked before anything of the project is read.
+Reading is always granted. Each other permission comes from its own flag, for that invocation (for `editor mcp`, for that server process). None includes another, and every one a verb needs is asked before anything of the project is read. `--allow-all` gives every `--allow-` flag at once; it is not `--trust`.
 
 | Verbs | Flags needed |
 |---|---|
-| `describe_project`, the `list_` and `describe_` verbs (all but `list_tools`), `find_references`, `read_diagnostics`, `validate`, `diff` | none |
-| `create_document`, `edit_document` | `--allow-edit` |
+| `describe_project`, the `list_` and `describe_` verbs (all but `list_tools`), `find_references`, `search_project`, `trace_impact`, `find_path`, `read_diagnostics`, `validate`, `diff` | none |
+| `create_document`, `edit_document`, `edit_documents`, `recover` | `--allow-edit` |
+| `delete_document`, `move_document` | `--allow-delete` |
 | `compile` | `--allow-compile` |
 | `build` | `--allow-compile`, `--allow-execute`, and `--godot EXE` |
 | `publish` | those of `build` and `--allow-artifact-write` |
 | `export` | those of `publish` and `--allow-export` |
 | `list_tools` | `--allow-compile` |
 | `run_tool` | those of `build`; with `apply`, also `--allow-edit` |
+| `run_game`, `debug_game` | those of `publish` |
+| `read_settings`, `list_assets`, `read_drafts` | none |
+| `read_source` | none; for the generated Rust of a document, `--allow-compile` |
+| `write_source`, `change_settings` | `--allow-edit` |
+| `sync_catalog` | `--allow-compile`, `--allow-execute` and `--godot EXE` |
+| `create_project` | `--allow-create` |
 
 ```json request
 { "version": 1, "id": "2", "verb": "create_document", "params": { "path": "doors.fwdoc" } }
@@ -79,7 +87,7 @@ Reading is always granted. Each other permission comes from its own flag, for th
 { "id": "2", "outcome": "refused", "refusal": { "code": "permission_denied" } }
 ```
 
-`build`, `publish`, `export` and `run_tool` also run code of the project (Cargo build scripts, procedural macros, native libraries, tools). The project must have been allowed to run in the editor, or the invocation must state `--trust`, which is never written anywhere. The grant is asked again before each step that runs code. A permission is not trust and trust is not a permission. The interface cannot grant, store or withdraw the grant of the editor. It does not sandbox anything.
+`build`, `publish`, `export`, `run_tool`, `run_game`, `debug_game` and `sync_catalog` (without `engine_only`) also run code of the project (Cargo build scripts, procedural macros, native libraries, tools). The project must have been allowed to run in the editor, or the invocation must state `--trust`, which is never written anywhere. The grant is asked again before each step that runs code. A permission is not trust and trust is not a permission. The interface cannot grant, store or withdraw the grant of the editor. It does not sandbox anything.
 
 `path` is relative to the project, made of ordinary names, with no link or junction on the way. Edits are refused in `addons/` and `frameworks/` at the root of the project, in any `frameworks_generated` folder and in hidden folders. A tool writes and moves nothing in `addons/` or `frameworks/` either, run from here or from the editor.
 
@@ -381,7 +389,7 @@ A dry run needs no confirmation and says what would be lost: here the two nodes 
   "written": true, "removes": { "nodes": 2, "links": 3 } } } }
 ```
 
-`undo` is a whole request body: send its `verb` and `params` with a `version` and an `id`. It restores the document as it was, over the revision that edit wrote, so it is refused as stale once anything else changed the file. It is `null` when the document is too large to travel in one request. The interface keeps no history: to undo later, keep the receipt. `create_document` has no undo, as no verb deletes a file.
+`undo` is a whole request body: send its `verb` and `params` with a `version` and an `id`. It restores the document as it was, over the revision that edit wrote, so it is refused as stale once anything else changed the file. It is `null` when the document is too large to travel in one request. The interface keeps no history: to undo later, keep the receipt. `create_document` has no undo; `delete_document` takes the new file away again.
 
 ```json request --allow-edit
 { "version": 1, "id": "17", "verb": "edit_document", "params": "$undo" }
@@ -548,7 +556,7 @@ A `kind` is `catalog:` and a verb, then the class and member: `call`, `get`, `se
 
 ## Handwritten Rust modules
 
-A project may hold Rust of its own in `res://rust_modules/`. It is written with your own file tools; this interface neither reads nor writes it.
+A project may hold Rust of its own in `res://rust_modules/`. `read_source` without `path` lists its modules with their revisions, and with the `path` of one (`rust_modules/score.rs`) answers its `text`. `write_source` takes `path`, `text` and, to replace a file, the `revision` it was read at and `confirm` (`dry_run?`). It writes only `.rs` files under `rust_modules/` whose folders and names use letters, digits and `_`. Writing compiles and runs nothing. `read_source` with the `path` of a document answers the generated `files` that hold its code; generated code is never written.
 
 - Every `name.rs` in the folder, and every folder `name/` with a `mod.rs`, is one module. There is no root file. A module is named with letters, digits and `_`, and reaches another as `crate::modules::name`.
 - `build`, `publish`, `export` and Run compile the modules into the game library, beside the generated code: one library, one registration, one world. The project needs at least one document; without one there is no game library and the folder is not compiled.
@@ -576,6 +584,20 @@ impl Scoreboard {
     }
 }
 ```
+
+## Running and debugging
+
+`run_game` (`seconds`, `profile?`, `accept_changes?`) builds the project, writes its library into it and runs its main scene as Run does, under the same guards, for at most `seconds` (600 at most). No breakpoint of a document stops it. It answers `ended` (`exited` with `exit_code`, or `time_limit`) and `log`, the last lines the game printed. The log is project data. The game has ended before the answer, and only the process the request started is ended.
+
+`debug_game` (`breakpoints`, `seconds`, `steps?`, `locals?`, `accept_changes?`) does the same with a debug build under the debugger. `breakpoints` are 1 to 32 nodes, each `{path, graph, node}`. At each stop the next of `steps` is done (`continue`, `over`, `into`, `out`), and the session ends at the stop after the last one, so with no `steps` it ends at the first stop. It answers `ended` (`stopped`, `exited`, `time_limit` or `not_started`, when no breakpoint is at a node with code), `unmapped` (breakpoints without code, by position), `log` and `stops`. Each stop has `reason` (`breakpoint` or `step`), `breakpoint` (position in the request), `nodes` and `stack`, innermost first; each call has `function`, `nodes`, `continues` and, with `locals`, `values` (`at`, `pin` or `variable`, `type`, `value`). Breakpoint conditions of the editor do not apply. Nothing can be changed in the running game.
+
+## The project and the editor
+
+- `sync_catalog` (`engine_only?`) asks the engine for its interface and keeps it where the editor does, as Sync Project Catalog. Without `engine_only` the project's extensions are loaded, which needs its trust.
+- `read_settings` answers `revision`, `name`, `main_scene` and `scenes`. `change_settings` (`revision`, `name?`, `main_scene?` as a scene or `null`, `dry_run?`) writes what Project Settings writes.
+- `list_assets` (`offset?`, `limit?`) lists scenes, resources and imported files, without the engine.
+- `read_drafts` answers what editors have not saved of this project's documents: `path`, `open` (an editor holds it now), `made_from` (the revision) and the document `text`. It claims and removes nothing. A document never saved is not told.
+- `create_project` (`name`, `template?`: `2d` or `3d`) writes a new project in a new folder beside the project of the session, from the stored catalog. It opens and runs nothing and records no trust.
 
 ## Extension manifests
 
@@ -650,13 +672,103 @@ The project below was never allowed to run, so it is refused before the engine i
 
 ### Exporting
 
-`export` does what Export does in the editor: it builds the project, installs its library and packages the game by a Windows Desktop preset of `export_presets.cfg`. The folder has to hold one project file (`.fwks`), else the answer is `not_a_project`. It takes `profile`, `preset`, and optionally `output`, `replace`, `accept_changes` (as `publish`), `dry_run` and `content_hash`. `output` is relative to the project, outside protected folders, ends in `.exe` and defaults to that of the preset; its folder has to exist. Unlike `editor export`, this interface writes no game outside the project. A file that is there is only replaced with `"replace": true`, else the answer is `confirmation_required`. `dry_run` asks for the same permissions and trust, checks the preset, the output and the documents, builds nothing and writes nothing; it does not settle a change of files that was cut off. The answer holds `profile`, `preset`, `file`, `replaces`, `dry_run`, `compiles`, `content_hash`, `refusals`, `warnings`, `output`, `built`, `files` (what the export wrote) and `exported`.
+`export` does what Export does in the editor: it builds the project, installs its library and packages the game by a preset of `export_presets.cfg` for the system it runs on (Windows Desktop on Windows). The folder has to hold one project file (`.fwks`), else the answer is `not_a_project`. It takes `profile`, `preset`, and optionally `output`, `replace`, `accept_changes` (as `publish`), `dry_run` and `content_hash`. `output` is relative to the project, outside protected folders, ends in `.exe` and defaults to that of the preset; its folder has to exist. Unlike `editor export`, this interface writes no game outside the project. A file that is there is only replaced with `"replace": true`, else the answer is `confirmation_required`. `dry_run` asks for the same permissions and trust, checks the preset, the output and the documents, builds nothing and writes nothing; it does not settle a change of files that was cut off. The answer holds `profile`, `preset`, `file`, `replaces`, `dry_run`, `compiles`, `content_hash`, `refusals`, `warnings`, `output`, `built`, `files` (what the export wrote) and `exported`.
 
 ### Editor tools
 
 A tool is a function of a document configured with `tool`, as Tools > Run Tool runs it. `list_tools` (`offset?`, `limit?`) compiles them in memory and answers `tools`, each with `class`, `function` and `params`: `name`, `type` (`bool`, `int`, `float`, `text`, `resource`), `class` and `stored` for a resource, and `default`. A function configured with `tool` that cannot be one (it gives a result, or has a parameter of a type a form cannot ask for) is not in `tools`: it is in `left_out` (with `left_out_total`), each with `class`, `function` and `why`, and `run_tool` of it says the same. Tools > Tool History lists them too.
 
 `run_tool` takes `class`, `function`, and optionally `arguments` (an object of texts by parameter name; a parameter that is not named takes its default), `scene` (`res://…`), `nodes` (paths in that scene, `.` for its root), `profile` (`debug` if not given), `apply` and `proposal`. It builds the project and runs the tool on a copy, so it changes nothing; the copy holds the game's library as it is installed in the project, so publish first when the scene has nodes of classes of the game. The `class` of a tool document with no library name is `ToolFunctions`. It answers `title`, `sets`, `files`, `moves`, `reports` (each with its `_total`) and `proposal`. With `"apply": true` and that `proposal` it runs the tool again and writes exactly what it proposes, or refuses with `stale_revision` when it proposes something else. Files that move are imported again by the engine; `applied` says the files were written and `import_error` why the import failed. The interface cannot undo it.
+
+## The whole project
+
+`search_project`, `trace_impact` and `find_path` read every document and answer from one graph of them, made for that request and kept by none. A thing is told apart by the identities the documents hold, not by its name. `unread` lists the documents that could not be read, which the answer says nothing about. `find_references` answers for every document too.
+
+A target is `{ "path" }` for a document, with `symbol` for a declaration, or with `graph`, and maybe `node`. The answers give the same members for what they find, so a hit can be asked about next. A link has a `kind`: `contains`, `calls`, `reads`, `writes`, `uses`, `imports`, `exec` or `data`. In `exec` and `data` links `to` depends on `from`; in every other, `from` depends on `to`.
+
+- `search_project` takes `text`, optionally `kind` (`document`, `declaration`, `graph`, `node` or `comment`), `offset` and `limit`. Names, paths, node titles, categories and pin labels are compared without case.
+- `trace_impact` takes `target`, optionally `depth` (8, at most 32) and `limit`. Every hit has its `depth` and the `chain` of links from it to the target. `truncated` is `null`, `"depth"` or `"count"`. A document or class stands for all it holds. Execution and data connections are followed only when the target is a node.
+- `find_path` takes `from`, `to` and optionally `hops` (16, at most 64), and answers the shortest chain by which `from` depends on `to`. With `found` false, `exhausted` true means the hops ran out, not that there is no chain.
+
+```json request
+{ "version": 1, "id": "w1", "verb": "search_project", "params": { "text": "door" } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "verb": "search_project", "result": {
+  "total": "...", "offset": 0, "items": "..." } } }
+```
+
+```json request
+{ "version": 1, "id": "w2", "verb": "trace_impact", "params": { "target": { "path": "doors.fwdoc" } } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "verb": "trace_impact", "result": {
+  "hits": "...", "truncated": null } } }
+```
+
+```json request
+{ "version": 1, "id": "w3", "verb": "find_path",
+  "params": { "from": { "path": "doors.fwdoc" }, "to": { "path": "doors.fwdoc", "graph": 0 } } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "verb": "find_path", "result": {
+  "found": true, "exhausted": false, "path": "..." } } }
+```
+
+`edit_documents` takes `documents`, each `{ path, revision, edits }`, and optionally `dry_run`, `confirm` and `upgrade`. Every document is edited in memory before the first is written, and they are written as one journaled save: a refused edit or a stale revision changes nothing. The receipt holds, for each, what `edit_document` answers. Its `import` and `update_import` edits read other documents as they are on disk, so a declaration that the same set adds is imported by a later request.
+
+`delete_document` takes `path` and `revision`; `move_document` takes `path`, `to` and `revision`. Both take `dry_run`, and need `confirm` without it. A document that another needs is refused with `in_use`; a move is only refused when a value of another document names its file, as imports follow a document by its identity. The entry of the project manifest follows. A read-only file is neither deleted nor moved (`write_failed`). What was deleted is copied to the state folder of the editor, which `kept` names.
+
+`recover` settles the saves of this project that were cut off, as the editor does when it opens it. It takes `confirm`, or `dry_run` to say what waits. A save this installation cannot prove it wrote is left, as `unproven`, for the person at the editor.
+
+```json request --allow-edit
+{ "version": 1, "id": "w4", "verb": "create_document", "params": { "path": "vault.fwdoc" } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "verb": "create_document", "result": { "written": true } } }
+```
+
+```json request --allow-edit
+{ "version": 1, "id": "w5", "verb": "edit_documents", "params": { "dry_run": true, "documents": [
+  { "path": "vault.fwdoc", "revision": "$revision", "edits": [ { "op": "create_graph", "name": "More" } ] } ] } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "verb": "edit_documents", "result": {
+  "documents": "...", "written": false } } }
+```
+
+```json request --allow-delete
+{ "version": 1, "id": "w6", "verb": "move_document",
+  "params": { "path": "vault.fwdoc", "to": "safe.fwdoc", "revision": "$revision", "confirm": true } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "verb": "move_document", "result": {
+  "from": "vault.fwdoc", "dependents": [], "manifest": null, "written": true } } }
+```
+
+```json request --allow-delete
+{ "version": 1, "id": "w7", "verb": "delete_document",
+  "params": { "path": "safe.fwdoc", "revision": "$revision", "confirm": true } }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "verb": "delete_document", "result": {
+  "dependents": [], "kept": "...", "written": true } } }
+```
+
+```json request --allow-edit
+{ "version": 1, "id": "w8", "verb": "recover" }
+```
+
+```json answer
+{ "outcome": "done", "receipt": { "verb": "recover", "result": { "saves": [], "files": null } } }
+```
 
 ## A session with the engine
 
@@ -864,7 +976,10 @@ Each block below is one message to a server of its own.
   { "name": "list_nodes" }, { "name": "list_node_kinds" }, { "name": "list_catalog" },
   { "name": "describe_catalog" }, { "name": "list_pins" }, { "name": "list_edges" },
   { "name": "describe_node" }, { "name": "describe_symbol" }, { "name": "find_references" },
-  { "name": "read_diagnostics" }, { "name": "validate" }, { "name": "diff" } ] } }
+  { "name": "search_project" }, { "name": "trace_impact" }, { "name": "find_path" },
+  { "name": "read_diagnostics" }, { "name": "validate" }, { "name": "diff" },
+  { "name": "read_source" }, { "name": "read_settings" }, { "name": "list_assets" },
+  { "name": "read_drafts" } ] } }
 ```
 
 ```json mcp
@@ -899,7 +1014,8 @@ Each block below is one message to a server of its own.
 | One answer | 8 MiB |
 | One document | 32 MiB |
 | Documents of a project | 4096 |
-| Items of one page, edits of one batch | 500 |
+| Items of one page, edits of one batch, documents of one set | 500 |
+| Links of a `trace_impact` chain, of a `find_path` chain | 32, 64 |
 | Changes, diagnostics, refusals, warnings or output lines in one receipt | 500 (the `_total` members give the whole count) |
 | MCP calls waiting or running | 16 |
 
@@ -925,18 +1041,19 @@ An answer over its limit is replaced by `payload_too_large`. What the request di
 | `write_failed` | The file could not be written |
 | `cancelled` | The work was stopped |
 | `build_failed` | The build, publication or export ended without what was asked |
-| `recovery_required` | An earlier change of files was cut off and cannot be settled |
+| `recovery_required` | A change of files was cut off: `recover` settles it, or says what it could not |
+| `in_use` | Another document needs the one that was to be deleted or moved |
 | `tool_failed` | The tool ended without a proposal |
 | `invalid_manifest` | A manifest of an extension (`.fwext`) is broken or was removed since its classes were read |
+| `launch_failed` | The game was built and could not be started or followed |
 
 ## What the interface cannot do
 
-- Run or debug the game, stop at breakpoints or watch values.
+- Keep a game running between requests, pause or attach to one, set conditions on breakpoints, change values of a running game, or profile it.
 - Write a game outside the project, or undo what a publication, an export or a tool wrote.
-- Delete, rename or move a document, create a project or edit its manifest.
-- Change more than one document in one transaction.
-- Ask an engine for its catalog. Only a catalog the editor stored can be listed and added from.
-- Read or write generated or handwritten Rust, scenes or assets.
-- Show or preview anything, or see unsaved work of an open editor.
+- Delete or move anything but a document, create a project anywhere but beside the session's own, open or work on another project, or edit a manifest beyond the entry of a document it moves or deletes.
+- Rename a declaration in every document that takes it in one request, as the editor does: what another document takes is followed by identity and keeps its old name until `update_import`.
+- Write generated Rust, or read or write the content of scenes and assets.
+- Show or preview anything, send input to a game, or change what an open editor holds.
 - Grant trust, change preferences or install tools.
 - Keep a history, a session or a subscription to changes.

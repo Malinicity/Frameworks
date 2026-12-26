@@ -7,7 +7,7 @@ use crate::access::button;
 use crate::studio::view::frame;
 use crate::studio::welcome::create::{Attempt, Msg as Form};
 use crate::studio::welcome::publish::Report;
-use crate::studio::welcome::templates::{OUTPUTS, Problem, ProjectTemplate};
+use crate::studio::welcome::templates::{ASSETS, OUTPUTS, Problem, ProjectTemplate};
 use crate::studio::welcome::{Msg, Request, Step};
 use crate::studio::{Message, Studio, reference};
 use crate::theme;
@@ -181,11 +181,16 @@ impl Studio {
             Ok(target) => {
                 let files = OUTPUTS.iter().copied().chain([target.manifest_name()]);
                 let files = files.fold(column![].spacing(3), |all, file| all.push(muted(file)));
+                // The first of them only holds the others.
+                let assets = ASSETS.iter().skip(1);
+                let assets = assets.fold(column![].spacing(3), |all, held| all.push(muted(*held)));
                 about = about
                     .push(text("Project file").size(13))
                     .push(place(&target.manifest_path()))
                     .push(text("Files to be created").size(13))
-                    .push(files);
+                    .push(files)
+                    .push(text("Folders for your pictures and sounds").size(13))
+                    .push(assets);
             }
             Err(problem @ (Problem::NoName | Problem::NoParent)) => {
                 about = about.push(muted(problem.message()));

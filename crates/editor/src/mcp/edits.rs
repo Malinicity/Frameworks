@@ -1,7 +1,7 @@
 //! The edits of a batch of `edit_document`: what each takes, and whether it
 //! makes something that a later one can name.
 
-use super::tools::{Kind, Param, needed, optional};
+use super::schema::{Kind, Param, needed, optional};
 
 const NODE: Param = needed("node", Kind::Reference);
 const IN: Param = needed("graph", Kind::Reference);

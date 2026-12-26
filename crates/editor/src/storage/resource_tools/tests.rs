@@ -187,6 +187,26 @@ fn a_file_that_changed_since_the_tool_looked_is_not_replaced() -> Made<()> {
     Ok(())
 }
 
+#[cfg(windows)]
+#[test]
+fn a_read_only_file_is_not_removed() -> Made<()> {
+    let (game, _state) = project("resource-tools-read-only")?;
+    let kept = game.join("top.txt");
+    let mut permissions = fs::metadata(&kept)?.permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&kept, permissions.clone())?;
+    let removed = rows::removed(&kept, b"before");
+    let there = kept.is_file();
+    if there {
+        #[expect(clippy::permissions_set_readonly_false)]
+        permissions.set_readonly(false);
+        fs::set_permissions(&kept, permissions)?;
+    }
+    assert!(there, "a read-only file was removed");
+    assert!(removed.is_err());
+    Ok(())
+}
+
 #[test]
 fn a_destination_that_appears_with_the_same_bytes_is_not_taken_for_ours() -> Made<()> {
     for text in [THING, "another"] {

@@ -186,6 +186,31 @@ fn one_destination_changed_by_another_program_refuses_the_whole_set() -> Outcome
     Ok(())
 }
 
+#[cfg(windows)]
+#[test]
+fn a_read_only_destination_refuses_the_whole_set() -> Outcome {
+    let set = set()?;
+    let [_, enemy] = &set.paths;
+    let mut permissions = fs::metadata(enemy)?.permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(enemy, permissions.clone())?;
+    let result = set.publish(&Disk);
+    #[expect(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    fs::set_permissions(enemy, permissions)?;
+    assert!(matches!(
+        result?,
+        SetResult::Refused {
+            error: StoreError::Denied,
+            ref path,
+        } if path == enemy
+    ));
+    assert!(set.holds(["Player", "Enemy"])?);
+    assert_eq!(set.documents.entries()?, 2);
+    assert_eq!(set.journals.entries()?, 0);
+    Ok(())
+}
+
 #[test]
 fn a_full_disk_while_staging_the_second_document_refuses_the_whole_set() -> Outcome {
     let set = set()?;

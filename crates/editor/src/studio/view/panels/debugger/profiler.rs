@@ -3,7 +3,7 @@
 
 use super::recorded::{cell, said};
 use crate::studio::run::{Msg, Scope};
-use crate::studio::view::{action, flat};
+use crate::studio::view::{action, chip};
 use crate::studio::{Message, Studio};
 use crate::theme;
 use debugger::{Cost, Profile};
@@ -84,7 +84,7 @@ impl Studio {
         let mut scopes = row![].spacing(6).align_y(iced::alignment::Vertical::Center);
         for scope in Scope::ALL {
             let choose = Message::Run(Msg::Scope(scope));
-            scopes = scopes.push(flat(scope.label(), Some(choose), scope == self.run.scope));
+            scopes = scopes.push(chip(scope.label(), Some(choose), scope == self.run.scope));
         }
         let export = traced.profile.as_ref();
         scopes = scopes.push(space::horizontal()).push(action(
@@ -144,7 +144,7 @@ impl Studio {
             let name = crate::access::button(text(name).size(12))
                 .padding([3, 8])
                 .width(Fill)
-                .style(theme::flat)
+                .style(theme::raised)
                 .on_press_maybe(open);
             let cost = &held.cost;
             let line = row![

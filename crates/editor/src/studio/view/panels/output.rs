@@ -3,7 +3,7 @@
 use super::dock::{scroll, visible_rows};
 use super::property;
 use crate::studio::build::{Group, Line, Msg, Target, listed, summary};
-use crate::studio::view::{action, flat, icon_action};
+use crate::studio::view::{action, chip, icon_action};
 use crate::studio::{DOCK_SCROLL_ID, DockTab, Message, Studio};
 use crate::{icons::Icon, theme};
 use builder::Level;
@@ -24,7 +24,7 @@ impl Studio {
                 Some(tail) => tail,
                 None => &file.path,
             };
-            files = files.push(flat(
+            files = files.push(chip(
                 name,
                 Some(Message::Build(Msg::File(index))),
                 index == self.build.file,
@@ -156,7 +156,7 @@ impl Studio {
             let mut lines = self.build.lines.iter().chain(&self.run.live);
             if !shown || lines.any(|line| Group::of(line.level) == group) {
                 let toggle = Some(Message::Build(Msg::Show(group)));
-                held = held.push(flat(group.label(), toggle, shown));
+                held = held.push(chip(group.label(), toggle, shown));
             }
         }
         held.into()
@@ -177,7 +177,7 @@ fn output_line(held: &Line) -> Element<'_, Message> {
     let go = held.target.map(Target::message);
     row![
         text(label).size(11).color(color).width(54),
-        container(flat(&held.text, go, false).width(Fill).clip(true)).width(Fill),
+        container(chip(&held.text, go, false).width(Fill).clip(true)).width(Fill),
     ]
     .spacing(8)
     .into()

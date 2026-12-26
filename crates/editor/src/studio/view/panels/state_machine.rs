@@ -34,7 +34,7 @@ fn entry<'a>(name: String, part: Option<PartId>, chosen: Option<PartId>) -> Elem
     let style = if part == chosen {
         theme::selected
     } else {
-        theme::flat
+        theme::raised
     };
     button(text(name).size(12))
         .padding([4, 8])

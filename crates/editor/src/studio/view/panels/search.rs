@@ -2,7 +2,7 @@
 
 use super::dock::{scroll, visible_rows};
 use crate::studio::navigate::{Marking, Nav, QUERY_ID, Which};
-use crate::studio::view::flat;
+use crate::studio::view::chip;
 use crate::studio::{DOCK_SCROLL_ID, DockTab, Message, Studio};
 use crate::theme;
 use iced::widget::{column, container, row, scrollable, space, text, text_input};
@@ -46,7 +46,7 @@ impl Studio {
         let shown = hits.iter().enumerate().skip(range.start).take(range.len());
         for (index, hit) in shown {
             let reveal = hit.place.map(|_| Message::Nav(Nav::Reveal(index)));
-            let entry = flat(hit.label.as_str(), reveal, self.is_chosen(index)).width(Fill);
+            let entry = chip(hit.label.as_str(), reveal, self.is_chosen(index)).width(Fill);
             let mut line = row![entry.clip(true)].spacing(6);
             if let Some(which) = self.bookmark_at(index) {
                 let asks = |act: fn(Which) -> Marking| {
@@ -59,9 +59,9 @@ impl Studio {
                     "Share"
                 };
                 line = line
-                    .push(flat(share, asks(Marking::Share), false))
-                    .push(flat("Rename", asks(Marking::Rename), false))
-                    .push(flat("Remove", asks(Marking::Remove), false));
+                    .push(chip(share, asks(Marking::Share), false))
+                    .push(chip("Rename", asks(Marking::Rename), false))
+                    .push(chip("Remove", asks(Marking::Remove), false));
             }
             entries = entries.push(container(line).height(ROW as f32));
         }

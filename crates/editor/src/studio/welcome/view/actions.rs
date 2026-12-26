@@ -20,7 +20,7 @@ fn entry<'a>(label: &'a str, message: Message, on: bool) -> Element<'a, Message>
     button(text(label).size(13))
         .width(Fill)
         .padding([7, 10])
-        .style(if on { theme::selected } else { theme::flat })
+        .style(if on { theme::selected } else { theme::raised })
         .on_press(message)
         .into()
 }

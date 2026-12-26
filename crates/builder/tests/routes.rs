@@ -20,7 +20,7 @@ use visual::authoring::Authoring;
 use visual::catalog::{Catalog, Form};
 use visual::semantic::{Purity, Route, Shape};
 
-const DOCUMENT: &str = include_str!("../../../artifacts/retest/gas-visual/GrantDemo-routes.fwdoc");
+const DOCUMENT: &str = include_str!("data/GrantDemo-routes.fwdoc");
 const EXTENSION: &str =
     include_str!("../../../examples/action_sample/project/action_sample.gdextension");
 const SETTINGS: &str = "config_version=5\n\n[application]\nconfig/name=\"routes\"\nrun/main_scene=\"res://main.tscn\"\n";

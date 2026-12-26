@@ -22,6 +22,8 @@ mod events;
 mod judge;
 mod running;
 mod shown;
+#[cfg(test)]
+mod stack_tests;
 mod stepping;
 #[cfg(test)]
 mod tests;
@@ -77,6 +79,9 @@ pub struct Session {
     seen: bool,
     main: u32,
     module: Option<Module>,
+    /// The bases of the other images, known only so that stacks can be walked
+    /// through their code.
+    images: BTreeSet<u64>,
     /// The breakpoints asked for, by the number each was given: for every
     /// time its code was written, the positions of that writing in order.
     points: Vec<Writings>,
@@ -157,6 +162,7 @@ impl Session {
             seen: false,
             main: 0,
             module: None,
+            images: BTreeSet::new(),
             points: Vec::new(),
             unresolved: Vec::new(),
             traps: BTreeMap::new(),
@@ -258,16 +264,10 @@ impl Session {
     /// A parameter or local of `size` bytes, one or eight, of the frame
     /// `depth` calls out in the last stack that was asked for.
     pub fn local_of(&self, depth: usize, name: &str, size: u64) -> Local {
-        let Some(regs) = self.walked.get(depth) else {
-            return Local::Unavailable;
-        };
-        let mut regs = *regs;
-        // A caller is at the address it returns to: its names are those of the
-        // call, which is just before.
-        if depth > 0 {
-            regs.rip = regs.rip.saturating_sub(1);
+        match self.walked.get(depth) {
+            Some(regs) => self.read_in(regs, name, size),
+            None => Local::Unavailable,
         }
-        self.read_in(&regs, name, size)
     }
 
     fn read_in(&self, regs: &Registers, name: &str, size: u64) -> Local {
@@ -301,16 +301,21 @@ impl Session {
     pub fn stack(&mut self) -> Result<Vec<Frame>, Error> {
         let held = self.held.ok_or(Error::NotStopped)?;
         let module = self.module.as_ref().ok_or(Error::NotStopped)?;
-        self.walked = sys::stack(self.process, held.focus, module.base)?;
+        let walked = sys::stack(self.process, held.focus, module.base)?;
         let library = module.path.clone();
-        let numbered = self.walked.iter().enumerate();
-        let frames = numbered.map(|(depth, regs)| {
-            let at = regs.rip.saturating_sub(u64::from(depth > 0));
-            let place = sys::line_at(self.process, at);
+        self.walked.clear();
+        let frames = walked.into_iter().map(|found| {
+            let mut regs = found.registers;
+            let address = regs.rip;
+            // A caller is at the address it returns to: its line and names
+            // are those of the call, which is just before.
+            regs.rip = address.saturating_sub(u64::from(found.returns));
+            self.walked.push(regs);
+            let place = sys::line_at(self.process, regs.rip);
             Frame {
                 thread: held.focus,
-                address: regs.rip,
-                function: sys::function_at(self.process, at),
+                address,
+                function: sys::function_at(self.process, regs.rip),
                 file: place.as_ref().map(|found| found.0.clone()),
                 line: place.map(|found| found.1),
                 library: Some(library.clone()),

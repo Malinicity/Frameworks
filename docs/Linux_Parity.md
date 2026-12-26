@@ -1,0 +1,152 @@
+# Linux parity checklist
+
+What the Windows tree (branch `main`) has that the Linux branch lacks, as of
+2026-12-26. Compared with `origin/Frameworks-Linux` at `3704f73`, which is
+`dda6ab4` plus two commits. The evidence for the Windows side is in
+[Editor_Retest.md](Editor_Retest.md), from "Windows parity with the Linux branch
+and the machine interface" to the end. Nothing below has been run on Linux.
+
+## Before rebooting into Linux
+
+- [ ] **The owner commits and pushes this tree.** All of the work listed here is
+  uncommitted and is in no branch. Include the untracked files (among them
+  `crates/editor/src/api/`, `crates/builder/tests/data/` and the new manual
+  images) and the two deletions under `artifacts/retest/gas-visual/`.
+
+## Merging into `Frameworks-Linux`
+
+- Linux canon 5.20 keeps no Windows code, test or configuration on that branch.
+  Do not let the merge bring any in.
+- Keep the Linux files for what was ported from Linux to Windows, which that
+  branch already does: the export warning told in any language, the refusal of a
+  save set or a tool undo over a read-only file, the check of the locked file
+  (`storage/held.rs`), the caller lines of the call stack and `NoSymbols`.
+- Do not take the Windows debugger: `crates/debugger/src/sys.rs`,
+  `sys/symbols.rs`, `sys/unwind.rs`, `sys/fixtures.rs` and
+  `session/stack_tests.rs`.
+- In `storage/`, start from the Linux files and add only what the items below
+  need: `recover_within` and `within` (`journal.rs`, `journal/recover.rs`) and
+  `draft::peek`.
+- `docs/manual/index.html` of this tree covers both systems: **it replaces the
+  Linux branch's copy**.
+- Both sides changed `docs/llms.md`, `docs/Editor_Retest.md` (keep both sets of
+  entries), `welcome/open.rs`, `welcome/publish.rs`, `welcome/templates.rs` and
+  `builder/tests/routes.rs`, among others. Merge these by hand.
+- `crates/editor/src/api/tests/project.rs` imports
+  `std::os::windows::fs::OpenOptionsExt` and does not compile on Linux. Its case
+  of a save cut off holds a file with `share_mode(1)`: make the second
+  replacement fail in a Linux way, keeping the assertions.
+
+## Items
+
+Paths are under `crates/`. Test filters run as
+`cargo test --locked -p <package> <filter>`; check that the named tests ran.
+
+### Machine interface: 23 verbs to 40
+
+- [ ] **Search and impact**: `search_project`, `trace_impact`, `find_path`.
+  Files: `editor/src/api/graph/`, `editor/src/studio/navigate/search.rs`.
+  Linux: no platform difference known.
+  Check: `-p editor search_and_impact_follow_what_the_documents_hold`.
+- [ ] **`edit_documents`**: several documents saved as one or not at all.
+  Files: `editor/src/api/edit/`. Linux: the set is published by the Linux
+  journal, and the test needs the change described above.
+  Check: `-p editor several_documents_are_saved_as_one_or_not_at_all`.
+- [ ] **`recover`**: settles the cut-off saves of this project only, and leaves
+  what it cannot prove it wrote. Files: `editor/src/api/recover.rs`,
+  `editor/src/storage/journal.rs`, `journal/recover.rs`. Linux: the journal
+  differs, so write `within` and `recover_within` over it.
+  Check: `-p editor a_save_that_was_cut_off_is_finished_by_recover`.
+- [ ] **`delete_document`, `move_document`** and `--allow-delete`: confirmed,
+  refused while another document needs the file or when it is read-only, not
+  journaled. Files: `editor/src/api/files.rs`. Linux: removing a file ignores
+  its write bits, so the explicit read-only check must stay.
+  Check: `-p editor a_document_another_needs_stays` and
+  `-p editor a_read_only_document_is_neither_deleted_nor_moved`.
+- [ ] **`run_game`, `debug_game`**: the game runs or is debugged for a set time
+  and is gone afterwards; refusal `launch_failed`. Files:
+  `editor/src/api/play.rs`, `editor/src/studio/run/unattended.rs`,
+  `studio/run.rs`, `studio/run/values.rs`, `studio/build/release.rs` (keeps the
+  source a debugger reads lines against). Linux: the debugger is its own
+  (ptrace, DWARF).
+  Check: `-p editor the_game_is_run_and_debugged_for_a_time_and_is_gone`, then
+  `debug_game` on the real engine with a breakpoint reached through a signal:
+  the stack must name the calling node.
+- [ ] **`sync_catalog`**: the sync of the editor, `engine_only` included. Files:
+  `editor/src/api/sync.rs`, `editor/src/studio/reference/fetch.rs`. Linux: no
+  platform difference known. Check: run it on the real engine.
+- [ ] **Sources, settings, assets and drafts**: `read_source`, `write_source`
+  (only in the Rust module folder, from a revision), `read_settings`,
+  `change_settings`, `list_assets`, `read_drafts` (refusal `in_use`). Files:
+  `editor/src/api/source.rs`, `workshop.rs`,
+  `editor/src/studio/project_settings.rs`, `editor/src/storage/draft.rs`
+  (`peek`). Linux: path rules and file locks are those of the Linux tree.
+  Check: `-p editor api::tests::dialogs`.
+- [ ] **`create_project`** and `--allow-create`: a new project beside the open
+  one, with no trust. Files: `editor/src/api/making.rs`,
+  `editor/src/studio/welcome/create.rs`, `publish.rs`. Linux: keep the `Linux`
+  export preset of its templates.
+  Check: `-p editor a_project_is_created_beside_without_trust`.
+- [ ] **Permissions, schemas and help**: `--allow-all` (every `--allow-` flag,
+  never `--trust`), and each MCP tool schema saying what its verb takes and
+  needs. Files: `editor/src/api/{access,cli,contract,params,refusal,verb}.rs`,
+  `editor/src/mcp/`, `docs/llms.md`, `docs/SKILL.md`.
+  Check: `-p editor every_permission_at_once_is_not_trust`, `-p editor mcp`,
+  and `editor mcp` by hand: `tools/list` gives 40 tools.
+
+### Editor
+
+- [ ] **Automatic import of new files**: when the window is focused again or the
+  Scene panel opens, files copied into the project are imported and listed. Not
+  in Safe Mode or while a game, build, export or resource change works; a failed
+  import waits for a source or the engine to change. Files:
+  `editor/src/studio/assets/intake.rs`, `intake/`, `studio/assets.rs`,
+  `studio/run/worker.rs` (one import at a time), `studio/build/release.rs`,
+  `studio/resource_tools/apply.rs`, `compose/flow.rs`,
+  `builder/src/project/import.rs` (`import_mark`). Linux: regaining focus must
+  be tried by hand on Wayland and on X11.
+  Check: `-p editor intake`, then copy a picture into an open project.
+- [ ] **A file deleted outside Godot** is no longer offered. Files:
+  `builder/src/project/imported.rs`. Linux: no platform difference known.
+  Check: `-p builder a_record_whose_file_is_gone_is_no_resource`.
+- [ ] **File list of a resource property** offers only the classes it takes and
+  their subclasses. Files:
+  `godot/src/development/tool/compose/property.rs`,
+  `editor/src/studio/resource_tools/compose/properties.rs`,
+  `studio/view/panels/scene_tree/properties.rs`. Linux: rebuild the development
+  library. Check: `-p editor only_files_of_a_class_the_property_takes_are_offered`
+  and `-p builder --test native compose` with `GDRUST_GODOT_BIN` set.
+- [ ] **New projects hold `assets/images` and `assets/audio`**, the form names
+  them, and a creation cut short is still recognized. Files:
+  `editor/src/studio/welcome/{templates,create,publish,open}.rs`,
+  `welcome/view/new.rs`. Linux: merge with its own changes to these files.
+  Check: `-p editor welcome`.
+- [ ] **Status line outside node code**: a pause there says "Stopped · the game
+  is held outside the code of a node", not "before the node acts". Files:
+  `editor/src/studio/run/report.rs`.
+  Check: `-p editor a_stop_outside_the_code_of_a_node_is_not_reported_before_a_node`,
+  then Pause an idle game.
+
+### Repository and documents
+
+- [ ] **Test data** moved from `artifacts/retest/gas-visual/` to
+  `builder/tests/data/`; the Linux tests still read the old place.
+  Check: `-p builder --test graph_members` and `-p builder --test routes`.
+- [ ] **Manual**: after replacing the Linux copy, try the new page "A flying game
+  with art and sound" there.
+- [ ] **When parity lands**, remove from the manual the section
+  `p-status--linux` ("Windows and Linux today"), its entry in the table of
+  contents and the sentence under `p-install--systems` that points to it. Keep
+  what that section says is still untried on Linux somewhere, until it is tried.
+- [ ] **When parity lands**, update the platform notes in `README.md` and
+  [Status.md](Status.md) that point here.
+
+## Documents on `main` that still describe Windows only
+
+Left unchanged, for the owner to decide:
+
+- `docs/Frameworks_Canon.md` (5.19): the supported build and environment are
+  Windows x86_64. The Linux branch carries revision 5.20, which makes that tree
+  Linux only.
+- `CLAUDE.md`: section 5 names Windows x86_64 MSVC as the environment. The Linux
+  branch has its own.

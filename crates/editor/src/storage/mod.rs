@@ -3,6 +3,7 @@
 mod alias;
 mod disk;
 pub mod draft;
+mod held;
 pub mod journal;
 pub(crate) mod manifest;
 pub mod migration;

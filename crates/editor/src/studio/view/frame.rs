@@ -3,7 +3,7 @@
 //! on the left of that bar; on the right the safe answer comes first and Cancel
 //! or Close last.
 
-use super::{flat, line};
+use super::{chip, line};
 use crate::studio::Message;
 use crate::theme;
 use iced::widget::{center, column, container, opaque, row, space, text};
@@ -89,7 +89,9 @@ fn title_bar(title: &str, close: Option<Message>) -> Element<'_, Message> {
         .push(text(title).size(14))
         .push(space::horizontal());
     if let Some(close) = close {
-        let button = flat("×", Some(close), false).name("Close");
+        let button = chip("×", Some(close), false)
+            .name("Close")
+            .style(theme::flat);
         content = content.push(container(button).width(CLOSE_WIDTH));
     }
     container(content)

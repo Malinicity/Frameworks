@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 /// `push rax`, `pop rax`, `ret`: two adjacent instructions, and a thread that
 /// goes on past the first byte without having run it takes the process down.
 const CODE: [u8; 3] = [0x50, 0x58, 0xc3];
-const LIMIT: Duration = Duration::from_secs(60);
+pub(super) const LIMIT: Duration = Duration::from_secs(60);
 /// How the program is told what to run when it is the one debugged.
 const ONE_THREAD: &str = "one-thread";
 const TWO_THREADS: &str = "two-threads";
@@ -76,7 +76,8 @@ fn call(function: fn(), times: usize) {
 /// What the debugged process runs; in an ordinary run of the tests, nothing.
 #[test]
 fn debuggee() {
-    let told = |role| std::env::args().any(|held| held == role);
+    let told = |role: &str| std::env::args().any(|held| held == role);
+    super::stack_tests::debuggee(told);
     if told(ONE_THREAD) {
         call(first, ALONE);
     }
@@ -105,7 +106,7 @@ fn debuggee() {
     }
 }
 
-fn next() -> Result<Event, Error> {
+pub(super) fn next() -> Result<Event, Error> {
     let until = Instant::now() + LIMIT;
     while Instant::now() < until {
         if let Some(event) = sys::wait(100) {
@@ -116,7 +117,7 @@ fn next() -> Result<Event, Error> {
 }
 
 /// A process held before it has run anything, with the code in place.
-fn held(role: &str) -> Result<(Session, Event), Box<dyn std::error::Error>> {
+pub(super) fn held(role: &str) -> Result<(Session, Event), Box<dyn std::error::Error>> {
     let arguments = [
         "session::tests::debuggee",
         "--exact",
@@ -154,7 +155,7 @@ fn hits(session: &mut Session) -> Result<Vec<usize>, Error> {
     }
 }
 
-fn ask(session: &mut Session, address: u64, index: usize) -> Result<(), Error> {
+pub(super) fn ask(session: &mut Session, address: u64, index: usize) -> Result<(), Error> {
     session.claim(address, index, (ReceiverRole::Unavailable, None))?;
     Ok(())
 }
@@ -185,7 +186,10 @@ fn no_hit_is_lost_while_two_threads_stand_on_breakpoints() -> Result<(), Box<dyn
 const UNEXPECTED: &str = "a stop other than the one awaited";
 
 /// The program's own lines, loaded before any of it runs.
-fn with_lines(session: &mut Session, created: &Event) -> Result<(), Box<dyn std::error::Error>> {
+pub(super) fn with_lines(
+    session: &mut Session,
+    created: &Event,
+) -> Result<(), Box<dyn std::error::Error>> {
     // The file and base of the program, in the event of its creation.
     let [file, _, _, base, ..] = created.words;
     sys::symbols_load(session.process, file as usize, base)?;
@@ -250,6 +254,35 @@ fn a_breakpoint_where_a_stepped_call_returns_is_asked_about_once()
         assert_eq!(asked.load(Ordering::Relaxed), arrivals);
     }
     assert_eq!(arrivals, ALONE);
+    Ok(())
+}
+
+/// Whoever ends a game that is held leaves only its exit to tell.
+#[test]
+fn a_held_process_killed_from_outside_exits() -> Result<(), Box<dyn std::error::Error>> {
+    // Asked to go on at once, or once the process has had time to die.
+    for (step, wait) in [(false, 0), (true, 0), (false, 500), (true, 500)] {
+        let (mut session, created) = held(CALLS)?;
+        with_lines(&mut session, &created)?;
+        let from = session.address_of(&here(IN_TURN + 4));
+        ask(&mut session, from.ok_or("the line holds no code")?, 0)?;
+        session.handle(&created)?;
+        let Stop::Breakpoint { index: 0, .. } = session.run(LIMIT)? else {
+            return Err(UNEXPECTED.into());
+        };
+        // Ending it is asked through the handle any other program would open.
+        session.child.kill()?;
+        std::thread::sleep(Duration::from_millis(wait));
+        let stop = if step {
+            session.step(&[])
+        } else {
+            session.run(LIMIT)
+        };
+        assert!(
+            matches!(stop, Ok(Stop::Exited(1))),
+            "{step} {wait}: {stop:?}"
+        );
+    }
     Ok(())
 }
 

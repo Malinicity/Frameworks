@@ -7,7 +7,7 @@ use crate::studio::build::project::class_name;
 use crate::studio::declare::{Act, ClassChange, NewSymbol};
 use crate::studio::reference::Msg;
 use crate::studio::run::Msg as Run;
-use crate::studio::view::{action, flat};
+use crate::studio::view::{action, chip};
 use crate::studio::{Message, Studio};
 use iced::Element;
 use iced::widget::{checkbox, column, row, text_input};
@@ -229,7 +229,7 @@ impl Studio {
             ),
             None => ("Sync the catalog to extend the engine…", Msg::Sync),
         };
-        flat(label, Some(Message::Reference(message)), false).into()
+        chip(label, Some(Message::Reference(message)), false).into()
     }
 
     /// How the class starts each variable it inherits.

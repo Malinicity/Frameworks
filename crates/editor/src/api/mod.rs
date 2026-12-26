@@ -12,19 +12,31 @@ mod contract;
 mod diff;
 mod edit;
 mod export;
+mod files;
+mod graph;
 mod making;
 mod manifests;
 mod params;
+mod play;
 mod project;
 mod query;
+mod recover;
 mod refusal;
+mod source;
+mod sync;
 #[cfg(test)]
 mod tests;
 mod tools;
+mod verb;
+mod workshop;
 
 pub(crate) use access::{Permissions, Workspace};
 pub(crate) use cli::{USAGE, asked, run};
 pub(crate) use contract::{VERSION, Verb, members, number, object, text};
+pub(crate) use graph::{DEPTH, HOPS};
+pub(crate) use play::{POINTS, SECONDS};
+#[cfg(test)]
+pub(crate) use {access::Permission, access::Toolchain};
 
 use contract::{Receipt, Refusal, Request, Response};
 use params::Params;
@@ -71,6 +83,23 @@ fn done(workspace: &Workspace, request: &Request) -> Result<Receipt, Refusal> {
         Verb::DescribeNode => Ask::Node(params.graph()?, params.number("node")?),
         Verb::DescribeSymbol => Ask::Symbol(params.symbol()?),
         Verb::FindReferences => Ask::References(params.symbol()?, params.window(most)?),
+        Verb::SearchProject => return graph::search(workspace, params).map(Receipt::Compiled),
+        Verb::TraceImpact => return graph::trace(workspace, params).map(Receipt::Compiled),
+        Verb::FindPath => return graph::path(workspace, params).map(Receipt::Compiled),
+        Verb::EditDocuments => return edit::edit_set(workspace, params).map(Receipt::Compiled),
+        Verb::Recover => return recover::recover(workspace, params).map(Receipt::Compiled),
+        Verb::DeleteDocument => return files::delete(workspace, params).map(Receipt::Compiled),
+        Verb::MoveDocument => return files::move_to(workspace, params).map(Receipt::Compiled),
+        Verb::RunGame => return play::run(workspace, params).map(Receipt::Compiled),
+        Verb::DebugGame => return play::debug(workspace, params).map(Receipt::Compiled),
+        Verb::SyncCatalog => return sync::sync(workspace, params).map(Receipt::Compiled),
+        Verb::ReadSource => return source::read(workspace, params).map(Receipt::Compiled),
+        Verb::WriteSource => return source::write(workspace, params).map(Receipt::Compiled),
+        Verb::ReadSettings => return workshop::settings(workspace, params).map(Receipt::Compiled),
+        Verb::ChangeSettings => return workshop::change(workspace, params).map(Receipt::Compiled),
+        Verb::CreateProject => return workshop::create(workspace, params).map(Receipt::Compiled),
+        Verb::ListAssets => return workshop::assets(workspace, params).map(Receipt::Compiled),
+        Verb::ReadDrafts => return workshop::drafts(workspace, params).map(Receipt::Compiled),
         Verb::ReadDiagnostics => Ask::Diagnostics(params.window(most)?),
         Verb::Validate => return check::validate(workspace, params).map(Receipt::Validated),
         Verb::CreateDocument => return edit::create(workspace, params).map(Receipt::Edited),

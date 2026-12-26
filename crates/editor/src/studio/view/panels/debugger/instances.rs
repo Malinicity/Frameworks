@@ -2,7 +2,7 @@
 //! for.
 
 use crate::studio::run::{Listed, Msg};
-use crate::studio::view::flat;
+use crate::studio::view::chip;
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{Column, column, row, text, text_input};
@@ -24,7 +24,7 @@ impl Studio {
             .padding([4, 8])
             .size(12);
         let head = row![
-            flat(
+            chip(
                 "All",
                 Some(Message::Run(Msg::Instance(None))),
                 self.run.only.is_none()

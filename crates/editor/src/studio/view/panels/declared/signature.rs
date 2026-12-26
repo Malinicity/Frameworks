@@ -3,7 +3,7 @@
 
 use super::{act, muted, section, types};
 use crate::studio::declare::{Act, Held, PortEdit, PortRow};
-use crate::studio::view::{action, flat, proceed};
+use crate::studio::view::{action, chip, proceed};
 use crate::studio::{Message, Studio};
 use iced::widget::{checkbox, column, pick_list, row, text, text_input};
 use iced::{Element, Fill};
@@ -143,13 +143,13 @@ impl Studio {
                             .size(12)
                             .width(Fill)
                     ),
-                    flat(
+                    chip(
                         "↑",
                         (index > 0).then(|| edit(PortEdit::Raise(index))),
                         false
                     )
                     .name("Move port up"),
-                    flat("✕", Some(edit(PortEdit::Remove(index))), false).name("Remove port"),
+                    chip("✕", Some(edit(PortEdit::Remove(index))), false).name("Remove port"),
                 ]
                 .spacing(4)
                 .align_y(iced::alignment::Vertical::Center)

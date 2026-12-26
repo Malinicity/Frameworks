@@ -1,11 +1,29 @@
+use crate::access::button;
 use crate::studio::menu::Command;
 use crate::studio::resize::Edge;
 use crate::studio::run::DebugView;
-use crate::studio::view::{action, flat, icon_action, line, proceed};
+use crate::studio::view::{action, chip, icon_action, line, proceed};
 use crate::studio::{DOCK_SCROLL_ID, DockTab, GraphTab, Message, Studio};
 use crate::{icons::Icon, theme};
 use iced::widget::{column, container, row, scrollable, space, text};
-use iced::{Element, Fill};
+use iced::{Element, Fill, Padding};
+
+fn dock_tab(
+    icon: Icon,
+    label: String,
+    message: Message,
+    active: bool,
+) -> crate::access::Button<'static> {
+    let colors = theme::colors();
+    let color = if active { colors.accent } else { colors.text };
+    let content = row![icon.view(color), text(label).size(13)]
+        .spacing(7)
+        .align_y(iced::alignment::Vertical::Center);
+    button(content)
+        .padding([6, 9])
+        .style(theme::tab(active))
+        .on_press(message)
+}
 
 // The dock can be dragged tall: the rows after the first one in view, twice
 // this many, fill its viewport. As many are kept before it.
@@ -42,8 +60,10 @@ impl Studio {
         .into()
     }
 
-    pub(in crate::studio) fn bottom(&self) -> Element<'_, Message> {
-        let mut tabs = row![].spacing(3);
+    /// The tabs of the dock. Those that do not fit go on a second line: none
+    /// is out of reach, and the panel that is open shows its tab.
+    fn dock_tabs(&self) -> Element<'_, Message> {
+        let mut tabs = row![].spacing(2);
         for (tab, title, icon) in [
             (DockTab::Diagnostics, "Diagnostics", Icon::Check),
             (DockTab::References, "Find References", Icon::Search),
@@ -60,30 +80,23 @@ impl Studio {
             (DockTab::Scene, "Scene", Icon::Layers),
             (DockTab::Output, "Output", Icon::File),
         ] {
-            tabs = tabs.push(icon_action(
-                icon,
-                title,
-                Some(Message::Dock(tab)),
-                self.dock == tab,
-                false,
-            ));
-            if tab == DockTab::Diagnostics {
+            let label = if tab == DockTab::Diagnostics {
                 let count = self.declarations.findings().len();
                 let count = count + usize::from(self.name_error.is_some());
-                tabs = tabs.push(
-                    container(row![
-                        text("(").size(12),
-                        text(count).size(12),
-                        text(")").size(12)
-                    ])
-                    .padding([8, 2]),
-                );
-            }
+                [title, " (", &count.to_string(), ")"].concat()
+            } else {
+                String::from(title)
+            };
+            tabs = tabs.push(dock_tab(icon, label, Message::Dock(tab), self.dock == tab));
         }
-        tabs = tabs.push(space::horizontal()).push(
-            icon_action(Icon::Down, "", Some(Message::Diagnostics), false, false)
-                .name("Hide the bottom panel"),
-        );
+        let hide = icon_action(Icon::Down, "", Some(Message::Diagnostics), false, false)
+            .name("Hide the bottom panel");
+        row![container(tabs.wrap().vertical_spacing(3)).width(Fill), hide]
+            .align_y(iced::alignment::Vertical::Center)
+            .into()
+    }
+
+    pub(in crate::studio) fn bottom(&self) -> Element<'_, Message> {
         let content: Element<'_, Message> = match self.dock {
             DockTab::Diagnostics => column![
                 row![
@@ -123,7 +136,7 @@ impl Studio {
                         entries = entries.push(
                             row![
                                 container(
-                                    flat(
+                                    chip(
                                         from.title(),
                                         Some(Message::Select(Some(from.id()))),
                                         false
@@ -135,7 +148,7 @@ impl Studio {
                                 .max_width(320),
                                 text("→").color(theme::colors().muted),
                                 container(
-                                    flat(to.title(), Some(Message::Select(Some(to.id()))), false)
+                                    chip(to.title(), Some(Message::Select(Some(to.id()))), false)
                                         .width(Fill)
                                         .clip(true)
                                 )
@@ -176,10 +189,16 @@ impl Studio {
             DockTab::Scene => self.scene_view(),
         };
         container(column![
-            container(tabs)
-                .padding([3, 7])
-                .height(34)
-                .align_y(iced::alignment::Vertical::Center),
+            // The tabs stand on the line that opens the panel, over a darker strip.
+            container(self.dock_tabs())
+                .padding(Padding {
+                    top: 4.0,
+                    right: 7.0,
+                    bottom: 0.0,
+                    left: 7.0,
+                })
+                .width(Fill)
+                .style(|_| theme::surface(theme::colors().split)),
             line(),
             container(content).height(Fill).width(Fill),
         ])

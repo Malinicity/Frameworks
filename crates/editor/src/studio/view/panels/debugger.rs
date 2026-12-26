@@ -14,7 +14,7 @@ use crate::storage::preferences::Fade;
 use crate::studio::build::Target;
 use crate::studio::menu::Command;
 use crate::studio::run::{DebugView, Msg};
-use crate::studio::view::{action, flat};
+use crate::studio::view::{action, chip};
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{Column, column, container, row, scrollable, text};
@@ -28,7 +28,7 @@ impl Studio {
             .align_y(iced::alignment::Vertical::Center);
         for view in DebugView::ALL {
             let choose = Message::Run(Msg::View(view));
-            views = views.push(flat(view.label(), Some(choose), view == self.run.view));
+            views = views.push(chip(view.label(), Some(choose), view == self.run.view));
         }
         // What every view shows is of one game.
         let mut views = column![views].spacing(6);
@@ -106,7 +106,7 @@ impl Studio {
                         (_, true) => "Show the node",
                         (_, false) => "Show node",
                     };
-                    body = body.push(flat(label, Some(target.message()), false));
+                    body = body.push(chip(label, Some(target.message()), false));
                 }
                 if place.targets.iter().any(|held| self.run.edited(*held)) {
                     body = body.push(
@@ -159,7 +159,7 @@ impl Studio {
         for fade in Fade::ALL {
             let chosen = fade == self.prefs.fade;
             let choose = Message::Run(Msg::Fade(fade));
-            choices = choices.push(flat(fade.label(), Some(choose), chosen));
+            choices = choices.push(chip(fade.label(), Some(choose), chosen));
         }
         let mut body = column![choices].spacing(4);
         let dropped = self.run.lit.dropped;

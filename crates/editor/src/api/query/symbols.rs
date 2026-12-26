@@ -10,14 +10,14 @@ use visual::document::{GraphId, declaration_records};
 use visual::graph::{DataType, SymbolId};
 use visual::semantic::{Held, Scope, Shape, Symbols};
 
-struct Entry<'a> {
-    id: SymbolId,
-    sort: &'static str,
-    name: &'a str,
+pub(in crate::api) struct Entry<'a> {
+    pub(in crate::api) id: SymbolId,
+    pub(in crate::api) sort: &'static str,
+    pub(in crate::api) name: &'a str,
     /// The declaration it is part of.
-    owner: Option<SymbolId>,
+    pub(in crate::api) owner: Option<SymbolId>,
     /// The graph that is its body.
-    graph: Option<GraphId>,
+    pub(in crate::api) graph: Option<GraphId>,
     ty: Option<DataType>,
 }
 
@@ -61,7 +61,7 @@ impl<'a> Entry<'a> {
 
 /// Every declaration and every member of one, by sort and then as the document
 /// orders them.
-fn entries(held: &Authoring) -> Vec<Entry<'_>> {
+pub(in crate::api) fn entries(held: &Authoring) -> Vec<Entry<'_>> {
     let symbols = held.symbols();
     let mut all = Vec::new();
     all.extend(symbols.variables.iter().map(|item| {

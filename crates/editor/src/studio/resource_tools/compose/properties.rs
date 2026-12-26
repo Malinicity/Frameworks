@@ -102,6 +102,20 @@ impl State {
         })
     }
 
+    /// The files of the project a property that takes one of `classes` may be given, of
+    /// those whose path holds what is typed. No class named is any.
+    pub fn files_for(&self, classes: &[String]) -> Vec<&(String, String)> {
+        let listing = self.listing.as_ref().and_then(|held| held.as_ref().ok());
+        let files = listing.into_iter().flat_map(|held| held.resources.iter());
+        let typed = self.properties.typed.trim();
+        let takes = |class: &String| classes.is_empty() || classes.contains(class);
+        files
+            .filter(|(path, class)| {
+                takes(class) && Some(path.as_str()) != self.scene.as_deref() && path.contains(typed)
+            })
+            .collect()
+    }
+
     /// Take what was done in the list, and give the edit it asks for.
     pub(super) fn property_changed(&mut self, change: Change) -> Result<Option<SceneEdit>, String> {
         match change {

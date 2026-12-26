@@ -24,16 +24,17 @@ use visual::graph::{
 
 /// The `_ready` of a node the sandbox adds: a loop from 1 to 5 that prints
 /// twice a turn, then a signal whose handler waits and prints once more.
-struct Program {
-    draft: Draft,
-    stops: NodeId,
-    tells: NodeId,
+pub(super) struct Program {
+    pub(super) draft: Draft,
+    pub(super) stops: NodeId,
+    pub(super) tells: NodeId,
     /// The print after the wait, which runs once the last stop is over.
     after: NodeId,
+    /// The graph that holds the nodes.
+    pub(super) graph: visual::document::GraphId,
 }
 
-fn program() -> Result<Program, Box<dyn Error>> {
-    let catalog = catalog(ENGINE)?;
+pub(super) fn program(catalog: &visual::catalog::Catalog) -> Result<Program, Box<dyn Error>> {
     let mut draft = Draft::new(11)?;
     let class = draft.commit(&Refactor::CreateClass)?.symbol;
     let class = class.ok_or("no class")?;
@@ -102,6 +103,7 @@ fn program() -> Result<Program, Box<dyn Error>> {
         stops,
         tells,
         after,
+        graph,
     })
 }
 
@@ -129,7 +131,7 @@ fn installed(studio: &mut Studio) -> Result<Arc<Library>, Box<dyn Error>> {
 fn a_session_judges_its_breakpoints_and_reads_the_game_until_it_closes() -> Outcome {
     let state = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/editor-debug-worker");
     let state = std::path::absolute(state)?;
-    let program = program()?;
+    let program = program(&catalog(ENGINE)?)?;
     let data = program.draft.authoring.snapshot();
     let data = data.map_err(|_| "it did not save")?;
     let mut studio = Studio::new().map_err(|error| error.message())?;

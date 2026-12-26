@@ -28,6 +28,56 @@ pub(in crate::studio) fn offered(
     Some(Shared::new(catalog, held.current, reading))
 }
 
+/// Ask the engine what it offers, and with a project what the project adds to
+/// it: the sync of the editor.
+fn synced(
+    (root, engine): (&Path, Option<&Path>),
+    project: Option<(Option<&Warrant>, &Folder, scripts::Ours)>,
+    cancel: &AtomicBool,
+) -> Result<(Catalog, Reading), String> {
+    let catalog = builder::refresh(root, engine, cancel);
+    let catalog = catalog.map_err(|error| error.to_string())?;
+    match project {
+        Some(asked) => of_project((root, engine), asked, catalog, cancel),
+        None => Ok(scripts::kept((root, engine), None, catalog, cancel)),
+    }
+}
+
+/// What a sync nobody looks at found.
+pub(crate) struct Synced {
+    pub(crate) engine: String,
+    pub(crate) classes: usize,
+    /// What was read of the project: `none`, `never`, `kept`, `fresh` or
+    /// `failed`.
+    pub(crate) project: &'static str,
+    /// The scripts the engine could not load, or why the project was not read.
+    pub(crate) problems: Vec<String>,
+}
+
+/// [`synced`] for the machine interface; the classes of `project` are loaded
+/// only when it is given.
+pub(crate) fn sync_catalog(
+    (root, engine): (&Path, &Path),
+    project: Option<(Option<&Warrant>, &Folder)>,
+    cancel: &AtomicBool,
+) -> Result<Synced, String> {
+    let project = project.map(|(warrant, folder)| (warrant, folder, scripts::Ours::default()));
+    let (catalog, reading) = synced((root, Some(engine)), project, cancel)?;
+    let (project, problems) = match reading {
+        Reading::Alone => ("none", Vec::new()),
+        Reading::Never => ("never", Vec::new()),
+        Reading::Kept => ("kept", Vec::new()),
+        Reading::Fresh { broken } => ("fresh", broken),
+        Reading::Failed { why, .. } => ("failed", Vec::from([why])),
+    };
+    Ok(Synced {
+        engine: String::from(catalog.engine()),
+        classes: catalog.owners().len(),
+        project,
+        problems,
+    })
+}
+
 /// What a sync reads of the project once the engine described itself. That
 /// loads the project's extensions, so the grant is asked again first.
 pub(super) fn of_project(
@@ -92,15 +142,10 @@ impl Studio {
         let warrant = self.warrant();
         let ours = self.ours();
         self.fetch(move |root, engine, cancel| {
-            let catalog = builder::refresh(root, engine, cancel);
-            let catalog = catalog.map_err(|error| error.to_string())?;
-            let (catalog, reading) = match project.as_ref() {
-                Some(folder) => {
-                    let asked = (warrant.as_ref(), folder, ours);
-                    of_project((root, engine), asked, catalog, cancel)?
-                }
-                None => scripts::kept((root, engine), None, catalog, cancel),
-            };
+            let asked = project
+                .as_ref()
+                .map(|folder| (warrant.as_ref(), folder, ours));
+            let (catalog, reading) = synced((root, engine), asked, cancel)?;
             let held = Shared::new(catalog, true, reading);
             Ok(Some(held.within(project.as_ref())))
         })

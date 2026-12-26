@@ -19,7 +19,7 @@ use support::Outcome;
 use visual::catalog::{Availability, Catalog, Form, Owner};
 
 /// The declarations to answer for, one `func` row each.
-const MATRIX: &str = include_str!("../../../artifacts/retest/gas-visual/coverage-matrix.tsv");
+const MATRIX: &str = include_str!("data/coverage-matrix.tsv");
 const NAME: &str = "graph-members";
 const SCENE: &str = "[gd_scene format=3]\n\n\
 [node name=\"Probe\" type=\"Probe\"]\n\n\

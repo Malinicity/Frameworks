@@ -189,6 +189,42 @@ fn carried(job: Arc<Job>, records: &Records, before: Option<&Made>) -> Outcome {
     Outcome::Written(job, Box::new(decision), report.alone)
 }
 
+/// New Project for the machine interface: the same files, written the same
+/// way, with nothing opened and no trust recorded. `state` is the folder of the
+/// editor. The files that were written are answered, with the root of the
+/// project.
+pub(crate) fn new_project(
+    (name, three): (&str, bool),
+    parent: &Path,
+    state: &Path,
+) -> Result<(PathBuf, Vec<String>), String> {
+    let journals = state.join("journals");
+    let held = builder::last_stored(&state.join("build"), &AtomicBool::new(false));
+    let catalog =
+        held.ok_or("No catalog of the engine is stored: ask the engine first (sync_catalog)")?;
+    let order = Order {
+        name: String::from(name),
+        template: match three {
+            true => ProjectTemplate::Blank3D,
+            false => ProjectTemplate::Blank2D,
+        },
+        parent: Some(parent.to_path_buf()),
+        private: Vec::from([state.to_path_buf(), journals.clone()]),
+        catalog: Arc::new(catalog.catalog),
+    };
+    let job = prepared(&order)?;
+    let records = Records {
+        journals: Some(journals),
+        state: Some(state.to_path_buf()),
+    };
+    let report = publish::write(&Disk, &job.plan, &records, None);
+    if let Some(stopped) = report.stopped {
+        let at = crate::storage::display(&stopped.path);
+        return Err([&at, ": ", &stopped.why].concat());
+    }
+    Ok((job.plan.root.clone(), report.published))
+}
+
 impl Studio {
     /// Show the form and read the stored catalog, which starts no engine.
     pub(super) fn open_form(&mut self) -> Task<Message> {

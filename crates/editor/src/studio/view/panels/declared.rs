@@ -176,7 +176,7 @@ pub(super) fn flat_owned(
         .style(if selected {
             theme::selected
         } else {
-            theme::flat
+            theme::raised
         })
         .on_press(message)
         .into()

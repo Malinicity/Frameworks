@@ -3,7 +3,7 @@
 
 use crate::studio::build::{Filter, Group, Msg, node_place};
 use crate::studio::declare::{Act, full_name};
-use crate::studio::view::flat;
+use crate::studio::view::chip;
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{Row, column, container, row, scrollable, text};
@@ -55,7 +55,7 @@ fn switches(findings: &[Diagnostic], filter: Filter) -> Row<'static, Message> {
         let mut found = findings.iter();
         if !shown || found.any(|held| group(held.code.severity()) == severity) {
             let toggle = Some(Message::Build(Msg::ShowFinding(severity)));
-            held = held.push(flat(severity.label(), toggle, shown));
+            held = held.push(chip(severity.label(), toggle, shown));
         }
     }
     held
@@ -103,7 +103,7 @@ impl Studio {
                 row![
                     text(finding.code.id()).size(11).color(color).width(52),
                     text(severity.label()).size(11).color(color).width(54),
-                    container(flat(message, Some(target), false).width(Fill).clip(true))
+                    container(chip(message, Some(target), false).width(Fill).clip(true))
                         .width(Fill),
                     text(subject(authoring, finding))
                         .size(11)
@@ -139,7 +139,7 @@ impl Studio {
                         .size(11)
                         .color(theme::colors().muted)
                         .width(84),
-                    container(flat(label, target, false).width(Fill).clip(true)).width(Fill),
+                    container(chip(label, target, false).width(Fill).clip(true)).width(Fill),
                     text(graph_name(authoring, reference.graph))
                         .size(11)
                         .color(theme::colors().muted),

@@ -1,7 +1,7 @@
 //! Recovery drafts: checksummed snapshots kept outside the document's folder.
 
-use super::{Base, Disk, Expect, Fs as _, StoreError, disk, publish};
-use std::fs::{self, File, OpenOptions, TryLockError};
+use super::{Base, Disk, Expect, Fs as _, StoreError, disk, held, publish};
+use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
 use visual::document::{DocumentData, DocumentId, MAX_BYTES, decode, encode};
 
@@ -167,24 +167,18 @@ impl Ownership {
     pub fn claim(folder: &Path, owner: u64) -> Result<Self, StoreError> {
         fs::create_dir_all(folder).map_err(|error| disk::classify(&error))?;
         let path = lock_path(folder, owner);
-        let lock = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(&path)
-            .map_err(|error| disk::classify(&error))?;
-        match lock.try_lock() {
-            Ok(()) => Ok(Self { path, _lock: lock }),
-            Err(TryLockError::WouldBlock) => Err(StoreError::Busy),
-            Err(TryLockError::Error(error)) => Err(disk::classify(&error)),
-        }
+        let lock = held::alone(&path, held::created)
+            .map_err(|error| disk::classify(&error))?
+            .ok_or(StoreError::Busy)?;
+        Ok(Self { path, _lock: lock })
     }
 
     /// Give up ownership and remove the lock file.
     pub fn release(self) -> Result<(), StoreError> {
         let Self { path, _lock } = self;
+        let removed = remove(&path);
         drop(_lock);
-        remove(&path)
+        removed
     }
 }
 
@@ -207,13 +201,19 @@ fn is_running(folder: &Path, owner: u64) -> Result<bool, StoreError> {
 
 /// Remove the lock file of a process that ended without releasing it. Its
 /// drafts, if any, stay and are offered for recovery.
-fn clear_stale_lock(folder: &Path, file: &Path) -> Result<(), StoreError> {
+fn clear_stale_lock(file: &Path) -> Result<(), StoreError> {
     let owner = file
         .file_stem()
         .and_then(|stem| stem.to_str()?.parse::<u64>().ok());
-    match owner {
-        Some(owner) if !is_running(folder, owner)? => remove(file),
-        _ => Ok(()),
+    if owner.is_none() {
+        return Ok(());
+    }
+    // Removed only while held: an owner that locks meanwhile opens it again.
+    match held::alone(file, |path| File::open(path)) {
+        Ok(Some(_held)) => remove(file),
+        Ok(None) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(disk::classify(&error)),
     }
 }
 
@@ -249,7 +249,7 @@ pub fn scan(folder: &Path) -> Result<Scan, StoreError> {
             .is_some_and(|value| value == LOCK_EXTENSION)
         {
             // Housekeeping: a lock that stays grants nothing and is tried again.
-            match clear_stale_lock(folder, &file) {
+            match clear_stale_lock(&file) {
                 Ok(()) | Err(_) => {}
             }
             continue;
@@ -268,6 +268,30 @@ pub fn scan(folder: &Path) -> Result<Scan, StoreError> {
     files.truncate(MAX_SCANNED);
     scan.found = files.into_iter().map(Found::inspect).collect();
     Ok(scan)
+}
+
+/// Every draft of the folder, each with whether a running editor owns it. They
+/// are read and left as they are: no lock is cleared and nothing is claimed.
+pub(crate) fn peek(folder: &Path) -> Result<Vec<(Draft, bool)>, StoreError> {
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(disk::classify(&error)),
+    };
+    let mut files: Vec<_> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|file| file.extension().is_some_and(|value| value == EXTENSION))
+        .collect();
+    files.sort();
+    files.truncate(MAX_SCANNED);
+    let held = files.into_iter().filter_map(|file| {
+        let open = owner_of(&file).map(|owner| is_running(folder, owner));
+        // One that was taken or cannot be read is not told.
+        let draft = bytes(&file).and_then(|bytes| parse(&bytes)).ok()?;
+        Some((draft, matches!(open, Some(Ok(true)))))
+    });
+    Ok(held.collect())
 }
 
 /// Take an abandoned draft for this process under the name `to`. The rename

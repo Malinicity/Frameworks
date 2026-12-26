@@ -172,8 +172,7 @@ impl Studio {
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
         // Coming back to the window closes nothing and leaves no field.
         if matches!(message, Message::ReadModules) {
-            self.read_modules();
-            return Task::none();
+            return self.regained();
         }
         // Escape with no field holding the keyboard still gives up what was
         // refused.

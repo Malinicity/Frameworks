@@ -11,6 +11,8 @@ use std::fs;
 use visual::document::{DocumentData, DocumentId, GraphId, NamedGraph, encode};
 use visual::graph::GraphData;
 
+mod unfinished;
+
 type Test = Result<(), Box<dyn Error>>;
 /// Every file of a folder with what it holds.
 type Held = BTreeMap<PathBuf, Vec<u8>>;
@@ -302,30 +304,6 @@ fn an_import_of_a_project_only_offers_to_open_it() -> Test {
     desk.ask(&root);
     assert_eq!(desk.screen(), Screen::Welcome(Step::Trust));
     assert_eq!(held(&root)?, before);
-    Ok(())
-}
-
-#[test]
-fn what_an_unfinished_new_project_leaves_is_told_and_kept() -> Test {
-    let text = document()?;
-    let mut desk = Desk::new()?;
-    let root = desk.folder("Half", &[("graphs/main.fwdoc", &text)])?;
-    fs::create_dir(root.join("scenes"))?;
-    let before = held(&root)?;
-    desk.ask(&root);
-    assert!(matches!(desk.decision(), Some(Decision::Partial(_))));
-    assert_eq!(desk.screen(), Screen::Welcome(Step::Home));
-    assert_eq!(held(&root)?, before);
-
-    // Anything else in it, or a file out of order, is not that pattern.
-    fs::write(root.join("notes.txt"), "mine")?;
-    desk.ask(&root);
-    assert!(matches!(desk.decision(), Some(Decision::Documents(_))));
-    let odd = desk.folder("Odd", &[("export_presets.cfg", "")])?;
-    fs::create_dir(odd.join("graphs"))?;
-    fs::create_dir(odd.join("scenes"))?;
-    desk.ask(&odd);
-    assert!(matches!(desk.decision(), Some(Decision::NoProject(_))));
     Ok(())
 }
 

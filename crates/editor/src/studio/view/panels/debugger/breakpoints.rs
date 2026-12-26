@@ -4,7 +4,7 @@ use crate::studio::build::Target;
 use crate::studio::run::Msg as Run;
 use crate::studio::run::form::{Choice, Form, HitRule, Msg};
 use crate::studio::run::points::{Point, Standing};
-use crate::studio::view::{action, flat, proceed};
+use crate::studio::view::{action, chip, proceed};
 use crate::studio::{Message, Studio};
 use crate::theme;
 use iced::widget::{Column, checkbox, column, container, pick_list, row, scrollable, text};
@@ -81,12 +81,12 @@ impl Studio {
                 .style(if self.run.visited == Some(target) {
                     theme::selected
                 } else {
-                    theme::flat
+                    theme::raised
                 })
                 .on_press(asked(Msg::Show(target))),
         );
-        head = head.push(flat("Edit", Some(asked(Msg::Open(target))), false));
-        head = head.push(flat("Remove", Some(asked(Msg::Remove(target))), false));
+        head = head.push(chip("Edit", Some(asked(Msg::Open(target))), false));
+        head = head.push(chip("Remove", Some(asked(Msg::Remove(target))), false));
         let [label, why] = standing.said();
         let color = match standing {
             Standing::Invalid(_) => theme::colors().red,
@@ -133,7 +133,7 @@ impl Studio {
             for compare in Compare::ALL {
                 let choose = asked(Msg::Compare(compare));
                 let chosen = compare == form.compare;
-                operators = operators.push(flat(compare.sign(), Some(choose), chosen));
+                operators = operators.push(chip(compare.sign(), Some(choose), chosen));
             }
             body = body.push(operators);
             body = body.push(field("Compared with", &form.against, Msg::Against));
@@ -151,7 +151,7 @@ impl Studio {
         let mut rules = row![].spacing(4);
         for rule in HitRule::ALL {
             let choose = asked(Msg::Hits(rule));
-            rules = rules.push(flat(rule.label(), Some(choose), rule == form.hits));
+            rules = rules.push(chip(rule.label(), Some(choose), rule == form.hits));
         }
         body = body.push(rules);
         if form.hits != HitRule::Always {

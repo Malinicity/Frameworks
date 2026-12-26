@@ -42,7 +42,6 @@ fn typed<'a>(
 /// The values a list offers for a property of this kind.
 fn offered(state: &State, kind: &ValueKind) -> Option<(Vec<(String, Msg)>, &'static str)> {
     let give = |value: PropertyValue| change(Change::Give(value));
-    let typed = state.properties.typed.trim();
     match kind {
         ValueKind::Bool => {
             let both = [("true", true), ("false", false)];
@@ -50,18 +49,9 @@ fn offered(state: &State, kind: &ValueKind) -> Option<(Vec<(String, Msg)>, &'sta
             Some((Vec::from(both), ""))
         }
         ValueKind::Resource(classes) => {
-            let listing = state.listing.as_ref().and_then(|held| held.as_ref().ok());
-            let files = listing.into_iter().flat_map(|held| held.resources.iter());
-            let wanted = |class: &str| classes.iter().any(|held| held == class);
-            let mut files: Vec<&(String, String)> = files
-                .filter(|(path, _)| {
-                    Some(path.as_str()) != state.scene.as_deref() && path.contains(typed)
-                })
-                .collect();
-            // Those of the class asked for first; the engine tells of the rest.
-            files.sort_by_key(|(_, class)| !wanted(class));
+            let files = state.files_for(classes).into_iter();
             let mut list = vec![(String::from("Nothing"), give(PropertyValue::Nothing))];
-            list.extend(files.into_iter().take(FILES).map(|(path, class)| {
+            list.extend(files.take(FILES).map(|(path, class)| {
                 let name = [path, "  · ", class].concat();
                 (name, give(PropertyValue::Resource(path.clone())))
             }));
@@ -122,7 +112,7 @@ fn editor<'a>(state: &State, property: &Property) -> Element<'a, Message> {
 
 fn line<'a>(state: &State, property: &Property) -> Element<'a, Message> {
     let open = state.properties.open.as_deref() == Some(property.name.as_str());
-    let style = if open { theme::selected } else { theme::flat };
+    let style = if open { theme::selected } else { theme::raised };
     let mark = if property.overridden { " •" } else { "" };
     let name = [&property.name, mark].concat();
     let face = button(text(name).size(12))

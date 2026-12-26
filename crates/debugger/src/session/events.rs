@@ -4,6 +4,7 @@
 use super::{Ev, Held, Module, Session};
 use crate::Error;
 use crate::sys::{self, Event};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 const EXCEPTION: u32 = 1;
@@ -86,11 +87,13 @@ impl Session {
             CREATE_PROCESS => {
                 self.main = event.thread;
                 self.threads.insert(event.thread);
-                sys::close(word(0) as usize);
+                self.with_file(word(0), |session, file| session.image(file, word(3)))?;
             }
             CREATE_THREAD => self.started_thread(event.thread)?,
             EXIT_THREAD => self.ended_thread(event.thread)?,
-            LOAD_DLL => self.loaded(word(0), word(1))?,
+            LOAD_DLL => {
+                self.with_file(word(0), |session, file| session.loaded(file, word(1)))?;
+            }
             UNLOAD_DLL => self.unloaded(word(0))?,
             EXIT_PROCESS => {
                 let code = word(0) as u32;
@@ -197,6 +200,9 @@ impl Session {
     /// The library at `base`, when it is the one debugged, is gone, with the
     /// bytes that were patched and everything found in it.
     fn unloaded(&mut self, base: u64) -> Result<(), Error> {
+        if self.images.remove(&base) {
+            sys::symbols_unload(self.process, base)?;
+        }
         let Some(module) = self.module.take_if(|module| module.base == base) else {
             return Ok(());
         };
@@ -224,31 +230,46 @@ impl Session {
         });
     }
 
-    /// A library was mapped. The handle of its file is closed whatever came
-    /// of it.
-    fn loaded(&mut self, file: u64, base: u64) -> Result<(), Error> {
+    /// Do what an event that handed over a file asks. The handle of the file
+    /// is closed whatever came of it.
+    fn with_file(
+        &mut self,
+        file: u64,
+        act: impl FnOnce(&mut Self, usize) -> Result<(), Error>,
+    ) -> Result<(), Error> {
         let file = file as usize;
-        let outcome = self.loaded_inner(file, base);
+        let outcome = act(self, file);
         sys::close(file);
         outcome
     }
 
-    fn loaded_inner(&mut self, file: usize, base: u64) -> Result<(), Error> {
-        let Some(expected) = &self.library else {
-            return Ok(());
-        };
-        // Both names are resolved, so that two spellings of one file, the
-        // extended-length prefix included, are one and no other file is.
-        let Some(path) = sys::path_of(file) else {
-            return Ok(());
-        };
-        let same = match (path.canonicalize(), expected.canonicalize()) {
-            (Ok(found), Ok(wanted)) => found == wanted,
-            _ => false,
-        };
-        if !same {
-            return Ok(());
+    /// An image whose lines nobody asks for.
+    fn image(&mut self, file: usize, base: u64) -> Result<(), Error> {
+        // Without its file nothing can be known of it.
+        if file != 0 {
+            sys::image_load(self.process, file, base)?;
+            self.images.insert(base);
         }
+        Ok(())
+    }
+
+    /// The path of `file`, when it is the library that is debugged. Both names
+    /// are resolved, so that two spellings of one file, the extended-length
+    /// prefix included, are one and no other file is.
+    fn expected(&self, file: usize) -> Option<PathBuf> {
+        let expected = self.library.as_ref()?;
+        let path = sys::path_of(file)?;
+        match (path.canonicalize(), expected.canonicalize()) {
+            (Ok(found), Ok(wanted)) if found == wanted => Some(path),
+            _ => None,
+        }
+    }
+
+    /// A library was mapped.
+    fn loaded(&mut self, file: usize, base: u64) -> Result<(), Error> {
+        let Some(path) = self.expected(file) else {
+            return self.image(file, base);
+        };
         self.seen = true;
         let loaded = sys::symbols_load(self.process, file, base);
         match loaded {
@@ -290,7 +311,7 @@ impl Drop for Session {
 #[cfg(test)]
 mod tests {
     use super::{Held, Session};
-    use crate::Launch;
+    use crate::{Breakpoint, Error, Launch, ReceiverRole};
     use std::os::windows::fs::OpenOptionsExt;
     use std::path::PathBuf;
     use std::sync::Arc;
@@ -345,6 +366,25 @@ mod tests {
         drop(opened?);
         std::fs::remove_file(&program)?;
         Ok(program.parent().map_or(Ok(()), std::fs::remove_dir)?)
+    }
+
+    /// A system library names its exports, and no line of it is known.
+    #[test]
+    fn a_library_without_a_pdb_has_no_symbols_to_break_on() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let root = std::env::var_os("SystemRoot").ok_or("no system folder")?;
+        let mut launch = untouched(std::env::current_exe()?);
+        launch.library = Some(PathBuf::from(root).join(r"System32\ntdll.dll"));
+        let mut session = Session::launch(&launch)?;
+        session.add_breakpoint(Breakpoint {
+            file: String::from("events.rs"),
+            line: 1,
+            role: ReceiverRole::Unavailable,
+            use_depth: None,
+        })?;
+        let refused = session.run(Duration::from_secs(60));
+        assert!(matches!(refused, Err(Error::NoSymbols(_))), "{refused:?}");
+        Ok(())
     }
 
     #[test]

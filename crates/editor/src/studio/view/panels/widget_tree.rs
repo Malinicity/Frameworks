@@ -235,7 +235,7 @@ impl Studio {
             let style = if node.id == chosen {
                 theme::selected
             } else {
-                theme::flat
+                theme::raised
             };
             let name = self.entry_name(node, broken.contains(&node.id));
             let entry = button(text(name).size(12))

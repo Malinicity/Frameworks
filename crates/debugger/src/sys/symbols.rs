@@ -54,65 +54,20 @@ struct StackFrame {
     reserved2: u32,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct Address {
-    offset: u64,
-    segment: u16,
-    mode: u32,
-}
+/// `IMAGEHLP_MODULEW64`, of which only the size and the kind of symbols that
+/// were loaded are read, as words.
+#[repr(C, align(8))]
+struct ModuleInfo([u32; 816]);
 
-/// `STACKFRAME64`: the addresses the walk fills, and what it keeps for itself.
-#[repr(C)]
-#[derive(Default)]
-pub(super) struct Walk {
-    pc: Address,
-    ret: Address,
-    frame: Address,
-    stack: Address,
-    backing: Address,
-    own: [u64; 23],
-}
+const KIND_AT: usize = 8;
+/// `SymNone` and `SymExport`: nothing, or the names the image exports.
+const NO_PDB: [u32; 2] = [0, 4];
 
-const FLAT: u32 = 3;
-const AMD64: u32 = 0x8664;
-
-impl Walk {
-    pub(super) fn at(regs: &Registers) -> Self {
-        let flat = |offset| Address {
-            offset,
-            segment: 0,
-            mode: FLAT,
-        };
-        Self {
-            pc: flat(regs.rip),
-            frame: flat(regs.rbp),
-            stack: flat(regs.rsp),
-            ..Self::default()
-        }
-    }
-
-    /// Where the frame the last step found runs.
-    pub(super) const fn found(&self) -> u64 {
-        self.pc.offset
-    }
-}
+/// `SLMFLAG_NO_SYMBOLS`: the module is known by its image alone.
+const NO_SYMBOLS: u32 = 0x4;
 
 #[link(name = "dbghelp")]
 unsafe extern "system" {
-    fn StackWalk64(
-        machine: u32,
-        process: Handle,
-        thread: Handle,
-        frame: *mut Walk,
-        context: *mut c_void,
-        read: *const c_void,
-        table: unsafe extern "system" fn(Handle, u64) -> *mut c_void,
-        base: unsafe extern "system" fn(Handle, u64) -> u64,
-        translate: *const c_void,
-    ) -> i32;
-    fn SymFunctionTableAccess64(process: Handle, address: u64) -> *mut c_void;
-    fn SymGetModuleBase64(process: Handle, address: u64) -> u64;
     fn SymSetOptions(options: u32) -> u32;
     fn SymInitializeW(process: Handle, path: *const u16, invade: i32) -> i32;
     fn SymCleanup(process: Handle) -> i32;
@@ -127,6 +82,7 @@ unsafe extern "system" {
         flags: u32,
     ) -> u64;
     fn SymUnloadModule64(process: Handle, base: u64) -> i32;
+    fn SymGetModuleInfoW64(process: Handle, address: u64, info: *mut ModuleInfo) -> i32;
     fn SymGetLineFromAddrW64(
         process: Handle,
         address: u64,
@@ -158,35 +114,6 @@ unsafe extern "system" {
     fn SymSetContext(process: Handle, frame: *mut StackFrame, context: *mut c_void) -> i32;
 }
 
-/// The next frame outwards of `thread`, whose registers `context` holds; it is
-/// changed as the walk goes. `false` when there is none.
-pub(super) fn walk(process: usize, thread: Handle, frame: &mut Walk, context: *mut c_void) -> bool {
-    let _alone = alone();
-    // SAFETY: `frame` is live and of the documented size; `context` is the
-    // caller's live CONTEXT; the callbacks are dbghelp's own.
-    let status = unsafe {
-        StackWalk64(
-            AMD64,
-            handle(process),
-            thread,
-            frame,
-            context,
-            std::ptr::null(),
-            SymFunctionTableAccess64,
-            SymGetModuleBase64,
-            std::ptr::null(),
-        )
-    };
-    status != 0 && frame.pc.offset != 0
-}
-
-/// The base of the loaded module that holds `address`, or 0.
-pub fn module_of(process: usize, address: u64) -> u64 {
-    let _alone = alone();
-    // SAFETY: plain integers.
-    unsafe { SymGetModuleBase64(handle(process), address) }
-}
-
 pub fn symbols_start(process: usize, search: &str) -> io::Result<()> {
     let _alone = alone();
     // LOAD_LINES | UNDNAME | FAIL_CRITICAL_ERRORS
@@ -205,10 +132,9 @@ pub fn symbols_stop(process: usize) {
     let _ = unsafe { SymCleanup(handle(process)) };
 }
 
-pub fn symbols_load(process: usize, file: usize, base: u64) -> io::Result<()> {
-    let _alone = alone();
+fn load(process: usize, file: usize, base: u64, flags: u32) -> u64 {
     // SAFETY: null names are allowed; `file` is the image handle of the event.
-    let loaded = unsafe {
+    unsafe {
         SymLoadModuleExW(
             handle(process),
             handle(file),
@@ -217,13 +143,46 @@ pub fn symbols_load(process: usize, file: usize, base: u64) -> io::Result<()> {
             base,
             0,
             std::ptr::null_mut(),
-            0,
+            flags,
         )
-    };
-    match loaded {
+    }
+}
+
+pub fn symbols_load(process: usize, file: usize, base: u64) -> io::Result<()> {
+    let _alone = alone();
+    match load(process, file, base, 0) {
         0 => Err(io::Error::last_os_error()),
         _ => Ok(()),
     }
+}
+
+/// Make the image at `base` known without its symbols, so that a stack can be
+/// walked through its code. One already known stays as it is.
+pub fn image_load(process: usize, file: usize, base: u64) -> io::Result<()> {
+    let _alone = alone();
+    if load(process, file, base, NO_SYMBOLS) != 0 {
+        return Ok(());
+    }
+    // Nothing loaded and no error: it was there already.
+    let error = io::Error::last_os_error();
+    match error.raw_os_error() {
+        Some(0) => Ok(()),
+        _ => Err(error),
+    }
+}
+
+/// Whether lines of the module at `base` can be known. A module without its
+/// PDB loads all the same, by the names it exports.
+pub fn has_lines(process: usize, base: u64) -> bool {
+    let _alone = alone();
+    let mut info = ModuleInfo([0; 816]);
+    if let Some(size) = info.0.first_mut() {
+        *size = std::mem::size_of::<ModuleInfo>() as u32;
+    }
+    // SAFETY: `info` is live, aligned and of the size it says.
+    let status = unsafe { SymGetModuleInfoW64(handle(process), base, &raw mut info) };
+    let kind = info.0.get(KIND_AT);
+    status != 0 && kind.is_some_and(|kind| !NO_PDB.contains(kind))
 }
 
 pub fn symbols_unload(process: usize, base: u64) -> io::Result<()> {
@@ -413,7 +372,7 @@ mod tests {
     fn structures_have_the_sizes_the_system_documents() {
         assert_eq!(std::mem::size_of::<LineW>(), 40);
         assert_eq!(std::mem::size_of::<StackFrame>(), 128);
-        assert_eq!(std::mem::size_of::<Walk>(), 264);
+        assert_eq!(std::mem::size_of::<ModuleInfo>(), 3264);
         assert_eq!(std::mem::offset_of!(SymbolW, name), 84);
     }
 

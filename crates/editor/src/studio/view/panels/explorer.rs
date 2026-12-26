@@ -1,6 +1,6 @@
 //! Explorer rows of open documents and their graphs.
 
-use super::{flat, glyph, tree_item};
+use super::{chip, glyph, tree_item};
 use crate::storage;
 use crate::studio::files::{Action, GraphCommand};
 use crate::studio::symbols::Group;
@@ -40,7 +40,7 @@ pub(super) fn document_row(document: &Document) -> Element<'_, Message> {
 }
 
 fn command(label: &'static str, command: GraphCommand) -> Element<'static, Message> {
-    flat(label, Some(Message::File(Action::Graph(command))), false).into()
+    chip(label, Some(Message::File(Action::Graph(command))), false).into()
 }
 
 impl Studio {
@@ -59,7 +59,7 @@ impl Studio {
         .align_y(iced::alignment::Vertical::Center);
         if active || unfolded {
             let toggle =
-                flat("⋯", Some(Message::GraphMenu(Some(tab))), unfolded).name("Graph actions");
+                chip("⋯", Some(Message::GraphMenu(Some(tab))), unfolded).name("Graph actions");
             line = line.push(toggle);
         }
         let area = mouse_area(line).on_right_press(Message::GraphMenu(Some(tab)));

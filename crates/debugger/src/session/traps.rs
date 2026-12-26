@@ -63,6 +63,14 @@ impl Session {
     /// Put the breakpoints of `indices` into the code. Every address is found
     /// before any is patched, and a failure lifts what was patched here.
     pub(super) fn resolve(&mut self, indices: Range<usize>) -> Result<(), Error> {
+        // Without its PDB no line holds code: that is what is said, not that
+        // the line asked for has none.
+        if let Some(module) = self.module.as_ref().filter(|_| !indices.is_empty())
+            && !sys::has_lines(self.process, module.base)
+        {
+            let library = module.path.display().to_string();
+            return Err(Error::NoSymbols(["no PDB for ", &library].concat()));
+        }
         let mut found: Vec<(u64, usize, Position)> = Vec::new();
         let mut unresolved = Vec::new();
         for index in indices {

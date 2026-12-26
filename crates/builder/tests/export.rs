@@ -301,8 +301,15 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
     libraries(&out, &mut found)?;
     assert!(found.is_empty(), "a library was packaged: {found:?}");
     let said = fs::read_to_string(out.join("export.log"))?;
+    // The engine says it in the language of its editor: the descriptor and the
+    // features are the same in every one, as `export` reads it.
+    let told = said.lines().any(|line| {
+        [".gdextension\"", "windows", "x86_64"]
+            .iter()
+            .all(|mark| line.contains(mark))
+    });
     assert!(
-        refused || said.contains("library found for GDExtension"),
+        refused || told,
         "nothing said the library is missing: {said}"
     );
     Ok(())

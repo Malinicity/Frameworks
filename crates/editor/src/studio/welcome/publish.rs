@@ -45,8 +45,8 @@ pub struct Plan {
     /// The root, under its real parent.
     pub root: PathBuf,
     pub expected: Expected,
-    /// Folders directly under the root. An existing one is taken only for a
-    /// [`Expected::Present`] root.
+    /// Folders under the root, each after the one that holds it. An existing one
+    /// is taken only for a [`Expected::Present`] root.
     pub folders: Vec<String>,
     pub outputs: Vec<Output>,
     /// The project file, published after every other output.

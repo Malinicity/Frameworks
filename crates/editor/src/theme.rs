@@ -232,6 +232,59 @@ pub fn primary(theme: &Theme, status: button::Status) -> button::Style {
     }
 }
 
+/// Something to press that stands out from what it is on, before the pointer
+/// is over it: a tab, a row of a tree. What cannot be pressed has no body.
+pub fn raised(theme: &Theme, status: button::Status) -> button::Style {
+    let c = colors();
+    let (background, border) = match status {
+        button::Status::Active => (c.raised, c.border),
+        button::Status::Hovered => (c.border, c.accent),
+        button::Status::Pressed => (c.selected, c.accent),
+        button::Status::Disabled => return flat(theme, status),
+    };
+    button::Style {
+        background: Some(background.into()),
+        text_color: c.text,
+        border: Border {
+            color: border,
+            width: 1.0,
+            radius: 4.0.into(),
+        },
+        shadow: iced::Shadow {
+            color: Color::BLACK.scale_alpha(0.5),
+            offset: iced::Vector::new(0.0, 1.0),
+            blur_radius: 2.0,
+        },
+        ..Default::default()
+    }
+}
+
+/// A tab: round at the top and square where it meets what it opens.
+pub fn tab(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |theme, status| {
+        let mut style = if active {
+            selected(theme, status)
+        } else {
+            raised(theme, status)
+        };
+        style.border.radius = iced::border::top(6.0);
+        style
+    }
+}
+
+/// A sunken box that holds a list to pick from.
+pub fn well(_: &Theme) -> container::Style {
+    container::Style {
+        background: Some(colors().canvas.into()),
+        border: Border {
+            color: colors().border,
+            width: 1.0,
+            radius: 4.0.into(),
+        },
+        ..Default::default()
+    }
+}
+
 pub fn divider(_: &Theme) -> container::Style {
     surface(colors().border)
 }

@@ -32,7 +32,11 @@ fn mentions(text: &str, lowered: &str) -> bool {
     text.to_lowercase().contains(lowered)
 }
 
-fn matching(graph: &Graph, lowered: &str) -> impl Iterator<Item = (Option<NodeId>, String)> {
+/// What of `graph` holds `lowered`: its nodes, and its comments with no node.
+pub(crate) fn matching(
+    graph: &Graph,
+    lowered: &str,
+) -> impl Iterator<Item = (Option<NodeId>, String)> {
     let nodes = graph.nodes().filter_map(move |node| {
         let title = node.title();
         if mentions(title, lowered) || mentions(node.kind().category(), lowered) {
@@ -142,7 +146,7 @@ impl Subject {
 }
 
 /// Where `authoring` names the file at `path`.
-fn named(authoring: &Authoring, path: &str) -> Vec<(&'static str, Option<Reference>)> {
+pub(crate) fn named(authoring: &Authoring, path: &str) -> Vec<(&'static str, Option<Reference>)> {
     let holds = |value: &Literal| {
         let mut found = Vec::new();
         files(value, &mut found);

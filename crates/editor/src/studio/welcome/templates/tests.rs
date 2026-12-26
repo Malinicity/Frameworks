@@ -84,7 +84,15 @@ fn the_five_files_hold_exactly_these_bytes() -> Outcome {
             .collect::<Result<_, _>>()?;
         assert_eq!(held, expected);
         assert_eq!(made.expected, Expected::Absent);
-        assert_eq!(made.folders, ["graphs", "scenes"]);
+        // Each folder comes after the one that holds it.
+        let folders = [
+            "graphs",
+            "scenes",
+            "assets",
+            "assets/images",
+            "assets/audio",
+        ];
+        assert_eq!(made.folders, folders);
     }
     assert!(settings("a\"b\\c").contains("config/name=\"a\\\"b\\\\c\""));
     Ok(())

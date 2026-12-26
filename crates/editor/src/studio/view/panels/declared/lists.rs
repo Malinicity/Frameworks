@@ -5,7 +5,7 @@ use super::{act, answers, catalog_item, contains_ascii, flat_owned, indented, mu
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::node_palette::{self, is_object, labelled};
 use crate::studio::symbols::Group;
-use crate::studio::view::flat;
+use crate::studio::view::chip;
 use crate::studio::{Message, Studio};
 use iced::Element;
 use iced::widget::{column, container, text};
@@ -210,7 +210,7 @@ impl Studio {
             }
         }
         for (label, kind) in self.offered(group) {
-            rows = rows.push(indented(flat(label, Some(act(Act::Create(kind))), false)));
+            rows = rows.push(indented(chip(label, Some(act(Act::Create(kind))), false)));
         }
         if group == Group::Types {
             for (label, document, class) in self.importable() {

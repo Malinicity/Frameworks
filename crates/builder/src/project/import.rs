@@ -6,6 +6,7 @@ use super::imported::{invalid_import, retry_invalid};
 use crate::paths;
 use crate::run::{Failure, capture, tail};
 use std::fs::{self, File};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::Path;
 use std::process::Command;
@@ -55,6 +56,17 @@ pub fn import_due(root: &Path, cancel: &AtomicBool) -> io::Result<bool> {
         }
     }
     Ok(false)
+}
+
+/// What the files Godot imports are now: their paths, lengths and dates. An
+/// import that failed is not worth asking for again until this changes.
+pub fn import_mark(root: &Path, cancel: &AtomicBool) -> io::Result<u64> {
+    let mut mark = DefaultHasher::new();
+    for source in project_files(root, &SOURCES, cancel)? {
+        let held = fs::metadata(&source)?;
+        (source, held.len(), held.modified()?).hash(&mut mark);
+    }
+    Ok(mark.finish())
 }
 
 fn stopped(cancel: &AtomicBool) -> io::Result<()> {

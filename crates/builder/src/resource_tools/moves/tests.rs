@@ -309,6 +309,20 @@ fn what_cannot_be_looked_into_stops_the_move() -> Made<()> {
 }
 
 #[test]
+fn a_file_with_a_second_name_is_not_moved() -> Made<()> {
+    let root = project(
+        "builder-unit-moves-linked",
+        &[("a/one.png", "pixels"), ("b/keep.txt", "")],
+    )?;
+    std::fs::hard_link(root.join("a/one.png"), root.join("b/twin.png"))?;
+    let held = moved(&root, "res://a/one.png", "res://b/one.png");
+    assert!(held.is_err(), "one name of two was moved");
+    std::fs::remove_file(root.join("b/twin.png"))?;
+    moved(&root, "res://a/one.png", "res://b/one.png")?;
+    Ok(())
+}
+
+#[test]
 fn code_and_the_files_of_the_engine_are_not_moved() -> Made<()> {
     let root = project(
         "builder-unit-moves-kinds",

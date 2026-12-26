@@ -3,7 +3,7 @@
 use super::inspector::field;
 use crate::studio::Message;
 use crate::studio::declare::Act;
-use crate::studio::view::flat;
+use crate::studio::view::chip;
 use crate::theme;
 use iced::widget::{checkbox, column, row, space, text};
 use iced::{Element, alignment};
@@ -20,9 +20,9 @@ fn counted<'a>(
     turned: impl Fn(u8) -> Option<Message>,
 ) -> Element<'a, Message> {
     let steps = row![
-        flat("−", count.checked_sub(1).and_then(&turned), false),
+        chip("−", count.checked_sub(1).and_then(&turned), false),
         text(count).size(12).color(theme::colors().text),
-        flat("+", count.checked_add(1).and_then(&turned), false),
+        chip("+", count.checked_add(1).and_then(&turned), false),
     ];
     let steps = steps.spacing(6).align_y(alignment::Vertical::Center);
     field(name, steps)
@@ -58,7 +58,7 @@ pub(super) fn shape<'a>(kind: Kind) -> Element<'a, Message> {
         let mut choices = row![].spacing(2);
         for (name, of) in types {
             let wanted = (of != ty).then(|| recast(Flow::Match(of, count)));
-            choices = choices.push(flat(name, wanted, of == ty));
+            choices = choices.push(chip(name, wanted, of == ty));
         }
         fields = fields.push(field("Type", choices));
     }

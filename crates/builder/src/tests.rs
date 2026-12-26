@@ -331,6 +331,20 @@ fn an_engine_is_identified_by_its_bytes_and_must_be_4_8() -> Outcome {
 }
 
 /// A denial that does not happen again has to say enough the first time.
+/// What leads out of the folder, names a device or reads as another name is
+/// refused before anything is touched.
+#[test]
+fn a_managed_name_is_one_ordinary_name_of_this_system() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for outside in ["..\\x", "a\\..\\..\\x", "a/..", "C:/x", "/x"] {
+        assert!(paths::contained(root, outside).is_err(), "{outside}");
+    }
+    for held in ["CON", "nul.txt", "bin/COM1.dll", "a:b", "a.", "a ", "a\nb"] {
+        assert!(paths::plain(Path::new(held)).is_err(), "{held:?}");
+    }
+    assert!(paths::plain(Path::new("bin/console.dll")).is_ok());
+}
+
 #[test]
 fn a_refused_change_of_a_file_says_what_and_where() -> Outcome {
     use std::os::windows::fs::OpenOptionsExt;
