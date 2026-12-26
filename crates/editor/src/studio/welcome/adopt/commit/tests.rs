@@ -3,7 +3,7 @@
 use super::super::plan::tests::with_classes;
 use super::super::tests::{Desk, tree};
 use super::*;
-use crate::storage::{Disk, Held, StoreError, resolve as real};
+use crate::storage::{Disk, StoreError, resolve as real};
 use crate::studio::files::{Control, Dialog, FileCommand};
 use crate::studio::trust::Consent;
 use crate::studio::welcome::document::tests::{ENGINE, catalog as engine};
@@ -94,8 +94,8 @@ impl Fs for Faulty {
         Disk.link(staged, destination)
     }
 
-    fn hold(&self, path: &Path) -> io::Result<Held> {
-        Disk.hold(path)
+    fn exchange(&self, staged: &Path, destination: &Path) -> io::Result<()> {
+        Disk.exchange(staged, destination)
     }
 
     fn replace(&self, staged: &Path, destination: &Path) -> io::Result<()> {

@@ -1,7 +1,10 @@
 //! Recovery drafts: checksummed snapshots kept outside the document's folder.
 
+use super::held::{self, Held};
 use super::{Base, Disk, Expect, Fs as _, StoreError, disk, publish};
-use std::fs::{self, File, OpenOptions, TryLockError};
+use std::ffi::OsString;
+use std::fs::{self, File, TryLockError};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use visual::document::{DocumentData, DocumentId, MAX_BYTES, decode, encode};
 
@@ -53,11 +56,87 @@ impl Found {
 }
 
 pub fn directory() -> Option<PathBuf> {
-    if let Some(explicit) = std::env::var_os("FRAMEWORKS_STATE") {
-        return Some(PathBuf::from(explicit).join("recovery"));
+    let state = state(
+        std::env::var_os("FRAMEWORKS_STATE"),
+        std::env::var_os("XDG_STATE_HOME"),
+        std::env::var_os("HOME"),
+    )?;
+    Some(state.join("recovery"))
+}
+
+/// The state folder of this user: the one `FRAMEWORKS_STATE` names, else
+/// `frameworks` under `XDG_STATE_HOME`, else under `.local/state` in the home
+/// folder. A relative `XDG_STATE_HOME` or home folder names nothing.
+fn state(
+    explicit: Option<OsString>,
+    named: Option<OsString>,
+    home: Option<OsString>,
+) -> Option<PathBuf> {
+    if let Some(explicit) = explicit {
+        return Some(PathBuf::from(explicit));
     }
-    let base = std::env::var_os("LOCALAPPDATA")?;
-    Some(PathBuf::from(base).join("Frameworks").join("recovery"))
+    let absolute = |held: OsString| Some(PathBuf::from(held)).filter(|path| path.is_absolute());
+    named
+        .and_then(absolute)
+        .or_else(|| {
+            home.and_then(absolute)
+                .map(|home| home.join(".local/state"))
+        })
+        .map(|base| base.join("frameworks"))
+}
+
+/// Make `folder` and what is missing above it, open to its user alone: what is
+/// kept there says which projects are trusted.
+pub(super) fn private_folder(folder: &Path) -> std::io::Result<()> {
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(folder)
+}
+
+#[cfg(test)]
+mod state_tests {
+    use super::{private_folder, state};
+    use std::ffi::OsString;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+
+    fn held(text: &str) -> Option<OsString> {
+        Some(OsString::from(text))
+    }
+
+    #[test]
+    fn the_state_folder_is_the_named_one_then_the_one_of_the_desktop_then_the_home_one() {
+        assert_eq!(
+            state(held("/named"), held("/xdg"), held("/home/ada")),
+            Some(PathBuf::from("/named"))
+        );
+        assert_eq!(
+            state(None, held("/xdg"), held("/home/ada")),
+            Some(PathBuf::from("/xdg/frameworks"))
+        );
+        for named in [None, held(""), held("relative")] {
+            assert_eq!(
+                state(None, named, held("/home/ada")),
+                Some(PathBuf::from("/home/ada/.local/state/frameworks"))
+            );
+        }
+        assert_eq!(state(None, None, None), None);
+        assert_eq!(state(None, None, held("")), None);
+    }
+
+    #[test]
+    fn a_folder_made_for_state_is_open_to_its_user_alone() -> std::io::Result<()> {
+        let root = std::env::temp_dir()
+            .join(["frameworks-state-", &std::process::id().to_string()].concat());
+        private_folder(&root.join("inner"))?;
+        private_folder(&root.join("inner"))?;
+        for folder in [root.clone(), root.join("inner")] {
+            let mode = std::fs::metadata(folder)?.permissions().mode();
+            assert_eq!(mode & 0o077, 0, "{mode:o}");
+        }
+        std::fs::remove_dir_all(root)
+    }
 }
 
 /// Stable name per owning process, document and editing session. The owner
@@ -97,7 +176,7 @@ pub fn write(file: &Path, draft: &Draft) -> Result<(), StoreError> {
     text.push('\n');
     text.push_str(&body);
     let folder = file.parent().ok_or(StoreError::InvalidPath)?;
-    std::fs::create_dir_all(folder).map_err(|error| disk::classify(&error))?;
+    private_folder(folder).map_err(|error| disk::classify(&error))?;
     if text.len() > MAX_DRAFT_BYTES {
         return Err(StoreError::TooLarge);
     }
@@ -160,31 +239,27 @@ fn lock_path(folder: &Path, owner: u64) -> PathBuf {
 /// releases the lock when the process ends, however it ends.
 pub struct Ownership {
     path: PathBuf,
-    _lock: File,
+    _lock: Held,
 }
 
 impl Ownership {
     pub fn claim(folder: &Path, owner: u64) -> Result<Self, StoreError> {
-        fs::create_dir_all(folder).map_err(|error| disk::classify(&error))?;
+        private_folder(folder).map_err(|error| disk::classify(&error))?;
         let path = lock_path(folder, owner);
-        let lock = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(&path)
-            .map_err(|error| disk::classify(&error))?;
-        match lock.try_lock() {
-            Ok(()) => Ok(Self { path, _lock: lock }),
-            Err(TryLockError::WouldBlock) => Err(StoreError::Busy),
-            Err(TryLockError::Error(error)) => Err(disk::classify(&error)),
+        match Held::alone(&path, held::created) {
+            Ok(Some(lock)) => Ok(Self { path, _lock: lock }),
+            Ok(None) => Err(StoreError::Busy),
+            Err(error) => Err(disk::classify(&error)),
         }
     }
 
     /// Give up ownership and remove the lock file.
     pub fn release(self) -> Result<(), StoreError> {
         let Self { path, _lock } = self;
+        // The file goes while it is held, so nobody locks one that is leaving.
+        let removed = remove(&path);
         drop(_lock);
-        remove(&path)
+        removed
     }
 }
 
@@ -199,7 +274,10 @@ fn is_running(folder: &Path, owner: u64) -> Result<bool, StoreError> {
         Err(error) => return Err(disk::classify(&error)),
     };
     match lock.try_lock_shared() {
-        Ok(()) => Ok(false),
+        Ok(()) => lock
+            .unlock()
+            .map(|()| false)
+            .map_err(|error| disk::classify(&error)),
         Err(TryLockError::WouldBlock) => Ok(true),
         Err(TryLockError::Error(error)) => Err(disk::classify(&error)),
     }
@@ -207,13 +285,19 @@ fn is_running(folder: &Path, owner: u64) -> Result<bool, StoreError> {
 
 /// Remove the lock file of a process that ended without releasing it. Its
 /// drafts, if any, stay and are offered for recovery.
-fn clear_stale_lock(folder: &Path, file: &Path) -> Result<(), StoreError> {
+fn clear_stale_lock(file: &Path) -> Result<(), StoreError> {
     let owner = file
         .file_stem()
         .and_then(|stem| stem.to_str()?.parse::<u64>().ok());
-    match owner {
-        Some(owner) if !is_running(folder, owner)? => remove(file),
-        _ => Ok(()),
+    if owner.is_none() {
+        return Ok(());
+    }
+    // Removed while held, so an owner that is starting does not lose its file.
+    match Held::alone(file, |path| File::open(path)) {
+        Ok(Some(_stale)) => remove(file),
+        Ok(None) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(disk::classify(&error)),
     }
 }
 
@@ -249,7 +333,7 @@ pub fn scan(folder: &Path) -> Result<Scan, StoreError> {
             .is_some_and(|value| value == LOCK_EXTENSION)
         {
             // Housekeeping: a lock that stays grants nothing and is tried again.
-            match clear_stale_lock(folder, &file) {
+            match clear_stale_lock(&file) {
                 Ok(()) | Err(_) => {}
             }
             continue;

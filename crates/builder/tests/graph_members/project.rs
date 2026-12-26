@@ -29,7 +29,7 @@ pub fn sample() -> Made<PathBuf> {
     }
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| repository().join("target"), PathBuf::from);
-    Ok(target.join("debug/action_sample.dll"))
+    Ok(target.join("debug/libaction_sample.so"))
 }
 
 pub fn place_sample(project: &Path, library: &Path, name: &str) -> Outcome {
@@ -41,7 +41,7 @@ pub fn place_sample(project: &Path, library: &Path, name: &str) -> Outcome {
     fs::create_dir_all(project.join("bin"))?;
     fs::write(project.join("project.godot"), settings.concat())?;
     fs::write(project.join("action_sample.gdextension"), EXTENSION)?;
-    fs::copy(library, project.join("bin/action_sample_debug.dll"))?;
+    fs::copy(library, project.join("bin/libaction_sample_debug.so"))?;
     Ok(())
 }
 

@@ -1,6 +1,5 @@
 use super::*;
 use crate::storage::tests::Scratch;
-use std::process::Command;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -63,35 +62,31 @@ fn what_is_not_this_format_is_told_apart() {
 
 #[test]
 fn an_entry_stays_inside_the_project_and_names_a_document() -> Outcome {
-    for value in ["main.fwdoc", "a b/c.d.fwdoc", "%2e/$HOME/~.fwdoc"] {
+    let named = [
+        "main.fwdoc",
+        "a b/c.d.fwdoc",
+        "%2e/$HOME/~.fwdoc",
+        "graphs /a:b \"c\"\\d.fwdoc",
+    ];
+    for value in named {
         validate_entry(value).map_err(Problem::message)?;
     }
     for value in [
         "",
         "/main.fwdoc",
-        "//host/share/main.fwdoc",
-        "C:/main.fwdoc",
-        "C:main.fwdoc",
         "file://main.fwdoc",
-        "main.fwdoc:stream",
         "../main.fwdoc",
         "graphs/./main.fwdoc",
         "graphs//main.fwdoc",
-        "graphs\\main.fwdoc",
         "graphs/main.fwdoc/",
-        "graphs /main.fwdoc",
-        "graphs./main.fwdoc",
-        "\"main\".fwdoc",
-        "con/main.fwdoc",
-        "graphs/nul.fwdoc",
         "a\tb.fwdoc",
-        " main.fwdoc ",
+        "main.fwdoc ",
         "main.tscn",
         ".fwdoc",
     ] {
         assert_eq!(validate_entry(value), Err(Problem::Entry), "{value:?}");
     }
-    for path in ["", "..\\a.fwdoc", ".\\a.fwdoc", "C:\\a.fwdoc", "\\a.fwdoc"] {
+    for path in ["", "../a.fwdoc", "./a.fwdoc", "/a.fwdoc"] {
         assert_eq!(encode(Some(Path::new(path))), Err(Problem::Entry), "{path}");
     }
     Ok(())
@@ -150,7 +145,7 @@ fn every_child_that_takes_the_suffix_is_a_candidate() -> Outcome {
     fs::create_dir(folder.file("folder.fwks"))?;
     fs::write(folder.file("folder.fwks").join("nested.fwks"), "")?;
     let outside = Scratch::new()?;
-    junction(&folder.file("linked.fwks"), outside.path())?;
+    folder_link(&folder.file("linked.fwks"), outside.path())?;
     let found = candidates(folder.path()).map_err(said)?;
     let held: Vec<_> = found
         .iter()
@@ -181,26 +176,17 @@ fn every_child_that_takes_the_suffix_is_a_candidate() -> Outcome {
 #[test]
 fn a_name_is_added_to_the_whole_name_or_falls_back() {
     assert_eq!(new_name("Garden 2.5"), Ok(String::from("Garden 2.5.fwks")));
-    for refused in ["", "a.", "CON", "a/b", &"a".repeat(251)] {
+    for refused in ["", ".", "..", "a/b", "a\tb", &"a".repeat(251)] {
         assert_eq!(new_name(refused), Err(StoreError::InvalidPath), "{refused}");
     }
     assert_eq!(folder_name(Path::new("games/Garden.v2")), "Garden.v2.fwks");
-    assert_eq!(folder_name(Path::new("games/nul")), "project.fwks");
-    assert_eq!(folder_name(Path::new("C:\\")), "project.fwks");
+    assert_eq!(folder_name(Path::new("games/a\nb")), "project.fwks");
+    assert_eq!(folder_name(Path::new("/")), "project.fwks");
 }
 
-pub(crate) fn junction(at: &Path, to: &Path) -> Outcome {
-    let plain = |path: &Path| crate::storage::display(path);
-    let made = Command::new("cmd")
-        .args(["/C", "mklink", "/J"])
-        .arg(plain(at))
-        .arg(plain(to))
-        .output()?;
-    if made.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&made.stderr).into_owned().into())
-    }
+/// Make `at` a link that leads to the folder `to`.
+pub(crate) fn folder_link(at: &Path, to: &Path) -> Outcome {
+    Ok(std::os::unix::fs::symlink(to, at)?)
 }
 
 #[test]
@@ -216,20 +202,20 @@ fn nothing_on_the_way_may_lead_elsewhere() -> Outcome {
     assert_eq!(inside, root.join("graphs").join("main.fwdoc"));
     let absent = contained(&root, Path::new("new/main.fwdoc")).map_err(said)?;
     assert_eq!(absent, root.join("new").join("main.fwdoc"));
-    for path in ["../main.fwdoc", "graphs/../../x", "C:\\x", "\\x", "a:b", ""] {
+    for path in ["../main.fwdoc", "graphs/../../x", "/x", "a\tb", ""] {
         let refused = contained(&root, Path::new(path));
         assert_eq!(refused, Err(StoreError::InvalidPath), "{path}");
     }
-    junction(&root.join("away"), outside.path())?;
+    folder_link(&root.join("away"), outside.path())?;
     let linked = contained(&root, Path::new("away/main.fwdoc"));
     assert_eq!(linked, Err(StoreError::Moved));
     let folder_at_end = contained(&root, Path::new("graphs"));
     assert_eq!(folder_at_end, Err(StoreError::Moved));
-    // A root reached through a junction is the folder it leads to.
-    junction(&folder.file("alias"), &root)?;
+    // A root reached through a link is the folder it leads to.
+    folder_link(&folder.file("alias"), &root)?;
     let real = contained(&folder.file("alias"), Path::new("graphs/main.fwdoc"));
     assert_eq!(real, Ok(root.join("graphs").join("main.fwdoc")));
-    junction(&root.join("Game.fwks"), outside.path())?;
+    folder_link(&root.join("Game.fwks"), outside.path())?;
     let refused = read(&root.join("Game.fwks")).err().ok_or("read a link")?;
     assert_eq!(refused.cause(), Cause::File(StoreError::Moved));
     Ok(())

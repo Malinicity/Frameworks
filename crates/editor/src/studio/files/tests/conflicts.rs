@@ -67,12 +67,12 @@ fn enter_never_overwrites_a_conflicting_file() -> Outcome {
 }
 
 #[test]
-fn names_that_windows_would_not_create_as_typed_stay_in_the_form() -> Outcome {
+fn names_no_file_can_hold_stay_in_the_form() -> Outcome {
     let mut editor = Editor::new()?;
     editor.add();
     editor.command(F::SaveAs);
     editor.settle();
-    for name in ["CON", "nul.fwdoc", "Com3.backup", "LPT9", "trailing."] {
+    for name in ["a/b", "..", "tab\tname"] {
         editor.act(Action::Name(String::from(name)));
         editor.act(Action::Submit);
         assert!(

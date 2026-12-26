@@ -14,11 +14,11 @@ fn scratch(name: &str) -> Result<(Scratch, PathBuf), Box<dyn Error>> {
 }
 
 fn root(number: usize) -> PathBuf {
-    PathBuf::from([r"C:\Games\", &number.to_string()].concat())
+    PathBuf::from(["/games/", &number.to_string()].concat())
 }
 
 fn alike(first: &Path, second: &Path) -> bool {
-    first.as_os_str().eq_ignore_ascii_case(second.as_os_str())
+    first == second
 }
 
 fn done(file: &Path, intent: Intent) -> Result<super::Stored, &'static str> {
@@ -72,7 +72,7 @@ fn use_moves_to_the_front_pins_show_first_and_remove_takes_only_the_row() -> Out
     let text = std::fs::read_to_string(&file)?;
     assert_eq!(
         text,
-        "frameworks-recent-projects 1\n0\t2\tC:\\Games\\2\n0\t3\tC:\\Games\\3\n1\t1\tC:\\Games\\1\n"
+        "frameworks-recent-projects 1\n0\t2\t/games/2\n0\t3\t/games/3\n1\t1\t/games/1\n"
     );
     std::fs::write(&file, text.replace('\n', "\r\n"))?;
     assert_eq!(read(&file), Ok(list));
@@ -90,7 +90,7 @@ fn a_relocated_row_that_meets_another_becomes_one_and_stays_pinned() -> Outcome 
         touch(&file, number)?;
     }
     pin(&file, 1)?;
-    let to = PathBuf::from(r"c:\games\3");
+    let to = root(3);
     let from = root(1);
     let list = done(
         &file,
@@ -156,7 +156,7 @@ fn an_unpinned_row_is_shown_by_its_use_again_and_can_make_room() -> Outcome {
 #[test]
 fn a_path_outside_ascii_is_read_back_as_it_was() -> Outcome {
     let (_folder, file) = scratch("unicode")?;
-    let held = PathBuf::from("C:\\Juegos\\Mi jard\u{ed}n \u{5ead} \u{1f331}");
+    let held = PathBuf::from("/juegos/Mi jard\u{ed}n \u{5ead} \u{1f331}");
     let intent = Intent::Touch {
         root: held.clone(),
         at: 7,
@@ -170,7 +170,7 @@ fn a_path_outside_ascii_is_read_back_as_it_was() -> Outcome {
     };
     done(&file, intent)?;
     let text = std::fs::read_to_string(&file)?;
-    let row = "1\t7\tC:\\Juegos\\Mi jard\u{ed}n \u{5ead} \u{1f331}\n";
+    let row = "1\t7\t/juegos/Mi jard\u{ed}n \u{5ead} \u{1f331}\n";
     assert_eq!(text, ["frameworks-recent-projects 1\n", row].concat());
     Ok(())
 }
@@ -180,12 +180,12 @@ fn a_file_that_cannot_be_used_is_kept_until_it_is_reset() -> Outcome {
     let (_folder, file) = scratch("broken")?;
     let head = "frameworks-recent-projects 1\n";
     let rows = [
-        "2\t1\tC:\\a\n",
-        "0\t-1\tC:\\a\n",
-        "0\t+1\tC:\\a\n",
+        "2\t1\t/a\n",
+        "0\t-1\t/a\n",
+        "0\t+1\t/a\n",
         "0\t1\trelative\n",
-        "0\t1\tC:\\a\tb\n",
-        "0\t1\tC:\\a",
+        "0\t1\t/a\tb\n",
+        "0\t1\t/a",
         "\n",
     ];
     let mut broken: Vec<(String, Refused)> = rows
@@ -214,7 +214,7 @@ fn a_file_that_cannot_be_used_is_kept_until_it_is_reset() -> Outcome {
 #[test]
 fn a_path_that_no_row_can_hold_is_refused_and_nothing_is_written() -> Outcome {
     let (_folder, file) = scratch("path")?;
-    for held in ["relative", "C:\\a\nb", "C:\\a\tb"] {
+    for held in ["relative", "/a\nb", "/a\tb"] {
         let intent = Intent::Touch {
             root: held.into(),
             at: 1,
@@ -233,7 +233,7 @@ fn a_path_that_no_row_can_hold_is_refused_and_nothing_is_written() -> Outcome {
 fn a_change_by_another_editor_is_read_again_once_and_then_left_alone() -> Outcome {
     let (_folder, file) = scratch("conflict")?;
     touch(&file, 1)?;
-    let other = "frameworks-recent-projects 1\n0\t5\tC:\\Games\\5\n0\t1\tC:\\Games\\1\n";
+    let other = "frameworks-recent-projects 1\n0\t5\t/games/5\n0\t1\t/games/1\n";
     // The comparison runs between the reading and the writing.
     let writes = Cell::new(1_u32);
     let intrude = |first: &Path, second: &Path| {
@@ -247,7 +247,9 @@ fn a_change_by_another_editor_is_read_again_once_and_then_left_alone() -> Outcom
         root: root(5),
         pinned: true,
     };
-    std::fs::write(&file, "frameworks-recent-projects 1\n0\t5\tC:\\GAMES\\5\n")?;
+    // The row of another project makes the two roots be compared.
+    let held = "frameworks-recent-projects 1\n0\t5\t/games/5\n0\t2\t/games/9\n";
+    std::fs::write(&file, held)?;
     let stored = update(&file, &intent, intrude).map_err(Refused::message)?;
     assert_eq!(roots(&stored.list), [root(5), root(1)]);
     assert!(
@@ -262,7 +264,7 @@ fn a_change_by_another_editor_is_read_again_once_and_then_left_alone() -> Outcom
     let turn = Cell::new(0_u64);
     let always = |first: &Path, second: &Path| {
         turn.set(turn.get() + 1);
-        let row = ["0\t", &turn.get().to_string(), "\tC:\\Games\\7\n"].concat();
+        let row = ["0\t", &turn.get().to_string(), "\t/games/7\n"].concat();
         drop(std::fs::write(
             &file,
             ["frameworks-recent-projects 1\n", &row].concat(),
@@ -271,7 +273,7 @@ fn a_change_by_another_editor_is_read_again_once_and_then_left_alone() -> Outcom
     };
     let intent = Intent::Remove { root: root(5) };
     assert_eq!(update(&file, &intent, always), Err(Refused::Conflict));
-    assert!(std::fs::read_to_string(&file)?.contains("\t2\tC:\\Games\\7"));
+    assert!(std::fs::read_to_string(&file)?.contains("\t2\t/games/7"));
     assert!(!Refused::Conflict.resettable());
     Ok(())
 }

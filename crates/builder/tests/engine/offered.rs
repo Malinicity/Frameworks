@@ -117,7 +117,7 @@ fn a_build_refuses_manifests_that_no_longer_hold() -> Outcome {
     assert!(checked()?.is_some());
     // Another library under the same name is asked again before its manifest is believed.
     fs::write(&manifest, &declared)?;
-    let library = project.join("fixtures/frameworks_fixtures.dll");
+    let library = project.join("fixtures/libframeworks_fixtures.so");
     let mut bytes = fs::read(&library)?;
     bytes.push(0);
     fs::write(&library, bytes)?;
@@ -193,7 +193,7 @@ fn the_classes_of_the_extensions_of_a_project_are_read_without_opening_it() -> O
     );
     fs::remove_file(&manifest)?;
     // Another library under the same name is asked again.
-    let library = project.join("fixtures/frameworks_fixtures.dll");
+    let library = project.join("fixtures/libframeworks_fixtures.so");
     let mut bytes = fs::read(&library)?;
     bytes.push(0);
     fs::write(&library, bytes)?;

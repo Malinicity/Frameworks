@@ -261,10 +261,7 @@ fn unloaded(answer: &Answer, files: &[&str]) -> Option<String> {
     let lines = answer.stdout.lines().chain(answer.stderr.lines());
     let failed: Vec<&str> = lines
         .filter(|line| line.contains("ERROR"))
-        .filter(|line| {
-            let spelled = line.replace('\\', "/");
-            spelled.contains("GDExtension") || files.iter().any(|file| spelled.contains(file))
-        })
+        .filter(|line| line.contains("GDExtension") || files.iter().any(|file| line.contains(file)))
         .collect();
     if !failed.is_empty() {
         let said = failed.join("\n");
@@ -313,7 +310,7 @@ pub fn refresh_classes(
     crate::development::lay_out(&scratch, &inputs.descriptors())?;
     fs::write(&list, names(known))?;
     let spelled = |path: &Path| -> Result<String, StoreError> {
-        let text = path.to_str().map(|text| text.replace('\\', "/"));
+        let text = path.to_str().map(String::from);
         text.ok_or(StoreError::Refused("a path the engine cannot be given"))
     };
     let (path_text, answer_text, list) = (spelled(&scratch)?, spelled(&answer)?, spelled(&list)?);

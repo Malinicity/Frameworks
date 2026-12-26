@@ -75,11 +75,11 @@ pub(in crate::studio) fn generation(store: &Path) -> Result<Generation, &'static
         &identity,
         "\napi ",
         &identity,
-        "\nprofile release\ntarget x86_64-pc-windows-msvc\nlibrary ",
+        "\nprofile release\ntarget x86_64-unknown-linux-gnu\nlibrary ",
         &size,
         " ",
         &summed(library),
-        " frameworks_game_1.dll\n",
+        " libframeworks_game_1.so\n",
     ]
     .concat();
     let manifest = [&body, "end ", &summed(body.as_bytes()), "\n"].concat();
@@ -92,7 +92,7 @@ pub(in crate::studio) fn generation(store: &Path) -> Result<Generation, &'static
     .concat();
     let receipt = [&fields, " ", &summed(fields.as_bytes()), "\n"].concat();
     let write = |file: PathBuf, held: &[u8]| fs::write(file, held).map_err(|_| "not written");
-    write(folder.join("frameworks_game_1.dll"), library)?;
+    write(folder.join("libframeworks_game_1.so"), library)?;
     write(folder.join("manifest"), manifest.as_bytes())?;
     write(store.join("active.0"), receipt.as_bytes())?;
     let active = Store::open(store).and_then(|store| store.active());
@@ -143,7 +143,7 @@ pub(in crate::studio) fn tooled(
         source,
         settings: Settings {
             profile: desk.build.profile,
-            engine: store.join("engine.exe"),
+            engine: store.join("engine"),
             destination: Destination::Run(sandbox),
             chosen: (
                 desk.prefs.engine.clone(),
@@ -211,7 +211,7 @@ fn activation_and_installation_ask_the_grant_again() -> Outcome {
     let committal = Committal {
         token: 1,
         root: store,
-        engine: scratch.file("engine.exe"),
+        engine: scratch.file("engine"),
         generation: generation.clone(),
         source,
         open: Vec::new(),
@@ -248,7 +248,7 @@ fn launched(desk: &mut Studio, scratch: &Scratch, destination: Game) -> Outcome 
         source,
         settings: Settings {
             profile: Profile::Release,
-            engine: scratch.file("engine.exe"),
+            engine: scratch.file("engine"),
             destination: Destination::Run(destination),
             chosen: (None, None),
         },

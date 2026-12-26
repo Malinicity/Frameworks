@@ -81,7 +81,7 @@ fn the_documents_of_a_project_are_those_the_engine_would_see() -> Outcome {
     let outside = held.path().parent().ok_or("no parent")?;
     assert!(!folder.holds(outside));
     let other_case = files.first().ok_or("no file")?.to_string_lossy();
-    assert!(folder.admits(Path::new(&other_case.to_uppercase())));
+    assert!(!folder.admits(Path::new(&other_case.to_uppercase())));
     assert!(folder.files(&AtomicBool::new(true)).is_err());
     Ok(())
 }

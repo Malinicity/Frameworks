@@ -1,6 +1,6 @@
 //! The editor as it is given to another machine: built without the paths of
-//! this one and without the Visual C++ redistributable, with the licences of
-//! what it is made of. A crate whose licence is not covered stops it.
+//! this one and asking only the C library a Linux system has, with the licences
+//! of what it is made of. A crate whose licence is not covered stops it.
 
 /// What the builder asks of a game library, asked of the editor too.
 #[path = "../../crates/builder/src/portable.rs"]
@@ -14,7 +14,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const TARGET: &str = "x86_64-pc-windows-msvc";
+const TARGET: &str = "x86_64-unknown-linux-gnu";
 const BUILD: &str = "target/package/build";
 const OUT: &str = "target/package/frameworks-editor";
 /// The licence texts kept in the repository because no crate ships them.
@@ -25,25 +25,40 @@ const FAMILIES: [(&str, &str); 1] = [("iced_", "iced")];
 const BINARY_FREE: [&str; 2] = ["BSL-1.0", "CC0-1.0"];
 /// The text of MPL-2.0 is the one of the project licence, which is that same licence.
 const MPL: &str = "MPL-2.0";
-const REQUIRES: &str = "Windows 11, x86_64. To compile a game the editor also needs the pinned \
-Rust toolchain, the MSVC build tools, the Windows SDK and Godot 4.8; it finds them and says what \
-is missing.\n";
-/// The product documents, by the name they have in the package.
-const DOCS: [(&str, &str); 4] = [
+/// The files of the repository that are copied, by their names in the package.
+const COPIED: [(&str, &str); 6] = [
     ("xtask/package/README.txt", "README.txt"),
     ("xtask/package/UPGRADE.txt", "UPGRADE.txt"),
+    ("xtask/package/frameworks.desktop", "frameworks.desktop"),
+    ("xtask/package/frameworks.svg", "frameworks.svg"),
     ("docs/llms.md", "docs/llms.md"),
     ("docs/SKILL.md", "docs/SKILL.md"),
 ];
 const SUMS: &str = "SHA256SUMS.txt";
-/// The hash of a file with nothing in it, which certutil does not give.
-const EMPTY: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 /// A dependency of the editor, by name and version.
 type Crates = BTreeMap<(String, String), String>;
 
+/// What the machine that runs the package needs.
+fn requires() -> String {
+    [
+        "Linux x86_64 with GLIBC ",
+        &newest_glibc(),
+        " or newer, a Wayland or X11 desktop and a Vulkan or OpenGL driver. To compile a game \
+         the editor also needs the pinned Rust toolchain, a C/C++ compiler with the C runtime \
+         development files and Godot 4.8; it finds them and says what is missing.\n",
+    ]
+    .concat()
+}
+
+/// The newest C library the package may ask for, as `major.minor`.
+fn newest_glibc() -> String {
+    let (major, minor) = portable::NEWEST_GLIBC;
+    [major.to_string(), minor.to_string()].join(".")
+}
+
 fn home() -> io::Result<String> {
-    env::var("USERPROFILE").map_err(|_| failure("USERPROFILE is not set"))
+    env::var("HOME").map_err(|_| failure("HOME is not set"))
 }
 
 fn cargo_home() -> io::Result<PathBuf> {
@@ -69,30 +84,25 @@ fn build(runner: &mut Runner, root: &Path) -> io::Result<PathBuf> {
         BUILD,
     ];
     runner.cargo("package-build", &args)?;
-    Ok(Path::new(BUILD)
-        .join(TARGET)
-        .join("release")
-        .join("editor.exe"))
+    Ok(Path::new(BUILD).join(TARGET).join("release").join("editor"))
 }
 
-/// The binary names nothing of this machine and needs no redistributable.
+/// The binary names nothing of this machine and needs nothing another lacks.
 fn inspect(binary: &Path, root: &Path) -> io::Result<()> {
     let held = fs::read(binary)?;
-    // Folders are looked for whatever their case; the imports are read from the bytes as they are.
-    let lowered = held.to_ascii_lowercase();
     for folder in [home()?, root.to_string_lossy().into_owned()] {
-        if portable::names_folder(&lowered, &folder) {
+        if portable::names_folder(&held, &folder) {
             return Err(failure(
                 ["the editor still holds the path ", &folder].concat(),
             ));
         }
     }
-    let needed = portable::redistributable(&held)
-        .ok_or_else(|| failure("cannot read what the editor imports"))?;
-    if !needed.is_empty() {
-        let needed = needed.join(", ");
+    let wrong = portable::unportable(&held)
+        .ok_or_else(|| failure("cannot read what the editor asks of a system"))?;
+    if !wrong.is_empty() {
+        let wrong = wrong.join("; ");
         return Err(failure(
-            ["the editor still needs the Visual C++ runtime: ", &needed].concat(),
+            ["the editor would not run on another machine: ", &wrong].concat(),
         ));
     }
     Ok(())
@@ -113,13 +123,18 @@ fn dependencies(runner: &mut Runner) -> io::Result<Crates> {
         listed.push_str(&runner.cargo("package-crates", &args)?);
         listed.push('\n');
     }
+    Ok(crates_of(&listed))
+}
+
+/// The crates of a registry that `cargo tree` listed, one `name version|licence` a line.
+fn crates_of(listed: &str) -> Crates {
     let mut crates = Crates::new();
     for line in listed.lines() {
         let Some((package, licence)) = line.split_once('|') else {
             continue;
         };
         // A crate of this repository says where it is.
-        if package.contains(":\\") {
+        if package.contains(" (/") {
             continue;
         }
         let mut words = package.split_whitespace();
@@ -129,7 +144,7 @@ fn dependencies(runner: &mut Runner) -> io::Result<Crates> {
             crates.insert((name.to_owned(), version.to_owned()), licence);
         }
     }
-    Ok(crates)
+    crates
 }
 
 /// The licence files a crate ships.
@@ -290,8 +305,10 @@ fn manifest(runner: &mut Runner, crates: &Crates) -> io::Result<String> {
         engine,
         "\nabi: GDExtension, compatibility_minimum 4.8, godot-rust ",
         &gdext.1,
-        " with api-custom\nc runtime: linked in\neditor.exe: default features\n\
-         frameworks_development.dll: godot_adapter, no default features, development\n",
+        " with api-custom\nc runtime: the system's, nothing newer than GLIBC ",
+        &newest_glibc(),
+        "\neditor: default features\n\
+         libframeworks_development.so: godot_adapter, no default features, development\n",
     ]
     .concat())
 }
@@ -313,31 +330,20 @@ fn packaged(folder: &Path, inside: &str, found: &mut Vec<String>) -> io::Result<
     Ok(())
 }
 
-/// The SHA-256 of every file of the package.
+/// The SHA-256 of every file of the package, as `sha256sum --check` reads it.
 fn sums(out: &Path) -> io::Result<String> {
     let mut files = Vec::new();
     packaged(out, "", &mut files)?;
-    let mut sums = String::new();
-    for file in files {
-        let path = file
-            .split('/')
-            .fold(out.to_path_buf(), |path, part| path.join(part));
-        let said = if fs::metadata(&path)?.len() == 0 {
-            String::from(EMPTY)
-        } else {
-            let ran = Command::new("certutil")
-                .arg("-hashfile")
-                .arg(&path)
-                .arg("SHA256")
-                .output()?;
-            let said = String::from_utf8_lossy(&ran.stdout);
-            let sum = said.lines().nth(1).filter(|_| ran.status.success());
-            let sum = sum.ok_or_else(|| failure(["certutil gave no hash of ", &file].concat()))?;
-            sum.trim().to_owned()
-        };
-        sums.push_str(&[&said, " *", &file, "\n"].concat());
+    let ran = Command::new("sha256sum")
+        .args(["--binary", "--"])
+        .args(&files)
+        .current_dir(out)
+        .output()?;
+    if !ran.status.success() {
+        let said = String::from_utf8_lossy(&ran.stderr);
+        return Err(failure(["sha256sum failed: ", said.trim()].concat()));
     }
-    Ok(sums)
+    String::from_utf8(ran.stdout).map_err(|_| failure("sha256sum answered something else"))
 }
 
 pub fn package(runner: &mut Runner) -> io::Result<()> {
@@ -372,21 +378,21 @@ pub fn package(runner: &mut Runner) -> io::Result<()> {
     let adapter = Path::new(BUILD)
         .join(TARGET)
         .join("release")
-        .join("frameworks.dll");
+        .join("libframeworks.so");
     inspect(&adapter, &root)?;
-    fs::copy(&adapter, out.join("frameworks_development.dll"))?;
+    fs::copy(&adapter, out.join("libframeworks_development.so"))?;
     let crates = dependencies(runner)?;
     let notices = licences(&crates, out)?;
     fs::write(out.join("NOTICES.txt"), notices)?;
-    fs::write(out.join("REQUIRES.txt"), REQUIRES)?;
-    fs::copy(&binary, out.join("editor.exe"))?;
+    fs::write(out.join("REQUIRES.txt"), requires())?;
+    fs::copy(&binary, out.join("editor"))?;
     let kept = Path::new(KEPT).join("LICENSE.chromium");
     fs::copy(kept, out.join("licenses").join("LICENSE.chromium"))?;
     for file in ["LICENSE", "THIRD_PARTY.md"] {
         fs::copy(file, out.join(file))?;
     }
     fs::create_dir_all(out.join("docs"))?;
-    for (from, to) in DOCS {
+    for (from, to) in COPIED {
         fs::copy(from, out.join(to))?;
     }
     let manifest = manifest(runner, &crates)?;
@@ -397,39 +403,4 @@ pub fn package(runner: &mut Runner) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{DOCS, inspect, packaged, portable, quoted};
-    use std::path::Path;
-
-    #[test]
-    fn the_imports_are_read_from_the_program_as_it_was_built()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let program = portable::tests::importing("KERNEL32.dll").ok_or("no program")?;
-        let name = ["frameworks-inspect-", &std::process::id().to_string()].concat();
-        let file = std::env::temp_dir().join(name);
-        std::fs::write(&file, program)?;
-        let told = inspect(&file, Path::new(r"C:\no such folder"));
-        std::fs::remove_file(&file)?;
-        Ok(told?)
-    }
-
-    #[test]
-    fn every_document_of_the_package_is_there_and_listed_from_its_folder()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        for (from, _) in DOCS {
-            assert!(root.join(from).is_file(), "{from}");
-        }
-        let mut found = Vec::new();
-        packaged(&root.join("xtask"), "", &mut found)?;
-        assert!(found.iter().any(|name| name == "package/UPGRADE.txt"));
-        Ok(())
-    }
-
-    #[test]
-    fn a_pinned_channel_is_read() {
-        let held = "[toolchain]\nchannel = \"1.2.3\"\n";
-        assert_eq!(quoted(held, "channel"), Some("1.2.3"));
-        assert_eq!(quoted(held, "profile"), None);
-    }
-}
+mod tests;

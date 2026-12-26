@@ -2,7 +2,7 @@
 
 use crate::ops::{ask, int, new_object, text};
 use crate::{Done, Scenario, say};
-use godot::classes::{DirAccess, FileAccess, Object, Os, ProjectSettings, file_access::ModeFlags};
+use godot::classes::{DirAccess, FileAccess, Object, ProjectSettings, file_access::ModeFlags};
 use godot::prelude::*;
 
 fn bytes(path: &str) -> PackedByteArray {
@@ -120,17 +120,13 @@ pub(super) fn first() -> Box<dyn Scenario> {
         text("REFUSED "),
         save(&slot, "user://saves/folder", 1, "Cid"),
     ]);
-    // A junction to the folder of the saves, which a save must not follow out of it.
+    // A link to the folder of the saves, which a save must not follow out of it.
     let real = ProjectSettings::singleton()
         .globalize_path("user://saves/")
         .to_string();
-    let junction = [real.as_str(), "linked"].concat().replace('/', "\\");
-    let target = real.replace('/', "\\");
-    let arguments: PackedStringArray = ["/c", "mklink", "/J", &junction, &target]
-        .iter()
-        .map(|held| GString::from(*held))
-        .collect();
-    Os::singleton().execute("cmd.exe", &arguments);
+    let link = [real.as_str(), "linked"].concat();
+    // What is said next tells whether the link was made.
+    drop(std::os::unix::fs::symlink(&real, link));
     let linked = DirAccess::dir_exists_absolute("user://saves/linked");
     say(&[
         text("LINKED "),
@@ -144,14 +140,15 @@ pub(super) fn first() -> Box<dyn Scenario> {
         "user://../one",
         "user://saves/../../one",
         "user://",
-        "C:/one",
+        "/tmp/one",
         "one",
-        "user://a:b",
-        "user://saves/con",
-        "user://saves/a.",
         "user://saves/.frameworks-save/one/previous",
     ] {
         say(&[text("OUT "), save(&slot, path, 1, "Cid")]);
+    }
+    // Ordinary names of this system, whatever another one makes of them.
+    for path in ["user://a:b", "user://saves/con", "user://saves/a."] {
+        say(&[text("IN "), save(&slot, path, 1, "Cid")]);
     }
     slot.free();
     Box::new(Done)

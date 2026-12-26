@@ -2,10 +2,10 @@
 //! with the code of two of its functions written over.
 
 use super::{Held, Module, Session};
-use crate::sys::{self, Event};
+use crate::sys::{Event, EventKind};
 use crate::{Breakpoint, Error, Launch, ReceiverRole, Stop};
 use std::hint::black_box;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -62,9 +62,29 @@ fn in_turn() {
     hammer();
 }
 
-/// The same in both processes: Windows places one image at one address.
-fn entry(function: fn()) -> u64 {
-    function as usize as u64
+/// Where the debugged process has this program, and how far that is from where
+/// this process has it.
+#[derive(Clone, Copy)]
+struct Image {
+    base: u64,
+    bias: u64,
+}
+
+impl Image {
+    /// Where the debuggee has `function` of this process.
+    fn entry(self, function: fn()) -> u64 {
+        (function as usize as u64).wrapping_add(self.bias)
+    }
+}
+
+/// The lowest address `program` is mapped at in the process `id`.
+fn base_of(id: &str, program: &Path) -> Result<u64, Box<dyn std::error::Error>> {
+    let maps = std::fs::read_to_string(["/proc/", id, "/maps"].concat())?;
+    let program = program.to_str().ok_or("a path that is no text")?;
+    let line = maps.lines().find(|line| line.ends_with(program));
+    let start = line.and_then(|line| line.split_once('-'));
+    let (start, _) = start.ok_or("the program is not mapped")?;
+    Ok(u64::from_str_radix(start, 16)?)
 }
 
 fn call(function: fn(), times: usize) {
@@ -105,10 +125,10 @@ fn debuggee() {
     }
 }
 
-fn next() -> Result<Event, Error> {
+fn next(session: &mut Session) -> Result<Event, Error> {
     let until = Instant::now() + LIMIT;
     while Instant::now() < until {
-        if let Some(event) = sys::wait(100) {
+        if let Some(event) = session.target.wait(Duration::from_millis(100))? {
             return Ok(event);
         }
     }
@@ -116,7 +136,7 @@ fn next() -> Result<Event, Error> {
 }
 
 /// A process held before it has run anything, with the code in place.
-fn held(role: &str) -> Result<(Session, Event), Box<dyn std::error::Error>> {
+fn held(role: &str) -> Result<(Session, Event, Image), Box<dyn std::error::Error>> {
     let arguments = [
         "session::tests::debuggee",
         "--exact",
@@ -125,21 +145,22 @@ fn held(role: &str) -> Result<(Session, Event), Box<dyn std::error::Error>> {
         role,
     ];
     let program = std::env::current_exe()?;
-    // The program names its symbols by file alone.
-    let symbols = program.parent().map(PathBuf::from).into_iter().collect();
-    let session = Session::launch(&Launch {
-        program,
+    let mut session = Session::launch(&Launch {
+        program: program.clone(),
         arguments: arguments.iter().map(Into::into).collect(),
-        log: PathBuf::from("NUL"),
+        log: PathBuf::from("/dev/null"),
         library: None,
-        symbols,
+        symbols: Vec::new(),
         pause: Arc::new(AtomicBool::new(false)),
     })?;
-    let created = next()?;
+    let created = next(&mut session)?;
+    let base = base_of(&session.target.id()?.to_string(), &program)?;
+    let bias = base.wrapping_sub(base_of("self", &program)?);
+    let image = Image { base, bias };
     for function in [first, second] {
-        sys::write(session.process, entry(function), &CODE)?;
+        session.target.write(image.entry(function), &CODE)?;
     }
-    Ok((session, created))
+    Ok((session, created, image))
 }
 
 /// Run to the end, noting which breakpoint each stop is at.
@@ -161,9 +182,9 @@ fn ask(session: &mut Session, address: u64, index: usize) -> Result<(), Error> {
 
 #[test]
 fn a_breakpoint_on_the_next_instruction_is_hit() -> Result<(), Box<dyn std::error::Error>> {
-    let (mut session, created) = held(ONE_THREAD)?;
-    ask(&mut session, entry(first), 0)?;
-    ask(&mut session, entry(first) + 1, 1)?;
+    let (mut session, created, image) = held(ONE_THREAD)?;
+    ask(&mut session, image.entry(first), 0)?;
+    ask(&mut session, image.entry(first) + 1, 1)?;
     session.handle(&created)?;
     assert_eq!(hits(&mut session)?, [0, 1].repeat(ALONE));
     Ok(())
@@ -172,9 +193,9 @@ fn a_breakpoint_on_the_next_instruction_is_hit() -> Result<(), Box<dyn std::erro
 #[test]
 fn no_hit_is_lost_while_two_threads_stand_on_breakpoints() -> Result<(), Box<dyn std::error::Error>>
 {
-    let (mut session, created) = held(TWO_THREADS)?;
-    ask(&mut session, entry(first), 0)?;
-    ask(&mut session, entry(second), 1)?;
+    let (mut session, created, image) = held(TWO_THREADS)?;
+    ask(&mut session, image.entry(first), 0)?;
+    ask(&mut session, image.entry(second), 1)?;
     session.handle(&created)?;
     let found = hits(&mut session)?;
     let count = |wanted| found.iter().filter(|index| **index == wanted).count();
@@ -185,13 +206,12 @@ fn no_hit_is_lost_while_two_threads_stand_on_breakpoints() -> Result<(), Box<dyn
 const UNEXPECTED: &str = "a stop other than the one awaited";
 
 /// The program's own lines, loaded before any of it runs.
-fn with_lines(session: &mut Session, created: &Event) -> Result<(), Box<dyn std::error::Error>> {
-    // The file and base of the program, in the event of its creation.
-    let [file, _, _, base, ..] = created.words;
-    sys::symbols_load(session.process, file as usize, base)?;
+fn with_lines(session: &mut Session, image: Image) -> Result<(), Box<dyn std::error::Error>> {
+    let path = std::env::current_exe()?;
+    session.target.load_symbols(image.base, &path)?;
     session.module = Some(Module {
-        base,
-        path: std::env::current_exe()?,
+        base: image.base,
+        path,
         symbols: true,
     });
     Ok(())
@@ -199,7 +219,7 @@ fn with_lines(session: &mut Session, created: &Event) -> Result<(), Box<dyn std:
 
 fn here(line: u32) -> Breakpoint {
     Breakpoint {
-        file: String::from("tests.rs"),
+        file: String::from("session/tests.rs"),
         line,
         role: ReceiverRole::Unavailable,
         use_depth: None,
@@ -211,15 +231,16 @@ fn here(line: u32) -> Breakpoint {
 #[test]
 fn a_breakpoint_where_a_stepped_call_returns_is_asked_about_once()
 -> Result<(), Box<dyn std::error::Error>> {
-    let (mut session, created) = held(CALLS)?;
-    with_lines(&mut session, &created)?;
-    let [from, to] = [4, 5].map(|below| session.address_of(&here(IN_TURN + below)));
+    let (mut session, created, image) = held(CALLS)?;
+    with_lines(&mut session, image)?;
+    let from = session.address_of(&here(IN_TURN + 4))?;
+    let to = session.address_of(&here(IN_TURN + 5))?;
     let (Some(from), Some(to)) = (from, to) else {
         return Err("the lines hold no code".into());
     };
     // A near call is five bytes, the first of them `E8`.
     let mut call = [0u8];
-    sys::read(session.process, to - 5, &mut call)?;
+    session.target.read(to - 5, &mut call)?;
     assert_eq!(call, [0xe8], "no call returns to the second line");
     ask(&mut session, from, 0)?;
     ask(&mut session, to, 1)?;
@@ -258,13 +279,14 @@ fn a_breakpoint_where_a_stepped_call_returns_is_asked_about_once()
 #[test]
 fn a_step_stays_on_its_thread_while_another_is_passed_over()
 -> Result<(), Box<dyn std::error::Error>> {
-    let (mut session, created) = held(STEPPED)?;
-    with_lines(&mut session, &created)?;
-    let [from, to] = [5, 6].map(|below| session.address_of(&here(WALKED + below)));
+    let (mut session, created, image) = held(STEPPED)?;
+    with_lines(&mut session, image)?;
+    let from = session.address_of(&here(WALKED + 5))?;
+    let to = session.address_of(&here(WALKED + 6))?;
     let (Some(from), Some(to)) = (from, to) else {
         return Err("the lines hold no code".into());
     };
-    let other = entry(hammer);
+    let other = image.entry(hammer);
     ask(&mut session, from, 0)?;
     ask(&mut session, other, 1)?;
     ask(&mut session, to, 2)?;
@@ -329,18 +351,20 @@ fn a_step_off_a_trap_that_fails_leaves_no_thread_held() -> Result<(), Box<dyn st
     const NOBODY: u32 = 0x7fff_fff0;
     // What fails is suspending another thread, or letting the event go.
     for refuses_the_event in [false, true] {
-        let (mut session, created) = held(ONE_THREAD)?;
-        let address = entry(first);
+        let (mut session, created, image) = held(ONE_THREAD)?;
+        let address = image.entry(first);
         ask(&mut session, address, 0)?;
         session.handle(&created)?;
         let Stop::Breakpoint { index: 0, .. } = session.run(LIMIT)? else {
             return Err(UNEXPECTED.into());
         };
-        let own = session.held.ok_or(Error::NotStopped)?;
+        let own = session.held.clone().ok_or(Error::NotStopped)?;
         if refuses_the_event {
+            let mut event = own.event.clone();
+            event.thread = NOBODY;
             session.held = Some(Held {
-                event: NOBODY,
-                ..own
+                event,
+                ..own.clone()
             });
         } else {
             session.threads.insert(NOBODY);
@@ -355,7 +379,7 @@ fn a_step_off_a_trap_that_fails_leaves_no_thread_held() -> Result<(), Box<dyn st
     Ok(())
 }
 
-/// A type whose name, repeated, is longer than a symbol's name is read.
+/// A type whose name, repeated, is far longer than most names.
 struct LongEnoughToFillTheBufferOfASymbolNameOnceItIsRepeatedFourTimesInATuple;
 type Long = LongEnoughToFillTheBufferOfASymbolNameOnceItIsRepeatedFourTimesInATuple;
 
@@ -365,14 +389,15 @@ fn named<T>() {
 }
 
 #[test]
-fn a_name_too_long_to_be_read_whole_is_cut_at_its_end() -> Result<(), Box<dyn std::error::Error>> {
-    let (mut session, created) = held(ONE_THREAD)?;
-    with_lines(&mut session, &created)?;
-    let long = entry(named::<(Long, Long, Long, Long)>);
-    let name = sys::function_at(session.process, long).ok_or("no name")?;
+fn a_long_name_is_read_whole() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut session, created, image) = held(ONE_THREAD)?;
+    with_lines(&mut session, image)?;
+    let long = image.entry(named::<(Long, Long, Long, Long)>);
+    let name = session.target.function_at(long)?.ok_or("no name")?;
     session.handle(&created)?;
     assert!(name.contains("named<"), "{name:?}");
-    assert!(!name.contains('\0'), "{name:?}");
+    let part = "LongEnoughToFillTheBufferOfASymbolNameOnceItIsRepeatedFourTimesInATuple";
+    assert_eq!(name.matches(part).count(), 4, "{name:?}");
     Ok(())
 }
 
@@ -381,15 +406,13 @@ fn a_name_too_long_to_be_read_whole_is_cut_at_its_end() -> Result<(), Box<dyn st
 #[test]
 fn a_trap_given_back_is_still_known_to_a_thread_that_ran_it()
 -> Result<(), Box<dyn std::error::Error>> {
-    let (mut session, created) = held(ONE_THREAD)?;
-    let address = entry(first);
+    let (mut session, created, image) = held(ONE_THREAD)?;
+    let address = image.entry(first);
     session.borrow_trap(address)?;
     session.handle(&created)?;
     loop {
-        let event = next()?;
-        // An exception, of a breakpoint, at the trap.
-        let [code, _, at, ..] = event.words;
-        if event.code == 1 && code as u32 == 0x8000_0003 && at == address {
+        let event = next(&mut session)?;
+        if matches!(event.kind, EventKind::Trap { address: at } if at == address) {
             session.return_trap(address)?;
             session.handle(&event)?;
             break;

@@ -5,7 +5,9 @@
 use super::moves::{external, folder_of, resolved};
 use crate::catalog::extensions;
 use crate::development;
+use crate::install::root_descriptor;
 use crate::paths;
+use crate::platform::TOOLS_LIBRARY as LIBRARY;
 use crate::project::unquoted;
 use crate::store::{Generation, StoreError};
 use compiler::Fnv;
@@ -15,9 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const LIBRARY: &str = "frameworks_tools.dll";
 const DESCRIPTOR: &str = "frameworks_tools.gdextension";
-const DESCRIPTION: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = \"4.8\"\nreloadable = false\n\n[libraries]\nwindows.debug.x86_64 = \"res://frameworks_tools.dll\"\nwindows.release.x86_64 = \"res://frameworks_tools.dll\"\n";
 /// The most that is copied for one run.
 const FILES: usize = 4096;
 const BYTES: u64 = 512 << 20;
@@ -43,17 +43,19 @@ fn rejected(why: &str, what: &str) -> StoreError {
 pub(super) fn relative(name: &str) -> Result<String, StoreError> {
     let inside = name.strip_prefix("res://").filter(|held| !held.is_empty());
     let inside = inside.ok_or_else(|| rejected("Not a file of the project", name))?;
+    // Godot reads a `\` of a `res://` path as `/`: such a name says another file than the one
+    // the disk would have.
     let clean = inside
         .split('/')
-        .all(|part| !part.is_empty() && part != "." && part != ".." && !part.contains(['\\', ':']));
+        .all(|part| !part.is_empty() && part != "." && part != ".." && !part.contains('\\'));
     if !clean {
         return Err(rejected("Not a file of the project", name));
     }
     Ok(inside.to_owned())
 }
 
-/// Where `relative` is in the project, reached through folders of its own: a link or a junction
-/// leads elsewhere, so nothing is read through one.
+/// Where `relative` is in the project, reached through folders of its own: a link leads
+/// elsewhere, so nothing is read through one.
 pub(super) fn held_in(project: &Path, relative: &str) -> Result<PathBuf, StoreError> {
     paths::contained(project, relative).map_err(|error| {
         let what = [relative, " (", &error.to_string(), ")"].concat();
@@ -328,7 +330,10 @@ pub(super) fn lay(
         ));
     }
     paths::new_file(&scratch.join(LIBRARY), &bytes)?;
-    paths::new_file(&scratch.join(DESCRIPTOR), DESCRIPTION.as_bytes())?;
+    paths::new_file(
+        &scratch.join(DESCRIPTOR),
+        root_descriptor(LIBRARY).as_bytes(),
+    )?;
     let lines = vec!["res://frameworks_tools.gdextension"];
     let skip: &'static [&'static str] = if cores { &BOTH } else { &TOOLS };
     extended(project, scratch, read, (skip, lines), cancel)

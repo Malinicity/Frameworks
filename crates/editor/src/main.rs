@@ -74,11 +74,14 @@ fn window(boot: impl Fn() -> (studio::App, iced::Task<studio::Message>) + 'stati
         .subscription(studio::App::subscription)
         .title("Frameworks")
         .theme(|_: &studio::App| theme::theme())
-        .default_font(iced::Font::with_name("Segoe UI"))
+        .default_font(theme::INTERFACE)
         .window(iced::window::Settings {
             size: iced::Size::new(1648.0, 928.0),
-            // Assistive technology is attached first. The window is shown after.
-            visible: cfg!(not(windows)),
+            // The desktop finds the name and icon of the application by this.
+            platform_specific: iced::window::settings::PlatformSpecific {
+                application_id: String::from("frameworks"),
+                ..Default::default()
+            },
             exit_on_close_request: false,
             icon: icons::window_icon(theme::colors().accent),
             ..iced::window::Settings::default()
@@ -99,7 +102,10 @@ mod tests {
     #[test]
     fn one_project_file_opens_the_window_and_anything_else_is_a_command() {
         assert_eq!(route(Vec::new()), Launch::Hub);
-        for path in [r"D:\Games\Garden Demo\Garden Demo.fwks", "Game.FWKS"] {
+        for path in [
+            "/home/someone/Games/Garden Demo/Garden Demo.fwks",
+            "Game.FWKS",
+        ] {
             assert_eq!(route(words(&[path])), Launch::Project(path.into()));
         }
         for args in [
@@ -120,7 +126,7 @@ mod tests {
     /// The shell hands a quoted path over as one argument, and it stays whole.
     #[test]
     fn a_path_with_spaces_and_letters_outside_ascii_is_one_project_file() {
-        let path = "D:\\Juegos\\Mi jard\u{ed}n \u{5ead}\\Mi jard\u{ed}n \u{1f331}.fwks";
+        let path = "/home/someone/Juegos/Mi jard\u{ed}n \u{5ead}/Mi jard\u{ed}n \u{1f331}.fwks";
         assert_eq!(route(words(&[path])), Launch::Project(path.into()));
         // Cut at its spaces it would be no project file.
         let cut: Vec<&str> = path.split(' ').collect();

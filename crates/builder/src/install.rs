@@ -8,8 +8,10 @@ mod formats;
 mod list;
 mod transaction;
 
+use crate::held;
 use crate::manifest::hex;
 use crate::paths;
+use crate::platform;
 use crate::store::Generation;
 use compiler::{Contract, Fnv};
 use std::fs;
@@ -43,8 +45,8 @@ const HEADER: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompa
 
 /// One entry of the descriptor: the library of `version` for `features`.
 fn entry(features: &str, version: &str, library: &str) -> String {
-    let relative = ["res://", OWNED, "/", version, "/", library].concat();
-    ["windows.", features, ".x86_64 = \"", &relative, "\"\n"].concat()
+    let relative = [OWNED, "/", version, "/", library].concat();
+    platform::descriptor_entry(features, &relative)
 }
 
 /// A descriptor that names one library for both profiles: what the probe loads
@@ -53,6 +55,16 @@ pub(crate) fn extension_text(version: &str, library: &str) -> String {
     let mut text = String::from(HEADER);
     for profile in ["debug", "release"] {
         text.push_str(&entry(profile, version, library));
+    }
+    text
+}
+
+/// The descriptor of a library that stands at the root of a project of this
+/// program's own.
+pub(crate) fn root_descriptor(library: &str) -> String {
+    let mut text = String::from(HEADER);
+    for profile in ["debug", "release"] {
+        text.push_str(&platform::descriptor_entry(profile, library));
     }
     text
 }
@@ -75,13 +87,10 @@ fn registration(bytes: &[u8]) -> io::Result<Vec<u8>> {
     let lines = held.trim_start_matches('\u{feff}').lines().map(str::trim);
     let mut count = 0;
     for line in lines {
-        if line.eq_ignore_ascii_case("res://frameworks_game.gdextension") {
+        if line == "res://frameworks_game.gdextension" {
             return Err(io::Error::other("legacy Frameworks registration"));
         }
-        if line.eq_ignore_ascii_case(RESOURCE) {
-            if line != RESOURCE {
-                return Err(io::Error::other("conflicting extension path"));
-            }
+        if line == RESOURCE {
             count += 1;
         }
     }
@@ -339,10 +348,9 @@ fn publish_locked(
     let owned = owned_tree(&project)?;
     let state = owned.join("state");
     let lock = crate::store::lock_file(state.join("lock"))?;
-    lock.try_lock().map_err(|err| match err {
-        fs::TryLockError::WouldBlock => io::Error::other("another session owns this project"),
-        fs::TryLockError::Error(error) => error,
-    })?;
+    if !held::alone(&lock)? {
+        return Err(io::Error::other("another session owns this project"));
+    }
     let engine = paths::descend(&project, ".godot")?;
     let target = transaction::Target {
         descriptor: owned.join(EXT),
@@ -371,6 +379,8 @@ fn publish_locked(
         fs::remove_dir_all(&converted)?;
     }
     target.publish(&mut record, &library, &bytes, after)?;
+    // Nothing kept the selected project as it was while its files were written.
+    drop(own.map(Project::pin).transpose()?);
     // Spelled from the path the caller gave, without the canonical prefix.
     Ok(Installed {
         descriptor: record.descriptor().into_bytes(),

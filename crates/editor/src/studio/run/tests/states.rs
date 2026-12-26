@@ -28,7 +28,7 @@ fn a_breakpoint_on_a_state_is_set_wherever_the_state_was_written() -> Outcome {
     let number = document.id().number();
     let input = compiler::Input::capture(document.authoring(), |_| None)?;
     let generated = compiler::compile(&input)?;
-    studio.run.sites = Arc::new(Sites::new(&generated, Path::new(r"C:\Work\crate")));
+    studio.run.sites = Arc::new(Sites::new(&generated, Path::new("/work/crate")));
     assert!(studio.breakpoints().is_empty());
     say(&mut studio, TreeMsg::Breakpoint(true));
     let groups = studio.breakpoints();
@@ -112,7 +112,7 @@ fn counted() -> Result<
     };
     let input = compiler::Input::capture(document.authoring(), |_| None)?;
     let generated = compiler::compile(&input)?;
-    studio.run.sites = Arc::new(Sites::new(&generated, Path::new(r"C:\Work\crate")));
+    studio.run.sites = Arc::new(Sites::new(&generated, Path::new("/work/crate")));
     Ok((studio, generated, target, watched))
 }
 
@@ -301,7 +301,7 @@ fn parted()
     let document = studio.workspace.document().ok_or("no document")?;
     let input = compiler::Input::capture(document.authoring(), |_| None)?;
     let generated = compiler::compile(&input)?;
-    studio.run.sites = Arc::new(Sites::new(&generated, Path::new(r"C:\Work\crate")));
+    studio.run.sites = Arc::new(Sites::new(&generated, Path::new("/work/crate")));
     Ok((studio, generated, step))
 }
 

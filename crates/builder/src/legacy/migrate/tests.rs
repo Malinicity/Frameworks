@@ -115,7 +115,6 @@ fn with_tools(name: &str, cache: &str) -> Made<std::path::PathBuf> {
     fs::write(tools.join("owner"), "Frameworks editor tools v1\n")?;
     fs::write(tools.join(".gdignore"), "")?;
     fs::write(tools.join("tools.txt"), "list\n")?;
-    fs::write(version.join("frameworks_tools_1.dll"), "library")?;
     fs::write(version.join("frameworks_tools.gdextension"), "descriptor")?;
     fs::create_dir_all(root.join(".godot"))?;
     fs::write(root.join(".godot/extension_list.cfg"), cache)?;
@@ -144,6 +143,20 @@ fn a_note_beside_the_owner_of_the_tools_folder_survives() -> Made<()> {
     assert_eq!(fs::read(&note)?, b"mine");
     assert!(root.join("frameworks_tools/tools.txt").is_file());
     assert_eq!(find(&root)?.others, ["frameworks_tools/notes.txt"]);
+    Ok(())
+}
+
+#[test]
+fn a_library_in_the_tools_folder_keeps_the_whole_folder() -> Made<()> {
+    let root = with_tools("builder-unit-legacy-library", &[TOOL, "\n"].concat())?;
+    let held = "frameworks_tools/0123456789abcdef-1/libframeworks_tools.so";
+    fs::write(root.join(held), "theirs")?;
+    let said = remove(&root, &copy_of(&root, "-copy"))
+        .err()
+        .ok_or("the folder was removed")?;
+    assert!(said.contains(held), "{said}");
+    assert_eq!(fs::read(root.join(held))?, b"theirs");
+    assert_eq!(find(&root)?.others, [held]);
     Ok(())
 }
 

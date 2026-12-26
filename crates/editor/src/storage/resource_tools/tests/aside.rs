@@ -47,21 +47,17 @@ fn a_folder_is_set_aside_only_as_it_was_shown() -> Made<()> {
     Ok(())
 }
 
-#[cfg(windows)]
 #[test]
 fn a_folder_that_cannot_leave_whole_stays_whole() -> Made<()> {
-    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::unix::fs::PermissionsExt;
     let (game, state, shown) = unmarked("editor-unit-aside-held")?;
-    // Readers are admitted and nothing else, so the second file cannot be removed.
-    let held = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(1)
-        .open(game.join(TOOLS).join("kept/note.txt"))?;
+    // Its folder is read-only, so the second file cannot be removed.
+    let kept = game.join(TOOLS).join("kept");
+    fs::set_permissions(&kept, fs::Permissions::from_mode(0o555))?;
     let backup = state.with_file_name("aside-held-backup");
-    let said = set_aside(&state, &game, &backup, &shown)
-        .err()
-        .ok_or("a held file left")?;
-    drop(held);
+    let said = set_aside(&state, &game, &backup, &shown);
+    fs::set_permissions(&kept, fs::Permissions::from_mode(0o755))?;
+    let said = said.err().ok_or("a held file left")?;
     assert!(said.contains("reversed"), "{said}");
     assert_eq!(
         fs::read_to_string(game.join(TOOLS).join("first.txt"))?,

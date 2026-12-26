@@ -189,7 +189,7 @@ fn copy(
 /// Every path is relative, made of ordinary names, leads through no link, and is said once.
 fn once(project: &Path, path: &str, seen: &mut BTreeSet<String>) -> Result<(), StoreError> {
     builder::contained(project, path).map_err(|_| StoreError::Damaged)?;
-    if seen.insert(path.to_lowercase()) {
+    if seen.insert(path.to_owned()) {
         Ok(())
     } else {
         Err(StoreError::Damaged)

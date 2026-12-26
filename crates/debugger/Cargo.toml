@@ -5,7 +5,12 @@ rust-version.workspace = true
 version.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "A minimal native debugger for generated libraries: PDB-mapped breakpoints, pause, continue and step"
+description = "A minimal native debugger for generated libraries: DWARF-mapped breakpoints, pause, continue and step"
+
+[dependencies]
+gimli = { version = "=0.34.1", default-features = false, features = ["read"] }
+libc = "=0.2.191"
+object = { version = "=0.41.1", default-features = false, features = ["read_core", "elf"] }
 
 [lints]
 workspace = true

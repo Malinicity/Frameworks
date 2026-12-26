@@ -373,7 +373,7 @@ fn export(project: &Path, game: &Path, out: &Path, kind: &str) -> Outcome {
         pack::presets(&pack::templates()?)?,
     )?;
     pack::run(&mut engine(&["--import"])?, &out.join("import.log"), limit)?;
-    let mut exporting = engine(&[kind, "Windows Desktop"])?;
+    let mut exporting = engine(&[kind, "Linux"])?;
     pack::run(exporting.arg(game), &out.join("export.log"), limit)?;
     Ok(())
 }
@@ -398,7 +398,7 @@ fn an_exported_game_of_two_agrees_and_refuses_what_is_not_allowed() -> Outcome {
     fs::write(project.join("project.godot"), PROJECT)?;
     fs::write(project.join("main.tscn"), SCENE)?;
     crate::fixtures::place(&project)?;
-    let game = out.join("game.exe");
+    let game = out.join("game.x86_64");
     export(&project, &game, &out, "--export-debug")?;
     // Nothing of an editor plugin is in the project, so nothing of it is in the pack.
     let packed = fs::read(out.join("game.pck"))?;
@@ -466,10 +466,8 @@ fn an_exported_game_of_two_agrees_and_refuses_what_is_not_allowed() -> Outcome {
         host.kill()?;
         host.wait()?;
     }
-    let said = |role: &str| -> Made<String> {
-        let text = fs::read_to_string(out.join([role, ".log"].concat()))?;
-        Ok(text.replace("\r\n", "\n"))
-    };
+    let said =
+        |role: &str| -> Made<String> { Ok(fs::read_to_string(out.join([role, ".log"].concat()))?) };
     let (hosted, joins) = (said("host")?, said("join")?);
     joined.map_err(|error| [&error.to_string(), "\n", &hosted].concat())?;
     assert!(ended.is_some_and(|status| status.success()), "{hosted}");

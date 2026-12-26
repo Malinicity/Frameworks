@@ -1,14 +1,14 @@
 //! Paths that a build or an installation is allowed to touch.
 //!
 //! Every level of a managed tree is checked to be what it claims to be: no
-//! reparse point stands in for a directory or a file, names are unambiguous,
-//! and an existing file is never truncated in place.
+//! link stands in for a directory or a file, no name leads elsewhere, and an
+//! existing file is never truncated in place.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 /// What is at `path` now, for the message of a failure.
 fn there(path: &Path) -> &'static str {
@@ -32,29 +32,8 @@ pub(crate) fn told(error: io::Error, doing: &str, paths: &[&Path]) -> io::Error 
     io::Error::new(error.kind(), text)
 }
 
-/// Rename, waiting out another process that holds one of the two for a
-/// moment, as a scanner can with a file just written.
 pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
-    patiently(|| fs::rename(from, to)).map_err(|error| told(error, "rename", &[from, to]))
-}
-
-/// Run `act` again while it is refused because of a held file, for under a
-/// second in all.
-fn patiently(act: impl Fn() -> io::Result<()>) -> io::Result<()> {
-    let mut made = act();
-    for wait in [2, 8, 32, 128, 512] {
-        if !made.as_ref().is_err_and(held_elsewhere) {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(wait));
-        made = act();
-    }
-    made
-}
-
-/// ERROR_ACCESS_DENIED and ERROR_SHARING_VIOLATION of Windows.
-fn held_elsewhere(error: &io::Error) -> bool {
-    cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32))
+    fs::rename(from, to).map_err(|error| told(error, "rename", &[from, to]))
 }
 
 pub(crate) fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
@@ -69,7 +48,8 @@ pub(crate) fn create_dir(path: &Path) -> io::Result<()> {
     fs::create_dir(path).map_err(|error| told(error, "create directory", &[path]))
 }
 
-/// A relative path made of ordinary names only.
+/// A relative path made of ordinary names only, each readable and without
+/// control characters.
 pub(crate) fn plain(path: &Path) -> io::Result<()> {
     if path.as_os_str().is_empty() {
         return Err(io::Error::other("empty path"));
@@ -81,41 +61,16 @@ pub(crate) fn plain(path: &Path) -> io::Result<()> {
         let text = name
             .to_str()
             .ok_or_else(|| io::Error::other("invalid generated path"))?;
-        if text.contains(':') || text.ends_with(['.', ' ']) || text.chars().any(char::is_control) {
+        if text.chars().any(char::is_control) {
             return Err(io::Error::other("ambiguous generated name"));
-        }
-        if reserved(text) {
-            return Err(io::Error::other("reserved device name"));
         }
     }
     Ok(())
 }
 
-/// Whether Windows treats `name` as a device, whatever its extension says.
-fn reserved(name: &str) -> bool {
-    let stem = match name.split_once('.') {
-        Some((stem, _)) => stem,
-        None => name,
-    };
-    let stem = stem.trim_end().to_ascii_uppercase();
-    let numbered = |prefix: &str| {
-        stem.strip_prefix(prefix)
-            .is_some_and(|rest| rest.len() == 1 && rest.chars().all(|c| c.is_ascii_digit()))
-    };
-    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") || numbered("COM") || numbered("LPT")
-}
-
 /// `path` is a directory or a regular file, as asked, and not a link.
 pub(crate) fn ordinary(path: &Path, directory: bool) -> io::Result<()> {
     let meta = fs::symlink_metadata(path)?;
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const REPARSE: u32 = 0x400;
-        if meta.file_attributes() & REPARSE != 0 {
-            return Err(io::Error::other("reparse point in managed path"));
-        }
-    }
     if meta.file_type().is_symlink()
         || (directory && !meta.is_dir())
         || (!directory && !meta.is_file())
@@ -229,8 +184,9 @@ pub(crate) fn replace(
     let staged = sibling(&scratch.join(name))?;
     new_file(&staged, data)?;
     let published = if before.is_some() {
-        // Looked at again before every attempt: a wait gives others time.
-        patiently(|| unchanged(path, before).and_then(|()| fs::rename(&staged, path)))
+        // Looked at again once the new bytes are written.
+        unchanged(path, before)
+            .and_then(|()| fs::rename(&staged, path))
             .map_err(|error| told(error, "rename", &[&staged, path]))
     } else {
         hard_link(&staged, path).and_then(|()| remove_file(&staged))
@@ -243,7 +199,9 @@ pub(crate) fn replace(
 
 /// Make `dir`, complete with the file `marker` holding `proof` and whatever
 /// `fill` puts beside it, and give it its name in one rename. Returns false
-/// when it was already there, made by this caller or by someone else.
+/// when it was already there, made by this caller or by someone else. A rename
+/// replaces an empty directory, so one another makes between the look and the
+/// rename, and leaves empty, is taken over; one with anything in it never is.
 pub(crate) fn claim(
     dir: &Path,
     marker: &str,
@@ -267,25 +225,12 @@ pub(crate) fn claim(
     }
 }
 
-/// A canonical path spelled the way tools and debug symbols write it: without
-/// the extended prefix of a drive. A network path keeps its own spelling.
-pub(crate) fn presentation(path: PathBuf) -> PathBuf {
-    let plain = path.to_str().and_then(|text| {
-        let rest = text.strip_prefix(r"\\?\")?;
-        (rest.as_bytes().get(1) == Some(&b':')).then(|| PathBuf::from(rest))
-    });
-    match plain {
-        Some(plain) => plain,
-        None => path,
-    }
-}
-
 /// `relative` under `root`, when it is made of ordinary names and no link stands for a folder of
 /// the way or for the file itself. Neither has to exist yet.
 pub fn contained(root: &Path, relative: &str) -> io::Result<PathBuf> {
     plain(Path::new(relative))?;
     let mut path = root.to_path_buf();
-    let mut parts = relative.split(['/', '\\']).peekable();
+    let mut parts = relative.split('/').peekable();
     while let Some(part) = parts.next() {
         path.push(part);
         if present(&path)? {
@@ -297,17 +242,8 @@ pub fn contained(root: &Path, relative: &str) -> io::Result<PathBuf> {
 
 /// Which file of which volume an open handle is on, whatever its names are.
 pub fn identity(file: &File) -> io::Result<(u64, u64)> {
-    #[cfg(windows)]
-    {
-        let info = winapi_util::file::information(file)?;
-        Ok((info.volume_serial_number(), info.file_index()))
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let info = file.metadata()?;
-        Ok((info.dev(), info.ino()))
-    }
+    let info = file.metadata()?;
+    Ok((info.dev(), info.ino()))
 }
 
 /// Whether `path` is a name of the very file `file` holds open: equal contents

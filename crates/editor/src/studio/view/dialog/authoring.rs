@@ -18,8 +18,8 @@ const PARTS: [Component; 8] = [
     Component::Rustup,
     Component::Rust,
     Component::Cargo,
-    Component::Msvc,
-    Component::Sdk,
+    Component::Linker,
+    Component::SystemLibraries,
     Component::Dependencies,
     Component::Disk,
 ];
@@ -45,7 +45,9 @@ fn state(report: &CheckReport, part: Component, verified: bool) -> Option<&'stat
         Some(FindingKind::Missing) if part == Component::Dependencies => "Needs download",
         Some(FindingKind::Missing) => "Missing",
         Some(FindingKind::Incompatible) => "Wrong version",
-        Some(FindingKind::Unusable) if matches!(part, Component::Msvc | Component::Sdk) => {
+        Some(FindingKind::Unusable)
+            if matches!(part, Component::Linker | Component::SystemLibraries) =>
+        {
             "Cannot link"
         }
         Some(FindingKind::Unusable) => "Unusable",
@@ -69,10 +71,6 @@ fn actions(report: &CheckReport, part: Component) -> &'static [(&'static str, Ms
         (Component::Rust | Component::Cargo, FindingKind::Incompatible) => {
             &[("Install required version", Msg::SetUp)]
         }
-        (Component::Msvc, FindingKind::Missing) => {
-            &[("Install build tools", Msg::Visit(Page::BuildTools))]
-        }
-        (Component::Sdk, _) => &[("Open setup", Msg::Visit(Page::BuildTools))],
         (Component::Godot, _) => &[
             ("Select engine", Msg::SelectEngine),
             ("Download Godot", Msg::Visit(Page::Godot)),
@@ -181,10 +179,6 @@ pub(in crate::studio) fn section(held: &State) -> Element<'_, Message> {
                 row![
                     muted("Terms:"),
                     secondary("Rust licenses", Some(ask(Msg::Visit(Page::RustLicense)))),
-                    secondary(
-                        "Build Tools terms",
-                        Some(ask(Msg::Visit(Page::BuildToolsTerms)))
-                    ),
                 ]
                 .spacing(8)
                 .align_y(iced::Alignment::Center),

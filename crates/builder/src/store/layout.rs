@@ -55,7 +55,7 @@ pub(super) fn validate(generated: &Generated) -> Result<(), StoreError> {
         if !allowed(&file.path) || paths::plain(Path::new(&file.path)).is_err() {
             return Err(StoreError::Refused("a generated file outside its crate"));
         }
-        if !seen.insert(file.path.to_ascii_lowercase()) {
+        if !seen.insert(&file.path) {
             return Err(StoreError::Refused("two generated files of one name"));
         }
     }
@@ -63,7 +63,7 @@ pub(super) fn validate(generated: &Generated) -> Result<(), StoreError> {
         if !allowed_core(&file.path) || paths::plain(Path::new(&file.path)).is_err() {
             return Err(StoreError::Refused("a core outside its place in the crate"));
         }
-        if !seen.insert(file.path.to_ascii_lowercase()) {
+        if !seen.insert(&file.path) {
             return Err(StoreError::Refused("two generated files of one name"));
         }
     }

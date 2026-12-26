@@ -25,7 +25,7 @@ fn launch(program: &str, arguments: &[&str]) -> Launch {
         program: PathBuf::from(program),
         arguments: arguments.iter().map(Into::into).collect(),
         // Nothing reads it, so it goes to the null device and leaves no file.
-        log: PathBuf::from("NUL"),
+        log: PathBuf::from("/dev/null"),
         library: None,
         symbols: Vec::new(),
         pause: Arc::new(AtomicBool::new(false)),
@@ -42,8 +42,11 @@ fn answer(handle: &Handle, command: Command) -> Option<Event> {
 
 #[test]
 fn a_game_that_ends_is_reported_with_its_exit_code_and_the_session_closes() -> Outcome {
+    let scratch = Scratch::named("run-exit")?;
+    let game = crate::storage::tests::fake_engine(scratch.path(), "std::process::exit(3);")?;
+    let game = game.to_str().ok_or("the folder has no name")?;
     let handle = Handle::start(
-        launch("cmd", &["/c", "exit 3"]),
+        launch(game, &[]),
         Vec::new(),
         Arc::<Sites>::default(),
         None,
@@ -85,7 +88,7 @@ fn a_session_whose_grant_is_gone_starts_no_import_and_no_game() -> Outcome {
             warrant: Some(warrant),
         };
         let handle = Handle::start(
-            launch("cmd", &["/c", "exit 0"]),
+            launch("/usr/bin/true", &[]),
             Vec::new(),
             Arc::<Sites>::default(),
             None,
@@ -122,8 +125,8 @@ fn run_without_a_compilable_document_gives_up_instead_of_waiting_for_a_build() -
     studio.workspace.create().map_err(|error| error.message())?;
     drop(studio.update(Message::Add(visual::graph::Kind::Branch)));
     let scratch = Scratch::named("run-refused")?;
-    let engine = scratch.file("engine.cmd");
-    std::fs::write(&engine, "@exit /b 1\r\n")?;
+    let engine = scratch.file("engine");
+    std::fs::write(&engine, "")?;
     studio.prefs.engine = Some(engine);
     studio.run.start_waiting();
     let work = studio.admit(true).ok_or("no request was taken")?;
@@ -263,7 +266,7 @@ fn a_game_that_goes_on_is_no_longer_reported_as_held() -> Outcome {
     ] {
         let mut studio = Studio::new().map_err(|error| error.message())?;
         studio.run.worker = Some(Handle::start(
-            launch("cmd", &["/c", "exit 0"]),
+            launch("/usr/bin/true", &[]),
             Vec::new(),
             Arc::<Sites>::default(),
             None,
@@ -285,9 +288,9 @@ fn a_breakpoint_toggled_while_the_game_runs_is_sent_to_it() -> Outcome {
     let document = studio.workspace.document().ok_or("no document")?;
     let input = compiler::Input::capture(document.authoring(), |_| None)?;
     let generated = compiler::compile(&input)?;
-    studio.run.sites = Arc::new(Sites::new(&generated, Path::new(r"C:\Work\crate")));
+    studio.run.sites = Arc::new(Sites::new(&generated, Path::new("/work/crate")));
     let mut handle = Handle::start(
-        launch("cmd", &["/c", "exit 0"]),
+        launch("/usr/bin/true", &[]),
         Vec::new(),
         Arc::<Sites>::default(),
         None,

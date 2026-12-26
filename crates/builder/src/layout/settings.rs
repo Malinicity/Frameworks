@@ -84,7 +84,7 @@ fn resource_of(project: &Path, uid: &str, cancel: &AtomicBool) -> io::Result<Opt
         let text = String::from_utf8_lossy(&bytes);
         if text.lines().next().is_some_and(|head| head.contains(&said)) {
             let inside = held.strip_prefix(project).ok().and_then(Path::to_str);
-            return Ok(inside.map(|held| ["res://", &held.replace('\\', "/")].concat()));
+            return Ok(inside.map(|held| ["res://", held].concat()));
         }
     }
     Ok(None)
@@ -144,7 +144,7 @@ mod tests {
             "[application]\nrun/main_scene=\"res://m.tscn\"\n",
             "[display]\nwindow/size/viewport_width=640\nwindow/size/mode=3\n",
             "window/stretch/mode=\"canvas_items\"\n",
-            "[gui]\ntheme/custom=\"res://ui/t.tres\"\ntheme/custom_font.windows=\"res://f.ttf\"\n",
+            "[gui]\ntheme/custom=\"res://ui/t.tres\"\ntheme/custom_font.linux=\"res://f.ttf\"\n",
             "[autoload]\nA=\"*res://a.gd\"\n",
         );
         let (lines, named) = taken(settings);
@@ -154,7 +154,7 @@ mod tests {
                 "\n[display]\nwindow/size/viewport_width=640\n",
                 "window/stretch/mode=\"canvas_items\"\n",
                 "\n[gui]\ntheme/custom=\"res://ui/t.tres\"\n",
-                "theme/custom_font.windows=\"res://f.ttf\"\n",
+                "theme/custom_font.linux=\"res://f.ttf\"\n",
             )
         );
         assert_eq!(named, ["res://ui/t.tres", "res://f.ttf"]);

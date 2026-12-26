@@ -206,7 +206,7 @@ fn code(name: &str, bytes: &[u8]) -> bool {
         parts.any(|part| part == word.as_bytes())
     };
     match ending(name).as_deref() {
-        Some("gd" | "gdc" | "cs" | "gdextension" | "dll") => true,
+        Some("gd" | "gdc" | "cs" | "gdextension" | "so") => true,
         Some("tres" | "tscn") => ["GDScript", "CSharpScript", "Script"]
             .iter()
             .any(|class| holds(&["type=\"", class, "\""].concat())),

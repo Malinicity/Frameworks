@@ -1,5 +1,5 @@
 //! What the preview of a class lays out in a view of a given size: each control where the engine
-//! put it, the picture it drew of them, or the kind of the refusal. The engine runs unseen on a
+//! put it, the picture it drew of them, or the kind of the refusal. The engine runs on a
 //! preview project the caller has prepared, and the node of the preview answers in a file of it.
 
 mod assets;
@@ -157,7 +157,8 @@ impl From<std::io::Error> for LayoutError {
 /// is added to it and `preview.tscn` holds one `FrameworksPreview`; [`preview_settings`] gives it
 /// the stretch and theme settings of the user's project and [`preview_assets`] copies in the
 /// files of it the class is shown with.
-/// `engine` is run with no window on the screen and waited for, so this is for a worker thread.
+/// `engine` is run and waited for, so this is for a worker thread; a small window of it is on
+/// the screen meanwhile.
 pub fn preview_layout(
     engine: &Path,
     project: &Path,

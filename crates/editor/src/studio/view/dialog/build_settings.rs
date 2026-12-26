@@ -10,7 +10,7 @@ use iced::Element;
 use iced::widget::{column, row, text};
 
 /// What the generated crate is built for, which no choice changes.
-const PLATFORM: &str = "Windows x86_64 · MSVC";
+const PLATFORM: &str = "Linux x86_64 · GNU";
 
 fn fact<'a>(name: &'a str, value: String) -> Element<'a, Message> {
     field(

@@ -15,9 +15,11 @@ pub(crate) use origin::of as origin;
 pub use recover::pending;
 pub use recover::{adopt, decline, recover};
 
-use super::disk::{self, Fs, Held, classify, staging_path};
+use super::disk::{self, Fs, classify, staging_path};
+use super::held::{self, Held};
+use super::swap::{Swapped, look, swap};
 use super::{Base, Expect, StoreError, nonce};
-use std::fs::{self, File, OpenOptions, TryLockError};
+use std::fs;
 use std::path::{Path, PathBuf};
 const HEADER: &str = "frameworks-journal 2";
 /// Journals written before they named the folder they belong to.
@@ -146,47 +148,23 @@ fn stage(files: &impl Fs, change: &Change) -> Result<Entry, StoreError> {
     }
 }
 
-fn hold(files: &impl Fs, path: &Path, expected: Base) -> Result<Held, StoreError> {
-    let held = match files.hold(path) {
-        Ok(held) => held,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Err(StoreError::Changed);
-        }
-        Err(error) => return Err(classify(&error)),
-    };
-    if Base::of(&held.bytes) == expected {
-        Ok(held)
-    } else {
-        Err(StoreError::Changed)
-    }
-}
-
 /// A journal on disk, locked for as long as this value lives.
 pub(super) struct Claim {
     journal: PathBuf,
     lock: PathBuf,
-    _held: File,
+    _held: Held,
 }
 
 impl Claim {
     /// `Ok(None)` while another editor works on the same journal.
     pub(super) fn of(journal: &Path) -> Result<Option<Self>, StoreError> {
         let lock = journal.with_extension(LOCK_EXTENSION);
-        let file = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(&lock)
-            .map_err(|error| classify(&error))?;
-        match file.try_lock() {
-            Ok(()) => Ok(Some(Self {
-                journal: journal.to_path_buf(),
-                lock,
-                _held: file,
-            })),
-            Err(TryLockError::WouldBlock) => Ok(None),
-            Err(TryLockError::Error(error)) => Err(classify(&error)),
-        }
+        let held = Held::alone(&lock, held::created).map_err(|error| classify(&error))?;
+        Ok(held.map(|held| Self {
+            journal: journal.to_path_buf(),
+            lock,
+            _held: held,
+        }))
     }
 
     fn finish(self, files: &impl Fs) {
@@ -199,10 +177,11 @@ impl Claim {
 
     /// Let go of the journal, leaving it as it is, to be claimed again.
     fn release(self) {
-        drop(self._held);
+        // The file goes while it is held, so nobody locks one that is leaving.
         match fs::remove_file(&self.lock) {
             Ok(()) | Err(_) => {}
         }
+        drop(self._held);
     }
 
     fn retire(self) -> Result<(), StoreError> {
@@ -333,16 +312,12 @@ pub fn publish(files: &impl Fs, journals: &Path, changes: &[Change]) -> SetResul
         discard(files, &entries);
         return refused(excess, StoreError::TooLarge);
     }
-    // Every destination is held before the first one changes, and until the
-    // last one has.
-    let mut held = Vec::new();
+    // Every destination is looked at before the first one changes, and each
+    // again as it changes.
     for (change, entry) in changes.iter().zip(&entries) {
-        match hold(files, &entry.path, entry.before) {
-            Ok(guard) => held.push(guard),
-            Err(error) => {
-                discard(files, &entries);
-                return refused(change, error);
-            }
+        if let Err(error) = look(files, &entry.path, entry.before) {
+            discard(files, &entries);
+            return refused(change, error);
         }
     }
     let claim = match record(files, journals, &entries) {
@@ -354,29 +329,36 @@ pub fn publish(files: &impl Fs, journals: &Path, changes: &[Change]) -> SetResul
     };
     let mut published = Vec::new();
     for entry in &entries {
-        if let Err(error) = files.replace(&entry.staged, &entry.path) {
-            if published.is_empty() {
-                claim.finish(files);
-                discard(files, &entries);
-            } else {
-                // The journal stays for recovery to claim.
-                claim.release();
+        let error = match swap(files, &entry.staged, &entry.path, entry.before) {
+            Swapped::Done => {
+                // The staging name leads to what was replaced, which is spent.
+                discard(files, std::slice::from_ref(entry));
+                published.push(entry.after);
+                continue;
             }
-            let path = entry.path.clone();
-            let error = classify(&error);
-            return if published.is_empty() {
-                SetResult::Refused { path, error }
-            } else {
-                SetResult::Incomplete {
-                    published,
-                    path,
-                    error,
-                }
-            };
-        }
-        published.push(entry.after);
+            Swapped::Refused(error) => error,
+            // What another program wrote stays under the staging name, and the
+            // journal tells recovery to keep it.
+            Swapped::Kept => {
+                published.push(entry.after);
+                StoreError::Changed
+            }
+        };
+        let path = entry.path.clone();
+        return if published.is_empty() {
+            claim.finish(files);
+            discard(files, &entries);
+            SetResult::Refused { path, error }
+        } else {
+            // The journal stays for recovery to claim.
+            claim.release();
+            SetResult::Incomplete {
+                published,
+                path,
+                error,
+            }
+        };
     }
-    drop(held);
     claim.finish(files);
     SetResult::Committed(published)
 }

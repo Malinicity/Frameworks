@@ -87,11 +87,10 @@ impl Generated {
     }
 
     /// The origin of what rustc points at: byte `offset` of the generated
-    /// file `path`, in either path spelling. `None` when the text there was
-    /// not produced by a node (the fixed support code).
+    /// file `path`. `None` when the text there was not produced by a node (the
+    /// fixed support code).
     pub fn origin_at(&self, path: &str, offset: u32) -> Option<&Origin> {
-        let same = |held: &str| held.replace('\\', "/") == path.replace('\\', "/");
-        let file = self.files.iter().position(|item| same(&item.path))?;
+        let file = self.files.iter().position(|item| item.path == path)?;
         let site = self.map.at(crate::origin::number(file), offset)?;
         self.map.origin(site.number())
     }

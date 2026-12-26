@@ -1,7 +1,7 @@
 //! Where execution has been, read from the table a Debug build of the game
 //! writes. Nothing is stopped or written to read it.
 
-use crate::sys;
+use crate::sys::Target;
 use crate::types::{Pass, Passage, Sink};
 use std::time::{Duration, Instant};
 
@@ -92,18 +92,18 @@ impl Tap {
 
     /// Hand on what arrived since the last look, when it is time for one or
     /// `now` says so. A table that cannot be read is looked for again.
-    pub(crate) fn look(&mut self, process: usize, now: bool) {
+    pub(crate) fn look(&mut self, target: &Target, now: bool) {
         if !now && Instant::now() < self.next {
             return;
         }
         self.next = Instant::now() + PERIOD;
         if self.address.is_none() {
-            self.address = sys::symbol_address(process, &self.symbol);
+            self.address = target.symbol_address(&self.symbol).ok().flatten();
         }
         let Some(address) = self.address else {
             return;
         };
-        self.read(process, address);
+        self.read(target, address);
         let over = self.held.passes.len().saturating_sub(HELD);
         self.held.passes.drain(..over);
         self.held.dropped += over as u64;
@@ -112,9 +112,9 @@ impl Tap {
         }
     }
 
-    fn read(&mut self, process: usize, address: u64) {
+    fn read(&mut self, target: &Target, address: u64) {
         let mut header = [0u8; HEADER];
-        if sys::read(process, address, &mut header).is_err() {
+        if target.read(address, &mut header).is_err() {
             return;
         }
         let (Some(capacity), Some(count)) = (word(&header, 0), word(&header, 8)) else {
@@ -127,7 +127,7 @@ impl Tap {
             return;
         };
         self.buffer.resize(HEADER + entries * ENTRY, 0);
-        if sys::read(process, address, &mut self.buffer).is_ok() {
+        if target.read(address, &mut self.buffer).is_ok() {
             self.seen = since(&self.buffer, self.seen, &mut self.held);
         }
     }

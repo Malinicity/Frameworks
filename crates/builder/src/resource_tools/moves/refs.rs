@@ -2,7 +2,7 @@
 //! cannot be looked into is taken to hold it.
 
 use super::rewrite::{Because, Moved, retold};
-use super::{Known, OWN, key, ordinary, read, single};
+use super::{Known, OWN, ordinary, read, single};
 use crate::paths;
 use crate::project::{Text, project_files};
 use crate::resource_tools::Replace;
@@ -225,7 +225,7 @@ pub(super) fn holding(
             .strip_prefix(root)
             .map_err(|_| String::from("A file outside the project"))?
             .to_string_lossy()
-            .replace('\\', "/");
+            .into_owned();
         let extension = extension_of(&relative);
         // What a moved file that is not text names was settled by where it may go.
         if moved.contains_key(relative.as_str()) && opaque(&relative) {
@@ -256,17 +256,17 @@ pub(super) fn holding(
         // A container names what the engine listed for it. What is beside or below one that was
         // not listed, or that the engine never lists, may be named without it showing.
         if CONTAINERS.contains(&extension.as_str()) {
-            let folder = key(folder_of(&relative));
+            let folder = folder_of(&relative);
             let listed = known.get(&relative);
             for (from, names) in &wanted {
                 let named = listed.is_some_and(|held| {
                     let mut parts = held.iter().flat_map(|held| held.split("::"));
-                    parts.any(|part| names.iter().any(|name| key(name) == key(part)))
+                    parts.any(|part| names.iter().any(|name| name == part))
                 });
                 if named {
                     return Err(refers(from));
                 }
-                let reached = folder.is_empty() || key(from).starts_with(&[&folder, "/"].concat());
+                let reached = folder.is_empty() || from.starts_with(&[folder, "/"].concat());
                 if reached && (listed.is_none() || !listable(root, from)) {
                     return Err(unchecked(from));
                 }
@@ -337,9 +337,7 @@ pub(super) fn holding(
 /// Whether the references of `relative` may be written: the file is one of the game's own.
 fn writable(root: &Path, relative: &str) -> Result<(), String> {
     untouched(root, relative)?;
-    let ours = relative
-        .split('/')
-        .any(|part| OWN.contains(&key(part).as_str()));
+    let ours = relative.split('/').any(|part| OWN.contains(&part));
     if ours || !ordinary(root, relative, Some(false)) || !single(&root.join(relative)) {
         return Err([
             "res://",

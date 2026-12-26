@@ -5,7 +5,7 @@ use super::{Level, Line};
 use crate::storage::{self, Base, Disk};
 use crate::studio::Studio;
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use visual::authoring::Refactor;
 use visual::semantic::Settings;
@@ -20,7 +20,7 @@ const ENTRIES: usize = 1 << 20;
 
 const CANCELED: &str = "Canceled";
 
-/// The folder of an engine project, with links and junctions resolved.
+/// The folder of an engine project, with links resolved.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Folder(PathBuf);
 
@@ -32,22 +32,14 @@ pub struct Closed {
     base: Base,
 }
 
-fn same(first: &Component<'_>, second: &Component<'_>) -> bool {
-    let [first, second] = [first, second].map(|part| part.as_os_str().to_string_lossy());
-    first == second || first.to_lowercase() == second.to_lowercase()
-}
-
-/// Whether two resolved paths name one file, as Windows compares them.
+/// Whether two resolved paths are the same. Linux keeps the case of names, so
+/// two spellings are two files.
 pub(in crate::studio) fn same_file(first: &Path, second: &Path) -> bool {
-    let mut others = second.components();
-    first
-        .components()
-        .all(|part| others.next().is_some_and(|other| same(&part, &other)))
-        && others.next().is_none()
+    first == second
 }
 
 fn skipped(name: &str) -> bool {
-    name.starts_with('.') || name.eq_ignore_ascii_case(INSTALLED)
+    name.starts_with('.') || name == INSTALLED
 }
 
 impl Folder {
@@ -73,7 +65,7 @@ impl Folder {
     fn inside<'p>(&self, path: &'p Path) -> Option<&'p Path> {
         let mut rest = path.components();
         for part in self.0.components() {
-            if !same(&part, &rest.next()?) {
+            if part != rest.next()? {
                 return None;
             }
         }

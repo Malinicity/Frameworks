@@ -12,7 +12,7 @@ mod product;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
-const EXE: &str = "game.exe";
+const EXE: &str = "game.x86_64";
 const PCK: &str = "game.pck";
 
 fn folder(name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
@@ -81,14 +81,14 @@ fn only_what_an_earlier_export_wrote_is_replaced() -> Outcome {
     let first = [
         (EXE, "one"),
         (PCK, "data"),
-        ("frameworks_game_1.dll", "library"),
+        ("libframeworks_game_1.so", "library"),
     ];
     exported(&target, false, &first, &plain)?;
     fs::write(target.join("notes.txt"), "mine")?;
     let second = [
         (EXE, "two"),
         (PCK, "more"),
-        ("frameworks_game_2.dll", "next"),
+        ("libframeworks_game_2.so", "next"),
     ];
     assert!(matches!(
         exported(&target, false, &second, &plain),
@@ -96,19 +96,18 @@ fn only_what_an_earlier_export_wrote_is_replaced() -> Outcome {
     ));
     exported(&target, true, &second, &plain)?;
     // The library of before went with the files it was made with.
-    let record = "game.exe.frameworks-export";
-    let held = ["frameworks_game_2.dll", EXE, record, PCK, "notes.txt"];
+    let record = "game.x86_64.frameworks-export";
+    let held = [PCK, EXE, record, "libframeworks_game_2.so", "notes.txt"];
     assert_eq!(names(&target)?, held);
     assert_eq!(read(&target, "notes.txt").as_deref(), Some("mine"));
     // What someone changed since is not replaced, and nothing else is either.
     fs::write(target.join(PCK), "edited")?;
-    // The editor hands canonical paths, and the author reads them as ordinary.
+    // The editor hands canonical paths.
     let canonical = fs::canonicalize(&target)?;
     let refused = exported(&canonical, true, &first, &plain);
-    let Err(ExportError::Refused(why)) = refused else {
+    let Err(ExportError::Refused(_)) = refused else {
         return Err("a changed file was replaced".into());
     };
-    assert!(!why.contains(r"\?\"), "{why}");
     assert_eq!(read(&target, EXE).as_deref(), Some("two"));
     assert_eq!(read(&target, PCK).as_deref(), Some("edited"));
     assert_eq!(names(&target)?, held);
@@ -118,29 +117,35 @@ fn only_what_an_earlier_export_wrote_is_replaced() -> Outcome {
 #[test]
 fn what_no_export_wrote_is_never_replaced() -> Outcome {
     let files = [(EXE, "game"), (PCK, "data")];
-    for (at, present) in [PCK, "GAME.EXE"].into_iter().enumerate() {
+    for (at, present) in [PCK, EXE].into_iter().enumerate() {
         let target = folder(&["foreign-", &at.to_string()].concat())?;
         fs::write(target.join(present), "mine")?;
         let refused = exported(&target, true, &files, &plain);
         assert!(matches!(refused, Err(ExportError::Refused(_))), "{present}");
         assert_eq!(names(&target)?, [present]);
     }
+    // A name that differs in case is another file, and stays as it is.
+    let target = folder("other-case")?;
+    fs::write(target.join("GAME.EXE"), "mine")?;
+    exported(&target, true, &files, &plain)?;
+    assert_eq!(read(&target, "GAME.EXE").as_deref(), Some("mine"));
+    assert_eq!(read(&target, EXE).as_deref(), Some("game"));
     let target = folder("directory")?;
     fs::create_dir(target.join(PCK))?;
     assert!(exported(&target, true, &files, &plain).is_err());
     assert_eq!(names(&target)?, [PCK]);
     // Another game of Frameworks shares no folder with this one.
     let target = folder("shared")?;
-    fs::write(target.join("frameworks_game_9.dll"), "other")?;
+    fs::write(target.join("libframeworks_game_9.so"), "other")?;
     assert!(exported(&target, true, &files, &plain).is_err());
-    assert_eq!(names(&target)?, ["frameworks_game_9.dll"]);
+    assert_eq!(names(&target)?, ["libframeworks_game_9.so"]);
     Ok(())
 }
 
 #[test]
 fn a_publication_that_fails_part_way_puts_every_file_back() -> Outcome {
     let first = [(EXE, "one"), (PCK, "data")];
-    let second = [(EXE, "two"), (PCK, "more"), ("new.dll", "new")];
+    let second = [(EXE, "two"), (PCK, "more"), ("new.so", "new")];
     // After the first file set aside, after the first published, and late.
     for failing in [1, 2, 5] {
         let target = folder(&["rollback-", &failing.to_string()].concat())?;
@@ -185,22 +190,22 @@ fn a_refusal_with_every_file_in_place_puts_back_what_was_there() -> Outcome {
     Ok(())
 }
 
-#[cfg(windows)]
 #[test]
 fn what_cannot_be_put_back_stays_where_it_was_kept() -> Outcome {
-    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::unix::fs::PermissionsExt;
     let target = folder("denied")?;
     exported(&target, false, &[(EXE, "one")], &plain)?;
-    let held = std::cell::RefCell::new(Vec::new());
+    let mode = |held: u32| fs::set_permissions(&target, fs::Permissions::from_mode(held));
     let refused = exported(&target, true, &[(EXE, "two")], &|path| {
-        // The new program is opened by someone else, then something fails.
+        // The folder stops taking changes once the new program is in it,
+        // then something fails. Root is not held by this; no test runs as it.
         if fs::read_to_string(path).is_ok_and(|text| text == "two") {
-            let file = fs::OpenOptions::new().read(true).share_mode(0).open(path)?;
-            held.borrow_mut().push(file);
+            mode(0o555)?;
             return Err(std::io::Error::other("stopped here"));
         }
         Ok(())
     });
+    mode(0o755)?;
     let Err(ExportError::Refused(why)) = refused else {
         return Err("it was not told".into());
     };
@@ -219,17 +224,17 @@ fn what_cannot_be_put_back_stays_where_it_was_kept() -> Outcome {
 fn a_game_holds_the_library_it_was_built_with_and_nothing_of_the_editor() -> Outcome {
     let target = folder("set")?;
     for name in [
-        "plugin.dll",
-        "frameworks_game_1.dll",
-        "frameworks_tools_1.dll",
+        "plugin.so",
+        "libframeworks_game_1.so",
+        "libframeworks_tools_1.so",
     ] {
         fs::write(target.join(name), "bytes")?;
     }
     let files = |names: &[&str]| names.iter().map(PathBuf::from).collect::<Vec<_>>();
     // A library of another plugin is its own affair.
-    check(&target, &files(&["plugin.dll"]), None, &[])?;
-    assert!(check(&target, &files(&["frameworks_game_1.dll"]), None, &[]).is_err());
-    assert!(check(&target, &files(&["frameworks_tools_1.dll"]), None, &[]).is_err());
+    check(&target, &files(&["plugin.so"]), None, &[])?;
+    assert!(check(&target, &files(&["libframeworks_game_1.so"]), None, &[]).is_err());
+    assert!(check(&target, &files(&["libframeworks_tools_1.so"]), None, &[]).is_err());
     Ok(())
 }
 
@@ -406,8 +411,8 @@ fn two_exports_do_not_write_into_one_folder_at_once() -> Outcome {
     let asked = Cell::new(0);
     exported(&target, false, &BEFORE, &|_| {
         asked.set(asked.get() + 1);
-        let other = [("tool.exe", "tool")];
-        match exported_as((&target, "tool.exe"), false, &other, &plain) {
+        let other = [("tool.x86_64", "tool")];
+        match exported_as((&target, "tool.x86_64"), false, &other, &plain) {
             Err(ExportError::Refused(why)) if why.contains("Another export") => Ok(()),
             _ => Err(std::io::Error::other("a second writer got in")),
         }
@@ -415,9 +420,9 @@ fn two_exports_do_not_write_into_one_folder_at_once() -> Outcome {
     assert!(asked.get() > 0);
     // Once it ended, the folder is free, and nothing of the hold stays.
     exported_as(
-        (&target, "tool.exe"),
+        (&target, "tool.x86_64"),
         false,
-        &[("tool.exe", "tool")],
+        &[("tool.x86_64", "tool")],
         &plain,
     )?;
     assert!(!names(&target)?.iter().any(|name| name.starts_with("lock.")));

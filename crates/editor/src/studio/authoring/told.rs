@@ -9,8 +9,8 @@ pub(in crate::studio) const fn label(component: Component) -> &'static str {
         Component::Rustup => "Rustup",
         Component::Rust => "Rust",
         Component::Cargo => "Cargo",
-        Component::Msvc => "C++ build tools",
-        Component::Sdk => "Windows SDK",
+        Component::Linker => "C/C++ linker",
+        Component::SystemLibraries => "C runtime development files",
         Component::Godot => "Godot",
         Component::Disk => "Disk space",
         Component::ExportTemplates => "Export templates",
@@ -27,16 +27,18 @@ pub(in crate::studio) fn message(finding: &Finding) -> &'static str {
             "Rust is required to turn your graph into a native library."
         }
         (C::Rust | C::Cargo, K::Incompatible) => {
-            "This graph requires Rust and Cargo 1.100.1 for Windows x64."
+            "This graph requires Rust and Cargo 1.100.1 for Linux x86_64."
         }
         (C::Cargo, K::Unusable) => "Cargo cannot be used as it is configured.",
-        (C::Msvc, K::Missing) => {
-            "Windows native build tools are missing. Your graph has not been changed."
+        (C::Linker, K::Missing) => {
+            "The C compiler and linker are missing: install gcc with your package manager. Your graph has not been changed."
         }
-        (C::Msvc, K::Unusable | K::Incompatible) => {
+        (C::Linker, K::Unusable | K::Incompatible) => {
             "The native linker could not build a test program."
         }
-        (C::Sdk, _) => "The Windows SDK needed to link your game library is missing or incomplete.",
+        (C::SystemLibraries, _) => {
+            "The C runtime development files needed to link your game library are missing or incomplete: install glibc with your package manager."
+        }
         (C::Godot, K::Missing | K::Incompatible | K::Unusable) => {
             "Select a Godot 4.8 stable editor executable."
         }
@@ -67,16 +69,20 @@ fn without_credentials(text: &str) -> String {
     out
 }
 
-/// `text` with the user's folder named by its variable, however it is written:
-/// Windows takes either separator and any letter case.
+/// `text` with the user's home folder written as `~`, in any letter case: that
+/// hides more than the file system would match, never less.
 pub(in crate::studio) fn without_folder(text: &str, folder: &str) -> String {
-    let folded = |held: &str| held.to_ascii_lowercase().replace('/', "\\");
-    let (seen, wanted) = (folded(text), folded(folder));
+    let folder = folder.trim_end_matches('/');
+    // A home that is the root of the file system names nobody.
+    if folder.is_empty() {
+        return text.to_owned();
+    }
+    let (seen, wanted) = (text.to_ascii_lowercase(), folder.to_ascii_lowercase());
     let mut out = String::with_capacity(text.len());
     let mut from = 0;
     for (at, found) in seen.match_indices(&wanted) {
         out.extend(text.get(from..at));
-        out.push_str("%USERPROFILE%");
+        out.push('~');
         from = at + found.len();
     }
     out.extend(text.get(from..));

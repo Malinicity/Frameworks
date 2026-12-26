@@ -13,7 +13,7 @@ const MANIFEST: (&str, &str) = ("Game.fwks", "frameworks-project 1\n");
 /// The preset asked of a project whose include filter is `include`.
 fn asked(project: &Path, include: &str) -> Result<Result<String, String>, std::io::Error> {
     let presets = [
-        "[preset.0]\nname=\"Game\"\nplatform=\"Windows Desktop\"\ninclude_filter=\"",
+        "[preset.0]\nname=\"Game\"\nplatform=\"Linux\"\ninclude_filter=\"",
         include,
         "\"\nexclude_filter=\"*.fwks,*.fwdoc,*.md\"\n",
     ]

@@ -197,7 +197,7 @@ fn libraries(folder: &Path, found: &mut Vec<PathBuf>) -> Outcome {
         let path = entry?.path();
         if path.is_dir() {
             libraries(&path, found)?;
-        } else if path.extension().is_some_and(|held| held == "dll") {
+        } else if path.extension().is_some_and(|held| held == "so") {
             found.push(path);
         }
     }
@@ -262,8 +262,8 @@ fn an_exported_game_joins_handwritten_rust_and_compiled_graphs() -> Outcome {
         };
         let limit = Duration::from_secs(180);
         pack::run(&mut engine(&["--import"])?, &out.join("import.log"), limit)?;
-        let game = out.join("game.exe");
-        let mut exporting = engine(&[export, "Windows Desktop"])?;
+        let game = out.join("game.x86_64");
+        let mut exporting = engine(&[export, "Linux"])?;
         pack::run(exporting.arg(&game), &out.join("export.log"), limit)?;
         assert!(game.is_file(), "no game was exported");
         let mut found = Vec::new();
@@ -289,7 +289,7 @@ fn an_exported_game_joins_handwritten_rust_and_compiled_graphs() -> Outcome {
             Duration::from_secs(60),
         )?;
         fs::rename(&away, &project)?;
-        judge(&fs::read_to_string(&log)?.replace("\r\n", "\n"))?;
+        judge(&fs::read_to_string(&log)?)?;
     }
     Ok(())
 }

@@ -1,8 +1,9 @@
 use std::env;
 use std::fs::{self, File};
 use std::io::{self, Write};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -14,6 +15,32 @@ pub fn write_line(mut output: impl Write, message: &str) -> io::Result<()> {
     output.write_all(message.as_bytes())?;
     output.write_all(b"\n")?;
     output.flush()
+}
+
+const KILL: &str = "/usr/bin/kill";
+
+/// End `child` and everything it started: it leads a process group of its own,
+/// and the group is ended while the child is not reaped, so that its number
+/// cannot name another one. A `kill` that is missing or fails is an error.
+fn end_group(kill: &Path, child: &mut Child) -> io::Result<()> {
+    let group = ["-", &child.id().to_string()].concat();
+    let ended = Command::new(kill)
+        .args(["-s", "KILL", "--", &group])
+        .stdin(Stdio::null())
+        .status()
+        .and_then(|status| {
+            if status.success() {
+                return Ok(());
+            }
+            Err(failure(status.to_string()))
+        })
+        .map_err(|error| {
+            failure(["its process group was not ended: ", &error.to_string()].concat())
+        });
+    // The child itself ends even where its group could not.
+    child.kill()?;
+    child.wait()?;
+    ended
 }
 
 pub struct Runner {
@@ -111,6 +138,7 @@ impl Runner {
         command.envs(self.env.iter().map(|(name, value)| (name, value)));
         command
             .args(args)
+            .process_group(0)
             .stdin(stdin)
             .stdout(Stdio::from(output.try_clone()?))
             .stderr(Stdio::from(output));
@@ -129,23 +157,15 @@ impl Runner {
                 break status;
             }
             if start.elapsed() >= Duration::from_secs(seconds) {
-                // The Windows console wrapper may launch a child Godot process.
-                // Stop the process tree, not just the wrapper.
-                #[cfg(windows)]
-                {
-                    let pid = child.id().to_string();
-                    let _result = Command::new("taskkill.exe")
-                        .args(["/PID", &pid, "/T", "/F"])
-                        .status();
-                }
-                let _result = child.kill();
-                child.wait()?;
+                let late = [name, ": timed out after ", &seconds.to_string(), "s"].concat();
+                let ended = end_group(Path::new(KILL), &mut child);
                 let captured = String::from_utf8_lossy(&fs::read(&path)?).into_owned();
                 self.note(&captured)?;
                 self.stage(name, "TIMEOUT", start, &path)?;
-                return Err(failure(
-                    [name, ": timed out after ", &seconds.to_string(), "s"].concat(),
-                ));
+                return Err(match ended {
+                    Ok(()) => failure(late),
+                    Err(error) => failure([late.as_str(), "; ", &error.to_string()].concat()),
+                });
             }
             thread::sleep(Duration::from_millis(100));
         };
@@ -166,5 +186,89 @@ impl Runner {
             ));
         }
         Ok(captured)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Runner, end_group, write_line};
+    use std::env;
+    use std::fs::{self, File};
+    use std::io;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    const HELPED: &str = "XTASK_TREE_HELPER";
+    const SLEEP: &str = "/usr/bin/sleep";
+
+    /// Whether the process `pid` still runs. One that ended and waits to be
+    /// reaped does not.
+    fn alive(pid: &str) -> io::Result<bool> {
+        match fs::read_to_string(["/proc/", pid, "/stat"].concat()) {
+            Ok(stat) => Ok(stat
+                .rsplit_once(')')
+                .is_some_and(|(_, rest)| !rest.trim_start().starts_with(['Z', 'X']))),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Started by the test below: a program that starts one of its own.
+    #[test]
+    #[ignore = "a helper that another test starts"]
+    fn starts_a_tree() -> io::Result<()> {
+        if env::var_os(HELPED).is_none() {
+            return Ok(());
+        }
+        let mut child = Command::new(SLEEP).arg("60").spawn()?;
+        let said = ["STARTED=", &child.id().to_string()].concat();
+        write_line(io::stdout().lock(), &["\n", &said].concat())?;
+        child.wait()?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_program_that_takes_too_long_ends_with_all_it_started() -> io::Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/xtask-process");
+        fs::create_dir_all(&dir)?;
+        let mut runner = Runner {
+            report: File::create(dir.join("verify.log"))?,
+            dir: dir.clone(),
+            cargo: PathBuf::from("cargo"),
+            godot: None,
+            env: vec![(HELPED, "1".to_owned())],
+        };
+        let args = [
+            "--exact",
+            "process::tests::starts_a_tree",
+            "--ignored",
+            "--nocapture",
+        ];
+        let ended = runner.run("tree", &env::current_exe()?, &args, 2);
+        assert!(ended.is_err_and(|error| error.to_string() == "tree: timed out after 2s"));
+        let said = fs::read_to_string(dir.join("tree.log"))?;
+        let started = said
+            .lines()
+            .find_map(|line| line.strip_prefix("STARTED="))
+            .ok_or_else(|| io::Error::other("the helper started nothing"))?;
+        let began = Instant::now();
+        while alive(started)? {
+            assert!(began.elapsed() < Duration::from_secs(5), "{started} runs");
+            thread::sleep(Duration::from_millis(20));
+        }
+        fs::remove_dir_all(&dir)
+    }
+
+    #[test]
+    fn a_group_that_cannot_be_ended_is_an_error() -> io::Result<()> {
+        for kill in ["/nonexistent/kill", "/usr/bin/false"] {
+            let mut child = Command::new(SLEEP).arg("60").spawn()?;
+            let pid = child.id().to_string();
+            assert!(end_group(Path::new(kill), &mut child).is_err(), "{kill}");
+            assert!(!alive(&pid)?, "{kill}: the program itself still ends");
+        }
+        Ok(())
     }
 }

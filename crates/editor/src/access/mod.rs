@@ -8,12 +8,11 @@
 mod bridge;
 mod collect;
 mod mark;
-#[cfg(windows)]
 mod platform;
 mod reach;
 mod widget;
 
-pub use bridge::{Bridge, Join, Signal, open, stirred};
+pub use bridge::{Bridge, Join, Signal, focused, open, stirred};
 pub use collect::{Behavior, Collect, Snapshot};
 pub use mark::{Info, Mark};
 pub use reach::reachable;
@@ -28,7 +27,6 @@ pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
 }
 
-#[cfg(windows)]
 fn activate() {
     ACTIVE.store(true, Ordering::Relaxed);
 }

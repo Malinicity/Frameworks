@@ -125,7 +125,11 @@ mod tests {
                 }),
             ),
             (asset.clone(), "res://../b.tres", Err(BadArgument::Asset)),
-            (asset.clone(), "C:/b.tres", Err(BadArgument::Asset)),
+            (
+                asset.clone(),
+                "/home/someone/b.tres",
+                Err(BadArgument::Asset),
+            ),
             (asset, "", Err(BadArgument::Asset)),
         ] {
             assert_eq!(Argument::read(&kind, written), wanted, "{written}");

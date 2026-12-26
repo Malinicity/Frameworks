@@ -21,13 +21,7 @@ fn outside() -> io::Error {
 }
 
 fn linked(held: &fs::Metadata) -> bool {
-    let linked = held.file_type().is_symlink();
-    #[cfg(windows)]
-    let linked = {
-        use std::os::windows::fs::MetadataExt;
-        linked || held.file_attributes() & 0x400 != 0
-    };
-    linked
+    held.file_type().is_symlink()
 }
 
 /// Whether there is a plain file at `path`. Anything else there is refused.
@@ -80,29 +74,10 @@ fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.sync_all()
 }
 
-/// Whether the engine and the system would both take `step` as a name.
+/// Whether `step` can name a file of the player: it has no control character
+/// and is not the folder kept for this code's own work.
 fn ordinary_name(step: &str) -> bool {
-    let strange = ['\\', ':', '<', '>', '"', '|', '?', '*'];
-    if step.contains(strange)
-        || step.chars().any(char::is_control)
-        || step.ends_with(['.', ' '])
-        || step.eq_ignore_ascii_case(PRIVATE)
-    {
-        return false;
-    }
-    let stem = step.split_once('.').map_or(step, |(stem, _)| stem);
-    let stem = stem.trim_end().to_ascii_uppercase();
-    let numbered = |prefix| {
-        let rest = stem.strip_prefix(prefix);
-        rest.is_some_and(|rest| {
-            matches!(
-                rest,
-                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-            )
-        })
-    };
-    let devices = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"];
-    !devices.contains(&stem.as_str()) && !numbered("COM") && !numbered("LPT")
+    !step.chars().any(char::is_control) && step != PRIVATE
 }
 
 /// The steps of `path`, under the folder of the player, without its detours.
@@ -135,10 +110,9 @@ pub(super) fn located(
             return Ok(None);
         }
     }
-    // A short name of the system must not lead into what is private.
+    // Nothing on the way may lead out of the folder of the player.
     let (whole, base) = (fs::canonicalize(&parent)?, fs::canonicalize(root)?);
-    let private = |step: std::path::Component<'_>| step.as_os_str().eq_ignore_ascii_case(PRIVATE);
-    if !whole.starts_with(&base) || whole.components().any(private) {
+    if !whole.starts_with(&base) {
         return Err(outside());
     }
     let target = parent.join(leaf);
@@ -177,13 +151,7 @@ pub(super) fn slot(parent: &Path, target: &Path, create: bool) -> io::Result<Opt
     if !owned(&private, create)? {
         return Ok(None);
     }
-    // A file that is there is one, however the name asked for is written.
-    let named = if ordinary(target)? {
-        fs::canonicalize(target)?
-    } else {
-        target.to_path_buf()
-    };
-    let dir = private.join(named.file_name().ok_or_else(outside)?);
+    let dir = private.join(target.file_name().ok_or_else(outside)?);
     if !owned(&dir, create)? {
         return Ok(None);
     }

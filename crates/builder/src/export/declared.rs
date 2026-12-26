@@ -3,6 +3,7 @@
 //! each of those libraries as the author built it.
 
 use super::{ExportError, refused};
+use crate::platform::ENGINE_FEATURES;
 use crate::project::{Text, library, project_files};
 use crate::store::Profile;
 use std::fs;
@@ -16,16 +17,14 @@ pub(super) struct Declared {
     pub bytes: Vec<u8>,
 }
 
-/// Whether the engine asks an exported Windows x86_64 game of `profile` for `tag`.
+/// Whether the engine asks an exported Linux x86_64 game of `profile` for `tag`.
 fn asked(tag: &str, profile: Profile) -> bool {
     let (mode, template) = match profile {
         Profile::Debug => ("debug", "template_debug"),
         Profile::Release => ("release", "template_release"),
     };
-    [
-        "windows", "x86_64", "pc", "single", "template", mode, template,
-    ]
-    .contains(&tag)
+    ENGINE_FEATURES.contains(&tag)
+        || ["x86_64", "pc", "single", "template", mode, template].contains(&tag)
 }
 
 /// The file a descriptor names for that game: as the engine chooses, the first
@@ -87,7 +86,7 @@ pub(super) fn held(folder: &Path, files: &[PathBuf], own: &[Declared]) -> Result
         let mut present = false;
         for file in files {
             let name = file.file_name().and_then(|name| name.to_str());
-            if name.is_some_and(|name| name.eq_ignore_ascii_case(&library.name)) {
+            if name == Some(library.name.as_str()) {
                 present = fs::read(folder.join(file))? == library.bytes;
                 if !present {
                     break;

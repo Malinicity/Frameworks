@@ -234,7 +234,7 @@ mod tests {
             .workspace
             .adopt(&data, String::from("sums"), None)
             .map_err(|_| "it was not opened")?;
-        studio.run.sites = Arc::new(Sites::new(&generated, Path::new(r"C:\Work\crate")));
+        studio.run.sites = Arc::new(Sites::new(&generated, Path::new("/work/crate")));
         studio.run.generated = Some(Arc::clone(&generated));
         let number = site.number().to_string();
         let log = ["Frameworks fault DivideByZero at site ", &number].concat();

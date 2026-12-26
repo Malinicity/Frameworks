@@ -91,7 +91,7 @@ fn a_proposal_still_asks_for_what_it_only_read() -> Made<()> {
 
 #[test]
 fn nothing_is_proposed_in_what_others_installed() -> Made<()> {
-    for folder in ["addons", "Frameworks"] {
+    for folder in ["addons", "frameworks"] {
         let name = ["builder-unit-answer-theirs-", folder].concat();
         let scene = [folder, "/top.tscn"].concat();
         let (project, copy) = folders(&name, &[(&scene, TOP), ("held.tres", HELD)])?;

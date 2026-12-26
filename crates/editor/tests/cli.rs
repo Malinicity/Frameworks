@@ -20,7 +20,7 @@ impl Desk {
         let folder = ["frameworks-cli-", name, "-", &id].concat();
         let root = std::env::temp_dir().join(folder);
         fs::create_dir_all(root.join("state"))?;
-        fs::write(root.join("engine.exe"), "not a program")?;
+        fs::write(root.join("engine"), "not a program")?;
         Ok(Self(root))
     }
 
@@ -56,7 +56,7 @@ impl Desk {
             .arg("--project")
             .arg(project)
             .arg("--godot")
-            .arg(self.0.join("engine.exe"))
+            .arg(self.0.join("engine"))
             .args(["--profile", "debug"])
             .args(more)
             .env("FRAMEWORKS_STATE", self.0.join("state"))
@@ -115,10 +115,10 @@ fn a_remembered_grant_admits_its_project_without_the_flag_and_no_other() -> Outc
 fn an_export_that_is_not_made_ends_with_a_failure_and_leaves_no_output() -> Outcome {
     let desk = Desk::new("export")?;
     let game = desk.project("game")?;
-    let output = desk.0.join("out").join("game.exe");
+    let output = desk.0.join("out").join("game.x86_64");
     let more = [
         OsStr::new("--preset"),
-        OsStr::new("Windows"),
+        OsStr::new("Linux"),
         OsStr::new("--output"),
         output.as_os_str(),
     ];

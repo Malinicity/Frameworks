@@ -39,7 +39,7 @@ pub enum Cause {
     /// It could not be reached or read, or what it holds is no document.
     File(StoreError),
     Manifest(manifest::Problem),
-    /// A link, a junction or an entry of the wrong kind stands on the way.
+    /// A link or an entry of the wrong kind stands on the way.
     Redirected,
     Missing,
     /// The folder of the document is not part of the engine project.
@@ -56,7 +56,7 @@ impl Cause {
             Self::File(error) => error.said(),
             Self::Manifest(problem) => String::from(problem.message()),
             Self::Redirected => String::from(
-                "A link, junction or entry of the wrong kind stands where an ordinary file is expected.",
+                "A link or entry of the wrong kind stands where an ordinary file is expected.",
             ),
             Self::Missing => String::from("The file does not exist."),
             Self::Excluded => {

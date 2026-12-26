@@ -11,7 +11,7 @@ mod with_engine;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
-const PRESETS: &str = "[preset.0]\nname=\"Game\"\nplatform=\"Windows Desktop\"\nexport_path=\"out/game.exe\"\n[preset.1]\nname=\"Demo\"\nplatform=\"Windows Desktop\"\nexport_path=\"\"\n";
+const PRESETS: &str = "[preset.0]\nname=\"Game\"\nplatform=\"Linux\"\nexport_path=\"out/game.x86_64\"\n[preset.1]\nname=\"Demo\"\nplatform=\"Linux\"\nexport_path=\"\"\n";
 
 fn say(desk: &mut Studio, event: Event) {
     drop(desk.update(Message::Build(Msg::Export(event))));
@@ -34,7 +34,7 @@ fn an_export_is_asked_with_the_presets_and_the_place_of_the_project() -> Outcome
     desk.files.dialog = None;
 
     fs::write(dir.join("export_presets.cfg"), PRESETS)?;
-    fs::write(dir.join("out/game.exe"), "a game")?;
+    fs::write(dir.join("out/game.x86_64"), "a game")?;
     say(&mut desk, Event::Ask(Profile::Release));
     let form = |desk: &Studio| match &desk.files.dialog {
         Some(Dialog::Export(form)) => Ok((**form).clone()),
@@ -42,9 +42,9 @@ fn an_export_is_asked_with_the_presets_and_the_place_of_the_project() -> Outcome
     };
     let asked = form(&desk)?;
     assert!(asked.replaces && asked.profile == Profile::Release);
-    assert_eq!(asked.output, "out/game.exe");
+    assert_eq!(asked.output, "out/game.x86_64");
     let folder = Folder::of(&dir).ok_or("no folder")?;
-    assert_eq!(asked.target(), folder.path().join("out/game.exe"));
+    assert_eq!(asked.target(), folder.path().join("out/game.x86_64"));
 
     say(&mut desk, Event::Preset(1));
     say(&mut desk, Event::Start);
@@ -52,7 +52,7 @@ fn an_export_is_asked_with_the_presets_and_the_place_of_the_project() -> Outcome
     assert!(!asked.replaces);
     assert_eq!(asked.error, Some(NO_PROGRAM));
     assert!(!desk.build.building());
-    say(&mut desk, Event::Output("new.exe".into()));
+    say(&mut desk, Event::Output("new.x86_64".into()));
     assert!(form(&desk)?.error.is_none());
 
     // What it says when it ends is kept in Output.
@@ -71,8 +71,8 @@ fn the_worker_of_an_export_asks_the_grant_and_the_project_file_again() -> Outcom
     fs::create_dir_all(dir.join("frameworks_generated"))?;
     fs::write(dir.join("project.godot"), "config_version=5\n")?;
     fs::write(dir.join("export_presets.cfg"), PRESETS)?;
-    let engine = scratch.file("engine.cmd");
-    fs::write(&engine, "@exit /b 1\r\n")?;
+    let engine = scratch.file("engine");
+    fs::write(&engine, "")?;
     let mut desk = Studio::new().map_err(|error| error.message())?;
     desk.build.store = Some(scratch.file("state").join("build"));
     desk.prefs.engine = Some(engine);

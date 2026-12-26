@@ -1,30 +1,33 @@
 //! A debugging session over one process.
 
 use crate::passes::Tap;
-use crate::sys::{self, Registers};
+use crate::sys::{Event, Registers, Target};
 use crate::watch::Watch;
 use crate::{
     Breakpoint, Continuation, Error, Frame, Judge, Launch, Local, Operations, ReceiverRole, Sink,
     Stop, Writings,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::File;
-use std::os::windows::io::AsRawHandle;
-use std::os::windows::process::CommandExt;
+use std::io;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
+mod dwarf_tests;
 mod events;
 mod judge;
 mod running;
 mod shown;
 mod stepping;
 #[cfg(test)]
+mod stepping_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tracer_tests;
 mod traps;
 mod waits;
 mod walk;
@@ -32,14 +35,7 @@ mod walk;
 use running::Passing;
 use traps::Trap;
 
-const DEBUG_ONLY_THIS_PROCESS: u32 = 0x2;
-/// Windows gives a process started by a debugger its debugging heap, under which
-/// the engine took seconds longer to start. This variable keeps the normal one.
-const NORMAL_HEAP: (&str, &str) = ("_NO_DEBUG_HEAP", "1");
-const TRAP: u32 = 0x100;
 const INT3: u8 = 0xcc;
-const RSP: u32 = 335;
-const RBP: u32 = 334;
 
 struct Module {
     base: u64,
@@ -48,11 +44,11 @@ struct Module {
     symbols: bool,
 }
 
-/// Where the process is frozen: the thread whose event is held, and the one
-/// whose registers are inspected and stepped.
-#[derive(Clone, Copy)]
+/// Where the process is frozen: the event that is held, and the thread whose
+/// registers are inspected and stepped.
+#[derive(Clone)]
 struct Held {
-    event: u32,
+    event: Event,
     focus: u32,
     /// Whether the focus was paused before it ran what it stands at: a trap
     /// there is still to be hit.
@@ -69,9 +65,7 @@ enum Ev {
 }
 
 pub struct Session {
-    child: Child,
-    process: usize,
-    pid: u32,
+    target: Target,
     library: Option<PathBuf>,
     /// Whether that library was ever loaded.
     seen: bool,
@@ -88,8 +82,13 @@ pub struct Session {
     /// At a stop that is at a use of a macro and not inside it, how many uses
     /// that use is inside of.
     use_depth: Option<usize>,
-    /// The registers of each frame of the last stack that was asked for.
+    /// The registers of each frame of the last stack that was asked for, at
+    /// the code each is in.
     walked: Vec<Registers>,
+    /// A thread that a signal took into its handler as it was getting off the
+    /// trap at an address, with its stack pointer there: the handler returns
+    /// to the trap, which is no new arrival.
+    interrupted: Vec<(u32, u64, u64)>,
     /// The threads of the process.
     threads: BTreeSet<u32>,
     /// A trap lifted for one thread to run the instruction it covers.
@@ -126,33 +125,17 @@ impl Session {
     /// Start the process under the debugger. It runs until `run` is called
     /// for the first time; nothing of it is observed before.
     pub fn launch(launch: &Launch) -> Result<Self, Error> {
-        Self::launch_with(launch, sys::symbols_start)
+        Self::launch_with(launch, |_| Ok(()))
     }
 
-    /// `launch`, with what starts the symbols of the new process.
+    /// `launch`, with what is done to the new process before it is used.
     fn launch_with(
         launch: &Launch,
-        symbols: fn(usize, &str) -> std::io::Result<()>,
+        prepare: fn(&mut Target) -> io::Result<()>,
     ) -> Result<Self, Error> {
-        let log = File::create(&launch.log)?;
-        let child = Command::new(&launch.program)
-            .args(&launch.arguments)
-            .creation_flags(DEBUG_ONLY_THIS_PROCESS)
-            .env(NORMAL_HEAP.0, NORMAL_HEAP.1)
-            .stdin(Stdio::null())
-            .stdout(log.try_clone()?)
-            .stderr(log)
-            .spawn()?;
-        let process = child.as_raw_handle() as usize;
-        let search: Vec<String> = launch
-            .symbols
-            .iter()
-            .map(|path| path.to_string_lossy().into_owned())
-            .collect();
-        let session = Self {
-            pid: child.id(),
-            child,
-            process,
+        let target = Target::spawn(launch)?;
+        let mut session = Self {
+            target,
             library: launch.library.clone(),
             seen: false,
             main: 0,
@@ -164,6 +147,7 @@ impl Session {
             operations: Operations::new(),
             use_depth: None,
             walked: Vec::new(),
+            interrupted: Vec::new(),
             threads: BTreeSet::new(),
             passing: None,
             stepping: None,
@@ -182,7 +166,7 @@ impl Session {
             report: None,
         };
         // From here on a failure drops the session, which ends the process.
-        symbols(session.process, &search.join(";"))?;
+        prepare(&mut session.target)?;
         Ok(session)
     }
 
@@ -246,10 +230,7 @@ impl Session {
 
     /// A word-sized parameter or local of the frame where execution stopped.
     pub fn local(&self, name: &str) -> Local {
-        let Some(held) = self.held else {
-            return Local::Unavailable;
-        };
-        match sys::registers(held.focus) {
+        match self.registers() {
             Ok(regs) => self.read_in(&regs, name, 8),
             Err(_) => Local::Unavailable,
         }
@@ -261,36 +242,24 @@ impl Session {
         let Some(regs) = self.walked.get(depth) else {
             return Local::Unavailable;
         };
-        let mut regs = *regs;
-        // A caller is at the address it returns to: its names are those of the
-        // call, which is just before.
-        if depth > 0 {
-            regs.rip = regs.rip.saturating_sub(1);
-        }
-        self.read_in(&regs, name, size)
+        self.read_in(regs, name, size)
     }
 
     fn read_in(&self, regs: &Registers, name: &str, size: u64) -> Local {
         let Some(module) = &self.module else {
             return Local::Unavailable;
         };
-        let found = sys::local(self.process, regs, module.base, (name, size));
-        let Some((register, offset)) = found else {
+        let Ok(Some(address)) = self.target.local(regs, module.base, name, size) else {
             return Local::Unavailable;
-        };
-        let base = match register {
-            RSP => regs.rsp,
-            RBP => regs.rbp,
-            _ => return Local::Unavailable,
         };
         let mut word = [0u8; 8];
         let held = usize::try_from(size)
             .ok()
             .and_then(|size| word.get_mut(..size));
-        let (Some(address), Some(held)) = (base.checked_add_signed(offset), held) else {
+        let Some(held) = held else {
             return Local::Unavailable;
         };
-        match sys::read(self.process, address, held) {
+        match self.target.read(address, held) {
             Ok(()) => Local::Known(u64::from_le_bytes(word)),
             Err(_) => Local::Unavailable,
         }
@@ -299,44 +268,65 @@ impl Session {
     /// The calls the stopped thread is inside of whose code is the library's,
     /// innermost first. What the engine does between two of them is not told.
     pub fn stack(&mut self) -> Result<Vec<Frame>, Error> {
-        let held = self.held.ok_or(Error::NotStopped)?;
+        let thread = self.focus()?;
         let module = self.module.as_ref().ok_or(Error::NotStopped)?;
-        self.walked = sys::stack(self.process, held.focus, module.base)?;
-        let library = module.path.clone();
-        let numbered = self.walked.iter().enumerate();
-        let frames = numbered.map(|(depth, regs)| {
-            let at = regs.rip.saturating_sub(u64::from(depth > 0));
-            let place = sys::line_at(self.process, at);
-            Frame {
-                thread: held.focus,
-                address: regs.rip,
-                function: sys::function_at(self.process, at),
-                file: place.as_ref().map(|found| found.0.clone()),
-                line: place.map(|found| found.1),
-                library: Some(library.clone()),
+        let (base, library) = (module.base, module.path.clone());
+        let mut walked = Vec::new();
+        let mut addresses = Vec::new();
+        for held in self.target.stack(thread)? {
+            let mut regs = held.registers;
+            let address = regs.rip;
+            // A caller is at the address it returns to: its line and names
+            // are those of the call, which is just before.
+            regs.rip = address.saturating_sub(u64::from(held.returns));
+            if self.target.module_of(regs.rip)? == Some(base) {
+                walked.push(regs);
+                addresses.push(address);
             }
-        });
-        Ok(frames.collect())
+        }
+        self.walked = walked;
+        let frames =
+            self.walked.iter().zip(addresses).map(|(regs, address)| {
+                self.frame_at(thread, address, regs.rip, Some(library.clone()))
+            });
+        frames.collect()
     }
 
     /// The frame where execution is stopped.
     pub fn frame(&self) -> Result<Frame, Error> {
-        let held = self.held.ok_or(Error::NotStopped)?;
-        let regs = sys::registers(held.focus)?;
-        let place = sys::line_at(self.process, regs.rip);
+        let thread = self.focus()?;
+        let rip = self.target.registers(thread)?.rip;
+        let library = self.module.as_ref().map(|module| module.path.clone());
+        self.frame_at(thread, rip, rip, library)
+    }
+
+    /// The frame of `thread` at `address`, named by the code at `code`.
+    fn frame_at(
+        &self,
+        thread: u32,
+        address: u64,
+        code: u64,
+        library: Option<PathBuf>,
+    ) -> Result<Frame, Error> {
+        let place = self.target.line_at(code)?;
         Ok(Frame {
-            thread: held.focus,
-            address: regs.rip,
-            function: sys::function_at(self.process, regs.rip),
+            thread,
+            address,
+            function: self.target.function_at(code)?,
             file: place.as_ref().map(|found| found.0.clone()),
             line: place.map(|found| found.1),
-            library: self.module.as_ref().map(|module| module.path.clone()),
+            library,
         })
     }
 
+    /// The thread that is inspected and stepped.
+    fn focus(&self) -> Result<u32, Error> {
+        let held = self.held.as_ref().ok_or(Error::NotStopped)?;
+        Ok(held.focus)
+    }
+
     fn registers(&self) -> Result<Registers, Error> {
-        let held = self.held.ok_or(Error::NotStopped)?;
-        Ok(sys::registers(held.focus)?)
+        Ok(self.target.registers(self.focus()?)?)
     }
 
     fn stop_of(&mut self, event: Ev, stepping: bool) -> Result<Option<Stop>, Error> {
@@ -369,18 +359,18 @@ impl Session {
     /// Read the tables of the game when it is time to, or `now`.
     fn look(&mut self, now: bool) {
         if let Some(tap) = &mut self.tap {
-            tap.look(self.process, now);
+            tap.look(&self.target, now);
         }
-        self.watch.look(self.process, now);
+        self.watch.look(&self.target, now);
     }
 }
 
 fn same_directory(left: &str, right: &str) -> bool {
     let parent = |path: &str| {
-        let Some(cut) = path.rfind(['\\', '/']) else {
-            return Some(path.to_lowercase());
+        let Some(cut) = path.rfind('/') else {
+            return Some(String::from(path));
         };
-        path.get(..cut).map(str::to_lowercase)
+        path.get(..cut).map(String::from)
     };
     parent(left) == parent(right)
 }

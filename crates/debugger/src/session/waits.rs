@@ -64,7 +64,7 @@ impl Session {
 
     /// Stop the closing library once, to read it.
     pub(super) fn watch_for_close(&mut self) -> Result<(), Error> {
-        let Some(address) = self.watch.closing(self.process) else {
+        let Some(address) = self.watch.closing(&self.target) else {
             return Ok(());
         };
         self.borrow_trap(address)
@@ -93,9 +93,9 @@ impl Session {
         selection: &mut Selection<'_>,
     ) -> Result<Stop, Error> {
         let instance = self.instance(link.wait.role);
-        let found = self.watch.waits_since(self.process, u64::MAX);
+        let found = self.watch.waits_since(&self.target, u64::MAX);
         let from = found.map(|(_, count)| count);
-        let resume = self.address_of(&link.resume);
+        let resume = self.address_of(&link.resume)?;
         let address = resume.ok_or_else(|| Error::NotExecutable(link.resume.clone()))?;
         self.borrow_trap(address)?;
         let stepped = Stepped {
@@ -150,7 +150,7 @@ impl Session {
         let Some(from) = stepped.from else {
             return true;
         };
-        let Some((waits, _)) = self.watch.waits_since(self.process, from) else {
+        let Some((waits, _)) = self.watch.waits_since(&self.target, from) else {
             return true;
         };
         let ours = waits.events.iter().filter(|event| {

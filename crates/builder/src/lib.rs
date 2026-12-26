@@ -12,6 +12,9 @@ mod catalog;
 mod development;
 mod environment;
 mod export;
+#[cfg(test)]
+mod fake;
+mod held;
 mod install;
 mod json;
 mod layout;
@@ -19,6 +22,7 @@ mod legacy;
 mod manifest;
 mod modules;
 mod paths;
+pub mod platform;
 mod portable;
 mod probe;
 mod project;

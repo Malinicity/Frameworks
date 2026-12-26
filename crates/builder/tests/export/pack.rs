@@ -20,11 +20,7 @@ pub fn godot() -> Made<PathBuf> {
 }
 
 pub fn presented(path: &Path) -> String {
-    let text = path.to_string_lossy().into_owned();
-    let text = text
-        .strip_prefix(r"\\?\")
-        .map_or(text.as_str(), |held| held);
-    text.replace('\\', "/")
+    path.to_string_lossy().into_owned()
 }
 
 /// The preset of the evidence with the templates of this machine.
@@ -38,7 +34,7 @@ pub fn presets(templates: &Path) -> Made<String> {
             .find(|(_, kind)| line.starts_with(&["custom_template/", kind, "="].concat()));
         match chosen {
             Some((at, kind)) => {
-                let file = templates.join(["windows_", kind, "_x86_64.exe"].concat());
+                let file = templates.join(["linux_", kind, ".x86_64"].concat());
                 if !file.is_file() {
                     return Err(["no export template ", &presented(&file)].concat().into());
                 }

@@ -650,7 +650,7 @@ The project below was never allowed to run, so it is refused before the engine i
 
 ### Exporting
 
-`export` does what Export does in the editor: it builds the project, installs its library and packages the game by a Windows Desktop preset of `export_presets.cfg`. The folder has to hold one project file (`.fwks`), else the answer is `not_a_project`. It takes `profile`, `preset`, and optionally `output`, `replace`, `accept_changes` (as `publish`), `dry_run` and `content_hash`. `output` is relative to the project, outside protected folders, ends in `.exe` and defaults to that of the preset; its folder has to exist. Unlike `editor export`, this interface writes no game outside the project. A file that is there is only replaced with `"replace": true`, else the answer is `confirmation_required`. `dry_run` asks for the same permissions and trust, checks the preset, the output and the documents, builds nothing and writes nothing; it does not settle a change of files that was cut off. The answer holds `profile`, `preset`, `file`, `replaces`, `dry_run`, `compiles`, `content_hash`, `refusals`, `warnings`, `output`, `built`, `files` (what the export wrote) and `exported`.
+`export` does what Export does in the editor: it builds the project, installs its library and packages the game by a Linux preset of `export_presets.cfg`. The folder has to hold one project file (`.fwks`), else the answer is `not_a_project`. It takes `profile`, `preset`, and optionally `output`, `replace`, `accept_changes` (as `publish`), `dry_run` and `content_hash`. `output` is relative to the project, outside protected folders, ends in `.x86_64` and defaults to that of the preset; its folder has to exist. Unlike `editor export`, this interface writes no game outside the project. A file that is there is only replaced with `"replace": true`, else the answer is `confirmation_required`. `dry_run` asks for the same permissions and trust, checks the preset, the output and the documents, builds nothing and writes nothing; it does not settle a change of files that was cut off. The answer holds `profile`, `preset`, `file`, `replaces`, `dry_run`, `compiles`, `content_hash`, `refusals`, `warnings`, `output`, `built`, `files` (what the export wrote) and `exported`.
 
 ### Editor tools
 
@@ -660,7 +660,7 @@ A tool is a function of a document configured with `tool`, as Tools > Run Tool r
 
 ## A session with the engine
 
-This session starts with a project that has `project.godot`, a project file `Game.fwks` that holds `frameworks-project 1`, a main scene `main.tscn`, a second scene `hall.tscn` and `export_presets.cfg` with a Windows Desktop preset `Game` that names `build/game.exe`, in a folder `build` that is there. `--trust` is given because the project is our own.
+This session starts with a project that has `project.godot`, a project file `Game.fwks` that holds `frameworks-project 1`, a main scene `main.tscn`, a second scene `hall.tscn` and `export_presets.cfg` with a Linux preset `Game` that names `build/game.x86_64`, in a folder `build` that is there. `--trust` is given because the project is our own.
 
 First a document with a class, which the game is built of.
 
@@ -772,7 +772,7 @@ Then a document of tools, with one that moves a scene and says so.
 
 ```json answer
 { "outcome": "done", "receipt": { "verb": "export", "result": {
-  "preset": "Game", "file": "build/game.exe", "replaces": false, "dry_run": false,
+  "preset": "Game", "file": "build/game.x86_64", "replaces": false, "dry_run": false,
   "compiles": true, "files": "...", "exported": true } } }
 ```
 

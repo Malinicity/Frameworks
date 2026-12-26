@@ -283,7 +283,7 @@ For corrupted snapshots mutate both raw bytes and semantically invalid fields wi
 
 **Status (23 December 2026).** Orders 1 to 5 are built. The last recorded export gate, on `a3577a5`, passed 2335 tests with 0 failed and 20 ignored; its GUI stage is `NOT_RUN`. Trials by hand covered trees for a dialogue, attributes with abilities, items with a quest and a lever, and a query asked from a graph that answered. They do not record the four scenarios above point by point: no save and restore by hand, and no boss interrupted before its answer. `release_refused` and native probe allocations stay `NOT_RUN`.
 
-**Verification commands** — run in the configured Windows environment after implementation. These are proposed checks. None was executed for this ADR.
+**Verification commands** — run in the configured Linux environment after implementation. These are proposed checks. None was executed for this ADR.
 
 ```text
 cargo test -p states_core --no-default-features

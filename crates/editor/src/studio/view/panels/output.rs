@@ -17,7 +17,7 @@ impl Studio {
     /// `None` while nothing has been compiled.
     pub(in crate::studio) fn generated_source(&self) -> Option<Element<'_, Message>> {
         let generated = self.build.generated.as_ref()?;
-        let mono = iced::Font::with_name("Consolas");
+        let mono = crate::theme::CODE;
         let mut files = row![].spacing(4);
         for (index, file) in generated.files.iter().enumerate() {
             let name = match file.path.rsplit(['/', '\\']).next() {

@@ -1,7 +1,6 @@
 /target/
 /project/.godot/
-/project/addons/frameworks/bin/*.dll
-/project/addons/frameworks/bin/*.pdb
+/project/addons/frameworks/bin/*.so
 /project/*.log
 /artifacts/local/
 /.idea/

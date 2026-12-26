@@ -9,10 +9,7 @@ fn a_name_that_is_not_one_plain_component_is_refused_and_nothing_is_made() -> Ou
     let scratch = Scratch::new()?;
     let parent = Some(scratch.path());
     assert_eq!(target("", parent, &[]), Err(Problem::NoName));
-    for name in [
-        "CON.txt", "NUL", "COM1", "lpt9.a", "a/b", "a\\b", "C:x", ".", "..", " a", "a ", "a.",
-        "a\tb", "a?b", "a\"b",
-    ] {
+    for name in ["a/b", "/", ".", "..", "a\tb", "a\nb"] {
         assert_eq!(target(name, parent, &[]), Err(Problem::Name), "{name:?}");
     }
     assert_eq!(fs::read_dir(scratch.path())?.count(), 0);
@@ -54,7 +51,7 @@ fn only_an_absent_or_truly_empty_folder_outside_private_state_is_taken() -> Outc
 }
 
 const MANIFEST: &str = "frameworks-project 1\nentry graphs/main.fwdoc\n";
-const PRESET: &str = "[preset.0]\nname=\"Windows\"\nplatform=\"Windows Desktop\"\nrunnable=true\nexport_filter=\"all_resources\"\ninclude_filter=\"\"\nexclude_filter=\"*.fwks,*.fwdoc,FRAMEWORKS_MIGRATION.md\"\nexport_path=\"\"\n\n[preset.0.options]\nbinary_format/architecture=\"x86_64\"\nbinary_format/embed_pck=false\n";
+const PRESET: &str = "[preset.0]\nname=\"Linux\"\nplatform=\"Linux\"\nrunnable=true\nexport_filter=\"all_resources\"\ninclude_filter=\"\"\nexclude_filter=\"*.fwks,*.fwdoc,FRAMEWORKS_MIGRATION.md\"\nexport_path=\"\"\n\n[preset.0.options]\nbinary_format/architecture=\"x86_64\"\nbinary_format/embed_pck=false\ndebug/export_console_wrapper=0\n";
 const FLAT: &str = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"MainController\"]\n\n[node name=\"Camera2D\" type=\"Camera2D\" parent=\".\"]\nenabled = true\n";
 const SPATIAL: &str = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"MainController\"]\n\n[node name=\"Camera3D\" type=\"Camera3D\" parent=\".\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 6)\ncurrent = true\n\n[node name=\"DirectionalLight3D\" type=\"DirectionalLight3D\" parent=\".\"]\n";
 

@@ -14,12 +14,11 @@ const ENTRIES: usize = 1 << 20;
 /// Whether a folder of this name is not looked into: the engine's own, and
 /// the one the built library is kept in.
 pub fn is_skipped(name: &str) -> bool {
-    name.starts_with('.') || name.eq_ignore_ascii_case(crate::install::OWNED)
+    name.starts_with('.') || name == crate::install::OWNED
 }
 
 fn told(path: &Path, error: &io::Error) -> io::Error {
-    let place = crate::paths::presentation(path.to_path_buf());
-    let text = [&place.to_string_lossy(), ": ", &error.to_string()].concat();
+    let text = [&path.to_string_lossy(), ": ", &error.to_string()].concat();
     io::Error::new(error.kind(), text)
 }
 

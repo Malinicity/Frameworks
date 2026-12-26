@@ -2,11 +2,14 @@
 
 use super::findings::{Component, Finding, FindingKind, Refusal};
 use super::setup::lay_out;
-use super::{Engine, Private, Tools, cargo_home, disk, msvc, options};
+use super::{Engine, Private, Tools, cargo_home, disk, options};
+use crate::platform::{DESCRIPTOR_TAG, PROGRAM_EXTENSION};
 use crate::run::{Failure, capture};
 use crate::store::Profile;
 use compiler::Generated;
+use std::ffi::OsString;
 use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -56,14 +59,26 @@ impl CheckReport {
 const CONTAINED: [&str; 2] = ["._sc_", "_sc_"];
 
 /// The folder of the data of the `engine`: its own when it is self-contained,
-/// or else the one under the user's application data.
+/// or else the one under the user's data.
 pub(super) fn kept(engine: &Path, data: Option<PathBuf>) -> Option<PathBuf> {
     let beside = engine.parent()?;
     if CONTAINED.iter().any(|mark| beside.join(mark).exists()) {
         Some(beside.join("editor_data"))
     } else {
-        data.map(|data| data.join("Godot"))
+        data.map(|data| data.join("godot"))
     }
+}
+
+/// Where programs keep the user's data: `told` by `XDG_DATA_HOME` when it is
+/// an absolute path, else `.local/share` of the `home` folder.
+pub(super) fn data_home(told: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
+    told.map(PathBuf::from)
+        .filter(|held| held.is_absolute())
+        .or_else(|| home.map(|home| PathBuf::from(home).join(".local/share")))
+}
+
+fn user_data() -> Option<PathBuf> {
+    data_home(std::env::var_os("XDG_DATA_HOME"), std::env::var_os("HOME"))
 }
 
 /// The export templates of the engine `version`, such as `4.8.stable`, in the
@@ -71,17 +86,16 @@ pub(super) fn kept(engine: &Path, data: Option<PathBuf>) -> Option<PathBuf> {
 fn templates(version: &str, data: &Path) -> Option<[PathBuf; 2]> {
     let end = version.find("stable")? + "stable".len();
     let folder = data.join("export_templates").join(version.get(..end)?);
-    Some(
-        ["debug", "release"]
-            .map(|profile| folder.join(["windows_", profile, "_x86_64.exe"].concat())),
-    )
+    Some(["debug", "release"].map(|profile| {
+        folder.join([DESCRIPTOR_TAG, "_", profile, ".", PROGRAM_EXTENSION].concat())
+    }))
 }
 
 /// What the export of one profile lacks: the template `named` by the preset,
 /// or else the one installed for the `engine`.
 pub(crate) fn missing_template(engine: &Engine, profile: Profile, named: &str) -> Option<Finding> {
     let held = if named.is_empty() {
-        let data = kept(&engine.path, std::env::var_os("APPDATA").map(PathBuf::from));
+        let data = kept(&engine.path, user_data());
         let held = data.and_then(|data| templates(&engine.version, &data));
         held.map(|[debug, release]| match profile {
             Profile::Debug => debug,
@@ -145,13 +159,20 @@ fn dependencies(
     Ok(())
 }
 
+/// The volume that has `path`, as the nearest of its folders that is there says.
+fn volume(path: &Path) -> Option<u64> {
+    path.ancestors()
+        .find_map(|held| fs::metadata(held).ok())
+        .map(|held| held.dev())
+}
+
 /// The volumes of the store and of Cargo's home, warned about when they may not
 /// hold a setup.
 pub(super) fn room(root: &Path, free: impl Fn(&Path) -> Option<u64>, report: &mut CheckReport) {
     let home = cargo_home();
     let same = home
         .as_deref()
-        .is_some_and(|home| home.components().next() == root.components().next());
+        .is_some_and(|home| volume(home) == volume(root));
     let wanted = [
         (
             "the game store",
@@ -223,15 +244,12 @@ pub fn check(
         let release = release.map_or("", |held| held).to_string();
         report.versions.push((Component::Rust, release.clone()));
         report.versions.push((Component::Cargo, release));
-        let tool_version = tools.msvc.vars.get(msvc::TOOLS_VERSION);
-        let tool_version = tool_version.map(|held| held.to_string_lossy().into_owned());
+        let linker = tools.native.linker_version.clone();
+        report.versions.push((Component::Linker, linker));
         report
             .versions
-            .push((Component::Msvc, tool_version.into_iter().collect()));
-        report
-            .versions
-            .push((Component::Sdk, tools.msvc.sdk.version.clone()));
-        report.take(options(&root.join("crates"), &tools.msvc))?;
+            .push((Component::SystemLibraries, tools.native.version.clone()));
+        report.take(options(&root.join("crates")))?;
         if let Some(generated) = generated {
             let private = Private::new(root)?;
             report.take(dependencies(tools, generated, &private.0, cancel))?;
@@ -241,7 +259,7 @@ pub fn check(
         report.identity = Some([tools.text.as_str(), "engine ", &engine.text()].concat());
     }
     if let Some(engine) = &engine {
-        let data = kept(&engine.path, std::env::var_os("APPDATA").map(PathBuf::from));
+        let data = kept(&engine.path, user_data());
         let lack = lacking_templates(purpose, &engine.version, data);
         report.findings.extend(lack);
     }

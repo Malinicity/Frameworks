@@ -4,19 +4,13 @@ How to build, run and verify Frameworks, and where things live. The [README](../
 
 ## Requirements
 
-Windows x86_64, Git, Rust through rustup (the repository pins 1.100.1) and Visual Studio Build Tools with *Desktop development with C++* and a Windows SDK. Building the editor does not need Godot. Building or running a graph needs Godot 4.8 stable (Steam or official).
+Linux x86_64 with a Wayland or X11 desktop and a Vulkan or OpenGL driver, Rust through rustup (the repository pins 1.100.1), and a C/C++ compiler with the C library's development files (`gcc` and `glibc` from your distribution). Building the editor does not need Godot. Building or running a graph needs Godot 4.8 stable (the distribution's package or the official build).
 
 ## Build and start the editor
 
-```powershell
-git clone https://github.com/Malinicity/Frameworks.git
-```
+From the folder of this repository:
 
-```powershell
-cd Frameworks
-```
-
-```powershell
+```bash
 cargo run --locked -p editor
 ```
 
@@ -26,7 +20,7 @@ In **Preferences** choose the Godot executable; without a choice the editor take
 
 ## Projects
 
-A Frameworks project is a Godot project with a `<Name>.fwks` manifest beside `project.godot` that names its startup document. `editor "C:\path\to\game\Game.fwks"` opens one.
+A Frameworks project is a Godot project with a `<Name>.fwks` manifest beside `project.godot` that names its startup document. `editor "/path/to/game/Game.fwks"` opens one.
 
 - **New Project** creates a Blank 2D or Blank 3D game in an empty folder.
 - **Open Project** takes the project's `.fwks` file, or its `project.godot` when it has no manifest or a broken one. Recent projects are listed, and can be pinned.
@@ -40,12 +34,12 @@ A Frameworks project is a Godot project with a `<Name>.fwks` manifest beside `pr
 
 The editor compiles a project and exports its game from a command line. Each error and warning is one line with its document, graph and node, followed by the count, and the exit code is not zero when something is refused.
 
-```powershell
-cargo run --locked -p editor -- compile --project C:\path\to\game --godot C:\path\to\Godot.exe --profile debug
+```bash
+cargo run --locked -p editor -- compile --project /path/to/game --godot /usr/bin/godot --profile debug
 ```
 
-```powershell
-cargo run --locked -p editor -- export --project C:\path\to\game --godot C:\path\to\Godot.exe --profile release --preset "Windows Desktop" --output C:\path\to\build\game.exe
+```bash
+cargo run --locked -p editor -- export --project /path/to/game --godot /usr/bin/godot --profile release --preset "Linux" --output /path/to/build/game.x86_64
 ```
 
 Building runs the engine and code of the project, so it has to be a project already allowed to run in the editor, or `--trust` has to say so. Exporting over a game that is already there needs `--replace`.
@@ -54,19 +48,19 @@ Building runs the engine and code of the project, so it has to be a project alre
 
 Hosted CI is suspended; verification runs locally. For work on the model or the editor:
 
-```powershell
+```bash
 cargo fmt --all -- --check
 ```
 
-```powershell
+```bash
 cargo xtask visual
 ```
 
-```powershell
+```bash
 cargo lint
 ```
 
-```powershell
+```bash
 cargo build --locked -p editor
 ```
 
@@ -74,13 +68,13 @@ cargo build --locked -p editor
 
 The whole suite also needs the official Godot 4.8 export templates, under `target/templates` or where `FRAMEWORKS_AOT_TEMPLATES` says. Without them the export test fails.
 
-```powershell
+```bash
 cargo test --locked --workspace --all-features
 ```
 
 The engine tests that run Resource Tools or compose scenes load the development library under `target/development`, which `cargo test` does not rebuild. After a change to `crates/godot`, rebuild it first:
 
-```powershell
+```bash
 cargo build --locked -p godot_adapter --features development --target-dir target/development
 ```
 
@@ -88,39 +82,39 @@ Builds and tests keep their output under `target/`. A test game is a whole build
 
 ## Working with Godot
 
-The xtask commands look for Godot in this order: `--godot <path>`, `GDRUST_GODOT_BIN`, `GODOT_EXE`, the standard Steam installation, then `PATH`.
+The xtask commands look for Godot in this order: `--godot <path>`, `GDRUST_GODOT_BIN`, `GODOT_EXE`, then `godot4` and `godot` on `PATH`.
 
 Build the desktop application and its development library, and start it:
 
-```powershell
+```bash
 cargo xtask editor --godot "<path to Godot>" --open
 ```
 
 Run the full checks, including the native boundary:
 
-```powershell
+```bash
 cargo xtask verify
 ```
 
-Run the independent Windows export consumers, which also export and run the sample game of `examples/action_sample` and require its `ok action_sample_passed` (needs the Godot 4.8 export templates; pass `--templates PATH` if they are not in the default location):
+Run the independent Linux export consumers, which also export and run the sample game of `examples/action_sample` and require its `ok action_sample_passed` (needs the Godot 4.8 export templates; pass `--templates PATH` if they are not in the default location):
 
-```powershell
+```bash
 cargo xtask export
 ```
 
-Build the editor to run it on another machine (into `target/package/frameworks-editor`, with its licences; it needs no Visual C++ redistributable and names no path of yours):
+Build the editor to run it on another machine (into `target/package/frameworks-editor`, with its licences; it asks nothing newer than GLIBC 2.35 and names no path of yours; see [its notes](../xtask/package/README.txt)):
 
-```powershell
+```bash
 cargo xtask package
 ```
 
-Close the Godot project before rebuilding the DLL. Plain Cargo commands and IDE builds of the whole workspace do not go through xtask, so they need `GDRUST_GODOT_BIN` in their environment:
+Close the Godot project before rebuilding the library. Plain Cargo commands and IDE builds of the whole workspace do not go through xtask, so they need `GDRUST_GODOT_BIN` in their environment:
 
-```powershell
-[Environment]::SetEnvironmentVariable('GDRUST_GODOT_BIN', 'C:\path\to\Godot.exe', 'User')
+```bash
+export GDRUST_GODOT_BIN=/usr/bin/godot
 ```
 
-Restart the IDE after setting it.
+Put it in the profile of your shell to keep it, and restart the IDE after setting it.
 
 ## Repository layout
 

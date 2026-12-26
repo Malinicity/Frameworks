@@ -4,6 +4,7 @@
 
 use crate::install::{EXT, OWNED};
 use crate::paths;
+use crate::platform::{DEVELOPMENT_LIBRARY, ENGINE_FEATURES, TOOLS_LIBRARY};
 use crate::project::{Entry, Section, Text, dependencies, library, unquoted};
 use crate::project_files;
 use crate::run::Failure;
@@ -19,11 +20,11 @@ const DESCRIPTOR: &str = "gdextension";
 const SETTINGS: &str = "project.godot";
 /// The names the temporary project keeps for itself.
 const RESERVED: [&str; 6] = [
-    "frameworks_tools.dll",
+    TOOLS_LIBRARY,
     "frameworks_tools.gdextension",
     "run.tscn",
     SETTINGS,
-    "frameworks_development.dll",
+    DEVELOPMENT_LIBRARY,
     "frameworks_development.gdextension",
 ];
 /// The most one library of a project may weigh.
@@ -33,8 +34,9 @@ const TEXT: u64 = 1 << 20;
 /// How much of a library is read at once.
 const CHUNK: usize = 1 << 16;
 /// The features of the editor build when it runs a project, which is how the engine is asked.
-const FEATURES: [&str; 9] = [
-    "windows",
+const FEATURES: [&str; 10] = [
+    ENGINE_FEATURES[0],
+    ENGINE_FEATURES[1],
     "x86_64",
     "64",
     "pc",
@@ -44,7 +46,7 @@ const FEATURES: [&str; 9] = [
     "editor_runtime",
     "debug",
 ];
-const PLATFORM: &str = "windows x86_64, editor debug";
+const PLATFORM: &str = "linux x86_64, editor debug";
 
 #[cfg(test)]
 mod tests;
@@ -102,8 +104,7 @@ fn inside(root: &Path, path: &Path) -> Result<Option<String>, StoreError> {
         .map(|part| part.as_os_str().to_string_lossy())
         .collect();
     let name = spelled.join("/");
-    let held = name.to_ascii_lowercase();
-    if RESERVED.contains(&held.as_str()) || held.starts_with(".godot/") {
+    if RESERVED.contains(&name.as_str()) || name.starts_with(".godot/") {
         return Err(refuse(
             "an extension file collides with the tools' project",
             path,
@@ -223,12 +224,10 @@ pub fn gather(root: &Path, cancel: &AtomicBool, skip: &[&str]) -> Result<Inputs,
         descriptors.push(built);
     }
     descriptors.retain(|path| {
-        let name = path
-            .file_name()
-            .map(|held| held.to_string_lossy().to_ascii_lowercase());
-        name.is_none_or(|name| !skip.contains(&name.as_str()))
+        let name = path.file_name().and_then(|held| held.to_str());
+        name.is_none_or(|name| !skip.contains(&name))
     });
-    // By the name Windows knows them, so that one file is taken once.
+    // By their names, so that one file is taken once.
     let mut files = BTreeMap::new();
     let mut names = Vec::new();
     for descriptor in &descriptors {
@@ -252,18 +251,17 @@ pub fn gather(root: &Path, cancel: &AtomicBool, skip: &[&str]) -> Result<Inputs,
                 let why = [why, " ", &path.to_string_lossy()].concat();
                 return Err(told(&why, descriptor, line));
             };
-            let key = name.to_lowercase();
-            if files.contains_key(&key) {
+            if files.contains_key(&name) {
                 continue;
             }
             let (size, digest) = stream(&path, cancel, None)?;
             let held = Held {
                 source: path,
-                name,
+                name: name.clone(),
                 size,
                 digest,
             };
-            files.insert(key, held);
+            files.insert(name, held);
         }
         let held = Held {
             source: descriptor.clone(),
@@ -271,7 +269,7 @@ pub fn gather(root: &Path, cancel: &AtomicBool, skip: &[&str]) -> Result<Inputs,
             size,
             digest: hash.finish(),
         };
-        files.insert(name.to_lowercase(), held);
+        files.insert(name, held);
     }
     let files: Vec<Held> = files.into_values().collect();
     let mut whole = Fnv::new();

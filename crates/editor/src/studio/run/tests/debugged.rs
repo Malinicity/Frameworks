@@ -119,7 +119,7 @@ fn a_line_after_a_wait_is_the_continuation_of_the_node_that_armed_it() -> Outcom
     draft.connect(graph, (handler, Pin::Next), (pause, Pin::Enter))?;
     draft.connect(graph, (pause, Pin::Completed), (after, Pin::Enter))?;
     let generated = compile(&Input::capture(&draft.authoring, |_| None)?)?;
-    let sites = Sites::new(&generated, Path::new(r"C:\Work\crate"));
+    let sites = Sites::new(&generated, Path::new("/work/crate"));
     let target = |node| Target::Node {
         document: 6,
         graph,

@@ -135,7 +135,7 @@ fn a_failed_build_keeps_the_last_good_generation_and_points_at_the_node() -> Out
     assert!(built.spent.proof.is_some(), "{:?}", built.spent);
     assert!(again.spent.prepare > std::time::Duration::ZERO);
     // A machine that cannot build says so and leaves what was active.
-    let lacking = Store::open(&root)?.with_engine(root.join("no-engine.exe"));
+    let lacking = Store::open(&root)?.with_engine(root.join("no-engine"));
     let refused = build(&lacking, &good);
     assert!(
         matches!(refused, Err(StoreError::Environment(_))),

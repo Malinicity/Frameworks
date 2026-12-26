@@ -32,6 +32,10 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# The debugger's tests debug their own binary: its variables and types are read.
+[profile.dev.package.debugger]
+debug = 2
+
 # Declaring and compiling documents is what the tests spend their time on:
 # unoptimized, the compiler suite takes minutes instead of seconds.
 [profile.dev.package.visual]

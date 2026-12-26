@@ -182,7 +182,7 @@ fn desk() -> Result<Desk, Box<dyn Error>> {
 const SETTINGS: &str =
     "config_version=5\n\n[application]\nconfig/name=\"Docs\"\nrun/main_scene=\"res://main.tscn\"\n";
 const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node\"]\n";
-const PRESET: &str = "[preset.0]\nname=\"Game\"\nplatform=\"Windows Desktop\"\nrunnable=true\nexport_filter=\"all_resources\"\nexport_path=\"build/game.exe\"\nscript_export_mode=2\n\n[preset.0.options]\nbinary_format/architecture=\"x86_64\"\n";
+const PRESET: &str = "[preset.0]\nname=\"Game\"\nplatform=\"Linux\"\nrunnable=true\nexport_filter=\"all_resources\"\nexport_path=\"build/game.x86_64\"\nscript_export_mode=2\n\n[preset.0.options]\nbinary_format/architecture=\"x86_64\"\n";
 
 /// A desk that builds. Its folder stays under `target`, so that what Cargo
 /// built is there for the next run; the project in it is new each time. The
@@ -194,7 +194,7 @@ fn building_desk() -> Result<Desk, Box<dyn Error>> {
     let templates = templates.map_or_else(|| target.join("templates"), PathBuf::from);
     let root = target.join("editor-docs");
     let desk = Desk {
-        engine: root.join("engine").join("godot.exe"),
+        engine: root.join("engine").join("godot"),
         root,
         temporary: false,
     };
@@ -209,11 +209,11 @@ fn building_desk() -> Result<Desk, Box<dyn Error>> {
     fs::write(desk.root.join("engine").join("._sc_"), "")?;
     let mut preset = String::from(PRESET);
     for kind in ["debug", "release"] {
-        let file = templates.join(["windows_", kind, "_x86_64.exe"].concat());
+        let file = templates.join(["linux_", kind, ".x86_64"].concat());
         if !file.is_file() {
             return Err("an export template is missing".into());
         }
-        let file = file.to_string_lossy().replace('\\', "/");
+        let file = file.to_string_lossy();
         preset.extend(["custom_template/", kind, "=\"", &file, "\"\n"]);
     }
     for (name, text) in [
@@ -240,8 +240,6 @@ impl Desk {
             .arg(self.root.join("game"))
             .args(flags)
             .env("FRAMEWORKS_STATE", &state)
-            .env("LOCALAPPDATA", &state)
-            .env("APPDATA", &state)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -323,7 +321,7 @@ fn every_example_that_builds_is_what_the_program_answers() -> Outcome {
     desk.session(blocks(true)?)?;
     let game = desk.root.join("game");
     assert!(game.join("frameworks_generated").is_dir());
-    assert!(game.join("build").join("game.exe").is_file());
+    assert!(game.join("build").join("game.x86_64").is_file());
     assert!(game.join("lobby.tscn").is_file() && !game.join("hall.tscn").exists());
     Ok(())
 }

@@ -135,7 +135,7 @@ pub(super) struct Manifests {
 /// The manifest at `path` of the project in `root`: its name inside it and its text.
 fn source(root: &Path, path: &Path) -> Result<(String, String), StoreError> {
     let inside = path.strip_prefix(root).map_or(path, |held| held);
-    let name = inside.to_string_lossy().replace('\\', "/");
+    let name = inside.to_string_lossy().into_owned();
     let refuse = |why: &str| StoreError::Manifest([why, ": ", &name].concat());
     paths::ordinary(path, false).map_err(|_| refuse("a manifest is not a plain file"))?;
     if !path.with_extension(DESCRIPTOR).is_file() {

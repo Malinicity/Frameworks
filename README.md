@@ -10,7 +10,7 @@ your graphs  →  Rust source  →  native library  →  your Godot game
 
 At its heart are two things that work on their own or together: **visual programming** and **GAS_Core**, a gameplay ability system written in Rust. Items, quests, dialogues, state trees and spatial queries join in when a game needs them.
 
-> **Early development.** Windows x86_64 only, and there is no release yet. [What works today, and what does not](docs/Status.md).
+> **Early development.** Linux x86_64, and there is no release yet. [What works today, and what does not](docs/Status.md).
 
 ## See it in a game
 
@@ -42,11 +42,11 @@ At its heart are two things that work on their own or together: **visual program
 
 ## Try it
 
-You need Windows, [Git](https://git-scm.com/), [Rust](https://rustup.rs/) and Visual Studio Build Tools with *Desktop development with C++* and a Windows SDK. To run what you make you also need Godot 4.8.
+You need a Linux x86_64 desktop (Wayland or X11, GLIBC 2.35 or newer), [Rust](https://rustup.rs/) through rustup, and a C/C++ compiler with the C library's development files (`gcc` and `glibc` from your distribution). To run what you make you also need Godot 4.8.
 
-```powershell
-git clone https://github.com/Malinicity/Frameworks.git
-cd Frameworks
+From the folder of this repository:
+
+```bash
 cargo run --locked -p editor
 ```
 

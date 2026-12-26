@@ -1,6 +1,6 @@
 use super::{Field, Hint};
 use crate::storage::preferences;
-use crate::storage::tests::Scratch;
+use crate::storage::tests::{Scratch, fake_engine};
 use crate::studio::files::{Action, Dialog, FileCommand};
 use crate::studio::run::project;
 use crate::studio::welcome::Request;
@@ -15,9 +15,14 @@ fn scratch(name: &str) -> std::io::Result<Scratch> {
 
 /// A program that says what an engine says to `--version`.
 fn engine(dir: &Path, says: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let file = dir.join("engine.cmd");
-    std::fs::write(&file, ["@echo ", says, "\r\n"].concat())?;
-    Ok(file)
+    let said = says.escape_default().to_string();
+    let body = [
+        "std::io::Write::write_all(&mut std::io::stdout(), b\"",
+        &said,
+        "\\n\").ok();",
+    ]
+    .concat();
+    Ok(fake_engine(dir, &body)?)
 }
 
 fn project_folder(dir: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
@@ -89,7 +94,7 @@ fn a_valid_engine_is_kept_and_a_valid_project_is_asked_of_the_hub() -> Outcome {
 fn what_cannot_be_used_is_refused_in_words_and_changes_nothing() -> Outcome {
     let (mut studio, dir) = opened("refused")?;
     let before = studio.prefs.clone();
-    type_in(&mut studio, Field::Engine, &dir.join("nowhere.exe"));
+    type_in(&mut studio, Field::Engine, &dir.join("nowhere"));
     assert!(matches!(
         form(&studio)?.hint(Field::Engine),
         Hint::Problem(_)
@@ -161,7 +166,7 @@ fn a_path_pasted_with_quotes_is_the_path_and_default_returns_to_the_environment(
 fn a_choice_that_stopped_being_true_is_never_replaced_by_the_environment() {
     // The engine moved or was uninstalled after it was chosen: Build and Run
     // say so, instead of quietly using another executable.
-    let gone = PathBuf::from(r"C:\frameworks-no-such-folder\godot.exe");
+    let gone = PathBuf::from("/frameworks-no-such-folder/godot");
     let why = project::engine(Some(&gone));
     assert!(why.is_err_and(|text| text.contains("chosen in Settings")));
 }
@@ -218,7 +223,7 @@ fn a_file_changed_by_another_editor_is_kept_until_the_preferences_are_reloaded()
     let ours = project_folder(&dir)?;
     studio.choose_project(Some(ours.clone()));
     choose(&mut studio, super::Change::ReopenLast(true));
-    let theirs = "frameworks-preferences 1\njump-to-errors on\nproject D:\\theirs\n";
+    let theirs = "frameworks-preferences 1\njump-to-errors on\nproject /home/someone/theirs\n";
     std::fs::write(&file, theirs)?;
 
     choose(&mut studio, super::Change::ReopenLast(false));
@@ -312,7 +317,7 @@ fn an_empty_field_says_what_stands_in_its_place() -> Outcome {
         super::default_engine(None),
         Hint::Default("Not set · Build and Run need the Godot 4.8 executable")
     );
-    let gone = super::default_engine(Some(dir.join("nowhere.exe").into()));
+    let gone = super::default_engine(Some(dir.join("nowhere").into()));
     assert!(
         matches!(&gone, Hint::Problem(why) if why.starts_with("GDRUST_GODOT_BIN")),
         "{gone:?}"

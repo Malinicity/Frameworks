@@ -17,7 +17,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use support::{Made, Outcome};
 
-const COMPILER: &str = "rustc.exe";
+const COMPILER: &str = "rustc";
 /// A question Cargo asks its compiler is over sooner than this; one that is
 /// still there is compiling.
 const AT_WORK: Duration = Duration::from_secs(1);

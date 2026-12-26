@@ -1,19 +1,18 @@
-//! What the tools say and what the disk holds, read without running anything.
+//! What the tools say and what the disk holds.
 
-use super::check::{kept, lacking_templates, room};
+use super::check::{data_home, kept, lacking_templates, room};
 use super::config::{changes_the_build, conflicting, home};
-use super::msvc::{
-    Vars, batch, installations, launcher, libraries, microsoft_linker, scripted, variables,
-};
+use super::linker::{TARGET, driver, release};
 use super::toolchain::{listed, pinned};
 use super::tools::Tools;
-use super::{CheckReport, Component, Finding, FindingKind, Purpose, Refusal, system};
+use super::{CheckReport, Component, Finding, FindingKind, Purpose, Step, TOOLCHAIN};
 use crate::run::capture;
-use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
+
+mod driver;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -22,12 +21,12 @@ fn the_pinned_release_for_this_host_is_the_only_one_taken() {
     let told = |release: &str, host: &str| {
         ["rustc x\nrelease: ", release, "\nhost: ", host, "\n"].concat()
     };
-    let host = "x86_64-pc-windows-msvc";
+    let host = "x86_64-unknown-linux-gnu";
     assert_eq!(pinned(&told("1.100.1", host)), Ok(()));
     for (release, host) in [
         ("1.100.0", host),
         ("1.101.0-nightly", host),
-        ("1.100.1", "x86_64-pc-windows-gnu"),
+        ("1.100.1", "x86_64-unknown-linux-musl"),
     ] {
         let taken = pinned(&told(release, host));
         assert_eq!(taken, Err(FindingKind::Incompatible), "{release} {host}");
@@ -37,13 +36,13 @@ fn the_pinned_release_for_this_host_is_the_only_one_taken() {
 
 #[test]
 fn a_toolchain_is_listed_only_by_its_whole_name() {
-    let held = "stable-x86_64-pc-windows-msvc (default)\n\
-        1.100.1-x86_64-pc-windows-msvc (active)\n";
+    let held = "stable-x86_64-unknown-linux-gnu (default)\n\
+        1.100.1-x86_64-unknown-linux-gnu (active)\n";
     assert!(listed(held));
     for other in [
-        "1.100.10-x86_64-pc-windows-msvc\n",
-        "1.100.1-x86_64-pc-windows-gnu\n",
-        "stable-x86_64-pc-windows-msvc (default)\n",
+        "1.100.10-x86_64-unknown-linux-gnu\n",
+        "1.100.1-x86_64-unknown-linux-musl\n",
+        "stable-x86_64-unknown-linux-gnu (default)\n",
         "no installed toolchains\n",
     ] {
         assert!(!listed(other), "{other}");
@@ -51,146 +50,48 @@ fn a_toolchain_is_listed_only_by_its_whole_name() {
 }
 
 #[test]
-fn installations_are_tried_newest_first_and_then_by_path() {
-    let entry = |path: &str, version: &str| {
-        [
-            r#"{"installationPath":"C:\\"#,
-            path,
-            r#"","installationVersion":""#,
-            version,
-            r#""}"#,
-        ]
-        .concat()
-    };
-    let told = [
-        "[",
-        &entry("C", "17.9.1"),
-        ",",
-        &entry("A", "17.14.36717.8"),
-        ",{\"installationVersion\":\"18.0\"},",
-        &entry("B", "17.9.1"),
-        "]",
-    ]
-    .concat();
-    let paths: Option<Vec<PathBuf>> = installations(&told);
-    let expected = ["C:\\A", "C:\\B", "C:\\C"].map(PathBuf::from).to_vec();
-    assert_eq!(paths, Some(expected));
-    assert_eq!(installations("[]"), Some(Vec::new()));
-    assert_eq!(installations("[{"), None);
+fn what_is_run_to_set_up_names_the_toolchain_and_the_target() {
+    let toolchain = [TOOLCHAIN, "-", TARGET].concat();
+    assert!(Step::Toolchain.command_line().contains(&toolchain));
+    assert!(Step::Dependencies.command_line().ends_with(TARGET));
 }
 
 #[test]
-fn a_path_the_shell_would_rewrite_is_never_put_in_a_command() {
-    let held = batch(Path::new("C:\\Program Files\\Visual Studio\\Común"));
-    assert!(
-        held.as_deref()
-            .is_some_and(|text| text.ends_with("Común\\VC\\Auxiliary\\Build\\vcvars64.bat")),
-        "{held:?}"
-    );
-    for refused in [
-        "C:\\a%b", "C:\\a\"b", "C:\\a&b", "C:\\a^b", "C:\\a!b", "C:\\a\nb",
+fn a_driver_is_taken_only_when_it_makes_programs_for_this_system() {
+    let told = |target: &str, version: &str| ["Target: ", target, "\n", version, "\n"].concat();
+    for (target, said) in [
+        ("x86_64-pc-linux-gnu", "gcc version 16.2.1 20261122 (GCC) "),
+        ("x86_64-linux-gnu", "gcc version 16.2.1 (Debian)"),
+        ("x86_64-redhat-linux", "gcc version 16.2.1 (GCC)"),
+        ("x86_64-pc-linux-gnu", "clang version 16.2.1"),
+        ("x86_64-pc-linux-gnu", "Debian clang version 16.2.1 (3)"),
     ] {
-        assert_eq!(batch(Path::new(refused)), None, "{refused:?}");
+        assert_eq!(driver(&told(target, said)), Ok("16.2.1"), "{target} {said}");
     }
-}
-
-#[test]
-fn only_the_needed_variables_of_a_developer_prompt_are_kept() {
-    let text = "=C:=C:\\x\r\nPath=a;b\r\nAPI_TOKEN=abc\r\nINCLUDE=i=j\r\nWindowsSdkDir=k\\\r\n";
-    let told: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let held = variables(&told);
-    assert_eq!(held.get("PATH"), Some(OsStr::new("a;b")));
-    assert_eq!(held.get("include"), Some(OsStr::new("i=j")));
-    assert_eq!(held.get("WindowsSdkDir"), Some(OsStr::new("k\\")));
-    assert_eq!(held.get("API_TOKEN"), None);
-    assert_eq!(held.iter().count(), 3);
-}
-
-/// A toolset and a kit holding only the files a link asks for.
-fn kit(name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../target/builder-unit-kit")
-        .join(name);
-    match fs::remove_dir_all(&root) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error.into()),
-    }
-    for file in [
-        "msvc/lib/x64/msvcrt.lib",
-        "msvc/lib/x64/vcruntime.lib",
-        "kit/lib/10.0.1.0/ucrt/x64/ucrt.lib",
-        "kit/lib/10.0.1.0/um/x64/kernel32.lib",
-        "kit/lib/10.0.1.0/um/x64/ntdll.lib",
-        "kit/lib/10.0.1.0/um/x64/userenv.lib",
-        "kit/lib/10.0.1.0/um/x64/ws2_32.lib",
-        "kit/lib/10.0.1.0/um/x64/dbghelp.lib",
-        "kit/lib/10.0.1.0/um/x64/synchronization.lib",
-        "kit/include/10.0.1.0/um/Windows.h",
-        "kit/include/10.0.1.0/ucrt/stdio.h",
+    for target in [
+        "aarch64-linux-gnu",
+        "x86_64-alpine-linux-musl",
+        "x86_64-linux-gnux32",
+        "x86_64-w64-mingw32",
     ] {
-        let path = root.join(file);
-        fs::create_dir_all(path.parent().ok_or("no parent")?)?;
-        fs::write(path, file)?;
+        let said = told(target, "gcc version 16.2.1");
+        let taken = driver(&said);
+        assert_eq!(taken, Err(FindingKind::Incompatible), "{target}");
     }
-    Ok(root)
-}
-
-fn prompt(root: &Path, um: &str) -> Vars {
-    let joined = |held: &[&str]| -> String {
-        let paths: Vec<String> = held
-            .iter()
-            .map(|part| root.join(part).display().to_string())
-            .collect();
-        paths.join(";")
-    };
-    let um = ["kit/lib/", um, "/um/x64"].concat();
-    let lib = joined(&["msvc/lib/x64", "kit/lib/10.0.1.0/ucrt/x64", &um]);
-    let include = joined(&["kit/include/10.0.1.0/um", "kit/include/10.0.1.0/ucrt"]);
-    let mut vars = Vars::default();
-    vars.set("LIB", lib);
-    vars.set("INCLUDE", include);
-    vars
+    for other in ["GNU ld (GNU Binutils) 2.45", "tcc version 0.9.27"] {
+        let said = told("x86_64-linux-gnu", other);
+        let taken = driver(&said);
+        assert_eq!(taken, Err(FindingKind::Unusable), "{other}");
+    }
 }
 
 #[test]
-fn an_incomplete_kit_says_what_it_lacks_and_versions_are_not_mixed() -> Outcome {
-    let root = kit("whole")?;
-    let held = libraries(&prompt(&root, "10.0.1.0")).map_err(|found| found.detail)?;
-    assert_eq!(held.version, "10.0.1.0");
-    assert_eq!(held.files.len(), 9);
-
-    let lacking = |name: &str,
-                   file: &str|
-     -> Result<(Component, FindingKind, String), Box<dyn std::error::Error>> {
-        let root = kit(name)?;
-        fs::remove_file(root.join(file))?;
-        let found = libraries(&prompt(&root, "10.0.1.0")).err().ok_or("taken")?;
-        Ok((found.component, found.kind, found.detail))
-    };
-    let (component, kind, detail) = lacking("um", "kit/lib/10.0.1.0/um/x64/kernel32.lib")?;
-    assert_eq!((component, kind), (Component::Sdk, FindingKind::Missing));
-    assert!(detail.contains("kernel32.lib"), "{detail}");
-    let (component, _, detail) = lacking("crt", "msvc/lib/x64/msvcrt.lib")?;
-    assert_eq!(component, Component::Msvc);
-    assert!(detail.contains("msvcrt.lib"), "{detail}");
-
-    let root = kit("mixed")?;
-    let other = root.join("kit/lib/10.0.2.0/um/x64");
-    fs::create_dir_all(&other)?;
-    fs::write(other.join("kernel32.lib"), "other")?;
-    let found = libraries(&prompt(&root, "10.0.2.0")).err().ok_or("mixed")?;
-    assert_eq!(found.kind, FindingKind::Incompatible);
-    Ok(())
-}
-
-#[test]
-fn a_linker_that_is_not_microsofts_is_refused() {
-    assert!(microsoft_linker(
-        "Microsoft (R) Incremental Linker Version 14.44.35222.0\r\nCopyright (C) Microsoft"
-    ));
-    assert!(!microsoft_linker("GNU ld (GNU Binutils) 2.40"));
-    assert!(!microsoft_linker("LLD 19.1.0"));
+fn the_c_library_says_its_version() {
+    let told = "GNU C Library (GNU libc) stable release version 2.44.\nCopyright";
+    assert_eq!(release(told), Some("2.44"));
+    let debian = "GNU C Library (Debian GLIBC 2.41-3) stable release version 2.41.\n";
+    assert_eq!(release(debian), Some("2.41"));
+    assert_eq!(release("musl libc (x86_64)\nVersion 1.2.5\n"), None);
 }
 
 #[test]
@@ -214,10 +115,10 @@ fn only_configuration_that_cannot_change_the_library_is_inherited() {
         ),
         ("build = { rustc = \"x\" }\n", "build.rustc"),
         (
-            "[target.'cfg(windows)']\nlinker = \"lld-link\"\n",
-            "target.cfg(windows).linker",
+            "[target.'cfg(unix)']\nlinker = \"ld.lld\"\n",
+            "target.cfg(unix).linker",
         ),
-        ("[env]\nLIB = \"x\"\n", "env.LIB"),
+        ("[env]\nLIBRARY_PATH = \"x\"\n", "env.LIBRARY_PATH"),
         (
             "[source.crates-io]\nreplace-with = \"x\"\n",
             "source.crates-io.replace-with",
@@ -240,13 +141,13 @@ fn a_configuration_that_is_not_toml_says_where_it_stops_being_it() {
 
 #[test]
 fn a_relative_cargo_home_is_one_folder_for_the_check_and_for_every_build() {
-    let base = Path::new("C:\\work");
-    let user = || Some("C:\\Users\\x".into());
+    let base = Path::new("/work");
+    let user = || Some("/home/x".into());
     let of = |told: &str| home(base, Some(told.into()), user());
-    assert_eq!(of("held"), Some(PathBuf::from("C:\\work\\held")));
-    assert_eq!(of("D:\\cargo"), Some(PathBuf::from("D:\\cargo")));
+    assert_eq!(of("held"), Some(base.join("held")));
+    assert_eq!(of("/srv/cargo"), Some(PathBuf::from("/srv/cargo")));
     // Cargo takes an empty variable as none.
-    let own = Some(PathBuf::from("C:\\Users\\x\\.cargo"));
+    let own = Some(Path::new("/home/x").join(".cargo"));
     assert_eq!(of(""), own);
     assert_eq!(home(base, None, user()), own);
 }
@@ -277,12 +178,11 @@ fn variables_that_would_replace_a_validated_tool_are_left_out_of_the_child() {
         "CARGO_BUILD_RUSTC",
         "CARGO_BUILD_RUSTC_WRAPPER",
         "CARGO_BUILD_TARGET",
-        "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER",
-        "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER",
-        "LINK",
-        "_LINK_",
-        "CL",
-        "_CL_",
+        "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER",
+        "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER",
+        "LIBRARY_PATH",
+        "COMPILER_PATH",
+        "GCC_EXEC_PREFIX",
     ] {
         assert!(left_out(name), "{name}");
     }
@@ -296,13 +196,15 @@ fn variables_that_would_replace_a_validated_tool_are_left_out_of_the_child() {
     ] {
         assert!(left_out(name), "{name}");
     }
-    // Where and how fast to build stays the user's.
+    // Where and how fast to build stays the user's, and a name written
+    // otherwise is another variable.
     for name in [
         "CARGO_BUILD_JOBS",
         "CARGO_BUILD_INCREMENTAL",
         "CARGO_BUILD_TARGET_DIR",
         "CARGO_TARGET_DIR",
         "PATH",
+        "rustflags",
     ] {
         assert!(!left_out(name), "{name}");
     }
@@ -311,7 +213,7 @@ fn variables_that_would_replace_a_validated_tool_are_left_out_of_the_child() {
 #[test]
 fn the_free_space_of_the_store_is_shown_and_warned_about_only_when_short() {
     let mut report = CheckReport::default();
-    let root = Path::new("C:\\frameworks\\build");
+    let root = Path::new("/frameworks/build");
     room(root, |_| Some(100 << 30), &mut report);
     let shown = (Component::Disk, String::from("100 GiB free"));
     assert_eq!(report.versions, [shown]);
@@ -326,53 +228,42 @@ fn the_free_space_of_the_store_is_shown_and_warned_about_only_when_short() {
 }
 
 #[test]
-fn an_environment_script_that_fails_is_a_lack_of_the_build_tools() {
-    let Ok(system) = system() else {
-        return;
-    };
-    let script = "C:\\no-such-folder\\vcvars64.bat";
-    // The interpreter looks in its own folder first for the programs a script
-    // names, so it never starts in the folder the editor was opened from.
-    let started = launcher(&system, script);
-    assert_eq!(started.get_current_dir(), Some(system.as_path()));
-    let outcome = scripted(&system, script, &AtomicBool::new(false));
-    let lacks = match outcome {
-        Err(Refusal::Lacks(lacks)) => lacks,
-        _ => Vec::new(),
-    };
-    let told: Vec<_> = lacks
-        .iter()
-        .map(|held| (held.component, held.kind))
-        .collect();
-    assert_eq!(told, [(Component::Msvc, FindingKind::Unusable)]);
+fn the_data_of_the_user_is_where_the_system_says_or_under_the_home() {
+    let of = |told: Option<&str>| data_home(told.map(Into::into), Some("/home/x".into()));
+    let own = Some(PathBuf::from("/home/x/.local/share"));
+    assert_eq!(of(Some("/srv/data")), Some(PathBuf::from("/srv/data")));
+    // A relative one is not taken, nor is an empty one.
+    assert_eq!(of(Some("data")), own);
+    assert_eq!(of(Some("")), own);
+    assert_eq!(of(None), own);
+    assert_eq!(data_home(None, None), None);
 }
 
 #[test]
 fn export_templates_are_asked_for_only_by_export() -> std::io::Result<()> {
     let name = ["frameworks-templates-", &std::process::id().to_string()].concat();
     let data = std::env::temp_dir().join(name);
-    let engine = data.join("engine.exe");
+    let engine = data.join("godot-engine");
     let of = |purpose| {
         let held = kept(&engine, Some(data.clone()));
-        lacking_templates(purpose, "4.8.stable.steam.x", held)
+        lacking_templates(purpose, "4.8.stable.arch_linux.x", held)
             .map(|held| (held.component, held.kind))
     };
     let missing = Some((Component::ExportTemplates, FindingKind::Missing));
     assert_eq!(of(Purpose::Build), None);
     assert_eq!(of(Purpose::Export), missing);
-    let folder = data.join("Godot\\export_templates\\4.8.stable");
-    std::fs::create_dir_all(&folder)?;
-    for profile in ["debug", "release"] {
-        let file = ["windows_", profile, "_x86_64.exe"].concat();
-        std::fs::write(folder.join(file), "")?;
+    let folder = data.join("godot/export_templates/4.8.stable");
+    fs::create_dir_all(&folder)?;
+    for file in ["linux_debug.x86_64", "linux_release.x86_64"] {
+        fs::write(folder.join(file), "")?;
     }
     assert_eq!(of(Purpose::Export), None);
     // An engine that keeps its data beside itself looks nowhere else.
-    std::fs::write(data.join("._sc_"), "")?;
+    fs::write(data.join("._sc_"), "")?;
     assert_eq!(of(Purpose::Export), missing);
-    std::fs::rename(data.join("Godot"), data.join("editor_data"))?;
+    fs::rename(data.join("godot"), data.join("editor_data"))?;
     assert_eq!(of(Purpose::Export), None);
-    std::fs::remove_dir_all(&data)
+    fs::remove_dir_all(&data)
 }
 
 /// The libraries the standard library asks the linker for, as rustc says.
@@ -381,7 +272,7 @@ fn asked(rustc: &Path, dir: &Path) -> Result<Vec<String>, Box<dyn std::error::Er
     let mut command = Command::new(rustc);
     command.current_dir(dir).args([
         "--target",
-        super::TARGET,
+        TARGET,
         "--crate-type",
         "staticlib",
         "--print",
@@ -398,10 +289,7 @@ fn asked(rustc: &Path, dir: &Path) -> Result<Vec<String>, Box<dyn std::error::Er
     Ok(line
         .1
         .split_whitespace()
-        .map(|asked| match asked.strip_prefix("/defaultlib:") {
-            Some(name) => [name, ".lib"].concat(),
-            None => asked.to_string(),
-        })
+        .filter_map(|asked| asked.strip_prefix("-l").map(String::from))
         .collect())
 }
 
@@ -410,15 +298,27 @@ fn the_identity_names_what_compiles_and_what_is_linked() -> Outcome {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/builder-unit-tools");
     fs::create_dir_all(&root)?;
     let tools = Tools::detect(&root, &AtomicBool::new(false)).map_err(|_| "no tools")?;
-    let named = tools.text.to_lowercase();
+    let named = &tools.text;
     // The compiler itself, not only the program that loads it, the standard
-    // library linked into every game, and what writes its symbols.
-    for wanted in ["rustc_driver-", "libstd-", "libcore-", "mspdbcore.dll"] {
+    // library linked into every game, and both linkers.
+    for wanted in [
+        "librustc_driver-",
+        "libLLVM",
+        "libstd-",
+        "libcore-",
+        "/rust-lld ",
+        "/cc ",
+        "linked by LLD ",
+    ] {
         assert!(named.contains(wanted), "{wanted} is not identified");
     }
-    for library in asked(&tools.rust.rustc, &root)? {
-        let wanted = ["\\", &library.to_lowercase(), " "].concat();
-        assert!(named.contains(&wanted), "{library} is not identified");
+    let libraries = asked(&tools.rust.rustc, &root)?;
+    assert!(libraries.iter().any(|name| name == "c"), "{libraries:?}");
+    for library in libraries {
+        let found = ["so", "a"]
+            .iter()
+            .any(|kind| named.contains(&["/lib", &library, ".", kind, " "].concat()));
+        assert!(found, "{library} is not identified");
     }
     Ok(())
 }

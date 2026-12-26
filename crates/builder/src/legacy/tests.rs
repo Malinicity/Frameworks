@@ -129,17 +129,22 @@ fn what_a_project_refers_to_in_the_folder_of_the_engine_is_looked_into() -> Made
     let settings =
         "config_version=5\n\n[application]\n\nrun/main_scene=\"res://.godot/boot.tscn\"\n";
     let boot = "[gd_scene format=3]\n\n[sub_resource type=\"GDScript\" id=\"1\"]\n";
-    let scene = "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://.Godot/imported/in.scn\" id=\"1\"]\n";
+    // Names that differ only in case are other files, and each is looked into.
+    let scene = "[gd_scene load_steps=3 format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://.Godot/imported/in.scn\" id=\"1\"]\n[ext_resource type=\"PackedScene\" path=\"res://.godot/Boot.tscn\" id=\"2\"]\n";
     let why = told(
         "engine-folder",
         &[
             ("project.godot", settings),
             ("main.tscn", scene),
             (".godot/boot.tscn", boot),
-            (".godot/imported/in.scn", "RSRC"),
+            (".godot/Boot.tscn", boot),
+            (".Godot/imported/in.scn", "RSRC"),
         ],
     )?;
-    holds(&why, &["res://.godot/boot.tscn:3"]);
+    holds(
+        &why,
+        &["res://.godot/boot.tscn:3", "res://.godot/Boot.tscn:3"],
+    );
     holds(
         &why,
         &["res://.Godot/imported/in.scn", "could not be verified"],

@@ -3,11 +3,13 @@
 //!
 //! Everything is built from single steps of the processor. A call that is not
 //! being entered is run to its return, and what is called is never assumed
-//! to be generated code: code the PDB has no line for is not stepped through.
+//! to be generated code: code the symbols have no line for is not stepped
+//! through. Code the compiler gives no line, or compiles in from elsewhere,
+//! is gone through, and so is the handler of a signal that arrives.
 
 use super::walk::Walk;
 use super::{Ev, Session, same_directory};
-use crate::sys::{self, Registers};
+use crate::sys::Registers;
 use crate::{Error, Operation, Operations, Step, Stop};
 use std::sync::atomic::AtomicU64;
 use std::time::{Duration, Instant};
@@ -17,14 +19,16 @@ const PATIENCE: Duration = Duration::from_secs(60);
 const RET: u8 = 0xc3;
 const RET_POP: u8 = 0xc2;
 const REPEAT: u8 = 0xf3;
+/// What the C library has a signal handler return to: the call that restores
+/// what the signal interrupted (`mov rax, 15; syscall`).
+const SIGRETURN: [u8; 9] = [0x48, 0xc7, 0xc0, 0x0f, 0, 0, 0, 0x0f, 0x05];
+/// More than one instruction of a function moves its stack pointer by, and
+/// less than the frame of a signal takes of the stack.
+const FAR: u64 = 128;
 
 pub(super) struct Selection<'a> {
     pub(super) only: &'a AtomicU64,
     pub(super) passed: &'a mut Vec<u64>,
-}
-
-fn normal(path: &str) -> String {
-    path.replace('\\', "/").to_lowercase()
 }
 
 /// Whether a stop is wanted in `file`: in one of the files of `scope`, or when
@@ -39,8 +43,7 @@ fn wanted(file: &str, from: &str, scope: &[String]) -> bool {
 /// Whether `name` ends the path `file`, by whole names only: `functions.rs` is
 /// not the end of `my_functions.rs`.
 pub(super) fn ends(file: &str, name: &str) -> bool {
-    let held = normal(file);
-    let rest = held.strip_suffix(&normal(name));
+    let rest = file.strip_suffix(name);
     rest.is_some_and(|rest| rest.is_empty() || rest.ends_with('/'))
 }
 
@@ -100,13 +103,25 @@ impl Session {
     ) -> Result<Stop, Error> {
         let mut selection = Selection { only, passed };
         let deadline = Instant::now() + PATIENCE;
-        let focus = self.held.ok_or(Error::NotStopped)?.focus;
-        let regs = sys::registers(focus)?;
+        // Killed from outside while held: the run is all that is left.
+        if self.held.is_some() && self.target.lost()? {
+            return self.run(PATIENCE);
+        }
+        let regs = self.registers()?;
         // A pause lands anywhere, the engine's own code included.
-        let Some(mut start) = sys::line_at(self.process, regs.rip) else {
+        let Some(mut start) = self.target.line_at(regs.rip)? else {
             let frame = self.frame()?;
             return Ok(Stop::Paused { frame });
         };
+        // Paused in code compiled in from elsewhere: the step is of the line
+        // that holds it.
+        if let Some(site) = self
+            .target
+            .call_site(regs.rip)?
+            .filter(|(file, _)| wanted(file, file, scope) && !wanted(&start.0, file, scope))
+        {
+            start = site;
+        }
         let from = self.operation(&start.0, start.1).cloned();
         let depth = self.use_depth;
         // Going into a use runs nothing: the game is already before its first
@@ -122,6 +137,8 @@ impl Session {
         let mut walk = by_operation.then(|| Walk::new(how, from.as_ref(), depth));
         let mut deadline = deadline;
         let mut armed = self.wait_at(&start.0, start.1);
+        // Whether a step out has seen its function return.
+        let mut left = false;
         for _ in 0..STEP_LIMIT {
             // Nothing of the activation follows a wait: a step that goes on
             // past the line that arms one, a use that holds it included, goes
@@ -155,9 +172,18 @@ impl Session {
                 return self.stop_of(event, true)?.ok_or(Error::Ended);
             }
             let mut after = self.registers()?;
+            // A signal took the thread into its handler before the instruction
+            // ran: the handler is run to where it returns to.
+            if self.entered_handler(&before, &after)? {
+                let (at, sp) = (before.rip, before.rsp);
+                match self.run_to(at, sp, deadline, &mut selection)? {
+                    None => continue,
+                    Some(stop) => return Ok(stop),
+                }
+            }
             if let Some(back) = self.returns_to(&before, &after)? {
                 if matches!(how, Step::Into)
-                    && let Some(entry) = self.entered(after.rip, &start.0, scope)
+                    && let Some(entry) = self.entered(after.rip, &start.0, scope)?
                 {
                     // Inside the callee: the step ends at its first line.
                     start = entry;
@@ -174,18 +200,22 @@ impl Session {
             if let Some(walk) = walk.as_mut().filter(|_| leaving) {
                 walk.returned();
             }
+            left |= leaving;
             if let Some(index) = self.asked_at(after.rip)
                 && !self.skip_hit(after.rip, selection.only, selection.passed)
             {
                 return self.breakpoint_stop(after.rip, index);
             }
-            match sys::line_at(self.process, after.rip) {
+            if self.passes_through(after.rip, &start.0, scope)? {
+                continue;
+            }
+            match self.target.line_at(after.rip)? {
                 Some((file, line)) if wanted(&file, &start.0, scope) => {
                     let end = match &mut walk {
                         Some(walk) => walk.arrive(self.operation(&file, line)),
                         None => {
                             let done = match how {
-                                Step::Out => leaving,
+                                Step::Out => left,
                                 Step::Over | Step::Into => line != start.1 || file != start.0,
                             };
                             done.then_some(None)
@@ -224,16 +254,56 @@ impl Session {
     }
 
     /// The line of a callee that is code of the scope.
-    fn entered(&self, address: u64, from: &str, scope: &[String]) -> Option<(String, u32)> {
-        let (file, line) = sys::line_at(self.process, address)?;
-        wanted(&file, from, scope).then_some((file, line))
+    fn entered(
+        &self,
+        address: u64,
+        from: &str,
+        scope: &[String],
+    ) -> Result<Option<(String, u32)>, Error> {
+        let place = self.target.line_at(address)?;
+        Ok(place.filter(|(file, _)| wanted(file, from, scope)))
+    }
+
+    /// Whether the step can neither end at `address` nor leave the code it is
+    /// in there: the compiler gives it no line, or it was compiled in, from a
+    /// file a stop is not wanted in, into code of one where it is.
+    fn passes_through(&self, address: u64, from: &str, scope: &[String]) -> Result<bool, Error> {
+        if self.target.is_unnumbered(address)? {
+            return Ok(true);
+        }
+        if self.entered(address, from, scope)?.is_some() {
+            return Ok(false);
+        }
+        let site = self.target.call_site(address)?;
+        Ok(site.is_some_and(|(file, _)| wanted(&file, from, scope)))
+    }
+
+    /// Whether the last instruction did not run because a signal took the
+    /// thread into its handler.
+    pub(super) fn entered_handler(
+        &self,
+        before: &Registers,
+        after: &Registers,
+    ) -> Result<bool, Error> {
+        if before.rsp.abs_diff(after.rsp) <= FAR {
+            return Ok(false);
+        }
+        // A handler's frame is written. A large frame only just taken need not
+        // even be there to read, and the word need not be an address at all.
+        let mut word = [0u8; 8];
+        let mut code = [0u8; SIGRETURN.len()];
+        let read = self.target.read(after.rsp, &mut word).and_then(|()| {
+            let returns_to = u64::from_le_bytes(word);
+            self.target.read(returns_to, &mut code)
+        });
+        Ok(read.is_ok() && code == SIGRETURN)
     }
 
     /// Whether the instruction at `address` returns from its function. A
     /// trap there hides the first byte; the saved one is what counts.
     fn is_return(&self, address: u64) -> Result<bool, Error> {
         let mut code = [0u8; 2];
-        sys::read(self.process, address, &mut code)?;
+        self.target.read(address, &mut code)?;
         if let Some(original) = self.hidden(address)
             && let Some(first) = code.first_mut()
         {
@@ -298,7 +368,7 @@ impl Session {
             return Ok(None);
         }
         let mut word = [0u8; 8];
-        sys::read(self.process, after.rsp, &mut word)?;
+        self.target.read(after.rsp, &mut word)?;
         let target = u64::from_le_bytes(word);
         let near = target > before.rip && target <= before.rip + 16;
         Ok(near.then_some(target))
@@ -313,9 +383,10 @@ mod tests {
     fn a_file_of_the_scope_is_one_whose_whole_names_end_the_path() {
         let scope = [String::from("src/functions.rs")];
         let found = |file: &str| wanted(file, "", &scope);
-        assert!(found(r"C:\crate\src\Functions.rs"));
+        assert!(found("/home/crate/src/functions.rs"));
         assert!(found("src/functions.rs"));
-        assert!(!found(r"C:\crate\othersrc\functions.rs"));
-        assert!(!found(r"C:\crate\src\my_functions.rs"));
+        assert!(!found("/home/crate/src/Functions.rs"));
+        assert!(!found("/home/crate/othersrc/functions.rs"));
+        assert!(!found("/home/crate/src/my_functions.rs"));
     }
 }

@@ -264,7 +264,7 @@ fn from_segment(at: Point, (ax, ay): (f32, f32), (bx, by): (f32, f32)) -> f32 {
     (at.x - ax - along * dx).hypot(at.y - ay - along * dy)
 }
 
-/// The side of the window's icon; Windows scales it to the title bar.
+/// The side of the window's icon; the desktop scales it where it shows it.
 const WINDOW_SIDE: u16 = 32;
 /// Half the width of a line of the window's icon, in its pixels.
 const WINDOW_STROKE: f32 = 1.2;

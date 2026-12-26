@@ -111,7 +111,7 @@ pub(crate) fn lines_with(installed: &Installed, needle: &str) -> Vec<Breakpoint>
             .zip(number)
             .and_then(|(file, line)| file.text.lines().nth(line.saturating_sub(1)));
         if text.is_some_and(|held| held.contains(needle)) {
-            let full = installed.root.join(position.file.replace('/', "\\"));
+            let full = installed.root.join(position.file);
             found.push(Breakpoint {
                 file: full.to_string_lossy().into_owned(),
                 line: position.line,
@@ -126,7 +126,7 @@ pub(crate) fn lines_with(installed: &Installed, needle: &str) -> Vec<Breakpoint>
 }
 
 pub(crate) fn placed(installed: &Installed, position: compiler::Position<'_>) -> Breakpoint {
-    let full = installed.root.join(position.file.replace('/', "\\"));
+    let full = installed.root.join(position.file);
     Breakpoint {
         file: full.to_string_lossy().into_owned(),
         line: position.line,
@@ -150,7 +150,7 @@ pub(crate) fn continuations(installed: &Installed) -> Vec<debugger::Continuation
 /// The nodes whose code is at the line of `frame`.
 pub(crate) fn nodes_at(installed: &Installed, frame: &debugger::Frame) -> Made<Nodes> {
     let generated = &installed.generated;
-    let file = frame.file.as_deref().ok_or("no file")?.replace('\\', "/");
+    let file = frame.file.as_deref().ok_or("no file")?;
     let line = frame.line.ok_or("no line")?;
     let held = generated
         .positions()

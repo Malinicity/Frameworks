@@ -31,7 +31,7 @@ pub(super) enum Kind {
 }
 
 pub(super) fn kind(name: &str) -> Kind {
-    let file = name.rsplit(['/', '\\']).next().map_or(name, |held| held);
+    let file = name.rsplit('/').next().map_or(name, |held| held);
     let Some((_, extension)) = file.rsplit_once('.') else {
         return Kind::Other;
     };

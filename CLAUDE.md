@@ -1,6 +1,6 @@
 # Frameworks · Engineering instructions
 
-**Aligned with Frameworks Canon 5.18.** Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
+**Aligned with Frameworks Canon 5.20.** This tree is the Linux version of Frameworks: no Windows code, test, configuration or instruction is added or kept here. The Windows version lives outside it. Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
 
 ## 1. Authority and starting point.
 
@@ -45,7 +45,7 @@ Hosted CI and GitHub Actions remain suspended. Do not create, restore or run CI 
 
 ## 5. Environment and dependency authority
 
-Use Windows x86_64 MSVC, Rust 1.100.1, edition 2024, Godot 4.8 stable, gdext 0.5.6 with `api-custom` and Iced 0.14.0 with the locked wgpu renderer. Preserve the absolute `GDRUST_GODOT_BIN` across builds. Verify the actual executable and host before native checks. The owner's comparative graphics baseline uses Vulkan and an NVIDIA RTX 4080 SUPER. Record the actual backend and device.
+Use Linux x86_64 (`x86_64-unknown-linux-gnu`), Rust 1.100.1, edition 2024, Godot 4.8 stable, gdext 0.5.6 with `api-custom` and Iced 0.14.0 with the locked wgpu renderer. Preserve the absolute `GDRUST_GODOT_BIN` across builds. Verify the actual executable and host before native checks. The owner's comparative graphics baseline uses Vulkan and an NVIDIA RTX 4080 SUPER. Record the actual backend and device.
 
 Change dependencies, pins, backend, renderer or lockfiles only within owner authorization. Honor existing approvals within their scope. Never update unrelated lock entries.
 
@@ -132,18 +132,7 @@ Report in Spanish. Identify files, results and outstanding work. Use `PASS`, `FA
 
 **Sandbox suspended.** The owner ruling in `docs/Editor_Retest.md` at `80df89d`, line 4358, freezes OpenRPG until the game is rewritten in Frameworks. It supersedes automatic redeployment in older plans. Do not inspect, sync, build, modify or run the sandbox while frozen. Continue in the original.
 
-- Original and only Frameworks source of truth — `C:\Users\Edward\Documents\Projectos\Frameworks`
-- Consumer copy — `C:\Users\Edward\Documents\Projectos\OpenRPG\Frameworks`
+- Original and only source of truth for the Linux version — `~/Proyectos/Frameworks-Linux`
+- Consumer copy — none for the Linux version yet.
 
-**Only after the suspension is lifted and consumer testing is in scope**
-
-1. Implement and verify in the original first. Confirm applications using the copy are closed. Preserve unsaved work. Confirm the exact roots, exclusions and absence of redirected paths. Preserve `sandbox-docs` and `.gdignore`.
-2. Preview with the command below. A live mirror deletes destination-only files. Never target the OpenRPG root.
-
-```text
-robocopy "C:\Users\Edward\Documents\Projectos\Frameworks" "C:\Users\Edward\Documents\Projectos\OpenRPG\Frameworks" /MIR /L /XJ /R:1 /W:1 /NP /XD .git .idea .claude .godot target artifacts sandbox-docs /XF .gdignore
-```
-
-3. Check the preview exit code first. Review every deletion, extra and replacement. Stop the mirror on unknown content, local work, conflicting paths or an unexplained mismatch. Never promote consumer edits automatically. Only after a successful preview and within the authorized redeployment scope, repeat the same command without `/L`. See [Microsoft's Robocopy reference](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/robocopy).
-4. Exit codes 8 or higher indicate failure. Lower codes still require checking differences. Repeat the preview and verify deployed build inputs against the tested original. Do not claim source identity from the exit code alone.
-5. Only build the verified copy, install its generated game library and use the agreed test documents under `OpenRPG\Frameworks\sandbox-docs`. Never patch the copy, game, addons or generated files. Fix Frameworks defects in the original, reverify and redeploy. Report game or addon defects without editing them. Record the two results separately in the original retest.
+**Only after the suspension is lifted and consumer testing is in scope** the owner names the Linux consumer copy and the way it is redeployed. Until then nothing is copied anywhere. Implement and verify in the original first; never patch a copy, a game, addons or generated files.

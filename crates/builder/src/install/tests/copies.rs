@@ -13,13 +13,13 @@ fn a_copy_the_engine_made_of_the_library_does_not_stop_an_installation() -> Outc
     fs::create_dir_all(project.join(".godot"))?;
     let installed = install(&first, &project)?;
     let version = installed.parent().ok_or("no folder")?;
-    let copy = version.join("~frameworks_game_1.dll");
+    let copy = version.join("~libframeworks_game_1.so");
     fs::write(&copy, b"first library")?;
     assert_eq!(install(&first, &project)?, installed);
     assert_eq!(fs::read(&copy)?, b"first library");
 
     // Anything else there is still not overwritten nor taken for ours.
-    for other in ["notes.txt", "~other.dll"] {
+    for other in ["notes.txt", "~other.so"] {
         let added = version.join(other);
         fs::write(&added, "mine")?;
         assert!(install(&first, &project).is_err(), "{other}");

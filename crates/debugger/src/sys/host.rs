@@ -1,117 +1,128 @@
 //! What the system answers about the computer itself, outside any session:
-//! the room on a volume and the processes running. Another platform answers
-//! these two its own way.
+//! the room on a volume and the processes running.
 
-use super::{CloseHandle, Handle, checked};
 use crate::Process;
+use std::ffi::CString;
 use std::io;
-use std::os::windows::ffi::OsStrExt;
+use std::mem::MaybeUninit;
+use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
-
-const PROCESS_SNAPSHOT: u32 = 0x2;
-const NO_MORE_FILES: i32 = 18;
-
-/// `PROCESSENTRY32W`.
-#[repr(C)]
-struct Entry {
-    size: u32,
-    usage: u32,
-    id: u32,
-    heap: usize,
-    module: u32,
-    threads: u32,
-    parent: u32,
-    priority: i32,
-    flags: u32,
-    program: [u16; 260],
-}
-
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GetDiskFreeSpaceExW(
-        folder: *const u16,
-        available: *mut u64,
-        total: *mut u64,
-        free: *mut u64,
-    ) -> i32;
-    fn CreateToolhelp32Snapshot(flags: u32, process: u32) -> Handle;
-    fn Process32FirstW(snapshot: Handle, entry: *mut Entry) -> i32;
-    fn Process32NextW(snapshot: Handle, entry: *mut Entry) -> i32;
-}
 
 /// The bytes the volume of `folder`, which exists, has free for this user.
 pub fn free_bytes(folder: &Path) -> io::Result<u64> {
-    // A share of a network is only taken with the separator at its end.
-    let folder = folder.join("");
-    let folder: Vec<u16> = folder.as_os_str().encode_wide().chain([0]).collect();
-    let (unused, mut available) = (std::ptr::null_mut(), 0);
-    // SAFETY: the path is a live buffer that ends in zero; the one number
-    // asked for is written to a local, and the others are not asked for.
-    checked(unsafe { GetDiskFreeSpaceExW(folder.as_ptr(), &raw mut available, unused, unused) })?;
-    Ok(available)
-}
-
-/// Every process running now.
-pub fn processes() -> io::Result<Vec<Process>> {
-    // SAFETY: plain integers; the handle is checked below.
-    let snapshot = unsafe { CreateToolhelp32Snapshot(PROCESS_SNAPSHOT, 0) };
-    if snapshot as isize == -1 {
+    let folder = CString::new(folder.as_os_str().as_bytes())
+        .map_err(|held| io::Error::new(io::ErrorKind::InvalidInput, held))?;
+    let mut volume = MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: `folder` is a live string that ends in zero, and `volume` is a
+    // live local with the layout the call writes.
+    let status = unsafe { libc::statvfs(folder.as_ptr(), volume.as_mut_ptr()) };
+    if status != 0 {
         return Err(io::Error::last_os_error());
     }
-    let found = listed(snapshot);
-    // SAFETY: `snapshot` was returned above.
-    let _ = unsafe { CloseHandle(snapshot) };
-    found
+    // SAFETY: the call succeeded, so it filled the whole structure.
+    let volume = unsafe { volume.assume_init() };
+    Ok(volume.f_bavail.saturating_mul(volume.f_frsize))
 }
 
-fn listed(snapshot: Handle) -> io::Result<Vec<Process>> {
-    let mut entry = Entry {
-        size: std::mem::size_of::<Entry>() as u32,
-        usage: 0,
-        id: 0,
-        heap: 0,
-        module: 0,
-        threads: 0,
-        parent: 0,
-        priority: 0,
-        flags: 0,
-        program: [0; 260],
-    };
+/// Every process running now, those that ended and were not yet reaped
+/// included. One that ends meanwhile, or that the system hides from this
+/// user, is left out.
+pub fn processes() -> io::Result<Vec<Process>> {
     let mut found = Vec::new();
-    // SAFETY: `entry` is a live, aligned PROCESSENTRY32W that says its size.
-    let mut more = unsafe { Process32FirstW(snapshot, &raw mut entry) };
-    while more != 0 {
-        let name = entry.program.iter().copied();
-        let name: Vec<u16> = name.take_while(|unit| *unit != 0).collect();
+    for entry in std::fs::read_dir("/proc")? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(id) = name.to_str().and_then(|name| name.parse().ok()) else {
+            continue;
+        };
+        let folder = entry.path();
+        let stat = match std::fs::read(folder.join("stat")) {
+            Ok(stat) => stat,
+            Err(error) if gone(&error) => continue,
+            Err(error) => return Err(error),
+        };
+        let Some((parent, short)) = parent_and_name(&stat) else {
+            let why = "a process status that cannot be read";
+            return Err(io::Error::new(io::ErrorKind::InvalidData, why));
+        };
+        // The name in the status is cut at 15 bytes. The program's own file
+        // says it whole, when this user may ask for it.
+        let program = match std::fs::read_link(folder.join("exe")) {
+            Ok(path) => file_name(&path).map_or(short, String::from),
+            Err(_) => short,
+        };
         found.push(Process {
-            id: entry.id,
-            parent: entry.parent,
-            program: String::from_utf16_lossy(&name),
+            id,
+            parent,
+            program,
         });
-        // SAFETY: as above.
-        more = unsafe { Process32NextW(snapshot, &raw mut entry) };
     }
-    match io::Error::last_os_error() {
-        end if end.raw_os_error() == Some(NO_MORE_FILES) => Ok(found),
-        error => Err(error),
-    }
+    Ok(found)
+}
+
+fn gone(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied
+    ) || error.raw_os_error() == Some(libc::ESRCH)
+}
+
+/// The file name of a program, without the mark the system adds to one whose
+/// file was removed.
+fn file_name(path: &Path) -> Option<&str> {
+    let name = path.file_name()?.to_str()?;
+    Some(name.strip_suffix(" (deleted)").map_or(name, |held| held))
+}
+
+/// The parent and the short name in the text of `/proc/<id>/stat`. The name is
+/// between parentheses and may itself hold any of them.
+fn parent_and_name(stat: &[u8]) -> Option<(u32, String)> {
+    let open = stat.iter().position(|byte| *byte == b'(')?;
+    let close = stat.iter().rposition(|byte| *byte == b')')?;
+    let name = String::from_utf8_lossy(stat.get(open + 1..close)?).into_owned();
+    let rest = std::str::from_utf8(stat.get(close + 1..)?).ok()?;
+    // The state comes first, then the parent.
+    let parent = rest.split_ascii_whitespace().nth(1)?.parse().ok()?;
+    Some((parent, name))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, processes};
+    use super::{file_name, free_bytes, parent_and_name, processes};
+    use std::io;
+    use std::path::Path;
 
     #[test]
-    fn this_process_is_among_those_running() -> std::io::Result<()> {
-        assert_eq!(std::mem::size_of::<Entry>(), 568);
+    fn this_process_is_among_those_running() -> io::Result<()> {
         let own = std::process::id();
         let program = std::env::current_exe()?;
         let found = processes()?.into_iter().find(|held| held.id == own);
-        let name = found.map(|held| held.program);
-        assert_eq!(
-            name.as_deref(),
-            program.file_name().and_then(|name| name.to_str())
-        );
+        let found = found.map(|held| (held.parent, held.program));
+        let name = program.file_name().and_then(|name| name.to_str());
+        let expected = name.map(|name| (std::os::unix::process::parent_id(), String::from(name)));
+        assert_eq!(found, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn a_name_with_parentheses_does_not_move_the_parent() {
+        let found = parent_and_name(b"12 (a) (b) c) S 7 12 12 0");
+        assert_eq!(found, Some((7, String::from("a) (b) c"))));
+        assert_eq!(parent_and_name(b"12 nothing"), None);
+    }
+
+    #[test]
+    fn a_removed_program_keeps_its_name() {
+        let found = file_name(Path::new("/tmp/game (deleted)"));
+        assert_eq!(found, Some("game"));
+    }
+
+    #[test]
+    fn the_free_room_of_a_folder_is_told_and_a_missing_folder_refused() -> io::Result<()> {
+        assert!(free_bytes(&std::env::temp_dir())? > 0);
+        let missing = free_bytes(Path::new("/nothing/here"));
+        let missing = missing.err().map(|error| error.kind());
+        assert_eq!(missing, Some(io::ErrorKind::NotFound));
         Ok(())
     }
 }

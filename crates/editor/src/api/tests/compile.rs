@@ -82,7 +82,7 @@ fn a_broken_manifest_refuses_an_api_compile_and_an_editor_build() -> Outcome {
     let making = crate::studio::Making {
         state: door.scratch.file("state"),
         project: door.scratch.path().to_path_buf(),
-        engine: door.scratch.file("no-engine.exe"),
+        engine: door.scratch.file("no-engine"),
         profile: builder::Profile::Debug,
         consent: crate::studio::Consent::Unasked,
         warrant: None,
@@ -201,7 +201,7 @@ fn a_program_is_answered_with_its_hash_and_its_source_map_in_pages() -> Outcome 
 #[test]
 fn nothing_runs_without_trust_or_an_engine_or_after_cancellation() -> Outcome {
     let door = whole(true)?;
-    let engine = door.scratch.file("engine.exe");
+    let engine = door.scratch.file("engine");
     fs::write(&engine, "never started")?;
     let preferences = door.scratch.file("preferences.txt");
     let with = |godot, trust, cancelled| -> Made<Workspace> {

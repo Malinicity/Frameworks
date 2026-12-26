@@ -96,7 +96,7 @@ fn sample(release: bool) -> Made<PathBuf> {
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| repository().join("target"), PathBuf::from);
     let profile = if release { "release" } else { "debug" };
-    Ok(target.join(profile).join("action_sample.dll"))
+    Ok(target.join(profile).join("libaction_sample.so"))
 }
 
 fn authoring() -> Made<Authoring> {
@@ -118,7 +118,10 @@ fn catalog() -> Made<Catalog> {
     fs::create_dir_all(project.join("bin"))?;
     fs::write(project.join("project.godot"), SETTINGS)?;
     fs::write(project.join("action_sample.gdextension"), EXTENSION)?;
-    fs::copy(sample(false)?, project.join("bin/action_sample_debug.dll"))?;
+    fs::copy(
+        sample(false)?,
+        project.join("bin/libaction_sample_debug.so"),
+    )?;
     let ours = [String::from("GrantDemo")];
     let found = builder::refresh_classes(&store, None, (&project, &ours), &engine, &idle)?;
     Ok(engine.joined(&found.catalog))
@@ -142,9 +145,15 @@ fn project(profile: Profile, name: &str) -> Made<PathBuf> {
     fs::write(project.join("action_sample.gdextension"), EXTENSION)?;
     fs::create_dir_all(project.join("bin"))?;
     let release = matches!(profile, Profile::Release);
-    fs::copy(sample(false)?, project.join("bin/action_sample_debug.dll"))?;
+    fs::copy(
+        sample(false)?,
+        project.join("bin/libaction_sample_debug.so"),
+    )?;
     if release {
-        fs::copy(sample(true)?, project.join("bin/action_sample_release.dll"))?;
+        fs::copy(
+            sample(true)?,
+            project.join("bin/libaction_sample_release.so"),
+        )?;
     }
     let list = project.join(".godot/extension_list.cfg");
     fs::create_dir_all(project.join(".godot"))?;
@@ -203,17 +212,20 @@ fn printed(said: &str) -> Vec<&str> {
 
 /// The preset that exports `folder` with the release template the workspace holds.
 fn preset(folder: &Path) -> Outcome {
-    let template =
-        std::path::absolute(repository())?.join("target/templates/windows_release_x86_64.exe");
+    let templates = std::env::var_os("FRAMEWORKS_AOT_TEMPLATES")
+        .map_or_else(|| repository().join("target/templates"), PathBuf::from);
+    let template = std::path::absolute(templates)?.join("linux_release.x86_64");
     if !template.is_file() {
-        return Err("target/templates holds no release template".into());
+        return Err(
+            "no release template under target/templates or FRAMEWORKS_AOT_TEMPLATES".into(),
+        );
     }
-    let template = template.to_string_lossy().replace('\\', "/");
+    let template = template.to_string_lossy();
     let text = [
-        "[preset.0]\nname=\"Windows\"\nplatform=\"Windows Desktop\"\nrunnable=true\n",
+        "[preset.0]\nname=\"Linux\"\nplatform=\"Linux\"\nrunnable=true\n",
         "export_filter=\"all_resources\"\ninclude_filter=\"\"\nexclude_filter=\"\"\n",
         "[preset.0.options]\nbinary_format/architecture=\"x86_64\"\nbinary_format/embed_pck=false\n",
-        "application/modify_resources=false\ndebug/export_console_wrapper=0\n",
+        "debug/export_console_wrapper=0\n",
         "custom_template/release=\"",
         &template,
         "\"\n",
@@ -232,14 +244,14 @@ fn the_exported_release_says_what_the_run_says() -> Outcome {
     let out = std::path::absolute(repository())?.join("target/game-export-routes");
     launch::clear(&out)?;
     fs::create_dir_all(&out)?;
-    let game = out.join("routes.exe");
-    let to = game.to_string_lossy().replace('\\', "/");
+    let game = out.join("routes.x86_64");
+    let to = game.to_string_lossy();
     let exporting = [
         "--headless",
         "--path",
         ".",
         "--export-release",
-        "Windows",
+        "Linux",
         &to,
     ];
     engine(&godot, &project, &exporting)?;

@@ -15,7 +15,6 @@ use reuse::clear;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use support::{Made, Outcome};
 
@@ -72,13 +71,7 @@ fn a_generated_file_that_leaves_its_crate_is_refused_before_anything_is_written(
     let root = fresh("game-contain")?;
     let store = Store::open(&root)?;
     let good = generated()?;
-    for path in [
-        "../escape.txt",
-        "src/../../escape.txt",
-        "/escape.txt",
-        "C:/escape.txt",
-        "",
-    ] {
+    for path in ["../escape.txt", "src/../../escape.txt", "/escape.txt", ""] {
         let mut program = good.clone();
         program.files.push(SourceFile {
             path: path.into(),
@@ -96,26 +89,16 @@ fn a_generated_file_that_leaves_its_crate_is_refused_before_anything_is_written(
 }
 
 #[test]
-fn a_crate_directory_replaced_by_a_junction_is_not_followed() -> Outcome {
-    let root = fresh("game-junction")?;
-    let outside = fresh("game-junction-outside")?;
+fn a_crate_directory_replaced_by_a_link_is_not_followed() -> Outcome {
+    let root = fresh("game-link")?;
+    let outside = fresh("game-link-outside")?;
     fs::create_dir_all(&outside)?;
     let outside = fs::canonicalize(&outside)?;
-    let outside = outside.to_string_lossy().replace(r"\\?\", "");
     let store = Store::open(&root)?;
     let program: Generated = generated()?;
     let crate_dir = store.crate_dir(Profile::Debug);
     fs::create_dir_all(&crate_dir)?;
-    let made = Command::new("cmd")
-        .args(["/C", "mklink", "/J"])
-        .arg(crate_dir.join("src"))
-        .arg(&outside)
-        .output()?;
-    assert!(
-        made.status.success(),
-        "the junction could not be made: {}",
-        String::from_utf8_lossy(&made.stderr)
-    );
+    link(&crate_dir.join("src"), &outside)?;
     let outcome = store.build(&program, Profile::Debug, &AtomicBool::new(false));
     assert!(
         matches!(outcome, Err(StoreError::Refused(_))),
@@ -124,7 +107,7 @@ fn a_crate_directory_replaced_by_a_junction_is_not_followed() -> Outcome {
     assert_eq!(
         fs::read_dir(&outside)?.count(),
         0,
-        "a file went through the junction"
+        "a file went through the link"
     );
     Ok(())
 }
@@ -193,7 +176,12 @@ fn an_installation_keeps_every_file_of_the_project() -> Outcome {
     let project = fresh("game-keep-project")?;
     let bin = project.join("bin");
     fs::create_dir_all(bin.join("keep"))?;
-    for name in ["other.dll", "other.pdb", "frameworks_game_999.dll", "plain"] {
+    for name in [
+        "other.so",
+        "other.debug",
+        "libframeworks_game_999.so",
+        "plain",
+    ] {
         fs::write(bin.join(name), name.as_bytes())?;
     }
     fs::write(project.join("project.godot"), "config_version=5\n")?;
@@ -233,15 +221,8 @@ fn broken_free() -> Made<Generated> {
     Ok(program)
 }
 
-fn junction(at: &Path, to: &Path) -> Outcome {
-    let made = Command::new("cmd")
-        .args(["/C", "mklink", "/J"])
-        .arg(std::path::absolute(at)?)
-        .arg(to)
-        .output()?;
-    if !made.status.success() {
-        return Err(String::from_utf8_lossy(&made.stderr).into_owned().into());
-    }
+fn link(at: &Path, to: &Path) -> Outcome {
+    std::os::unix::fs::symlink(to, at)?;
     Ok(())
 }
 
@@ -251,7 +232,6 @@ fn an_installation_refuses_what_it_does_not_own_and_changes_nothing() -> Outcome
     let outside = fresh("game-refuse-outside")?;
     fs::create_dir_all(&outside)?;
     let outside = fs::canonicalize(&outside)?;
-    let outside = std::path::PathBuf::from(outside.to_string_lossy().replace(r"\\?\", ""));
 
     type Setup = fn(&Path, &Path) -> Outcome;
     let cases: [(&str, Setup); 6] = [
@@ -280,11 +260,11 @@ fn an_installation_refuses_what_it_does_not_own_and_changes_nothing() -> Outcome
             )?;
             Ok(())
         }),
-        ("root-junction", |project, outside| {
-            junction(&project.join("frameworks_generated"), outside)
+        ("root-link", |project, outside| {
+            link(&project.join("frameworks_generated"), outside)
         }),
-        ("engine-junction", |project, outside| {
-            junction(&project.join(".godot"), outside)
+        ("engine-link", |project, outside| {
+            link(&project.join(".godot"), outside)
         }),
     ];
     for (name, setup) in cases {
@@ -325,15 +305,14 @@ fn an_installation_never_writes_through_a_link_and_refuses_a_changed_file() -> O
     let before = fs::read(&descriptor)?;
     fs::write(&list, "res://other.gdextension\n")?;
     let second = store.build(&broken_free()?, Profile::Debug, &AtomicBool::new(false))?;
-    let held = {
-        use std::os::windows::fs::OpenOptionsExt;
-        fs::OpenOptions::new()
-            .read(true)
-            .share_mode(1)
-            .open(&list)?
-    };
-    assert!(install(&second.generation, &project).is_err());
-    drop(held);
+    // Its folder takes no change, so the list can be read and not replaced.
+    // This does not hold for root, which the tests do not run as.
+    let folder = project.join(".godot");
+    let mode = fs::metadata(&folder)?.permissions();
+    fs::set_permissions(&folder, std::os::unix::fs::PermissionsExt::from_mode(0o555))?;
+    let refused = install(&second.generation, &project);
+    fs::set_permissions(&folder, mode)?;
+    assert!(refused.is_err_and(|error| error.to_string().contains("rename")));
     assert_eq!(fs::read(&descriptor)?, before);
     assert_eq!(fs::read_to_string(&list)?, "res://other.gdextension\n");
 

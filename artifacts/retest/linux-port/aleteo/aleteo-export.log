@@ -1,0 +1,5 @@
+FW0038: Nothing follows a value that is none of the cases. Connect Default if something should. · graphs/aleteo.fwdoc · Game._physics_process · Switch on i64 (node 3) · output Default
+FW0038: Nothing follows a value that is none of the cases. Connect Default if something should. · graphs/aleteo.fwdoc · Game._unhandled_input · Switch on i64 (node 4) · output Default
+FW0038: Nothing follows a value that is none of the cases. Connect Default if something should. · graphs/aleteo.fwdoc · Game._unhandled_input · Switch on i64 (node 12) · output Default
+3 warnings
+Exported "Linux" (release) to <scratch>/aleteo-export/dist/Aleteo.x86_64 · Aleteo.x86_64, Aleteo.x86_64.notices.txt, libframeworks_game_11.so · it holds the library that was built, generation 11, and no other

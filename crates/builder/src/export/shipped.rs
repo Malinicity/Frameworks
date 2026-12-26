@@ -26,23 +26,21 @@ pub(super) fn notices(folder: &Path, program: &OsStr) -> io::Result<()> {
 /// Refuse a game library that a player's machine could not load, or a Release
 /// one that names a folder of this machine.
 pub(super) fn admit(library: &[u8], profile: Profile) -> Result<(), ExportError> {
-    let Some(needed) = portable::redistributable(library) else {
-        return Err(refused(&["Cannot read what the game library imports"]));
+    let Some(found) = portable::unportable(library) else {
+        return Err(refused(&["Cannot read what the game library needs"]));
     };
-    if !needed.is_empty() {
+    if !found.is_empty() {
         return Err(refused(&[
-            "The game library needs the Visual C++ redistributable, which a player may not \
-             have: ",
-            &needed.join(", "),
+            "The game library would not load on the machine of a player: ",
+            &found.join("; "),
         ]));
     }
     if profile == Profile::Debug {
         return Ok(());
     }
-    let lowered = library.to_ascii_lowercase();
     for (folder, _) in machine_folders() {
         let folder = folder.to_string_lossy();
-        if portable::names_folder(&lowered, &folder) {
+        if portable::names_folder(library, &folder) {
             return Err(refused(&[
                 "The Release library of the game names a folder of this machine: ",
                 &folder,
@@ -55,6 +53,7 @@ pub(super) fn admit(library: &[u8], profile: Profile) -> Result<(), ExportError>
 #[cfg(test)]
 mod tests {
     use super::{MPL, TEXT, admit};
+    use crate::portable::tests::Elf;
     use crate::store::{APPROVED_LOCK, Profile};
 
     #[test]
@@ -82,7 +81,30 @@ mod tests {
     }
 
     #[test]
-    fn a_library_whose_imports_cannot_be_read_is_refused() {
+    fn a_library_whose_needs_cannot_be_read_is_refused() {
         assert!(admit(b"library", Profile::Debug).is_err());
+    }
+
+    #[test]
+    fn a_library_a_player_cannot_load_or_one_naming_this_machine_is_refused()
+    -> Result<(), std::env::VarError> {
+        let home = std::env::var("HOME")?;
+        let system = Elf {
+            needed: &["libc.so.6"],
+            ..Elf::default()
+        };
+        let foreign = Elf {
+            needed: &["libfoo.so.1"],
+            ..Elf::default()
+        };
+        assert!(admit(&system.bytes(), Profile::Release).is_ok());
+        assert!(admit(&foreign.bytes(), Profile::Debug).is_err());
+        // The folder of the user, held in the bytes of the program.
+        let mut named = system.bytes();
+        named.extend_from_slice(home.as_bytes());
+        assert!(!home.is_empty());
+        assert!(admit(&named, Profile::Release).is_err());
+        assert!(admit(&named, Profile::Debug).is_ok());
+        Ok(())
     }
 }

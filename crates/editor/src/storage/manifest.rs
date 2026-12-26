@@ -13,7 +13,7 @@ const LIMIT: usize = 64 * 1024;
 const ENTRY: &str = "entry ";
 /// The manifest of a project whose folder name cannot be one.
 const PLAIN_NAME: &str = "project.fwks";
-/// UTF-16 units NTFS allows in one name.
+/// Bytes a Linux file system allows in one name.
 const LONGEST_NAME: usize = 255;
 
 /// Why the content of a manifest is not one this editor reads or writes.
@@ -225,7 +225,7 @@ pub(crate) enum Irregular {
 impl Irregular {
     pub(crate) const fn message(self) -> &'static str {
         match self {
-            Self::Link => "It is a link or junction, not a file of this folder.",
+            Self::Link => "It is a link, not a file of this folder.",
             Self::Folder => "It is a folder, not a file.",
             Self::Special => "It is not an ordinary file.",
             Self::Unnamed => "It has no name before .fwks.",
@@ -262,20 +262,8 @@ pub(crate) fn takes_suffix(path: &[u8]) -> bool {
         })
 }
 
-#[cfg(windows)]
-fn redirected(found: &fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt as _;
-    const REPARSE: u32 = 0x400;
-    found.file_attributes() & REPARSE != 0 || found.file_type().is_symlink()
-}
-
-#[cfg(not(windows))]
-fn redirected(found: &fs::Metadata) -> bool {
-    found.file_type().is_symlink()
-}
-
 fn irregular(name: &[u8], found: &fs::Metadata) -> Option<Irregular> {
-    if redirected(found) {
+    if found.file_type().is_symlink() {
         Some(Irregular::Link)
     } else if found.is_dir() {
         Some(Irregular::Folder)
@@ -315,7 +303,7 @@ pub(crate) fn candidates(root: &Path) -> Result<Vec<Candidate>, StoreError> {
 pub(crate) fn new_name(project_name: &str) -> Result<String, StoreError> {
     // The suffix is added to the whole name, dots included.
     let name = [project_name, ".", PROJECT_EXTENSION].concat();
-    if creatable(project_name) && name.encode_utf16().count() <= LONGEST_NAME {
+    if creatable(project_name) && name.len() <= LONGEST_NAME {
         Ok(name)
     } else {
         Err(StoreError::InvalidPath)
@@ -332,7 +320,7 @@ pub(crate) fn folder_name(root: &Path) -> String {
 }
 
 /// Where `relative` is under the real folder of `root`, when it is made of
-/// ordinary names and no link or junction stands anywhere on the way. It need
+/// ordinary names and no link stands anywhere on the way. It need
 /// not exist; what does exist before its last name is a folder, and at it a file.
 pub(crate) fn contained(root: &Path, relative: &Path) -> Result<PathBuf, StoreError> {
     let relative = joined(relative)

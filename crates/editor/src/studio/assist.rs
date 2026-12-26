@@ -9,10 +9,7 @@ impl Studio {
     pub(super) fn assist(&mut self, signal: Signal) -> Task<Message> {
         match signal {
             Signal::Opened(id) => self.bridge.opened(id),
-            Signal::Unavailable => {
-                self.status = "Screen reader support could not be started";
-                Task::none()
-            }
+            Signal::Focused(held) => self.bridge.window_focused(held),
             Signal::Scale(scale) => {
                 self.bridge.rescale(scale);
                 self.bridge.refresh()

@@ -52,6 +52,25 @@ impl Drop for Scratch {
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
+/// A stand-in for the engine: a program compiled into `folder` whose `main`
+/// is `body`.
+pub(crate) fn fake_engine(folder: &Path, body: &str) -> io::Result<PathBuf> {
+    let source = folder.join("engine.rs");
+    let program = folder.join("engine");
+    fs::write(&source, ["fn main() {\n", body, "\n}\n"].concat())?;
+    let built = std::process::Command::new("rustc")
+        .args(["--edition=2024", "-o"])
+        .arg(&program)
+        .arg(&source)
+        .output()?;
+    if built.status.success() {
+        Ok(program)
+    } else {
+        let said = String::from_utf8_lossy(&built.stderr).into_owned();
+        Err(io::Error::other(said))
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct Failure(StoreError);
 
@@ -127,12 +146,11 @@ fn aliases_of_one_file_resolve_to_one_path() -> Outcome {
     let dotted = scratch.file("sub").join("..").join("Alias.fwdoc");
     let resolved = resolve(&path).map_err(Failure)?;
     assert_eq!(resolve(&dotted).map_err(Failure)?, resolved);
-    if cfg!(windows) {
-        assert_eq!(
-            resolve(&scratch.file("aLiAs.FWDOC")).map_err(Failure)?,
-            resolved
-        );
-    }
+    // Linux keeps the case of names: another spelling is another file.
+    assert_ne!(
+        resolve(&scratch.file("aLiAs.FWDOC")).map_err(Failure)?,
+        resolved
+    );
     Ok(())
 }
 
@@ -258,12 +276,11 @@ fn a_scan_states_how_many_drafts_it_left_out() -> Outcome {
     Ok(())
 }
 
-/// One lock another program holds says nothing about the other drafts.
-#[cfg(windows)]
+/// One lock that cannot be used says nothing about the other drafts.
 #[test]
 fn a_lock_that_cannot_be_used_does_not_hide_the_other_drafts() -> Outcome {
-    use std::os::windows::fs::OpenOptionsExt as _;
-    const SHARE_READ_WRITE: u32 = 3;
+    use std::os::unix::fs::PermissionsExt as _;
+    let mode = |path: &Path, mode| fs::set_permissions(path, fs::Permissions::from_mode(mode));
     let scratch = Scratch::new()?;
     let folder = scratch.file("recovery");
     fs::create_dir(&folder)?;
@@ -275,20 +292,17 @@ fn a_lock_that_cannot_be_used_does_not_hide_the_other_drafts() -> Outcome {
     }
     fs::write(folder.join("1.lock"), "")?;
     // It cannot be opened, so whether its owner runs cannot be told.
-    let closed = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(0)
-        .open(folder.join("1.lock"))?;
+    mode(&folder.join("1.lock"), 0o000)?;
     let scan = draft::scan(&folder).map_err(Failure)?;
     assert_eq!((scan.found.len(), scan.unreadable), (1, 1));
-    drop(closed);
+    mode(&folder.join("1.lock"), 0o644)?;
     // It can be read and not removed: it is stale and stays for later.
-    let _kept = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(SHARE_READ_WRITE)
-        .open(folder.join("1.lock"))?;
-    let scan = draft::scan(&folder).map_err(Failure)?;
+    mode(&folder, 0o555)?;
+    let scan = draft::scan(&folder);
+    mode(&folder, 0o755)?;
+    let scan = scan.map_err(Failure)?;
     assert_eq!((scan.found.len(), scan.unreadable), (2, 0));
+    assert!(folder.join("1.lock").exists());
     Ok(())
 }
 

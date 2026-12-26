@@ -37,8 +37,8 @@ fn this_machine_is_validated_by_a_real_link_and_offline_dependencies() -> Outcom
         Component::Godot,
         Component::Rust,
         Component::Cargo,
-        Component::Msvc,
-        Component::Sdk,
+        Component::Linker,
+        Component::SystemLibraries,
     ] {
         let told = report
             .versions
@@ -109,7 +109,7 @@ fn only_the_expected_answer_of_the_installed_generation_verifies_the_environment
 fn a_missing_engine_is_told_and_a_cancelled_check_reports_nothing() -> Outcome {
     let root = scratch("builder-environment-engine")?;
     let idle = AtomicBool::new(false);
-    let nowhere = root.join("godot.exe");
+    let nowhere = root.join("godot");
     let report = check(Purpose::RunPublished, Some(&nowhere), &root, None, &idle)
         .map_err(|_| "the check did not run")?;
     let [finding] = report.findings.as_slice() else {

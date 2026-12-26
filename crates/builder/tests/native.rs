@@ -94,6 +94,7 @@ use launch::godot;
 use builder::{Profile, Store, StoreError, install};
 use compiler::{BoundaryType, Export, Input, compile};
 use std::fs;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::AtomicBool;
@@ -117,6 +118,8 @@ fn run_with(project: &Path, case: (&str, &str)) -> Made<String> {
         .stdin(Stdio::null())
         .stdout(sink.try_clone()?)
         .stderr(sink)
+        // A group of its own, so that what the engine starts ends with it.
+        .process_group(0)
         .spawn()?;
     let started = Instant::now();
     let status = loop {
@@ -124,22 +127,17 @@ fn run_with(project: &Path, case: (&str, &str)) -> Made<String> {
             break status;
         }
         if started.elapsed() > Duration::from_secs(120) {
-            // The console wrapper starts the engine as a process of its own.
-            #[cfg(windows)]
-            {
-                let pid = child.id().to_string();
-                let _ended = Command::new("taskkill.exe")
-                    .args(["/PID", &pid, "/T", "/F"])
-                    .status();
-            }
-            let _killed = child.kill();
+            let group = ["-", &child.id().to_string()].concat();
+            Command::new("/usr/bin/kill")
+                .args(["-s", "KILL", "--", &group])
+                .status()?;
             child.wait()?;
             let log = log.to_string_lossy();
             return Err(["the engine did not finish; see ", &log].concat().into());
         }
         std::thread::sleep(Duration::from_millis(50));
     };
-    let said = fs::read_to_string(&log)?.replace("\r\n", "\n");
+    let said = fs::read_to_string(&log)?;
     if !status.success() {
         let status = status.to_string();
         return Err(["the engine ended with ", &status, "\n", &said]
@@ -621,7 +619,7 @@ fn the_main_scene_of_a_project_of_its_own_runs_against_the_installed_library() -
         .stdout(sink.try_clone()?)
         .stderr(sink)
         .status()?;
-    let printed = fs::read_to_string(log)?.replace("\r\n", "\n");
+    let printed = fs::read_to_string(log)?;
     assert!(status.success(), "{printed}");
     assert!(printed.contains("MAIN ADD 42"), "{printed}");
     assert!(printed.contains("MAIN HURT 8.0"), "{printed}");

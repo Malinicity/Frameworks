@@ -42,8 +42,7 @@ fn named(root: &Path, path: &Path) -> String {
         Ok(inside) => inside,
         Err(_) => path,
     };
-    let spelled = inside.to_string_lossy().replace('\\', "/");
-    ["res://", &spelled].concat()
+    ["res://", &inside.to_string_lossy()].concat()
 }
 
 /// The bytes of the file at `path`, or why it cannot be inspected.
@@ -211,7 +210,8 @@ pub fn scan(root: &Path, cancel: &AtomicBool) -> io::Result<Vec<Leftover>> {
         if cancel.load(Ordering::Acquire) {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        if seen.insert(named(root, &path).to_lowercase()) {
+        // Names that differ only in case are two files, and each is looked at.
+        if seen.insert(named(root, &path)) {
             scan.file(&path);
         }
     }

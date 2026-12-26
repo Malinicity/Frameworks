@@ -15,11 +15,12 @@ mod pack;
 #[path = "../../compiler/tests/cases/support.rs"]
 mod support;
 
-use builder::{Profile, Store, install};
+use builder::{Order, Profile, Store, export_checked, install};
 use compiler::{Generated, Origin};
 use engine::{generated, repository};
 use pack::{godot, presets, run, templates};
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
@@ -99,7 +100,7 @@ fn libraries(folder: &Path, found: &mut Vec<PathBuf>) -> Outcome {
         let path = entry?.path();
         if path.is_dir() {
             libraries(&path, found)?;
-        } else if path.extension().is_some_and(|held| held == "dll") {
+        } else if path.extension().is_some_and(|held| held == "so") {
             found.push(path);
         }
     }
@@ -198,7 +199,7 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
         fs::write(project.join("frameworks_tools/.gdignore"), "")?;
         fs::copy(
             other.generation.library(),
-            tools.join("frameworks_tools_1.dll"),
+            tools.join("libframeworks_tools_1.so"),
         )?;
 
         let engine = |arguments: &[&str]| {
@@ -209,11 +210,13 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
         };
         let limit = Duration::from_secs(180);
         let imported = run(&mut engine(&["--import"])?, &out.join("import.log"), limit)?;
-        let game = out.join("game.exe");
-        let mut exporting = engine(&[export, "Windows Desktop"])?;
+        let game = out.join("game.x86_64");
+        let mut exporting = engine(&[export, "Linux"])?;
         let exporting = exporting.arg(&game);
         let packaged = run(exporting, &out.join("export.log"), limit)?;
         assert!(game.is_file(), "no game was exported");
+        let mode = fs::metadata(&game)?.permissions().mode();
+        assert_eq!(mode & 0o111, 0o111, "the game cannot be started");
 
         let mut found = Vec::new();
         libraries(&out, &mut found)?;
@@ -244,8 +247,25 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
             Duration::from_secs(30),
         )?;
         fs::rename(&away, &project)?;
-        let said = fs::read_to_string(&log)?.replace("\r\n", "\n");
+        let said = fs::read_to_string(&log)?;
         judge(&generated, profile, &said)?;
+
+        // The builder's own export admits the real library for a player's machine.
+        let order = Order {
+            project: project.clone(),
+            profile,
+            preset: String::from("Linux"),
+            output: root.join(name).join("checked").join("game.x86_64"),
+            replace: false,
+        };
+        let cancel = AtomicBool::new(false);
+        fs::create_dir_all(root.join(name).join("checked"))?;
+        let generation = Some(&built.generation);
+        let receipt = export_checked(&order, generation, &godot()?, &cancel, &|_| Ok(()))?;
+        assert_eq!(receipt.generation, Some(built.generation.number()));
+        let mode = fs::metadata(&order.output)?.permissions().mode();
+        assert_eq!(mode & 0o111, 0o111, "the delivered game cannot be started");
+
         let mut sum = compiler::Fnv::new();
         sum.feed(&made);
         record.push_str(
@@ -292,8 +312,8 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
         Made::Ok(command)
     };
     run(&mut engine(&["--import"])?, &out.join("import.log"), limit)?;
-    let mut exporting = engine(&["--export-release", "Windows Desktop"])?;
-    let exporting = exporting.arg(out.join("game.exe"));
+    let mut exporting = engine(&["--export-release", "Linux"])?;
+    let exporting = exporting.arg(out.join("game.x86_64"));
     // Whether the engine calls this a failure is its own business; what may
     // not happen is a release game holding the debug library.
     let refused = run(exporting, &out.join("export.log"), limit).is_err();
@@ -301,8 +321,12 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
     libraries(&out, &mut found)?;
     assert!(found.is_empty(), "a library was packaged: {found:?}");
     let said = fs::read_to_string(out.join("export.log"))?;
+    // In the language of the editor: the descriptor and the features it lists.
+    let lacking = said
+        .lines()
+        .any(|line| line.contains(".gdextension") && line.contains("linuxbsd"));
     assert!(
-        refused || said.contains("library found for GDExtension"),
+        refused || lacking,
         "nothing said the library is missing: {said}"
     );
     Ok(())

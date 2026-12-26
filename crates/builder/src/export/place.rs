@@ -7,6 +7,7 @@ mod journal;
 pub(super) use journal::recover;
 
 use super::{ExportError, LIBRARY, refused};
+use crate::platform::LIBRARY_SUFFIX;
 use crate::{manifest, paths};
 use compiler::Fnv;
 use journal::Journal;
@@ -105,16 +106,6 @@ struct Entry {
     after: Option<Stamp>,
 }
 
-/// The name of `relative` as two writers of it would agree on: the system
-/// takes no notice of case.
-fn folded(relative: &Path) -> String {
-    let parts = relative.components();
-    let parts: Vec<_> = parts
-        .map(|part| part.as_os_str().to_string_lossy().to_lowercase())
-        .collect();
-    parts.join("/")
-}
-
 /// The name a record gives a file, or why it cannot be one.
 fn written(relative: &Path) -> Result<String, ExportError> {
     paths::plain(relative)?;
@@ -125,7 +116,7 @@ fn written(relative: &Path) -> Result<String, ExportError> {
     let parts: Option<Vec<_>> = parts.collect();
     let parts = parts.ok_or_else(|| refused(&["A file of the game has no readable name"]))?;
     let text = parts.join("/");
-    let kept = |part: &&str| part.eq_ignore_ascii_case(BACKUPS) || part.ends_with(RECORD);
+    let kept = |part: &&str| *part == BACKUPS || part.ends_with(RECORD);
     if parts.iter().any(kept) {
         return Err(refused(&[
             "The game has a file with a reserved name: ",
@@ -153,11 +144,11 @@ fn recorded(bytes: &[u8], output: &str) -> Option<BTreeMap<String, (PathBuf, Sta
             return None;
         }
         let entry = (relative.clone(), Stamp { size, sum });
-        if held.insert(folded(&relative), entry).is_some() {
+        if held.insert(name.to_owned(), entry).is_some() {
             return None;
         }
     }
-    held.contains_key(&output.to_lowercase()).then_some(held)
+    held.contains_key(output).then_some(held)
 }
 
 /// Every folder above `relative` under `target` is one, not a link elsewhere.
@@ -178,8 +169,7 @@ fn above(target: &Path, relative: &Path) -> Result<(), ExportError> {
 
 /// A path as its author writes it.
 pub(super) fn named(path: &Path) -> String {
-    let plain = paths::presentation(path.to_path_buf());
-    plain.to_string_lossy().into_owned()
+    path.to_string_lossy().into_owned()
 }
 
 fn taken(path: &Path) -> ExportError {
@@ -201,12 +191,12 @@ fn alone(target: &Path, known: &BTreeSet<String>) -> Result<(), ExportError> {
             continue;
         }
         for entry in fs::read_dir(&path)? {
-            let name = entry?.file_name().to_string_lossy().to_lowercase();
+            let name = entry?.file_name().to_string_lossy().into_owned();
             let at = match folder {
                 "" => name.clone(),
                 _ => [folder, "/", &name].concat(),
             };
-            if name.starts_with(LIBRARY) && name.ends_with(".dll") && !known.contains(&at) {
+            if name.starts_with(LIBRARY) && name.ends_with(LIBRARY_SUFFIX) && !known.contains(&at) {
                 return Err(refused(&[
                     "Another Frameworks library is in that folder: ",
                     &at,
@@ -253,13 +243,13 @@ fn plan(
     let mut known = BTreeSet::new();
     for file in files {
         let name = written(file)?;
-        if !known.insert(folded(file)) {
+        if !known.insert(name.clone()) {
             return Err(refused(&["The game has two files called ", &name]));
         }
         let after = stamp(&staged.join(file))?;
         let after = after.ok_or_else(|| refused(&["The export lost ", &name]))?;
+        let old = owned.remove(&name).map(|(_, stamp)| stamp);
         lines.push([name, after.size.to_string(), manifest::hex(after.sum)].join("\t"));
-        let old = owned.remove(&folded(file)).map(|(_, stamp)| stamp);
         entries.push(Entry {
             relative: file.clone(),
             before: admitted(file, old)?,

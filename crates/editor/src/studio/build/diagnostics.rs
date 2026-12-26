@@ -20,7 +20,7 @@ struct Lines<'g> {
 
 impl Lines<'_> {
     fn add(&mut self, level: Level, text: String, target: Option<Target>, at: At<'_>) {
-        let at = at.map(|(file, start)| (file.replace('\\', "/"), start));
+        let at = at.map(|(file, start)| (file.to_owned(), start));
         let key = (target, at, text);
         if self.seen.contains(&key) {
             return;

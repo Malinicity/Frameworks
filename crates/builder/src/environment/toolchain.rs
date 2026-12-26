@@ -42,7 +42,10 @@ pub(super) fn listed(told: &str) -> bool {
         .any(|line| line.split_whitespace().next() == Some(wanted.as_str()))
 }
 
-fn on_path(program: &str) -> Option<PathBuf> {
+/// `program` in the first folder of the search path that has it. A relative
+/// folder would be found from wherever this program was started, so it is not
+/// looked in.
+pub(super) fn on_path(program: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
         .filter(|held| held.is_absolute())
@@ -54,14 +57,14 @@ fn on_path(program: &str) -> Option<PathBuf> {
 pub(super) fn rustup() -> Option<PathBuf> {
     let homes = [
         cargo_home(),
-        std::env::var_os("USERPROFILE").map(|user| PathBuf::from(user).join(".cargo")),
+        std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cargo")),
     ];
     homes
         .into_iter()
         .flatten()
-        .map(|home| home.join("bin").join("rustup.exe"))
+        .map(|home| home.join("bin").join("rustup"))
         .find(|held| held.is_file())
-        .or_else(|| on_path("rustup.exe"))
+        .or_else(|| on_path("rustup"))
 }
 
 /// The programs of the pinned toolchain and what they say they are.
@@ -102,7 +105,7 @@ fn through_rustup(rustup: &Path, dir: &Path, cancel: &AtomicBool) -> Result<[Pat
     })?;
     if !listed(&list) {
         let why = ["the toolchain ", &name(), " is not installed"].concat();
-        let other = list.lines().any(|line| line.contains("-pc-windows-"));
+        let other = list.lines().any(|line| line.contains("-unknown-linux-"));
         let kind = if other {
             FindingKind::Incompatible
         } else {
@@ -135,12 +138,12 @@ fn lacking(component: Component, kind: FindingKind, detail: &str) -> Refusal {
 pub(super) fn resolve(dir: &Path, cancel: &AtomicBool) -> Result<Rust, Refusal> {
     let [rustc, cargo] = match rustup() {
         Some(rustup) => through_rustup(&rustup, dir, cancel)?,
-        None => match (on_path("rustc.exe"), on_path("cargo.exe")) {
+        None => match (on_path("rustc"), on_path("cargo")) {
             (Some(rustc), Some(cargo)) => [rustc, cargo],
             _ => {
                 return Err(Refusal::Lacks(vec![
-                    Finding::new(Component::Rustup, FindingKind::Missing, "rustup.exe"),
-                    Finding::new(Component::Rust, FindingKind::Missing, "rustc.exe"),
+                    Finding::new(Component::Rustup, FindingKind::Missing, "rustup"),
+                    Finding::new(Component::Rust, FindingKind::Missing, "rustc"),
                 ]));
             }
         },
@@ -160,8 +163,8 @@ pub(super) fn resolve(dir: &Path, cancel: &AtomicBool) -> Result<Rust, Refusal> 
         .map(|told| PathBuf::from(told.trim()))
         .filter(|libraries| libraries.is_dir())
         .ok_or_else(|| {
-            let why = "no standard library for x86_64-pc-windows-msvc";
-            lacking(Component::Rust, FindingKind::Unusable, why)
+            let why = ["no standard library for ", TARGET].concat();
+            lacking(Component::Rust, FindingKind::Unusable, &why)
         })?;
     Ok(Rust {
         rustc,

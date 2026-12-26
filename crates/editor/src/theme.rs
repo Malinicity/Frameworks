@@ -316,11 +316,17 @@ pub fn fold(_: &Theme, status: button::Status) -> button::Style {
     }
 }
 
+/// The interface font: what this system offers as its sans serif.
+pub const INTERFACE: iced::Font = iced::Font::DEFAULT;
+
+/// The font of code.
+pub const CODE: iced::Font = iced::Font::MONOSPACE;
+
 /// The weight of a name that heads something.
 pub fn strong() -> iced::Font {
     iced::Font {
         weight: iced::font::Weight::Semibold,
-        ..iced::Font::with_name("Segoe UI")
+        ..INTERFACE
     }
 }
 

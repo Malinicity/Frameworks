@@ -66,7 +66,7 @@ pub(crate) fn inventory(project: &Path) -> io::Result<Option<Folder>> {
             && super::version_name(&name)
             && paths::ordinary(&entry.path(), true).is_ok()
         {
-            version(&entry.path(), &name, &place, &mut found)?;
+            version(&entry.path(), &place, &mut found)?;
         } else {
             found.others.push(place);
         }
@@ -78,16 +78,15 @@ pub(crate) fn inventory(project: &Path) -> io::Result<Option<Folder>> {
     Ok(Some(found))
 }
 
-/// One build of the tools: its library and its descriptor.
-fn version(folder: &Path, name: &str, place: &str, found: &mut Folder) -> io::Result<()> {
-    let number = name.split_once('-').map_or("", |(_, number)| number);
-    let library = [OWNED, "_", number, ".dll"].concat();
+/// One build of the tools. Its descriptor is what is taken from it: no version that made such
+/// a folder built a library for this system.
+fn version(folder: &Path, place: &str, found: &mut Folder) -> io::Result<()> {
     let descriptor = [OWNED, ".gdextension"].concat();
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
         let file = entry.file_name().to_string_lossy().into_owned();
         let held = [place, "/", &file].concat();
-        if entry.file_type()?.is_file() && (file == library || file == descriptor) {
+        if entry.file_type()?.is_file() && file == descriptor {
             found.files.push(held);
         } else {
             found.others.push(held);

@@ -17,7 +17,7 @@ use std::sync::atomic::AtomicBool;
 const EXTRACTED: &str = "1";
 
 fn spelled(path: &Path) -> String {
-    path.to_string_lossy().replace('\\', "/")
+    path.to_string_lossy().into_owned()
 }
 
 /// The imported resource of the model whose import record is `record`, when the record keeps what

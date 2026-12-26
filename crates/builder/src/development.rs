@@ -3,13 +3,14 @@
 //! `--`. What a run needs is data in the project; what it found is data in the project too.
 //! Nothing here is part of a game and none of it is distributed with one.
 
+use crate::install::root_descriptor;
 use crate::paths;
+use crate::platform::{BUILT_LIBRARY, DEVELOPMENT_LIBRARY as LIBRARY};
 use crate::store::StoreError;
 use std::env;
 use std::path::{Path, PathBuf};
 
 /// What names the development library in the temporary project.
-const LIBRARY: &str = "frameworks_development.dll";
 const DESCRIPTOR: &str = "frameworks_development.gdextension";
 /// In development and tests the library is found by this variable first, then beside the running
 /// program, then under the `development` folder of the Cargo target the program stands in; an
@@ -18,14 +19,13 @@ const OVERRIDE: &str = "FRAMEWORKS_DEVELOPMENT_LIBRARY";
 const REPAIR: &str = if cfg!(debug_assertions) {
     "the development library is missing: build it with cargo xtask test or set FRAMEWORKS_DEVELOPMENT_LIBRARY"
 } else {
-    "the development library is missing: frameworks_development.dll must sit beside editor.exe; install the Frameworks package"
+    "the development library is missing: libframeworks_development.so must sit beside the editor; install the Frameworks package"
 };
 
 const SCENE: &str = concat!(
     "[gd_scene format=3]\n\n",
     "[node name=\"Run\" type=\"FrameworksRun\"]\n",
 );
-const DESCRIPTION: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = \"4.8\"\nreloadable = false\n\n[libraries]\nwindows.debug.x86_64 = \"res://frameworks_development.dll\"\nwindows.release.x86_64 = \"res://frameworks_development.dll\"\n";
 pub(crate) const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"Frameworks run\"\nrun/main_scene=\"res://run.tscn\"\n";
 
 /// The operations the development node knows. A word that is not here is not sent.
@@ -69,7 +69,7 @@ fn candidates() -> Vec<PathBuf> {
                     ancestor
                         .join("development")
                         .join(profile)
-                        .join("frameworks.dll"),
+                        .join(BUILT_LIBRARY),
                 );
             }
         }
@@ -89,7 +89,7 @@ pub(crate) fn library() -> Result<PathBuf, StoreError> {
 /// list already held is kept.
 pub fn add_development(dir: &Path, others: &[&str]) -> Result<(), StoreError> {
     std::fs::write(dir.join(LIBRARY), std::fs::read(library()?)?)?;
-    std::fs::write(dir.join(DESCRIPTOR), DESCRIPTION)?;
+    std::fs::write(dir.join(DESCRIPTOR), root_descriptor(LIBRARY))?;
     let lines = ["res://frameworks_development.gdextension"];
     register(dir, &[&lines[..], others].concat())
 }

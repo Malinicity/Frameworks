@@ -274,7 +274,7 @@ fn a_breakpoint_stops_only_for_the_selected_instance_and_the_others_run_on() -> 
 #[test]
 fn only_the_installed_library_is_debugged() -> Outcome {
     let held = installed("decoy", SAY)?;
-    let decoy = held.project.join("frameworks_game_decoy.dll");
+    let decoy = held.project.join("libframeworks_game_decoy.so");
     fs::copy(&held.library, &decoy)?;
     let mut launch = launch_of(&held, None)?;
     launch.library = Some(decoy.clone());

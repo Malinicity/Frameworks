@@ -196,24 +196,28 @@ fn a_broken_picture_stops_every_run_until_it_is_repaired() -> Outcome {
 }
 
 /// Each negative costs the processes of the import and never one of the game.
-#[cfg(windows)]
 #[test]
 fn a_refused_import_asks_the_engine_and_never_starts_the_game() -> Outcome {
+    // Writes down the request, the fourth word, in the project, the third.
+    const ASKED: &str = concat!(
+        "let words: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();\n",
+        "let [_, _, project, asked, ..] = words.as_slice() else { std::process::exit(3) };\n",
+        "let tries = std::path::Path::new(project).join(\"tries\");\n",
+        "let line = [asked.as_encoded_bytes(), b\"\\n\"].concat();\n",
+        "std::fs::OpenOptions::new()\n",
+        "    .append(true)\n",
+        "    .create(true)\n",
+        "    .open(tries)\n",
+        "    .and_then(|mut file| std::io::Write::write_all(&mut file, &line))\n",
+        "    .ok();\n",
+    );
     let cases = [
-        (
-            "lost",
-            "echo ERROR: Failed to import dot.svg 1>&2\r\nexit /b 0\r\n",
-            1,
-        ),
-        ("crashed", "exit /b 1\r\n", 2),
+        ("lost", "eprintln!(\"ERROR: Failed to import dot.svg\");", 1),
+        ("crashed", "std::process::exit(1);", 2),
     ];
     for (name, end, processes) in cases {
         let project = emptied(&["frameworks-run-counted-", name].concat())?;
-        let engine = project.join("engine.cmd");
-        std::fs::write(
-            &engine,
-            ["@echo off\r\n>> \"%~3\\tries\" echo %4\r\n", end].concat(),
-        )?;
+        let engine = crate::storage::tests::fake_engine(&project, &[ASKED, end].concat())?;
         let engine = engine.to_str().ok_or("the folder has no name")?;
         let log = project.join("game.log");
         let event = played_to(engine, &project, &log)?;

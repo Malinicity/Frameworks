@@ -79,13 +79,13 @@ fn build_settings_shows_the_profile_and_switches_it() -> Outcome {
 #[test]
 fn a_report_is_written_without_the_home_folder_the_user_or_an_address() -> Outcome {
     let mut desk = Desk::new()?;
-    let home = std::env::var("USERPROFILE")?;
-    let user = std::env::var("USERNAME")?;
+    let home = std::env::var("HOME")?;
+    let user = std::env::var("USER")?;
     desk.studio.build.lines.push(Line {
         level: Level::Error,
         text: [
             &home,
-            "\\game\\lib.rs failed for ",
+            "/game/lib.rs failed for ",
             &user,
             " at https://token@example.com/x",
         ]
@@ -96,7 +96,7 @@ fn a_report_is_written_without_the_home_folder_the_user_or_an_address() -> Outco
     desk.choose("issue");
     let text = desk.read("issue.md")?;
     assert!(text.contains(env!("CARGO_PKG_VERSION")), "{text}");
-    assert!(text.contains("game\\lib.rs failed"), "{text}");
+    assert!(text.contains("~/game/lib.rs failed"), "{text}");
     let folded = text.to_lowercase();
     assert!(!folded.contains(&home.to_lowercase()), "{text}");
     assert!(!folded.contains(&user.to_lowercase()), "{text}");

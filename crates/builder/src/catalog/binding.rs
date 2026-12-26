@@ -7,7 +7,7 @@
 use visual::catalog::Unavailable;
 use visual::semantic::is_scripting_class;
 
-/// Classes the binding leaves out on Windows, whose use belongs to threads, or
+/// Classes the binding leaves out on this system, whose use belongs to threads, or
 /// that run or load code of a scripting language.
 pub(super) fn class(name: &str) -> Option<Unavailable> {
     match name {

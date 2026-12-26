@@ -9,7 +9,7 @@ mod check;
 mod config;
 mod disk;
 mod findings;
-mod msvc;
+mod linker;
 mod setup;
 #[cfg(test)]
 mod tests;
@@ -20,6 +20,7 @@ pub(crate) use check::missing_template;
 pub use check::{CheckReport, Purpose, check};
 pub(crate) use findings::Refusal;
 pub use findings::{Component, Finding, FindingKind};
+pub(crate) use linker::TARGET;
 pub use setup::{Step, prove, set_up};
 pub use tools::{ignored_variables, tools_in_use};
 
@@ -41,13 +42,10 @@ use tools::Tools;
 pub(crate) const ENGINE: &str = "GDRUST_GODOT_BIN";
 /// The toolchain the project pins, also used outside the workspace.
 pub(crate) const TOOLCHAIN: &str = "1.100.1";
-pub(crate) const TARGET: &str = "x86_64-pc-windows-msvc";
 /// How long a tool may take to answer a question.
 const PATIENCE: Duration = Duration::from_secs(60);
 /// How long the link of an empty program may take.
 const LINKING: Duration = Duration::from_secs(120);
-/// The variable that names the linker of the one target.
-const LINKER: &str = "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER";
 
 /// The engine executable a build and its proof are made against.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -138,18 +136,11 @@ impl Engine {
     }
 }
 
-/// The system folder that holds the shell.
-fn system() -> io::Result<PathBuf> {
-    std::env::var_os("SystemRoot")
-        .map(|root| PathBuf::from(root).join("System32"))
-        .ok_or_else(|| io::Error::other("there is no system folder"))
-}
-
 /// Leave out of `command` every inherited variable that would put another
 /// program in the place of a validated one.
 fn disown(command: &mut Command) {
     for (name, _) in std::env::vars_os() {
-        if config::conflicting(&name.to_string_lossy().to_ascii_uppercase()) {
+        if config::conflicting(&name.to_string_lossy()) {
             command.env_remove(&name);
         }
     }
@@ -196,12 +187,16 @@ impl Drop for Private {
 /// The folders of this machine that a library given away must not name, each
 /// with what is written in its place; a later one is inside an earlier one.
 pub(crate) fn machine_folders() -> Vec<(PathBuf, &'static str)> {
-    let user = std::env::var_os("USERPROFILE").map(PathBuf::from);
+    let user = std::env::var_os("HOME").map(PathBuf::from);
     [(user, "home"), (cargo_home(), "cargo")]
         .into_iter()
         .filter_map(|(folder, name)| folder.map(|folder| (folder, name)))
         .collect()
 }
+
+/// The compiler flags of a Debug library: its debug data stays in the library,
+/// where the debugger reads it.
+const DEBUGGED: &str = "-Csplit-debuginfo=off";
 
 /// The compiler flags of a Release library that writes `folders` short.
 fn release_flags(folders: &[(PathBuf, &str)]) -> String {
@@ -233,7 +228,7 @@ impl BuildEnvironment {
     ) -> Result<Self, Refusal> {
         let engine = Engine::capture(engine, cancel)?;
         let tools = Tools::current(scratch, cancel)?;
-        let held = options(dir, &tools.msvc)?;
+        let held = options(dir)?;
         let mut folders = machine_folders();
         // The flags decide the library as much as the options of the machine
         // do; a Debug one takes a part of them. Where the build is kept is
@@ -264,18 +259,18 @@ impl BuildEnvironment {
     }
 
     /// Cargo as this environment builds `profile`, writing its output under
-    /// `target`. Both profiles link the C runtime in; only Release hides the
-    /// paths, which the debugger reads in a Debug one.
+    /// `target`. Only Release hides the paths, which the debugger reads in a
+    /// Debug one.
     pub fn command(&self, target: &Path, profile: Profile, arguments: &[&str]) -> Command {
         let flags = match profile {
-            Profile::Debug => portable::STATIC_RUNTIME,
+            Profile::Debug => DEBUGGED,
             Profile::Release => &self.release,
         };
         let mut command = self.tools.cargo(&self.dir, arguments);
         command
             .env("CARGO_ENCODED_RUSTFLAGS", flags)
             .env(ENGINE, &self.engine.path)
-            .env(LINKER, &self.tools.msvc.linker)
+            .env(linker::LINKER_VARIABLE, &self.tools.native.linker)
             .env("CARGO_TARGET_DIR", target)
             // Intermediates too: a build directory shared between stores by
             // the user's own configuration would mix their programs.
@@ -287,7 +282,7 @@ impl BuildEnvironment {
     /// Whether the engine, the tools and the options are still what was
     /// captured.
     pub fn unchanged(&self) -> bool {
-        let options = options(&self.dir, &self.tools.msvc).is_ok_and(|held| {
+        let options = options(&self.dir).is_ok_and(|held| {
             self.text
                 .ends_with(&["\noptions ", &hex(held), "\n"].concat())
         });

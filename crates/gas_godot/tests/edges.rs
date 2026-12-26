@@ -12,7 +12,7 @@ mod with_engine {
 
     const ENGINE: &str = "GDRUST_GODOT_BIN";
     const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"EdgeProbe\"\nrun/main_scene=\"res://main.tscn\"\n";
-    const EXTENSION: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = 4.8\n\n[libraries]\nwindows.x86_64 = \"res://edge_probe.dll\"\n";
+    const EXTENSION: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = 4.8\n\n[libraries]\nlinux.x86_64 = \"res://libedge_probe.so\"\n";
     const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Probe\" type=\"EdgeProbe\"]\n";
     /// What a refused activation says: the one error the probe provokes.
     const REFUSED: &str = "GAS_Core: the activation was not asked.";
@@ -42,7 +42,10 @@ mod with_engine {
         let built = built()?;
         let project = built.join("edge_probe_project");
         fs::create_dir_all(project.join(".godot"))?;
-        fs::copy(built.join("edge_probe.dll"), project.join("edge_probe.dll"))?;
+        fs::copy(
+            built.join("libedge_probe.so"),
+            project.join("libedge_probe.so"),
+        )?;
         for (file, text) in [
             ("project.godot", PROJECT),
             ("edge_probe.gdextension", EXTENSION),

@@ -38,11 +38,7 @@ fn target(workspace: &Workspace, order: &Order) -> Result<Target, Refusal> {
     let presets = presets.map_err(|error| Refusal::new(Code::Unreadable, error.to_string()))?;
     let preset = presets.iter().find(|held| held.name == order.preset);
     let preset = preset.ok_or_else(|| {
-        let why = [
-            "The project has no Windows Desktop preset named ",
-            &order.preset,
-        ]
-        .concat();
+        let why = ["The project has no Linux preset named ", &order.preset].concat();
         Refusal::new(Code::NotFound, why)
     })?;
     let written = match &order.output {
@@ -54,9 +50,8 @@ fn target(workspace: &Workspace, order: &Order) -> Result<Target, Refusal> {
         return Err(wrong("output", "given, as the preset names no file"));
     }
     let path = workspace.locate_for_writing(&written)?;
-    let program = path.extension();
-    if !program.is_some_and(|held| held.eq_ignore_ascii_case("exe")) {
-        return Err(wrong("output", "a file that ends in .exe"));
+    if !builder::platform::is_program(&path) {
+        return Err(wrong("output", "a file that ends in .x86_64"));
     }
     let replaces = path.is_file();
     Ok(Target {

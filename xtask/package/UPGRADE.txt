@@ -3,7 +3,9 @@ Upgrading and going back
 
 Upgrade: unpack the new version into a new folder and keep the old one. Nothing
 is installed into the system. Preferences, recent documents, recovery drafts and
-build results are under %LOCALAPPDATA%\Frameworks and are shared by versions.
+build results are under $XDG_STATE_HOME/frameworks (~/.local/state/frameworks
+when it is not set) and are shared by versions. If you linked frameworks-editor
+into ~/.local/bin, link it again to the new folder (ln -sfn).
 
 Before the first start of a new version, save your work, close the editor and
 commit your projects or copy them.
@@ -12,7 +14,7 @@ Documents: a newer editor reads older documents. When saving one would move it
 to a newer format, it asks first and keeps a copy of the old file beside it. An
 older editor refuses a document of a newer format and does not change it.
 
-Go back: close the editor, start editor.exe from the old folder, and restore any
+Go back: close the editor, start ./editor from the old folder, and restore any
 document that was upgraded from its copy or from your version control. Publish
 or export again, so that the game holds the library of that version.
 

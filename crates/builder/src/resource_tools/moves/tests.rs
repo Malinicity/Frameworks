@@ -68,17 +68,18 @@ fn nothing_moves_from_or_into_what_others_installed() -> Made<()> {
         "builder-unit-moves-theirs",
         &[
             ("addons/kit/one.png", "theirs"),
-            ("Frameworks/two.png", "theirs"),
+            ("frameworks/two.png", "theirs"),
             ("mine/three.png", "mine"),
             ("mine/addons/four.png", "mine"),
+            ("Addons/five.png", "mine"),
         ],
     )?;
     let cancel = AtomicBool::new(false);
     for (from, to) in [
         ("res://addons/kit/one.png", "res://mine/one.png"),
-        ("res://Frameworks/two.png", "res://mine/two.png"),
+        ("res://frameworks/two.png", "res://mine/two.png"),
         ("res://mine/three.png", "res://addons/kit/three.png"),
-        ("res://mine/three.png", "res://FRAMEWORKS/three.png"),
+        ("res://mine/three.png", "res://frameworks/three.png"),
     ] {
         let refused = expand(&root, &pair(from, to), &cancel);
         assert!(
@@ -86,8 +87,10 @@ fn nothing_moves_from_or_into_what_others_installed() -> Made<()> {
             "{from} {to}"
         );
     }
-    // Only the folders at the root are theirs.
+    // Only the folders at the root are theirs, by their exact names.
     let own = pair("res://mine/addons/four.png", "res://mine/four.png");
+    assert_eq!(expand(&root, &own, &cancel)?.len(), 1);
+    let own = pair("res://Addons/five.png", "res://mine/five.png");
     assert_eq!(expand(&root, &own, &cancel)?.len(), 1);
     Ok(())
 }
@@ -122,8 +125,15 @@ fn what_is_in_the_way_stops_the_plan_whole() -> Made<()> {
         &cancel,
     );
     assert!(hidden.is_err());
-    let case = expand(&root, &pair("res://a/one.png", "res://a/ONE.png"), &cancel);
-    assert!(case.is_err());
+    let same = expand(&root, &pair("res://a/one.png", "res://a/one.png"), &cancel);
+    assert!(same.is_err());
+    // Names that differ only in case, or hold a colon or end in a dot, are other files.
+    for name in ["res://a/ONE.png", "res://a/one:1.png", "res://a/one .png"] {
+        let renamed = expand(&root, &pair("res://a/one.png", name), &cancel);
+        assert_eq!(renamed.map(|rows| rows.len()), Ok(1), "{name}");
+    }
+    let backslash = expand(&root, &pair("res://a/one.png", "res://a\\x.png"), &cancel);
+    assert!(backslash.is_err());
     Ok(())
 }
 
@@ -309,13 +319,27 @@ fn what_cannot_be_looked_into_stops_the_move() -> Made<()> {
 }
 
 #[test]
+fn a_file_with_a_second_name_is_not_moved() -> Made<()> {
+    let root = project(
+        "builder-unit-moves-linked",
+        &[("a/one.png", "pixels"), ("b/keep.txt", "")],
+    )?;
+    fs::hard_link(root.join("a/one.png"), root.join("b/twin.png"))?;
+    let held = moved(&root, "res://a/one.png", "res://b/one.png");
+    assert!(held.is_err(), "one name of two was moved");
+    fs::remove_file(root.join("b/twin.png"))?;
+    moved(&root, "res://a/one.png", "res://b/one.png")?;
+    Ok(())
+}
+
+#[test]
 fn code_and_the_files_of_the_engine_are_not_moved() -> Made<()> {
     let root = project(
         "builder-unit-moves-kinds",
         &[
             ("project.godot", "config_version=5\n"),
             ("a/one.png", "pixels"),
-            ("a/lib.dll", "code"),
+            ("a/lib.so", "code"),
             ("a/Game.RS", "code"),
             ("a/tool.GdExtension", "code"),
             ("a/notes", "text"),
@@ -324,7 +348,7 @@ fn code_and_the_files_of_the_engine_are_not_moved() -> Made<()> {
     )?;
     for (from, to) in [
         ("res://project.godot", "res://b/project.godot"),
-        ("res://a/lib.dll", "res://b/lib.dll"),
+        ("res://a/lib.so", "res://b/lib.so"),
         ("res://a/Game.RS", "res://b/Game.RS"),
         ("res://a/tool.GdExtension", "res://b/tool.GdExtension"),
         ("res://a/notes", "res://b/notes"),

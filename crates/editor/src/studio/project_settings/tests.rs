@@ -169,17 +169,15 @@ fn settings_that_cannot_be_read_are_refused() -> Outcome {
 fn settings_that_cannot_be_written_are_refused() -> Outcome {
     let (mut studio, dir) = opened("locked", SETTINGS)?;
     let file = dir.join("project.godot");
-    let mut permissions = fs::metadata(&file)?.permissions();
+    let writable = fs::metadata(&file)?.permissions();
+    let mut permissions = writable.clone();
     permissions.set_readonly(true);
-    fs::set_permissions(&file, permissions.clone())?;
+    fs::set_permissions(&file, permissions)?;
     say(&mut studio, Msg::Name(String::from("Other")));
     send(&mut studio, Action::Submit);
     let refused = form(&studio).map(|form| form.error().is_some());
     let kept = held(&dir);
-    // Windows only: the flag is the read-only attribute and nothing else.
-    #[expect(clippy::permissions_set_readonly_false)]
-    permissions.set_readonly(false);
-    fs::set_permissions(&file, permissions)?;
+    fs::set_permissions(&file, writable)?;
     assert!(refused?);
     assert_eq!(kept?, SETTINGS);
     Ok(())

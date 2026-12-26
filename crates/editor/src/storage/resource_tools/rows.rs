@@ -4,11 +4,12 @@
 
 use super::Batch;
 use super::record::{FileRow, Intent, LIMIT, MoveRow, bounded, written};
+use crate::storage::swap::exchange;
 use crate::storage::{Base, nonce};
 use builder::Row;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self, Read as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// A row that did not finish. `begun` says whether it changed anything, and so has to be looked
 /// at when the batch is put back.
@@ -31,25 +32,11 @@ fn said(why: &str, name: &str) -> io::Error {
     io::Error::other([why, ": ", name].concat())
 }
 
-/// An open file that other writers cannot open while it is held.
-fn hold(path: &Path) -> io::Result<File> {
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        // Reading and renaming are shared; writing is not.
-        options.share_mode(1 | 4);
-    }
-    options.open(path)
-}
-
 /// What a name leads to now.
 struct Found {
     identity: (u64, u64),
     content: Base,
     bytes: Vec<u8>,
-    file: File,
 }
 
 fn found(path: &Path) -> io::Result<Option<Found>> {
@@ -59,7 +46,7 @@ fn found(path: &Path) -> io::Result<Option<Found>> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     }
-    let mut file = hold(path)?;
+    let mut file = File::open(path)?;
     let identity = builder::file_identity(&file)?;
     let mut bytes = Vec::new();
     (&mut file).take(LIMIT + 1).read_to_end(&mut bytes)?;
@@ -73,7 +60,6 @@ fn found(path: &Path) -> io::Result<Option<Found>> {
         identity,
         content: Base::of(&bytes),
         bytes,
-        file,
     }))
 }
 
@@ -84,16 +70,48 @@ fn expected(path: &Path, bytes: &[u8], identity: Option<(u64, u64)>) -> io::Resu
         .ok_or_else(|| said("changed by someone else", &path.to_string_lossy()))
 }
 
-/// Remove the file at `path`, which must hold `before`; no writer opens it in between.
-pub(super) fn removed(path: &Path, before: &[u8]) -> io::Result<()> {
-    let held = expected(path, before, None)?;
-    let done = fs::remove_file(path);
-    drop(held.file);
-    done
+/// Neither a rename nor a removal asks any right of the file itself, so a read-only one is
+/// refused here.
+fn writable(path: &Path) -> io::Result<()> {
+    if fs::metadata(path)?.permissions().readonly() {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    Ok(())
 }
 
-/// Put `bytes` in the file at `path`, which must hold `before`. Staged beside it under a name no
-/// other writer takes, looked at again, and renamed over it.
+/// A name beside `path` that no other writer takes.
+fn beside(path: &Path) -> io::Result<PathBuf> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| said("not a file", &path.to_string_lossy()))?;
+    let mut beside = name.to_owned();
+    beside.push([".", &nonce().to_string(), ".frameworks.tmp"].concat());
+    Ok(path.with_file_name(beside))
+}
+
+fn both(why: &io::Error, left: &io::Error, kept: &str) -> io::Error {
+    said(&[why.to_string(), left.to_string()].join("; "), kept)
+}
+
+/// Remove the file at `path`, which must hold `before`. It is taken to a name of its own first,
+/// so that what is removed is what was looked at.
+pub(super) fn removed(path: &Path, before: &[u8]) -> io::Result<()> {
+    expected(path, before, None)?;
+    writable(path)?;
+    let aside = beside(path)?;
+    fs::rename(path, &aside)?;
+    let Err(why) = expected(&aside, before, None) else {
+        return fs::remove_file(&aside);
+    };
+    // Given back without replacing what may have taken its name meanwhile.
+    match fs::hard_link(&aside, path).and_then(|()| fs::remove_file(&aside)) {
+        Ok(()) => Err(why),
+        Err(left) => Err(both(&why, &left, "kept aside")),
+    }
+}
+
+/// Put `bytes` in the file at `path`, which must hold `before`. Staged beside it, exchanged with
+/// it in one step, and what was displaced looked at.
 pub(super) fn replaced(
     path: &Path,
     before: &[u8],
@@ -101,28 +119,25 @@ pub(super) fn replaced(
     bytes: &[u8],
 ) -> Result<(), Failed> {
     expected(path, before, identity).map_err(Failed::before)?;
-    let name = path
-        .file_name()
-        .ok_or_else(|| Failed::before(said("not a file", &path.to_string_lossy())))?;
-    let mut staged = name.to_owned();
-    staged.push([".", &nonce().to_string(), ".frameworks.tmp"].concat());
-    let staged = path.with_file_name(staged);
+    writable(path).map_err(Failed::before)?;
+    let staged = beside(path).map_err(Failed::before)?;
     written(&staged, bytes).map_err(Failed::before)?;
-    let done = expected(path, before, identity).and_then(|held| {
-        let done = fs::rename(&staged, path);
-        drop(held.file);
-        done
-    });
-    if let Err(why) = done {
-        let why = match fs::remove_file(&staged) {
-            Ok(()) => why,
-            Err(left) => said(
-                &[why.to_string(), left.to_string()].join("; "),
-                "staging kept",
-            ),
-        };
-        return Err(Failed::before(why));
+    let dropped = |why: io::Error| match fs::remove_file(&staged) {
+        Ok(()) => Failed::before(why),
+        Err(left) => Failed::before(both(&why, &left, "staging kept")),
+    };
+    // The new file takes the permissions of the one it replaces.
+    fs::metadata(path)
+        .and_then(|found| fs::set_permissions(&staged, found.permissions()))
+        .and_then(|()| exchange(&staged, path))
+        .map_err(dropped)?;
+    if let Err(why) = expected(&staged, before, identity) {
+        return Err(match exchange(&staged, path) {
+            Ok(()) => dropped(why),
+            Err(left) => Failed::after(both(&why, &left, "staging kept")),
+        });
     }
+    fs::remove_file(&staged).map_err(Failed::after)?;
     expected(path, bytes, None).map(drop).map_err(Failed::after)
 }
 

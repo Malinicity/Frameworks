@@ -51,9 +51,9 @@ fn read_with_its_classes(name: &str) -> Result<(PathBuf, PathBuf), Box<dyn std::
     let (store, project) = read_with_a_manifest(name)?;
     fs::write(
         project.join("items.gdextension"),
-        "[libraries]\nwindows.debug.x86_64=\"res://items.dll\"\n",
+        "[libraries]\nlinux.debug.x86_64=\"res://items.so\"\n",
     )?;
-    fs::write(project.join("items.dll"), "library")?;
+    fs::write(project.join("items.so"), "library")?;
     let idle = AtomicBool::new(false);
     let inputs = extensions::gather(&project, &idle, &[])?.digest();
     let added = NativeSort::Script {
@@ -98,7 +98,7 @@ fn what_the_classes_read_do_not_have_is_refused_without_the_engine() -> Outcome 
         assert!(why.contains(said), "{why}");
     }
     // Another library may add what these classes do not have.
-    fs::write(project.join("items.dll"), "another library")?;
+    fs::write(project.join("items.so"), "another library")?;
     check_manifests(&store, &project, &idle)?;
     Ok(())
 }
@@ -135,7 +135,7 @@ fn the_classes_read_last_are_given_without_the_engine_while_the_project_is_the_s
     let ours = [String::from("Items")];
     let without = last_stored_classes(&store, (&project, &ours), &idle).ok_or("not given")?;
     assert!(without.owner("Items").is_none());
-    fs::write(project.join("items.dll"), "another library")?;
+    fs::write(project.join("items.so"), "another library")?;
     assert!(last_stored_classes(&store, (&project, &[]), &idle).is_none());
     Ok(())
 }
@@ -225,7 +225,7 @@ fn a_cancelled_answer_leaves_what_was_kept() -> Outcome {
 
 #[test]
 fn an_extension_that_did_not_load_is_a_failure_though_the_engine_ends_well() {
-    let files = ["addons/a/a.gdextension", "addons/a/a.dll"];
+    let files = ["addons/a/a.gdextension", "addons/a/a.so"];
     let answer = |stdout: &str, stderr: &str| Answer {
         success: true,
         code: Some(0),
@@ -238,9 +238,9 @@ fn an_extension_that_did_not_load_is_a_failure_though_the_engine_ends_well() {
     );
     let why = unloaded(&failed, &files);
     assert!(why.is_some_and(|why| why.contains("a.gdextension")));
-    let library = answer(MARKER, "ERROR: Can't open: C:\\p\\addons\\a\\a.dll");
+    let library = answer(MARKER, "ERROR: Can't open: /p/addons/a/a.so");
     assert!(unloaded(&library, &files).is_some());
     assert!(unloaded(&answer("", ""), &files).is_some(), "no marker");
-    let fine = answer(MARKER, "WARNING: addons/a/a.dll is old");
+    let fine = answer(MARKER, "WARNING: addons/a/a.so is old");
     assert_eq!(unloaded(&fine, &files), None);
 }

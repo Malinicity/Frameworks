@@ -2,21 +2,18 @@
 //! symbols, and kept for ever they filled the disk.
 
 use super::{Profile, Store};
+use crate::held;
 use crate::manifest::{self, Manifest};
 use crate::paths;
 use std::cmp::Reverse;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io;
-use std::os::windows::fs::OpenOptionsExt;
 use std::path::Path;
 use std::sync::Arc;
 
-/// Others may read and write the file that is held; none may remove it.
-const READ_AND_WRITE: u32 = 0x1 | 0x2;
-
-/// The library of a generation somebody holds, kept open so that the system
-/// refuses to remove it: pruning leaves that generation whole, whichever
-/// program holds it. It says nothing about which generation it is.
+/// The library of a generation somebody holds, locked while it is: pruning
+/// leaves that generation whole, whichever Frameworks process holds it. It
+/// says nothing about which generation it is.
 #[derive(Clone, Debug)]
 pub(super) struct Hold {
     _library: Arc<File>,
@@ -24,10 +21,8 @@ pub(super) struct Hold {
 
 impl Hold {
     pub(super) fn of(library: &Path) -> io::Result<Self> {
-        let mut options = OpenOptions::new();
-        options.read(true).share_mode(READ_AND_WRITE);
         Ok(Self {
-            _library: Arc::new(options.open(library)?),
+            _library: Arc::new(held::keep(library)?),
         })
     }
 }
@@ -44,23 +39,22 @@ impl Eq for Hold {}
 /// build that fails after them, or going one source back, still finds them.
 const KEPT: usize = 2;
 
-/// What Windows answers for a file a program has open without sharing removal.
-const SHARING_VIOLATION: i32 = 32;
-
-fn in_use(error: &io::Error) -> bool {
-    error.kind() == io::ErrorKind::PermissionDenied
-        || error.raw_os_error() == Some(SHARING_VIOLATION)
-}
-
-/// The library goes first: a program that runs it holds it, and then all of the
-/// generation stays. A file this store did not write keeps the folder.
+/// The library is claimed first: while somebody holds it all of the
+/// generation stays, and nobody takes it while its files go. A file this
+/// store did not write keeps the folder.
 fn remove(directory: &Path, number: u64) -> io::Result<()> {
     let library = manifest::library_name(number);
-    for name in [library.as_str(), manifest::SYMBOLS, manifest::FILE] {
+    let _claimed = match held::claim(&directory.join(&library)) {
+        Ok(Some(claimed)) => Some(claimed),
+        Ok(None) => return Ok(()),
+        // An earlier removal that was cut short took it already.
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    for name in [library.as_str(), manifest::FILE] {
         match fs::remove_file(directory.join(name)) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) if in_use(&error) => return Ok(()),
             Err(error) => return Err(error),
         }
     }
@@ -118,7 +112,6 @@ mod tests {
     use crate::store::Profile;
     use std::fs;
     use std::io;
-    use std::os::windows::fs::OpenOptionsExt;
     use std::path::{Path, PathBuf};
 
     type Outcome = Result<(), Box<dyn std::error::Error>>;
@@ -140,13 +133,6 @@ mod tests {
         fs::create_dir_all(&directory)?;
         let name = manifest::library_name(number);
         fs::write(directory.join(&name), "library")?;
-        let symbols = match profile {
-            Profile::Debug => {
-                fs::write(directory.join(manifest::SYMBOLS), "symbols")?;
-                Some(Part::of(&directory, String::from(manifest::SYMBOLS))?)
-            }
-            Profile::Release => None,
-        };
         let description = Manifest {
             number,
             identity: String::from("0123456789abcdef"),
@@ -155,7 +141,6 @@ mod tests {
             profile,
             sources: None,
             library: Part::of(&directory, name)?,
-            symbols,
         };
         fs::write(directory.join(manifest::FILE), description.text())
     }
@@ -204,14 +189,12 @@ mod tests {
             published(&generations, number, Profile::Debug)?;
         }
         let library = generations.join("1").join(manifest::library_name(1));
-        // As a loaded library: it can be read, not removed.
-        let used = fs::OpenOptions::new()
-            .read(true)
-            .share_mode(1)
-            .open(library)?;
+        // As another process of Frameworks holds it.
+        let used = fs::File::open(library)?;
+        used.lock_shared()?;
         store.prune()?;
         assert_eq!(held(&generations)?, ["1", "3", "4"]);
-        assert_eq!(held(&generations.join("1"))?.len(), 3);
+        assert_eq!(held(&generations.join("1"))?.len(), 2);
         drop(used);
         store.prune()?;
         assert_eq!(held(&generations)?, ["3", "4"]);

@@ -52,8 +52,8 @@ pub(in crate::studio) fn compiled(studio: &mut Studio) -> Result<(), &'static st
 fn pretend_engine(studio: &mut Studio, name: &str) -> Outcome {
     let label = ["build-", name].concat();
     let folder = Scratch::named(&label).map_err(|_| "no folder")?;
-    let file = folder.file("engine.cmd");
-    std::fs::write(&file, "@exit /b 1\r\n").map_err(|_| "no pretend engine")?;
+    let file = folder.file("engine");
+    std::fs::write(&file, "").map_err(|_| "no pretend engine")?;
     studio.prefs.engine = Some(file);
     studio.scratch.push(folder);
     Ok(())
@@ -128,9 +128,7 @@ fn the_profile_is_chosen_and_a_build_that_is_not_running_cannot_be_canceled() ->
 #[test]
 fn a_build_without_the_engine_that_was_chosen_says_so_and_starts_nothing() -> Outcome {
     let mut studio = studio()?;
-    studio.prefs.engine = Some(std::path::PathBuf::from(
-        r"C:\frameworks-no-such-folder\godot.exe",
-    ));
+    studio.prefs.engine = Some(std::path::PathBuf::from("/frameworks-no-such-folder/godot"));
     drop(studio.build_front());
     assert_eq!(studio.build.progress, Progress::Failed);
     assert!(!studio.build.building());

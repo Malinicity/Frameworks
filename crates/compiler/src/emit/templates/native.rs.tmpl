@@ -2,25 +2,34 @@
 //! where a Debug build stands between Rust and its allocator. Everything else
 //! in the crate, and every line a node produced, is safe Rust.
 
-/// Whether the system can say what the stack of a thread is.
-pub const KNOWS_STACK: bool = cfg!(windows);
-
-/// The lowest address of the stack of the calling thread that compiled code
-/// may reach, when the system says what the stack is.
-#[cfg(windows)]
+/// The lowest address of the stack of the calling thread and the address past
+/// its highest, as the C library says. `None` when it cannot say.
 pub fn stack_low() -> Option<(usize, usize)> {
-    unsafe extern "system" {
-        fn GetCurrentThreadStackLimits(low: *mut usize, high: *mut usize);
+    /// `pthread_attr_t` of glibc on x86_64: 56 bytes, aligned as a `long`.
+    #[repr(C, align(8))]
+    struct Attributes {
+        _opaque: [u8; 56],
     }
-    let (mut low, mut high) = (0usize, 0usize);
-    // SAFETY: both pointers are to live locals, which the call only writes.
-    unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
-    (high > low).then_some((low, high))
-}
-
-#[cfg(not(windows))]
-pub fn stack_low() -> Option<(usize, usize)> {
-    None
+    unsafe extern "C" {
+        fn pthread_self() -> usize;
+        fn pthread_getattr_np(thread: usize, into: *mut Attributes) -> i32;
+        fn pthread_attr_getstack(from: *const Attributes, low: *mut usize, size: *mut usize)
+        -> i32;
+        fn pthread_attr_destroy(what: *mut Attributes) -> i32;
+    }
+    let mut attributes = Attributes { _opaque: [0; 56] };
+    // SAFETY: the pointer is to a live local as large and as aligned as the
+    // library's type, which the call initializes when it answers 0.
+    if unsafe { pthread_getattr_np(pthread_self(), &mut attributes) } != 0 {
+        return None;
+    }
+    let (mut low, mut size) = (0usize, 0usize);
+    // SAFETY: the attributes were initialized above and both outputs are live
+    // locals of the size of a pointer and of `size_t`.
+    let read = unsafe { pthread_attr_getstack(&attributes, &mut low, &mut size) };
+    // SAFETY: the attributes were initialized above and are not used again.
+    unsafe { pthread_attr_destroy(&mut attributes) };
+    (read == 0 && size > 0).then(|| (low, low.saturating_add(size)))
 }
 
 // What Rust code asks of the allocator, counted for the profiler. A Release

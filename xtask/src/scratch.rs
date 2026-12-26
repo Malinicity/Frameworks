@@ -13,11 +13,12 @@ const KEPT: [&str; 8] = [
     "package",
     "doc",
     "rust-analyzer",
-    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
 ];
 
 /// Remove the test folders of `target` and name those that stayed, such as one
-/// a running program holds. A link is removed, not what it points to.
+/// whose permissions do not let it be emptied. A link is removed, not what it
+/// points to.
 pub fn clear(target: &Path) -> io::Result<Vec<String>> {
     let mut stayed = Vec::new();
     for entry in fs::read_dir(target)? {
@@ -37,17 +38,43 @@ pub fn clear(target: &Path) -> io::Result<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::clear;
-    use std::{fs, io, path::Path};
+    use std::os::unix::fs::symlink;
+    use std::path::{Path, PathBuf};
+    use std::{fs, io};
 
-    #[test]
-    fn only_the_folders_of_tests_go() -> io::Result<()> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/xtask-scratch");
+    /// An empty place for one test to write in.
+    fn empty(name: &str) -> io::Result<PathBuf> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../target")
+            .join(name);
         match fs::remove_dir_all(&root) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
         }
-        let kept = ["debug", "templates", "package"];
+        fs::create_dir_all(&root)?;
+        Ok(root)
+    }
+
+    #[test]
+    fn a_link_goes_and_what_it_points_to_stays() -> io::Result<()> {
+        let root = empty("xtask-scratch-link")?;
+        let target = root.join("target");
+        let outside = root.join("outside");
+        fs::create_dir_all(&target)?;
+        fs::create_dir_all(&outside)?;
+        fs::write(outside.join("file"), "held")?;
+        symlink(std::path::absolute(&outside)?, target.join("linked"))?;
+        assert_eq!(clear(&target)?, Vec::<String>::new());
+        assert!(target.join("linked").symlink_metadata().is_err());
+        assert!(outside.join("file").is_file());
+        fs::remove_dir_all(&root)
+    }
+
+    #[test]
+    fn only_the_folders_of_tests_go() -> io::Result<()> {
+        let root = empty("xtask-scratch")?;
+        let kept = ["debug", "templates", "package", "x86_64-unknown-linux-gnu"];
         let made = ["editor-delivery", "game-store-debug", "aot-export"];
         for folder in kept.iter().chain(&made) {
             fs::create_dir_all(root.join(folder).join("inner"))?;

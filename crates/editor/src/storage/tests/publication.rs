@@ -1,7 +1,9 @@
 //! Publication against a real folder, with single steps made to fail or race.
 
 use super::*;
-use crate::storage::disk::Held;
+use rustix::io::Errno;
+use std::cell::Cell;
+use std::os::unix::fs::PermissionsExt as _;
 
 fn refused(result: Result<Published, Failed>) -> Option<StoreError> {
     result.err().map(|failed| failed.error)
@@ -64,16 +66,19 @@ enum Fault {
     CorruptStaging,
     ReplaceFails,
     LinkUnsupported,
+    ExchangeUnsupported,
     RemoveFails,
     TargetRedirected,
     UnreadableAfterwards,
-    WriterDuringReplace,
+    WriterDuringExchange,
+    WriterAndNoWayBack,
 }
 
 /// The real disk with one step made to fail, or with one competing effect.
 struct Faulty {
     fault: Fault,
     destination: PathBuf,
+    exchanged: Cell<u32>,
 }
 
 impl Fs for Faulty {
@@ -81,7 +86,9 @@ impl Fs for Faulty {
         let staged = path.extension().is_some_and(|value| value == "tmp");
         match self.fault {
             Fault::CorruptStaging if staged => Ok(Vec::from(b"torn")),
-            Fault::UnreadableAfterwards if !staged => Err(io::ErrorKind::PermissionDenied.into()),
+            Fault::UnreadableAfterwards if !staged && self.exchanged.get() > 0 => {
+                Err(io::ErrorKind::PermissionDenied.into())
+            }
             _ => Disk.read(path, limit),
         }
     }
@@ -113,19 +120,25 @@ impl Fs for Faulty {
         }
         Disk.link(staged, destination)
     }
-    fn hold(&self, path: &Path) -> io::Result<Held> {
-        Disk.hold(path)
-    }
-    fn replace(&self, staged: &Path, destination: &Path) -> io::Result<()> {
+    fn exchange(&self, staged: &Path, destination: &Path) -> io::Result<()> {
+        let first = self.exchanged.get() == 0;
         match self.fault {
             Fault::ReplaceFails => return Err(io::ErrorKind::PermissionDenied.into()),
-            // Between validation and rename another program tries to write.
-            Fault::WriterDuringReplace => match fs::write(&self.destination, "raced") {
-                Ok(()) => return Err(io::Error::other("the guard admitted a writer")),
-                Err(denied) if denied.raw_os_error() == Some(32) => {}
-                Err(other) => return Err(other),
-            },
+            Fault::ExchangeUnsupported => return Err(Errno::INVAL.into()),
+            // Between validation and exchange another program writes.
+            Fault::WriterDuringExchange | Fault::WriterAndNoWayBack if first => {
+                fs::write(&self.destination, "raced")?;
+            }
+            Fault::WriterAndNoWayBack => return Err(io::ErrorKind::PermissionDenied.into()),
             _ => {}
+        }
+        Disk.exchange(staged, destination)?;
+        self.exchanged.set(self.exchanged.get().saturating_add(1));
+        Ok(())
+    }
+    fn replace(&self, staged: &Path, destination: &Path) -> io::Result<()> {
+        if self.fault == Fault::ReplaceFails {
+            return Err(io::ErrorKind::PermissionDenied.into());
         }
         Disk.replace(staged, destination)
     }
@@ -161,6 +174,7 @@ impl Case {
         let files = Faulty {
             fault,
             destination: self.path.clone(),
+            exchanged: Cell::new(0),
         };
         publish(&files, path, self.next.as_bytes(), expect)
     }
@@ -254,53 +268,85 @@ fn a_failed_cleanup_is_reported_with_the_original_error() -> Outcome {
     Ok(())
 }
 
-#[cfg(windows)]
 #[test]
-fn no_writer_fits_between_validation_and_replacement() -> Outcome {
+fn a_write_between_the_look_and_the_exchange_is_put_back() -> Outcome {
     let case = Case::new()?;
     let result = case.publish(
-        Fault::WriterDuringReplace,
+        Fault::WriterDuringExchange,
         &case.path,
         Expect::Matches(case.base),
     );
-    assert_eq!(result.map(|published| published.warning), Ok(None));
-    assert_eq!(fs::read_to_string(&case.path)?, case.next);
+    assert_eq!(refused(result), Some(StoreError::Changed));
+    assert_eq!(fs::read_to_string(&case.path)?, "raced");
+    assert_eq!(case.scratch.entries()?, 1);
     Ok(())
 }
 
-#[cfg(windows)]
 #[test]
-fn a_destination_locked_by_windows_is_reported_and_kept() -> Outcome {
-    use std::os::windows::fs::OpenOptionsExt as _;
+fn a_write_that_cannot_be_put_back_is_kept_and_said() -> Outcome {
     let case = Case::new()?;
-    let lock = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(0)
-        .open(&case.path)?;
+    let result = case.publish(
+        Fault::WriterAndNoWayBack,
+        &case.path,
+        Expect::Matches(case.base),
+    );
+    assert_eq!(
+        result.map(|published| published.warning),
+        Ok(Some(Warning::OtherKept))
+    );
+    assert_eq!(fs::read_to_string(&case.path)?, case.next);
+    let mut kept = Vec::new();
+    for entry in fs::read_dir(case.scratch.path())? {
+        let path = entry?.path();
+        if path != case.path {
+            kept.push(fs::read_to_string(path)?);
+        }
+    }
+    assert_eq!(kept, ["raced"]);
+    Ok(())
+}
+
+#[test]
+fn a_file_system_that_cannot_exchange_names_keeps_the_original() -> Outcome {
+    let case = Case::new()?;
+    let result = case.publish(
+        Fault::ExchangeUnsupported,
+        &case.path,
+        Expect::Matches(case.base),
+    );
+    assert_eq!(refused(result), Some(StoreError::Unsupported));
+    assert_eq!(fs::read_to_string(&case.path)?, text("Original")?);
+    assert_eq!(case.scratch.entries()?, 1);
+    Ok(())
+}
+
+fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))
+}
+
+#[test]
+fn an_unreadable_destination_is_reported_and_kept() -> Outcome {
+    let case = Case::new()?;
+    set_mode(&case.path, 0o200)?;
     let result = publish(
         &Disk,
         &case.path,
         case.next.as_bytes(),
         Expect::Matches(case.base),
     );
-    assert!(matches!(
-        refused(result),
-        Some(StoreError::Busy | StoreError::Denied)
-    ));
-    assert!(matches!(load(&Disk, &case.path), Err(StoreError::Busy)));
-    drop(lock);
+    let loaded = load(&Disk, &case.path);
+    set_mode(&case.path, 0o644)?;
+    assert_eq!(refused(result), Some(StoreError::Denied));
+    assert!(matches!(loaded, Err(StoreError::Denied)));
     assert_eq!(fs::read_to_string(&case.path)?, text("Original")?);
     assert_eq!(case.scratch.entries()?, 1);
     Ok(())
 }
 
-#[cfg(windows)]
 #[test]
 fn a_read_only_destination_is_reported_and_kept() -> Outcome {
     let case = Case::new()?;
-    let mut permissions = fs::metadata(&case.path)?.permissions();
-    permissions.set_readonly(true);
-    fs::set_permissions(&case.path, permissions.clone())?;
+    set_mode(&case.path, 0o444)?;
     let result = publish(
         &Disk,
         &case.path,
@@ -308,11 +354,28 @@ fn a_read_only_destination_is_reported_and_kept() -> Outcome {
         Expect::Matches(case.base),
     );
     let kept = fs::read_to_string(&case.path)?;
-    #[expect(clippy::permissions_set_readonly_false)]
-    permissions.set_readonly(false);
-    fs::set_permissions(&case.path, permissions)?;
+    set_mode(&case.path, 0o644)?;
     assert_eq!(refused(result), Some(StoreError::Denied));
     assert_eq!(kept, text("Original")?);
+    assert_eq!(case.scratch.entries()?, 1);
+    Ok(())
+}
+
+#[test]
+fn a_replaced_file_keeps_its_permissions() -> Outcome {
+    let case = Case::new()?;
+    set_mode(&case.path, 0o640)?;
+    let result = publish(
+        &Disk,
+        &case.path,
+        case.next.as_bytes(),
+        Expect::Matches(case.base),
+    );
+    assert_eq!(result.map(|published| published.warning), Ok(None));
+    assert_eq!(
+        fs::metadata(&case.path)?.permissions().mode() & 0o777,
+        0o640
+    );
     Ok(())
 }
 
@@ -329,7 +392,6 @@ fn an_observation_is_a_permission_for_that_content_only() -> Outcome {
     Ok(())
 }
 
-#[cfg(windows)]
 #[test]
 fn hard_links_are_the_same_file_and_copies_are_not() -> Outcome {
     let case = Case::new()?;
@@ -344,15 +406,17 @@ fn hard_links_are_the_same_file_and_copies_are_not() -> Outcome {
     Ok(())
 }
 
-#[cfg(windows)]
 #[test]
 fn a_link_that_cannot_be_probed_is_unknown_rather_than_distinct() -> Outcome {
     let case = Case::new()?;
-    let link = case.scratch.file("link.fwdoc");
+    let closed = case.scratch.file("closed");
+    fs::create_dir(&closed)?;
+    let link = closed.join("link.fwdoc");
     fs::hard_link(&case.path, &link)?;
-    let held = std::fs::File::open(&case.path)?;
-    assert_eq!(compare_files(&case.path, &link), Alias::Unknown);
-    drop(held);
+    set_mode(&closed, 0o000)?;
+    let unseen = compare_files(&case.path, &link);
+    set_mode(&closed, 0o755)?;
+    assert_eq!(unseen, Alias::Unknown);
     assert_eq!(compare_files(&case.path, &link), Alias::Same);
     Ok(())
 }

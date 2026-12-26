@@ -3,6 +3,7 @@
 //! arguments apart, and nothing of the user's configuration is changed.
 
 use super::findings::{Component, Finding, FindingKind, Refusal};
+use super::linker::target;
 use super::{Engine, Private, TARGET, Tools, last_words, toolchain};
 use crate::install::install;
 use crate::run::{capture, follow};
@@ -31,10 +32,12 @@ impl Step {
     /// What this step runs, as the user is shown it before consenting.
     pub const fn command_line(self) -> &'static str {
         match self {
-            Self::Toolchain => {
-                "rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal"
-            }
-            Self::Dependencies => "cargo fetch --locked --target x86_64-pc-windows-msvc",
+            Self::Toolchain => concat!(
+                "rustup toolchain install 1.100.1-",
+                target!(),
+                " --profile minimal"
+            ),
+            Self::Dependencies => concat!("cargo fetch --locked --target ", target!()),
         }
     }
 }
@@ -76,7 +79,7 @@ pub fn set_up(
     let (command, component) = match step {
         Step::Toolchain => {
             let rustup = toolchain::rustup().ok_or_else(|| {
-                let why = "rustup.exe";
+                let why = "rustup";
                 let lack = Finding::new(Component::Rustup, FindingKind::Missing, why);
                 StoreError::Environment(vec![lack])
             })?;

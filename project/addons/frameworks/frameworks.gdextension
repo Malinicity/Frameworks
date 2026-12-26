@@ -4,5 +4,5 @@ compatibility_minimum = "4.8"
 reloadable = false
 
 [libraries]
-windows.debug.x86_64 = "res://addons/frameworks/bin/frameworks.dll"
-windows.release.x86_64 = "res://addons/frameworks/bin/frameworks.dll"
+linux.debug.x86_64 = "res://addons/frameworks/bin/libframeworks.so"
+linux.release.x86_64 = "res://addons/frameworks/bin/libframeworks.so"

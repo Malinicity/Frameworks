@@ -3,7 +3,7 @@
 
 use super::{BACKUPS, Entry, Moved, RECORD, Stamp, above, linked, named, stamp, undo};
 use crate::export::{ExportError, refused};
-use crate::{manifest, paths};
+use crate::{held, manifest, paths};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -54,7 +54,7 @@ pub(super) fn hold(target: &Path) -> io::Result<Option<Hold>> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
-    if file.try_lock().is_err() || !paths::names(&path, &file)? {
+    if !matches!(held::alone(&file), Ok(true)) || !paths::names(&path, &file)? {
         return Ok(None);
     }
     let mut proof = Vec::new();
@@ -107,18 +107,17 @@ impl Journal {
         folders: &[PathBuf],
     ) -> Result<Self, ExportError> {
         let mut text = String::from(HEADER);
-        let unnamed = || refused(&["A file of the game has no readable name"]);
-        let written = |path: &Path| {
-            let name = path.to_str().ok_or_else(unnamed)?;
-            Ok::<_, ExportError>(name.replace('\\', "/"))
-        };
+        fn written(path: &Path) -> Result<&str, ExportError> {
+            let unnamed = || refused(&["A file of the game has no readable name"]);
+            path.to_str().ok_or_else(unnamed)
+        }
         for folder in folders {
-            text.extend(["\nfolder\t", &written(folder)?]);
+            text.extend(["\nfolder\t", written(folder)?]);
         }
         for entry in entries {
             let name = written(&entry.relative)?;
             let (before, after) = (said(entry.before), said(entry.after));
-            text.extend(["\nfile\t", &name, "\t", &before, "\t", &after]);
+            text.extend(["\nfile\t", name, "\t", &before, "\t", &after]);
         }
         text.push_str(END);
         let path = stage.join(MOVES);
@@ -188,7 +187,7 @@ fn put_back(stage: &Path, target: &Path) -> Result<(), ExportError> {
         Err(error) => return Err(error.into()),
     };
     // Locked: it still runs. Gone: it ended well while this was opening it.
-    if file.try_lock().is_err() || !paths::present(&path)? {
+    if !matches!(held::alone(&file), Ok(true)) || !paths::present(&path)? {
         return Ok(());
     }
     let mut text = String::new();

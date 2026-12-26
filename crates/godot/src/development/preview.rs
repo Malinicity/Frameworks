@@ -18,7 +18,7 @@ mod view;
 
 use godot::classes::class_db::ApiType;
 use godot::classes::node::ProcessMode;
-use godot::classes::{ClassDb, Control, INode, InputEvent, Node, Os};
+use godot::classes::{ClassDb, Control, INode, InputEvent, Node, Os, Window};
 use godot::prelude::*;
 use refusal::Refusal;
 
@@ -109,8 +109,8 @@ fn made(class: &str, left: &mut Option<Vec<String>>) -> Result<Gd<Node>, Refusal
 #[class(init, base=Node)]
 struct FrameworksPreview {
     base: Base<Node>,
-    /// The copy that is being laid out, until it is told.
-    laid: Option<Gd<Control>>,
+    /// The window of the view and the copy laid out in it, until it is told.
+    laid: Option<(Gd<Window>, Gd<Control>)>,
     frames: u8,
     /// The cameras of the scene that is shown.
     view: Option<view::View>,
@@ -153,7 +153,7 @@ impl INode for FrameworksPreview {
     }
 
     fn process(&mut self, _delta: f64) {
-        let Some(root) = self.laid.clone() else {
+        let Some((window, root)) = self.laid.clone() else {
             return;
         };
         self.frames = self.frames.saturating_add(1);
@@ -161,7 +161,6 @@ impl INode for FrameworksPreview {
             return;
         }
         self.laid = None;
-        let window = self.base().get_tree().get_root();
         let told = report::controls(&window, &root).and_then(|mut answer| {
             if let Some(size) = pixels::capture(&window)? {
                 answer.set("pixels", &size.to_variant());
@@ -186,7 +185,7 @@ impl INode for FrameworksPreview {
 }
 
 impl FrameworksPreview {
-    /// Give the window that size and put the copy in it, for the containers to place what they
+    /// Make a window of that size and put the copy in it, for the containers to place what they
     /// hold. The canvas it is anchored in is the one the stretch of the project makes of it.
     fn lay_out(&mut self, class: &str, (width, height): (&str, &str)) -> Result<(), Refusal> {
         let side = |held: &str| {
@@ -204,16 +203,17 @@ impl FrameworksPreview {
                 return Err(Refusal::NotAControl(class.to_owned()));
             }
         };
-        let mut window = self.base().get_tree().get_root();
-        // A window that is not shown is made at this size and cannot be given another.
-        let wanted = Vector2i::new(width as i32, height as i32);
-        if window.get_size() != wanted {
-            window.set_size(wanted);
-        }
-        // This node draws nothing, so the control is anchored in the canvas of the window, as
-        // one added to a game is.
-        self.base_mut().add_child(&display);
-        self.laid = Some(display);
+        let mut root = self.base().get_tree().get_root();
+        let size = Vector2i::new(width as i32, height as i32);
+        let mut window = screen::window(&mut root, size);
+        self.base_mut().add_child(&window);
+        // The stretch of a window inside another reaches the renderer only when its canvas
+        // transform is set again.
+        window.set_global_canvas_transform(Transform2D::IDENTITY);
+        // It holds nothing else, so the control is anchored in its canvas, as one added to a
+        // game is.
+        window.add_child(&display);
+        self.laid = Some((window, display));
         Ok(())
     }
 

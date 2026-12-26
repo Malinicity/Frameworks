@@ -7,9 +7,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-const DESCRIPTOR: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\n\n[libraries]\n; built by the author\nwindows.debug.x86_64 = \"res://bin/mine_debug.dll\"\nwindows.release.x86_64 = \"mine_release.dll\"\nlinux.release.x86_64 = \"res://bin/libmine.so\"\n";
-const DEBUG: &str = "mine_debug.dll";
-const RELEASE: &str = "mine_release.dll";
+const DESCRIPTOR: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\n\n[libraries]\n; built by the author\nlinux.debug.x86_64 = \"res://bin/libmine_debug.so\"\nlinux.release.x86_64 = \"libmine_release.so\"\nmacos.release = \"res://bin/libmine.dylib\"\n";
+const DEBUG: &str = "libmine_debug.so";
+const RELEASE: &str = "libmine_release.so";
 
 fn project(case: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let root = folder(case)?;
@@ -53,7 +53,7 @@ fn a_stale_missing_or_different_library_is_refused() -> Outcome {
         ("missing", &[][..]),
         ("stale", &[(DEBUG, "debug built earlier")][..]),
         ("other-mode", &[(RELEASE, "release built")][..]),
-        ("other-name", &[("any.dll", "debug built")][..]),
+        ("other-name", &[("any.so", "debug built")][..]),
     ] {
         let answer = accepted(
             &["refused-", case].concat(),

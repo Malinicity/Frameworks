@@ -92,23 +92,17 @@ fn a_record_that_leads_out_of_the_project_copies_nothing() -> Made<()> {
 }
 
 #[test]
-fn a_file_behind_a_junction_is_not_copied() -> Made<()> {
+fn a_file_behind_a_link_is_not_copied() -> Made<()> {
     let scene_text =
         "[gd_scene format=3]\n[ext_resource path=\"res://linked/held.tres\" id=\"1\"]\n";
-    let (project, copy) = folders("builder-unit-scratch-junction", &[("top.tscn", scene_text)])?;
+    let (project, copy) = folders("builder-unit-scratch-link", &[("top.tscn", scene_text)])?;
     let outside = project.with_file_name("outside");
     fs::create_dir_all(&outside)?;
     fs::write(
         outside.join("held.tres"),
         "[gd_resource format=3]\n[resource]\n",
     )?;
-    let windows = |path: &Path| path.to_string_lossy().replace('/', "\\");
-    let made = std::process::Command::new("cmd")
-        .args(["/C", "mklink", "/J"])
-        .arg(windows(&project.join("linked")))
-        .arg(windows(&outside))
-        .output()?;
-    assert!(made.status.success(), "the junction could not be made");
+    std::os::unix::fs::symlink(&outside, project.join("linked"))?;
     let answer = scene(&project, &copy, "res://top.tscn");
     assert!(!copy.join("linked").exists(), "a file went through");
     assert!(matches!(answer, Err(StoreError::Rejected(_))));

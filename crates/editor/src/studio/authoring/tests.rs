@@ -118,16 +118,16 @@ fn an_installation_holds_native_builds_until_its_worker_answers() -> Outcome {
 
 #[test]
 fn what_is_copied_hides_the_user_folder_and_keeps_the_findings() {
-    let mut report = lacking(Component::Msvc, FindingKind::Missing);
+    let mut report = lacking(Component::Linker, FindingKind::Missing);
     report.findings.push(Finding {
         component: Component::Cargo,
         kind: FindingKind::Unusable,
-        detail: String::from("C:\\Users\\ada\\.cargo\\config.toml sets env.LIB"),
+        detail: String::from("/home/ada/.cargo/config.toml sets env.LIBRARY_PATH"),
     });
-    let copied = diagnostics(&report, Some("C:\\Users\\ada"));
+    let copied = diagnostics(&report, Some("/home/ada"));
     assert!(!copied.contains("ada"), "{copied}");
     assert!(
-        copied.contains("%USERPROFILE%\\.cargo\\config.toml sets env.LIB"),
+        copied.contains("~/.cargo/config.toml sets env.LIBRARY_PATH"),
         "{copied}"
     );
     assert!(copied.contains("what was found"), "{copied}");
@@ -137,16 +137,13 @@ fn what_is_copied_hides_the_user_folder_and_keeps_the_findings() {
 fn what_is_copied_carries_no_secret_however_the_tool_wrote_it() {
     let mut report = lacking(Component::Dependencies, FindingKind::Missing);
     report.findings[0].detail = String::from(concat!(
-        "c:/users/ADA/.cargo/registry is locked; ",
+        "/HOME/ADA/.cargo/registry is locked; ",
         "failed to fetch `https://ada:s3cret@example.test/index`",
     ));
-    let copied = diagnostics(&report, Some("C:\\Users\\ada"));
+    let copied = diagnostics(&report, Some("/home/ada/"));
     assert!(!copied.to_lowercase().contains("ada"), "{copied}");
     assert!(!copied.contains("s3cret"), "{copied}");
-    assert!(
-        copied.contains("%USERPROFILE%/.cargo/registry is locked"),
-        "{copied}"
-    );
+    assert!(copied.contains("~/.cargo/registry is locked"), "{copied}");
     assert!(
         copied.contains("https://***@example.test/index"),
         "{copied}"
@@ -180,19 +177,19 @@ fn every_lack_is_told_in_its_own_words() {
     );
     assert_eq!(
         told(Component::Cargo, FindingKind::Incompatible),
-        "This graph requires Rust and Cargo 1.100.1 for Windows x64."
+        "This graph requires Rust and Cargo 1.100.1 for Linux x86_64."
     );
     assert_eq!(
-        told(Component::Msvc, FindingKind::Missing),
-        "Windows native build tools are missing. Your graph has not been changed."
+        told(Component::Linker, FindingKind::Missing),
+        "The C compiler and linker are missing: install gcc with your package manager. Your graph has not been changed."
     );
     assert_eq!(
-        told(Component::Msvc, FindingKind::Unusable),
+        told(Component::Linker, FindingKind::Unusable),
         "The native linker could not build a test program."
     );
     assert_eq!(
-        told(Component::Sdk, FindingKind::Incompatible),
-        "The Windows SDK needed to link your game library is missing or incomplete."
+        told(Component::SystemLibraries, FindingKind::Incompatible),
+        "The C runtime development files needed to link your game library are missing or incomplete: install glibc with your package manager."
     );
     assert_eq!(
         told(Component::Godot, FindingKind::Incompatible),
@@ -220,7 +217,7 @@ fn a_build_stopped_by_the_machine_is_no_longer_ready() -> Outcome {
     let token = checked(&mut studio, validated())?;
     studio.environment_proven(token, Ok(String::from("environment one")));
     assert!(matches!(studio.authoring.phase, Phase::Ready(_)));
-    let lack = finding(Component::Msvc, FindingKind::Missing);
+    let lack = finding(Component::Linker, FindingKind::Missing);
     studio.authoring.lacked(&[]);
     assert!(matches!(studio.authoring.phase, Phase::Ready(_)));
     studio.authoring.lacked(&[lack]);
@@ -238,7 +235,7 @@ fn what_was_agreed_to_is_recorded_with_its_version() -> Outcome {
     // The worker is made and never run: nothing is installed.
     let _held = studio.begin_setup().ok_or("no setup started")?;
     let agreed =
-        "Agreed: rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal";
+        "Agreed: rustup toolchain install 1.100.1-x86_64-unknown-linux-gnu --profile minimal";
     let said = &studio.authoring.said;
     assert!(said.iter().any(|line| line == agreed), "{said:?}");
     Ok(())

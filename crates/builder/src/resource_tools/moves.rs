@@ -14,6 +14,7 @@ use crate::paths;
 use compiler::Fnv;
 use std::collections::BTreeMap;
 use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -120,15 +121,16 @@ impl Row {
 fn inside(name: &str) -> Result<String, String> {
     let refuse = || ["Not a file of the project: ", name].concat();
     let relative = name.strip_prefix("res://").ok_or_else(refuse)?;
-    if relative.is_empty() || relative.contains(['\\', ':']) {
+    // Godot reads a `\` of a `res://` path as `/`: such a name says another file than the one
+    // the disk would have.
+    if relative.is_empty() || relative.contains('\\') {
         return Err(refuse());
     }
     for part in relative.split('/') {
-        let lower = part.to_ascii_lowercase();
         if part.is_empty() || part == "." || part == ".." || part.starts_with('.') {
             return Err(refuse());
         }
-        if OWN.contains(&lower.as_str()) {
+        if OWN.contains(&part) {
             return Err(refuse());
         }
     }
@@ -161,17 +163,7 @@ fn ordinary(root: &Path, relative: &str, leaf: Option<bool>) -> bool {
 
 /// The file at `path` is held by one name only: a hard link would be moved from under its twin.
 fn single(path: &Path) -> bool {
-    #[cfg(windows)]
-    {
-        let held = fs::File::open(path)
-            .and_then(|file| winapi_util::file::information(&file))
-            .map(|info| info.number_of_links());
-        matches!(held, Ok(1))
-    }
-    #[cfg(not(windows))]
-    {
-        fs::metadata(path).is_ok()
-    }
+    fs::metadata(path).is_ok_and(|held| held.nlink() == 1)
 }
 
 fn read(path: &Path) -> Result<Vec<u8>, String> {
@@ -183,10 +175,6 @@ fn sum_of(bytes: &[u8]) -> u64 {
     let mut sum = Fnv::new();
     sum.feed(bytes);
     sum.finish()
-}
-
-fn key(relative: &str) -> String {
-    relative.to_ascii_lowercase()
 }
 
 /// Whether a tool may give a file the name `from` had the name `to`: neither is one the editor
@@ -244,16 +232,15 @@ fn plan(
         untouched(root, &from)?;
         untouched(root, &to)?;
         for name in [&from, &to] {
-            let lower = key(name);
-            if lower.ends_with(".uid") || lower.ends_with(".import") {
+            if name.ends_with(".uid") || name.ends_with(".import") {
                 return Err(["Move the primary resource, not its sidecar: ", name].concat());
             }
         }
-        if rows.iter().any(|row| key(&row.from) == key(&from)) {
+        if rows.iter().any(|row| row.from == from) {
             return Err(["The plan moves ", &from, " twice"].concat());
         }
-        if rows.iter().any(|row| key(&row.to) == key(&to)) || key(&from) == key(&to) {
-            return Err(["Two files would be called, or only the case differs: ", &to].concat());
+        if rows.iter().any(|row| row.to == to) || from == to {
+            return Err(["Two files would be called ", &to].concat());
         }
         if !full(root, &from).is_file() || !ordinary(root, &from, Some(false)) {
             return Err(["The project has no file ", &from].concat());
@@ -299,7 +286,7 @@ fn plan(
         primaries.push((from, to));
     }
     for row in &rows {
-        if rows.iter().any(|other| key(&other.to) == key(&row.from)) {
+        if rows.iter().any(|other| other.to == row.from) {
             return Err(["Overlapping source and destination: ", &row.from].concat());
         }
     }

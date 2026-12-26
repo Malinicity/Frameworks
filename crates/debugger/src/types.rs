@@ -27,7 +27,8 @@ pub struct Launch {
     /// The library whose code is debugged: that file and no other. `None`
     /// is a process that loads no generated library.
     pub library: Option<PathBuf>,
-    /// Directories searched for the library's PDB.
+    /// Directories of separate symbol files. The debug information travels
+    /// inside the library, so none is read from them.
     pub symbols: Vec<PathBuf>,
     /// Set from another thread to pause a run in progress; the run then
     /// returns `Stop::Paused`. The session clears it when it acts.
@@ -131,8 +132,6 @@ pub enum Stop {
 #[derive(Debug)]
 pub enum Error {
     Io(io::Error),
-    /// The platform has no supported native debugger.
-    Unsupported,
     /// The breakpoint's line holds no code in the library's symbols.
     NotExecutable(Breakpoint),
     /// The library's symbols could not be loaded.
@@ -159,7 +158,6 @@ impl fmt::Display for Error {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(error) => error.fmt(out),
-            Self::Unsupported => out.write_str("no native debugger exists for this platform"),
             Self::NotExecutable(point) => {
                 out.write_str("no code at ")?;
                 out.write_str(&point.file)?;

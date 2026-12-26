@@ -14,6 +14,10 @@ mod tests;
 
 use crate::environment::{Engine, Finding, Refusal, last_words, missing_template};
 use crate::paths;
+use crate::platform::{
+    DEVELOPMENT_PREFIX, ENGINE_FEATURES, GAME_PREFIX, LIBRARY_SUFFIX, PRESET_PLATFORM,
+    PROGRAM_EXTENSION, TOOLS_PREFIX, is_program,
+};
 use crate::project::{Preset, presets, project_files};
 use crate::run::{Failure, capture};
 use crate::store::{Generation, Profile};
@@ -29,16 +33,10 @@ use place::Staged;
 
 /// How long the engine may take to import and package a project.
 const LIMIT: Duration = Duration::from_secs(30 * 60);
-/// The library of what runs in Godot's editor, which no game carries.
-const TOOLS: &str = "frameworks_tools";
-/// The library of the engine runs of the application, which no game carries.
-const DEVELOPMENT: &str = "frameworks_development";
 /// Where an earlier editor bridge lived in a project.
 const BRIDGE: &str = "addons/frameworks_bridge";
 /// Every library Frameworks builds for a game starts with this.
-const LIBRARY: &str = "frameworks_game";
-/// What the engine says of a library it has no file for.
-const LACKING: &str = "library found for GDExtension";
+const LIBRARY: &str = GAME_PREFIX;
 
 /// What to export and where to.
 #[derive(Clone, Debug)]
@@ -127,6 +125,13 @@ fn refused(parts: &[&str]) -> ExportError {
     ExportError::Refused(parts.concat())
 }
 
+/// Whether `name` is the library of `prefix` or is named for it, as its
+/// descriptor is.
+fn named_for(name: &str, prefix: &str) -> bool {
+    let held = name.trim_start_matches("lib");
+    held.starts_with(prefix.trim_start_matches("lib"))
+}
+
 /// Refuse a project that holds what only development runs, which the exporter
 /// would pack. The files stay where they are, for their author to remove.
 fn product_only(project: &Path, cancel: &AtomicBool) -> Result<(), ExportError> {
@@ -136,9 +141,9 @@ fn product_only(project: &Path, cancel: &AtomicBool) -> Result<(), ExportError> 
     }
     for path in project_files(project, &["gdextension"], cancel)? {
         let name = path.file_name().and_then(|name| name.to_str());
-        if name.is_some_and(|name| name.to_ascii_lowercase().starts_with(DEVELOPMENT)) {
+        if name.is_some_and(|name| named_for(name, DEVELOPMENT_PREFIX)) {
             let inside = path.strip_prefix(project).map_err(io::Error::other)?;
-            held.push(["res://", &inside.to_string_lossy().replace('\\', "/")].concat());
+            held.push(["res://", &inside.to_string_lossy()].concat());
         }
     }
     if held.is_empty() {
@@ -150,10 +155,19 @@ fn product_only(project: &Path, cancel: &AtomicBool) -> Result<(), ExportError> 
     ]))
 }
 
+/// Whether the engine said it has no file for a declared library. It says so in
+/// the language of the editor, so the line is told by what no translation
+/// changes: the descriptor it names and the features it lists.
+fn lacking(said: &str) -> bool {
+    let [_, feature] = ENGINE_FEATURES;
+    said.lines()
+        .any(|line| line.contains(".gdextension") && line.contains(feature))
+}
+
 /// The engine ends well although a declared library is missing from the game,
 /// whether that library was generated or written by hand.
 fn complete(said: &str) -> Result<(), ExportError> {
-    if said.contains(LACKING) {
+    if lacking(said) {
         return Err(refused(&[
             "Godot found no library for this game:\n",
             last_words(said),
@@ -168,10 +182,10 @@ fn chosen(order: &Order) -> Result<Preset, ExportError> {
         .into_iter()
         .filter(|preset| preset.name == order.preset);
     let found = named.next().ok_or_else(|| {
-        let why = " has no Windows Desktop preset called ";
         refused(&[
-            "The project",
-            why,
+            "The project has no ",
+            PRESET_PLATFORM,
+            " preset called ",
             &order.preset,
             ". Make it in Godot, in Project > Export.",
         ])
@@ -222,13 +236,13 @@ fn check(
         let name = file.file_name().and_then(|name| name.to_str());
         let name = name.ok_or_else(|| refused(&["The game has a file without a readable name"]))?;
         let lower = name.to_ascii_lowercase();
-        if lower.starts_with(TOOLS) || lower.starts_with(DEVELOPMENT) {
+        if named_for(name, TOOLS_PREFIX) || named_for(name, DEVELOPMENT_PREFIX) {
             return Err(refused(&["The game holds a library of the editor: ", name]));
         }
         if authoring::authored(&lower) {
             return Err(refused(&["The game holds an authoring file: ", name]));
         }
-        if !(lower.ends_with(".dll") && lower.starts_with(LIBRARY)) {
+        if !(name.ends_with(LIBRARY_SUFFIX) && name.starts_with(LIBRARY)) {
             continue;
         }
         let Some((library, bytes, profile)) = &wanted else {
@@ -238,9 +252,7 @@ fn check(
             ]));
         };
         let expected = library.file_name().and_then(|name| name.to_str());
-        if expected.is_none_or(|expected| !name.eq_ignore_ascii_case(expected))
-            || fs::read(folder.join(file))? != *bytes
-        {
+        if expected != Some(name) || fs::read(folder.join(file))? != *bytes {
             return Err(refused(&[
                 "The game holds another library than the one that was built: ",
                 name,
@@ -296,12 +308,11 @@ pub fn export_checked(
     let preset = chosen(order)?;
     crate::legacy::admit(&order.project, cancel).map_err(ExportError::Refused)?;
     product_only(&order.project, cancel)?;
-    if order
-        .output
-        .extension()
-        .is_none_or(|held| !held.eq_ignore_ascii_case("exe"))
-    {
-        return Err(refused(&["The game is a program: its name ends in .exe"]));
+    if !is_program(&order.output) {
+        return Err(refused(&[
+            "The game is a program: its name ends in .",
+            PROGRAM_EXTENSION,
+        ]));
     }
     let target = order.output.parent();
     let name = order.output.file_name();
@@ -339,6 +350,12 @@ pub fn export_checked(
     command.current_dir(&order.project);
     let answer = capture(command, cancel, LIMIT)?;
     let said = [answer.stdout.as_str(), &answer.stderr].concat();
+    // The console wrapper Godot adds to a Linux export is a shell script, which
+    // no game of Frameworks carries.
+    let wrapper = staged.path.join(name).with_extension("sh");
+    if paths::present(&wrapper)? {
+        paths::remove_file(&wrapper)?;
+    }
     if generation.is_some() {
         shipped::notices(&staged.path, name)?;
     }

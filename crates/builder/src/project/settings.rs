@@ -3,13 +3,12 @@
 use super::adopt::numbered;
 use super::text::{Entry, Text, listed, unquoted};
 use crate::paths;
+use crate::platform::PRESET_PLATFORM;
 use std::io;
 use std::path::Path;
 
 /// The largest settings file that is read.
 const LARGEST: u64 = 16 << 20;
-/// The only platform games are exported for.
-const PLATFORM: &str = "Windows Desktop";
 
 /// A way to export the project, as Godot keeps it.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -85,7 +84,7 @@ pub fn presets(root: &Path) -> io::Result<Vec<Preset>> {
             continue;
         }
         let said = |key: &str| text.value(section, key).and_then(unquoted);
-        if said("platform").as_deref() != Some(PLATFORM) {
+        if said("platform").as_deref() != Some(PRESET_PLATFORM) {
             continue;
         }
         let options = text.section(&[tag, ".options"].concat());

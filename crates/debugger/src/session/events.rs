@@ -3,18 +3,9 @@
 
 use super::{Ev, Held, Module, Session};
 use crate::Error;
-use crate::sys::{self, Event};
+use crate::sys::{self, Event, EventKind};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
-
-const EXCEPTION: u32 = 1;
-const CREATE_THREAD: u32 = 2;
-const CREATE_PROCESS: u32 = 3;
-const EXIT_THREAD: u32 = 4;
-const EXIT_PROCESS: u32 = 5;
-const LOAD_DLL: u32 = 6;
-const UNLOAD_DLL: u32 = 7;
-const BREAKPOINT: u32 = 0x8000_0003;
-const SINGLE_STEP: u32 = 0x8000_0004;
 
 impl Session {
     /// Deal with one event; when that fails the process is let go of the
@@ -25,7 +16,7 @@ impl Session {
             if self.ended.is_some() {
                 return error;
             }
-            match sys::resume(event.process, event.thread, true) {
+            match self.target.resume(event, true) {
                 Ok(()) => error,
                 Err(left) => Error::Frozen(Box::new(error), left),
             }
@@ -43,103 +34,99 @@ impl Session {
     /// are drained until the exit is reported. Every step is tried, and the
     /// first that failed is returned.
     fn finish(&mut self) -> Result<(), Error> {
-        sys::symbols_stop(self.process);
         if self.ended.is_some() {
             return Ok(());
         }
-        let mut failed = self.child.kill().err();
+        let mut failed = self.target.kill().err();
         if let Some(held) = self.held.take() {
-            failed = failed.or(sys::resume(self.pid, held.event, true).err());
+            failed = failed.or(self.target.resume(&held.event, true).err());
         }
         let limit = Duration::from_secs(10);
         let until = Instant::now() + limit;
         let mut exited = false;
         while !exited && Instant::now() < until {
-            let Some(event) = sys::wait(100) else {
-                continue;
-            };
-            // An event that is only drained hands over its file all the same.
-            // Its process and thread handles are the system's to close.
-            if let CREATE_PROCESS | LOAD_DLL = event.code {
-                let [file, ..] = event.words;
-                sys::close(file as usize);
+            match self.target.wait(Duration::from_millis(100)) {
+                Ok(Some(event)) => {
+                    failed = failed.or(self.target.resume(&event, true).err());
+                    exited = matches!(event.kind, EventKind::Exited(_));
+                }
+                Ok(None) => {}
+                // A wait that fails would fail again.
+                Err(error) => {
+                    failed = failed.or(Some(error));
+                    break;
+                }
             }
-            failed = failed.or(sys::resume(event.process, event.thread, true).err());
-            exited = event.code == EXIT_PROCESS;
         }
-        // Waiting for a process that did not exit would never return.
-        if exited {
-            failed = failed.or(self.child.wait().err());
-        } else if self.child.try_wait()?.is_none() {
+        if !exited {
             return Err(failed.map_or(Error::Timeout(limit), Error::Io));
         }
         failed.map_or(Ok(()), |error| Err(Error::Io(error)))
     }
 
     fn dispatch(&mut self, event: &Event) -> Result<Option<Ev>, Error> {
-        let word = |at: usize| match event.words.get(at) {
-            Some(held) => *held,
-            None => 0,
-        };
+        let reported = matches!(
+            event.kind,
+            EventKind::Trap { .. } | EventKind::Stepped | EventKind::Interrupted | EventKind::Fault
+        );
+        // Whatever the thread stepping over a trap reports, the step is over.
+        if reported
+            && self
+                .passing
+                .as_ref()
+                .is_some_and(|passing| passing.thread == event.thread)
+        {
+            self.release()?;
+        }
         let mut handled = true;
-        match event.code {
-            CREATE_PROCESS => {
+        match &event.kind {
+            EventKind::Started => {
                 self.main = event.thread;
                 self.threads.insert(event.thread);
-                sys::close(word(0) as usize);
             }
-            CREATE_THREAD => self.started_thread(event.thread)?,
-            EXIT_THREAD => self.ended_thread(event.thread)?,
-            LOAD_DLL => self.loaded(word(0), word(1))?,
-            UNLOAD_DLL => self.unloaded(word(0))?,
-            EXIT_PROCESS => {
-                let code = word(0) as u32;
-                self.ended = Some(code);
+            EventKind::ThreadStarted => self.started_thread(event.thread)?,
+            EventKind::ThreadExited => self.ended_thread(event.thread)?,
+            EventKind::Loaded { base, path } => self.loaded(*base, path.clone())?,
+            EventKind::Unloaded { base } => self.unloaded(*base)?,
+            EventKind::Exited(code) => {
+                self.ended = Some(*code);
                 self.passing = None;
-                sys::resume(event.process, event.thread, true)?;
-                self.child.wait()?;
+                self.target.resume(event, true)?;
                 if let Some(library) = self.library.as_ref().filter(|_| !self.seen) {
                     return Err(Error::NotLoaded(library.clone()));
                 }
-                return Ok(Some(Ev::Exited(code)));
+                return Ok(Some(Ev::Exited(*code)));
             }
-            EXCEPTION => {
-                let code = word(0) as u32;
-                let address = word(2);
-                // Whatever the thread stepping over a trap reports, the step
-                // is over.
-                if self
-                    .passing
-                    .as_ref()
-                    .is_some_and(|passing| passing.thread == event.thread)
+            // One nobody waits for any more goes by.
+            EventKind::Stepped => {
+                if self.stepping == Some(event.thread) {
+                    self.stepping = None;
+                    self.hold(event, event.thread, false);
+                    return Ok(Some(Ev::Step));
+                }
+                if let Some((thread, reported)) = &mut self.aside
+                    && *thread == event.thread
                 {
-                    self.release()?;
-                }
-                match code {
-                    // One nobody waits for any more goes by.
-                    SINGLE_STEP => {
-                        if self.stepping == Some(event.thread) {
-                            self.stepping = None;
-                            self.hold(event, event.thread);
-                            return Ok(Some(Ev::Step));
-                        }
-                        if let Some((thread, reported)) = &mut self.aside
-                            && *thread == event.thread
-                        {
-                            *reported = true;
-                        }
-                    }
-                    BREAKPOINT => {
-                        if let Some(found) = self.breakpoint(event, address)? {
-                            return Ok(Some(found));
-                        }
-                    }
-                    _ => handled = false,
+                    *reported = true;
                 }
             }
-            _ => {}
+            EventKind::Trap { address } => {
+                if let Some(found) = self.breakpoint(event, *address)? {
+                    return Ok(Some(found));
+                }
+            }
+            EventKind::Interrupted => {
+                if self.breaking {
+                    self.breaking = false;
+                    // It ran nothing to get here: a trap where it stands is
+                    // still to be hit.
+                    self.hold(event, self.main, true);
+                    return Ok(Some(Ev::Interrupted));
+                }
+            }
+            EventKind::Fault => handled = false,
         }
-        sys::resume(event.process, event.thread, handled)?;
+        self.target.resume(event, handled)?;
         Ok(None)
     }
 
@@ -149,33 +136,23 @@ impl Session {
         let ours = self.traps.contains_key(&address) || self.lifted.contains(&address);
         // It ran the trap before it was suspended for the step of another: it
         // runs it again, and is heard of, once that step is done.
-        if self.passing.is_some() && (ours || self.breaking) {
-            self.rewind(event.thread, address)?;
+        if self.passing.is_some() && ours {
+            self.target.jump(event.thread, address)?;
         } else if self.armed(address) {
-            self.rewind(event.thread, address)?;
-            self.hold(event, event.thread);
+            self.target.jump(event.thread, address)?;
+            self.hold(event, event.thread, false);
             return Ok(Some(Ev::Hit(address)));
         } else if ours {
             // Run the instruction the trap stood on.
-            self.rewind(event.thread, address)?;
-        } else if self.breaking {
-            self.breaking = false;
-            self.hold(event, self.main);
-            return Ok(Some(Ev::Interrupted));
+            self.target.jump(event.thread, address)?;
         }
         Ok(None)
-    }
-
-    /// Put `thread` back before the instruction at `address`.
-    fn rewind(&self, thread: u32, address: u64) -> Result<(), Error> {
-        let eflags = sys::registers(thread)?.eflags;
-        Ok(sys::jump(thread, address, eflags)?)
     }
 
     fn started_thread(&mut self, thread: u32) -> Result<(), Error> {
         self.threads.insert(thread);
         if let Some(passing) = &mut self.passing
-            && sys::suspend(thread)?
+            && self.target.suspend(thread)?
         {
             passing.held.push(thread);
         }
@@ -184,6 +161,7 @@ impl Session {
 
     fn ended_thread(&mut self, thread: u32) -> Result<(), Error> {
         self.threads.remove(&thread);
+        self.interrupted.retain(|held| held.0 != thread);
         let Some(passing) = &mut self.passing else {
             return Ok(());
         };
@@ -202,6 +180,7 @@ impl Session {
         };
         self.traps.clear();
         self.lifted.clear();
+        self.interrupted.clear();
         self.watch.unloaded();
         if let Some(tap) = &mut self.tap {
             tap.unloaded();
@@ -211,47 +190,29 @@ impl Session {
         }
         self.release()?;
         if module.symbols {
-            sys::symbols_unload(self.process, base)?;
+            self.target.unload_symbols(base)?;
         }
         Ok(())
     }
 
-    fn hold(&mut self, event: &Event, focus: u32) {
+    fn hold(&mut self, event: &Event, focus: u32, paused: bool) {
         self.held = Some(Held {
-            event: event.thread,
+            event: event.clone(),
             focus,
-            paused: focus != event.thread,
+            paused,
         });
     }
 
-    /// A library was mapped. The handle of its file is closed whatever came
-    /// of it.
-    fn loaded(&mut self, file: u64, base: u64) -> Result<(), Error> {
-        let file = file as usize;
-        let outcome = self.loaded_inner(file, base);
-        sys::close(file);
-        outcome
-    }
-
-    fn loaded_inner(&mut self, file: usize, base: u64) -> Result<(), Error> {
+    /// A library was mapped at `base` from the file at `path`.
+    fn loaded(&mut self, base: u64, path: PathBuf) -> Result<(), Error> {
         let Some(expected) = &self.library else {
             return Ok(());
         };
-        // Both names are resolved, so that two spellings of one file, the
-        // extended-length prefix included, are one and no other file is.
-        let Some(path) = sys::path_of(file) else {
-            return Ok(());
-        };
-        let same = match (path.canonicalize(), expected.canonicalize()) {
-            (Ok(found), Ok(wanted)) => found == wanted,
-            _ => false,
-        };
-        if !same {
+        if !sys::same_path(&path, expected) {
             return Ok(());
         }
         self.seen = true;
-        let loaded = sys::symbols_load(self.process, file, base);
-        match loaded {
+        match self.target.load_symbols(base, &path) {
             Ok(()) => {
                 self.module = Some(Module {
                     base,
@@ -291,20 +252,23 @@ impl Drop for Session {
 mod tests {
     use super::{Held, Session};
     use crate::Launch;
-    use std::os::windows::fs::OpenOptionsExt;
+    use crate::sys::{self, Event, EventKind};
     use std::path::PathBuf;
     use std::sync::Arc;
     use std::sync::atomic::AtomicBool;
     use std::sync::mpsc;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
-    /// A copy of this program, alone in a folder of its own.
-    fn copied(name: &str) -> std::io::Result<PathBuf> {
+    /// This program under another name, alone in a folder of its own. A link and
+    /// not a copy: a file open for writing cannot be run, and a process another
+    /// test starts meanwhile would hold it open.
+    fn linked(name: &str) -> std::io::Result<PathBuf> {
         let own = std::process::id().to_string();
-        let folder = std::env::temp_dir().join(["debugger-", name, "-", &own].concat());
+        let built = std::env::current_exe()?;
+        let folder = built.with_file_name(["debugger-", name, "-", &own].concat());
         std::fs::create_dir_all(&folder)?;
-        let program = folder.join([name, ".exe"].concat());
-        std::fs::copy(std::env::current_exe()?, &program)?;
+        let program = folder.join(name);
+        std::fs::hard_link(built, &program)?;
         Ok(program)
     }
 
@@ -313,71 +277,67 @@ mod tests {
         Launch {
             program,
             arguments: vec!["--list".into()],
-            log: PathBuf::from("NUL"),
+            log: PathBuf::from("/dev/null"),
             library: None,
             symbols: Vec::new(),
             pause: Arc::new(AtomicBool::new(false)),
         }
     }
 
-    /// An event that is only drained hands over the handle of its file too.
-    #[test]
-    fn ending_a_process_closes_the_files_its_events_handed_over()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let program = copied("drained")?;
-        let session = Session::launch(&untouched(program.clone()))?;
-        // Time for its creation to be waiting to be heard of.
-        std::thread::sleep(Duration::from_secs(1));
-        drop(session);
-        // A file can be opened sharing nothing only when no handle of it is left.
-        let alone = || {
-            std::fs::OpenOptions::new()
-                .read(true)
-                .share_mode(0)
-                .open(&program)
-        };
-        let until = Instant::now() + Duration::from_secs(10);
-        let mut opened = alone();
-        while opened.is_err() && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(100));
-            opened = alone();
-        }
-        drop(opened?);
-        std::fs::remove_file(&program)?;
-        Ok(program.parent().map_or(Ok(()), std::fs::remove_dir)?)
+    /// The processes of `program` that this one started and that are still
+    /// there, ended and not reaped included.
+    fn left(program: &str) -> std::io::Result<usize> {
+        let own = std::process::id();
+        let found = sys::processes()?.into_iter();
+        Ok(found
+            .filter(|held| held.parent == own && held.program == program)
+            .count())
+    }
+
+    fn removed(program: &PathBuf) -> std::io::Result<()> {
+        std::fs::remove_file(program)?;
+        program.parent().map_or(Ok(()), std::fs::remove_dir)
     }
 
     #[test]
-    fn a_process_whose_symbols_cannot_be_started_is_ended() -> Result<(), Box<dyn std::error::Error>>
-    {
-        let program = copied("refused")?;
-        let refused = Session::launch_with(&untouched(program.clone()), |_, _| {
+    fn ending_a_process_leaves_no_process_and_no_open_file()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let program = linked("drained")?;
+        let session = Session::launch(&untouched(program.clone()))?;
+        // Time for its first event to be waiting to be heard of.
+        std::thread::sleep(Duration::from_secs(1));
+        drop(session);
+        assert_eq!(left("drained")?, 0, "the process was left behind");
+        let mut open = 0;
+        for entry in std::fs::read_dir("/proc/self/fd")? {
+            // The descriptor that lists them is gone by the time it is read.
+            open +=
+                usize::from(std::fs::read_link(entry?.path()).is_ok_and(|held| held == program));
+        }
+        assert_eq!(open, 0, "the program is still open");
+        Ok(removed(&program)?)
+    }
+
+    #[test]
+    fn a_process_that_cannot_be_prepared_is_ended() -> Result<(), Box<dyn std::error::Error>> {
+        let program = linked("refused")?;
+        let refused = Session::launch_with(&untouched(program.clone()), |_| {
             Err(std::io::Error::other("refused"))
         });
-        assert!(refused.is_err());
-        let own = std::process::id();
-        let left = crate::sys::processes()?
-            .into_iter()
-            .filter(|held| held.parent == own && held.program == "refused.exe")
-            .count();
-        assert_eq!(left, 0, "the process was left behind");
-        std::fs::remove_file(&program)?;
-        Ok(program.parent().map_or(Ok(()), std::fs::remove_dir)?)
+        assert!(refused.is_err_and(|error| error.to_string() == "refused"));
+        assert_eq!(left("refused")?, 0, "the process was left behind");
+        Ok(removed(&program)?)
     }
 
     #[test]
     fn what_ending_a_process_could_not_do_is_reported() -> Result<(), Box<dyn std::error::Error>> {
-        let launch = Launch {
-            program: PathBuf::from("cmd"),
-            arguments: ["/c", "exit 0"].iter().map(Into::into).collect(),
-            log: PathBuf::from("NUL"),
-            library: None,
-            symbols: Vec::new(),
-            pause: Arc::new(AtomicBool::new(false)),
-        };
+        let launch = untouched(std::env::current_exe()?);
         // An event of no thread cannot be let go.
         let unknown = Held {
-            event: 0x7fff_fff0,
+            event: Event {
+                thread: 0x7fff_fff0,
+                kind: EventKind::Stepped,
+            },
             focus: 0,
             paused: false,
         };

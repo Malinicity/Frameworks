@@ -109,7 +109,7 @@ impl INode for ThemeInspector {
         }
         // A font in a file of its own, which the binary theme names.
         let mut face = FontFile::new_gd();
-        face.load_dynamic_font("C:/Windows/Fonts/comic.ttf");
+        face.load_dynamic_font("res://face.ttf");
         ResourceSaver::singleton()
             .save_ex(&face)
             .path("res://face_font.res")
@@ -261,6 +261,14 @@ fn settings(mode: &str, aspect: &str) -> String {
 }
 
 /// The game, with its two themes saved.
+/// A font most desktops carry, found the way the desktop finds it.
+fn serif_file() -> Made<PathBuf> {
+    let found = std::process::Command::new("fc-match")
+        .args(["--format=%{file}", "DejaVu Serif:book"])
+        .output()?;
+    Ok(PathBuf::from(String::from_utf8(found.stdout)?))
+}
+
 fn game(made: &Generated) -> Made<PathBuf> {
     let project = repository().join("target/game-project-widget-theme");
     {
@@ -278,6 +286,7 @@ fn game(made: &Generated) -> Made<PathBuf> {
         project.join("main.tscn"),
         "[gd_scene format=3]\n\n[node name=\"Main\" type=\"ThemeInspector\"]\n",
     )?;
+    std::fs::copy(serif_file()?, project.join("face.ttf"))?;
     ran(&project, &["--", "make"])?;
     Ok(project)
 }
@@ -426,8 +435,8 @@ fn a_preview_shows_the_themes_and_the_stretch_the_game_shows() -> Outcome {
     let [face] = kept.fonts.as_slice() else {
         return Err(["fonts: ", &kept.fonts.len().to_string()].concat().into());
     };
-    assert_eq!(face.name, "Comic Sans MS");
-    assert_eq!(*face.data, *std::fs::read("C:/Windows/Fonts/comic.ttf")?);
+    assert_eq!(face.name, "DejaVu Serif");
+    assert_eq!(*face.data, *std::fs::read(serif_file()?)?);
     assert_eq!((title.font, text.font), (Some(0), None));
     assert!(at(&kept, "Title")?.paint.missing.is_empty());
     // The outline and the shadow of the theme, of the letters and of a box.
@@ -471,7 +480,9 @@ fn a_preview_shows_the_themes_and_the_stretch_the_game_shows() -> Outcome {
         let mut across = (800..1200).map(|x| f64::from(x) / 2.0);
         let found = across.any(|x| {
             let mut down = (40..120).map(|y| f64::from(y) / 2.0);
-            down.any(|y| pixel(&kept, [x, y]).is_ok_and(|held| held == color))
+            // The edges of the letters are smoothed, so no pixel need have the color whole.
+            let near = |held: [u8; 4]| held.iter().zip(color).all(|(a, b)| a.abs_diff(b) < 32);
+            down.any(|y| pixel(&kept, [x, y]).is_ok_and(near))
         });
         assert!(found, "no {color:?} in the title");
     }

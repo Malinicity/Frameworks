@@ -85,9 +85,9 @@ li{margin:.25rem 0}
 code{font-family:var(--mono);font-size:.86em;background:var(--canvas);border:1px solid var(--grid);border-radius:3px;padding:.05em .35em;overflow-wrap:anywhere}
 pre{background:var(--canvas);border:1px solid var(--border);border-radius:6px;padding:.9rem 1.1rem;overflow:auto;line-height:1.5}
 pre code{background:none;border:0;padding:0;font-size:.85rem;overflow-wrap:normal}
-pre:has(code.lang-rust)::before,pre:has(code.lang-powershell)::before{display:block;font:600 .7rem var(--sans);color:var(--muted);letter-spacing:.08em;margin-bottom:.4rem}
+pre:has(code.lang-rust)::before,pre:has(code.lang-bash)::before{display:block;font:600 .7rem var(--sans);color:var(--muted);letter-spacing:.08em;margin-bottom:.4rem}
 pre:has(code.lang-rust)::before{content:"RUST"}
-pre:has(code.lang-powershell)::before{content:"POWERSHELL"}
+pre:has(code.lang-bash)::before{content:"SHELL"}
 .ui{display:inline-block;background:var(--control);border:1px solid var(--border);border-radius:4px;padding:0 .4em;font-size:.9em;line-height:1.5}
 kbd{display:inline-block;font-family:var(--mono);font-size:.8em;background:var(--raised);border:1px solid var(--node-border);border-bottom-width:2px;border-radius:4px;padding:0 .4em;line-height:1.5}
 .table-wrap{overflow-x:auto;margin:1.1rem 0}
@@ -219,7 +219,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <nav class="sidebar" aria-label="Contents">
 <div class="brand">
 <a href="#p-home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8 20 7.2v9.6L12 21.2 4 16.8V7.2z"/><path d="M4 7.2l8 4.4 8-4.4M12 11.6v9.6"/></svg>Frameworks Docs</a>
-<small>Windows x86_64 · Godot 4.8 · early development</small>
+<small>Linux x86_64 · Godot 4.8 · early development</small>
 </div>
 <div class="tools">
 <label for="single">Whole manual on one page</label>
@@ -323,7 +323,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <p class="lead">Draw your game's logic and ship it as native code. Frameworks is a desktop application for making Godot 4.8 games: you build behavior as graphs, Frameworks turns them into Rust, compiles them, and your game loads the result as a native library.</p>
 <div class="flow"><span>Your graphs</span><i>→</i><span>Rust source</span><i>→</i><span>Native library</span><i>→</i><span>Your Godot game</span></div>
 <figure><a class="zoom" href="img/editor-overview.jpg" target="_blank" title="Open at full size"><img src="img/editor-overview.jpg" alt="The Frameworks editor with a graph open" loading="lazy"></a><figcaption>The editor: project explorer, graph canvas, inspector and bottom panels.</figcaption></figure>
-<div class="admonition important"><p class="title">Early development</p><p>Windows x86_64 only, and there is no release yet. Read <a href="#p-status">What works and what does not</a> before you plan a game around a feature.</p></div>
+<div class="admonition important"><p class="title">Early development</p><p>Linux x86_64 only, and there is no release yet. Read <a href="#p-status">What works and what does not</a> before you plan a game around a feature.</p></div>
 <h2 id="p-home--start">Where to begin</h2>
 <p>Pick the line that sounds like you.</p>
 <div class="tiles">
@@ -369,7 +369,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <dd>A gameplay ability system written in Rust: tags, attributes, effects, abilities, costs, cooldowns, cues, targeting, tasks and networking. It is a port of the GAS_Engine addon.</dd>
 </dl>
 <p>Items and inventory, quests, dialogues, state trees and spatial queries are added when a game needs them.</p>
-<div class="admonition limit"><p class="title">Not available</p><p>Frameworks runs on Windows x86_64 only, and there is no release or installer: you build it from source. See <a href="#p-status">What works and what does not</a> and <a href="#p-install">Installing and requirements</a>.</p></div>
+<div class="admonition limit"><p class="title">Not available</p><p>Frameworks runs on Linux x86_64 only, and there is no release or installer: you build it from source. See <a href="#p-status">What works and what does not</a> and <a href="#p-install">Installing and requirements</a>.</p></div>
 
 <h2 id="p-introduction--pipeline">How your game is built<a class="anchor" href="#p-introduction--pipeline">¶</a></h2>
 <div class="flow"><span>Your graphs</span><i>→</i><span>Rust source</span><i>→</i><span>Native library (GDExtension)</span><i>→</i><span>Your Godot game</span></div>
@@ -410,7 +410,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <ul>
 <li>It is not a Godot editor plugin, and it does not replace the Godot editor. Scenes are composed as a tree with their transforms; there is no 2D or 3D scene viewport, and animation clips are authored in Godot.</li>
 <li>It is not a GDScript or C# tool. A project with scripts can be brought in, but the scripts are left as they are and such a project is not run or exported.</li>
-<li>It is not available for Linux or macOS.</li>
+<li>It is not available for any system other than Linux x86_64.</li>
 </ul>
 
 <h2 id="p-introduction--example">A complete game made with it<a class="anchor" href="#p-introduction--example">¶</a></h2>
@@ -458,7 +458,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <h2 id="p-status--limits">Limits<a class="anchor" href="#p-status--limits">¶</a></h2>
 <h3 id="p-status--limits-platform">Platform and scope<a class="anchor" href="#p-status--limits-platform">¶</a></h3>
 <div class="admonition limit"><p class="title">Not available</p><ul>
-<li>Platforms other than Windows x86_64.</li>
+<li>Platforms other than Linux x86_64.</li>
 <li>A release or installer: you build the editor from source.</li>
 <li>Running or translating scripts (GDScript, C#). A Godot project can be imported with its scripts in place, but a project that holds scripts or enabled editor plugins is not run or exported.</li>
 <li>Connecting to an open Godot editor.</li>
@@ -511,14 +511,12 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <div class="flow"><span>Your graphs</span><i>→</i><span>Rust source</span><i>→</i><span>Native library</span><i>→</i><span>Your Godot game</span></div>
 
 <h3 id="p-faq--platforms">Which operating systems are supported?<a class="anchor" href="#p-faq--platforms">¶</a></h3>
-<p>Windows x86_64 only. The editor runs on Windows and the games it builds and exports are Windows programs.</p>
-<div class="admonition limit"><p class="title">Not available</p><p>There is no Linux, macOS, web, Android or iOS version, neither of the editor nor of the games it exports.</p></div>
+<p>Linux x86_64 only, with GLIBC 2.35 or newer, a Wayland or X11 desktop and a Vulkan or OpenGL driver. The games the editor builds and exports are Linux programs.</p>
+<div class="admonition limit"><p class="title">Not available</p><p>There is no version for any other system (no macOS, web, Android or iOS), neither of the editor nor of the games it exports.</p></div>
 
 <h3 id="p-faq--release">Is there an installer or a release?<a class="anchor" href="#p-faq--release">¶</a></h3>
-<p>Not yet. Frameworks is in early development. You get the source and start the editor with Cargo. See <a href="#p-install">Installing and requirements</a>.</p>
-<pre><code class="lang-powershell">git clone https://github.com/Malinicity/Frameworks.git
-cd Frameworks
-cargo run --locked -p editor</code></pre>
+<p>Not yet. Frameworks is in early development. You start the editor with Cargo from the folder of its source. See <a href="#p-install">Installing and requirements</a>.</p>
+<pre><code class="lang-bash">cargo run --locked -p editor</code></pre>
 
 <h3 id="p-faq--price">What license is it under?<a class="anchor" href="#p-faq--price">¶</a></h3>
 <p>Mozilla Public License 2.0. See <a href="#p-license">License and third-party notices</a>.</p>
@@ -552,7 +550,7 @@ cargo run --locked -p editor</code></pre>
 <h2 id="p-faq--godot">Godot and your project<a class="anchor" href="#p-faq--godot">¶</a></h2>
 
 <h3 id="p-faq--godot-version">Which Godot do I need?<a class="anchor" href="#p-faq--godot-version">¶</a></h3>
-<p>A stable Godot 4.8 editor executable: <code>4.8.stable</code> or a patch such as <code>4.8.1.stable</code>. The Steam and the official builds both work. Release candidates, betas and other minor versions are refused.</p>
+<p>A stable Godot 4.8 editor executable: <code>4.8.stable</code> or a patch such as <code>4.8.1.stable</code>. The package of your distribution or the official build both work. Release candidates, betas and other minor versions are refused.</p>
 
 <h3 id="p-faq--godot-open">Do I need the Godot editor open?<a class="anchor" href="#p-faq--godot-open">¶</a></h3>
 <p>No. Frameworks never connects to an open Godot editor. Run starts your game in its own window. Importing, reading the engine catalog, editor tools and export start Godot without a window.</p>
@@ -569,7 +567,7 @@ cargo run --locked -p editor</code></pre>
 <p><span class="ui">Compile</span> turns graphs into Rust source and reports problems. <span class="ui">Build</span> also compiles the Rust into a native library (Debug or Release). <span class="ui">Run</span> builds and starts the game. See <a href="#p-build-run">Compile, build and run</a>.</p>
 
 <h3 id="p-faq--export">How do I ship my game?<a class="anchor" href="#p-faq--export">¶</a></h3>
-<p>Make a Windows Desktop export preset in Godot, then use <span class="ui">File › Export › Rust Native Release…</span> (or <span class="ui">Rust Native Debug…</span>) in Frameworks, or <code>editor export</code> on a command line. Exporting from Godot's own window checks nothing, so it can ship an old library or none. See <a href="#p-export">Exporting your game</a>.</p>
+<p>Make a Linux export preset in Godot (projects created from the welcome templates already have one), then use <span class="ui">File › Export › Rust Native Release…</span> (or <span class="ui">Rust Native Debug…</span>) in Frameworks, or <code>editor export</code> on a command line. Exporting from Godot's own window checks nothing, so it can ship an old library or none. See <a href="#p-export">Exporting your game</a>.</p>
 
 <h3 id="p-faq--multiplayer">Can I make multiplayer games?<a class="anchor" href="#p-faq--multiplayer">¶</a></h3>
 <p>Yes. Graphs have remote functions with permissions and checks, and hosting and joining over ENet and WebSocket. See <a href="#p-network">Multiplayer networking</a>.</p>
@@ -580,7 +578,7 @@ cargo run --locked -p editor</code></pre>
 <p>Building or running a project can execute Rust build scripts and native libraries that are in its folder, so a project runs nothing until you trust it. See <a href="#p-projects">Projects</a>.</p>
 
 <h3 id="p-faq--where-data">Where does Frameworks keep its own data?<a class="anchor" href="#p-faq--where-data">¶</a></h3>
-<p>Under <code>%LOCALAPPDATA%\Frameworks</code>: your preferences (<code>preferences.txt</code>), unsaved work kept for recovery, built libraries and the sandbox project. If the environment variable <code>FRAMEWORKS_STATE</code> is set, that folder is used instead.</p>
+<p>Under <code>$XDG_STATE_HOME/frameworks</code> (<code>~/.local/state/frameworks</code> when that variable is not set): your preferences (<code>preferences.txt</code>), unsaved work kept for recovery, built libraries and the sandbox project. If the environment variable <code>FRAMEWORKS_STATE</code> is set, that folder is used instead.</p>
 
 <h3 id="p-faq--git">Are documents friendly to version control?<a class="anchor" href="#p-faq--git">¶</a></h3>
 <p>Documents (<code>.fwdoc</code>) are a versioned text format, and the editor can compare two versions and do a reviewed three-way merge. See <a href="#p-recovery">Recovery, external changes, compare and merge</a>.</p>
@@ -592,7 +590,7 @@ cargo run --locked -p editor</code></pre>
 <p>A command is grey only while it cannot be used, for example <span class="ui">Stop, Build and Run</span> when no game is running, or <span class="ui">Project Settings…</span> with no project open.</p>
 
 <h3 id="p-faq--accessibility">Does it work with screen readers?<a class="anchor" href="#p-faq--accessibility">¶</a></h3>
-<p>Support on Windows is provided through AccessKit. See <a href="#p-accessibility">Accessibility and display</a> for keyboard use, screen readers and display scaling.</p>
+<p>Support is provided through AccessKit over AT-SPI; it has not yet been tried with a screen reader. See <a href="#p-accessibility">Accessibility and display</a> for keyboard use, screen readers and display scaling.</p>
 
 <h3 id="p-faq--automation">Can a script or an AI agent drive it?<a class="anchor" href="#p-faq--automation">¶</a></h3>
 <p>Yes: <code>editor api</code> and <code>editor mcp</code> query, edit, validate, compile, build and export a project, each kind of action behind its own permission. See <a href="#p-machine">Machine interface</a>.</p>
@@ -628,13 +626,13 @@ cargo run --locked -p editor</code></pre>
 <tr><td>The Rust standard library</td><td>Its own terms</td></tr>
 <tr><td><code>gas_core</code> and the other gameplay cores you use</td><td>The root license of Frameworks. <code>gas_core</code> is a port of GAS_Engine; keep its notices.</td></tr>
 </tbody></table></div>
-<p>An export writes <code>&lt;program&gt;.notices.txt</code> beside your game. <strong>Give that file to players with the game.</strong> The exported library links the C runtime statically, so players need no Rust, no editor and no Visual C++ redistributable. A Release library names no folder of the machine that built it, and an export refuses a library that does not hold to both rules.</p>
+<p>An export writes <code>&lt;program&gt;.notices.txt</code> beside your game. <strong>Give that file to players with the game.</strong> The exported library uses the C library of the player's system and asks for nothing newer than GLIBC 2.35, so players need only a Linux system with GLIBC 2.35 or newer: no Rust and no editor. A Release library names no folder of the machine that built it, and an export refuses a library that does not hold to both rules.</p>
 <p>Godot itself is MIT licensed: its own notices also apply to the game.</p>
 
 <h2 id="p-license--editor">Distributing the editor<a class="anchor" href="#p-license--editor">¶</a></h2>
 <p>If you give the editor to someone as a program, the packaging command <code>cargo xtask package</code> puts the required texts beside it: <code>NOTICES.txt</code> and the <code>licenses/</code> folder with the licenses of every crate it is linked from, and it fails when one is not covered. In particular:</p>
 <ul>
-<li>The three AccessKit crates derive from Chromium's accessibility code. Binary distribution must reproduce the Chromium Authors copyright notice, the three conditions and the disclaimer (<code>crates/editor/licenses/LICENSE.chromium</code>), in addition to the MIT or Apache-2.0 notice chosen for the crates.</li>
+<li>Some of the AccessKit crates derive from Chromium's accessibility code. Binary distribution must reproduce the Chromium Authors copyright notice, the three conditions and the disclaimer (<code>crates/editor/licenses/LICENSE.chromium</code>), in addition to the MIT or Apache-2.0 notice chosen for the crates.</li>
 <li><code>godot-rust</code> is MPL-2.0 per crate: keep its notices and meet the source obligations for covered files before distributing binaries.</li>
 <li>Review the complete resolved dependency graph, including the transitive dependencies of Iced, before you distribute.</li>
 </ul>
@@ -645,10 +643,9 @@ cargo run --locked -p editor</code></pre>
 <tr><td><a href="https://github.com/godotengine/godot/tree/4.8-stable">Godot 4.8</a></td><td>Engine target (external)</td><td>MIT</td><td>Yes</td></tr>
 <tr><td><a href="https://github.com/godot-rust/gdext/tree/v0.5.6">godot-rust 0.5.6</a></td><td>Engine binding</td><td>MPL-2.0</td><td>Yes</td></tr>
 <tr><td><a href="https://github.com/iced-rs/iced/tree/0.14.0">Iced 0.14.0</a></td><td>Editor interface</td><td>MIT</td><td>No</td></tr>
-<tr><td>AccessKit: <code>accesskit</code> 0.25.2, <code>accesskit_consumer</code> 0.39.3, <code>accesskit_windows</code> 0.35.3</td><td>Screen-reader support of the editor; adds <code>uuid</code>, <code>hashbrown</code>, <code>static_assertions</code>, the <code>windows</code> family</td><td>MIT OR Apache-2.0 (plus Chromium BSD 3-clause notice)</td><td>No</td></tr>
+<tr><td>AccessKit: <code>accesskit</code> 0.25.2, <code>accesskit_consumer</code> 0.39.3, <code>accesskit_atspi_common</code> 0.21.2, <code>accesskit_unix</code> 0.24.2</td><td>Screen-reader support of the editor; uses the <code>atspi</code> and <code>zbus</code> families, <code>uuid</code>, <code>hashbrown</code>, <code>static_assertions</code></td><td>MIT OR Apache-2.0 (<code>zbus</code> MIT), plus Chromium BSD 3-clause notice</td><td>No</td></tr>
 <tr><td><code>toml_edit</code> 0.25.21 (with <code>indexmap</code>, <code>toml_datetime</code>, <code>toml_parser</code>, <code>winnow</code>)</td><td>Reads Cargo configuration files to refuse ones that would change a build</td><td>MIT OR Apache-2.0 (<code>winnow</code> MIT)</td><td>No</td></tr>
 <tr><td><code>sha2</code> 0.11.3 (with RustCrypto <code>digest</code>, <code>typenum</code>)</td><td>Digests of files kept while a project is migrated</td><td>MIT OR Apache-2.0</td><td>No</td></tr>
-<tr><td><code>winapi-util</code> 0.1.11 (with <code>windows-sys</code>, <code>windows-link</code>)</td><td>File identity on Windows</td><td>Unlicense OR MIT</td><td>No</td></tr>
 <tr><td><code>allocation-counter</code> 0.8.1</td><td>Allocation measurement in tests only</td><td>See crate</td><td>No</td></tr>
 <tr><td><a href="https://github.com/CraterCrash/godot-orchestrator/tree/92d72754989e5367a470b29718b46c2d6ed12033">Orchestrator</a></td><td>Behavioral reference only</td><td>No code, tests or assets included</td><td>No</td></tr>
 </tbody></table></div>
@@ -672,82 +669,83 @@ cargo run --locked -p editor</code></pre>
 
 <h2 id="p-install--requirements">Requirements<a class="anchor" href="#p-install--requirements">¶</a></h2>
 <div class="table-wrap"><table><thead><tr><th>You need</th><th>Version and notes</th><th>Needed for</th></tr></thead><tbody>
-<tr><td>Windows</td><td>x86_64. The packaged editor states Windows 11.</td><td>Everything</td></tr>
+<tr><td>Linux</td><td>x86_64, C library GLIBC 2.35 or newer, a Wayland or X11 desktop and a Vulkan or OpenGL driver</td><td>Everything</td></tr>
 <tr><td><a href="https://git-scm.com/">Git</a></td><td>Any recent version</td><td>Getting the source</td></tr>
-<tr><td><a href="https://rustup.rs/">Rust through rustup</a></td><td>Exactly 1.100.1 for <code>x86_64-pc-windows-msvc</code> (the repository pins it)</td><td>Building the editor and every game</td></tr>
-<tr><td>Visual Studio Build Tools</td><td>The <em>Desktop development with C++</em> workload (x64 C++ tools) and a Windows SDK</td><td>Building the editor and every game</td></tr>
-<tr><td><a href="https://godotengine.org/download/windows/">Godot 4.8 stable</a></td><td>Steam or official build. <code>4.8.stable</code> or a 4.8 patch release; other versions are refused.</td><td>Building, running and exporting games. Not needed to build the editor itself.</td></tr>
-<tr><td>Disk space</td><td>About 10 GiB free on the drive of the state folder and about 5 GiB on the drive of Cargo's home (15 GiB if they are the same drive). Build folders grow to many gigabytes.</td><td>Building</td></tr>
+<tr><td><a href="https://rustup.rs/">Rust through rustup</a></td><td>Exactly 1.100.1 for <code>x86_64-unknown-linux-gnu</code> (the repository pins it)</td><td>Building the editor and every game</td></tr>
+<tr><td>C/C++ compiler and linker, C runtime development files</td><td><code>gcc</code> and <code>glibc</code>, from the package manager of your distribution</td><td>Building the editor and every game</td></tr>
+<tr><td><a href="https://godotengine.org/download/linux/">Godot 4.8 stable</a></td><td>The package of your distribution or the official build.<code>4.8.stable</code> or a 4.8 patch release; other versions are refused.</td><td>Building, running and exporting games. Not needed to build the editor itself.</td></tr>
+<tr><td>Disk space</td><td>About 10 GiB free on the volume of the state folder and about 5 GiB on the volume of Cargo's home (15 GiB if they are the same volume). Build folders grow to many gigabytes.</td><td>Building</td></tr>
 <tr><td>Godot export templates</td><td>For your exact Godot version</td><td>Exporting only</td></tr>
 </tbody></table></div>
-<p>Players of a finished game need none of this: no Rust, no editor and no Visual C++ redistributable.</p>
+<p>Players of a finished game need none of this: no Rust and no editor, only a Linux system with GLIBC 2.35 or newer.</p>
 
 <h2 id="p-install--source">Build and start the editor<a class="anchor" href="#p-install--source">¶</a></h2>
 <div class="admonition limit"><p class="title">No release yet</p><p>There is no installer or download. You build Frameworks from its source code.</p></div>
 <ol class="steps">
-<li>Install Git, rustup, Visual Studio Build Tools (with <em>Desktop development with C++</em> and a Windows SDK) and Godot 4.8.</li>
-<li>Get the source in PowerShell:
-<pre><code class="lang-powershell">git clone https://github.com/Malinicity/Frameworks.git
-cd Frameworks</code></pre></li>
+<li>Install Git, rustup, <code>gcc</code>, <code>glibc</code> with its development files and Godot 4.8.</li>
+<li>Open a terminal in the folder of the source:
+<pre><code class="lang-bash">cd /path/to/Frameworks</code></pre></li>
 <li>Build the editor together with its development library and start it. Replace the path with your Godot executable:
-<pre><code class="lang-powershell">cargo xtask editor --godot "C:\Godot\Godot_v4.8-stable_win64.exe" --open</code></pre></li>
+<pre><code class="lang-bash">cargo xtask editor --godot /usr/bin/godot --open</code></pre></li>
 <li>Continue with <a href="#p-first-launch">First launch and environment setup</a>.</li>
 </ol>
 <p>The first build compiles many dependencies and takes much longer than later ones. The path given with <code>--godot</code> is passed to the started editor as <code>GDRUST_GODOT_BIN</code>.</p>
 
 <h2 id="p-install--devlib">The development library<a class="anchor" href="#p-install--devlib">¶</a></h2>
-<p><strong>What it is:</strong> a small native Godot library of the editor's own, <code>frameworks_development.dll</code>. The editor places it in temporary projects whenever it starts Godot to check a library it built, to prove that your environment works, to run editor tools or to run a document in the sandbox. It is never installed in your project's exports.</p>
+<p><strong>What it is:</strong> a small native Godot library of the editor's own, <code>libframeworks_development.so</code>. The editor places it in temporary projects whenever it starts Godot to check a library it built, to prove that your environment works, to run editor tools or to run a document in the sandbox. It is never installed in your project's exports.</p>
 <p><code>cargo xtask editor --godot … --open</code> builds it for you. To build it yourself and then start the editor, run:</p>
-<pre><code class="lang-powershell">$env:GDRUST_GODOT_BIN = 'C:\Godot\Godot_v4.8-stable_win64.exe'
+<pre><code class="lang-bash">export GDRUST_GODOT_BIN=/usr/bin/godot
 cargo build --locked -p godot_adapter --features development --target-dir target/development
 cargo run --locked -p editor</code></pre>
-<p>A debug build of the editor looks for the library in this order: the file named by <code>FRAMEWORKS_DEVELOPMENT_LIBRARY</code>, <code>frameworks_development.dll</code> beside <code>editor.exe</code>, then <code>target/development/debug</code> or <code>release</code>. A release (packaged) editor looks only beside <code>editor.exe</code>. Rebuild the library after you update the source.</p>
+<p>A debug build of the editor looks for the library in this order: the file named by <code>FRAMEWORKS_DEVELOPMENT_LIBRARY</code>, <code>libframeworks_development.so</code> beside <code>editor</code>, then <code>target/development/debug</code> or <code>release</code> (where Cargo names it <code>libframeworks.so</code>). A release (packaged) editor looks only beside <code>editor</code>. Rebuild the library after you update the source.</p>
 
 <h2 id="p-install--package">Running a packaged copy on another computer<a class="anchor" href="#p-install--package">¶</a></h2>
-<p><code>cargo xtask package</code> builds a folder, <code>target/package/frameworks-editor</code>, that you can copy elsewhere. It names no path of your machine and needs no Visual C++ redistributable.</p>
+<p><code>cargo xtask package</code> builds a folder, <code>target/package/frameworks-editor</code>, that you can copy elsewhere. It names no path of your machine and asks for nothing newer than GLIBC 2.35.</p>
 <ol class="steps">
-<li>Copy the whole folder. Keep <code>frameworks_development.dll</code> beside <code>editor.exe</code>.</li>
-<li>Start <code>editor.exe</code>.</li>
-<li>On that machine install Rust 1.100.1, the MSVC build tools, the Windows SDK and Godot 4.8 to compile games. The editor detects them and says what is missing (see <a href="#p-first-launch--environment">environment check</a>).</li>
+<li>Copy the whole folder. Keep <code>libframeworks_development.so</code> beside <code>editor</code>.</li>
+<li>Start <code>./editor</code> from that folder. <code>README.txt</code> says how to add it to the applications of your desktop.</li>
+<li>On that machine install Rust 1.100.1, <code>gcc</code>, the <code>glibc</code> development files and Godot 4.8 to compile games. The editor detects them and says what is missing (see <a href="#p-first-launch--environment">environment check</a>).</li>
 </ol>
 <div class="table-wrap"><table><thead><tr><th>File in the package</th><th>Contents</th></tr></thead><tbody>
 <tr><td><code>README.txt</code></td><td>How to start</td></tr>
 <tr><td><code>REQUIRES.txt</code></td><td>What else the machine needs</td></tr>
 <tr><td><code>MANIFEST.txt</code></td><td>Version, revision, target, engine and how it was built</td></tr>
-<tr><td><code>SHA256SUMS.txt</code></td><td>SHA-256 of every other file (check with <code>certutil -hashfile &lt;file&gt; SHA256</code>)</td></tr>
+<tr><td><code>SHA256SUMS.txt</code></td><td>SHA-256 of every other file (check with <code>sha256sum --check SHA256SUMS.txt</code>)</td></tr>
+<tr><td><code>frameworks.desktop</code>, <code>frameworks.svg</code></td><td>The desktop entry and icon</td></tr>
 <tr><td><code>UPGRADE.txt</code></td><td>Installing a newer version and going back</td></tr>
 <tr><td><code>NOTICES.txt</code>, <code>licenses/</code></td><td>Third-party notices and licenses</td></tr>
 <tr><td><code>docs/llms.md</code>, <code>docs/SKILL.md</code></td><td>The machine interface and how an AI agent uses it</td></tr>
 </tbody></table></div>
 
 <h2 id="p-install--state">Where Frameworks keeps its files<a class="anchor" href="#p-install--state">¶</a></h2>
-<p>The <strong>state folder</strong> is <code>%LOCALAPPDATA%\Frameworks</code>, or the folder named by <code>FRAMEWORKS_STATE</code> if you set it. Nothing else is installed into the system.</p>
+<p>The <strong>state folder</strong> is <code>$XDG_STATE_HOME/frameworks</code>, else <code>~/.local/state/frameworks</code>, or the folder named by <code>FRAMEWORKS_STATE</code> if you set it. Nothing else is installed into the system.</p>
 <div class="table-wrap"><table><thead><tr><th>In the state folder</th><th>Holds</th></tr></thead><tbody>
 <tr><td><code>preferences.txt</code></td><td>Engine path, open project, reopen on startup, contrast, trusted project folders, bookmarks, palette favorites, debugger options</td></tr>
 <tr><td><code>recent-projects.txt</code></td><td>Recent projects and pins</td></tr>
 <tr><td><code>recent.txt</code></td><td>Recently used documents</td></tr>
-<tr><td><code>recovery\</code></td><td>Drafts of unsaved work (see <a href="#p-recovery">Recovery</a>)</td></tr>
-<tr><td><code>journals\</code></td><td>Records of saves of several documents, used to finish an interrupted one</td></tr>
-<tr><td><code>build\</code></td><td>Built libraries and the engine catalog</td></tr>
-<tr><td><code>sandbox\</code></td><td>The editor's own project that Run uses when no project is open</td></tr>
-<tr><td><code>templates\</code></td><td>Your own graph templates</td></tr>
-<tr><td><code>legacy-backup\</code></td><td>Copies of files removed from projects made with earlier versions</td></tr>
+<tr><td><code>recovery/</code></td><td>Drafts of unsaved work (see <a href="#p-recovery">Recovery</a>)</td></tr>
+<tr><td><code>journals/</code></td><td>Records of saves of several documents, used to finish an interrupted one</td></tr>
+<tr><td><code>build/</code></td><td>Built libraries and the engine catalog</td></tr>
+<tr><td><code>sandbox/</code></td><td>The editor's own project that Run uses when no project is open</td></tr>
+<tr><td><code>templates/</code></td><td>Your own graph templates</td></tr>
+<tr><td><code>legacy-backup/</code></td><td>Copies of files removed from projects made with earlier versions</td></tr>
 </tbody></table></div>
-<p>Without a state folder (no <code>LOCALAPPDATA</code> and no <code>FRAMEWORKS_STATE</code>), preferences and recent projects are not kept.</p>
+<p>Without a state folder (no <code>FRAMEWORKS_STATE</code>, and neither <code>XDG_STATE_HOME</code> nor <code>HOME</code> holds an absolute path), preferences and recent projects are not kept.</p>
 <div class="admonition tip"><p class="title">Tip</p><p>Set <code>FRAMEWORKS_STATE</code> to an empty folder before starting the editor to try something with a clean profile without touching your real preferences.</p></div>
 
 <h2 id="p-install--env">Environment variables<a class="anchor" href="#p-install--env">¶</a></h2>
 <div class="table-wrap"><table><thead><tr><th>Variable</th><th>Effect</th></tr></thead><tbody>
 <tr><td><code>FRAMEWORKS_STATE</code></td><td>Moves the whole state folder.</td></tr>
+<tr><td><code>XDG_STATE_HOME</code></td><td>When it is an absolute path and <code>FRAMEWORKS_STATE</code> is not set, the state folder is <code>frameworks</code> under it.</td></tr>
 <tr><td><code>FRAMEWORKS_PROJECT</code></td><td>A Godot project folder offered at startup as <span class="ui">Startup project</span> (or reopened, if <span class="ui">Reopen last project on startup</span> is on). A project remembered from your last session wins over it.</td></tr>
 <tr><td><code>GDRUST_GODOT_BIN</code></td><td>The Godot executable, used when none is chosen in Preferences. Required when building the development library or the whole workspace with plain Cargo.</td></tr>
 <tr><td><code>FRAMEWORKS_DEVELOPMENT_LIBRARY</code></td><td>Path of the development library. Read by debug builds only.</td></tr>
 <tr><td><code>FRAMEWORKS_TIMINGS</code></td><td>A file to which the editor appends how long each stage of a build request takes (tab separated: request token, stage, microseconds or <code>N/A</code>). Nothing is written without it.</td></tr>
-<tr><td><code>CARGO_HOME</code></td><td>Respected as Cargo's folder, otherwise <code>%USERPROFILE%\.cargo</code>.</td></tr>
+<tr><td><code>CARGO_HOME</code></td><td>Respected as Cargo's folder, otherwise <code>~/.cargo</code>.</td></tr>
 <tr><td><code>GODOT_EXE</code>, <code>FRAMEWORKS_AOT_TEMPLATES</code></td><td>Used only by the developer commands (<code>cargo xtask</code>). See <a href="#p-developing">Developing Frameworks</a>.</td></tr>
 </tbody></table></div>
 <h3 id="p-install--env-ignored">Variables a game build ignores<a class="anchor" href="#p-install--env-ignored">¶</a></h3>
-<p>So that a game library never depends on your personal compiler settings, builds remove these variables: <code>RUSTC</code>, <code>RUSTC_WRAPPER</code>, <code>RUSTC_WORKSPACE_WRAPPER</code>, <code>RUSTC_BOOTSTRAP</code>, <code>RUSTFLAGS</code>, <code>CARGO_ENCODED_RUSTFLAGS</code>, <code>LINK</code>, <code>_LINK_</code>, <code>CL</code>, <code>_CL_</code>, every <code>CARGO_PROFILE_*</code>, every <code>CARGO_TARGET_*</code> except <code>CARGO_TARGET_DIR</code> (which the build sets itself), and every <code>CARGO_BUILD_*</code> except <code>CARGO_BUILD_BUILD_DIR</code>, <code>_DEP_INFO_BASEDIR</code>, <code>_INCREMENTAL</code>, <code>_JOBS</code> and <code>_TARGET_DIR</code>. <span class="ui">Help › Environment Info…</span> lists the ones that are set.</p>
+<p>So that a game library never depends on your personal compiler settings, builds remove these variables: <code>RUSTC</code>, <code>RUSTC_WRAPPER</code>, <code>RUSTC_WORKSPACE_WRAPPER</code>, <code>RUSTC_BOOTSTRAP</code>, <code>RUSTFLAGS</code>, <code>CARGO_ENCODED_RUSTFLAGS</code>, <code>LIBRARY_PATH</code>, <code>COMPILER_PATH</code>, <code>GCC_EXEC_PREFIX</code>, every <code>CARGO_PROFILE_*</code>, every <code>CARGO_TARGET_*</code> except <code>CARGO_TARGET_DIR</code> (which the build sets itself), and every <code>CARGO_BUILD_*</code> except <code>CARGO_BUILD_BUILD_DIR</code>, <code>_DEP_INFO_BASEDIR</code>, <code>_INCREMENTAL</code>, <code>_JOBS</code> and <code>_TARGET_DIR</code>. <span class="ui">Help › Environment Info…</span> lists the ones that are set.</p>
 <p>A Cargo configuration file (<code>.cargo/config.toml</code>) that would change how the library is built is refused, and the message names the file and setting. These tables are allowed: <code>alias</code>, <code>cache</code>, <code>cargo-new</code>, <code>credential-alias</code>, <code>doc</code>, <code>future-incompat-report</code>, <code>gc</code>, <code>http</code>, <code>install</code>, <code>net</code>, <code>registries</code>, <code>registry</code>, <code>resolver</code>, <code>term</code>, and in <code>[build]</code> only <code>build-dir</code>, <code>dep-info-basedir</code>, <code>incremental</code>, <code>jobs</code> and <code>target-dir</code>.</p>
 
 <h2 id="p-install--upgrade">Upgrading and going back<a class="anchor" href="#p-install--upgrade">¶</a></h2>
@@ -826,12 +824,12 @@ cargo run --locked -p editor</code></pre>
 <p>Frameworks never overwrites a preferences file that changed behind its back. You may see <span class="ui">Preferences changed on disk and were not written · reload them in File &gt; Preferences</span>, <span class="ui">The preferences file is of another version · it is kept until preferences are reloaded</span>, <span class="ui">Another program is using the preferences file · reload preferences to save them</span> or <span class="ui">The preferences file could not be read · reload preferences to save them</span>. Press <span class="ui">Reload</span> (the open project is kept).</p>
 
 <h2 id="p-first-launch--environment">The authoring environment check<a class="anchor" href="#p-first-launch--environment">¶</a></h2>
-<p><strong>What it is:</strong> a check of everything needed to turn graphs into a game library. <strong>Why:</strong> compiling needs Rust, the Microsoft linker, the Windows SDK and Godot; the editor tells you what is missing instead of failing later. It never installs anything without your consent.</p>
+<p><strong>What it is:</strong> a check of everything needed to turn graphs into a game library. <strong>Why:</strong> compiling needs Rust, a C compiler and linker, the C runtime development files and Godot; the editor tells you what is missing instead of failing later. It never installs anything without your consent.</p>
 <p>Find it in <span class="ui">Preferences</span> and on the welcome hub. Press <span class="ui">Check environment</span>. The editor:</p>
 <ol class="steps">
 <li>asks Godot for its version;</li>
 <li>finds the pinned Rust toolchain (through rustup in Cargo's home or on <code>PATH</code>, else <code>rustc</code> and <code>cargo</code> on <code>PATH</code>);</li>
-<li>finds Visual Studio's C++ tools and Windows SDK (from a developer prompt if the editor was started in one, else through <code>vswhere.exe</code>);</li>
+<li>finds the compiler driver <code>cc</code> on <code>PATH</code> and asks it for the files of the C library and of GCC that a link takes;</li>
 <li>compiles, links and runs an empty test program;</li>
 <li>checks that the game's dependencies are available offline, and measures free disk space;</li>
 <li>if nothing is missing, <strong>verifies</strong>: it builds a tiny graph into a library, loads it in Godot and calls a function in it. Only then does it say <span class="ui">Ready</span>.</li>
@@ -851,12 +849,12 @@ cargo run --locked -p editor</code></pre>
 <h2 id="p-first-launch--rows">Parts, states and buttons<a class="anchor" href="#p-first-launch--rows">¶</a></h2>
 <div class="table-wrap"><table><thead><tr><th>Part</th><th>What is checked</th><th>Message when something is wrong</th><th>Buttons offered</th></tr></thead><tbody>
 <tr><td>Godot</td><td>A 4.8 stable editor executable</td><td><span class="ui">Select a Godot 4.8 stable editor executable.</span></td><td><span class="ui">Select engine</span> (focuses the field), <span class="ui">Download Godot</span></td></tr>
-<tr><td>Rustup (shown only when there is a problem)</td><td><code>rustup.exe</code></td><td><span class="ui">Rust is required to turn your graph into a native library.</span></td><td><span class="ui">Get rustup</span></td></tr>
-<tr><td>Rust, Cargo</td><td>Toolchain 1.100.1 for Windows x64</td><td><span class="ui">Rust is required to turn your graph into a native library.</span> / <span class="ui">This graph requires Rust and Cargo 1.100.1 for Windows x64.</span> / <span class="ui">Cargo cannot be used as it is configured.</span></td><td><span class="ui">Install required version</span> (wrong version) or <span class="ui">Set up authoring</span>. If the details name a Cargo configuration file and setting, remove that setting.</td></tr>
-<tr><td>C++ build tools</td><td>Microsoft linker and runtime libraries</td><td><span class="ui">Windows native build tools are missing. Your graph has not been changed.</span> / <span class="ui">The native linker could not build a test program.</span></td><td><span class="ui">Install build tools</span></td></tr>
-<tr><td>Windows SDK</td><td>Headers and libraries, all of one SDK version</td><td><span class="ui">The Windows SDK needed to link your game library is missing or incomplete.</span></td><td><span class="ui">Open setup</span></td></tr>
+<tr><td>Rustup (shown only when there is a problem)</td><td><code>rustup</code></td><td><span class="ui">Rust is required to turn your graph into a native library.</span></td><td><span class="ui">Get rustup</span></td></tr>
+<tr><td>Rust, Cargo</td><td>Toolchain 1.100.1 for Linux x86_64</td><td><span class="ui">Rust is required to turn your graph into a native library.</span> / <span class="ui">This graph requires Rust and Cargo 1.100.1 for Linux x86_64.</span> / <span class="ui">Cargo cannot be used as it is configured.</span></td><td><span class="ui">Install required version</span> (wrong version) or <span class="ui">Set up authoring</span>. If the details name a Cargo configuration file and setting, remove that setting.</td></tr>
+<tr><td>C/C++ linker</td><td>A GCC or Clang <code>cc</code> that makes programs for x86_64 Linux</td><td><span class="ui">The C compiler and linker are missing: install gcc with your package manager. Your graph has not been changed.</span> / <span class="ui">The native linker could not build a test program.</span></td><td>None (install it yourself)</td></tr>
+<tr><td>C runtime development files</td><td>The startup objects and libraries of glibc and GCC</td><td><span class="ui">The C runtime development files needed to link your game library are missing or incomplete: install glibc with your package manager.</span></td><td>None (install them yourself)</td></tr>
 <tr><td>Dependencies</td><td>Crates needed by the game library, offline</td><td><span class="ui">Required build dependencies are not available offline.</span></td><td><span class="ui">Download dependencies</span></td></tr>
-<tr><td>Disk space</td><td>Free space on the build drive and Cargo's home</td><td><span class="ui">There is not enough free space for authoring.</span> / <span class="ui">The free space for authoring could not be measured.</span></td><td>None (a warning only)</td></tr>
+<tr><td>Disk space</td><td>Free space on the build volume and Cargo's home</td><td><span class="ui">There is not enough free space for authoring.</span> / <span class="ui">The free space for authoring could not be measured.</span></td><td>None (a warning only)</td></tr>
 </tbody></table></div>
 <div class="table-wrap"><table><thead><tr><th>Row state</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><span class="ui">Ready</span></td><td>Present and proven by the verification.</td></tr>
@@ -864,29 +862,27 @@ cargo run --locked -p editor</code></pre>
 <tr><td><span class="ui">Not checked</span></td><td>Could not be looked at (something before it failed).</td></tr>
 <tr><td><span class="ui">Missing</span> / <span class="ui">Needs download</span></td><td>Not installed / dependencies not downloaded.</td></tr>
 <tr><td><span class="ui">Wrong version</span></td><td>Installed, but not the required version (or a configuration that changes builds).</td></tr>
-<tr><td><span class="ui">Unusable</span> / <span class="ui">Cannot link</span></td><td>Present but does not work / build tools or SDK cannot link.</td></tr>
+<tr><td><span class="ui">Unusable</span> / <span class="ui">Cannot link</span></td><td>Present but does not work / the compiler or the C library cannot link.</td></tr>
 <tr><td><span class="ui">Low space</span> / <span class="ui">Unverified</span></td><td>Warning about disk space, or something that could not be measured.</td></tr>
 </tbody></table></div>
-<p>Under the rows: <span class="ui">Check again</span>, <span class="ui">Show details</span> / <span class="ui">Hide details</span> (the technical cause) and <span class="ui">Copy diagnostics</span>. The copied text replaces your user folder with <code>%USERPROFILE%</code> and hides credentials in addresses, so you can paste it into a report.</p>
+<p>Under the rows: <span class="ui">Check again</span>, <span class="ui">Show details</span> / <span class="ui">Hide details</span> (the technical cause) and <span class="ui">Copy diagnostics</span>. The copied text writes your home folder as <code>~</code> and hides credentials in addresses, so you can paste it into a report.</p>
 
 <h2 id="p-first-launch--setup">Set up authoring<a class="anchor" href="#p-first-launch--setup">¶</a></h2>
 <p>The editor can run two things for you; everything else it opens as an official web page for you to install.</p>
 <ol class="steps">
 <li>Press <span class="ui">Set up authoring</span> (or <span class="ui">Install required version</span> / <span class="ui">Download dependencies</span>).</li>
 <li>Read <span class="ui">These commands will run:</span>
-<pre><code class="lang-text">rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal
-cargo fetch --locked --target x86_64-pc-windows-msvc</code></pre>
-Only the ones needed are listed. Terms are linked as <span class="ui">Rust licenses</span> and <span class="ui">Build Tools terms</span>.</li>
+<pre><code class="lang-text">rustup toolchain install 1.100.1-x86_64-unknown-linux-gnu --profile minimal
+cargo fetch --locked --target x86_64-unknown-linux-gnu</code></pre>
+Only the ones needed are listed. Terms are linked as <span class="ui">Rust licenses</span>.</li>
 <li>Press <span class="ui">Install</span>, or <span class="ui">Not now</span>.</li>
 <li>When it ends, the machine is checked and verified again.</li>
 </ol>
-<p>If nothing on the list can be run by the editor, you see <span class="ui">Install what is missing from its page, then check again</span>. Dependencies are fetched against the approved lockfile; if fetching would change it, setup refuses.</p>
+<p>If nothing on the list can be run by the editor, you see <span class="ui">Install what is missing from its page, then check again</span>. Install <code>gcc</code> and the <code>glibc</code> development files with the package manager of your distribution. Dependencies are fetched against the approved lockfile; if fetching would change it, setup refuses.</p>
 <div class="table-wrap"><table><thead><tr><th>Official page</th><th>Address</th></tr></thead><tbody>
 <tr><td>rustup</td><td><code>https://rustup.rs/</code></td></tr>
-<tr><td>Build tools</td><td><code>https://visualstudio.microsoft.com/downloads/</code></td></tr>
-<tr><td>Godot</td><td><code>https://godotengine.org/download/windows/</code></td></tr>
+<tr><td>Godot</td><td><code>https://godotengine.org/download/linux/</code></td></tr>
 <tr><td>Rust licenses</td><td><code>https://www.rust-lang.org/policies/licenses</code></td></tr>
-<tr><td>Build Tools terms</td><td><code>https://visualstudio.microsoft.com/license-terms/</code></td></tr>
 </tbody></table></div>
 <div class="admonition note"><p class="title">Note</p><p>Export templates are not part of this check; an export reports them when missing (see <a href="#p-export">Exporting</a>).</p></div>
 
@@ -942,7 +938,7 @@ entry graphs/main.fwdoc</code></pre>
 <div class="table-wrap"><table><thead><tr><th>File</th><th>Contents</th></tr></thead><tbody>
 <tr><td><code>graphs/main.fwdoc</code></td><td>The startup document: an <span class="ui">Event Graph</span> and a class <code>MainController</code> (extends <code>Node2D</code> or <code>Node3D</code>) with an empty <code>_ready</code> override, shown after creation.</td></tr>
 <tr><td><code>scenes/main.tscn</code></td><td>A root node <code>Main</code> of type <code>MainController</code>. 2D adds an enabled <code>Camera2D</code>; 3D adds a current <code>Camera3D</code> at (0, 2, 6) and a <code>DirectionalLight3D</code>.</td></tr>
-<tr><td><code>export_presets.cfg</code></td><td>A preset named <code>Windows</code> (platform <code>Windows Desktop</code>, x86_64) that excludes <code>*.fwks</code>, <code>*.fwdoc</code> and <code>FRAMEWORKS_MIGRATION.md</code>.</td></tr>
+<tr><td><code>export_presets.cfg</code></td><td>A preset named <code>Linux</code> (platform <code>Linux</code>, x86_64) that excludes <code>*.fwks</code>, <code>*.fwdoc</code> and <code>FRAMEWORKS_MIGRATION.md</code>.</td></tr>
 <tr><td><code>project.godot</code></td><td>Name, main scene <code>res://scenes/main.tscn</code> and Godot 4.8 feature.</td></tr>
 <tr><td><code>&lt;Name&gt;.fwks</code></td><td>The manifest, written last.</td></tr>
 </tbody></table></div>
@@ -950,7 +946,7 @@ entry graphs/main.fwdoc</code></pre>
 <h3 id="p-projects--new-errors">Messages of the form<a class="anchor" href="#p-projects--new-errors">¶</a></h3>
 <div class="table-wrap"><table><thead><tr><th>Message</th><th>What to do</th></tr></thead><tbody>
 <tr><td><span class="ui">Enter a project name.</span> / <span class="ui">Choose a parent location.</span></td><td>Fill the field.</td></tr>
-<tr><td><span class="ui">The name must be one folder name: no separators, reserved Windows names, control characters, or a leading or trailing space or dot.</span></td><td>Choose another name.</td></tr>
+<tr><td><span class="ui">The name must be one folder name: not "." or "..", with no slash and no control character.</span></td><td>Choose another name.</td></tr>
 <tr><td><span class="ui">The parent location is not a folder that exists.</span></td><td>Browse again.</td></tr>
 <tr><td><span class="ui">Something that is not a folder already has that name.</span></td><td>Rename or choose another place.</td></tr>
 <tr><td><span class="ui">That folder already has content. A new project needs it empty.</span></td><td>Use an empty or new folder (<span class="ui">Open Folder</span> looks at the existing one).</td></tr>
@@ -963,8 +959,8 @@ entry graphs/main.fwdoc</code></pre>
 <li><span class="ui">Open Project</span> (hub) or <span class="ui">File › Open Project…</span>: choose the <code>.fwks</code> file, or <code>project.godot</code> when there is no manifest or it is broken.</li>
 <li><span class="ui">File › Open Folder…</span>: choose a folder and let Frameworks decide what it is.</li>
 <li>Recent projects: double-click a tile, or select it and press <span class="ui">Open</span>.</li>
-<li>From a terminal or Explorer: pass one manifest path to the editor:
-<pre><code class="lang-powershell">editor.exe "C:\Games\Garden\Garden.fwks"</code></pre></li>
+<li>From a terminal: pass one manifest path to the editor:
+<pre><code class="lang-bash">editor "$HOME/Games/Garden/Garden.fwks"</code></pre></li>
 </ul>
 <p>While the folder is read you see <span class="ui">Inspecting…</span> with <span class="ui">Cancel</span>. Inspection writes nothing and runs nothing.</p>
 <div class="table-wrap"><table><thead><tr><th>Folder or file dialog</th><th>Button</th><th>Used by</th></tr></thead><tbody>
@@ -983,7 +979,7 @@ entry graphs/main.fwdoc</code></pre>
 <tr><td><span class="ui">Review Project</span></td><td>A Godot project with no manifest and no documents.</td><td>See <a href="#p-projects--import">Import</a></td></tr>
 <tr><td><span class="ui">Repair Project</span></td><td>The startup document is missing, unreadable, excluded or not declared while documents exist.</td><td>See <a href="#p-projects--upgrade">Repair</a></td></tr>
 <tr><td><span class="ui">More than one project file</span></td><td>Two or more <code>.fwks</code>, or an entry that cannot be one. <span class="ui">Keep one ordinary project file in the folder, then retry.</span></td><td><span class="ui">Retry</span></td></tr>
-<tr><td><span class="ui">The project cannot be opened</span></td><td>Unreadable or unsupported manifest, or an unsafe path (link or junction). The cause is shown.</td><td><span class="ui">Retry</span></td></tr>
+<tr><td><span class="ui">The project cannot be opened</span></td><td>Unreadable or unsupported manifest, or an unsafe path (a link). The cause is shown.</td><td><span class="ui">Retry</span></td></tr>
 <tr><td><span class="ui">The engine project is incomplete</span></td><td>A manifest without a readable <code>project.godot</code>.</td><td><span class="ui">Retry</span></td></tr>
 <tr><td><span class="ui">Project file not found</span></td><td><span class="ui">This is not the project file of its folder, or it is gone.</span></td><td><span class="ui">Locate…</span>, <span class="ui">Retry</span></td></tr>
 <tr><td><span class="ui">Choose a document</span></td><td>Documents in a folder that is no project; each opens on its own. Up to 12 are listed.</td><td><span class="ui">Open Document…</span></td></tr>
@@ -1218,7 +1214,7 @@ entry graphs/main.fwdoc</code></pre>
 </ul></div>
 
 <h2 id="p-key-concepts--big-picture">The big picture<a class="anchor" href="#p-key-concepts--big-picture">¶</a></h2>
-<p>Frameworks is a Windows desktop application for making Godot 4.8 games. You draw the game's behavior as graphs. Frameworks turns the graphs into Rust source code, compiles that code into a native library, and Godot loads the library like any other extension.</p>
+<p>Frameworks is a Linux desktop application for making Godot 4.8 games. You draw the game's behavior as graphs. Frameworks turns the graphs into Rust source code, compiles that code into a native library, and Godot loads the library like any other extension.</p>
 <div class="flow"><span>Your graphs</span><i>→</i><span>Rust source</span><i>→</i><span>Native library</span><i>→</i><span>Your Godot game</span></div>
 <p>Two consequences shape everything else:</p>
 <ul>
@@ -1388,7 +1384,7 @@ entry graphs/main.fwdoc</code></pre>
 <tr><td><code>project.godot</code></td><td>The Godot project. Its main scene is <code>res://scenes/main.tscn</code>.</td></tr>
 <tr><td><code>graphs/main.fwdoc</code></td><td>Your document, with a class <code>MainController</code> based on <code>Node2D</code> and an empty <code>_ready</code>.</td></tr>
 <tr><td><code>scenes/main.tscn</code></td><td>A scene whose root node <code>Main</code> is a <code>MainController</code>, with a <code>Camera2D</code>.</td></tr>
-<tr><td><code>export_presets.cfg</code></td><td>One export preset named <code>Windows</code>.</td></tr>
+<tr><td><code>export_presets.cfg</code></td><td>One export preset named <code>Linux</code>.</td></tr>
 </tbody></table></div>
 
 <h2 id="p-first-game--tour">2. Look around<a class="anchor" href="#p-first-game--tour">¶</a></h2>
@@ -1503,10 +1499,10 @@ entry graphs/main.fwdoc</code></pre>
 <ol class="steps">
 <li>In Godot, install the export templates once (<span class="ui">Editor › Manage Export Templates…</span>).</li>
 <li>In Frameworks save, then choose <span class="ui">File › Export › Rust Native Release…</span>.</li>
-<li>Under <span class="ui">Preset of the project</span> choose <span class="ui">Windows</span>.</li>
-<li>In <span class="ui">Game</span> type <code>out/game.exe</code>. The path is inside your project.</li>
+<li>Under <span class="ui">Preset of the project</span> choose <span class="ui">Linux</span>.</li>
+<li>In <span class="ui">Game</span> type <code>out/game.x86_64</code>. The path is inside your project.</li>
 <li>Choose <span class="ui">Export</span>. Frameworks builds the saved documents and lets Godot package the game.</li>
-<li>Give players all the files the export wrote to <code>out</code>, not only the <code>.exe</code>: the game needs its library beside it, and the notices file belongs with it.</li>
+<li>Give players all the files the export wrote to <code>out</code>, not only <code>game.x86_64</code>: the game needs its library beside it, and the notices file belongs with it.</li>
 </ol>
 <p>See <a href="#p-export">Exporting your game</a>.</p>
 
@@ -1555,15 +1551,14 @@ entry graphs/main.fwdoc</code></pre>
 <p>Aleteo uses visual programming only; it does not use GAS_Core.</p>
 
 <h2 id="p-example-aleteo--get">Get it and build it<a class="anchor" href="#p-example-aleteo--get">¶</a></h2>
-<p>The game lives on the <code>Flappy-Birds</code> branch of the Frameworks repository, which holds only the game. A ready-to-play <code>Aleteo-Windows.zip</code> is there too: extract everything into one folder and run <code>Aleteo.exe</code> with its <code>.dll</code> beside it.</p>
-<p>To build from source, place the framework and the game side by side:</p>
-<pre><code class="lang-powershell">git clone https://github.com/Malinicity/Frameworks.git Frameworks
-git clone -b Flappy-Birds --single-branch https://github.com/Malinicity/Frameworks.git Aleteo
+<p>The game lives on the <code>Flappy-Birds</code> branch of the Frameworks repository, which holds only the game. To play it, build it from source; to export it, the project needs a Linux export preset (add one in Godot if it has none).</p>
+<p>To build from source, place the framework and the game side by side. With the source of Frameworks in a folder called <code>Frameworks</code>, run these from the folder that holds it:</p>
+<pre><code class="lang-bash">git clone -b Flappy-Birds --single-branch https://github.com/Malinicity/Frameworks.git Aleteo
 cd Frameworks</code></pre>
 <p>Import the assets once, then compile:</p>
-<pre><code class="lang-powershell">&amp; "C:\path\to\Godot.exe" --headless --path ..\Aleteo\game --import</code></pre>
-<pre><code class="lang-powershell">cargo run --locked -p editor -- compile --project ..\Aleteo\game --godot "C:\path\to\Godot.exe" --profile debug --trust</code></pre>
-<p>To read the graphs in the editor, use <span class="ui">File › Open Project…</span> and choose <code>game\project.godot</code>. The folder has no <code>.fwks</code> manifest, so Frameworks adds one after you confirm.</p>
+<pre><code class="lang-bash">/usr/bin/godot --headless --path ../Aleteo/game --import</code></pre>
+<pre><code class="lang-bash">cargo run --locked -p editor -- compile --project ../Aleteo/game --godot /usr/bin/godot --profile debug --trust</code></pre>
+<p>To read the graphs in the editor, use <span class="ui">File › Open Project…</span> and choose <code>game/project.godot</code>. The folder has no <code>.fwks</code> manifest, so Frameworks adds one after you confirm.</p>
 <div class="admonition warning"><p class="title">Warning</p><p><code>--trust</code> and <span class="ui">Trust and Open</span> let Frameworks run the engine and the code of a project. Use them only for projects whose origin you know.</p></div>
 
 <h2 id="p-example-aleteo--structure">How it is put together<a class="anchor" href="#p-example-aleteo--structure">¶</a></h2>
@@ -1805,7 +1800,7 @@ cd Frameworks</code></pre>
 <ul>
 <li>It lists folders (except those whose name starts with a dot) and only the files that fit the task, for example <code>.fwdoc</code> files when you open a document.</li>
 <li>It shows at most 2,000 entries per folder and tells you how many are not listed. You can still open one of them by typing its name.</li>
-<li>When you save, a name Windows cannot create is refused with <span class="ui">Enter a valid file name.</span> This covers <code>&lt; &gt; : " / \ | ? *</code>, control characters, a leading space, a trailing dot or space, and device names such as <code>CON</code>, <code>NUL</code>, <code>COM1</code> or <code>LPT1</code>.</li>
+<li>When you save, a name that cannot be used is refused with <span class="ui">Enter a valid file name.</span> Only these are refused: an empty name, <code>.</code> or <code>..</code>, a slash and control characters. Paths are case-sensitive.</li>
 </ul>
 
 <h2 id="p-files--save">Saving<a class="anchor" href="#p-files--save">¶</a></h2>
@@ -1948,8 +1943,8 @@ cd Frameworks</code></pre>
 <tr><td><span class="ui">A file with that name already exists.</span></td><td>Choose another name.</td></tr>
 <tr><td><span class="ui">The file was changed by another program since it was opened.</span></td><td>See <a href="#p-recovery--external">External changes</a>.</td></tr>
 <tr><td><span class="ui">The written data could not be verified. The previous file was kept.</span></td><td>Retry; check the drive.</td></tr>
-<tr><td><span class="ui">That location now leads somewhere else. Choose it again.</span></td><td>A link or junction changed. Use <span class="ui">Save As…</span>.</td></tr>
-<tr><td><span class="ui">This drive cannot create a new file safely. Save to an NTFS or ReFS drive.</span></td><td>New files cannot be created on FAT or exFAT drives.</td></tr>
+<tr><td><span class="ui">That location now leads somewhere else. Choose it again.</span></td><td>A link changed. Use <span class="ui">Save As…</span>.</td></tr>
+<tr><td><span class="ui">This drive cannot save a file safely. Save to a Linux file system, such as ext4.</span></td><td>The file system does not offer what a safe save needs, as on FAT drives.</td></tr>
 <tr><td><span class="ui">The file operation stopped without reporting a result. Check the file and retry.</span></td><td>Look at the file, then retry.</td></tr>
 <tr><td><span class="ui">A save of this document is already in progress</span></td><td>Wait.</td></tr>
 <tr><td><span class="ui">That file is open in another document</span>, <span class="ui">Another document is being saved to that file</span></td><td>Choose a different file.</td></tr>
@@ -1991,14 +1986,14 @@ cd Frameworks</code></pre>
 <h2 id="p-recovery--safe-save">How a save is written<a class="anchor" href="#p-recovery--safe-save">¶</a></h2>
 <p>A save never writes over your file directly. It prepares the new content in a temporary file next to it, checks it, and only then puts it in place.</p>
 <div class="flow"><span>Write temporary file</span><i>→</i><span>Read it back and compare</span><i>→</i><span>Check your file is unchanged</span><i>→</i><span>Replace</span><i>→</i><span>Read the result back</span></div>
-<p>If any step before the replacement fails, your old file stays as it was. While the check runs, other programs cannot write to the file. This is why a save can tell you that the file changed instead of silently overwriting someone else's work.</p>
-<div class="admonition limit"><p class="title">Limit</p><p>Creating a <strong>new</strong> file safely needs a drive that supports hard links. On FAT or exFAT (many USB sticks) you see <span class="ui">This drive cannot create a new file safely. Save to an NTFS or ReFS drive.</span></p></div>
+<p>If any step before the replacement fails, your old file stays as it was. The replacement exchanges the two files in one step, and what was displaced is checked: if another program wrote to your file in the meantime, its content is put back. This is why a save can tell you that the file changed instead of silently overwriting someone else's work.</p>
+<div class="admonition limit"><p class="title">Limit</p><p>Saving safely needs a file system that supports hard links (for a new file) and the exchange of two files in one step (to replace one). Where one is missing, as on FAT drives, you see <span class="ui">This drive cannot save a file safely. Save to a Linux file system, such as ext4.</span></p></div>
 
 <h2 id="p-recovery--drafts">Recovery drafts<a class="anchor" href="#p-recovery--drafts">¶</a></h2>
 <p>A <em>recovery draft</em> is a private snapshot of a modified document. It is not a save: your <code>.fwdoc</code> file is not touched.</p>
 <ul>
 <li>About 1.5 seconds after you change a document, Frameworks writes its draft, and keeps it up to date while you work.</li>
-<li>Drafts are kept in <code>%LOCALAPPDATA%\Frameworks\recovery</code>, outside your project. If the environment variable <code>FRAMEWORKS_STATE</code> is set, they are in its <code>recovery</code> subfolder.</li>
+<li>Drafts are kept in <code>~/.local/state/frameworks/recovery</code> (under <code>$XDG_STATE_HOME</code> when it is set), outside your project. If the environment variable <code>FRAMEWORKS_STATE</code> is set, they are in its <code>recovery</code> subfolder.</li>
 <li>A draft is removed when the document is saved (or undone back to its saved state), when you close it and discard the changes, and when you exit normally.</li>
 <li>A draft stays behind when the application or the computer stops unexpectedly.</li>
 </ul>
@@ -2027,7 +2022,7 @@ cd Frameworks</code></pre>
 <p>If the check finds different content, you get the <a href="#p-recovery--external">changed file</a> question.</p>
 
 <h2 id="p-recovery--interrupted">Interrupted saves of several documents<a class="anchor" href="#p-recovery--interrupted">¶</a></h2>
-<p>Windows replaces one file at a time. So that <a href="#p-files--save-all">Save All</a> cannot leave you with half the documents new and half old, Frameworks first records what it is about to do (a <em>journal</em>) and removes the record when everything is written.</p>
+<p>Files are replaced one at a time. So that <a href="#p-files--save-all">Save All</a> cannot leave you with half the documents new and half old, Frameworks first records what it is about to do (a <em>journal</em>) and removes the record when everything is written.</p>
 <p>If a save stops part way, the unfinished set is noticed at the next start: <span class="ui">A save was interrupted · File &gt; Recover Interrupted Saves</span>. Nothing is written until you ask.</p>
 <ol class="steps">
 <li>Choose <span class="ui">File › Recover Interrupted Saves</span>. The command is enabled only when there is something to finish.</li>
@@ -2117,7 +2112,7 @@ cd Frameworks</code></pre>
 <tr><td><span class="ui">Recovery draft discarded</span></td><td>Done.</td></tr>
 <tr><td><span class="ui">Another editor already took that recovery draft</span></td><td>Look in the other window.</td></tr>
 <tr><td><span class="ui">That recovery draft changed since it was listed. Open Recover again</span></td><td>Run the command again.</td></tr>
-<tr><td><span class="ui">Recovery is unavailable: no user state folder was found</span></td><td>Neither <code>LOCALAPPDATA</code> nor <code>FRAMEWORKS_STATE</code> is set.</td></tr>
+<tr><td><span class="ui">Recovery is unavailable: no user state folder was found</span></td><td>None of <code>FRAMEWORKS_STATE</code>, <code>XDG_STATE_HOME</code> and <code>HOME</code> names a folder.</td></tr>
 <tr><td><span class="ui">Some entries in the recovery folder could not be read</span></td><td>Check the permissions of the folder.</td></tr>
 <tr><td><span class="ui">Finishing recovery data before exiting</span></td><td>Frameworks exits by itself in a moment.</td></tr>
 </tbody></table></div>
@@ -2555,7 +2550,7 @@ cd Frameworks</code></pre>
 <li><kbd>Ctrl</kbd>+<kbd>D</kbd> duplicates the selection slightly down and to the right, without touching the clipboard.</li>
 <li>Copying or duplicating a collapsed node also copies its body.</li>
 </ul>
-<div class="admonition limit"><p class="title">Limit</p><p>The clipboard is inside the editor, not the Windows clipboard, so you cannot paste nodes into another program or another running editor. Between documents, nodes of the language and of the engine paste; nodes that refer to variables, functions or other declarations of the source document may be refused.</p></div>
+<div class="admonition limit"><p class="title">Limit</p><p>The clipboard is inside the editor, not the system clipboard, so you cannot paste nodes into another program or another running editor. Between documents, nodes of the language and of the engine paste; nodes that refer to variables, functions or other declarations of the source document may be refused.</p></div>
 
 <h2 id="p-organizing--definition">Getting around<a class="anchor" href="#p-organizing--definition">¶</a></h2>
 <p>Double-click a node that uses a variable or a function (or press <kbd>F12</kbd> with it selected) to see its declaration in the Inspector. For a function or macro, press <span class="ui">Open body</span> there to open its graph.</p>
@@ -4087,7 +4082,7 @@ cd Frameworks</code></pre>
 <tr><td><span class="ui">Load · &lt;Structure&gt;</span></td><td>File</td><td>Exec, Missing, Damaged, Other version, Value, Version</td></tr>
 </tbody></table></div>
 <ul>
-<li><code>File</code> must start with <code>user://</code> and stay inside that folder. Names Windows does not allow are refused. A bad path is an <code>OutsidePlace</code> fault.</li>
+<li><code>File</code> must start with <code>user://</code> and stay inside that folder. A name with a control character, or the name <code>.frameworks-save</code>, is refused. A bad path is an <code>OutsidePlace</code> fault.</li>
 <li>Writing is safe: the new file replaces the old one in one step, and the previous one is kept in a private <code>.frameworks-save</code> folder. A file holding a different structure, or written by a later version, is not overwritten: <code>Failed</code> runs and a warning says the save did not complete.</li>
 <li>Files are limited to 64 MiB and 64 levels of nesting.</li>
 <li>Load changes nothing when the file is missing, damaged or from a later version. When reading an older version, fields are matched by identity (renaming a field keeps its data) and new fields get their starting values. <code>Version</code> says which version wrote the file.</li>
@@ -5157,7 +5152,7 @@ Potion,25,true
 <h2 id="p-build-run--needs">What you need first<a class="anchor" href="#p-build-run--needs">¶</a></h2>
 <ul>
 <li>For <span class="ui">Compile</span>: only an open document.</li>
-<li>For <span class="ui">Build</span> and <span class="ui">Run</span>: the Godot 4.8 executable chosen in <span class="ui">File › Preferences</span> (or named by the <code>GDRUST_GODOT_BIN</code> environment variable), the Rust toolchain and the C++ build tools. See <a href="#p-install">Installing and requirements</a> and <a href="#p-first-launch">First launch</a>.</li>
+<li>For <span class="ui">Build</span> and <span class="ui">Run</span>: the Godot 4.8 executable chosen in <span class="ui">File › Preferences</span> (or named by the <code>GDRUST_GODOT_BIN</code> environment variable), the Rust toolchain, the C compiler and linker and the C runtime development files. See <a href="#p-install">Installing and requirements</a> and <a href="#p-first-launch">First launch</a>.</li>
 <li>A project you trust. A project that came from elsewhere runs nothing until you allow it; until then native actions answer <code>Safe Mode · Native execution is disabled</code>. See <a href="#p-projects">Projects</a>.</li>
 </ul>
 <div class="admonition note"><p class="title">Note</p><p>Cargo builds offline, with a fixed lock file that ships with Frameworks. No build downloads or resolves dependencies of its own; the environment setup downloads them beforehand. The first build is much slower than the following ones.</p></div>
@@ -5206,10 +5201,10 @@ Potion,25,true
 <li>Follow the status next to the toolbar buttons: <code>Building…</code>, <code>Activating…</code>, <code>Installing…</code>, then <code>Built</code>.</li>
 </ol>
 <p><strong>Activation</strong> means that a freshly built library becomes the current one only after Godot has loaded it and it offers what was promised. A failed, canceled or interrupted build never replaces your last working library.</p>
-<p>Each successful build is a numbered <strong>generation</strong>, kept in <code>%LOCALAPPDATA%\Frameworks\build</code> (or under the folder named by <code>FRAMEWORKS_STATE</code>). If the same sources already produced a generation, it is reused without running Cargo again.</p>
+<p>Each successful build is a numbered <strong>generation</strong>, kept in the <code>build</code> folder of the <a href="#p-install--state">state folder</a> (by default <code>~/.local/state/frameworks/build</code>). If the same sources already produced a generation, it is reused without running Cargo again.</p>
 <p>Before it compiles a new generation, Frameworks removes old ones. It keeps the activated generations and the last two of each profile (<span class="ui">Debug</span>, <span class="ui">Release</span>); a library that a program still holds stays until a later build. Going back further than that compiles again.</p>
 <div class="admonition limit"><p class="title">Limit</p><p>Most of the build folder is Cargo's cache, in its <code>target</code> folder. It is kept so that builds stay fast, and no command cleans it. You can delete it while nothing builds; the next build then compiles everything again.</p></div>
-<p><span class="ui">Build › Build Settings…</span> chooses the profile, <span class="ui">Debug</span> or <span class="ui">Release</span>, which Build, Run and Export use. It also shows the target (Windows x86_64, MSVC), the Godot executable and the build folder; these three cannot be changed there.</p>
+<p><span class="ui">Build › Build Settings…</span> chooses the profile, <span class="ui">Debug</span> or <span class="ui">Release</span>, which Build, Run and Export use. It also shows the target (<span class="ui">Linux x86_64 · GNU</span>), the Godot executable and the build folder; these three cannot be changed there.</p>
 <p>If the front document is not part of your project, Build only builds the library and leaves your project alone. When your project has documents of its own, Output says: <code>This document is not saved in the project chosen in Preferences, which has documents of its own. It was not installed there.</code></p>
 
 <h2 id="p-build-run--installed">Where files are installed<a class="anchor" href="#p-build-run--installed">¶</a></h2>
@@ -5219,7 +5214,7 @@ Potion,25,true
     owner                                ownership marker
     frameworks_game.gdextension          tells Godot which library to load
     &lt;checksum&gt;-&lt;number&gt;/                one folder per installed library
-      (the .dll)
+      (the .so)
     state/                               records, journal and lock of the installer
   .godot/
     extension_list.cfg                   one line added:
@@ -5267,7 +5262,7 @@ Potion,25,true
 <p>A node class with a construction function has a <span class="ui">Preview construction</span> button. It builds and shows what the class makes in a temporary project of its own, without your project's autoloads or addons. Stop any running game first. See <a href="#p-structs-classes">Structures, enumerations and classes</a>.</p>
 
 <h2 id="p-build-run--sandbox">The sandbox project<a class="anchor" href="#p-build-run--sandbox">¶</a></h2>
-<p>The <strong>sandbox</strong> is a small Godot project that Frameworks owns, in <code>%LOCALAPPDATA%\Frameworks\sandbox</code> (or under <code>FRAMEWORKS_STATE</code>). It lets you try a document that has no game around it.</p>
+<p>The <strong>sandbox</strong> is a small Godot project that Frameworks owns, in the <code>sandbox</code> folder of the <a href="#p-install--state">state folder</a> (by default <code>~/.local/state/frameworks/sandbox</code>). It lets you try a document that has no game around it.</p>
 <ul>
 <li>Run uses it when no project is chosen, or when the front document is not part of a project that has documents of its own.</li>
 <li>It adds one instance of every compiled node class and then calls the function named <code>start</code>, if your document has one.</li>
@@ -5301,7 +5296,7 @@ Potion,25,true
 <p>The <span class="ui">Output</span> panel counts errors and warnings and has the switches <span class="ui">Errors</span>, <span class="ui">Warnings</span> and <span class="ui">Notes</span> to hide each group. When the machine lacks something, the lines say what, and a <span class="ui">Set up authoring</span> button opens the environment setup.</p>
 
 <h2 id="p-build-run--cli">From a command line<a class="anchor" href="#p-build-run--cli">¶</a></h2>
-<pre><code class="lang-powershell">editor compile --project C:\Games\Garden --godot C:\Godot\godot.exe --profile debug</code></pre>
+<pre><code class="lang-bash">editor compile --project ~/Games/Garden --godot /usr/bin/godot --profile debug</code></pre>
 <div class="admonition warning"><p class="title">Warning</p><p><code>editor compile</code> is not the <span class="ui">Compile</span> menu command. It builds the native library <em>and installs it</em> in the project, like <span class="ui">Build</span>.</p></div>
 <p>Add <code>--trust</code> for a project not yet allowed in the editor, and <code>--accept-changes</code> to let it rewrite scenes that use something that changed. See <a href="#p-cli">Command line</a>. Programs can use the <code>compile</code>, <code>build</code> and <code>publish</code> verbs of the <a href="#p-machine">machine interface</a>.</p>
 
@@ -5357,7 +5352,7 @@ Potion,25,true
 <dt>Build error</dt><dd>A message from the Rust compiler or Cargo while the generated code, or your handwritten modules, are compiled.</dd>
 <dt>Project warning</dt><dd>A name or file a document mentions that the Godot project does not have. It does not stop a build.</dd>
 <dt>Run-time fault</dt><dd>Something that went wrong while the game was running, such as a division by zero.</dd>
-<dt>Environment finding</dt><dd>Something your computer lacks to build at all, such as Rust or the C++ build tools. See <a href="#p-troubleshooting--environment">Troubleshooting</a>.</dd>
+<dt>Environment finding</dt><dd>Something your computer lacks to build at all, such as Rust or the C compiler and linker. See <a href="#p-troubleshooting--environment">Troubleshooting</a>.</dd>
 </dl>
 <div class="admonition note"><p class="title">Note</p><p>An incomplete program is valid to edit and to save. Errors only matter when you compile: <strong>any finding of severity Error stops compilation.</strong> Warnings do not, but an out-of-date import (<code>FW0029</code>) must be updated before you compile.</p></div>
 <div class="table-wrap"><table><thead><tr><th>Message</th><th>When it appears</th><th>Where</th></tr></thead><tbody>
@@ -5570,7 +5565,7 @@ Potion,25,true
 <tr><td><span class="ui">Async Trace…</span></td><td>none</td><td>Opens the <a href="#p-profiling--trace">Async Trace</a> view.</td><td>Always</td></tr>
 <tr><td><span class="ui">Profiler…</span></td><td>none</td><td>Opens the <a href="#p-profiling--profiler">Profiler</a> view.</td><td>Always</td></tr>
 </tbody></table></div>
-<div class="admonition note"><p class="title">Note</p><p>Step Over is <kbd>F8</kbd>, not <kbd>F10</kbd>, because Windows uses <kbd>F10</kbd> for its own window menu. You can change the keys. See <a href="#p-ref-shortcuts">Keyboard and mouse shortcuts</a>.</p></div>
+<div class="admonition note"><p class="title">Note</p><p>Step Over is <kbd>F8</kbd>, not <kbd>F10</kbd>. You can change the keys. See <a href="#p-ref-shortcuts">Keyboard and mouse shortcuts</a>.</p></div>
 
 <h2 id="p-debugging--panel">The Debugger panel<a class="anchor" href="#p-debugging--panel">¶</a></h2>
 <p>Open it with the <span class="ui">Debugger</span> tab of the bottom panel, with <span class="ui">View › Debugger</span>, or with any of the view commands of the Debug menu. It has five views, chosen with the buttons at the top:</p>
@@ -5849,7 +5844,7 @@ Potion,25,true
 
 <h2 id="p-debugging--limits">Limits<a class="anchor" href="#p-debugging--limits">¶</a></h2>
 <div class="admonition limit"><p class="title">Restrictions</p><ul>
-<li>Windows x86_64 only. A game on another machine cannot be followed, and nothing can attach to a game the editor did not start.</li>
+<li>Linux x86_64 only. A game on another machine cannot be followed, and nothing can attach to a game the editor did not start.</li>
 <li>A value cannot be changed from the debugger, and there is no expression evaluator.</li>
 <li>Conditions read flags and numbers only (Integer, Float, boolean), one value against one constant.</li>
 <li>A node without a line of its own in the generated code, mainly a pure node, cannot hold a breakpoint; it is reported as unavailable.</li>
@@ -6006,7 +6001,7 @@ Potion,25,true
 <section class="page" id="p-export">
 <nav class="crumbs"><a href="#p-home">Home</a><span>/</span><span>Build and test</span><span>/</span><span>Exporting your game</span></nav>
 <h1>Exporting your game<a class="anchor" href="#p-export">¶</a></h1>
-<p class="lead">Export builds your project, installs the library and has Godot package a Windows game, then checks the result before it replaces anything.</p>
+<p class="lead">Export builds your project, installs the library and has Godot package a Linux game, then checks the result before it replaces anything.</p>
 <div class="toc-local"><p>On this page</p><ul>
 <li><a href="#p-export--why">Why export from Frameworks</a></li>
 <li><a href="#p-export--before">Prepare the project</a></li>
@@ -6027,7 +6022,7 @@ Potion,25,true
 <h2 id="p-export--before">Prepare the project<a class="anchor" href="#p-export--before">¶</a></h2>
 <ol class="steps">
 <li>In Godot, install the export templates of Godot 4.8 (<span class="ui">Editor › Manage Export Templates</span> in Godot), unless your preset names custom templates.</li>
-<li>In Godot, open <span class="ui">Project › Export</span> and add a <span class="ui">Windows Desktop</span> preset. Give it a unique name. Its export path is what Frameworks proposes.</li>
+<li>In Godot, open <span class="ui">Project › Export</span> and add a <span class="ui">Linux</span> preset (projects created from the welcome templates already have one, called <code>Linux</code>). Give it a unique name. Its export path is what Frameworks proposes.</li>
 <li>Keep the preset's include filter empty or made of explicit extensions such as <code>*.csv</code>. A pattern that could pack authoring files (<code>.fwks</code>, <code>.fwdoc</code>, <code>frameworks_migration.md</code>) is refused.</li>
 <li>Remove scripts, script autoloads, enabled editor plugins and binary <code>.scn</code>/<code>.res</code> files. The project is inspected before Godot works on it.</li>
 </ol>
@@ -6037,25 +6032,25 @@ Potion,25,true
 <li>Choose your project and <strong>save all its documents</strong>. An export is made from the files.</li>
 <li>Choose <span class="ui">File › Export › Rust Native Debug…</span> or <span class="ui">File › Export › Rust Native Release…</span>. Release is what you give players.</li>
 <li>In the <span class="ui">Export the game · Debug</span> / <span class="ui">· Release</span> form, pick a preset under <span class="ui">Preset of the project</span>.</li>
-<li>Check <span class="ui">Game</span>, the program to write (for example <code>out/game.exe</code>). It must end in <code>.exe</code>; a relative path is taken from the project folder. Choosing another preset resets this field to the path of that preset.</li>
+<li>Check <span class="ui">Game</span>, the program to write (for example <code>out/game.x86_64</code>). It must end in <code>.x86_64</code>; a relative path is taken from the project folder. Choosing another preset resets this field to the path of that preset.</li>
 <li>Choose <span class="ui">Export</span>. If a file is already at that place, the button reads <span class="ui">Replace the game that is there</span> and the form asks <em>Replace files belonging to this earlier Frameworks export? Unrecognized or changed files will not be overwritten.</em></li>
 </ol>
-<p>The status shows <code>Exporting the game…</code>. The result is listed in <span class="ui">Output</span>, ending in a line such as <code>Exported "Game" (release) to … · game.exe, … · it holds the library that was built, generation 7, and no other</code>. To stop, use <span class="ui">Build › Cancel Build</span> or <span class="ui">Cancel build</span> in Output.</p>
+<p>The status shows <code>Exporting the game…</code>. The result is listed in <span class="ui">Output</span>, ending in a line such as <code>Exported "Game" (release) to … · game.x86_64, … · it holds the library that was built, generation 7, and no other</code>. To stop, use <span class="ui">Build › Cancel Build</span> or <span class="ui">Cancel build</span> in Output.</p>
 <div class="admonition note"><p class="title">Note</p><p>The export first builds every document of the project and installs the library in the project, as <a href="#p-build-run--build">Build</a> does. A project without documents is exported without a Frameworks library, unless it still has a <code>frameworks_generated</code> folder.</p></div>
 <h3 id="p-export--copies">Copies of the source and of a document<a class="anchor" href="#p-export--copies">¶</a></h3>
 <p><span class="ui">File › Export › Rust Source…</span> copies the last generated crate into a folder you choose. It warns when the source is older than the document, and asks before it replaces files. After another project is opened there is nothing to copy until you compile. <code>Cargo.lock</code> is included only if that source was built. Your handwritten modules are not included.</p>
 <p><span class="ui">File › Export › Graph Document…</span> writes a copy of the document. The tab stays on its own file, and an open document cannot be overwritten. The copy keeps the same document identity, so the chooser starts outside the project and a place inside the project is refused.</p>
 
 <h2 id="p-export--cli">Export from a command line<a class="anchor" href="#p-export--cli">¶</a></h2>
-<pre><code class="lang-powershell">editor export --project C:\Games\Garden --godot C:\Godot\godot.exe --profile release --preset Game --output C:\Builds\Garden\game.exe</code></pre>
+<pre><code class="lang-bash">editor export --project ~/Games/Garden --godot /usr/bin/godot --profile release --preset Linux --output ~/Builds/Garden/game.x86_64</code></pre>
 <div class="table-wrap"><table>
 <thead><tr><th>Argument</th><th>Required</th><th>Meaning</th></tr></thead>
 <tbody>
 <tr><td><code>--project DIR</code></td><td>yes</td><td>The Godot project folder.</td></tr>
 <tr><td><code>--godot EXE</code></td><td>yes</td><td>The Godot 4.8 executable.</td></tr>
 <tr><td><code>--profile debug|release</code></td><td>yes</td><td>Build profile.</td></tr>
-<tr><td><code>--preset NAME</code></td><td>yes</td><td>A Windows Desktop preset of the project.</td></tr>
-<tr><td><code>--output FILE</code></td><td>yes</td><td>The <code>.exe</code> to write. A relative path is taken from the current folder of the terminal, and it may lie outside the project.</td></tr>
+<tr><td><code>--preset NAME</code></td><td>yes</td><td>A Linux preset of the project.</td></tr>
+<tr><td><code>--output FILE</code></td><td>yes</td><td>The <code>.x86_64</code> program to write. A relative path is taken from the current folder of the terminal, and it may lie outside the project.</td></tr>
 <tr><td><code>--replace</code></td><td>no</td><td>Allows replacing the files of an earlier export.</td></tr>
 <tr><td><code>--trust</code></td><td>no</td><td>Allows a project not yet trusted in the editor, for this invocation only.</td></tr>
 <tr><td><code>--accept-changes</code></td><td>no</td><td>Allows rewriting scenes that use something that changed.</td></tr>
@@ -6071,7 +6066,7 @@ Potion,25,true
 <li>Godot ended successfully, produced the program and did not report a missing extension library.</li>
 <li>The game holds exactly the library that was just built, byte for byte, and no other Frameworks game library.</li>
 <li>It holds no editor or development library and no authoring file.</li>
-<li>The library does not need the Visual C++ redistributable, which a player may not have.</li>
+<li>The library would load on a player's machine: it needs only the C library of the system, nothing newer than GLIBC 2.35, and looks for libraries nowhere on your computer.</li>
 <li>A Release library names no folder of your computer.</li>
 <li>Libraries you declare in your own <code>.gdextension</code> files are present as built (for a project without documents).</li>
 <li>The project did not change while the game was made: documents, project settings and <code>export_presets.cfg</code>.</li>
@@ -6082,8 +6077,8 @@ Potion,25,true
 <div class="table-wrap"><table>
 <thead><tr><th>File next to the program</th><th>Purpose</th></tr></thead>
 <tbody>
-<tr><td>The program, its <code>.pck</code> and libraries</td><td>What the preset produces. Ship all of them together.</td></tr>
-<tr><td><code>&lt;program name&gt;.notices.txt</code> (for example <code>game.exe.notices.txt</code>)</td><td>License notices of what is linked into the library, written when the game has one. Ship it with the game.</td></tr>
+<tr><td>The program (<code>.x86_64</code>), its <code>.pck</code> and libraries (<code>.so</code>)</td><td>What the preset produces. Ship all of them together. Godot's console wrapper (<code>.sh</code>) is never part of an export.</td></tr>
+<tr><td><code>&lt;program name&gt;.notices.txt</code> (for example <code>game.x86_64.notices.txt</code>)</td><td>License notices of what is linked into the library, written when the game has one. Ship it with the game.</td></tr>
 <tr><td><code>&lt;program name&gt;.frameworks-export</code></td><td>The record of what this export wrote: names, sizes and checksums. Keep it; it is what allows a later replacement. Players do not need it.</td></tr>
 </tbody></table></div>
 
@@ -6111,10 +6106,10 @@ Potion,25,true
 <tbody>
 <tr><td><code>Choose the folder of your project in File &gt; Preferences first.</code></td><td>Choose a project.</td></tr>
 <tr><td><code>An export is made from the files of the project. Save all its documents first.</code></td><td><span class="ui">File › Save All</span>.</td></tr>
-<tr><td><code>The project has no Windows Desktop preset. Make one in Godot, in Project &gt; Export.</code></td><td>Add the preset.</td></tr>
-<tr><td><code>The project has no Windows Desktop preset called …</code></td><td>Check the preset name.</td></tr>
+<tr><td><code>The project has no Linux preset. Make one in Godot, in Project &gt; Export.</code></td><td>Add the preset.</td></tr>
+<tr><td><code>The project has no Linux preset called …</code></td><td>Check the preset name.</td></tr>
 <tr><td><code>The project has two presets called …</code></td><td>Rename one in Godot.</td></tr>
-<tr><td><code>Write where the game goes: a file that ends in .exe</code></td><td>Fix the <span class="ui">Game</span> field.</td></tr>
+<tr><td><code>Write where the game goes: a file that ends in .x86_64</code></td><td>Fix the <span class="ui">Game</span> field.</td></tr>
 <tr><td><code>The project or the preferences changed. Ask for the export again.</code></td><td>Close the form and open it again.</td></tr>
 <tr><td><code>export templates for this engine version are not installed</code></td><td>Install the templates in Godot.</td></tr>
 <tr><td><code>the preset names an export template that is not there</code></td><td>Fix the custom template path in the preset.</td></tr>
@@ -6128,14 +6123,14 @@ Potion,25,true
 <tr><td><code>Another Frameworks library is in that folder: …</code></td><td>Export to another place.</td></tr>
 <tr><td><code>Another export is writing into that folder</code></td><td>Wait for it.</td></tr>
 <tr><td><code>Godot could not export the project (exit code …):</code></td><td>Read Godot's lines below the message.</td></tr>
-<tr><td><code>Godot found no library for this game:</code></td><td>A declared extension has no file for Windows x86_64 in this profile.</td></tr>
+<tr><td><code>Godot found no library for this game:</code></td><td>A declared extension has no file for Linux x86_64 in this profile.</td></tr>
 <tr><td><code>The library declared in … was not built: …</code></td><td>Build your handwritten extension for that profile.</td></tr>
-<tr><td><code>The game library needs the Visual C++ redistributable, which a player may not have: …</code></td><td>Report it; see <a href="#p-troubleshooting">Troubleshooting</a>.</td></tr>
+<tr><td><code>The game library would not load on the machine of a player: …</code></td><td>The message names what it needs or where it looks. Report it; see <a href="#p-troubleshooting">Troubleshooting</a>.</td></tr>
 <tr><td><code>Export canceled · the game was not exported</code></td><td>You canceled it.</td></tr>
 </tbody></table></div>
 
 <h2 id="p-export--limits">Limits<a class="anchor" href="#p-export--limits">¶</a></h2>
-<div class="admonition limit"><p class="title">Limit</p><p>Export targets Windows x86_64 only, through a Windows Desktop preset. Other platforms are not available.</p></div>
+<div class="admonition limit"><p class="title">Limit</p><p>Export targets Linux x86_64 only, through a Linux preset. Other platforms are not available.</p></div>
 <div class="admonition seealso"><p class="title">See also</p><p><a href="#p-build-run">Compile, build and run</a>, <a href="#p-rust-modules">Handwritten Rust modules</a>, <a href="#p-license">License and third-party notices</a>.</p></div>
 <nav class="prevnext"><a class="prev" href="#p-profiling">← Profiling, tracing and watching</a><a class="next" href="#p-troubleshooting">Troubleshooting →</a></nav>
 </section>
@@ -6166,7 +6161,7 @@ Potion,25,true
 </ol>
 
 <h2 id="p-troubleshooting--environment">Missing tools<a class="anchor" href="#p-troubleshooting--environment">¶</a></h2>
-<p>The <span class="ui">Authoring environment</span> section of Preferences checks Godot, Rust, the C++ build tools, the Windows SDK, the dependencies and the disk. When a build is stopped by your computer, Output shows the reason and a <span class="ui">Set up authoring</span> button, and the section says <em>Run is waiting for this environment</em> or <em>Build is waiting for this environment</em>.</p>
+<p>The <span class="ui">Authoring environment</span> section of Preferences checks Godot, Rust, the C/C++ linker, the C runtime development files, the dependencies and the disk. When a build is stopped by your computer, Output shows the reason and a <span class="ui">Set up authoring</span> button, and the section says <em>Run is waiting for this environment</em> or <em>Build is waiting for this environment</em>.</p>
 <ol class="steps">
 <li>Press <span class="ui">Check environment</span> (or <span class="ui">Check again</span>).</li>
 <li>Use the button on each row that needs something, or <span class="ui">Set up authoring</span>. Frameworks shows the exact commands and waits for you to press <span class="ui">Install</span> (or <span class="ui">Not now</span>).</li>
@@ -6174,16 +6169,16 @@ Potion,25,true
 </ol>
 <div class="table-wrap"><table><thead><tr><th>Message</th><th>Cause</th><th>Fix</th></tr></thead><tbody>
 <tr><td><em>Rust is required to turn your graph into a native library.</em></td><td><code>rustup</code>, <code>rustc</code> or <code>cargo</code> is not there.</td><td><span class="ui">Get rustup</span>, install it, then <span class="ui">Check again</span>.</td></tr>
-<tr><td><em>This graph requires Rust and Cargo 1.100.1 for Windows x64.</em></td><td>The pinned toolchain is not installed.</td><td><span class="ui">Install required version</span>. It runs <code>rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal</code>.</td></tr>
+<tr><td><em>This graph requires Rust and Cargo 1.100.1 for Linux x86_64.</em></td><td>The pinned toolchain is not installed.</td><td><span class="ui">Install required version</span>. It runs <code>rustup toolchain install 1.100.1-x86_64-unknown-linux-gnu --profile minimal</code>.</td></tr>
 <tr><td><em>Cargo cannot be used as it is configured.</em></td><td>Your Cargo setup changes the build. See <a href="#p-troubleshooting--cargo-config">below</a>.</td><td>Remove the setting the details name.</td></tr>
-<tr><td><em>Windows native build tools are missing. Your graph has not been changed.</em></td><td>Visual Studio Build Tools, or their x64 C++ tools, are not installed.</td><td><span class="ui">Install build tools</span>, and select <em>Desktop development with C++</em> with a Windows SDK. Check again.</td></tr>
-<tr><td><em>The native linker could not build a test program.</em></td><td>The build tools are damaged or not the Microsoft linker.</td><td>Repair the installation with the Visual Studio Installer. Read <span class="ui">Show details</span>.</td></tr>
-<tr><td><em>The Windows SDK needed to link your game library is missing or incomplete.</em></td><td>No usable SDK, or two SDK versions mixed.</td><td><span class="ui">Open setup</span> and add a Windows SDK.</td></tr>
-<tr><td><em>Required build dependencies are not available offline.</em></td><td>The crates a game library needs were never downloaded.</td><td><span class="ui">Download dependencies</span>. It runs <code>cargo fetch --locked --target x86_64-pc-windows-msvc</code> and needs the network.</td></tr>
+<tr><td><em>The C compiler and linker are missing: install gcc with your package manager. Your graph has not been changed.</em></td><td>There is no <code>cc</code> on <code>PATH</code>.</td><td>Install <code>gcc</code> with your package manager. Check again.</td></tr>
+<tr><td><em>The native linker could not build a test program.</em></td><td><code>cc</code> does not work, is not a GCC or Clang for x86_64 Linux, or its test program fails.</td><td>Repair or reinstall the compiler. Read <span class="ui">Show details</span>.</td></tr>
+<tr><td><em>The C runtime development files needed to link your game library are missing or incomplete: install glibc with your package manager.</em></td><td>A startup object or library of glibc or GCC is not there.</td><td>Install the package the details name (<code>glibc</code> or <code>gcc</code>). Check again.</td></tr>
+<tr><td><em>Required build dependencies are not available offline.</em></td><td>The crates a game library needs were never downloaded.</td><td><span class="ui">Download dependencies</span>. It runs <code>cargo fetch --locked --target x86_64-unknown-linux-gnu</code> and needs the network.</td></tr>
 <tr><td><em>Select a Godot 4.8 stable editor executable.</em></td><td>No Godot, or a wrong one.</td><td><span class="ui">Select engine</span> or <span class="ui">Download Godot</span>. See <a href="#p-troubleshooting--godot">Godot</a>.</td></tr>
 <tr><td><em>Export templates for this Godot version are missing.</em></td><td>Needed only to export.</td><td>Install them in Godot (<span class="ui">Editor › Manage Export Templates</span>). Building and running do not need them.</td></tr>
-<tr><td><em>There is not enough free space for authoring.</em></td><td>A warning: less than about 10 GiB free for built libraries, or about 5 GiB for Cargo's home (about 15 GiB when both are on the same drive).</td><td>Free space on the drive named in the details.</td></tr>
-<tr><td><em>The free space for authoring could not be measured.</em></td><td>A warning; the drive did not answer.</td><td>Check the drive.</td></tr>
+<tr><td><em>There is not enough free space for authoring.</em></td><td>A warning: less than about 10 GiB free for built libraries, or about 5 GiB for Cargo's home (about 15 GiB when both are on the same volume).</td><td>Free space on the volume of the folder named in the details.</td></tr>
+<tr><td><em>The free space for authoring could not be measured.</em></td><td>A warning; the volume did not answer.</td><td>Check the drive.</td></tr>
 <tr><td><em>The native build failed. Your last working library is unchanged.</em></td><td>A failure that is none of the above.</td><td>Read the Rust messages in Output, then <span class="ui">Copy diagnostics</span> if you need help.</td></tr>
 </tbody></table></div>
 <p>Each row of the report is labelled <span class="ui">Ready</span>, <span class="ui">Detected</span>, <span class="ui">Not checked</span>, <span class="ui">Missing</span>, <span class="ui">Needs download</span>, <span class="ui">Wrong version</span>, <span class="ui">Cannot link</span>, <span class="ui">Unusable</span>, <span class="ui">Low space</span> or <span class="ui">Unverified</span>.</p>
@@ -6191,7 +6186,7 @@ Potion,25,true
 
 <h2 id="p-troubleshooting--cargo-config">Cargo configuration refused<a class="anchor" href="#p-troubleshooting--cargo-config">¶</a></h2>
 <p>Message: <code>FILE sets KEY, which changes how a game library is built</code> (or <code>FILE cannot be read: …</code>).</p>
-<p>A Cargo configuration file that applies to the build sets something such as compiler flags or a linker. Open the file the message names and remove that key, or move the setting to a project where it applies. Environment variables such as <code>RUSTFLAGS</code>, <code>RUSTC</code>, <code>RUSTC_WRAPPER</code>, <code>LINK</code>, <code>CL</code>, <code>CARGO_PROFILE_*</code> and most <code>CARGO_BUILD_*</code> are simply not passed to the game build.</p>
+<p>A Cargo configuration file that applies to the build sets something such as compiler flags or a linker. Open the file the message names and remove that key, or move the setting to a project where it applies. Environment variables such as <code>RUSTFLAGS</code>, <code>RUSTC</code>, <code>RUSTC_WRAPPER</code>, <code>LIBRARY_PATH</code>, <code>COMPILER_PATH</code>, <code>CARGO_PROFILE_*</code> and most <code>CARGO_BUILD_*</code> are simply not passed to the game build.</p>
 
 <h2 id="p-troubleshooting--godot">Godot not found or refused<a class="anchor" href="#p-troubleshooting--godot">¶</a></h2>
 <p>Frameworks uses the executable chosen in <span class="ui">File › Preferences…</span> (<span class="ui">Godot 4.8 executable</span>); if none is chosen, the environment variable <code>GDRUST_GODOT_BIN</code>. Preferences shows which one is used.</p>
@@ -6199,7 +6194,7 @@ Potion,25,true
 <tr><td><em>Choose the Godot 4.8 executable in File &gt; Preferences to build and run the game</em> / <em>Not set · Build and Run need the Godot 4.8 executable</em></td><td>Choose the executable file in Preferences.</td></tr>
 <tr><td><em>GDRUST_GODOT_BIN does not name a file</em></td><td>Correct or delete the variable, or choose the executable in Preferences.</td></tr>
 <tr><td><em>The engine chosen in Settings is not a file · open File &gt; Preferences</em></td><td>Godot was moved or updated. Choose it again.</td></tr>
-<tr><td><em>The engine must be the Godot executable file</em></td><td>Pick the <code>.exe</code>, not its folder.</td></tr>
+<tr><td><em>The engine must be the Godot executable file</em></td><td>Pick the executable file, not its folder.</td></tr>
 <tr><td><em>a Godot 4.8 stable editor is required, this executable says …</em></td><td>Use <code>4.8.stable</code> or a 4.8 patch release. Other versions, betas and release candidates are refused.</td></tr>
 </tbody></table></div>
 
@@ -6207,7 +6202,7 @@ Potion,25,true
 <p>Symptom: a bar reading <em>Safe Mode · Native execution is disabled</em> and Build, Run or export are refused.</p>
 <p>Building or running a project can execute Rust build scripts, procedural macros and native libraries from its folder. Press <span class="ui">Trust Project</span> on the bar only if you know where the project comes from. Trust is kept for that folder, so a moved or copied project asks again.</p>
 <div class="table-wrap"><table><thead><tr><th>Message</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><em>Project opened in Safe Mode. Trust could not be saved.</em></td><td>The preferences file could not be written. Check that <code>%LOCALAPPDATA%\Frameworks</code> is writable and trust again.</td></tr>
+<tr><td><em>Project opened in Safe Mode. Trust could not be saved.</em></td><td>The preferences file could not be written. Check that the <a href="#p-install--state">state folder</a> (by default <code>~/.local/state/frameworks</code>) is writable and trust again.</td></tr>
 <tr><td><em>Preferences changed on disk and were not written · reload them in File &gt; Preferences</em></td><td>Another window changed the preferences. Open Preferences and reload.</td></tr>
 </tbody></table></div>
 <p>See <a href="#p-projects">Projects</a>.</p>
@@ -6265,10 +6260,10 @@ Potion,25,true
 <div class="table-wrap"><table><thead><tr><th>Message</th><th>Fix</th></tr></thead><tbody>
 <tr><td><em>Choose the folder of your project in File &gt; Preferences first.</em></td><td>Choose the project.</td></tr>
 <tr><td><em>An export is made from the files of the project. Save all its documents first.</em></td><td><span class="ui">File › Save All</span> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>).</td></tr>
-<tr><td><em>The project has no Windows Desktop preset. Make one in Godot, in Project &gt; Export.</em> / <em>… has no Windows Desktop preset called NAME</em></td><td>Create the preset in Godot.</td></tr>
+<tr><td><em>The project has no Linux preset. Make one in Godot, in Project &gt; Export.</em> / <em>… has no Linux preset called NAME</em></td><td>Create the preset in Godot.</td></tr>
 <tr><td><em>The project has two presets called NAME</em></td><td>Rename one in Godot.</td></tr>
-<tr><td><em>Write where the game goes: a file that ends in .exe</em> / <em>The game is a program: its name ends in .exe</em></td><td>Give an output file ending in <code>.exe</code>.</td></tr>
-<tr><td><em>export templates for this engine version are not installed</em> / <em>the preset names an export template that is not there</em></td><td>Install the templates in Godot (normally under <code>%APPDATA%\Godot\export_templates\4.8.stable</code>; a self-contained Godot keeps them beside itself in <code>editor_data</code>), or fix the custom template path in the preset.</td></tr>
+<tr><td><em>Write where the game goes: a file that ends in .x86_64</em> / <em>The game is a program: its name ends in .x86_64</em></td><td>Give an output file ending in <code>.x86_64</code>.</td></tr>
+<tr><td><em>export templates for this engine version are not installed</em> / <em>the preset names an export template that is not there</em></td><td>Install the templates in Godot (<code>linux_debug.x86_64</code> and <code>linux_release.x86_64</code>, normally under <code>~/.local/share/godot/export_templates/4.8.stable</code>, or under <code>$XDG_DATA_HOME</code> when it is set; a self-contained Godot keeps them beside itself in <code>editor_data</code>), or fix the custom template path in the preset.</td></tr>
 <tr><td><em>Godot found no library for this game:</em>, or Godot's export warns it found no library</td><td>A library declared by a <code>.gdextension</code> is missing for that profile. Use <span class="ui">File › Export</span>, which builds first. If you export from Godot itself, run each profile (Debug and Release) once from the editor after your last change to the graphs. A handwritten game must have built the library its <code>.gdextension</code> declares.</td></tr>
 <tr><td><em>The project holds what only development runs. Remove it before exporting: …</em></td><td>Remove the listed <code>addons/frameworks_bridge</code> folder or <code>frameworks_development</code> extension.</td></tr>
 <tr><td><em>The project holds code that Frameworks does not run, or files it cannot verify. Correct them: …</em></td><td>Remove the scripts and enabled editor plugins listed; rewrite their behavior as graphs or Rust.</td></tr>
@@ -6292,7 +6287,7 @@ Potion,25,true
 
 <h2 id="p-troubleshooting--report">Reporting a problem<a class="anchor" href="#p-troubleshooting--report">¶</a></h2>
 <ol class="steps">
-<li>In <span class="ui">File › Preferences…</span>, run the environment check and press <span class="ui">Copy diagnostics</span>. The text has the versions and findings, with your user folder written as <code>%USERPROFILE%</code> and passwords in addresses removed.</li>
+<li>In <span class="ui">File › Preferences…</span>, run the environment check and press <span class="ui">Copy diagnostics</span>. The text has the versions and findings, with your home folder written as <code>~</code> and passwords in addresses removed.</li>
 <li><span class="ui">Help › Environment Info…</span> shows what a build uses on this computer.</li>
 <li>Add the exact messages from Output, their codes, and the steps to reproduce.</li>
 <li>Always report a message with code <code>FC0099</code> or the fault <em>The compiled code did not hold</em>: your graph is not the cause.</li>
@@ -8484,7 +8479,7 @@ impl Hand {
 <li>Wait for <code>The catalog of the engine is up to date</code>. While it works, the palette shows <span class="ui">Cancel</span> and the status <code>Asking the engine what it offers…</code>.</li>
 <li>Search the palette for the class or method you need.</li>
 </ol>
-<p>Godot is started headless on a temporary project that holds only the extension descriptors and their libraries. Your settings, autoloads, plugins and main scene are not loaded. Each extension needs a library for the Windows x86_64 <em>editor debug</em> build, inside the project, as a plain file (no links). A library may weigh up to 1 GiB and a descriptor up to 1 MiB.</p>
+<p>Godot is started headless on a temporary project that holds only the extension descriptors and their libraries. Your settings, autoloads, plugins and main scene are not loaded. Each extension needs a library for the Linux x86_64 <em>editor debug</em> build, inside the project, as a plain file (no links). A library may weigh up to 1 GiB and a descriptor up to 1 MiB.</p>
 <p>Classes that your graph documents declare are taken from the documents, not from the catalog. Static and variadic functions of an extension class can be used as nodes; a variadic one receives only the parameters it declares. The engine's script and expression classes are not offered.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Palette header or status</th><th>Meaning</th></tr></thead>
@@ -8630,7 +8625,7 @@ pin/item="A registered item."</code></pre>
 <section class="page" id="p-cli">
 <nav class="crumbs"><a href="#p-home">Home</a><span>/</span><span>Extending and automating</span><span>/</span><span>Command line</span></nav>
 <h1>Command line<a class="anchor" href="#p-cli">¶</a></h1>
-<p class="lead">The editor program, <code>editor.exe</code>, is also a command line tool. It can open a project, build it, export the game, and serve programs and AI agents, without showing a window.</p>
+<p class="lead">The editor program, <code>editor</code>, is also a command line tool. It can open a project, build it, export the game, and serve programs and AI agents, without showing a window.</p>
 <div class="toc-local"><p>On this page</p><ul>
 <li><a href="#p-cli--forms">Ways to start the program</a></li>
 <li><a href="#p-cli--run">Running it from a terminal</a></li>
@@ -8660,9 +8655,9 @@ pin/item="A registered item."</code></pre>
 <div class="admonition note"><p class="title">Note</p><p>There is no <code>--help</code> or <code>--version</code> option. To see the usage of <code>compile</code> and <code>export</code>, pass any unknown word. To see the usage of <code>api</code> or <code>mcp</code>, run that subcommand without <code>--project</code>.</p></div>
 
 <h2 id="p-cli--run">Running it from a terminal<a class="anchor" href="#p-cli--run">¶</a></h2>
-<p>Use the full path to <code>editor.exe</code>, or add its folder to your <code>PATH</code>. When you build Frameworks from source with <code>cargo build -p editor</code>, the program is in <code>target\debug\</code> (see <a href="#p-developing">Developing Frameworks from source</a> and <a href="#p-install">Installing and requirements</a>). In PowerShell, quote paths that contain spaces and start a quoted program path with <code>&amp;</code>.</p>
-<pre><code class="lang-powershell">&amp; "C:\Frameworks\editor.exe" "C:\Games\Garden\Garden.fwks"
-$LASTEXITCODE</code></pre>
+<p>Use the full path to <code>editor</code>, or add its folder to your <code>PATH</code>. When you build Frameworks from source with <code>cargo build -p editor</code>, the program is in <code>target/debug/</code> (see <a href="#p-developing">Developing Frameworks from source</a> and <a href="#p-install">Installing and requirements</a>). Quote paths that contain spaces.</p>
+<pre><code class="lang-bash">~/frameworks-editor/editor ~/Games/Garden/Garden.fwks
+echo $?</code></pre>
 
 <h2 id="p-cli--compile">editor compile<a class="anchor" href="#p-cli--compile">¶</a></h2>
 <p><strong>What it is.</strong> It builds the whole project with Cargo and Godot and installs the new library into the project, in one step. Use it in scripts, on a build machine, or before you start the game outside the editor.</p>
@@ -8683,25 +8678,25 @@ $LASTEXITCODE</code></pre>
 <li>Run the command.</li>
 <li>Read the output. A success prints the notes of the build and, last, the generation number.</li>
 </ol>
-<pre><code class="lang-powershell">&amp; "C:\Frameworks\editor.exe" compile --project "C:\Games\Garden" --godot "C:\Godot\godot.exe" --profile debug</code></pre>
+<pre><code class="lang-bash">~/frameworks-editor/editor compile --project ~/Games/Garden --godot /usr/bin/godot --profile debug</code></pre>
 <p>A successful run ends with a line like <code>The project has generation 7</code>. A project without documents prints <code>The project has no documents</code> and succeeds. If such a project still has a <code>frameworks_generated</code> folder, the command fails and asks you to delete it.</p>
 
 <h2 id="p-cli--export">editor export<a class="anchor" href="#p-cli--export">¶</a></h2>
-<p><strong>What it is.</strong> It builds the project, installs its library and packages the game with a Windows Desktop preset of <code>export_presets.cfg</code>. It does what <span class="ui">File › Export</span> does in the editor. See <a href="#p-export">Exporting your game</a>.</p>
+<p><strong>What it is.</strong> It builds the project, installs its library and packages the game with a Linux preset of <code>export_presets.cfg</code>. It does what <span class="ui">File › Export</span> does in the editor. See <a href="#p-export">Exporting your game</a>.</p>
 <pre><code class="lang-text">editor export --project DIR --godot EXE --profile debug|release --preset NAME --output FILE
               [--replace] [--trust] [--accept-changes]</code></pre>
 <div class="table-wrap"><table>
 <thead><tr><th>Option</th><th>Required</th><th>Meaning</th></tr></thead>
 <tbody>
 <tr><td><code>--project</code>, <code>--godot</code>, <code>--profile</code></td><td>Yes</td><td>As for <a href="#p-cli--compile">compile</a>.</td></tr>
-<tr><td><code>--preset NAME</code></td><td>Yes</td><td>The name of a Windows Desktop preset. Make it in Godot, in <span class="ui">Project › Export</span>. The name must be unique.</td></tr>
-<tr><td><code>--output FILE</code></td><td>Yes</td><td>The game program to write. It must end in <code>.exe</code>, and its folder has to exist. Unlike the machine interface, this command can write outside the project.</td></tr>
+<tr><td><code>--preset NAME</code></td><td>Yes</td><td>The name of a Linux preset. Make it in Godot, in <span class="ui">Project › Export</span>. The name must be unique.</td></tr>
+<tr><td><code>--output FILE</code></td><td>Yes</td><td>The game program to write. It must end in <code>.x86_64</code>, and its folder has to exist. Unlike the machine interface, this command can write outside the project.</td></tr>
 <tr><td><code>--replace</code></td><td>No</td><td>Replaces a file that is already at <code>--output</code>. Without it the export stops.</td></tr>
 <tr><td><code>--trust</code>, <code>--accept-changes</code></td><td>No</td><td>As for compile.</td></tr>
 </tbody></table></div>
 <p>The export needs the Godot export templates of the chosen profile installed.</p>
-<pre><code class="lang-powershell">&amp; "C:\Frameworks\editor.exe" export --project "C:\Games\Garden" --godot "C:\Godot\godot.exe" `
-  --profile release --preset "Windows Desktop" --output "C:\Builds\Garden.exe"</code></pre>
+<pre><code class="lang-bash">~/frameworks-editor/editor export --project ~/Games/Garden --godot /usr/bin/godot \
+  --profile release --preset "Linux" --output ~/Builds/Garden.x86_64</code></pre>
 <p>A success ends with a line that starts with <code>Exported "PRESET" (release) to …</code>, followed by the names of the written files and either the generation number of the library inside the game or the words <code>it holds no library of Frameworks</code>.</p>
 
 <h2 id="p-cli--api-mcp">editor api and editor mcp<a class="anchor" href="#p-cli--api-mcp">¶</a></h2>
@@ -8727,7 +8722,7 @@ editor mcp --project DIR [the same options]</code></pre>
 <h2 id="p-cli--trust">Trust and scene changes<a class="anchor" href="#p-cli--trust">¶</a></h2>
 <p>Building a project runs code that comes with it: Rust build scripts, procedural macros and native libraries, and the Godot engine loads the library. The command line therefore refuses a project that was never allowed to run.</p>
 <ul>
-<li>A project is allowed when you choose to trust it in the editor (see <a href="#p-projects">Projects: create, open, import and trust</a>). The decision is stored per folder location in <code>%LOCALAPPDATA%\Frameworks\preferences.txt</code>. It is tied to the place: if you move the project, you decide again.</li>
+<li>A project is allowed when you choose to trust it in the editor (see <a href="#p-projects">Projects: create, open, import and trust</a>). The decision is stored per folder location in <code>preferences.txt</code> of the <a href="#p-install--state">state folder</a> (by default <code>~/.local/state/frameworks/preferences.txt</code>). It is tied to the place: if you move the project, you decide again.</li>
 <li><code>--trust</code> allows it for this command only. Nothing is stored.</li>
 <li>If the stored grant is withdrawn while a build is running, the next step that would run project code stops with <code>Safe Mode · Native execution is disabled</code>.</li>
 </ul>
@@ -8758,7 +8753,7 @@ editor mcp --project DIR [the same options]</code></pre>
 <tr><td><code>X is not readable text</code></td><td>A name or value that must be text is not. Paths are exempt.</td></tr>
 <tr><td><code>--godot does not name a file</code></td><td>Point it at the Godot program file.</td></tr>
 <tr><td><code>This project has not been allowed to run. Allow it in the editor, or pass --trust if you know where it comes from.</code></td><td>Trust the project in the editor, or add <code>--trust</code>.</td></tr>
-<tr><td><code>There is no state folder to build in</code></td><td>Neither <code>LOCALAPPDATA</code> nor <code>FRAMEWORKS_STATE</code> is set.</td></tr>
+<tr><td><code>There is no state folder to build in</code></td><td>None of <code>FRAMEWORKS_STATE</code>, <code>XDG_STATE_HOME</code> and <code>HOME</code> names a folder.</td></tr>
 <tr><td><code>Cannot read project.godot: …</code></td><td><code>--project</code> is not a readable Godot project.</td></tr>
 <tr><td><code>Safe Mode · Native execution is disabled</code></td><td>Trust was withdrawn, or the project folder moved during the build.</td></tr>
 <tr><td><code>The project has no documents, and still has a library made of some. …</code></td><td>Delete the <code>frameworks_generated</code> folder.</td></tr>
@@ -8766,8 +8761,8 @@ editor mcp --project DIR [the same options]</code></pre>
 <tr><td><code>The project changed while the game was being made, so nothing was replaced. Try again.</code></td><td>Same, during an export.</td></tr>
 <tr><td><code>Scenes of the project use something this library changes. …</code></td><td>Review the list and use <code>--accept-changes</code>, or build in the editor.</td></tr>
 <tr><td><code>There is a file already at …</code></td><td>Add <code>--replace</code> or choose another output.</td></tr>
-<tr><td><code>The game is a program: its name ends in .exe</code></td><td>Change <code>--output</code>.</td></tr>
-<tr><td><code>… has no Windows Desktop preset called NAME. Make it in Godot, in Project &gt; Export.</code></td><td>Create the preset or correct the name.</td></tr>
+<tr><td><code>The game is a program: its name ends in .x86_64</code></td><td>Change <code>--output</code>.</td></tr>
+<tr><td><code>… has no Linux preset called NAME. Make it in Godot, in Project &gt; Export.</code></td><td>Create the preset or correct the name.</td></tr>
 <tr><td>Compiler errors and warnings</td><td>The build prints them with a summary. See <a href="#p-diagnostics">Errors, warnings and diagnostics</a>.</td></tr>
 </tbody></table></div>
 
@@ -8775,13 +8770,13 @@ editor mcp --project DIR [the same options]</code></pre>
 <div class="table-wrap"><table>
 <thead><tr><th>Variable</th><th>Effect</th></tr></thead>
 <tbody>
-<tr><td><code>FRAMEWORKS_STATE</code></td><td>Folder where the editor keeps its own files: preferences (including trust grants), recovery data and the build store. Default: <code>%LOCALAPPDATA%\Frameworks</code>. With a new, empty folder, no project is trusted and no engine catalog is stored.</td></tr>
-<tr><td><code>LOCALAPPDATA</code></td><td>The Windows variable used for the default location above.</td></tr>
+<tr><td><code>FRAMEWORKS_STATE</code></td><td>Folder where the editor keeps its own files: preferences (including trust grants), recovery data and the build store. Default: <code>$XDG_STATE_HOME/frameworks</code>, else <code>~/.local/state/frameworks</code>. With a new, empty folder, no project is trusted and no engine catalog is stored.</td></tr>
+<tr><td><code>XDG_STATE_HOME</code></td><td>The variable used for the default location above.</td></tr>
 </tbody></table></div>
 <p>The command line always takes the engine from <code>--godot</code>. It does not read the engine chosen in <span class="ui">Preferences</span>.</p>
 
 <h2 id="p-cli--limits">Limits<a class="anchor" href="#p-cli--limits">¶</a></h2>
-<div class="admonition limit"><p class="title">Not available from the command line</p><p>You cannot run or debug the game, create a project, edit a project manifest or change preferences and trust from the command line. Frameworks runs on Windows x86_64 only. Exporting from the export window of Godot checks nothing; use <span class="ui">File › Export</span> or <code>editor export</code>.</p></div>
+<div class="admonition limit"><p class="title">Not available from the command line</p><p>You cannot run or debug the game, create a project, edit a project manifest or change preferences and trust from the command line. Frameworks runs on Linux x86_64 only. Exporting from the export window of Godot checks nothing; use <span class="ui">File › Export</span> or <code>editor export</code>.</p></div>
 <div class="admonition seealso"><p class="title">See also</p><p><a href="#p-machine">Machine interface: editor api and editor mcp</a> · <a href="#p-build-run">Compile, build and run</a> · <a href="#p-export">Exporting your game</a> · <a href="#p-troubleshooting">Troubleshooting</a></p></div>
 <nav class="prevnext"><a class="prev" href="#p-extensions">← Extensions, manifests and the engine catalog</a><a class="next" href="#p-machine">Machine interface: editor api and editor mcp →</a></nav>
 </section>
@@ -8837,11 +8832,9 @@ editor mcp --project DIR [the same options]</code></pre>
 <li>Read the single line of JSON it writes.</li>
 <li>Check the exit code: 0 for <code>done</code>, 1 for <code>refused</code> or <code>failed</code>, 2 for a wrong command line.</li>
 </ol>
-<pre><code class="lang-powershell">$editor = "C:\Frameworks\editor.exe"
-$project = "C:\Games\Garden"
-'{"version":1,"id":"1","verb":"describe_project"}' | &amp; $editor api --project $project
-$LASTEXITCODE</code></pre>
-<div class="admonition tip"><p class="title">Tip</p><p>Windows PowerShell 5.1 sends text to programs as ASCII. If a request has other letters, set <code>$OutputEncoding = [System.Text.UTF8Encoding]::new($false)</code> first. When you type a request by hand in a console, end the input with <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Enter</kbd>. <kbd>Ctrl</kbd>+<kbd>C</kbd> stops the command and what it started.</p></div>
+<pre><code class="lang-bash">echo '{"version":1,"id":"1","verb":"describe_project"}' | ~/frameworks-editor/editor api --project ~/Games/Garden
+echo $?</code></pre>
+<div class="admonition tip"><p class="title">Tip</p><p>When you type a request by hand in a terminal, end the input with <kbd>Ctrl</kbd>+<kbd>D</kbd> on an empty line. <kbd>Ctrl</kbd>+<kbd>C</kbd> stops the command and what it started.</p></div>
 
 <h2 id="p-machine--request">Requests and answers<a class="anchor" href="#p-machine--request">¶</a></h2>
 <h3 id="p-machine--request-form">Request<a class="anchor" href="#p-machine--request-form">¶</a></h3>
@@ -8869,7 +8862,7 @@ $LASTEXITCODE</code></pre>
 
 { "version": 1, "id": "1", "outcome": "done",
   "receipt": { "verb": "describe_project",
-    "result": { "root": "C:\\Games\\Garden", "manifest": "Garden.fwks",
+    "result": { "root": "/home/ada/Games/Garden", "manifest": "Garden.fwks",
                 "entry": null, "count": 0, "documents": [] } } }</code></pre>
 
 <h2 id="p-machine--permissions">Permissions and trust<a class="anchor" href="#p-machine--permissions">¶</a></h2>
@@ -8889,7 +8882,7 @@ $LASTEXITCODE</code></pre>
 
 <h2 id="p-machine--paths">Paths and protected folders<a class="anchor" href="#p-machine--paths">¶</a></h2>
 <ul>
-<li>A <code>path</code> is relative to the project, made of ordinary names, with no link or junction on the way. Otherwise the answer is <code>outside_project</code>.</li>
+<li>A <code>path</code> is relative to the project, made of ordinary names, with no link on the way. Otherwise the answer is <code>outside_project</code>.</li>
 <li>Files are never written into <code>addons/</code> or <code>frameworks/</code> at the root of the project, into any <code>frameworks_generated</code> folder, or into a hidden folder (a name that starts with a dot). The answer is <code>protected_path</code>. Editor tools also write and move nothing in <code>addons/</code> or <code>frameworks/</code>.</li>
 </ul>
 
@@ -8950,7 +8943,7 @@ $LASTEXITCODE</code></pre>
 <ul>
 <li><code>build</code> (<code>profile</code>: <code>debug</code> or <code>release</code>) builds the game library with Cargo and Godot and publishes nothing.</li>
 <li><code>publish</code> (<code>profile</code>, optional <code>accept_changes</code>) builds it and writes it into the project. It cannot be taken back through the interface.</li>
-<li><code>export</code> does what <span class="ui">File › Export</span> does: it builds, installs the library and packages the game with a Windows Desktop preset of <code>export_presets.cfg</code>.</li>
+<li><code>export</code> does what <span class="ui">File › Export</span> does: it builds, installs the library and packages the game with a Linux preset of <code>export_presets.cfg</code>.</li>
 </ul>
 <h3 id="p-machine--scene-changes">Scene changes<a class="anchor" href="#p-machine--scene-changes">¶</a></h3>
 <p>A publication that would break scenes is refused with <code>confirmation_required</code>. The refusal message lists what would change and its <code>changes</code> member names that list. Send the same request with <code>"accept_changes": "THAT-VALUE"</code> to make exactly those changes. If the list is no longer the same, the answer is <code>stale_revision</code> with the new list and new value.</p>
@@ -8958,7 +8951,7 @@ $LASTEXITCODE</code></pre>
 <ul>
 <li>The folder must hold exactly one project file (<code>.fwks</code>), else <code>not_a_project</code>.</li>
 <li>Parameters: <code>profile</code>, <code>preset</code>, and optionally <code>output</code>, <code>replace</code>, <code>accept_changes</code>, <code>dry_run</code>, <code>content_hash</code>.</li>
-<li><code>output</code> is a path relative to the project, outside protected folders, ending in <code>.exe</code>; its folder must exist. It defaults to the file of the preset. This interface writes no game outside the project; <a href="#p-cli--export">editor export</a> can.</li>
+<li><code>output</code> is a path relative to the project, outside protected folders, ending in <code>.x86_64</code>; its folder must exist. It defaults to the file of the preset. This interface writes no game outside the project; <a href="#p-cli--export">editor export</a> can.</li>
 <li>An existing file is replaced only with <code>"replace": true</code>, else <code>confirmation_required</code>.</li>
 <li><code>dry_run</code> needs the same permissions and trust, checks preset, output and documents, builds and writes nothing.</li>
 </ul>
@@ -8977,22 +8970,22 @@ $LASTEXITCODE</code></pre>
 
 <h3 id="p-machine--register">Register it in an MCP client<a class="anchor" href="#p-machine--register">¶</a></h3>
 <ol class="steps">
-<li>Find the full path of <code>editor.exe</code> and of your project folder.</li>
+<li>Find the full path of <code>editor</code> and of your project folder.</li>
 <li>Choose the flags. Start with none (read only), then add <code>--allow-edit</code> and others as you need them.</li>
-<li>In your MCP client, add a server of the <em>stdio</em> type whose command is <code>editor.exe</code> and whose arguments are <code>mcp</code>, <code>--project</code>, the folder, and your flags.</li>
+<li>In your MCP client, add a server of the <em>stdio</em> type whose command is that path of <code>editor</code> and whose arguments are <code>mcp</code>, <code>--project</code>, the folder, and your flags.</li>
 <li>Restart or reload the client. The server's tools appear under the name you chose.</li>
 </ol>
 <p>Many clients use a configuration of this shape. The file and its location depend on your client, so check its documentation.</p>
 <pre><code class="lang-text">{
   "mcpServers": {
     "frameworks": {
-      "command": "C:\\Frameworks\\editor.exe",
-      "args": ["mcp", "--project", "C:\\Games\\Garden", "--allow-edit", "--allow-compile"]
+      "command": "/home/ada/frameworks-editor/editor",
+      "args": ["mcp", "--project", "/home/ada/Games/Garden", "--allow-edit", "--allow-compile"]
     }
   }
 }</code></pre>
 <p>Clients with a command line usually have an equivalent command, for example:</p>
-<pre><code class="lang-powershell">claude mcp add frameworks -- "C:\Frameworks\editor.exe" mcp --project "C:\Games\Garden" --allow-edit</code></pre>
+<pre><code class="lang-bash">claude mcp add frameworks -- ~/frameworks-editor/editor mcp --project ~/Games/Garden --allow-edit</code></pre>
 <p>Register one server per project. To use different permissions, register another server with other flags.</p>
 <div class="admonition note"><p class="title">Protocol versions</p><p>Your client must be able to speak MCP revision <code>2025-11-25</code> or <code>2026-07-28</code>. The server answers <code>initialize</code> with <code>2025-11-25</code> whatever version the client asked for, and a client that cannot use it may disconnect.</p></div>
 
@@ -9073,8 +9066,8 @@ $LASTEXITCODE</code></pre>
 <li>A generation is complete or it does not exist.</li>
 <li>A library becomes active only after the engine has loaded it.</li>
 <li>A failed or canceled build leaves the last good generation as it was.</li>
-<li>The build environment is fixed: Rust 1.100.1, target <code>x86_64-pc-windows-msvc</code>, the Godot bindings generated from your Godot 4.8 executable, and a locked set of dependencies built without network access. Compiler flags and profile settings from your environment variables are not inherited.</li>
-<li>Another compiler, linker, SDK, engine or option gives another generation.</li>
+<li>The build environment is fixed: Rust 1.100.1, target <code>x86_64-unknown-linux-gnu</code>, the Godot bindings generated from your Godot 4.8 executable, and a locked set of dependencies built without network access. Compiler flags and profile settings from your environment variables are not inherited.</li>
+<li>Another compiler, linker, C library, engine or option gives another generation.</li>
 </ul>
 <p>Missing tools and dependencies are installed by the authoring environment check in <span class="ui">Preferences</span>, only after you agree. See <a href="#p-first-launch">First launch</a>.</p>
 
@@ -9084,7 +9077,7 @@ $LASTEXITCODE</code></pre>
 <tr><td><code>.godot/extension_list.cfg</code></td><td>One line that registers the extension with Godot.</td></tr>
 <tr><td><code>rust_modules/</code></td><td>Yours, if you write Rust. It is read and compiled, never written. See <a href="#p-rust-modules">Handwritten Rust modules</a>.</td></tr>
 </tbody></table></div>
-<p>Preferences, recent documents, recovery drafts and build results of the editor are kept under <code>%LOCALAPPDATA%\Frameworks</code>.</p>
+<p>Preferences, recent documents, recovery drafts and build results of the editor are kept under <code>$XDG_STATE_HOME/frameworks</code>, else <code>~/.local/state/frameworks</code>.</p>
 <div class="admonition limit"><p class="title">Limit</p><p>The extension is not reloadable: a Godot editor that already has the project open loads a new build after you restart it.</p></div>
 
 <h2 id="p-architecture--runtime">5. The running game<a class="anchor" href="#p-architecture--runtime">¶</a></h2>
@@ -9094,7 +9087,7 @@ $LASTEXITCODE</code></pre>
 <li>your handwritten Rust modules, in the same library and the same world;</li>
 <li>GAS_Core, items, quests, dialogues and state trees, only when your content uses them.</li>
 </ul>
-<p>The library holds no editor and no compiler. Players need no Rust, no Frameworks and no Visual C++ redistributable.</p>
+<p>The library holds no editor and no compiler. Players need no Rust and no Frameworks, only a Linux system with GLIBC 2.35 or newer.</p>
 <p>There are two profiles. A <strong>Debug</strong> build reports what runs, so the editor can light up wires and follow waits. A <strong>Release</strong> build is for players and leaves out nodes marked <span class="ui">Development only</span>.</p>
 
 <h2 id="p-architecture--services">Supporting parts<a class="anchor" href="#p-architecture--services">¶</a></h2>
@@ -9102,9 +9095,9 @@ $LASTEXITCODE</code></pre>
 <dt>Engine catalog</dt>
 <dd>The classes and members of your engine and extensions, asked of the engine, joined with what the Rust binding offers, and kept on disk. A failed refresh keeps the previous catalog. It is what the node palette offers.</dd>
 <dt>Debugger</dt>
-<dd>A native debugger that drives the game process it started, through the Windows debugging interface and the library's symbols. Nothing listens on the network and nothing can attach to it. See <a href="#p-debugging">Debugging</a>.</dd>
+<dd>A native debugger that drives the game process it started, through the system's debugging interface (<code>ptrace</code>) and the library's DWARF symbols. Nothing listens on the network and nothing can attach to it. See <a href="#p-debugging">Debugging</a>.</dd>
 <dt>Development library</dt>
-<dd><code>frameworks_development.dll</code>: what the editor loads into the engine when the engine works for the editor, for example to run editor tools in a temporary project. It is never part of your game.</dd>
+<dd><code>libframeworks_development.so</code>: what the editor loads into the engine when the engine works for the editor, for example to run editor tools in a temporary project. It is never part of your game.</dd>
 <dt>Trust boundary</dt>
 <dd>Building and running execute the engine and project code, so they need a project you have trusted. See <a href="#p-projects">Projects</a>.</dd>
 </dl>
@@ -9121,7 +9114,7 @@ $LASTEXITCODE</code></pre>
 <tr><td><code>gas_core</code>, <code>inventory_core</code>, <code>quest_core</code>, <code>dialogue_core</code>, <code>states_core</code>, <code>snapshot</code></td><td>Domain</td><td>Game logic and the save format, independent of Godot.</td></tr>
 </tbody></table></div>
 <p>Domain crates never depend on Godot, and the game never depends on the editor or the compiler. The verification commands of the repository enforce these rules; see <a href="#p-developing">Developing Frameworks from source</a>.</p>
-<div class="admonition limit"><p class="title">Limit</p><p>Windows x86_64 is the only supported platform.</p></div>
+<div class="admonition limit"><p class="title">Limit</p><p>Linux x86_64 is the only supported platform.</p></div>
 <nav class="prevnext"><a class="prev" href="#p-machine">← Machine interface</a><a class="next" href="#p-semantics">Compiled behavior and guarantees →</a></nav>
 </section>
 <section class="page" id="p-semantics">
@@ -9298,8 +9291,8 @@ $LASTEXITCODE</code></pre>
 
 <h2 id="p-generated-rust--disk">Where it lives on disk<a class="anchor" href="#p-generated-rust--disk">¶</a></h2>
 <p>The crate is written under the Frameworks data folder, by default:</p>
-<pre><code class="lang-text">%LOCALAPPDATA%\Frameworks\build\crates\debug
-%LOCALAPPDATA%\Frameworks\build\crates\release</code></pre>
+<pre><code class="lang-text">~/.local/state/frameworks/build/crates/debug
+~/.local/state/frameworks/build/crates/release</code></pre>
 <p>It is a normal Cargo crate (<code>Cargo.toml</code> and <code>src</code>) named <code>frameworks_game</code>. Frameworks rewrites it at each build, so do not edit it: change the graphs, or write your own code in <a href="#p-rust-modules">handwritten Rust modules</a> (which are not copied here). Files you add to the folder make Frameworks move it aside. What is installed into your Godot project is the built library and its <code>.gdextension</code> file, in <code>frameworks_generated</code>.</p>
 
 <h2 id="p-generated-rust--files">The files<a class="anchor" href="#p-generated-rust--files">¶</a></h2>
@@ -9712,11 +9705,11 @@ fn alive(entity: gas_core::identity::EntityId) -&gt; bool {
 <li>Choose <span class="ui">View › Dark High Contrast</span>.</li>
 <li>Or open <span class="ui">File › Preferences…</span> and press the <span class="ui">On</span>/<span class="ui">Off</span> button beside <span class="ui">Dark High Contrast</span>.</li>
 </ol>
-<p>The change applies immediately and is remembered for the next start. If there is no user state folder to store preferences, it lasts for the session only. There is no light theme and the colors cannot be customized. Windows high contrast and theme settings are not followed automatically.</p>
+<p>The change applies immediately and is remembered for the next start. If there is no user state folder to store preferences, it lasts for the session only. There is no light theme and the colors cannot be customized. The high contrast and theme settings of your desktop are not followed automatically.</p>
 
 <h2 id="p-accessibility--scaling">Scaling and zoom<a class="anchor" href="#p-accessibility--scaling">¶</a></h2>
 <ul>
-<li>The interface follows the Windows display scale.</li>
+<li>The interface follows the display scale of your desktop. Fractional scales, and two displays with different scales, have not been tried.</li>
 <li>There is no separate setting for interface size or font size.</li>
 <li>The canvas has its own zoom, 20% to 250%: mouse wheel over the canvas, <kbd>Ctrl</kbd>+<kbd>=</kbd>, <kbd>Ctrl</kbd>+<kbd>-</kbd>, <kbd>Ctrl</kbd>+<kbd>0</kbd> (100%), or <span class="ui">View › Zoom</span>. Values inside nodes can be edited by clicking only above 65% zoom (input values).</li>
 <li>Panels can be resized or hidden to make room. See <a href="#p-interface--layout">Resizing and hiding panels</a>.</li>
@@ -9748,7 +9741,7 @@ fn alive(entity: gas_core::identity::EntityId) -&gt; bool {
 <p>Many shortcuts act on the graph only when the canvas has the keyboard. <strong>Click the canvas first</strong> before using keys such as <kbd>Space</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd> or <kbd>F9</kbd>. While you type in a field, keys belong to the field.</p>
 
 <h2 id="p-accessibility--screenreader">Screen readers<a class="anchor" href="#p-accessibility--screenreader">¶</a></h2>
-<p>Frameworks publishes its interface to Windows UI Automation (through AccessKit), which is what screen readers such as Narrator and NVDA read. Nothing needs to be turned on: the information is built the first time an assistive program asks for it.</p>
+<p>Frameworks publishes its interface over AT-SPI (through AccessKit), which is what screen readers such as Orca read. Nothing needs to be turned on: the information is built the first time an assistive program asks for it. It has not yet been tried with a screen reader.</p>
 <ul>
 <li>The window is announced as <span class="ui">Frameworks</span>. Buttons, checkboxes and text fields have names; fields report their current text.</li>
 <li>The status line is announced when it changes.</li>
@@ -9756,15 +9749,13 @@ fn alive(entity: gas_core::identity::EntityId) -&gt; bool {
 <li>On the canvas, every node is a group. It has a checkbox <span class="ui">Select &lt;node&gt;</span>, one button per pin named with the node, side, pin and type (inputs also say <span class="ui">not connected</span> or <span class="ui">connected to …</span>), and a <span class="ui">Disconnect …</span> button for each connection. Comment frames are read as <span class="ui">Comment: &lt;title&gt;</span>.</li>
 <li>To make a connection, activate one pin and then a pin of the other side. The status says <span class="ui">Connection started · choose an input pin</span> (or output pin). Activating the same pin again abandons it (<span class="ui">Connection abandoned</span>).</li>
 </ul>
-<p>If the provider cannot be attached, the status reads <span class="ui">Screen reader support could not be started</span>.</p>
-
 <h2 id="p-accessibility--limits">Limits<a class="anchor" href="#p-accessibility--limits">¶</a></h2>
 <div class="admonition limit"><p class="title">Not available</p><ul>
 <li>Assistive technology can activate controls and focus fields, but cannot set a field's text directly: you type into it.</li>
 <li>The buttons of the menu bar, Explorer, graph tabs, Inspector, bottom dock and status line are not <kbd>Tab</kbd> stops. Use <kbd>Ctrl</kbd>+<kbd>M</kbd>, the command palette and the shortcuts.</li>
 <li>Long dock lists expose the rows on screen; scroll to reach the others.</li>
 <li>There is no option for reduced motion, color-blind palettes or larger text.</li>
-<li>Windows x86_64 is the only supported system.</li>
+<li>Linux x86_64 is the only supported system.</li>
 </ul></div>
 <div class="admonition seealso"><p class="title">See also</p><p><a href="#p-interface">The editor interface</a>, <a href="#p-ref-shortcuts">Keyboard and mouse shortcuts</a>.</p></div>
 <nav class="prevnext"><a class="prev" href="#p-gas-rust">← Using the cores from Rust</a><a class="next" href="#p-developing">Developing Frameworks from source →</a></nav>
@@ -9787,23 +9778,21 @@ fn alive(entity: gas_core::identity::EntityId) -&gt; bool {
 
 <h2 id="p-developing--requirements">Requirements<a class="anchor" href="#p-developing--requirements">¶</a></h2>
 <ul>
-<li>Windows x86_64.</li>
+<li>Linux x86_64 with a Wayland or X11 desktop and a Vulkan or OpenGL driver.</li>
 <li>Git.</li>
 <li>Rust through <code>rustup</code>. The repository pins Rust 1.100.1 with <code>rustfmt</code> and <code>clippy</code>.</li>
-<li>Visual Studio Build Tools with <em>Desktop development with C++</em> and a Windows SDK.</li>
-<li>Godot 4.8 stable (official or Steam) to build or run graphs. Building the editor alone does not need it.</li>
+<li>A C/C++ compiler and linker (<code>gcc</code>) and the C runtime development files (<code>glibc</code>), from your distribution's package manager.</li>
+<li>Godot 4.8 stable (the distribution's package or the official build) to build or run graphs. Building the editor alone does not need it.</li>
 </ul>
 
 <h2 id="p-developing--build">Get, build and start<a class="anchor" href="#p-developing--build">¶</a></h2>
-<pre><code class="lang-powershell">git clone https://github.com/Malinicity/Frameworks.git
-cd Frameworks
-cargo run --locked -p editor</code></pre>
+<pre><code class="lang-bash">cargo run --locked -p editor</code></pre>
 <p>To open a project at start, pass its project file:</p>
-<pre><code class="lang-powershell">cargo run --locked -p editor -- "C:\path\to\game\Game.fwks"</code></pre>
+<pre><code class="lang-bash">cargo run --locked -p editor -- "/path/to/game/Game.fwks"</code></pre>
 <p>In <span class="ui">Preferences</span> choose the Godot executable. Without a choice the editor takes it from the <code>GDRUST_GODOT_BIN</code> environment variable.</p>
 <p>Plain Cargo commands and IDE builds of the whole workspace need <code>GDRUST_GODOT_BIN</code> in their environment, as an absolute path:</p>
-<pre><code class="lang-powershell">[Environment]::SetEnvironmentVariable('GDRUST_GODOT_BIN', 'C:\path\to\Godot.exe', 'User')</code></pre>
-<p>Restart the IDE or terminal after setting it.</p>
+<pre><code class="lang-bash">export GDRUST_GODOT_BIN=/usr/bin/godot</code></pre>
+<p>Put it in the profile of your shell to keep it, and restart the IDE or terminal after setting it.</p>
 <div class="admonition note"><p class="title">Note</p><p>Build output goes under <code>target/</code>, which grows to many gigabytes. Deleting it frees the space; export templates placed under <code>target/templates</code> are removed with it.</p></div>
 
 <h2 id="p-developing--godot">How Godot is found<a class="anchor" href="#p-developing--godot">¶</a></h2>
@@ -9812,10 +9801,9 @@ cargo run --locked -p editor</code></pre>
 <li><code>--godot &lt;path&gt;</code></li>
 <li><code>GDRUST_GODOT_BIN</code> (must be absolute)</li>
 <li><code>GODOT_EXE</code></li>
-<li>The standard Steam installation</li>
-<li><code>godot.exe</code> or <code>godot4.exe</code> on <code>PATH</code></li>
+<li><code>godot4</code> or <code>godot</code> on <code>PATH</code></li>
 </ol>
-<p>They also require an <code>x86_64-pc-windows-msvc</code> Rust host and no <code>CARGO_BUILD_TARGET</code> variable.</p>
+<p>They also require an <code>x86_64-unknown-linux-gnu</code> Rust host and no <code>CARGO_BUILD_TARGET</code> variable.</p>
 
 <h2 id="p-developing--xtask">xtask commands<a class="anchor" href="#p-developing--xtask">¶</a></h2>
 <p><code>cargo xtask</code> is an alias for the verification and build tool of the repository; <code>cargo lint</code> is an alias for <code>cargo xtask lint</code>.</p>
@@ -9830,37 +9818,38 @@ cargo xtask package [--godot PATH]</code></pre>
 <tr><td><code>check</code></td><td>Source checks, formatting and lint over the whole workspace.</td><td>Yes</td></tr>
 <tr><td><code>test</code></td><td>Builds the development library and runs the tests of the workspace.</td><td>Yes</td></tr>
 <tr><td><code>verify</code></td><td><code>check</code>, <code>test</code>, the engine tests run by name, and the native boundary checks.</td><td>Yes</td></tr>
-<tr><td><code>export</code></td><td><code>verify</code> plus the Windows export consumers, which export and run the sample game of <code>examples/action_sample</code>.</td><td>Yes, and export templates</td></tr>
+<tr><td><code>export</code></td><td><code>verify</code> plus the Linux export consumers, which export and run the sample game of <code>examples/action_sample</code>.</td><td>Yes, and export templates</td></tr>
 <tr><td><code>editor</code></td><td>Builds the desktop application. With <code>--godot</code> also builds the development library; <code>--open</code> starts the application.</td><td>Only with <code>--godot</code></td></tr>
 <tr><td><code>package</code></td><td>Builds the editor to copy to another machine.</td><td>Yes</td></tr>
 </tbody></table></div>
 <p>Each run prints its stages and ends with a line such as <code>TOTAL PASS</code> with the time. Logs are written to <code>artifacts/local/</code>, one per stage, with a summary in <code>artifacts/local/verify.log</code>.</p>
-<pre><code class="lang-powershell">cargo xtask editor --godot "C:\path\to\Godot.exe" --open</code></pre>
+<pre><code class="lang-bash">cargo xtask editor --godot /usr/bin/godot --open</code></pre>
 
 <h2 id="p-developing--tests">Tests<a class="anchor" href="#p-developing--tests">¶</a></h2>
 <p>A usual round for work on the model or the editor:</p>
-<pre><code class="lang-powershell">cargo fmt --all -- --check
+<pre><code class="lang-bash">cargo fmt --all -- --check
 cargo xtask visual
 cargo lint
 cargo build --locked -p editor</code></pre>
 <p>The whole suite also needs the official Godot 4.8 export templates, under <code>target/templates</code> or in the folder named by <code>FRAMEWORKS_AOT_TEMPLATES</code>:</p>
-<pre><code class="lang-powershell">cargo test --locked --workspace --all-features</code></pre>
+<pre><code class="lang-bash">cargo test --locked --workspace --all-features</code></pre>
 <p>The engine tests of editor tools and scene composition load the development library under <code>target/development</code>. After a change to <code>crates/godot</code>, rebuild it first:</p>
-<pre><code class="lang-powershell">cargo build --locked -p godot_adapter --features development --target-dir target/development</code></pre>
+<pre><code class="lang-bash">cargo build --locked -p godot_adapter --features development --target-dir target/development</code></pre>
 <p>Close a Godot project before rebuilding the library it has loaded.</p>
 
 <h2 id="p-developing--package">Package the editor<a class="anchor" href="#p-developing--package">¶</a></h2>
-<pre><code class="lang-powershell">cargo xtask package</code></pre>
-<p>The result is in <code>target/package/frameworks-editor</code>. It names no path of your machine and needs no Visual C++ redistributable.</p>
+<pre><code class="lang-bash">cargo xtask package</code></pre>
+<p>The result is in <code>target/package/frameworks-editor</code>. It names no path of your machine and asks for nothing newer than GLIBC 2.35.</p>
 <div class="table-wrap"><table><thead><tr><th>File</th><th>Contents</th></tr></thead><tbody>
-<tr><td><code>editor.exe</code></td><td>The application.</td></tr>
-<tr><td><code>frameworks_development.dll</code></td><td>Keep it beside the editor.</td></tr>
+<tr><td><code>editor</code></td><td>The application.</td></tr>
+<tr><td><code>libframeworks_development.so</code></td><td>Keep it beside the editor.</td></tr>
+<tr><td><code>frameworks.desktop</code>, <code>frameworks.svg</code></td><td>The desktop entry and icon.</td></tr>
 <tr><td><code>README.txt</code>, <code>REQUIRES.txt</code>, <code>UPGRADE.txt</code></td><td>Start, requirements, upgrading and going back.</td></tr>
 <tr><td><code>MANIFEST.txt</code>, <code>SHA256SUMS.txt</code></td><td>Version, revision and engine; a checksum of every other file.</td></tr>
 <tr><td><code>LICENSE</code>, <code>THIRD_PARTY.md</code>, <code>NOTICES.txt</code>, <code>licenses/</code></td><td>Licenses.</td></tr>
 <tr><td><code>docs/llms.md</code>, <code>docs/SKILL.md</code></td><td>The machine interface and its use by AI agents.</td></tr>
 </tbody></table></div>
-<p>There is no installer: unpack a new version into a new folder and keep the old one. Preferences and recovery drafts under <code>%LOCALAPPDATA%\Frameworks</code> are shared by versions. A newer editor reads older documents, and asks before saving one in a newer format, keeping a copy of the old file.</p>
+<p>There is no installer: unpack a new version into a new folder and keep the old one. Preferences and recovery drafts under <code>$XDG_STATE_HOME/frameworks</code> (by default <code>~/.local/state/frameworks</code>) are shared by versions. A newer editor reads older documents, and asks before saving one in a newer format, keeping a copy of the old file.</p>
 
 <h2 id="p-developing--layout">Repository layout<a class="anchor" href="#p-developing--layout">¶</a></h2>
 <div class="table-wrap"><table><thead><tr><th>Path</th><th>Contents</th></tr></thead><tbody>
@@ -9969,7 +9958,7 @@ cargo build --locked -p editor</code></pre>
 <tr><td><span class="ui">Undo</span></td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undoes the last change.</td><td>There is something to undo</td><td><a href="#p-canvas">Canvas</a></td></tr>
 <tr><td><span class="ui">Redo</span></td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Redoes an undone change (also <kbd>Ctrl</kbd>+<kbd>Y</kbd>).</td><td>There is something to redo</td><td><a href="#p-canvas">Canvas</a></td></tr>
 <tr><td><span class="ui">Cut</span></td><td><kbd>Ctrl</kbd>+<kbd>X</kbd></td><td>Copies the selected nodes and removes them.</td><td>Nodes selected</td><td><a href="#p-canvas">Canvas</a></td></tr>
-<tr><td><span class="ui">Copy</span></td><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>Copies the selected nodes to the editor's own clipboard (not the Windows clipboard).</td><td>Nodes selected</td><td><a href="#p-canvas">Canvas</a></td></tr>
+<tr><td><span class="ui">Copy</span></td><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>Copies the selected nodes to the editor's own clipboard (not the system clipboard).</td><td>Nodes selected</td><td><a href="#p-canvas">Canvas</a></td></tr>
 <tr><td><span class="ui">Paste</span></td><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Pastes beside the original, or under the pointer when pasted by key over the canvas.</td><td>Something was copied</td><td><a href="#p-canvas">Canvas</a></td></tr>
 <tr><td><span class="ui">Duplicate</span></td><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Makes a copy next to the selection.</td><td>Nodes selected</td><td><a href="#p-canvas">Canvas</a></td></tr>
 <tr><td><span class="ui">Delete</span></td><td><kbd>Del</kbd></td><td>Deletes the selected nodes or frame; with none, the declaration last clicked in the Explorer.</td><td>A node, frame or clicked declaration</td><td><a href="#p-canvas">Canvas</a></td></tr>
@@ -12371,7 +12360,7 @@ entry graphs/main.fwdoc</code></pre>
 <p>All <code>.fwdoc</code> files in the project folder are part of the game library, open or not. Folders whose name starts with a dot, the <code>frameworks_generated</code> folder and any folder that holds a <code>.gdignore</code> file are skipped. Put a document you do not want built in a folder with a <code>.gdignore</code> file.</p>
 
 <h2 id="p-ref-formats--state">Your user folder<a class="anchor" href="#p-ref-formats--state">¶</a></h2>
-<p>Personal data is kept in <code>%LOCALAPPDATA%\Frameworks</code>, or in the folder named by the <code>FRAMEWORKS_STATE</code> environment variable. It is not part of any project.</p>
+<p>Personal data is kept in <code>$XDG_STATE_HOME/frameworks</code> (else <code>~/.local/state/frameworks</code>), or in the folder named by the <code>FRAMEWORKS_STATE</code> environment variable. It is not part of any project.</p>
 <div class="table-wrap"><table><thead><tr><th>Name</th><th>Contents</th></tr></thead><tbody>
 <tr><td><code>preferences.txt</code></td><td>Your preferences.</td></tr>
 <tr><td><code>recent.txt</code></td><td>Recent documents (at most 12 paths).</td></tr>
@@ -12438,14 +12427,14 @@ frameworks_generated/
 <dt>Document (<code>.fwdoc</code>)</dt><dd>A versioned text file holding graphs and declarations.</dd>
 <dt>Draft (recovery draft)</dt><dd>A copy of unsaved work kept in the state folder so it can be recovered.</dd>
 <dt>Journal</dt><dd>A record of a multi-file save or change that lets an interrupted one be finished or put back.</dd>
-<dt>State folder</dt><dd>Where the editor keeps preferences, lists, drafts and builds: <code>%LOCALAPPDATA%\Frameworks</code> or <code>FRAMEWORKS_STATE</code>.</dd>
+<dt>State folder</dt><dd>Where the editor keeps preferences, lists, drafts and builds: <code>$XDG_STATE_HOME/frameworks</code> (else <code>~/.local/state/frameworks</code>) or <code>FRAMEWORKS_STATE</code>.</dd>
 <dt>Sandbox project</dt><dd>The editor's own Godot project that Run uses when no project is open.</dd>
 <dt>Trust</dt><dd>Your permission for the code in a project folder to be built and run, remembered per folder.</dd>
 <dt>Safe Mode</dt><dd>A session without that permission: you can edit and save, nothing from the project runs.</dd>
 <dt>Adopt / import</dt><dd>Turning an existing Godot project into a Frameworks project after a review.</dd>
 <dt>Upgrade / repair</dt><dd>Writing a missing manifest / replacing one whose startup document cannot be used.</dd>
 <dt>Class skeleton</dt><dd>An empty class made by import for a script used in your scenes; it holds no behavior.</dd>
-<dt>Authoring environment</dt><dd>The tools needed to compile games: Godot, Rust, C++ build tools, Windows SDK and dependencies.</dd>
+<dt>Authoring environment</dt><dd>The tools needed to compile games: Godot, Rust, a C compiler and linker, the C runtime development files and dependencies.</dd>
 <dt>Canon</dt><dd>The product's technical specification (<code>docs/Frameworks_Canon.md</code>).</dd>
 </dl>
 
@@ -12505,7 +12494,7 @@ frameworks_generated/
 <dt>Activation / installation</dt><dd>A built library is used only after Godot loaded it; installing writes it into the project (under <code>frameworks_generated</code>).</dd>
 <dt>Generation</dt><dd>One complete, stored build of the library.</dd>
 <dt>Catalog</dt><dd>The stored description of everything your Godot (and extensions) offers to graphs.</dd>
-<dt>Development library</dt><dd><code>frameworks_development.dll</code>, the editor's helper used when it runs Godot for checks and tools. See <a href="#p-install--devlib">Installing</a>.</dd>
+<dt>Development library</dt><dd><code>libframeworks_development.so</code>, the editor's helper used when it runs Godot for checks and tools. See <a href="#p-install--devlib">Installing</a>.</dd>
 <dt>Diagnostic</dt><dd>An error or warning with a code and a location.</dd>
 <dt>Breakpoint</dt><dd>A mark that pauses the game when execution reaches a node or state.</dd>
 <dt>Step (into, over, out, by node)</dt><dd>Advance a paused game a little at a time.</dd>

@@ -6,7 +6,7 @@ use crate::studio::authoring::told::without_folder;
 
 /// Stands for an address that was in the text.
 const ADDRESS: &str = "<address>";
-const USER: &str = "%USERNAME%";
+const USER: &str = "$USER";
 
 /// `text` with every address replaced, with whatever it carried.
 fn without_addresses(text: &str) -> String {
@@ -49,11 +49,14 @@ fn without_name(text: &str, name: &str) -> String {
 fn private(text: &str) -> String {
     let set = |name: &str| std::env::var(name).ok().filter(|held| !held.is_empty());
     let mut out = without_addresses(text);
-    if let Some(home) = set("USERPROFILE") {
+    if let Some(home) = set("HOME") {
         out = without_folder(&out, &home);
     }
-    if let Some(name) = set("USERNAME") {
-        out = without_name(&out, &name);
+    // Both name the user, and a session may set them apart.
+    for variable in ["USER", "LOGNAME"] {
+        if let Some(name) = set(variable) {
+            out = without_name(&out, &name);
+        }
     }
     out
 }
@@ -117,8 +120,8 @@ mod tests {
     #[test]
     fn a_name_is_removed_only_as_a_word_and_an_address_whole() {
         assert_eq!(
-            without_name("Ed edited C:/x/ED/y", "ed"),
-            "%USERNAME% edited C:/x/%USERNAME%/y"
+            without_name("Ed edited /x/ED/y", "ed"),
+            "$USER edited /x/$USER/y"
         );
         assert_eq!(
             without_addresses("see 'https://a:b@host/x' now"),

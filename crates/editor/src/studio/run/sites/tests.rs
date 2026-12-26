@@ -111,7 +111,7 @@ fn built() -> Made<Built> {
     let input = Input::capture(&draft.authoring, |_| None)?;
     let generated = compile(&input)?;
     Ok(Built {
-        sites: Sites::new(&generated, Path::new(r"C:\Work\crate")),
+        sites: Sites::new(&generated, Path::new("/work/crate")),
         document: 5,
         append: (grown, append),
         set: (grown, set),
@@ -215,14 +215,14 @@ fn only_the_file_that_was_built_is_read_as_the_nodes() -> Outcome {
         .and_then(|lines| lines.first())
         .ok_or("the set has no line")?;
     let found = |file: &str| !built.sites.targets(file, point.line).is_empty();
-    assert!(found(r"C:\Work\crate\src\functions.rs"));
-    assert!(found(r"\\?\c:\work\CRATE\src\Functions.rs"));
+    assert!(found("/work/crate/src/functions.rs"));
+    assert!(!found("/work/CRATE/src/Functions.rs"));
     // The symbols may keep only the end of a path.
     assert!(found("src/functions.rs"));
     assert!(found("functions.rs"));
-    assert!(!found(r"C:\Other\crate\src\functions.rs"));
+    assert!(!found("/other/crate/src/functions.rs"));
     assert!(!found("ions.rs"));
-    assert!(!found(r"C:\Work\crate\src\support.rs"));
+    assert!(!found("/work/crate/src/support.rs"));
     Ok(())
 }
 
@@ -256,7 +256,7 @@ fn a_line_offers_the_values_held_when_execution_reaches_it() -> Outcome {
     draft.connect(graph, (entry, Pin::Next), (set, Pin::Enter))?;
     draft.connect(graph, (set, Pin::Next), (print, Pin::Enter))?;
     let generated = compile(&Input::capture(&draft.authoring, |_| None)?)?;
-    let sites = Sites::new(&generated, Path::new(r"C:\Work\crate"));
+    let sites = Sites::new(&generated, Path::new("/work/crate"));
     let target = Target::Node {
         document: 6,
         graph,

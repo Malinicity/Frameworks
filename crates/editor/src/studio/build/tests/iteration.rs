@@ -4,7 +4,7 @@
 //!
 //! `cargo test --release --locked -p editor edit_compile_play -- --ignored --nocapture`
 //!
-//! As shipped, with `frameworks_development.dll` beside the test binary.
+//! As shipped, with `libframeworks_development.so` beside the test binary.
 //!
 //! `FRAMEWORKS_ITERATION` holds `size:profile:samples` items separated by
 //! commas; without it, the exploratory baseline is taken. What differs from the
@@ -38,7 +38,7 @@ const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"Framewor
 /// Added for a run that must not show a window: the game draws nothing, opens no
 /// audio device and still runs its code. The protocol keeps the window.
 const HIDDEN: &str =
-    "display_server/driver.windows=\"headless\"\n\n[audio]\ndriver/driver=\"Dummy\"\n";
+    "display_server/driver.linuxbsd=\"headless\"\n\n[audio]\ndriver/driver=\"Dummy\"\n";
 
 const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"IterationProbe\"]\n";
 

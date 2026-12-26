@@ -2,8 +2,10 @@
 //! preferences. One state holds it, every answer carries the token of the
 //! request it answers, and nothing is installed without consent.
 
+mod pages;
 pub(in crate::studio) mod told;
 mod work;
+pub use pages::Page;
 
 use super::{Message, Studio};
 use crate::studio::settings::ENGINE_FIELD;
@@ -19,27 +21,7 @@ pub(in crate::studio) use work::{Check, Install, Proof};
 /// How many lines of what a setup wrote are kept.
 const SAID: usize = 200;
 
-/// An official page where the user installs what the editor cannot.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Page {
-    Rustup,
-    BuildTools,
-    Godot,
-    RustLicense,
-    BuildToolsTerms,
-}
-
-impl Page {
-    pub(in crate::studio) const fn url(self) -> &'static str {
-        match self {
-            Self::Rustup => "https://rustup.rs/",
-            Self::BuildTools => "https://visualstudio.microsoft.com/downloads/",
-            Self::Godot => "https://godotengine.org/download/windows/",
-            Self::RustLicense => "https://www.rust-lang.org/policies/licenses",
-            Self::BuildToolsTerms => "https://visualstudio.microsoft.com/license-terms/",
-        }
-    }
-}
+const UNOPENED: &str = "The page could not be opened";
 
 /// The operation a build stopped by the machine was for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -95,6 +77,8 @@ pub enum Msg {
     Details,
     CopyDiagnostics,
     Visit(Page),
+    /// Whether the desktop opened the page asked for.
+    Visited(bool),
     /// Put the cursor in the engine's field.
     SelectEngine,
 }
@@ -262,7 +246,7 @@ impl Studio {
                 if let Phase::NeedsAction(report) | Phase::Failed(report) | Phase::Ready(report) =
                     &self.authoring.phase
                 {
-                    let user = std::env::var("USERPROFILE").ok();
+                    let user = std::env::var("HOME").ok();
                     return iced::clipboard::write(diagnostics(report, user.as_deref()));
                 }
             }
@@ -271,14 +255,14 @@ impl Studio {
                 let opened = self.open_settings();
                 return opened.chain(iced::widget::operation::focus(ENGINE_FIELD));
             }
-            Msg::Visit(page) => {
-                let opened = std::process::Command::new("explorer.exe")
-                    .arg(page.url())
-                    .spawn();
-                if opened.is_err() {
-                    self.status = "The page could not be opened";
+            Msg::Visit(page) => match pages::open(page) {
+                Ok(asked) => {
+                    return asked.map(|opened| Message::Authoring(Msg::Visited(opened)));
                 }
-            }
+                Err(_) => self.status = UNOPENED,
+            },
+            Msg::Visited(false) => self.status = UNOPENED,
+            Msg::Visited(true) => {}
         }
         Task::none()
     }

@@ -1,17 +1,19 @@
-//! The Windows end: a UI Automation provider attached to the editor window.
+//! The Linux end: an AT-SPI provider that answers for the editor's window.
 
 use super::Request;
-use accesskit::{Action, ActionHandler, ActionRequest, ActivationHandler, TreeUpdate};
-use accesskit_windows::{HWND, SubclassingAdapter};
+use accesskit::{
+    Action, ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, TreeUpdate,
+};
+use accesskit_unix::Adapter;
 use iced::futures::channel::mpsc::UnboundedSender;
-use iced::window::raw_window_handle::RawWindowHandle;
 use std::cell::RefCell;
 
 thread_local! {
-    // The adapter belongs to the thread that owns the window.
-    static ADAPTER: RefCell<Option<SubclassingAdapter>> = const { RefCell::new(None) };
+    // Every call reaches this from the thread that runs the window.
+    static ADAPTER: RefCell<Option<Adapter>> = const { RefCell::new(None) };
 }
 
+// The provider calls the three handlers from a thread of its own.
 struct Activation(UnboundedSender<Request>);
 
 impl ActivationHandler for Activation {
@@ -36,28 +38,36 @@ impl ActionHandler for Actions {
     }
 }
 
-/// Must run on the window's thread, before the window is first shown.
-#[must_use]
-pub fn attach(window: &dyn iced::window::Window, requests: UnboundedSender<Request>) -> bool {
-    let Ok(handle) = window.window_handle() else {
-        return false;
-    };
-    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
-        return false;
-    };
-    let hwnd = HWND(handle.hwnd.get() as *mut std::ffi::c_void);
-    let adapter = SubclassingAdapter::new(hwnd, Activation(requests.clone()), Actions(requests));
+struct Deactivation;
+
+impl DeactivationHandler for Deactivation {
+    // Nothing is held for one client: the next one asks for the tree again.
+    fn deactivate_accessibility(&mut self) {}
+}
+
+pub fn attach(requests: UnboundedSender<Request>, focused: bool) {
+    let mut adapter = Adapter::new(
+        Activation(requests.clone()),
+        Actions(requests),
+        Deactivation,
+    );
+    adapter.update_window_focus_state(focused);
     ADAPTER.with_borrow_mut(|slot| *slot = Some(adapter));
-    true
 }
 
 pub fn publish(update: TreeUpdate) {
-    let events = ADAPTER.with_borrow_mut(|slot| {
-        slot.as_mut()
-            .and_then(|adapter| adapter.update_if_active(|| update))
+    ADAPTER.with_borrow_mut(|slot| {
+        if let Some(adapter) = slot {
+            adapter.update_if_active(|| update);
+        }
     });
-    // Raising calls into UI Automation, which may call back into the window.
-    if let Some(events) = events {
-        events.raise();
-    }
+}
+
+/// The provider cannot see the window: it is told when it holds the keyboard.
+pub fn focus(held: bool) {
+    ADAPTER.with_borrow_mut(|slot| {
+        if let Some(adapter) = slot {
+            adapter.update_window_focus_state(held);
+        }
+    });
 }

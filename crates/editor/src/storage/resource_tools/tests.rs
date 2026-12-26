@@ -217,20 +217,18 @@ fn a_cut_between_the_two_names_of_one_file_removes_only_the_new_one() -> Made<()
     Ok(())
 }
 
-#[cfg(windows)]
 #[test]
 fn a_file_that_cannot_be_read_is_kept_under_both_names() -> Made<()> {
-    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::unix::fs::PermissionsExt;
     let (game, state) = project("editor-unit-intent-locked")?;
     let batch = made(&game)?;
     cut(&state, &game, &batch, 1)?;
-    fs::write(game.join("kept/thing.tres"), THING)?;
-    let held = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(0)
-        .open(game.join("kept/thing.tres"))?;
-    let found = recover_project(&state, &game).map_err(StoreError::message)?;
-    drop(held);
+    let thing = game.join("kept/thing.tres");
+    fs::write(&thing, THING)?;
+    fs::set_permissions(&thing, fs::Permissions::from_mode(0o000))?;
+    let found = recover_project(&state, &game).map_err(StoreError::message);
+    fs::set_permissions(&thing, fs::Permissions::from_mode(0o644))?;
+    let found = found?;
     assert!(matches!(found, Recovery::Conflict(_)), "{found:?}");
     assert_eq!(files(&game)[1], "1");
     assert_eq!(files(&game)[3], "1");

@@ -1,6 +1,6 @@
 //! Identity of the project selected before starting Cargo.
 use crate::paths;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -9,23 +9,7 @@ type Id = (u64, u64);
 
 fn open(path: &Path, directory: bool) -> io::Result<File> {
     paths::ordinary(path, directory)?;
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        const BACKUP_SEMANTICS: u32 = 0x0200_0000;
-        const READ: u32 = 1;
-        const WRITE: u32 = 2;
-        if directory {
-            options
-                .custom_flags(BACKUP_SEMANTICS)
-                .share_mode(READ | WRITE);
-        } else {
-            options.share_mode(READ);
-        }
-    }
-    let file = options.open(path)?;
+    let file = File::open(path)?;
     if file.metadata()?.is_dir() != directory {
         return Err(io::Error::other("project entry changed type"));
     }
@@ -41,6 +25,8 @@ pub struct Project {
     settings: Arc<str>,
 }
 
+/// The selected project, held open: nothing stops it being replaced or written,
+/// but what takes its place cannot be given the same identity, so it is told.
 #[derive(Debug)]
 pub(super) struct Guard {
     _directory: File,
@@ -54,7 +40,7 @@ impl Project {
 
     fn read(path: &Path) -> io::Result<(Self, Guard)> {
         let chosen = std::path::absolute(path)?;
-        let root = paths::presentation(fs::canonicalize(&chosen)?);
+        let root = fs::canonicalize(&chosen)?;
         let directory = open(&root, true)?;
         let config = open(&root.join("project.godot"), false)?;
         let mut text = String::new();

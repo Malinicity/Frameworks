@@ -80,7 +80,7 @@ impl App {
             }
             Self::Failed(_) => match message {
                 Message::Access(crate::access::Signal::Opened(id)) => {
-                    crate::access::open(id, Message::Access)
+                    crate::access::open(id, true).map(Message::Access)
                 }
                 _ => iced::Task::none(),
             },
@@ -98,6 +98,7 @@ impl App {
                 },
                 iced::window::open_events()
                     .map(|id| Message::Access(crate::access::Signal::Opened(id))),
+                iced::event::listen_with(crate::access::focused),
                 if crate::access::active() {
                     iced::event::listen_with(crate::access::stirred)
                 } else {

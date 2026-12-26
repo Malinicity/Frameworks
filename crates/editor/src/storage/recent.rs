@@ -45,7 +45,7 @@ pub fn write(file: &Path, paths: &[PathBuf]) -> Result<(), StoreError> {
         }
     }
     let folder = file.parent().ok_or(StoreError::InvalidPath)?;
-    std::fs::create_dir_all(folder).map_err(|error| disk::classify(&error))?;
+    super::draft::private_folder(folder).map_err(|error| disk::classify(&error))?;
     publish(&Disk, file, text.as_bytes(), Expect::Owned)
         .map(|_| ())
         .map_err(|failed| failed.error)

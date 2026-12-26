@@ -161,7 +161,7 @@ struct Writer<'a, F> {
 }
 
 impl<F: Fs> Writer<'_, F> {
-    /// A link, a junction or a moved parent would redirect what comes next.
+    /// A link or a moved parent would redirect what comes next.
     fn same_root(&self) -> Result<(), Stop> {
         let root = &self.plan.root;
         let found = self

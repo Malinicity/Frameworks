@@ -3,8 +3,7 @@
 
 use crate::report::Report;
 use std::io::{self, BufRead, BufReader, Read};
-#[cfg(windows)]
-use std::path::Path;
+use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -101,17 +100,20 @@ fn messages(reader: impl Read) -> io::Result<Report> {
     }
 }
 
-/// End the process `root` and what it started, found by who started whom. Only
-/// Cargo ends what it starts by itself: the linker of a compiler, or what a
-/// command interpreter runs, would go on holding files of the build.
-#[cfg(windows)]
+/// What signals a whole process group, which the standard library cannot.
+const KILL: &str = "/usr/bin/kill";
+
+/// End the process `root` and what it started: each tool is started as the
+/// leader of a group of its own, which what it starts stays in. Only Cargo ends
+/// what it starts by itself: the linker of a compiler, or what a shell runs,
+/// would go on holding files of the build. A process that makes a session of
+/// its own leaves the group and is not reached.
 fn end_tree(root: u32) -> io::Result<()> {
-    let system = std::env::var_os("SystemRoot")
-        .ok_or_else(|| io::Error::other("Windows does not say where it is"))?;
-    // What it answers also counts processes that ended by themselves while it
-    // worked, so only that it ran is looked at; `stop` checks `root` itself.
-    Command::new(Path::new(&system).join("System32").join("taskkill.exe"))
-        .args(["/T", "/F", "/PID", &root.to_string()])
+    let group = ["-", &root.to_string()].concat();
+    // What it answers also counts a group that emptied by itself meanwhile, so
+    // only that it ran is looked at; `stop` checks `root` itself.
+    Command::new(KILL)
+        .args(["-s", "KILL", "--", &group])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -119,13 +121,8 @@ fn end_tree(root: u32) -> io::Result<()> {
         .map(|_| ())
 }
 
-#[cfg(not(windows))]
-fn end_tree(_root: u32) -> io::Result<()> {
-    Ok(())
-}
-
 fn stop(child: &mut Child) -> io::Result<()> {
-    // Only while it runs is it the root by which what it started is found.
+    // Only while it is not reaped is its id sure to name its group.
     let tree = match child.try_wait()? {
         None => end_tree(child.id()),
         Some(_) => Ok(()),
@@ -186,6 +183,7 @@ fn joined<T>(reader: thread::JoinHandle<io::Result<T>>) -> io::Result<T> {
 
 fn piped(command: &mut Command) -> io::Result<Child> {
     command
+        .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -263,30 +261,6 @@ pub fn capture(
         stdout: answer?,
         stderr: errors?,
     })
-}
-
-/// Run a tool whose standard output is not UTF-8, within `limit`: whether it
-/// exited successfully and the bytes it wrote.
-pub fn capture_raw(
-    mut command: Command,
-    cancel: &AtomicBool,
-    limit: Duration,
-) -> Result<(bool, Vec<u8>), Failure> {
-    let mut child = piped(&mut command)?;
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| io::Error::other("no stdout"))?;
-    let stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| io::Error::other("no stderr"))?;
-    let answer = thread::spawn(move || keep(stdout, STDERR));
-    let errors = thread::spawn(move || drain(stderr, STDERR));
-    let status = supervise(&mut child, cancel, limit)?;
-    let answer = joined(answer);
-    joined(errors)?;
-    Ok((status.success(), answer?.0))
 }
 
 /// The lines of one stream, sent as they are written; a line longer than

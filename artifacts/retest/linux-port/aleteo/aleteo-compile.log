@@ -1,0 +1,5 @@
+FW0038: Nothing follows a value that is none of the cases. Connect Default if something should. · graphs/aleteo.fwdoc · Game._physics_process · Switch on i64 (node 3) · output Default
+FW0038: Nothing follows a value that is none of the cases. Connect Default if something should. · graphs/aleteo.fwdoc · Game._unhandled_input · Switch on i64 (node 4) · output Default
+FW0038: Nothing follows a value that is none of the cases. Connect Default if something should. · graphs/aleteo.fwdoc · Game._unhandled_input · Switch on i64 (node 12) · output Default
+3 warnings
+The project has generation 9

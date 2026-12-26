@@ -209,6 +209,9 @@ thread_local! {
     /// The activations nested on this thread and the lowest address a compiled
     /// frame may reach, fixed at the outermost activation.
     static NESTING: Cell<(u32, usize)> = const { Cell::new((0, 0)) };
+    /// Whether the system could not say what the stack of this thread is, so
+    /// that its floor is a budget set again at each outermost activation.
+    static ESTIMATED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The lowest address a compiled frame may reach when the outermost
@@ -219,7 +222,10 @@ thread_local! {
 fn floor_at(here: usize) -> usize {
     match crate::native::stack_low() {
         Some((low, high)) => low.saturating_add(MARGIN.min(high.saturating_sub(low) / 4)),
-        None => here.saturating_sub(BUDGET),
+        None => {
+            ESTIMATED.set(true);
+            here.saturating_sub(BUDGET)
+        }
     }
 }
 
@@ -289,7 +295,7 @@ fn room(depth: u32, floor: usize, here: usize, need: usize, site: u32) -> Outcom
 /// is a budget from where the outermost activation started.
 #[inline]
 fn floor_for(depth: u32, held: usize, here: usize) -> usize {
-    if held == 0 || (depth == 0 && !crate::native::KNOWS_STACK) {
+    if held == 0 || (depth == 0 && ESTIMATED.get()) {
         floor_at(here)
     } else {
         held

@@ -6,28 +6,11 @@ use super::{
     transaction::{Step, Target},
 };
 use crate::paths;
-use std::fs::{File, OpenOptions};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 // Old journals could contain a full input, two CRLFs and one resource.
 pub(super) const RECOVERY_LIMIT: u64 = TEXT + RESOURCE.len() as u64 + 4;
-
-fn keep_readable(path: &Path) -> io::Result<File> {
-    paths::ordinary(path, false)?;
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        // Readers and renames are allowed while in-place writes are denied.
-        const READ_DELETE: u32 = 1 | 4;
-        options.share_mode(READ_DELETE);
-    }
-    options
-        .open(path)
-        .map_err(|error| paths::told(error, "hold", &[path]))
-}
 
 fn conflict() -> io::Error {
     io::Error::other("extension list changed externally; kept the journal and displaced bytes")
@@ -63,7 +46,6 @@ impl Target {
                 return Err(conflict());
             }
             cut(Step::ListCompared)?;
-            let _guard = keep_readable(&self.list)?;
             paths::rename(&self.list, &saved)?;
             cut(Step::ListMoved)?;
             if paths::read(&saved, RECOVERY_LIMIT)?.as_deref() != Some(expected) {
@@ -94,7 +76,6 @@ impl Target {
         if !paths::present(&saved)? {
             return Ok(());
         }
-        let _guard = keep_readable(&saved)?;
         let data = paths::read(&saved, RECOVERY_LIMIT)?;
         let current = paths::read(&self.list, RECOVERY_LIMIT)?;
         if data != leaf.before && data != leaf.after {
@@ -109,6 +90,10 @@ impl Target {
                 paths::replace(&self.list, &self.owned.join("state"), None, Some(bytes))?;
             }
         } else if current != leaf.before && current != leaf.after {
+            return Err(conflict());
+        }
+        // Nothing stops a writer that kept it open: looked at once more.
+        if paths::read(&saved, RECOVERY_LIMIT)? != data {
             return Err(conflict());
         }
         paths::remove_file(&saved)

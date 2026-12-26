@@ -603,7 +603,7 @@ fn the_preview_of_a_widget_tells_the_layout_the_game_makes() -> Outcome {
         .args(["--headless", "--quit-after", "600", "--path"])
         .arg(&project)
         .output()?;
-    let said = String::from_utf8_lossy(&game.stdout).replace("\r\n", "\n");
+    let said = String::from_utf8_lossy(&game.stdout);
     let errors = String::from_utf8_lossy(&game.stderr);
     assert!(game.status.success(), "{said}{errors}");
     assert!(!errors.contains("ERROR"), "{errors}");

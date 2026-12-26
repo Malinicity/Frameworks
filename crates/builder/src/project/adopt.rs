@@ -209,9 +209,10 @@ fn resolved(scenes: &Scenes, named: String) -> String {
 }
 
 fn linked(root: &Path, path: &str) -> ScriptLink {
-    let present = path
-        .strip_prefix("res://")
-        .is_some_and(|inside| paths::contained(root, inside).is_ok_and(|file| file.is_file()));
+    // Godot reads a `\` of a `res://` path as `/`.
+    let present = path.strip_prefix("res://").is_some_and(|inside| {
+        paths::contained(root, &inside.replace('\\', "/")).is_ok_and(|file| file.is_file())
+    });
     ScriptLink::File {
         path: path.to_owned(),
         script: legacy::is_program(path),

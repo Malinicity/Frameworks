@@ -379,7 +379,7 @@ fn a_project_with_a_library_and_legacy_files_is_opened_without_running() -> Outc
     let root = desk.game("Quest")?;
     fs::create_dir_all(root.join("bin"))?;
     fs::create_dir_all(root.join("addons/frameworks"))?;
-    fs::write(root.join("bin/game.dll"), "not a library")?;
+    fs::write(root.join("bin/game.so"), "not a library")?;
     fs::write(root.join("game.gdextension"), "[libraries]\n")?;
     fs::write(root.join("addons/frameworks/plugin.cfg"), "[plugin]\n")?;
     let before = contents(&root)?;

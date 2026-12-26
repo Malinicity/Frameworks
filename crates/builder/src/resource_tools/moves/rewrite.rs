@@ -123,10 +123,7 @@ fn another(root: &Path, value: &str, moved: &Moved<'_>) -> bool {
     let moves = moved
         .keys()
         .any(|from| BESIDE.iter().any(|end| path == [from, *end].concat()));
-    // Windows reads a name with a dot or a space at its end as the one without.
-    !moves
-        && !path.ends_with(['.', ' '])
-        && (moved.values().any(|to| *to == path) || root.join(path).is_file())
+    !moves && (moved.values().any(|to| *to == path) || root.join(path).is_file())
 }
 
 /// The first moved file `text` still names, between quotes or outside them.

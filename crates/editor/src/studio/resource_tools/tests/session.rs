@@ -17,7 +17,7 @@ use std::sync::Arc;
 pub(super) fn ready() -> Result<Desk, Box<dyn std::error::Error>> {
     let mut desk = Desk::new()?;
     desk.studio.build.store = Some(desk.scratch.file("state").join("builds"));
-    let engine = desk.scratch.file("engine.exe");
+    let engine = desk.scratch.file("engine");
     fs::write(&engine, "not a program")?;
     desk.studio.prefs.engine = Some(engine);
     desk.studio.allow_project()?;

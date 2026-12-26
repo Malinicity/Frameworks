@@ -242,12 +242,9 @@ fn a_saved_game_is_read_whole_or_not_at_all() -> Outcome {
         ],
     );
     let said = |text: &str| printed.matches(text).count();
-    assert_eq!(said("OUT false"), 10, "{printed}");
-    assert_eq!(
-        said("ERROR: Frameworks fault OutsidePlace"),
-        11,
-        "{printed}"
-    );
+    assert_eq!(said("OUT false"), 7, "{printed}");
+    assert_eq!(said("IN true"), 3, "{printed}");
+    assert_eq!(said("ERROR: Frameworks fault OutsidePlace"), 8, "{printed}");
     let printed = slots(true)?.play(NAME, "saves_next", &[])?;
     let older = "OLDER [\"loaded\", 12, \"Ana\"] [\"loaded\", 77]";
     expect(&printed, &[older, "SAVED true"]);
@@ -281,8 +278,11 @@ fn a_file_of_the_player_is_replaced_whole_or_left() -> std::io::Result<()> {
     }
     fs::create_dir_all(&root)?;
     assert_eq!(steps("a/./../b//c"), Some(vec!["b", "c"]));
-    for refused in ["..", "", "a\\b", "Con.txt", "lpt¹", "a.", "a ", "a|b"] {
-        assert_eq!(steps(refused), None, "{refused}");
+    for held in ["a\\b", "Con.txt", "lpt¹", "a.", "a ", "a|b"] {
+        assert_eq!(steps(held), Some(vec![held]), "{held}");
+    }
+    for refused in ["..", "", "a/../..", "a\nb"] {
+        assert_eq!(steps(refused), None, "{refused:?}");
     }
     assert_eq!(steps(&[PRIVATE, "x"].join("/")), None);
 
@@ -306,43 +306,26 @@ fn a_file_of_the_player_is_replaced_whole_or_left() -> std::io::Result<()> {
     // One writer at a time, and none reads while one writes.
     assert!(slot(&parent, &target, true).is_err());
     assert!(slot(&parent, &target, false).is_err());
-    // What a writer that ended part way left goes.
     // With no previous one yet, a save that fails makes none.
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        let open = fs::OpenOptions::new()
-            .read(true)
-            .share_mode(1)
-            .open(&target)?;
-        assert!(publish(&target, &held, b"none", MOST, true).is_err());
-        drop(open);
-        assert!(!held.dir.join(PREVIOUS).exists());
-    }
+    assert_eq!(refused(&target, &held, b"none", true)?, DENIED);
+    assert!(!held.dir.join(PREVIOUS).exists());
+    // What a writer that ended part way left goes.
     fs::write(held.dir.join("pending"), "half")?;
     publish(&target, &held, b"two", MOST, true)?;
     assert_eq!(fs::read(&target)?, b"two");
     assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"one");
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        let open = fs::OpenOptions::new()
-            .read(true)
-            .share_mode(1)
-            .open(&target)?;
-        assert!(publish(&target, &held, b"three", MOST, false).is_err());
-        // A save that fails leaves the previous one as it was, too.
-        assert!(publish(&target, &held, b"three", MOST, true).is_err());
-        assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"one");
-        assert_eq!(fs::read(&target)?, b"two");
-        drop(open);
-        assert_eq!(fs::read(&target)?, b"two");
-        // Another way to write the name is the same file.
-        let dir = fs::canonicalize(&held.dir)?;
-        drop(held);
-        let other = slot(&parent, &parent.join("ONE"), false)?.ok_or_else(gone)?;
-        assert_eq!(fs::canonicalize(&other.dir)?, dir);
-    }
+    assert_eq!(refused(&target, &held, b"three", false)?, DENIED);
+    // A save that fails leaves the previous one as it was, too.
+    assert_eq!(refused(&target, &held, b"three", true)?, DENIED);
+    assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"one");
+    assert_eq!(fs::read(&target)?, b"two");
+    // Another way to write the name is the same file.
+    let dir = fs::canonicalize(&held.dir)?;
+    drop(held);
+    let way = steps("deep//./gone/../one").ok_or_else(gone)?;
+    let (parent, target) = located(&root, &way, false)?.ok_or_else(gone)?;
+    let other = slot(&parent, &target, false)?.ok_or_else(gone)?;
+    assert_eq!(fs::canonicalize(&other.dir)?, dir);
     // A folder that took the name kept for saves is left as it is.
     let (foreign, target) = located(&root, &["other", "one"], true)?.ok_or_else(gone)?;
     fs::create_dir(foreign.join(PRIVATE))?;
@@ -382,17 +365,8 @@ fn a_save_cut_off_while_it_rotated_gives_back_the_previous_one() -> std::io::Res
     let read = restored(&target, Some(&held), MOST)?;
     assert_eq!(read.map(|found| found.0).as_deref(), Some(&b"A"[..]));
     fs::write(&target, "B")?;
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        let open = fs::OpenOptions::new()
-            .read(true)
-            .share_mode(1)
-            .open(&target)?;
-        assert!(publish(&target, &held, b"D", MOST, true).is_err());
-        drop(open);
-        assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"A");
-    }
+    assert_eq!(refused(&target, &held, b"D", true)?, DENIED);
+    assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"A");
     publish(&target, &held, b"D", MOST, true)?;
     assert_eq!(fs::read(&target)?, b"D");
     assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"B");
@@ -449,15 +423,26 @@ fn saved(bytes: &[u8]) -> Option<(Vec<u8>, bool)> {
     Some((bytes.to_vec(), false))
 }
 
-/// A handle that lets the file be read and not replaced.
-#[cfg(windows)]
-fn kept_open(path: &std::path::Path) -> std::io::Result<std::fs::File> {
-    use std::os::windows::fs::OpenOptionsExt;
-    std::fs::OpenOptions::new()
-        .read(true)
-        .share_mode(1)
-        .open(path)
+/// How a save over `target` fails while its folder takes no change, so that the
+/// file can be read and not replaced. This does not hold for root, which the
+/// tests do not run as.
+fn refused(
+    target: &std::path::Path,
+    held: &save_files::Slot,
+    bytes: &[u8],
+    rotate: bool,
+) -> std::io::Result<Option<std::io::ErrorKind>> {
+    use std::os::unix::fs::PermissionsExt;
+    let gone = || std::io::Error::from(std::io::ErrorKind::NotFound);
+    let folder = target.parent().ok_or_else(gone)?;
+    let mode = std::fs::metadata(folder)?.permissions();
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o555))?;
+    let said = save_files::publish(target, held, bytes, MOST, rotate);
+    std::fs::set_permissions(folder, mode)?;
+    Ok(said.err().map(|error| error.kind()))
 }
+
+const DENIED: Option<std::io::ErrorKind> = Some(std::io::ErrorKind::PermissionDenied);
 
 #[test]
 fn an_unfinished_save_preparation_never_changes_the_previous_one() -> std::io::Result<()> {
@@ -489,14 +474,9 @@ fn an_unfinished_save_preparation_never_changes_the_previous_one() -> std::io::R
         let before = has_previous.then_some(&b"A"[..]);
         assert_eq!(value(&target, &held)?, before.and_then(saved), "{name:?}");
         fs::write(&target, b"B")?;
-        #[cfg(windows)]
-        {
-            let open = kept_open(&target)?;
-            assert!(publish(&target, &held, b"D", MOST, true).is_err());
-            drop(open);
-            assert_eq!(fs::read(&target)?, b"B");
-            assert_eq!(fs::read(held.dir.join(PREVIOUS)).ok().as_deref(), before);
-        }
+        assert_eq!(refused(&target, &held, b"D", true)?, DENIED, "{name:?}");
+        assert_eq!(fs::read(&target)?, b"B");
+        assert_eq!(fs::read(held.dir.join(PREVIOUS)).ok().as_deref(), before);
         publish(&target, &held, b"D", MOST, true)?;
         assert_eq!(fs::read(&target)?, b"D");
         assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"B", "{name:?}");
@@ -531,14 +511,9 @@ fn a_committed_save_finishes_its_backup_without_reviving_legacy() -> std::io::Re
         // Reading changes nothing: the save is still to be finished.
         assert!(held.dir.join("save-intent").exists());
         fs::write(&target, b"C")?;
-        #[cfg(windows)]
-        {
-            let open = kept_open(&target)?;
-            assert!(publish(&target, &held, b"D", MOST, true).is_err());
-            // The one of before was finished even though the next was not.
-            assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"B");
-            drop(open);
-        }
+        assert_eq!(refused(&target, &held, b"D", true)?, DENIED);
+        // The one of before was finished even though the next was not.
+        assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"B");
         publish(&target, &held, b"D", MOST, true)?;
         assert_eq!(fs::read(&target)?, b"D");
         assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"C");
@@ -608,15 +583,10 @@ fn a_rotation_of_an_earlier_build_cut_before_it_replaced_keeps_the_previous_one(
     fs::remove_file(&target)?;
     assert_eq!(value(&target, &held)?, saved(b"A"));
     fs::write(&target, b"B")?;
-    #[cfg(windows)]
-    {
-        let open = kept_open(&target)?;
-        assert!(publish(&target, &held, b"D", MOST, true).is_err());
-        drop(open);
-        assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"A");
-        for left in ["pending", "previous-next", "previous-old"] {
-            assert!(!held.dir.join(left).exists(), "{left}");
-        }
+    assert_eq!(refused(&target, &held, b"D", true)?, DENIED);
+    assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"A");
+    for left in ["pending", "previous-next", "previous-old"] {
+        assert!(!held.dir.join(left).exists(), "{left}");
     }
     publish(&target, &held, b"D", MOST, true)?;
     assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"B");
@@ -643,7 +613,6 @@ fn metadata_that_is_not_understood_is_left_and_guessed_at_by_nothing() -> std::i
     Ok(())
 }
 
-#[cfg(windows)]
 #[test]
 fn a_backup_that_cannot_take_its_place_is_finished_by_the_next_save() -> std::io::Result<()> {
     use save_files::{PREVIOUS, publish};
@@ -652,7 +621,12 @@ fn a_backup_that_cannot_take_its_place_is_finished_by_the_next_save() -> std::io
     let (target, held) = one(&root)?;
     publish(&target, &held, b"A", MOST, false)?;
     publish(&target, &held, b"B", MOST, true)?;
-    let open = kept_open(&held.dir.join(PREVIOUS))?;
+    // A folder holds the previous one under its name, which no file can take.
+    let previous = held.dir.join(PREVIOUS);
+    let aside = held.dir.join("aside");
+    fs::rename(&previous, &aside)?;
+    fs::create_dir(&previous)?;
+    fs::rename(&aside, previous.join("mine"))?;
     let failed = publish(&target, &held, b"C", MOST, true);
     let said = failed.err().map(|error| error.to_string());
     assert!(
@@ -662,8 +636,10 @@ fn a_backup_that_cannot_take_its_place_is_finished_by_the_next_save() -> std::io
     );
     assert_eq!(fs::read(&target)?, b"C");
     assert_eq!(fs::read(held.dir.join("next-backup"))?, b"B");
-    assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"A");
-    drop(open);
+    assert_eq!(fs::read(previous.join("mine"))?, b"A");
+    fs::rename(previous.join("mine"), &aside)?;
+    fs::remove_dir(&previous)?;
+    fs::rename(&aside, &previous)?;
     publish(&target, &held, b"D", MOST, true)?;
     assert_eq!(fs::read(&target)?, b"D");
     assert_eq!(fs::read(held.dir.join(PREVIOUS))?, b"C");

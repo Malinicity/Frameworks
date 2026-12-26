@@ -12,7 +12,7 @@ mod with_engine {
 
     const ENGINE: &str = "GDRUST_GODOT_BIN";
     const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"GasProbe\"\nrun/main_scene=\"res://main.tscn\"\n";
-    const EXTENSION: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = 4.8\n\n[libraries]\nwindows.x86_64 = \"res://gas_probe.dll\"\n";
+    const EXTENSION: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = 4.8\n\n[libraries]\nlinux.x86_64 = \"res://libgas_probe.so\"\n";
     const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Probe\" type=\"GasProbe\"]\n\n[node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\nattribute_sets = Array[String]([\"vital\"])\n\n[node name=\"Third\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Third\"]\nattribute_sets = Array[String]([\"vital\"])\n\n[node name=\"Foe\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Foe\"]\nattribute_sets = Array[String]([\"vital\"])\n\n[node name=\"Keeper\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Keeper\"]\nattribute_sets = Array[String]([\"vital\"])\n\n[node name=\"Copy\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Copy\"]\nattribute_sets = Array[String]([\"vital\"])\n\n[node name=\"Told\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Told\"]\nattribute_sets = Array[String]([\"vital\"])\n\n[node name=\"Gone\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Gone\"]\nattribute_sets = Array[String]([\"vital\"])\n\n[node name=\"Called\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Called\"]\nattribute_sets = Array[String]([\"vital\"])\n\n[node name=\"Cast\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Cast\"]\nattribute_sets = Array[String]([\"vital\"])\n\n[node name=\"Kept\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Kept\"]\nattribute_sets = Array[String]([\"vital\"])\n\n[node name=\"Marked\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Marked\"]\nattribute_sets = Array[String]([\"vital\"])\n";
     const DASH: &str = "[gd_scene format=3]\n\n[node name=\"Dash\" type=\"ProbeDash\"]\n";
 
@@ -43,7 +43,10 @@ mod with_engine {
         let built = built()?;
         let project = built.join("gas_probe_project");
         fs::create_dir_all(project.join(".godot"))?;
-        fs::copy(built.join("gas_probe.dll"), project.join("gas_probe.dll"))?;
+        fs::copy(
+            built.join("libgas_probe.so"),
+            project.join("libgas_probe.so"),
+        )?;
         for (file, text) in [
             ("project.godot", PROJECT),
             ("gas_probe.gdextension", EXTENSION),

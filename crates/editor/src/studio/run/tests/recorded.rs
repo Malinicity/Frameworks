@@ -50,7 +50,7 @@ fn held() -> Made<Held> {
         .workspace
         .adopt(&data, String::from("waits"), None)
         .map_err(|_| "it was not opened")?;
-    studio.run.sites = Arc::new(Sites::new(&generated, Path::new(r"C:\Work\crate")));
+    studio.run.sites = Arc::new(Sites::new(&generated, Path::new("/work/crate")));
     studio.run.generated = Some(Arc::clone(&generated));
     let keys: Vec<u64> = studio
         .workspace
@@ -125,7 +125,7 @@ fn a_step_over_a_wait_is_told_where_its_continuation_goes_on() -> Made<()> {
     };
     assert_eq!(link.site, held.site(held.delay)?);
     assert!(link.wait.file.ends_with("functions.rs"), "{link:?}");
-    assert!(link.wait.file.starts_with(r"C:\Work\crate"), "{link:?}");
+    assert!(link.wait.file.starts_with("/work/crate"), "{link:?}");
     assert_ne!(link.wait.line, link.resume.line);
     Ok(())
 }
@@ -301,7 +301,7 @@ fn what_the_build_read_names_a_document_that_is_not_open_and_what_was_deleted() 
     let key = document.key();
     let data = document.authoring().snapshot();
     let data = data.map_err(|_| "it did not save")?;
-    let built = Documents::unopened(r"art\waits.fwdoc", &data).ok_or("not read")?;
+    let built = Documents::unopened("art/waits.fwdoc", &data).ok_or("not read")?;
 
     let mut closed = Studio::new().map_err(|error| error.message())?;
     closed.run.documents = built.clone();

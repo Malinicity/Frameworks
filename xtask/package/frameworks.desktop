@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Frameworks
+Comment=Make Godot games by drawing their logic
+Exec=frameworks-editor
+Icon=frameworks
+Terminal=false
+Categories=Development;
+StartupWMClass=frameworks

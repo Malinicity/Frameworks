@@ -100,10 +100,15 @@ mod tests {
 
     #[test]
     fn a_font_file_is_drawn_by_its_family_and_what_is_none_is_not() -> std::io::Result<()> {
-        let bold = file(std::fs::read("C:/Windows/Fonts/comicbd.ttf")?);
+        // A font most desktops carry, found the way the desktop finds it.
+        let found = std::process::Command::new("fc-match")
+            .args(["--format=%{file}", "DejaVu Sans:bold"])
+            .output()?;
+        let found = std::path::PathBuf::from(String::from_utf8_lossy(&found.stdout).as_ref());
+        let bold = file(std::fs::read(found)?);
         let first = load(&bold).font;
         let family = first.map(|font| (font.family, font.weight));
-        assert_eq!(family, Some((Family::Name("Comic Sans MS"), Weight::Bold)));
+        assert_eq!(family, Some((Family::Name("DejaVu Sans"), Weight::Bold)));
         // Given once: the second time it is the same font, not another copy of its name.
         assert_eq!(load(&bold).font, first);
         assert_eq!(load(&file(b"not a font".to_vec())).font, None);

@@ -14,11 +14,12 @@ mod prune;
 pub(crate) use layout::named;
 
 use crate::environment::{Finding, Refusal};
+use crate::held;
 use crate::manifest::{self, Manifest};
 use crate::paths;
 use crate::report::Report;
 use crate::run::Failure;
-use std::fs::{self, File, OpenOptions, TryLockError};
+use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -125,6 +126,12 @@ impl Generation {
         &self.library
     }
 
+    /// Where a debugger reads the symbols of this generation: the library of a
+    /// Debug one carries the lines of its code and its variables.
+    pub fn symbols_file(&self) -> &Path {
+        &self.library
+    }
+
     pub fn profile(&self) -> Profile {
         self.manifest.profile
     }
@@ -137,7 +144,7 @@ impl Generation {
         &self.manifest
     }
 
-    /// The library and its symbols are still the files that were published.
+    /// The library is still the file that was published.
     pub fn verify(&self) -> io::Result<()> {
         let held = Self::read_verified(self.directory.clone(), self.number())?;
         if held != *self {
@@ -228,11 +235,7 @@ pub(crate) fn lock_file(path: PathBuf) -> io::Result<File> {
 
 fn try_lock(path: PathBuf) -> io::Result<Option<File>> {
     let file = lock_file(path)?;
-    match file.try_lock() {
-        Ok(()) => Ok(Some(file)),
-        Err(TryLockError::WouldBlock) => Ok(None),
-        Err(TryLockError::Error(error)) => Err(error),
-    }
+    Ok(held::alone(&file)?.then_some(file))
 }
 
 impl Store {
@@ -258,7 +261,7 @@ impl Store {
         fs::create_dir_all(root)?;
         // Cargo records files by their canonical path, and so do the symbols of
         // what it builds; keep the root in the same spelling.
-        let root = paths::presentation(fs::canonicalize(root)?);
+        let root = fs::canonicalize(root)?;
         for directory in ["crates", "generations", "target"] {
             paths::descend(&root, directory)?;
         }
@@ -313,7 +316,6 @@ impl Store {
                     let leaf = child.file_name();
                     let allowed = leaf == manifest::MARKER
                         || leaf == manifest::FILE
-                        || leaf == manifest::SYMBOLS
                         || leaf == library.as_str();
                     known &= allowed && paths::ordinary(&child.path(), false).is_ok();
                 }

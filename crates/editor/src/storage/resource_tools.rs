@@ -83,7 +83,7 @@ fn exists(path: &Path) -> Result<bool, StoreError> {
 
 /// What the records of the project that `canonical` named go by.
 fn key_of(named: &str) -> String {
-    Base::of(named.to_lowercase().as_bytes()).hash.to_string()
+    Base::of(named.as_bytes()).hash.to_string()
 }
 
 fn batch_in(folder: &Path, key: &str) -> PathBuf {

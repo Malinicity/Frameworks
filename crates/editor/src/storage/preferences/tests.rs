@@ -27,9 +27,9 @@ fn everything_the_user_chose_comes_back() -> Outcome {
         jump_to_errors: true,
         reopen_last_project: true,
         fade: Fade::Long,
-        engine: Some(PathBuf::from(r"C:\Games\Godot 4.8\godot.exe")),
-        project: Some(PathBuf::from(r"D:\Mis proyectos\Ñandú")),
-        trusted: vec![PathBuf::from(r"D:\Mis proyectos\Ñandú")],
+        engine: Some(PathBuf::from("/games/Godot 4.8/godot")),
+        project: Some(PathBuf::from("/mis proyectos/Ñandú")),
+        trusted: vec![PathBuf::from("/mis proyectos/Ñandú")],
         favorites: Vec::from([
             Favorite::new("", "Branch"),
             Favorite::new("Node", "Call add child"),
@@ -101,17 +101,17 @@ fn a_write_is_over_what_was_read_and_nothing_else() -> Outcome {
 fn a_file_that_is_not_ours_or_a_line_that_is_not_understood_is_not_trusted() -> Outcome {
     let dir = Scratch::named("preferences-foreign")?;
     let other = dir.file("other.txt");
-    std::fs::write(&other, "something else\nengine C:\\evil.exe\n")?;
+    std::fs::write(&other, "something else\nengine /evil\n")?;
     assert_eq!(read(&other), Preferences::default());
     let odd = dir.file("odd.txt");
     std::fs::write(
         &odd,
-        "frameworks-preferences 1\nengine \nunknown thing\ncontrast loud\nproject D:\\game\n",
+        "frameworks-preferences 1\nengine \nunknown thing\ncontrast loud\nproject /game\n",
     )?;
     let held = read(&odd);
     assert_eq!(held.engine, None);
     assert_eq!(held.contrast, Contrast::Standard);
-    assert_eq!(held.project, Some(PathBuf::from(r"D:\game")));
+    assert_eq!(held.project, Some(PathBuf::from("/game")));
     assert_eq!(read(&dir.file("missing.txt")), Preferences::default());
     Ok(())
 }

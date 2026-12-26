@@ -1,5 +1,5 @@
-//! The picture Godot draws of a layout. The engine is run with a window nothing shows, so that
-//! it renders, and writes the canvas of that window raw beside its answer.
+//! The picture Godot draws of a layout. The engine renders the view into a window inside its
+//! own, which may be any size, and writes the canvas of that view raw beside its answer.
 
 use super::{LayoutError, ViewSize};
 use crate::json::Json;
@@ -15,9 +15,16 @@ const FILE: &str = "frameworks_pixels.rgba";
 /// out. The application draws the picture as one texture, which has these limits.
 const MOST: u64 = 4096 * 4096;
 const LONGEST: u32 = 8192;
-/// `HWND_MESSAGE` of Windows: what is under it is a window that is never on a screen, in the
-/// taskbar or in the list of windows, and can still be rendered to.
-const UNSEEN: &str = "-3";
+/// The size of the window on the screen. It holds the window of the view and is on the screen
+/// while the engine runs: small, without a frame or the focus.
+/// Under the `viewport` stretch of a project the engine hangs on a window of one pixel.
+/// The display driver stays the default one: the Wayland one can hang as the engine ends.
+const ROOT: &str = "64x64";
+/// The settings of the preview project that keep the frame and the focus off that window.
+const UNNOTICED: (&str, &[u8]) = (
+    "override.cfg",
+    b"[display]\nwindow/size/borderless=true\nwindow/size/no_focus=true\n",
+);
 
 /// The canvas as the engine drew it: rows from the top, four bytes a pixel, red first. It
 /// covers the canvas of the [`super::Screen`] of the same layout.
@@ -39,6 +46,8 @@ impl fmt::Debug for PreviewPixels {
 
 /// Start the engine of `command` for a view: drawing it when it is not too large, and headless
 /// otherwise. The picture of an earlier run is removed first.
+///
+/// The engine draws only what the node of the preview asks for.
 pub(super) fn draw(command: &mut Command, project: &Path, view: ViewSize) -> std::io::Result<()> {
     let file = project.join(FILE);
     if paths::present(&file)? {
@@ -49,9 +58,12 @@ pub(super) fn draw(command: &mut Command, project: &Path, view: ViewSize) -> std
         command.arg("--headless");
         return Ok(());
     }
-    let size = [view.width.to_string(), view.height.to_string()].join("x");
+    let (name, settings) = UNNOTICED;
+    if !paths::present(&project.join(name))? {
+        paths::new_file(&project.join(name), settings)?;
+    }
     command
-        .args(["--wid", UNSEEN, "--resolution", &size])
+        .args(["--disable-render-loop", "--resolution", ROOT])
         .args(["--rendering-method", "gl_compatibility"])
         .args(["--audio-driver", "Dummy", "--disable-vsync"]);
     Ok(())

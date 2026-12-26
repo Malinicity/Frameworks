@@ -12,7 +12,6 @@ use std::path::{Path, PathBuf};
 
 mod converted;
 mod copies;
-#[cfg(windows)]
 mod held;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
@@ -65,12 +64,6 @@ fn made(
         profile,
         sources: Some(String::from(sources)),
         library: Part::of(&directory, name)?,
-        symbols: (profile == Profile::Debug)
-            .then(|| {
-                fs::write(directory.join(manifest::SYMBOLS), b"symbols")?;
-                Part::of(&directory, String::from(manifest::SYMBOLS))
-            })
-            .transpose()?,
     };
     fs::write(directory.join(manifest::FILE), description.text())?;
     Generation::read_verified(directory, number)
@@ -95,17 +88,21 @@ fn registration_keeps_foreign_lines_and_their_endings_and_happens_once() -> Outc
             .into_bytes()
     );
     assert_eq!(registered(&once)?, once);
-    let windows = registered(b"res://other.gdextension\r\n")?;
+    let carriage = registered(b"res://other.gdextension\r\n")?;
     assert_eq!(
-        windows,
+        carriage,
         ["res://other.gdextension\r\n", RESOURCE, "\r\n"]
             .concat()
             .into_bytes()
     );
-    let upper = RESOURCE.to_uppercase();
+    // A name of another case is another file, so its line is a foreign one.
+    let upper = [RESOURCE.to_uppercase(), String::from("\n")].concat();
+    assert_eq!(
+        registered(upper.as_bytes())?,
+        [&upper, RESOURCE, "\n"].concat().into_bytes()
+    );
     for refused in [
         "res://frameworks_game.gdextension\n".as_bytes(),
-        upper.as_bytes(),
         [RESOURCE, "\n", RESOURCE, "\n"].concat().as_bytes(),
         &[0xff, 0xfe],
     ] {
@@ -301,7 +298,7 @@ fn the_old_empty_version_can_be_bypassed_without_deleting_it() -> Outcome {
     fs::create_dir_all(&empty)?;
     fs::create_dir_all(owned.join("state"))?;
     fs::write(owned.join("owner"), super::OWNER)?;
-    fs::write(owned.join("state/frameworks_game_1.dll"), b"version")?;
+    fs::write(owned.join("state/libframeworks_game_1.so"), b"version")?;
     let path = install(&built, &game)?;
     assert_eq!(path, install(&built, &game)?);
     assert_eq!(fs::read(path)?, b"version");
@@ -369,9 +366,9 @@ fn offered(project: &Path) -> [Option<String>; 3] {
         return [None, None, None];
     };
     [
-        "windows.editor.debug.x86_64",
-        "windows.debug.x86_64",
-        "windows.release.x86_64",
+        "linux.editor.debug.x86_64",
+        "linux.debug.x86_64",
+        "linux.release.x86_64",
     ]
     .map(|key| {
         let value = text.lines().find_map(|line| line.strip_prefix(key))?;

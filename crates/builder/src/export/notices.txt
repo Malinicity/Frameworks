@@ -1,7 +1,7 @@
 Third-party software in this game
 =================================
 
-The game library (frameworks_game_*.dll) is made from the graphs of the game
+The game library (libframeworks_game_*.so) is made from the graphs of the game
 and links the software below. Godot Engine gives its own notices; a game can
 read them with Engine.get_license_text and Engine.get_copyright_info.
 

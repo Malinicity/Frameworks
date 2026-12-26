@@ -100,7 +100,6 @@ fn a_declared_document_is_read_without_looking_for_others() -> Outcome {
         Request::ImportFolder(root.to_path_buf()),
         Request::Reopen(root.to_path_buf()),
         manifest(scratch.file("Game.fwks")),
-        manifest(scratch.file("GAME.FWKS")),
     ] {
         let Decision::Open(candidate, loaded) = asked(root, request.clone())? else {
             return Err("the project was not opened".into());

@@ -63,8 +63,8 @@ impl ProjectTemplate {
 
 const EXPORT: &str = concat!(
     "[preset.0]\n",
-    "name=\"Windows\"\n",
-    "platform=\"Windows Desktop\"\n",
+    "name=\"Linux\"\n",
+    "platform=\"Linux\"\n",
     "runnable=true\n",
     "export_filter=\"all_resources\"\n",
     "include_filter=\"\"\n",
@@ -74,6 +74,8 @@ const EXPORT: &str = concat!(
     "[preset.0.options]\n",
     "binary_format/architecture=\"x86_64\"\n",
     "binary_format/embed_pck=false\n",
+    // The console wrapper Godot would add to an export is a shell script.
+    "debug/export_console_wrapper=0\n",
 );
 
 /// The engine settings of a project called `name`.
@@ -103,7 +105,7 @@ impl Problem {
         match self {
             Self::NoName => "Enter a project name.",
             Self::Name => {
-                "The name must be one folder name: no separators, reserved Windows names, control characters, or a leading or trailing space or dot."
+                "The name must be one folder name: not \".\" or \"..\", with no slash and no control character."
             }
             Self::NoParent => "Choose a parent location.",
             Self::Parent => "The parent location is not a folder that exists.",
@@ -166,7 +168,7 @@ pub(in crate::studio) fn target(
     }
     let mut root = parent.join(name);
     let existing = match fs::symlink_metadata(&root) {
-        // A link or junction says it is no folder of its own.
+        // A link says it is no folder of its own.
         Ok(found) if !found.is_dir() => return Err(Problem::NotFolder),
         Ok(_) => {
             root = fs::canonicalize(&root).map_err(|error| unreadable(&error))?;

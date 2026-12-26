@@ -29,8 +29,8 @@ const FED: &str = concat!(
 fn engine(desk: &Desk) -> Result<PathBuf, Box<dyn Error>> {
     let source = desk.0.join("engine.rs");
     fs::write(&source, ENGINE)?;
-    let program = desk.0.join("engine.exe");
-    let rustc = Path::new(env!("CARGO")).with_file_name("rustc.exe");
+    let program = desk.0.join("engine");
+    let rustc = Path::new(env!("CARGO")).with_file_name("rustc");
     let built = Command::new(rustc)
         .args(["--edition", "2024", "-o"])
         .arg(&program)

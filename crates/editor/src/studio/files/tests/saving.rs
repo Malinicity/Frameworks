@@ -72,7 +72,7 @@ fn a_destination_outside_the_root_needs_confirmation() -> Outcome {
 #[test]
 fn invalid_names_stay_in_the_form() -> Outcome {
     let mut editor = Editor::new()?;
-    for name in ["", "   ", "..", "a/b", "a\\b", "what?"] {
+    for name in ["", "   ", "..", "a/b", "tab\tname"] {
         editor.command(F::SaveAs);
         editor.settle();
         editor.act(Action::Name(name.to_owned()));

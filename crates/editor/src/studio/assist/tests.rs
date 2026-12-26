@@ -147,11 +147,3 @@ fn an_incompatible_pin_is_refused_with_a_reason() -> Result<(), GraphError> {
     assert_eq!(studio.status, GraphError::IncompatibleType.message());
     Ok(())
 }
-
-#[test]
-fn a_provider_that_cannot_be_attached_is_reported() -> Result<(), GraphError> {
-    let mut studio = Studio::new()?;
-    drop(studio.update(Message::Access(Signal::Unavailable)));
-    assert_eq!(studio.status, "Screen reader support could not be started");
-    Ok(())
-}

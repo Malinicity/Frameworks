@@ -1,31 +1,44 @@
 use crate::process::{Runner, failure};
 use std::env;
+use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
+use std::ffi::OsString;
 use std::fs;
 use std::io;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-const DLL: &str = "project/addons/frameworks/bin/frameworks.dll";
+const HOST: &str = "x86_64-unknown-linux-gnu";
+const ADDON_BIN: &str = "project/addons/frameworks/bin";
 
-pub fn prefer_console(path: PathBuf) -> PathBuf {
-    if let (Some(parent), Some(stem)) = (path.parent(), path.file_stem()) {
-        for suffix in [".console.exe", "_console.exe"] {
-            let candidate = parent.join([stem.to_string_lossy().as_ref(), suffix].concat());
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    path
+/// The file name this system gives the dynamic library `stem`.
+pub fn library(stem: &str) -> String {
+    [DLL_PREFIX, stem, DLL_SUFFIX].concat()
 }
 
-fn resolve_godot(explicit: Option<PathBuf>) -> io::Result<PathBuf> {
+/// The library the fixture project loads.
+fn addon_library() -> PathBuf {
+    Path::new(ADDON_BIN).join(library("frameworks"))
+}
+
+/// Whether `path` is a file the system would start as a program.
+fn runnable(path: &Path) -> bool {
+    path.metadata()
+        .is_ok_and(|held| held.is_file() && held.permissions().mode() & 0o111 != 0)
+}
+
+/// The Godot named by `--godot`, else by the environment, else found on `PATH`.
+/// `variable` reads the environment.
+fn resolve_godot(
+    explicit: Option<PathBuf>,
+    variable: &dyn Fn(&str) -> Option<OsString>,
+) -> io::Result<PathBuf> {
     // Keep direct Cargo/IDE and xtask builds on the same configured executable.
     // Preserve the absolute binding path verbatim to avoid changing Cargo's
     // environment fingerprint between IDE and xtask invocations.
     let configured = explicit
         .map(|path| (path, false))
-        .or_else(|| env::var_os("GDRUST_GODOT_BIN").map(|path| (PathBuf::from(path), true)))
-        .or_else(|| env::var_os("GODOT_EXE").map(|path| (PathBuf::from(path), false)));
+        .or_else(|| variable("GDRUST_GODOT_BIN").map(|path| (PathBuf::from(path), true)))
+        .or_else(|| variable("GODOT_EXE").map(|path| (PathBuf::from(path), false)));
     if let Some((path, binding_path)) = configured {
         if binding_path && !path.is_absolute() {
             return Err(failure(
@@ -36,28 +49,22 @@ fn resolve_godot(explicit: Option<PathBuf>) -> io::Result<PathBuf> {
             return if binding_path {
                 Ok(path)
             } else {
-                Ok(prefer_console(path.canonicalize()?))
+                path.canonicalize()
             };
         }
         return Err(failure(
             ["Godot executable not found: ", &path.to_string_lossy()].concat(),
         ));
     }
-    let mut candidates = Vec::new();
-    if let Some(program_files) = env::var_os("ProgramFiles(x86)") {
-        let steam = PathBuf::from(program_files).join("Steam/steamapps/common/Godot Engine");
-        candidates.push(steam.join("godot.windows.opt.tools.64.console.exe"));
-        candidates.push(steam.join("godot.windows.opt.tools.64.exe"));
-    }
-    if let Some(path) = env::var_os("PATH") {
-        for directory in env::split_paths(&path) {
-            candidates.push(directory.join("godot.exe"));
-            candidates.push(directory.join("godot4.exe"));
-        }
-    }
-    for candidate in candidates {
-        if candidate.is_file() {
-            return Ok(prefer_console(candidate.canonicalize()?));
+    if let Some(path) = variable("PATH") {
+        // `godot4` first: plain `godot` may be another major version.
+        for name in ["godot4", "godot"] {
+            for directory in env::split_paths(&path) {
+                let candidate = directory.join(name);
+                if runnable(&candidate) {
+                    return candidate.canonicalize();
+                }
+            }
         }
     }
     Err(failure(
@@ -65,9 +72,20 @@ fn resolve_godot(explicit: Option<PathBuf>) -> io::Result<PathBuf> {
     ))
 }
 
+/// Whether what `rustc -vV` says names the one host this tree is built on.
+fn native_host(version: &str) -> bool {
+    version
+        .lines()
+        .any(|line| line.trim().strip_prefix("host: ") == Some(HOST))
+}
+
 pub fn prepare(runner: &mut Runner, explicit: Option<PathBuf>) -> io::Result<PathBuf> {
-    if !cfg!(all(windows, target_arch = "x86_64", target_env = "msvc")) {
-        return Err(failure("native verification requires Windows x86_64 MSVC"));
+    if !cfg!(all(
+        target_os = "linux",
+        target_arch = "x86_64",
+        target_env = "gnu"
+    )) {
+        return Err(failure("native verification requires Linux x86_64 glibc"));
     }
     if env::var_os("CARGO_BUILD_TARGET").is_some() {
         return Err(failure(
@@ -75,13 +93,10 @@ pub fn prepare(runner: &mut Runner, explicit: Option<PathBuf>) -> io::Result<Pat
         ));
     }
     let host = runner.run("rust", Path::new("rustc"), &["-vV"], 30)?;
-    if !host
-        .lines()
-        .any(|line| line.trim() == "host: x86_64-pc-windows-msvc")
-    {
-        return Err(failure("expected x86_64-pc-windows-msvc Rust host"));
+    if !native_host(&host) {
+        return Err(failure(["expected ", HOST, " Rust host"].concat()));
     }
-    let engine = resolve_godot(explicit)?;
+    let engine = resolve_godot(explicit, &|name| env::var_os(name))?;
     let version = runner.run("godot", &engine, &["--version"], 30)?;
     if !version
         .lines()
@@ -98,8 +113,11 @@ pub fn target_dir() -> PathBuf {
 }
 
 fn install(profile: &str) -> io::Result<()> {
-    fs::create_dir_all("project/addons/frameworks/bin")?;
-    fs::copy(target_dir().join(profile).join("frameworks.dll"), DLL)?;
+    fs::create_dir_all(ADDON_BIN)?;
+    fs::copy(
+        target_dir().join(profile).join(library("frameworks")),
+        addon_library(),
+    )?;
     Ok(())
 }
 
@@ -176,7 +194,7 @@ pub fn build_development(runner: &mut Runner) -> io::Result<PathBuf> {
             &target.to_string_lossy(),
         ],
     )?;
-    Ok(target.join("debug").join("frameworks.dll"))
+    Ok(target.join("debug").join(library("frameworks")))
 }
 
 /// Where the development library is built, apart from every other variant of the library.
@@ -196,8 +214,8 @@ fn place_development(built: &Path) -> io::Result<()> {
             .concat(),
         ));
     }
-    fs::create_dir_all("project/addons/frameworks/bin")?;
-    fs::copy(built, DLL)?;
+    fs::create_dir_all(ADDON_BIN)?;
+    fs::copy(built, addon_library())?;
     register_extension()
 }
 
@@ -254,7 +272,11 @@ fn check_runtime(runner: &mut Runner, engine: &Path) -> io::Result<()> {
 /// The development library built by `test`, the engine importing the fixture project with it
 /// registered, the native check, and the library made for games.
 pub fn verify(runner: &mut Runner, engine: &Path) -> io::Result<()> {
-    place_development(&development_target().join("debug").join("frameworks.dll"))?;
+    place_development(
+        &development_target()
+            .join("debug")
+            .join(library("frameworks")),
+    )?;
     engine_check(
         runner,
         engine,
@@ -288,4 +310,84 @@ pub fn verify(runner: &mut Runner, engine: &Path) -> io::Result<()> {
     )?;
     install("release")?;
     check_runtime(runner, engine)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{addon_library, library, native_host, resolve_godot, runnable};
+    use std::ffi::OsString;
+    use std::fs;
+    use std::io;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::path::{Path, PathBuf};
+
+    /// A file called `name` in `folder`, with the permissions `mode`.
+    fn program(folder: &Path, name: &str, mode: u32) -> io::Result<PathBuf> {
+        fs::create_dir_all(folder)?;
+        let path = folder.join(name);
+        fs::write(&path, "")?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode))?;
+        Ok(path)
+    }
+
+    #[test]
+    fn the_library_and_the_host_are_those_of_linux() {
+        assert_eq!(library("frameworks"), "libframeworks.so");
+        assert_eq!(
+            addon_library(),
+            Path::new("project/addons/frameworks/bin/libframeworks.so")
+        );
+        assert!(native_host("release: 1\nhost: x86_64-unknown-linux-gnu\n"));
+        assert!(!native_host("host: x86_64-unknown-linux-musl\n"));
+        assert!(!native_host("host: aarch64-unknown-linux-gnu\n"));
+    }
+
+    #[test]
+    fn godot_is_the_one_named_and_else_the_one_on_the_path() -> io::Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/xtask-godot");
+        match fs::remove_dir_all(&root) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        fs::create_dir_all(&root)?;
+        let root = root.canonicalize()?;
+        let named = program(&root.join("named"), "engine", 0o755)?;
+        let plain = program(&root.join("first"), "godot", 0o755)?;
+        program(&root.join("first"), "godot4", 0o644)?;
+        let fourth = program(&root.join("second"), "godot4", 0o755)?;
+        let link = root.join("link");
+        symlink(&named, &link)?;
+        assert!(!runnable(&root.join("first/godot4")));
+        assert!(!runnable(&root));
+
+        let path = std::env::join_paths([root.join("first"), root.join("second")])
+            .map_err(io::Error::other)?;
+        let find = |explicit: Option<&Path>, set: &[(&str, &Path)]| {
+            resolve_godot(explicit.map(Path::to_path_buf), &|name| {
+                if name == "PATH" {
+                    return Some(path.clone());
+                }
+                set.iter()
+                    .find(|(held, _)| *held == name)
+                    .map(|(_, value)| OsString::from(value))
+            })
+        };
+        let binding = ("GDRUST_GODOT_BIN", link.as_path());
+        let other = ("GODOT_EXE", plain.as_path());
+        assert_eq!(find(Some(&plain), &[binding, other])?, plain);
+        // The binding path is kept as written; the others are followed.
+        assert_eq!(find(None, &[binding, other])?, link);
+        assert_eq!(find(None, &[other])?, plain);
+        assert_eq!(find(Some(&link), &[])?, named);
+        assert_eq!(find(None, &[])?, fourth);
+        fs::remove_file(&fourth)?;
+        assert_eq!(find(None, &[])?, plain);
+        fs::remove_file(&plain)?;
+        assert!(find(None, &[]).is_err(), "no program to run");
+        let relative = ("GDRUST_GODOT_BIN", Path::new("godot"));
+        assert!(find(None, &[relative]).is_err(), "relative binding");
+        assert!(find(Some(&plain), &[]).is_err(), "named and missing");
+        fs::remove_dir_all(&root)
+    }
 }

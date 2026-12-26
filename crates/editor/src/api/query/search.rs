@@ -41,7 +41,7 @@ fn others(
                 continue;
             }
         };
-        if path.eq_ignore_ascii_case(&home.path) {
+        if path == home.path {
             continue;
         }
         let read = read_document(workspace, &path).and_then(|(stamp, data)| each(stamp, data));

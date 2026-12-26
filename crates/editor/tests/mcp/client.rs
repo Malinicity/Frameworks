@@ -72,8 +72,6 @@ impl Server {
             .arg(project)
             .args(flags)
             .env("FRAMEWORKS_STATE", desk.join("state"))
-            .env("LOCALAPPDATA", desk.join("local"))
-            .env("APPDATA", desk.join("roaming"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

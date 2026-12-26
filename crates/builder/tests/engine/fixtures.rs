@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-const DESCRIPTOR: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = \"4.8\"\nreloadable = false\n\n[libraries]\nwindows.debug.x86_64 = \"res://fixtures/frameworks_fixtures.dll\"\nwindows.release.x86_64 = \"res://fixtures/frameworks_fixtures.dll\"\n";
+const DESCRIPTOR: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = \"4.8\"\nreloadable = false\n\n[libraries]\nlinux.debug.x86_64 = \"res://fixtures/libframeworks_fixtures.so\"\nlinux.release.x86_64 = \"res://fixtures/libframeworks_fixtures.so\"\n";
 const LISTED: &str = "res://fixtures/frameworks_fixtures.gdextension";
 
 /// The library of the consumers, built the first time it is asked for.
@@ -29,7 +29,7 @@ fn built() -> Made<PathBuf> {
     if !status.success() {
         return Err("the test consumers did not build".into());
     }
-    let library = target.join("debug/frameworks_fixtures.dll");
+    let library = target.join("debug/libframeworks_fixtures.so");
     if !library.is_file() {
         return Err("the test consumers left no library".into());
     }
@@ -40,7 +40,7 @@ fn built() -> Made<PathBuf> {
 pub fn place(project: &Path) -> Outcome {
     let folder = project.join("fixtures");
     fs::create_dir_all(&folder)?;
-    fs::copy(library()?, folder.join("frameworks_fixtures.dll"))?;
+    fs::copy(library()?, folder.join("libframeworks_fixtures.so"))?;
     fs::write(folder.join("frameworks_fixtures.gdextension"), DESCRIPTOR)?;
     let cache = project.join(".godot");
     fs::create_dir_all(&cache)?;

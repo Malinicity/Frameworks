@@ -175,10 +175,9 @@ fn text_from_a_project_stays_text_and_relative() {
         "a\\|b &lt;img&gt; \\*x\\* my\\_dir"
     );
     for outside in [
-        "C:\\Users\\someone\\a.gd",
-        "d:/games/a.tres",
+        "/home/someone/a.gd",
+        "load(\"/srv/games/a.tres\")",
         "see /home/someone/a",
-        "\\\\server\\share",
     ] {
         assert_eq!(escaped(outside), "(a path outside the project)");
     }

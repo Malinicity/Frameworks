@@ -2,16 +2,25 @@
 
 use super::*;
 
-/// A stand-in for the engine: a script that does `body` in the project, which
+/// A stand-in for the engine: a program that does `body` in the project, which
 /// is its third argument.
 fn engine(root: &Path, body: &str) -> std::io::Result<PathBuf> {
-    let engine = root.join("engine.cmd");
-    fs::write(&engine, ["@echo off\r\n", body].concat())?;
+    let engine = root.join("engine");
+    let start = "use std::path::PathBuf;\nuse std::process::ExitCode;\n\
+        fn main() -> ExitCode {\n\
+        let Some(project) = std::env::args_os().nth(3).map(PathBuf::from) else {\n\
+        return 9.into();\n};\n\
+        let _ = &project;\n";
+    crate::fake::program(&engine, &[start, body, "\n}\n"].concat())?;
     Ok(engine)
 }
 
-const COUNTED: &str = ">> \"%~3\\tries\" echo launch\r\n";
-const PREPARED: &str = "mkdir \"%~3\\.godot\\imported\" 2>nul\r\n";
+const COUNTED: &str = "let tries = std::fs::OpenOptions::new()\n\
+    .append(true).create(true).open(project.join(\"tries\"));\n\
+    let counted = tries.and_then(|mut held| std::io::Write::write_all(&mut held, b\"launch\\n\"));\n\
+    if counted.is_err() { return 9.into(); }\n";
+const PREPARED: &str =
+    "if std::fs::create_dir_all(project.join(\".godot/imported\")).is_err() { return 9.into(); }\n";
 
 fn tries(root: &Path) -> std::io::Result<usize> {
     Ok(fs::read_to_string(root.join("tries"))?.lines().count())
@@ -23,7 +32,7 @@ fn a_partial_import_directory_is_not_a_completion_witness() -> Outcome {
     let cache = root.join(".godot");
     fs::create_dir_all(cache.join("imported"))?;
     assert!(super::super::never_imported(&root));
-    let engine = engine(&root, &[COUNTED, "exit /b 0\r\n"].concat())?;
+    let engine = engine(&root, &[COUNTED, "0.into()"].concat())?;
     let stopped = super::super::import(&engine, &root, &AtomicBool::new(true));
     assert!(matches!(&stopped, Err(error) if error.kind() == ErrorKind::Interrupted));
     assert!(!root.join("tries").exists(), "a stopped import started");
@@ -41,7 +50,10 @@ fn a_partial_import_directory_is_not_a_completion_witness() -> Outcome {
 #[test]
 fn an_import_the_engine_ends_badly_is_asked_once_more() -> Outcome {
     let root = folder("import-again")?;
-    let once = "if exist \"%~3\\tried\" exit /b 0\r\ntype nul > \"%~3\\tried\"\r\nexit /b 1\r\n";
+    let once = "let tried = project.join(\"tried\");\n\
+        if tried.exists() { return 0.into(); }\n\
+        if std::fs::write(tried, \"\").is_err() { return 9.into(); }\n\
+        1.into()";
     let engine = engine(&root, &[COUNTED, PREPARED, once].concat())?;
     super::super::import(&engine, &root, &AtomicBool::new(false))?;
     assert_eq!(tries(&root)?, 2);
@@ -52,7 +64,7 @@ fn an_import_the_engine_ends_badly_is_asked_once_more() -> Outcome {
 #[test]
 fn an_import_that_fails_twice_leaves_no_completion_witness() -> Outcome {
     let root = folder("import-twice-bad")?;
-    let engine = engine(&root, &[COUNTED, PREPARED, "exit /b 1\r\n"].concat())?;
+    let engine = engine(&root, &[COUNTED, PREPARED, "1.into()"].concat())?;
     assert!(super::super::import(&engine, &root, &AtomicBool::new(false)).is_err());
     assert_eq!(tries(&root)?, 2);
     assert!(super::super::never_imported(&root));
@@ -65,7 +77,7 @@ fn a_completion_record_of_another_is_neither_trusted_nor_replaced() -> Outcome {
     let cache = root.join(".godot");
     fs::create_dir_all(cache.join("imported"))?;
     let record = cache.join("frameworks-import-ready");
-    let engine = engine(&root, &[COUNTED, "exit /b 0\r\n"].concat())?;
+    let engine = engine(&root, &[COUNTED, "0.into()"].concat())?;
     for held in ["mine", "a record longer than the one Frameworks writes"] {
         fs::write(&record, held)?;
         assert!(super::super::never_imported(&root));
@@ -83,7 +95,9 @@ fn a_completion_record_of_another_is_neither_trusted_nor_replaced() -> Outcome {
 #[test]
 fn an_import_that_lost_a_file_is_not_taken_for_done() -> Outcome {
     let root = folder("import-lost")?;
-    let said = "echo ERROR: Error importing 'res://dot.svg'. 1>&2\r\nexit /b 0\r\n";
+    let said = "let error = b\"ERROR: Error importing 'res://dot.svg'.\\n\";\n\
+        if std::io::Write::write_all(&mut std::io::stderr(), error).is_err() { return 9.into(); }\n\
+        0.into()";
     let loud = engine(&root, &[COUNTED, PREPARED, said].concat())?;
     assert!(super::super::import(&loud, &root, &AtomicBool::new(false)).is_err());
     assert_eq!(tries(&root)?, 1);
@@ -92,7 +106,7 @@ fn an_import_that_lost_a_file_is_not_taken_for_done() -> Outcome {
     fs::write(root.join("dot.svg"), "not an svg")?;
     let record = "[remap]\n\nimporter=\"texture\"\nvalid=false\n";
     fs::write(root.join("dot.svg.import"), record)?;
-    let silent = engine(&root, "exit /b 0\r\n")?;
+    let silent = engine(&root, "0.into()")?;
     let refused = super::super::import(&silent, &root, &AtomicBool::new(false));
     assert!(matches!(&refused, Err(error) if error.to_string().contains("dot.svg")));
     assert!(super::super::never_imported(&root));
@@ -110,7 +124,9 @@ fn an_import_that_lost_a_file_is_not_taken_for_done() -> Outcome {
 #[test]
 fn a_warning_of_the_engine_does_not_refuse_the_import() -> Outcome {
     let root = folder("import-warned")?;
-    let warned = "echo WARNING: a texture was rescaled 1>&2\r\nexit /b 0\r\n";
+    let warned = "let warning = b\"WARNING: a texture was rescaled\\n\";\n\
+        if std::io::Write::write_all(&mut std::io::stderr(), warning).is_err() { return 9.into(); }\n\
+        0.into()";
     let engine = engine(&root, &[COUNTED, PREPARED, warned].concat())?;
     super::super::import(&engine, &root, &AtomicBool::new(false))?;
     assert_eq!(tries(&root)?, 1);
@@ -121,13 +137,19 @@ fn a_warning_of_the_engine_does_not_refuse_the_import() -> Outcome {
 /// Words that did not fit cannot say that nothing was lost, on either stream.
 #[test]
 fn an_answer_too_long_to_keep_is_not_read_as_done() -> Outcome {
-    for (name, redirect) in [("import-long-out", ""), ("import-long-err", " 1>&2")] {
+    for (name, redirect) in [("import-long-out", "stdout"), ("import-long-err", "stderr")] {
         let root = folder(name)?;
         fs::write(
             root.join("said.txt"),
-            "a line of no matter\r\n".repeat(1 << 16),
+            "a line of no matter\n".repeat(1 << 16),
         )?;
-        let said = ["type \"%~3\\said.txt\"", redirect, "\r\nexit /b 0\r\n"].concat();
+        let said = [
+            "let Ok(said) = std::fs::read(project.join(\"said.txt\")) else { return 9.into(); };\n\
+            if std::io::Write::write_all(&mut std::io::",
+            redirect,
+            "(), &said).is_err() { return 9.into(); }\n0.into()",
+        ]
+        .concat();
         let engine = engine(&root, &[COUNTED, PREPARED, &said].concat())?;
         let refused = super::super::import(&engine, &root, &AtomicBool::new(false));
         assert!(
@@ -149,8 +171,10 @@ fn a_file_marked_invalid_is_offered_again_and_stays_marked_when_not_tried() -> O
     let marked = "[remap]\n\nimporter=\"texture\"\nuid=\"uid://dot\"\nvalid=false\n";
     fs::write(root.join("dot.svg"), "repaired")?;
     fs::write(&record, marked)?;
-    let looking = "findstr valid \"%~3\\dot.svg.import\" >nul && exit /b 0\r\n\
-                   >> \"%~3\\offered\" echo once\r\nexit /b 0\r\n";
+    let looking = "let record = std::fs::read_to_string(project.join(\"dot.svg.import\"));\n\
+        if record.is_ok_and(|held| held.contains(\"valid\")) { return 0.into(); }\n\
+        if std::fs::write(project.join(\"offered\"), \"once\").is_err() { return 9.into(); }\n\
+        0.into()";
     let engine = engine(&root, &[COUNTED, PREPARED, looking].concat())?;
     assert!(super::super::import(&engine, &root, &AtomicBool::new(false)).is_err());
     assert!(root.join("offered").exists(), "the mark was still there");
@@ -170,7 +194,7 @@ fn the_record_of_the_earlier_proof_is_dropped_and_the_import_redone() -> Outcome
         "Frameworks first import 1\n",
     )?;
     assert!(super::super::never_imported(&root));
-    let engine = engine(&root, &[COUNTED, "exit /b 0\r\n"].concat())?;
+    let engine = engine(&root, &[COUNTED, "0.into()"].concat())?;
     super::super::import(&engine, &root, &AtomicBool::new(false))?;
     assert_eq!(tries(&root)?, 1);
     assert!(!super::super::never_imported(&root));
@@ -183,7 +207,7 @@ fn a_new_or_changed_source_is_due_for_import() -> Outcome {
     let root = folder("import-due")?;
     let cache = root.join(".godot");
     fs::create_dir_all(cache.join("imported"))?;
-    let engine = engine(&root, &[COUNTED, "exit /b 0\r\n"].concat())?;
+    let engine = engine(&root, &[COUNTED, "0.into()"].concat())?;
     let due = |root: &Path| super::super::import_due(root, &AtomicBool::new(false));
     assert!(due(&root)?);
     super::super::import(&engine, &root, &AtomicBool::new(false))?;
@@ -204,11 +228,10 @@ fn a_new_or_changed_source_is_due_for_import() -> Outcome {
     Ok(())
 }
 
-#[cfg(windows)]
 #[test]
 fn an_import_stopped_before_it_starts_launches_nothing() -> Outcome {
     let root = folder("import-stopped-before")?;
-    let engine = engine(&root, COUNTED)?;
+    let engine = engine(&root, &[COUNTED, "0.into()"].concat())?;
     let result = super::super::import(&engine, &root, &AtomicBool::new(true));
     assert!(matches!(&result, Err(error) if error.kind() == ErrorKind::Interrupted));
     assert!(!root.join("tries").exists());
@@ -218,7 +241,8 @@ fn an_import_stopped_before_it_starts_launches_nothing() -> Outcome {
 #[test]
 fn stopping_an_import_does_not_start_another_process() -> Outcome {
     let root = folder("import-stopped-in-flight")?;
-    let held = [COUNTED, PREPARED, ":hold\r\ngoto hold\r\n"].concat();
+    let hold = "loop { std::thread::sleep(std::time::Duration::from_millis(50)); }";
+    let held = [COUNTED, PREPARED, hold].concat();
     let engine = engine(&root, &held)?;
     let cancel = AtomicBool::new(false);
     let result = std::thread::scope(|scope| {

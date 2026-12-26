@@ -119,7 +119,7 @@ fn generated_functions_are_measured_against_handwritten_rust() -> Outcome {
         "--example",
         "pair",
     ]);
-    command.args(["--target", "x86_64-pc-windows-msvc"]);
+    command.args(["--target", "x86_64-unknown-linux-gnu"]);
     if let Some(name) = &only {
         command.args(["--", name]);
     }

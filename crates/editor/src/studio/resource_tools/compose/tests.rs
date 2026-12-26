@@ -50,7 +50,7 @@ impl Desk {
     /// Give the project a grant, an engine that runs nothing and a folder of state.
     fn trust(&mut self) -> Outcome {
         self.studio.build.store = Some(self.scratch.file("state").join("builds"));
-        let engine = self.scratch.file("engine.exe");
+        let engine = self.scratch.file("engine");
         fs::write(&engine, "not a program")?;
         self.studio.prefs.engine = Some(engine);
         self.studio.allow_project()?;

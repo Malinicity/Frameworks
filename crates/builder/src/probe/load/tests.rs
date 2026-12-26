@@ -26,14 +26,14 @@ const ROWS: &str = "C\tFunctions\tRefCounted\t\t\t\n";
 #[test]
 fn an_engine_that_exits_without_a_receipt_proves_nothing() -> Outcome {
     let root = fresh("silent")?;
-    let program = root.join("silent.cmd");
-    fs::write(&program, "@exit /b 0\r\n")?;
+    let program = root.join("silent");
+    crate::fake::program(&program, "fn main() {}")?;
     let engine = Engine {
         path: program,
         sum: 0,
         version: String::new(),
     };
-    let library = root.join("frameworks_game_1.dll");
+    let library = root.join("frameworks_game_1.so");
     fs::write(&library, b"not a library")?;
     let mut hash = compiler::Fnv::new();
     hash.feed(b"not a library");
@@ -50,7 +50,7 @@ fn an_engine_that_exits_without_a_receipt_proves_nothing() -> Outcome {
         matches!(outcome, Err(StoreError::Refused(_))),
         "{outcome:?}"
     );
-    let missing = root.join("frameworks_game_2.dll");
+    let missing = root.join("frameworks_game_2.so");
     assert!(verify(&root, &missing, held, &engine, ROWS, &idle).is_err());
     assert_eq!(
         fs::read_dir(&root)?.count(),
@@ -127,7 +127,7 @@ fn a_library_that_does_not_register_the_contract_is_refused() -> Outcome {
 #[test]
 fn a_wrong_library_is_refused_by_the_engine() -> Outcome {
     let root = fresh("wrong")?;
-    let library = root.join("frameworks_game_1.dll");
+    let library = root.join("frameworks_game_1.so");
     fs::write(&library, b"not a library")?;
     let mut hash = compiler::Fnv::new();
     hash.feed(b"not a library");

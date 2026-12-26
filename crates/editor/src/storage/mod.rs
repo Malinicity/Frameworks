@@ -3,6 +3,7 @@
 mod alias;
 mod disk;
 pub mod draft;
+mod held;
 pub mod journal;
 pub(crate) mod manifest;
 pub mod migration;
@@ -12,6 +13,7 @@ pub mod recent;
 pub mod recent_projects;
 pub mod resource_tools;
 pub mod shortcuts;
+mod swap;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -20,9 +22,6 @@ pub use disk::{
     Disk, Failed, Fs, Published, Warning, admit_format, classify, load, observe, publish,
 };
 pub(crate) use names::creatable;
-// A test elsewhere implements [`Fs`], which names it.
-#[cfg(test)]
-pub(crate) use disk::Held;
 
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
@@ -105,7 +104,7 @@ impl StoreError {
             Self::Damaged => "The recovery draft is damaged.",
             Self::Moved => "That location now leads somewhere else. Choose it again.",
             Self::Unsupported => {
-                "This drive cannot create a new file safely. Save to an NTFS or ReFS drive."
+                "This drive cannot save a file safely. Save to a Linux file system, such as ext4."
             }
             Self::Interrupted => {
                 "The file operation stopped without reporting a result. Check the file and retry."
@@ -154,7 +153,7 @@ pub struct Loaded {
 /// name leads.
 fn publish_state(file: &Path, bytes: &[u8], expect: Expect) -> Result<Published, StoreError> {
     let folder = file.parent().ok_or(StoreError::InvalidPath)?;
-    std::fs::create_dir_all(folder).map_err(|error| classify(&error))?;
+    draft::private_folder(folder).map_err(|error| classify(&error))?;
     publish(&Disk, &resolve(file)?, bytes, expect).map_err(|failed| failed.error)
 }
 
@@ -167,7 +166,7 @@ pub fn new_identity() -> visual::document::DocumentId {
     visual::document::DocumentId::new((u128::from(nonce()) << 64) | u128::from(nonce()))
 }
 
-/// Resolve links, junctions and on-disk case. A file that does not exist yet
+/// Resolve links. A file that does not exist yet
 /// is resolved through its parent folder.
 pub fn resolve(path: &Path) -> Result<PathBuf, StoreError> {
     match std::fs::canonicalize(path) {
@@ -182,11 +181,7 @@ pub fn resolve(path: &Path) -> Result<PathBuf, StoreError> {
     }
 }
 
-/// Path text for people, without the Windows verbatim prefix.
+/// Path text for people.
 pub fn display(path: &Path) -> String {
-    let text = path.to_string_lossy();
-    match text.strip_prefix(r"\\?\") {
-        Some(plain) if !plain.starts_with("UNC") => plain.to_owned(),
-        _ => text.into_owned(),
-    }
+    path.to_string_lossy().into_owned()
 }

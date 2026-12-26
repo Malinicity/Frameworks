@@ -6201,3 +6201,86 @@ At the owner's further request the mentions of Unreal Blueprint also left
 `README.md`, `THIRD_PARTY.md` and `docs/Status.md` (prose only; no build needed).
 The engineering documents that use it as a working reference keep it.
 
+
+## Linux port, first checkpoint (2026-12-26)
+
+Owner decision: this tree is the Linux version of Frameworks. No Windows code,
+test, rule or name stays in it (`docs/Linux_Port_Plan.md`, `CLAUDE.md`, canon
+5.20). Revision `dda6ab4` with uncommitted local changes. CachyOS x86_64,
+COSMIC on Wayland, Rust 1.100.1, Godot 4.8 stable (`/usr/bin/godot`).
+
+The editor now keeps its state under XDG folders, publishes files with an atomic
+exchange, opens pages with `xdg-open`, uses AccessKit over AT-SPI, compares paths
+with their case, and refuses a file name only when Linux cannot hold it or a
+line-based record would break.
+
+| Check (Linux x86_64) | Result |
+| --- | --- |
+| `cargo test --locked -p compiler -p visual` | PASS |
+| `cargo test --locked -p gas_godot -p states_godot` | PASS |
+| `cargo test --locked -p debugger` (48 passed; 4 wait for the DWARF reader) | PASS |
+| `cargo test --locked -p editor`, unit tests, first run (1008 passed, 18 failed, 3 ignored; `artifacts/retest/linux-port/editor-unit-first.log`, home folder written as `~`) | FAIL |
+| Six of those failures, Windows expectations in the tests, after correction | PASS |
+| The other twelve: they build a game library or export (builder packages 5 and 6) | NOT_RUN |
+| Editor integration tests `api`, `api_compile`, `api_edit`, `api_signal_owner`, `cli`, `mcp` | PASS |
+| `cargo clippy --locked -p editor --all-targets -- -D warnings`, `cargo fmt` | PASS |
+| Owner's PC: the editor starts and stays open for 12 s without output | PASS |
+| Owner's PC: interaction, fonts, accessibility, folder and link actions (no computer control in this session) | NOT_RUN |
+
+Open: builder portability, export and test port; DWARF reader, unwinding and
+stepping; `xtask` packaging; documentation.
+
+## Linux port, second checkpoint: a real game (2026-12-26)
+
+Revision `dda6ab4` with uncommitted local changes. CachyOS x86_64, COSMIC on
+Wayland, NVIDIA RTX 4080 SUPER (Vulkan 1.4.357, Forward+), PulseAudio, Godot
+4.8 stable (`/usr/bin/godot`), Rust 1.100.1.
+
+Since the first checkpoint: the debugger reads a Linux game with `ptrace` and
+DWARF; builds, exports and the editor's own package are Linux only; the engine
+draws widget previews in a window of its own; the documents and the manual say
+Linux (the screenshots of the manual still show the Windows editor).
+
+Found and corrected:
+
+- A file lock is held by every copy of its descriptor, and a process being
+  started holds such a copy for a moment (flock(2)). Two editor tests failed now
+  and then in the full run with `Busy` or with a draft not offered
+  (`a_process_that_ends_at_any_transition_is_settled_by_the_next`,
+  `a_merge_after_recovery_keeps_the_recovered_work`). The editor now lets go of
+  a lock by name, removes a lock file only while holding it and checks that what
+  it locked is still there (`storage/held.rs`). Neither Blueprint nor
+  Orchestrator governs this; the evidence is the system's contract.
+- A Debug export of Godot for Linux brings a shell script beside the game; the
+  export leaves it out.
+- The Wayland driver of Godot hung about 2 times in 30 while ending a widget
+  preview, under this NVIDIA system. The preview does not force that driver.
+
+| Check (Linux x86_64) | Result |
+| --- | --- |
+| `cargo xtask check` | PASS |
+| `cargo xtask test` (3017 passed, 0 failed, 28 ignored) | PASS |
+| Editor unit tests, six runs in a row after the lock correction (1028 passed each) | PASS |
+| Editor run and debug tests with `--include-ignored` (30), documented examples (2) | PASS |
+
+Trial on the owner's PC with the game Aleteo (branch `Flappy-Birds`, `ecaeac9`,
+cloned to `~/Proyectos/Aleteo`). Input by `xdotool`, installed by the owner;
+only the windows of the game and of the editor were captured, both under
+XWayland. Evidence in `artifacts/retest/linux-port/aleteo/`.
+
+| Trial | Result |
+| --- | --- |
+| Debug compile of its 41 graphs (3 `FW0038` warnings of the game itself) | PASS |
+| Menu, keyboard, mouse, collision, game over, retry, pause with P and Esc, difficulty, language, fullscreen on 5120x1440, Quit button | PASS |
+| Score, best score and settings kept across restarts | PASS |
+| Release export "Linux" from a disposable copy with an added preset; the library asks GLIBC 2.34 and names no home folder; the game runs outside the project | PASS |
+| Editor: trust prompt, open a graph, breakpoint with F9, Run, stop, call stack, step over, step out, values read from the game, Continue, Pause, Stop with no process left, unsaved-changes prompt, Save, Exit | PASS |
+| The same editor trial on the native Wayland window (no input tool reaches it) | NOT_RUN |
+| Sound heard, gamepad, screen reader, another machine | NOT_RUN |
+| Debugger with several instances, and awaits (canon chapter 17) by hand | NOT_RUN |
+
+Observed and not changed: after Pause outside the code of a node, the status
+line says the game is held before the node acts, while the panel says the stop
+is not inside code of a node. The game ships a Windows export preset only, so it
+needs a Linux one to be exported. The trial left its settings and best score in
+the game's user folder.

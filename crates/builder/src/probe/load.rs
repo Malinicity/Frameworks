@@ -36,7 +36,7 @@ fn run(scratch: &Path, engine: &Engine, rows: &str, cancel: &AtomicBool) -> Resu
     let counted = [&rows.lines().count().to_string(), "\n"].concat();
     let proven = receipt
         .and_then(|bytes| String::from_utf8(bytes).ok())
-        .is_some_and(|text| text.replace("\r\n", "\n") == counted);
+        .is_some_and(|text| text == counted);
     let failed = said.lines().any(|line| {
         let line = line.trim_start();
         line.starts_with("ERROR:")

@@ -77,7 +77,7 @@ fn what_cargo_adds_later_is_tolerated() {
 #[test]
 fn a_build_is_not_a_success_without_its_finishing_evidence() {
     let truncated = report(&[
-        &artifact("frameworks_game", "cdylib", "a.dll"),
+        &artifact("frameworks_game", "cdylib", "a.so"),
         r#"{"reason":"build-finished","succ"#,
     ]);
     assert!(!truncated.success, "a cut message is not evidence");
@@ -90,14 +90,14 @@ fn a_build_is_not_a_success_without_its_finishing_evidence() {
 #[test]
 fn only_the_game_crates_own_library_is_the_artifact() {
     let found = report(&[
-        &artifact("a_dependency", "cdylib", "dep.dll"),
+        &artifact("a_dependency", "cdylib", "libdep.so"),
         &artifact("frameworks_game", "rlib", "game.rlib"),
-        &artifact("frameworks_game", "cdylib", "frameworks_game.dll"),
+        &artifact("frameworks_game", "cdylib", "libframeworks_game.so"),
         FINISHED,
     ]);
     assert_eq!(
         found.library.as_deref().and_then(|path| path.to_str()),
-        Some("frameworks_game.dll")
+        Some("libframeworks_game.so")
     );
 }
 
@@ -141,25 +141,13 @@ fn linker(said: &str) -> String {
     .concat()
 }
 
-/// Microsoft's linker says which import library it made for every DLL it links.
+/// Nothing the linker says is taken for noise.
 #[test]
-fn the_notice_of_an_import_library_is_not_a_warning() {
+fn whatever_the_linker_says_is_still_a_warning() {
     let notices = [
-        r"   Creating library C:\\t\\frameworks_game.dll.lib and object C:\\t\\frameworks_game.dll.exp",
-        r"   Creando biblioteca C:\\t\\frameworks_game.dll.lib y objeto C:\\t\\frameworks_game.dll.exp\r\n",
-    ];
-    for said in notices {
-        let found = report(&[&linker(said), FINISHED]);
-        assert!(found.diagnostics.is_empty(), "{said}");
-    }
-}
-
-#[test]
-fn what_else_the_linker_says_is_still_a_warning() {
-    let notices = [
-        r"LINK : warning LNK4099: PDB 'game.pdb' was not found",
-        r"LINK : warning LNK4197: frameworks_game.dll.lib frameworks_game.dll.exp",
-        r"Creating library a.dll.lib and object a.dll.exp\nLINK : warning LNK4098: conflicts",
+        "rust-lld: warning: unknown argument '-z'",
+        "/usr/bin/ld: warning: missing .note.GNU-stack section",
+        "Creating library liba.so",
     ];
     for said in notices {
         let found = report(&[&linker(said), FINISHED]);
@@ -301,19 +289,21 @@ fn an_engine_is_identified_by_its_bytes_and_must_be_4_8() -> Outcome {
     std::fs::create_dir_all(&root)?;
     let engine = |name: &str, says: &str| -> Made<std::path::PathBuf> {
         let file = root.join(name);
-        std::fs::write(&file, ["@echo ", says, "\r\n"].concat())?;
+        let start = "fn main() {\n\
+            let _ = std::io::Write::write_all(&mut std::io::stdout(), b\"";
+        crate::fake::program(&file, &[start, says, "\\n\");\n}\n"].concat())?;
         Ok(file)
     };
     let idle = AtomicBool::new(false);
     let of = |path: &std::path::Path| Engine::capture(Some(path), &idle);
-    let one = of(&engine("one.cmd", "4.8.stable.a")?).map_err(|_| "4.8 refused")?;
-    let two = of(&engine("two.cmd", "4.8.stable.b")?).map_err(|_| "4.8 refused")?;
+    let one = of(&engine("one", "4.8.stable.a")?).map_err(|_| "4.8 refused")?;
+    let two = of(&engine("two", "4.8.stable.b")?).map_err(|_| "4.8 refused")?;
     assert_ne!(
         one.text(),
         two.text(),
         "another engine is another generation"
     );
-    of(&engine("patch.cmd", "4.8.1.stable.c")?).map_err(|_| "a patch of 4.8 refused")?;
+    of(&engine("patch", "4.8.1.stable.c")?).map_err(|_| "a patch of 4.8 refused")?;
     for refused in [
         "4.7.stable",
         "4.80.stable",
@@ -324,7 +314,7 @@ fn an_engine_is_identified_by_its_bytes_and_must_be_4_8() -> Outcome {
         "4.8.1.beta2",
         "4.8.stablest",
     ] {
-        let old = engine("old.cmd", refused)?;
+        let old = engine("old", refused)?;
         assert!(of(&old).is_err(), "{refused} was accepted");
     }
     Ok(())
@@ -333,20 +323,19 @@ fn an_engine_is_identified_by_its_bytes_and_must_be_4_8() -> Outcome {
 /// A denial that does not happen again has to say enough the first time.
 #[test]
 fn a_refused_change_of_a_file_says_what_and_where() -> Outcome {
-    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::unix::fs::PermissionsExt;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/builder-unit-denied");
-    fs::create_dir_all(&root)?;
-    let target = root.join("held");
+    let folder = root.join("closed");
+    fs::create_dir_all(&folder)?;
+    let target = folder.join("held");
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755))?;
     fs::write(&target, b"old")?;
-    // Held as a scanner holds a file: it may be read, not replaced.
-    let held = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(1)
-        .open(&target)?;
+    // Its folder takes no change: it may be read, not replaced.
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o555))?;
     let refused = paths::replace(&target, &root, Some(b"old"), Some(b"new"));
-    drop(held);
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755))?;
     let Err(error) = refused else {
-        return Err("the held file was replaced".into());
+        return Err("the held file was replaced; these tests do not run as root".into());
     };
     let said = error.to_string();
     for wanted in ["rename ", "held (file)", "os error"] {
@@ -354,4 +343,29 @@ fn a_refused_change_of_a_file_says_what_and_where() -> Outcome {
     }
     assert_eq!(fs::read(&target)?, b"old");
     Ok(())
+}
+
+/// A backslash is a letter of a name, so what holds one climbs out of nothing.
+#[test]
+fn a_name_does_not_lead_out_of_the_root() {
+    let root = Path::new("/srv/project");
+    for outside in ["../x", "a/../../x", "a/..", "/etc"] {
+        assert!(paths::contained(root, outside).is_err(), "{outside}");
+    }
+    for name in ["a\\..\\..\\x", "..\\x", "\\etc", "a\\b"] {
+        let inside = paths::contained(root, name);
+        assert!(inside.is_ok_and(|path| path == root.join(name)), "{name}");
+    }
+}
+
+/// What this system holds as one ordinary file name is taken as it is; what
+/// leads elsewhere or cannot be shown is not.
+#[test]
+fn a_managed_name_is_refused_only_when_it_leads_elsewhere_or_cannot_be_shown() {
+    for held in ["CON", "nul.txt", "a:b", "ends.", "ends ", "bin/COM1.so"] {
+        assert!(paths::plain(Path::new(held)).is_ok(), "{held}");
+    }
+    for refused in ["", "..", "a/../b", "/etc", "a\nb", "bin/a\u{7}"] {
+        assert!(paths::plain(Path::new(refused)).is_err(), "{refused:?}");
+    }
 }

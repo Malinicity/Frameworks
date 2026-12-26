@@ -155,8 +155,8 @@ impl Workspace {
         Err(Refusal::new(Code::PermissionDenied, message))
     }
 
-    /// Where `relative` is in the project: ordinary names only, and no link or
-    /// junction on the way. It need not exist.
+    /// Where `relative` is in the project: ordinary names only, and no link on
+    /// the way. It need not exist.
     pub(crate) fn locate(&self, relative: &str) -> Result<PathBuf, Refusal> {
         manifest::contained(self.folder.path(), Path::new(relative)).map_err(|error| match error {
             StoreError::InvalidPath | StoreError::Moved => outside(relative),
@@ -175,7 +175,7 @@ impl Workspace {
     /// permission: not in a folder that is left alone.
     pub(crate) fn locate_for_writing(&self, relative: &str) -> Result<PathBuf, Refusal> {
         let path = self.locate(relative)?;
-        // Also under the names the disk has, which a short name is not.
+        // Also where it leads on the disk, should a link have appeared since.
         let there = path
             .ancestors()
             .find_map(|held| storage::resolve(held).ok());
@@ -191,11 +191,10 @@ impl Workspace {
 }
 
 fn protected(relative: &Path) -> bool {
-    let named = |held: &[&str], name: &str| held.iter().any(|one| name.eq_ignore_ascii_case(one));
     let mut names = relative.components().filter_map(|part| match part {
         Component::Normal(name) => name.to_str(),
         _ => None,
     });
     builder::installed_by_others(relative)
-        || names.any(|name| name.starts_with('.') || named(&PROTECTED, name))
+        || names.any(|name| name.starts_with('.') || PROTECTED.contains(&name))
 }

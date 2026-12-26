@@ -89,14 +89,9 @@ fn role(held: ReceiverRole) -> debugger::ReceiverRole {
     }
 }
 
-/// The names of a path, so that two spellings of it compare: either
-/// separator, any case, no extended-length prefix.
-fn parts(path: &str) -> Vec<String> {
-    let path = path.strip_prefix(r"\\?\").map_or(path, |held| held);
-    path.split(['/', '\\'])
-        .filter(|part| !part.is_empty())
-        .map(str::to_lowercase)
-        .collect()
+/// The names of a path, so that a whole one and the end of one compare.
+fn parts(path: &str) -> Vec<&str> {
+    path.split('/').filter(|part| !part.is_empty()).collect()
 }
 
 impl Sites {
@@ -222,7 +217,7 @@ impl Sites {
         if let Some(at) = self.files.iter().position(|held| held == name) {
             return at;
         }
-        let path = crate_dir.join(name.replace('/', "\\"));
+        let path = crate_dir.join(name);
         self.files.push(name.to_owned());
         self.paths.push(path.to_string_lossy().into_owned());
         self.files.len() - 1

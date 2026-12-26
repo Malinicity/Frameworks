@@ -1,7 +1,7 @@
 //! What a generation is made of, and the proof that it still is.
 //!
-//! A generation directory holds its library, the symbols when there are any
-//! and a manifest of a fixed shape: what built it and, for every file, its
+//! A generation directory holds its library, which carries its own symbols,
+//! and a manifest of a fixed shape: what built it and, for the library, its
 //! size and digest. Anything else in the directory, or any difference, makes it
 //! not a generation. The digest (FNV-1a, 64 bits) catches truncated and edited
 //! files; it is not a defence against someone who rewrites a file on purpose
@@ -9,6 +9,7 @@
 
 use crate::environment::TARGET;
 use crate::paths;
+use crate::platform;
 use crate::store::Profile;
 use compiler::Fnv;
 use std::fs::{self, File};
@@ -19,7 +20,6 @@ pub(crate) const FILE: &str = "manifest";
 /// What a staging directory carries while its publication is not finished.
 pub(crate) const MARKER: &str = "staging.frameworks";
 pub(crate) const STAGING: &[u8] = b"frameworks-staging 1\n";
-pub(crate) const SYMBOLS: &str = "frameworks_game.pdb";
 const HEADER: &str = "frameworks-generation 2";
 const LIMIT: u64 = 4096;
 
@@ -123,11 +123,16 @@ pub(crate) struct Manifest {
     /// before this was recorded has none.
     pub sources: Option<String>,
     pub library: Part,
-    pub symbols: Option<Part>,
 }
 
 pub(crate) fn library_name(number: u64) -> String {
-    ["frameworks_game_", &number.to_string(), ".dll"].concat()
+    [
+        platform::GAME_PREFIX,
+        "_",
+        &number.to_string(),
+        platform::LIBRARY_SUFFIX,
+    ]
+    .concat()
 }
 
 impl Manifest {
@@ -154,9 +159,6 @@ impl Manifest {
             body.extend(["sources ", sources, "\n"]);
         }
         body.push_str(&self.library.line("library"));
-        if let Some(symbols) = &self.symbols {
-            body.push_str(&symbols.line("symbols"));
-        }
         let mut check = Fnv::new();
         check.feed(body.as_bytes());
         [&body, "end ", &hex(check.finish()), "\n"].concat()
@@ -198,10 +200,6 @@ impl Manifest {
             line = lines.next().ok_or(bad("no library"))?;
         }
         let library = part(line, "library", &library_name(number))?;
-        let symbols = match lines.next() {
-            Some(line) if line.starts_with("symbols ") => Some(part(line, "symbols", SYMBOLS)?),
-            _ => None,
-        };
         let manifest = Self {
             number: held,
             identity,
@@ -210,16 +208,11 @@ impl Manifest {
             profile,
             sources,
             library,
-            symbols,
         };
         let canonical_digests = [&manifest.identity, &manifest.engine, &manifest.api]
             .iter()
             .all(|value| digits(value).is_some());
-        let consistent = held == number
-            && number > 0
-            && target == TARGET
-            && canonical_digests
-            && (manifest.symbols.is_some() || profile == Profile::Release);
+        let consistent = held == number && number > 0 && target == TARGET && canonical_digests;
         // Writing it again must give the same bytes: order, checksum and end.
         if !consistent || manifest.text() != text {
             return Err(bad("a manifest that does not describe this generation"));
@@ -237,24 +230,18 @@ impl Manifest {
     /// The directory holds exactly what the manifest lists, unchanged.
     pub fn check_files(&self, directory: &Path, staging: bool) -> io::Result<()> {
         paths::ordinary(directory, true)?;
-        let parts: Vec<&Part> = std::iter::once(&self.library)
-            .chain(self.symbols.as_ref())
-            .collect();
+        let held = &self.library;
         for entry in fs::read_dir(directory)? {
             let name = entry?.file_name();
-            let listed = name == FILE
-                || (staging && name == MARKER)
-                || parts.iter().any(|held| *held.name.as_str() == name);
+            let listed = name == FILE || (staging && name == MARKER) || *held.name.as_str() == name;
             if !listed {
                 return Err(bad("a file the manifest does not list"));
             }
         }
-        for held in parts {
-            let path = directory.join(&held.name);
-            paths::ordinary(&path, false)?;
-            if summed(&path)? != (held.size, held.sum) {
-                return Err(bad("a file that differs from its manifest"));
-            }
+        let path = directory.join(&held.name);
+        paths::ordinary(&path, false)?;
+        if summed(&path)? != (held.size, held.sum) {
+            return Err(bad("a file that differs from its manifest"));
         }
         Ok(())
     }

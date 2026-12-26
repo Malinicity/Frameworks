@@ -257,7 +257,7 @@ fn an_injected_name_or_path_is_refused() -> Outcome {
     for (name, identity) in [
         ("climbs", "../../evil"),
         ("separator", "a/b"),
-        ("drive", "C:\\\\a"),
+        ("punctuation", "a:b"),
         ("dots", "a..b"),
     ] {
         let text = HEAD.replace("acme.items", identity);

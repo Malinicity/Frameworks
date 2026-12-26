@@ -51,8 +51,8 @@ mod game {
             }
         }
 
-        fn slashes(path: &Path) -> String {
-            path.to_string_lossy().replace('\\', "/")
+        fn text_of(path: &Path) -> String {
+            path.to_string_lossy().into_owned()
         }
 
         impl Desk {
@@ -82,11 +82,11 @@ mod game {
             fn project(&self, name: &str, scene: &str, files: &[(&str, &str)]) -> Outcome {
                 let folder = self.root.join(name);
                 let mut preset = String::from(
-                    "[preset.0]\nname=\"Game\"\nplatform=\"Windows Desktop\"\nrunnable=true\nexport_filter=\"all_resources\"\nexport_path=\"\"\nscript_export_mode=2\n\n[preset.0.options]\nbinary_format/architecture=\"x86_64\"\n",
+                    "[preset.0]\nname=\"Game\"\nplatform=\"Linux\"\nrunnable=true\nexport_filter=\"all_resources\"\nexport_path=\"\"\nscript_export_mode=2\n\n[preset.0.options]\nbinary_format/architecture=\"x86_64\"\n",
                 );
                 for kind in ["debug", "release"] {
-                    let file = ["windows_", kind, "_x86_64.exe"].concat();
-                    let file = slashes(&self.templates.join(file));
+                    let file = ["linux_", kind, ".x86_64"].concat();
+                    let file = text_of(&self.templates.join(file));
                     preset.extend(["custom_template/", kind, "=\"", &file, "\"\n"]);
                 }
                 let fixed = [
@@ -128,7 +128,7 @@ mod game {
 
             fn game(&self, project: &str, profile: &str) -> PathBuf {
                 let name = [project, "-", profile].concat();
-                self.root.join("out").join(name).join("game.exe")
+                self.root.join("out").join(name).join("game.x86_64")
             }
 
             /// Play what was exported with the project out of its reach.
@@ -267,7 +267,7 @@ mod game {
             fs::write(&document, &corpus)?;
             let project = desk.root.join("mixed/export_presets.cfg");
             let presets = fs::read_to_string(&project)?;
-            fs::write(&project, presets.replace("_debug_", "_absent_"))?;
+            fs::write(&project, presets.replace("linux_debug.", "linux_absent."))?;
             let lacking = desk.editor("export", "mixed", &replacing)?;
             assert!(
                 !lacking.well && lacking.text.contains("template"),

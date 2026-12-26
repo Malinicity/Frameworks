@@ -204,8 +204,8 @@ mod tests {
         let scratch = crate::storage::tests::Scratch::new()?;
         let project = scratch.path().to_path_buf();
         std::fs::write(scratch.file("project.godot"), "config_version=5\n")?;
-        let engine = scratch.file("engine.cmd");
-        std::fs::write(&engine, "@exit /b 1\r\n")?;
+        let engine = scratch.file("engine");
+        std::fs::write(&engine, "")?;
         let asked = |trust| Asked {
             project: Some(project.clone()),
             godot: Some(engine.clone()),
@@ -233,8 +233,8 @@ mod tests {
         let project = scratch.path().to_path_buf();
         std::fs::write(scratch.file("project.godot"), "config_version=5\n")?;
         std::fs::write(scratch.file("held.fwdoc"), "not read before the grant")?;
-        let engine = scratch.file("engine.cmd");
-        std::fs::write(&engine, "@exit /b 1\r\n")?;
+        let engine = scratch.file("engine");
+        std::fs::write(&engine, "")?;
         let preferences = scratch.file("preferences.txt");
         let root = std::fs::canonicalize(&project)?;
         let root = root.to_str().ok_or("not text")?;
@@ -268,14 +268,14 @@ mod tests {
         // The usage lists the interface too, as that states it.
         let why = read(Vec::new()).err();
         assert!(why.is_some_and(|why| why.contains(crate::api::USAGE)));
-        let text = "export --project a --godot g.exe --profile release --preset Win --output o.exe --trust --accept-changes";
+        let text = "export --project a --godot g --profile release --preset Linux --output o.x86_64 --trust --accept-changes";
         let asked = Asked {
             export: true,
             project: Some("a".into()),
-            godot: Some("g.exe".into()),
+            godot: Some("g".into()),
             profile: Some(Profile::Release),
-            preset: Some("Win".into()),
-            output: Some("o.exe".into()),
+            preset: Some("Linux".into()),
+            output: Some("o.x86_64".into()),
             replace: false,
             trust: true,
             accept_changes: true,
@@ -285,7 +285,7 @@ mod tests {
             "open",
             "compile --project",
             "compile --profile fast",
-            "compile --output o.exe",
+            "compile --output o.x86_64",
             "export --what is",
             "compile surplus",
             "compile --project a extra",
@@ -296,12 +296,11 @@ mod tests {
         }
     }
 
-    #[cfg(windows)]
     #[test]
     fn a_path_is_kept_whole_and_other_values_must_be_text() {
-        use std::os::windows::ffi::OsStringExt as _;
-        // An unpaired surrogate: a name Windows allows and text cannot hold.
-        let odd = OsString::from_wide(&[0xD800]);
+        use std::os::unix::ffi::OsStringExt as _;
+        // A byte outside UTF-8: a name Linux allows and text cannot hold.
+        let odd = OsString::from_vec(vec![0xFF]);
         let mut project = words("compile --project");
         project.push(odd.clone());
         let asked = read(project).map(|asked| asked.project);

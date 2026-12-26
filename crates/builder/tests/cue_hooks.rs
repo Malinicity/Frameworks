@@ -21,7 +21,7 @@ use visual::authoring::{PortDraft, Refactor};
 use visual::catalog::{Catalog, Form};
 use visual::graph::{Float, Kind, Literal, NodeId, Pin, Refer, SymbolId, ValueType};
 
-const HOST: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = \"4.8\"\nreloadable = false\n\n[libraries]\nwindows.debug.x86_64 = \"res://bin/cue_host.dll\"\n";
+const HOST: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = \"4.8\"\nreloadable = false\n\n[libraries]\nlinux.debug.x86_64 = \"res://bin/libcue_host.so\"\n";
 const SETTINGS: &str = "config_version=5\n\n[application]\nconfig/name=\"cue_hooks\"\nrun/main_scene=\"res://main.tscn\"\n";
 const SCENE: &str = "[gd_scene format=3]\n\n\
 [node name=\"Host\" type=\"CueHost\"]\n\n\
@@ -158,7 +158,7 @@ fn host() -> Made<PathBuf> {
     }
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| repository().join("target"), PathBuf::from);
-    Ok(target.join("debug/examples/cue_host.dll"))
+    Ok(target.join("debug/examples/libcue_host.so"))
 }
 
 /// Lay the host beside whatever `project` already holds.
@@ -166,7 +166,7 @@ fn place_host(project: &Path, library: &Path) -> Outcome {
     fs::create_dir_all(project.join("bin"))?;
     fs::write(project.join("project.godot"), SETTINGS)?;
     fs::write(project.join("cue_host.gdextension"), HOST)?;
-    fs::copy(library, project.join("bin/cue_host.dll"))?;
+    fs::copy(library, project.join("bin/libcue_host.so"))?;
     Ok(())
 }
 
@@ -402,7 +402,7 @@ fn run(project: &Path) -> Made<String> {
         }
         std::thread::sleep(Duration::from_millis(50));
     };
-    let said = fs::read_to_string(&log)?.replace("\r\n", "\n");
+    let said = fs::read_to_string(&log)?;
     if !status.success() || said.lines().any(|line| line.starts_with("ERROR:")) {
         return Err(said.into());
     }

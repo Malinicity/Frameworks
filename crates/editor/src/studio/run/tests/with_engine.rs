@@ -243,11 +243,20 @@ fn a_session_judges_its_breakpoints_and_reads_the_game_until_it_closes() -> Outc
 }
 
 /// Run starts each game it was asked for, numbered, under a session of its
-/// own and with its own arguments. A script stands for the engine: it says
-/// what it was started with, and opens no window.
+/// own and with its own arguments. A small program stands for the engine: it
+/// says what it was started with, and opens no window.
 fn games_start_apart(studio: &mut Studio, library: Arc<Library>, state: &Path) -> Outcome {
-    let engine = state.join("arguments.cmd");
-    std::fs::write(&engine, "@echo %*\r\n")?;
+    let engine = crate::storage::tests::fake_engine(
+        state,
+        concat!(
+            "let words: Vec<String> = std::env::args()\n",
+            "    .skip(1)\n",
+            "    .map(|arg| if arg.contains(' ') { [\"\\\"\", &arg, \"\\\"\"].concat() } else { arg })\n",
+            "    .collect();\n",
+            "let line = [words.join(\" \"), String::from(\"\\n\")].concat();\n",
+            "std::io::Write::write_all(&mut std::io::stdout(), line.as_bytes()).ok();\n",
+        ),
+    )?;
     let product = studio.build.product.as_mut().ok_or("nothing was built")?;
     product.settings.engine = engine;
     studio.run.launches = vec![String::from("--server"), String::from("--client \"a b\"")];

@@ -100,7 +100,7 @@ fn every_place_and_every_note_of_an_error_is_a_line_that_leads_there() -> Outcom
     let built = built()?;
     let (plain, expanded) = (built.plain.0, built.expanded.0);
     let elsewhere = |label: Option<&str>| Located {
-        file: r"src\functions.rs".into(),
+        file: FILE.into(),
         place: expanded,
         label: label.map(String::from),
     };
@@ -141,7 +141,7 @@ fn every_place_and_every_note_of_an_error_is_a_line_that_leads_there() -> Outcom
 #[test]
 fn what_cargo_says_beyond_the_messages_is_kept() -> Outcome {
     let built = built()?;
-    let linker = message(Level::Error, "error: linking with `link.exe` failed", None);
+    let linker = message(Level::Error, "error: linking with `cc` failed", None);
     let note = message(Level::Note, "a note of its own", None);
     let stderr = "   Compiling frameworks_game v0.1.0\n\
                   LINK : fatal error LNK1104\n\
@@ -152,7 +152,7 @@ fn what_cargo_says_beyond_the_messages_is_kept() -> Outcome {
     assert_eq!(
         read,
         [
-            "error: linking with `link.exe` failed",
+            "error: linking with `cc` failed",
             "LINK : fatal error LNK1104"
         ]
     );

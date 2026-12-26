@@ -4,7 +4,7 @@
 
 use crate::inspect::{self, Inspecting, InspectionSink};
 use crate::profile::{self, ProfileSink};
-use crate::sys;
+use crate::sys::Target;
 use crate::waits::{self, WaitSink, Waiting};
 use std::io;
 use std::sync::Arc;
@@ -34,22 +34,22 @@ impl Symbol {
         }
     }
 
-    fn address(&mut self, process: usize) -> Option<u64> {
+    fn address(&mut self, target: &Target) -> Option<u64> {
         if self.address.is_none() {
-            self.address = sys::symbol_address(process, &self.name);
+            self.address = target.symbol_address(&self.name).ok().flatten();
         }
         self.address
     }
 }
 
 /// The table of waits as it is now, into `buffer`.
-fn read_waits(process: usize, address: u64, buffer: &mut Vec<u8>) -> Option<()> {
+fn read_waits(target: &Target, address: u64, buffer: &mut Vec<u8>) -> Option<()> {
     let mut header = [0u8; waits::HEADER];
-    sys::read(process, address, &mut header).ok()?;
+    target.read(address, &mut header).ok()?;
     let capacity = waits::word(&header, 0).filter(|held| (1..=MOST).contains(held))?;
     let entries = usize::try_from(capacity).ok()?;
     buffer.resize(waits::HEADER + entries * waits::ENTRY, 0);
-    sys::read(process, address, buffer).ok()
+    target.read(address, buffer).ok()
 }
 
 #[derive(Default)]
@@ -116,11 +116,11 @@ impl Watch {
     }
 
     /// Where the library closes, when that is known and no trap is there yet.
-    pub(crate) fn closing(&mut self, process: usize) -> Option<u64> {
+    pub(crate) fn closing(&mut self, target: &Target) -> Option<u64> {
         if self.trapped || self.closing.name.is_empty() {
             return None;
         }
-        let address = self.closing.address(process);
+        let address = self.closing.address(target);
         self.trapped = address.is_some();
         address
     }
@@ -165,16 +165,16 @@ impl Watch {
 
     /// The game was held and is about to go on: count it in its table of
     /// costs, so that no run that was under way counts the time it was held.
-    pub(crate) fn resuming(&mut self, process: usize) -> io::Result<()> {
+    pub(crate) fn resuming(&mut self, target: &Target) -> io::Result<()> {
         if self.costs.sink.is_none() {
             return Ok(());
         }
-        let Some(address) = self.costs.table.address(process) else {
+        let Some(address) = self.costs.table.address(target) else {
             return Ok(());
         };
         self.stops = self.stops.wrapping_add(1);
         let at = address.wrapping_add(profile::STOPS_AT);
-        sys::write(process, at, &self.stops.to_le_bytes())
+        target.write(at, &self.stops.to_le_bytes())
     }
 
     /// The library is gone, and its tables with it: the next one has its own
@@ -190,29 +190,29 @@ impl Watch {
 
     /// The events the game holds from number `from` on, with those that are
     /// already written over counted as dropped.
-    pub(crate) fn waits_since(&mut self, process: usize, from: u64) -> Option<(Waiting, u64)> {
-        let address = self.waits.table.address(process)?;
-        read_waits(process, address, &mut self.buffer)?;
+    pub(crate) fn waits_since(&mut self, target: &Target, from: u64) -> Option<(Waiting, u64)> {
+        let address = self.waits.table.address(target)?;
+        read_waits(target, address, &mut self.buffer)?;
         let mut found = Waiting::default();
         let next = waits::since(&self.buffer, from, &mut found);
         Some((found, next))
     }
 
     /// Hand on what changed since the last look.
-    pub(crate) fn look(&mut self, process: usize, now: bool) {
+    pub(crate) fn look(&mut self, target: &Target, now: bool) {
         if self.waits.sink.is_some() && due(&mut self.waits.next, WAITS_PERIOD, now) {
-            self.look_at_waits(process);
+            self.look_at_waits(target);
         }
         if self.costs.sink.is_some() && due(&mut self.costs.next, PROFILE_PERIOD, now) {
-            self.look_at_costs(process);
+            self.look_at_costs(target);
         }
         if self.inspected.sink.is_some() && due(&mut self.inspected.next, INSPECT_PERIOD, now) {
-            self.look_at_abilities(process);
+            self.look_at_abilities(target);
         }
     }
 
     /// Tell the game what is asked when that changed, and take what it wrote.
-    fn look_at_abilities(&mut self, process: usize) {
+    fn look_at_abilities(&mut self, target: &Target) {
         let inspected = &mut self.inspected;
         let Some(asked) = inspected.asked.as_ref().map(|asked| asked.asked()) else {
             return;
@@ -221,14 +221,14 @@ impl Watch {
         if !asked.0 && !inspected.told.0 {
             return;
         }
-        let Some(address) = inspected.table.address(process) else {
+        let Some(address) = inspected.table.address(target) else {
             return;
         };
         if asked != inspected.told {
             // The instance first: the game looks at it once it is told to.
-            let instance = sys::write(process, address.wrapping_add(8), &asked.1.to_le_bytes());
+            let instance = target.write(address.wrapping_add(8), &asked.1.to_le_bytes());
             let shown = u64::from(asked.0).to_le_bytes();
-            if instance.is_err() || sys::write(process, address, &shown).is_err() {
+            if instance.is_err() || target.write(address, &shown).is_err() {
                 return;
             }
             inspected.told = asked;
@@ -237,7 +237,7 @@ impl Watch {
             return;
         }
         let mut header = [0u8; inspect::HEADER];
-        if sys::read(process, address, &mut header).is_err() {
+        if target.read(address, &mut header).is_err() {
             return;
         }
         let Some((sequence, length)) = inspect::written(&header) else {
@@ -249,8 +249,8 @@ impl Watch {
         self.buffer.resize(length, 0);
         let text = address.wrapping_add(inspect::HEADER as u64);
         let mut after = [0u8; inspect::HEADER];
-        if sys::read(process, text, &mut self.buffer).is_err()
-            || sys::read(process, address, &mut after).is_err()
+        if target.read(text, &mut self.buffer).is_err()
+            || target.read(address, &mut after).is_err()
             // Written again meanwhile: the next look takes it whole.
             || inspect::written(&after) != Some((sequence, length))
         {
@@ -264,8 +264,8 @@ impl Watch {
         }
     }
 
-    fn look_at_waits(&mut self, process: usize) {
-        let Some((found, next)) = self.waits_since(process, self.waits.seen) else {
+    fn look_at_waits(&mut self, target: &Target) {
+        let Some((found, next)) = self.waits_since(target, self.waits.seen) else {
             return;
         };
         let waits = &mut self.waits;
@@ -282,12 +282,12 @@ impl Watch {
         }
     }
 
-    fn look_at_costs(&mut self, process: usize) {
-        let Some(address) = self.costs.table.address(process) else {
+    fn look_at_costs(&mut self, target: &Target) {
+        let Some(address) = self.costs.table.address(target) else {
             return;
         };
         let mut header = [0u8; profile::HEADER];
-        if sys::read(process, address, &mut header).is_err() {
+        if target.read(address, &mut header).is_err() {
             return;
         }
         let probes = waits::word(&header, 40);
@@ -298,7 +298,7 @@ impl Watch {
             return;
         };
         self.buffer.resize(length, 0);
-        if sys::read(process, address, &mut self.buffer).is_err() {
+        if target.read(address, &mut self.buffer).is_err() {
             return;
         }
         if let Some(found) = profile::decode(&self.buffer)
@@ -313,6 +313,7 @@ impl Watch {
 #[cfg(test)]
 mod tests {
     use super::Watch;
+    use crate::sys::Target;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     #[test]
@@ -340,9 +341,9 @@ mod tests {
         let mut watch = Watch::default();
         watch.follow_costs("table", Box::new(|_| {}));
         watch.costs.table.address = Some(table.as_ptr() as u64);
-        // The pseudo handle of this process.
-        watch.resuming(usize::MAX)?;
-        watch.resuming(usize::MAX)?;
+        let target = Target::own()?;
+        watch.resuming(&target)?;
+        watch.resuming(&target)?;
         let held: Vec<u64> = table.iter().map(|at| at.load(Ordering::Relaxed)).collect();
         assert_eq!(held, [0, 0, 0, 0, 0, 0, 0, 2]);
         Ok(())

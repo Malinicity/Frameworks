@@ -17,22 +17,12 @@ const STEPS: &str = "
 
 /// Whether some word of `text` is an absolute path of this machine.
 fn leaves(text: &str) -> bool {
-    let mut before = [' ', ' '];
-    let mut after = text.chars();
-    while let Some(held) = after.next() {
-        let [second, first] = before;
-        let drive = held == ':'
-            && first.is_ascii_alphabetic()
-            && !second.is_alphanumeric()
-            && after
-                .clone()
-                .next()
-                .is_some_and(|next| "/\\".contains(next));
-        let rooted = "/\\".contains(held) && (first.is_whitespace() || "\"'(=".contains(first));
-        if drive || rooted {
+    let mut before = ' ';
+    for held in text.chars() {
+        if held == '/' && (before.is_whitespace() || "\"'(=".contains(before)) {
             return true;
         }
-        before = [first, held];
+        before = held;
     }
     false
 }

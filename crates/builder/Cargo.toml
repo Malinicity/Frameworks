@@ -15,8 +15,5 @@ sha2 = { version = "=0.11.3", default-features = false }
 # What the system alone answers, such as the room on a volume.
 debugger = { path = "../debugger" }
 
-[target.'cfg(windows)'.dependencies]
-winapi-util = "=0.1.11"
-
 [lints]
 workspace = true

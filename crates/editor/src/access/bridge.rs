@@ -13,8 +13,8 @@ use visual::graph::Endpoint;
 pub enum Signal {
     Opened(window::Id),
     Scale(f32),
-    /// The operating system provider could not be attached to the window.
-    Unavailable,
+    /// Whether the window holds the keyboard.
+    Focused(bool),
     Request(Request),
     /// Something that moves or changes controls without a message of its own.
     Stirred,
@@ -35,33 +35,24 @@ pub fn stirred(event: Event, _: event::Status, _: window::Id) -> Option<Message>
     Some(Message::Access(signal))
 }
 
-/// Starts answering for a window that exists but has not been shown yet.
-pub fn open<T: Send + 'static>(
-    id: window::Id,
-    then: impl Fn(Signal) -> T + Send + 'static,
-) -> Task<T> {
-    let (sender, requests) = iced::futures::channel::mpsc::unbounded();
-    #[cfg(windows)]
-    let attach = window::run(id, move |window| super::platform::attach(window, sender));
-    #[cfg(not(windows))]
-    let attach = {
-        drop(sender);
-        Task::done(true)
+/// Whether the window holds the keyboard. It is followed even before a client
+/// asks for the tree, which it could not learn afterwards.
+pub fn focused(event: Event, _: event::Status, _: window::Id) -> Option<Message> {
+    let held = match event {
+        Event::Window(window::Event::Focused) => true,
+        Event::Window(window::Event::Unfocused) => false,
+        _ => return None,
     };
-    let show = attach.then(move |attached| {
-        let report = if attached {
-            Task::none()
-        } else {
-            Task::done(Signal::Unavailable)
-        };
-        Task::batch([
-            window::set_mode(id, window::Mode::Windowed),
-            window::scale_factor(id).map(Signal::Scale),
-            report,
-        ])
-    });
+    Some(Message::Access(Signal::Focused(held)))
+}
+
+/// Starts answering for a window.
+pub fn open(id: window::Id, focused: bool) -> Task<Signal> {
+    let (sender, requests) = iced::futures::channel::mpsc::unbounded();
+    let attached = window::run(id, move |_| super::platform::attach(sender, focused))
+        .then(move |()| window::scale_factor(id).map(Signal::Scale));
     let asked = Task::run(requests, Signal::Request);
-    Task::batch([show, asked]).map(then)
+    Task::batch([attached, asked])
 }
 
 /// Gives the keyboard to one text field and takes it from every other widget.
@@ -109,13 +100,23 @@ pub struct Bridge {
     cursor: Option<NodeId>,
     /// The first end of a connection being made.
     pending: Option<PinPress>,
+    /// Whether the window holds the keyboard.
+    focused: bool,
 }
 
 impl Bridge {
     pub fn opened(&mut self, id: window::Id) -> Task<Message> {
         self.window = Some(id);
         self.scale = 1.0;
-        open(id, Message::Access)
+        open(id, self.focused).map(Message::Access)
+    }
+
+    pub fn window_focused(&mut self, held: bool) -> Task<Message> {
+        self.focused = held;
+        match self.window {
+            Some(id) => window::run(id, move |_| super::platform::focus(held)).discard(),
+            None => Task::none(),
+        }
     }
 
     /// A client has connected. Scale changes are only followed from now on, so
@@ -164,13 +165,7 @@ impl Bridge {
             tree: Some(TreeInfo::new(super::collect::ROOT)),
             tree_id: TreeId::ROOT,
         };
-        #[cfg(windows)]
-        return window::run(id, move |_| super::platform::publish(update)).discard();
-        #[cfg(not(windows))]
-        {
-            drop((id, update));
-            Task::none()
-        }
+        window::run(id, move |_| super::platform::publish(update)).discard()
     }
 
     /// Takes one activated end. Returns the output and input once there are both.

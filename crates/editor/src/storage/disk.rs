@@ -1,6 +1,8 @@
 //! Single-file publication: stage, verify, revalidate, then give it its name.
 
+use super::swap::{Swapped, exchange, swap};
 use super::{Base, Expect, Loaded, StoreError, nonce, resolve};
+use rustix::io::Errno;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -17,16 +19,10 @@ pub trait Fs {
     fn resolve(&self, path: &Path) -> Result<PathBuf, StoreError>;
     /// Give the staged file `destination` as a name, failing if it is taken.
     fn link(&self, staged: &Path, destination: &Path) -> io::Result<()>;
-    /// Read `path` through a handle that denies other writers until dropped.
-    fn hold(&self, path: &Path) -> io::Result<Held>;
+    /// Swap what two existing names lead to, in one step.
+    fn exchange(&self, staged: &Path, destination: &Path) -> io::Result<()>;
     fn replace(&self, staged: &Path, destination: &Path) -> io::Result<()>;
     fn remove(&self, path: &Path) -> io::Result<()>;
-}
-
-/// Content read under a guard. The guard lives as long as this value.
-pub struct Held {
-    pub bytes: Vec<u8>,
-    pub _guard: Option<File>,
 }
 
 pub struct Disk;
@@ -42,23 +38,6 @@ fn read_from(file: &File, limit: usize) -> io::Result<Vec<u8>> {
         .map_err(|_| io::ErrorKind::OutOfMemory)?;
     file.take(bound).read_to_end(&mut bytes)?;
     Ok(bytes)
-}
-
-#[cfg(windows)]
-fn guarded(path: &Path) -> io::Result<File> {
-    use std::os::windows::fs::OpenOptionsExt as _;
-    const SHARE_READ: u32 = 1;
-    // Deletion stays shared so the guarded file can be replaced by rename.
-    const SHARE_DELETE: u32 = 4;
-    OpenOptions::new()
-        .read(true)
-        .share_mode(SHARE_READ | SHARE_DELETE)
-        .open(path)
-}
-
-#[cfg(not(windows))]
-fn guarded(path: &Path) -> io::Result<File> {
-    File::open(path)
 }
 
 impl Fs for Disk {
@@ -88,12 +67,8 @@ impl Fs for Disk {
         fs::hard_link(staged, destination)
     }
 
-    fn hold(&self, path: &Path) -> io::Result<Held> {
-        let file = guarded(path)?;
-        Ok(Held {
-            bytes: read_from(&file, MAX_BYTES)?,
-            _guard: Some(file),
-        })
+    fn exchange(&self, staged: &Path, destination: &Path) -> io::Result<()> {
+        exchange(staged, destination)
     }
 
     fn replace(&self, staged: &Path, destination: &Path) -> io::Result<()> {
@@ -105,34 +80,22 @@ impl Fs for Disk {
     }
 }
 
-const SHARING_VIOLATION: i32 = 32;
-const LOCK_VIOLATION: i32 = 33;
-/// `ERROR_INVALID_FUNCTION`: what FAT and exFAT answer to a hard link request.
-const INVALID_FUNCTION: i32 = 1;
-const NOT_SUPPORTED: i32 = 50;
-
 pub fn classify(error: &io::Error) -> StoreError {
-    if cfg!(windows)
-        && matches!(
-            error.raw_os_error(),
-            Some(SHARING_VIOLATION | LOCK_VIOLATION)
-        )
-    {
-        return StoreError::Busy;
-    }
     match error.kind() {
         io::ErrorKind::NotFound => StoreError::NotFound,
         io::ErrorKind::PermissionDenied => StoreError::Denied,
         io::ErrorKind::AlreadyExists => StoreError::Exists,
         io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => StoreError::DiskFull,
-        io::ErrorKind::ResourceBusy => StoreError::Busy,
+        io::ErrorKind::ResourceBusy | io::ErrorKind::ExecutableFileBusy => StoreError::Busy,
         _ => StoreError::Io,
     }
 }
 
+/// A file system without hard links, such as FAT, refuses them as not
+/// permitted.
 fn classify_link(error: &io::Error) -> StoreError {
     if error.kind() == io::ErrorKind::Unsupported
-        || (cfg!(windows) && matches!(error.raw_os_error(), Some(INVALID_FUNCTION | NOT_SUPPORTED)))
+        || Errno::from_io_error(error) == Some(Errno::PERM)
     {
         StoreError::Unsupported
     } else {
@@ -166,6 +129,9 @@ pub enum Warning {
     StagingLeft,
     /// The destination could not be read back as written.
     Unconfirmed,
+    /// Another program wrote the file as it was replaced, and what it wrote
+    /// stays under the staging name.
+    OtherKept,
 }
 
 impl Warning {
@@ -173,6 +139,9 @@ impl Warning {
         match self {
             Self::StagingLeft => "Saved · a temporary file could not be removed from the folder",
             Self::Unconfirmed => "Not confirmed · the file could not be read back as written",
+            Self::OtherKept => {
+                "Saved · another program's changes were kept in a temporary file in the folder"
+            }
         }
     }
 }
@@ -210,13 +179,15 @@ pub fn publish(
         .create(&staged)
         .map_err(|error| untouched(classify(&error)))?;
     match commit(files, &staged, path, bytes, expect) {
-        Ok(()) => {
+        Ok(staging) => {
             let base = Base::of(bytes);
-            let leftover = expect == Expect::Absent && files.remove(&staged).is_err();
+            let leftover = staging == Staging::Spent && files.remove(&staged).is_err();
             let confirmed = files
                 .read(path, bytes.len())
                 .is_ok_and(|current| Base::of(&current) == base);
-            let warning = if !confirmed {
+            let warning = if staging == Staging::OthersContent {
+                Some(Warning::OtherKept)
+            } else if !confirmed {
                 Some(Warning::Unconfirmed)
             } else if leftover {
                 Some(Warning::StagingLeft)
@@ -255,6 +226,17 @@ pub(super) fn is_staging_of(staged: &Path, path: &Path) -> bool {
     staged.parent() == path.parent() && parts().is_some_and(numbered)
 }
 
+/// What the staging name leads to after a commit.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Staging {
+    /// Nothing: it was renamed to the destination.
+    Gone,
+    /// A name that is no longer needed, to be removed.
+    Spent,
+    /// What another program wrote, which stays.
+    OthersContent,
+}
+
 /// Everything up to and including the single operation that names the new content.
 fn commit(
     files: &impl Fs,
@@ -262,7 +244,7 @@ fn commit(
     path: &Path,
     bytes: &[u8],
     expect: Expect,
-) -> Result<(), StoreError> {
+) -> Result<Staging, StoreError> {
     files
         .fill(staged, bytes)
         .map_err(|error| classify(&error))?;
@@ -272,34 +254,24 @@ fn commit(
     if written != bytes {
         return Err(StoreError::Unverified);
     }
-    // The destination was authorized as a resolved path. A link or junction
-    // swapped in since then would redirect the write.
+    // The destination was authorized as a resolved path. A link swapped in
+    // since then would redirect the write.
     if expect != Expect::Owned && files.resolve(path)? != path {
         return Err(StoreError::Moved);
     }
     match expect {
         Expect::Absent => files
             .link(staged, path)
+            .map(|()| Staging::Spent)
             .map_err(|error| classify_link(&error)),
-        Expect::Matches(expected) => {
-            let held = match files.hold(path) {
-                Ok(held) => held,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                    return Err(StoreError::Changed);
-                }
-                Err(error) => return Err(classify(&error)),
-            };
-            if Base::of(&held.bytes) != expected {
-                return Err(StoreError::Changed);
-            }
-            let replaced = files
-                .replace(staged, path)
-                .map_err(|error| classify(&error));
-            drop(held);
-            replaced
-        }
+        Expect::Matches(expected) => match swap(files, staged, path, expected) {
+            Swapped::Done => Ok(Staging::Spent),
+            Swapped::Refused(error) => Err(error),
+            Swapped::Kept => Ok(Staging::OthersContent),
+        },
         Expect::Owned => files
             .replace(staged, path)
+            .map(|()| Staging::Gone)
             .map_err(|error| classify(&error)),
     }
 }

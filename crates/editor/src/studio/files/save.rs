@@ -9,8 +9,7 @@ use iced::Task;
 use std::path::{Path, PathBuf};
 use visual::graph::GraphError;
 
-const UNVERIFIABLE: &str =
-    "That file is in use and could not be told apart from an open document. Try again";
+const UNVERIFIABLE: &str = "That file could not be told apart from an open document. Try again";
 
 /// A publication in flight and the destination it holds until it reports.
 pub(super) struct Flight {

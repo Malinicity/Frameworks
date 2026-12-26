@@ -7,9 +7,9 @@ type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 fn session() -> std::io::Result<Handle> {
     let launch = Launch {
-        program: PathBuf::from("cmd"),
-        arguments: ["/c", "exit 0"].iter().map(Into::into).collect(),
-        log: PathBuf::from("NUL"),
+        program: PathBuf::from("/usr/bin/true"),
+        arguments: Vec::new(),
+        log: PathBuf::from("/dev/null"),
         library: None,
         symbols: Vec::new(),
         pause: Arc::new(AtomicBool::new(false)),

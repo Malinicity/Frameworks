@@ -314,7 +314,7 @@ fn ran(project: &Path) -> Made<String> {
         .arg(project)
         .output()?;
     let said = [done.stdout, done.stderr].concat();
-    let said = String::from_utf8_lossy(&said).replace("\r\n", "\n");
+    let said = String::from_utf8_lossy(&said).into_owned();
     if !done.status.success() {
         return Err(["the engine failed\n", &said].concat().into());
     }

@@ -6,11 +6,13 @@
 //! ever under way.
 
 use super::stepping::Selection;
-use super::{Ev, Held, Session, TRAP};
+use super::{Ev, Held, Session};
 use crate::Error;
-use crate::sys::{self, Registers};
 use std::sync::atomic::Ordering;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// How long one wait for an event lasts before the tables are looked at.
+const WAIT: Duration = Duration::from_millis(50);
 
 /// The step of one thread over a lifted trap.
 pub(super) struct Passing {
@@ -34,15 +36,20 @@ impl Session {
                 self.started = true;
                 return self.wait_event(deadline);
             }
+            // Killed from outside while held: only its exit is left to hear.
+            if self.held.is_some() && self.target.lost()? {
+                self.abandon()?;
+                return self.wait_event(deadline);
+            }
             // While the event is still held, so that no thread is running yet.
             if self.module.is_some() {
-                self.watch.resuming(self.process)?;
+                self.watch.resuming(&self.target)?;
             }
             self.walked.clear();
-            let held = self.held.ok_or(Error::NotStopped)?;
-            let regs = sys::registers(held.focus)?;
+            let held = self.held.clone().ok_or(Error::NotStopped)?;
+            let regs = self.target.registers(held.focus)?;
             let over = !held.paused && self.armed(regs.rip);
-            if let Err(error) = self.depart(held, regs, over, single) {
+            if let Err(error) = self.depart(&held, regs.rip, over, single) {
                 // The trap goes back and the threads go on: the next try would
                 // otherwise suspend them once more and let them go only once.
                 return Err(match self.release() {
@@ -52,14 +59,22 @@ impl Session {
             }
             self.held = None;
             let event = self.wait_event(deadline)?;
+            if let Ev::Hit(at) = event
+                && self.returned_to(at)?
+            {
+                continue;
+            }
             if single || !over || !matches!(event, Ev::Step) {
                 return Ok(event);
             }
             // The step was only to get off the trap. What it arrived at is
             // reached as anything else is: a trap there is hit. An
             // instruction that repeats arrives at itself, which is no hit.
-            let at = self.registers()?.rip;
-            if at != regs.rip {
+            let now = self.registers()?;
+            let at = now.rip;
+            if self.entered_handler(&regs, &now)? {
+                self.interrupted.push((held.focus, regs.rip, regs.rsp));
+            } else if at != regs.rip {
                 self.closing(at)?;
                 if self.armed(at) {
                     return Ok(Ev::Hit(at));
@@ -68,28 +83,38 @@ impl Session {
         }
     }
 
-    /// Set the held thread going: `over` the trap it stands on, for one
-    /// instruction when that or `single`, and its event let go.
-    fn depart(
-        &mut self,
-        held: Held,
-        regs: Registers,
-        over: bool,
-        single: bool,
-    ) -> Result<(), Error> {
-        if over {
-            self.pass(held.focus, regs.rip)?;
-        }
-        let flags = if single || over {
-            regs.eflags | TRAP
-        } else {
-            regs.eflags & !TRAP
+    /// Let go of what is held of a process that is ending.
+    fn abandon(&mut self) -> Result<(), Error> {
+        let Some(held) = self.held.take() else {
+            return Ok(());
         };
-        if flags != regs.eflags {
-            sys::jump(held.focus, regs.rip, flags)?;
+        (self.passing, self.stepping) = (None, None);
+        Ok(self.target.resume(&held.event, true)?)
+    }
+
+    /// Whether the thread that hit the trap at `address` is the one a signal
+    /// took away from it, back from the handler.
+    fn returned_to(&mut self, address: u64) -> Result<bool, Error> {
+        if self.interrupted.is_empty() {
+            return Ok(false);
+        }
+        let thread = self.focus()?;
+        let now = (thread, address, self.registers()?.rsp);
+        let found = self.interrupted.iter().position(|held| *held == now);
+        Ok(found.map(|at| self.interrupted.remove(at)).is_some())
+    }
+
+    /// Set the held thread going: `over` the trap it stands on at `rip`, for
+    /// one instruction when that or `single`, and its event let go.
+    fn depart(&mut self, held: &Held, rip: u64, over: bool, single: bool) -> Result<(), Error> {
+        if over {
+            self.pass(held.focus, rip)?;
+        }
+        if single || over {
+            self.target.step(held.focus)?;
         }
         self.stepping = (single || over).then_some(held.focus);
-        Ok(sys::resume(self.pid, held.event, true)?)
+        Ok(self.target.resume(&held.event, true)?)
     }
 
     /// One instruction of the thread that is held. A breakpoint reached
@@ -101,22 +126,24 @@ impl Session {
         deadline: Instant,
         selection: &mut Selection<'_>,
     ) -> Result<Ev, Error> {
-        let own = self.held.ok_or(Error::NotStopped)?;
-        let outcome = self.step_of(own, deadline, selection);
+        let own = self.held.clone().ok_or(Error::NotStopped)?;
+        let outcome = self.step_of(&own, deadline, selection);
         self.aside = None;
         outcome
     }
 
     fn step_of(
         &mut self,
-        own: Held,
+        own: &Held,
         deadline: Instant,
         selection: &mut Selection<'_>,
     ) -> Result<Ev, Error> {
         let mut event = self.go(true, deadline)?;
         loop {
-            let held = self.held;
-            let beside = held.is_some_and(|held| held.focus != own.focus);
+            let beside = self
+                .held
+                .as_ref()
+                .is_some_and(|held| held.focus != own.focus);
             if let Ev::Hit(at) = event
                 && self.asked_at(at).is_some()
                 && self.skip_hit(at, selection.only, selection.passed)
@@ -148,7 +175,7 @@ impl Session {
             held: Vec::new(),
         });
         for other in self.threads.iter().filter(|other| **other != thread) {
-            if sys::suspend(*other)? {
+            if self.target.suspend(*other)? {
                 passing.held.push(*other);
             }
         }
@@ -163,7 +190,7 @@ impl Session {
         };
         let mut outcome = self.set_armed(passing.address, true);
         for thread in passing.held {
-            outcome = outcome.and(sys::unsuspend(thread).map_err(Error::from));
+            outcome = outcome.and(self.target.unsuspend(thread).map_err(Error::from));
         }
         outcome
     }
@@ -174,10 +201,10 @@ impl Session {
             self.take_points()?;
             let asked = self.pause.swap(false, Ordering::AcqRel);
             if !self.breaking && (asked || Instant::now() >= deadline) {
-                sys::interrupt(self.process)?;
+                self.target.interrupt()?;
                 self.breaking = true;
             }
-            let Some(event) = sys::wait(50) else {
+            let Some(event) = self.target.wait(WAIT)? else {
                 continue;
             };
             if let Some(found) = self.handle(&event)? {

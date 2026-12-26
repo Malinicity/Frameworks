@@ -1,8 +1,10 @@
 //! The window of a preview. The stretch settings of the project are applied by the engine to
-//! its root window when it starts; here the window is only given its size, and what the engine
-//! made of it is told: the canvas the controls are anchored in and where it lands in the window.
+//! its root window when it starts. A view is a window inside that one, so it has the size asked
+//! whatever the window system gives the root, and treats its canvas as the root does. What the
+//! engine made of it is told: the canvas the controls are anchored in and where it lands in it.
 
 use super::paint::color;
+use godot::classes::window::{ContentScaleMode, Flags};
 use godot::classes::{ProjectSettings, Window};
 use godot::prelude::*;
 
@@ -46,4 +48,29 @@ pub(super) fn told(root: &Gd<Window>) -> VarDictionary {
     answer.set("clear", &clear);
     answer.set("project_window", &project_window());
     answer
+}
+
+/// A window of `size` to hold a view, inside `root`.
+pub(super) fn window(root: &mut Gd<Window>, size: Vector2i) -> Gd<Window> {
+    root.set_embedding_subwindows(true);
+    let mut window = Window::new_alloc();
+    window.set_flag(Flags::BORDERLESS, true);
+    window.set_size(size);
+    window.set_content_scale_size(root.get_content_scale_size());
+    window.set_content_scale_mode(root.get_content_scale_mode());
+    window.set_content_scale_aspect(root.get_content_scale_aspect());
+    window.set_content_scale_stretch(root.get_content_scale_stretch());
+    window.set_content_scale_factor(root.get_content_scale_factor());
+    window.set_default_canvas_item_texture_filter(root.get_default_canvas_item_texture_filter());
+    window.set_default_canvas_item_texture_repeat(root.get_default_canvas_item_texture_repeat());
+    window.set_msaa_2d(root.get_msaa_2d());
+    window.set_use_hdr_2d(root.is_using_hdr_2d());
+    window.set_transparent_background(root.has_transparent_background());
+    window.set_snap_2d_transforms_to_pixel(root.is_snap_2d_transforms_to_pixel_enabled());
+    window.set_snap_2d_vertices_to_pixel(root.is_snap_2d_vertices_to_pixel_enabled());
+    window.set_snap_controls_to_pixels(root.is_snap_controls_to_pixels_enabled());
+    // What is inside the root is drawn at its scale, so it keeps none of its own.
+    root.set_content_scale_mode(ContentScaleMode::DISABLED);
+    root.set_content_scale_factor(1.0);
+    window
 }

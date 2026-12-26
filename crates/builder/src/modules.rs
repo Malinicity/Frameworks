@@ -144,7 +144,7 @@ impl Handwritten {
         }
         // The crate names these files, and so do the errors of the compiler and
         // the symbols: by the spelling Cargo knows them by.
-        let project = paths::presentation(fs::canonicalize(project)?);
+        let project = fs::canonicalize(project)?;
         let folder = project.join(MODULES);
         let mut files = Vec::new();
         read(&folder, "", 0, &mut 0, &mut files)?;
@@ -194,7 +194,7 @@ impl Handwritten {
             };
             out.extend([
                 "    #[path = \"",
-                &path.replace('\\', "/"),
+                &path.escape_default().to_string(),
                 "\"]\n    pub mod r#",
                 &module.name,
                 ";\n",
@@ -292,7 +292,7 @@ fn admit_names(modules: &[RustModule], files: &[Held]) -> Result<(), StoreError>
                 ": a module is named with letters, digits and _, and not with a word of Rust paths",
             ]));
         }
-        if !names.insert(name.to_ascii_lowercase()) {
+        if !names.insert(name) {
             return Err(refused(&[MODULES, ": two modules are named ", name]));
         }
     }

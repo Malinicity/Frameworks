@@ -250,9 +250,9 @@ fn run(runner: &mut Runner) -> io::Result<()> {
             runner.cargo("desktop-build", &["build", "-p", "editor"])?;
             runner.note("FRAMEWORKS_DESKTOP_BUILD_PASS (verification NOT_RUN)")?;
             if open {
-                let mut app = std::process::Command::new(
-                    native::target_dir().join("debug").join("editor.exe"),
-                );
+                let program = ["editor", env::consts::EXE_SUFFIX].concat();
+                let mut app =
+                    std::process::Command::new(native::target_dir().join("debug").join(program));
                 if let Some(path) = engine {
                     app.env("GDRUST_GODOT_BIN", path);
                 }

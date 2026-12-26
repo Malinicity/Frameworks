@@ -2,10 +2,8 @@
 //! the process stopped or raced at the points that matter.
 
 use super::*;
-use crate::storage::disk::Held;
 use crate::storage::journal::{self, Change, Recovered, SetResult};
 use std::cell::Cell;
-use std::fs::OpenOptions;
 
 mod transient;
 
@@ -87,6 +85,16 @@ fn is_document(path: &Path) -> bool {
     name.is_some_and(|name| name.contains(".fwdoc"))
 }
 
+impl Failing {
+    /// Fail the nth time a document is given new content.
+    fn stopped(&self, destination: &Path) -> io::Result<()> {
+        if is_document(destination) && Some(count(&self.replaced)) == self.replace_at {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(())
+    }
+}
+
 impl Fs for Failing {
     fn read(&self, path: &Path, limit: usize) -> io::Result<Vec<u8>> {
         Disk.read(path, limit)
@@ -110,13 +118,12 @@ impl Fs for Failing {
     fn link(&self, staged: &Path, destination: &Path) -> io::Result<()> {
         Disk.link(staged, destination)
     }
-    fn hold(&self, path: &Path) -> io::Result<Held> {
-        Disk.hold(path)
+    fn exchange(&self, staged: &Path, destination: &Path) -> io::Result<()> {
+        self.stopped(destination)?;
+        Disk.exchange(staged, destination)
     }
     fn replace(&self, staged: &Path, destination: &Path) -> io::Result<()> {
-        if is_document(destination) && Some(count(&self.replaced)) == self.replace_at {
-            return Err(io::ErrorKind::PermissionDenied.into());
-        }
+        self.stopped(destination)?;
         Disk.replace(staged, destination)
     }
     fn remove(&self, path: &Path) -> io::Result<()> {
@@ -305,7 +312,7 @@ fn a_journal_another_editor_is_working_on_is_left_alone() -> Outcome {
     for entry in fs::read_dir(set.journals.path())? {
         let path = entry?.path();
         if path.extension().is_some_and(|value| value == "fwjournal") {
-            let file = OpenOptions::new()
+            let file = fs::OpenOptions::new()
                 .create_new(true)
                 .write(true)
                 .open(path.with_extension("lock"))?;

@@ -44,9 +44,8 @@ pub struct Form {
 const NO_PROJECT: &str = "Choose the folder of your project in File > Preferences first.";
 const UNSAVED: &str =
     "An export is made from the files of the project. Save all its documents first.";
-const NO_PRESET: &str =
-    "The project has no Windows Desktop preset. Make one in Godot, in Project > Export.";
-const NO_PROGRAM: &str = "Write where the game goes: a file that ends in .exe";
+const NO_PRESET: &str = "The project has no Linux preset. Make one in Godot, in Project > Export.";
+const NO_PROGRAM: &str = "Write where the game goes: a file that ends in .x86_64";
 const CHANGED: &str = "The project or the preferences changed. Ask for the export again.";
 
 impl Form {
@@ -210,12 +209,11 @@ impl Studio {
             return None;
         }
         let output = form.target();
-        let program = output.extension();
         if unimported {
             form.error = Some(UNIMPORTED);
             return None;
         }
-        if !program.is_some_and(|held| held.eq_ignore_ascii_case("exe")) {
+        if !builder::platform::is_program(&output) {
             form.error = Some(NO_PROGRAM);
             return None;
         }

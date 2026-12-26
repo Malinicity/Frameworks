@@ -7,15 +7,14 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "canvas", "advanced", "thread-pool"] }
+iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "canvas", "advanced", "thread-pool", "x11", "wayland"] }
 visual.workspace = true
 compiler.workspace = true
 builder = { path = "../builder" }
 debugger = { path = "../debugger" }
 accesskit = "=0.25.2"
-
-[target.'cfg(windows)'.dependencies]
-accesskit_windows = "=0.35.3"
+accesskit_unix = "=0.24.2"
+rustix = { version = "=1.1.6", features = ["fs"] }
 
 [lints]
 workspace = true

@@ -30,7 +30,7 @@ fn nothing_is_published_when_access_is_lost_before_the_first_row() -> Outcome {
     desk.studio.allow_project()?;
     let warrant = desk.studio.admitted().ok_or("not allowed")?;
     let (project, state) = (desk.project()?, desk.scratch.file("state"));
-    let engine = desk.scratch.file("no-engine.exe");
+    let engine = desk.scratch.file("no-engine");
     let asked = AtomicUsize::new(0);
     let held = (state.as_path(), project.as_path(), engine.as_path());
     // What was previewed still holds when the work starts and not at the first row.
@@ -59,8 +59,8 @@ fn access_revoked_after_a_preview_applies_nothing() -> Outcome {
     let mut desk = Desk::new()?;
     desk.studio.allow_project()?;
     let open = desk.open()?;
-    let engine = desk.scratch.file("engine.cmd");
-    fs::write(&engine, "@exit /b 1\r\n")?;
+    let engine = desk.scratch.file("engine");
+    fs::write(&engine, "")?;
     desk.studio.prefs.engine = Some(engine);
     let ticket = Ticket {
         operation: 1,

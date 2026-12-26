@@ -3,7 +3,6 @@
 //! at all; nothing of the user's is edited to get there.
 
 use super::findings::{Component, Finding, FindingKind, Refusal};
-use super::msvc;
 use compiler::Fnv;
 use std::ffi::OsString;
 use std::fs;
@@ -86,7 +85,7 @@ fn variable(key: &str) -> String {
     key.replace('-', "_").to_ascii_uppercase()
 }
 
-/// Whether the variable `name`, in capitals, would put another program, target
+/// Whether the variable `name`, spelled as the system compares it, would put another program, target
 /// or linker in the place of the validated ones, or change what they make. It
 /// is left out of the child: a game library is built with no compiler flag and
 /// no profile setting of the user's. Of `CARGO_BUILD_*` only where and how
@@ -99,10 +98,9 @@ pub(super) fn conflicting(name: &str) -> bool {
         | "RUSTC_BOOTSTRAP"
         | "RUSTFLAGS"
         | "CARGO_ENCODED_RUSTFLAGS"
-        | "LINK"
-        | "_LINK_"
-        | "CL"
-        | "_CL_" => true,
+        | "LIBRARY_PATH"
+        | "COMPILER_PATH"
+        | "GCC_EXEC_PREFIX" => true,
         _ => match name.strip_prefix("CARGO_BUILD_") {
             Some(key) => !BUILD_KEYS.iter().any(|held| variable(held) == key),
             None => {
@@ -113,10 +111,9 @@ pub(super) fn conflicting(name: &str) -> bool {
     }
 }
 
-/// The inherited variables that are part of what identifies a build, by the
-/// name Windows compares them by.
+/// Whether an inherited variable is part of what identifies a build.
 fn counts(name: &str) -> bool {
-    msvc::KIT.contains(&name) || name.starts_with("CARGO_BUILD_")
+    name.starts_with("CARGO_BUILD_")
 }
 
 /// The configuration files Cargo reads for a build in `dir`, under its given
@@ -149,13 +146,13 @@ pub(super) fn home(base: &Path, told: Option<OsString>, user: Option<OsString>) 
 pub(super) fn cargo_home() -> Option<PathBuf> {
     let base = std::env::current_dir().ok()?;
     let held = std::env::var_os;
-    home(&base, held("CARGO_HOME"), held("USERPROFILE"))
+    home(&base, held("CARGO_HOME"), held("HOME"))
 }
 
 /// The options of this moment, as their digest: the configuration files that
 /// apply, refused when one could change the library, and the variables the
-/// child of `msvc` sees.
-pub(super) fn options(dir: &Path, msvc: &msvc::Msvc) -> Result<u64, Refusal> {
+/// child sees.
+pub(super) fn options(dir: &Path) -> Result<u64, Refusal> {
     let mut hash = Fnv::new();
     for file in configurations(dir, cargo_home()) {
         match fs::read(&file) {
@@ -172,15 +169,8 @@ pub(super) fn options(dir: &Path, msvc: &msvc::Msvc) -> Result<u64, Refusal> {
         }
     }
     let mut seen: Vec<(String, OsString)> = std::env::vars_os()
-        .map(|(name, value)| (name.to_string_lossy().to_ascii_uppercase(), value))
-        .filter(|(name, _)| !conflicting(name))
-        .filter(|(name, _)| msvc.vars.get(name).is_none())
-        .chain(
-            msvc.vars
-                .iter()
-                .map(|(name, value)| (name.to_ascii_uppercase(), value.to_os_string())),
-        )
-        .filter(|(name, _)| counts(name))
+        .map(|(name, value)| (name.to_string_lossy().into_owned(), value))
+        .filter(|(name, _)| !conflicting(name) && counts(name))
         .collect();
     seen.sort();
     for (name, value) in seen {

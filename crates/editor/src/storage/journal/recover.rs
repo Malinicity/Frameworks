@@ -10,7 +10,8 @@ use super::{
     Claim, EXTENSION, Entry, MAX_JOURNAL_BYTES, MAX_JOURNALS, Parsed, Recovered, discard, origin,
     parse,
 };
-use crate::storage::disk::{Fs, Held, classify, is_staging_of};
+use crate::storage::disk::{Fs, classify, is_staging_of};
+use crate::storage::swap::{Swapped, swap};
 use crate::storage::{Base, StoreError};
 use std::fs;
 use std::io;
@@ -19,7 +20,7 @@ use visual::document::{MAX_BYTES, decode};
 
 enum State {
     Published,
-    Pending(Held),
+    Pending,
     Conflicting,
     /// The record asks for a replacement this editor never performs.
     Foreign,
@@ -45,17 +46,34 @@ fn names_a_publication(files: &impl Fs, entry: &Entry) -> Result<bool, StoreErro
     Ok(files.resolve(&entry.path)? == entry.path && is_staging_of(&entry.staged, &entry.path))
 }
 
+/// The content at `path`, or `None` when there is none there.
+fn found(files: &impl Fs, path: &Path) -> Result<Option<Vec<u8>>, StoreError> {
+    match files.read(path, MAX_BYTES) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        // Not read is not different: it is read again later.
+        Err(error) => Err(classify(&error)),
+    }
+}
+
 fn state(files: &impl Fs, entry: &Entry) -> Result<State, StoreError> {
-    let held = match files.hold(&entry.path) {
-        Ok(held) => held,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(State::Conflicting),
-        Err(error) => return Err(classify(&error)),
+    let Some(bytes) = found(files, &entry.path)? else {
+        return Ok(State::Conflicting);
     };
-    let current = Base::of(&held.bytes);
+    let current = Base::of(&bytes);
     if current == entry.after {
+        // Once exchanged, the staging name leads to what was replaced. Anything
+        // else there was written by another program and is not to be removed.
+        let displaced = found(files, &entry.staged)?;
+        if displaced.is_some_and(|held| {
+            let held = Base::of(&held);
+            held != entry.before && held != entry.after
+        }) {
+            return Ok(State::Conflicting);
+        }
         // Only what it writes is taken as published, so that what follows, the
         // removal of the staging file, rests on the same proof as a replacement.
-        return Ok(if is_ours(&entry.path, &held.bytes) {
+        return Ok(if is_ours(&entry.path, &bytes) {
             State::Published
         } else {
             State::Foreign
@@ -64,18 +82,15 @@ fn state(files: &impl Fs, entry: &Entry) -> Result<State, StoreError> {
     if current != entry.before {
         return Ok(State::Conflicting);
     }
-    let staged = match files.read(&entry.staged, MAX_BYTES) {
-        Ok(staged) => staged,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(State::Conflicting),
-        // Not read is not different: it is read again later.
-        Err(error) => return Err(classify(&error)),
+    let Some(staged) = found(files, &entry.staged)? else {
+        return Ok(State::Conflicting);
     };
     if Base::of(&staged) != entry.after {
         return Ok(State::Conflicting);
     }
     let ours = |bytes: &[u8]| is_ours(&entry.path, bytes);
-    Ok(if ours(&held.bytes) && ours(&staged) {
-        State::Pending(held)
+    Ok(if ours(&bytes) && ours(&staged) {
+        State::Pending
     } else {
         State::Foreign
     })
@@ -112,7 +127,7 @@ fn finish_set(files: &impl Fs, claim: Claim, journal: &Path, entries: &[Entry]) 
     for entry in entries {
         match state(files, entry) {
             Ok(State::Published) => published.push(entry),
-            Ok(State::Pending(held)) => pending.push((entry, held)),
+            Ok(State::Pending) => pending.push(entry),
             Ok(State::Foreign) => {
                 return set_aside(claim, journal, Recovered::Foreign(journal.into()));
             }
@@ -128,9 +143,12 @@ fn finish_set(files: &impl Fs, claim: Claim, journal: &Path, entries: &[Entry]) 
     for entry in published {
         discard(files, std::slice::from_ref(entry));
     }
-    for (entry, _held) in &pending {
-        if let Err(error) = files.replace(&entry.staged, &entry.path) {
-            return deferred(claim, entry, classify(&error));
+    for entry in pending {
+        match swap(files, &entry.staged, &entry.path, entry.before) {
+            Swapped::Done => discard(files, std::slice::from_ref(entry)),
+            Swapped::Refused(error) => return deferred(claim, entry, error),
+            // The next recovery finds what another program wrote and keeps it.
+            Swapped::Kept => return deferred(claim, entry, StoreError::Changed),
         }
     }
     claim.finish(files);

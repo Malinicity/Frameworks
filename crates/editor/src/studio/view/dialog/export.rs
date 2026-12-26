@@ -38,7 +38,7 @@ pub(super) fn export(form: &Form) -> Element<'_, Message> {
             "Game",
             crate::access::field(
                 "Game",
-                text_input("out/game.exe", &form.output)
+                text_input("out/game.x86_64", &form.output)
                     .size(13)
                     .padding(8)
                     .on_input(|text| say(Event::Output(text)))

@@ -12,8 +12,7 @@ const ENGINE_PROJECT: &str = "project.godot";
 const SHEETS: [&str; 3] = ["csv", "tsv", "txt"];
 
 pub(in crate::studio::files) fn engine_project(path: &Path) -> bool {
-    path.file_name()
-        .is_some_and(|name| name.eq_ignore_ascii_case(ENGINE_PROJECT))
+    path.file_name().is_some_and(|name| name == ENGINE_PROJECT)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

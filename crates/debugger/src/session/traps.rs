@@ -2,7 +2,6 @@
 //! asked for it.
 
 use super::{INT3, Session};
-use crate::sys;
 use crate::{Breakpoint, Error, ReceiverRole, Writings};
 use std::ops::Range;
 
@@ -71,10 +70,13 @@ impl Session {
             };
             let before = found.len();
             for places in writings {
-                let first = places.iter().find_map(|place| {
-                    let address = self.address_of(place)?;
-                    Some((address, index, (place.role, place.use_depth)))
-                });
+                let mut first = None;
+                for place in places {
+                    if let Some(address) = self.address_of(place)? {
+                        first = Some((address, index, (place.role, place.use_depth)));
+                        break;
+                    }
+                }
                 if first.is_none()
                     && let Some(place) = places.first()
                 {
@@ -143,14 +145,13 @@ impl Session {
     /// and not been heard of yet, so the address stays known.
     fn forget(&mut self, address: u64) {
         self.traps.remove(&address);
+        self.interrupted.retain(|held| held.1 != address);
         self.lifted.insert(address);
     }
 
     /// The address of the code on exactly this line of the loaded library.
-    pub(super) fn address_of(&self, place: &Breakpoint) -> Option<u64> {
-        let found = sys::address_of(self.process, &place.file, place.line);
-        let exact = found.filter(|(_, line)| *line == place.line);
-        exact.map(|(address, _)| address)
+    pub(super) fn address_of(&self, place: &Breakpoint) -> Result<Option<u64>, Error> {
+        Ok(self.target.address_of(&place.file, place.line)?)
     }
 
     /// Note that breakpoint `index` stands at `address`, patching it when it
@@ -192,12 +193,12 @@ impl Session {
     /// trap belongs to someone else and is not claimed.
     fn patch(&self, address: u64) -> Result<Trap, Error> {
         let mut byte = 0u8;
-        sys::read(self.process, address, std::slice::from_mut(&mut byte))?;
+        self.target.read(address, std::slice::from_mut(&mut byte))?;
         if byte == INT3 {
             let why = String::from("the code already holds a trap of its own");
             return Err(Error::NoSymbols(why));
         }
-        sys::write(self.process, address, &[INT3])?;
+        self.target.write(address, &[INT3])?;
         Ok(Trap {
             original: byte,
             armed: true,
@@ -209,12 +210,11 @@ impl Session {
     }
 
     pub(super) fn set_armed(&mut self, address: u64, armed: bool) -> Result<(), Error> {
-        let process = self.process;
         let Some(trap) = self.traps.get_mut(&address) else {
             return Ok(());
         };
         let byte = if armed { INT3 } else { trap.original };
-        sys::write(process, address, &[byte])?;
+        self.target.write(address, &[byte])?;
         trap.armed = armed;
         Ok(())
     }

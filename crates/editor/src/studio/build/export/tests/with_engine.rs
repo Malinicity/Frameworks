@@ -13,13 +13,13 @@ use std::path::{Path, PathBuf};
 
 const SETTINGS: &str = "config_version=5\n\n[application]\nconfig/name=\"Graphless\"\nrun/main_scene=\"res://main.tscn\"\n";
 const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node\"]\n";
-const EXTENSION: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = \"4.8\"\n\n[libraries]\nwindows.release.x86_64 = \"res://bin/mine.dll\"\n";
+const EXTENSION: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = \"4.8\"\n\n[libraries]\nlinux.release.x86_64 = \"res://bin/mine.so\"\n";
 /// The engine copied into `folder` as a self-contained installation. Godot
 /// keeps one documentation cache per installation, and crashes on leaving when
 /// another test's engine is writing the one it reads.
 fn own_engine(folder: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let shared = std::env::var_os("GDRUST_GODOT_BIN").ok_or("GDRUST_GODOT_BIN is not set")?;
-    let engine = folder.join("godot.exe");
+    let engine = folder.join("godot");
     fs::create_dir_all(folder)?;
     fs::copy(shared, &engine)?;
     fs::write(folder.join("._sc_"), "")?;
@@ -40,8 +40,8 @@ fn a_project_without_documents_exports_the_libraries_it_declares() -> Outcome {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let templates = std::env::var_os("FRAMEWORKS_AOT_TEMPLATES");
     let templates = templates.map_or_else(|| repository.join("target/templates"), PathBuf::from);
-    let template = std::path::absolute(templates.join("windows_release_x86_64.exe"))?;
-    let template = template.to_string_lossy().replace('\\', "/");
+    let template = std::path::absolute(templates.join("linux_release.x86_64"))?;
+    let template = template.to_string_lossy().into_owned();
     let root = std::path::absolute(repository.join("target/editor-graphless"))?;
     if root.exists() {
         fs::remove_dir_all(&root)?;
@@ -56,7 +56,7 @@ fn a_project_without_documents_exports_the_libraries_it_declares() -> Outcome {
         ("main.tscn", SCENE),
         ("Game.fwks", "frameworks-project 1\n"),
         ("mine.gdextension", EXTENSION),
-        ("bin/mine.dll", LIBRARY),
+        ("bin/mine.so", LIBRARY),
         ("export_presets.cfg", &preset),
     ] {
         fs::write(game.join(name), text)?;
@@ -81,7 +81,7 @@ fn a_project_without_documents_exports_the_libraries_it_declares() -> Outcome {
 
     studio.prefs.engine = Some(own_engine(&root.join("engine"))?);
     say(&mut studio, Event::Ask(Profile::Release));
-    let program = out.join("game.exe").to_string_lossy().into_owned();
+    let program = out.join("game.x86_64").to_string_lossy().into_owned();
     say(&mut studio, Event::Output(program));
     let Some(packaging) = studio.admit_export() else {
         let why = match &studio.files.dialog {
@@ -92,8 +92,8 @@ fn a_project_without_documents_exports_the_libraries_it_declares() -> Outcome {
     };
     let said = packaging.run()?;
     assert!(said.contains("it holds no library of Frameworks"), "{said}");
-    assert!(out.join("game.exe").is_file());
-    assert_eq!(fs::read_to_string(out.join("mine.dll"))?, LIBRARY);
+    assert!(out.join("game.x86_64").is_file());
+    assert_eq!(fs::read_to_string(out.join("mine.so"))?, LIBRARY);
     // Nothing was made up for it: no document and no generated library.
     assert!(!game.join("frameworks_generated").exists());
     for entry in fs::read_dir(&game)? {

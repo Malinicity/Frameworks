@@ -28,7 +28,7 @@ const ENTRIES: [Entry; 2] = [
         field: Field::Engine,
         id: ENGINE_FIELD,
         label: "Godot 4.8 executable",
-        placeholder: r"C:\Godot\Godot_v4.8-stable_win64.exe",
+        placeholder: "/usr/bin/godot",
     },
     Entry {
         field: Field::Project,
