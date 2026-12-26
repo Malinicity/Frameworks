@@ -6101,3 +6101,23 @@ the instructions; the files they touched pass formatting and tests.
 | Right-click menu, arrow keys and Escape | `NOT_RUN`: same reason |
 | `Refuse`, `Rename` and `Polish` run in the editor | `NOT_RUN` |
 
+## The bottom tabs against Unreal (2026-12-25, base `6d3448d` with local changes)
+
+The owner asked whether the ten bottom tabs exist in Unreal and look and behave
+alike, and then decided that they stay in the bottom panel. In the Blueprint
+editor Unreal docks compiler and find results at the bottom, opens the Timeline
+beside the graph and the debugger in its own window, and gives tables, StateTree,
+EQS and conversations their own editors. Nothing changes. Read at 5.9 `7db6902`.
+
+| Tab | Unreal | Difference |
+|---|---|---|
+| Diagnostics | Compiler Results | Unreal lists on compile, this editor while editing |
+| Find References, Search | `Kismet/Private/FindInBlueprints.cpp` | Unreal also searches values and takes tag filters |
+| Generated Rust | No equivalent | `BlueprintHeaderView` shows declarations only |
+| Debugger | `Kismet/Private/Debugging/SKismetDebuggingView.cpp` | Latent Actions is near Async Trace |
+| Timeline | `STimelineEditor.cpp`, `K2Node_Timeline.cpp` | Unreal adds curve assets, Use Last Keyframe, Replicated |
+| Data Table | Data Table editor (documentation) | The row is edited in the Inspector here |
+| Dialogue | `Plugins/Experimental/CommonConversation` | A node graph there, numbered cards here |
+| State Tree | `StateTreeEditorModule` | Unreal shows transitions in the state's row |
+| Query | `EnvironmentQueryEditor` | A node graph there, a form here; Unreal previews in the editor |
+
