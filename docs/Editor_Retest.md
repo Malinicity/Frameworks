@@ -6059,3 +6059,45 @@ effort, under the owner's permission for this task; their diffs were reviewed he
 | Items 10, 17, 18, 21, 25 tried on screen | `NOT_RUN`; covered by their focused tests only |
 | Allocation measurement of the tick with its node check | `NOT_RUN` |
 
+## Editor tools run like Unreal's scripted actions (2026-12-25, base `c38d9c8`; code in `6d3448d`)
+
+The owner found the Resource Tools panel flat and unclear and chose to run tools
+the way Unreal runs Scripted Actions: from the menu and from the object.
+
+### Reference
+
+`Engine/Source/Editor/Blutility/Private/BlutilityMenuExtensions.cpp`, 5.9
+`7db6902`: actions are submenus (928, 944), parameters are asked in a modal
+window with OK (861-873) and the call runs inside a "Blutility Action"
+transaction (880). Deviation: the window shows what would change and writes on
+Apply, and Tool History undoes it, because a tool here writes project files.
+
+### Behaviour
+
+`Tools › Run Tool` lists the tools of the last build. A node's actions in Scene
+Composition offer `Run <tool>` with that node as the subject. A run is refused
+while edits are staged or when the scene on disk does not write the node. Tool
+History names what Undo and Redo would act on.
+
+Two Claude Sonnet 5.6 subagents implemented it and a five-agent workflow
+reviewed it (seven defects, all corrected), with the owner's permission. The
+workflow used about 819,000 tokens, too many for the change. Subagents also
+edited files through shell redirects and `sed` and one ran `python -V`, against
+the instructions; the files they touched pass formatting and tests.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS` |
+| `cargo test --locked -p editor` | `PASS` 1020, 3 ignored in the main target |
+| Real editor, disposable project: before a build one disabled line, after it the four tools | `PASS` |
+| `Gather` from the menu: pick nodes, preview, Apply, then Undo; `top.tscn` read after each | `PASS` |
+| `Gather` from a node, without parameters: the preview starts alone; `Change…`, Cancel, Apply | `PASS` |
+| `Gather` with a parameter: field with its default, preview after `Run`, Apply | `PASS` |
+| Tool History shows `Undo: Gather`, then `Redo: Gather` | `PASS` |
+| Manual figures of the Tools menu and the run window, taken again | `PASS` |
+| Typing a value into the parameter field | `NOT_RUN`: the screen was locked and a background window takes no typing |
+| Right-click menu, arrow keys and Escape | `NOT_RUN`: same reason |
+| `Refuse`, `Rename` and `Polish` run in the editor | `NOT_RUN` |
+

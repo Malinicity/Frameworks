@@ -35,6 +35,9 @@ Use one Claude session and the current worktree. No subagents, Agent Teams, Dyna
 - Give each one only its files and the exact lines of the audit or specification that concern it.
 - Filter Cargo and engine output to errors and result lines, run each focused test once after it is right, and report briefly, within the word limit the brief sets.
 - Parallel subagents never share files. Each reports per item what changed, what ran and its `PASS`, `FAIL` or `NOT_RUN`; full gates and shared records stay with the session that started them.
+- The session does small work itself instead of delegating it.
+- At most two agents, workflow agents included, unless the owner authorizes more.
+- Before starting any, tell the owner how many agents and how many tokens you expect. If you cannot keep to that figure, do not start them.
 
 Hosted CI and GitHub Actions remain suspended. Do not create, restore or run CI workflows without explicit reauthorization.
 
