@@ -10,13 +10,11 @@ use crate::studio::view::chip;
 use crate::studio::{Message, Studio};
 use crate::{icons::Icon, theme};
 use iced::widget::button::{Status, Style};
-use iced::widget::{Column, column, container, mouse_area, row, space, text};
+use iced::widget::{Column, column, container, mouse_area, row, stack, text};
 use iced::{Element, Fill, Padding, Theme};
 
-/// The width kept at the end of every row for the chosen one's actions, so all
-/// rows end at the same place.
-const TOGGLE: f32 = 32.0;
-const GAP: f32 = 3.0;
+/// What the name of the chosen row leaves free for the actions that lie over it.
+const ACTIONS_ROOM: f32 = 36.0;
 
 impl Studio {
     pub(super) fn outline<'a>(&self, state: &State, chosen: usize) -> Element<'a, Message> {
@@ -40,9 +38,10 @@ impl Studio {
             let named = row![icon.view(tint), text(node_label(node)).size(12)]
                 .spacing(7)
                 .align_y(iced::alignment::Vertical::Center);
+            let shown = at == chosen;
             let indented = Padding {
                 top: 4.0,
-                right: 8.0,
+                right: if shown { ACTIONS_ROOM } else { 8.0 },
                 bottom: 4.0,
                 left: 8.0 + f32::from(depth) * INDENT,
             };
@@ -52,24 +51,20 @@ impl Studio {
                 .style(style)
                 .on_press(say(Msg::Select(path.clone())));
             let unfolded = at == chosen && state.unfolded;
-            let mut line = row![entry]
-                .spacing(GAP)
-                .align_y(iced::alignment::Vertical::Center);
-            line = if at == chosen {
+            // The actions lie over the row, so that every row ends at the edge.
+            let mut line = stack![entry];
+            if shown {
                 let toggle = chip("⋯", Some(say(Msg::Unfold(path.clone()))), unfolded)
                     .padding([2, 8])
-                    .name("Node actions")
-                    .width(TOGGLE);
-                line.push(toggle)
-            } else {
-                line.push(space::horizontal().width(TOGGLE))
-            };
+                    .name("Node actions");
+                let toggle = container(toggle).padding([0, 3]);
+                line = line.push(toggle.align_right(Fill).center_y(Fill));
+            }
             let area = mouse_area(line).on_right_press(say(Msg::Unfold(path.clone())));
             list = list.push(area);
             if unfolded {
                 let actions = container(self.node_actions(state, path)).padding(Padding {
                     left: f32::from(depth.saturating_add(1)) * INDENT,
-                    right: TOGGLE + GAP,
                     ..Padding::default()
                 });
                 list = list.push(actions);

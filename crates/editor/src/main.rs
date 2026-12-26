@@ -7,6 +7,7 @@ mod headless;
 mod icons;
 mod mcp;
 mod storage;
+mod strip;
 mod studio;
 mod theme;
 mod uniform;

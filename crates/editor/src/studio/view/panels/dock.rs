@@ -1,4 +1,5 @@
 use crate::access::button;
+use crate::strip::strip;
 use crate::studio::menu::Command;
 use crate::studio::resize::Edge;
 use crate::studio::run::DebugView;
@@ -61,13 +62,10 @@ impl Studio {
         .into()
     }
 
-    /// The tabs of the dock. Those that do not fit go on a second line: none
-    /// is out of reach, and the panel that is open shows its tab.
+    /// The tabs of the dock, in one line: those that do not fit are reached by
+    /// scrolling sideways, and the tab of the open panel is in view.
     fn dock_tabs(&self) -> Element<'_, Message> {
-        let mut tabs = uniform(Vec::<crate::access::Button>::new())
-            .fill()
-            .spacing(2.0);
-        for (tab, title, icon) in [
+        let listed = [
             (DockTab::Diagnostics, "Diagnostics", Icon::Check),
             (DockTab::References, "Find References", Icon::Search),
             (DockTab::Source, "Generated Rust", Icon::Code),
@@ -82,7 +80,11 @@ impl Studio {
             (DockTab::Animation, "State Machine", Icon::Graph),
             (DockTab::Scene, "Scene", Icon::Layers),
             (DockTab::Output, "Output", Icon::File),
-        ] {
+        ];
+        let chosen = listed.iter().position(|(tab, ..)| *tab == self.dock);
+        let total = listed.len();
+        let mut tabs = uniform(Vec::<crate::access::Button>::new()).spacing(2.0);
+        for (tab, title, icon) in listed {
             let label = if tab == DockTab::Diagnostics {
                 let count = self.declarations.findings().len();
                 let count = count + usize::from(self.name_error.is_some());
@@ -94,7 +96,8 @@ impl Studio {
         }
         let hide = icon_action(Icon::Down, "", Some(Message::Diagnostics), false, false)
             .name("Hide the bottom panel");
-        row![tabs, hide]
+        row![strip(tabs, chosen, total), hide]
+            .spacing(2)
             .align_y(iced::alignment::Vertical::Center)
             .into()
     }

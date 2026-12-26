@@ -128,8 +128,8 @@ Paths are under `crates/`. Test filters run as
   Check: `-p editor a_stop_outside_the_code_of_a_node_is_not_reported_before_a_node`,
   then Pause an idle game.
 - [ ] **What can be pressed has a body**: dock, inspector and graph tabs, list
-  rows and small buttons; the scene tree is a sunken list; bottom tabs that do
-  not fit go on a second line, as do the debugger's views. Files: `editor/src/theme.rs`
+  rows and small buttons; the scene tree is a sunken list; the views of the
+  debugger wrap. Files: `editor/src/theme.rs`
   (`raised`, `tab`, `well`), `studio/view.rs` (`flat` is now `chip`, renamed in
   every panel that uses it), `studio/view/panels/*`, `studio/view/tabs.rs`,
   `welcome/view/actions.rs`. Linux: no platform difference expected. Check: look
@@ -141,6 +141,14 @@ Paths are under `crates/`. Test filters run as
   `studio/given.rs`, `studio/view/*`, `studio/welcome/view*`. Linux: no platform
   difference expected, but the fixed widths were judged with Windows fonts.
   Check: open every dock tab, a dialog and the Project Browser.
+- [ ] **One line of bottom tabs, full rows, more contrast**: the dock tabs stay
+  on one line that the wheel scrolls sideways, every row of the scene tree ends
+  at the edge with `⋯` over the chosen one, and the standard palette sets its
+  layers further apart. Files: `editor/src/strip.rs` (new, `mod strip` in
+  `main.rs`), `studio/view/panels/dock.rs`,
+  `studio/view/panels/scene_tree/outline.rs`, `theme.rs`. Linux: check that the
+  wheel moves the tabs there too.
+  Check: `-p editor strip`, then turn the wheel over the tabs.
 
 ### Repository and documents
 

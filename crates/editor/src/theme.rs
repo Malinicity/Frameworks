@@ -57,29 +57,32 @@ pub struct Colors {
     pub major_grid: Color,
 }
 
+/// The layers stand apart as Unreal's `FStyleColors` set them: what is sunken
+/// and the lines between panels are darker than the panels, and what can be
+/// pressed, its outline and what is chosen are lighter.
 static STANDARD: Colors = Colors {
-    canvas: Color::from_rgb8(21, 21, 21),
+    canvas: Color::from_rgb8(17, 17, 17),
     shell: Color::from_rgb8(28, 28, 29),
-    panel: Color::from_rgb8(35, 35, 36),
-    raised: Color::from_rgb8(43, 43, 44),
-    control: Color::from_rgb8(37, 37, 38),
-    border: Color::from_rgb8(59, 59, 61),
+    panel: Color::from_rgb8(36, 36, 37),
+    raised: Color::from_rgb8(52, 52, 54),
+    control: Color::from_rgb8(44, 44, 46),
+    border: Color::from_rgb8(78, 78, 81),
     text: Color::from_rgb8(242, 240, 236),
-    muted: Color::from_rgb8(181, 178, 173),
-    accent: Color::from_rgb8(212, 168, 106),
+    muted: Color::from_rgb8(184, 181, 176),
+    accent: Color::from_rgb8(224, 178, 112),
     green: Color::from_rgb8(138, 185, 154),
     red: Color::from_rgb8(215, 132, 128),
-    title: Color::from_rgb8(24, 24, 25),
+    title: Color::from_rgb8(21, 21, 22),
     dock: Color::from_rgb8(27, 27, 28),
-    selected: Color::from_rgb8(56, 49, 42),
-    selected_border: Color::from_rgb8(105, 83, 59),
-    tab: Color::from_rgb8(32, 32, 33),
-    split: Color::from_rgb8(25, 25, 25),
-    node: Color::from_rgb8(32, 33, 33),
-    node_border: Color::from_rgb8(98, 99, 96),
+    selected: Color::from_rgb8(77, 60, 39),
+    selected_border: Color::from_rgb8(166, 128, 82),
+    tab: Color::from_rgb8(30, 30, 31),
+    split: Color::from_rgb8(10, 10, 10),
+    node: Color::from_rgb8(36, 37, 37),
+    node_border: Color::from_rgb8(112, 113, 110),
     data: Color::from_rgb8(166, 203, 136),
-    grid: Color::from_rgb8(41, 41, 41),
-    major_grid: Color::from_rgb8(54, 54, 54),
+    grid: Color::from_rgb8(34, 34, 34),
+    major_grid: Color::from_rgb8(49, 49, 49),
 };
 
 /// Same graphite and warm accent, with darker surfaces and lighter text,
@@ -160,7 +163,7 @@ pub fn control(_: &Theme, status: button::Status) -> button::Style {
     let c = colors();
     let (background, text_color, border) = match status {
         button::Status::Active => (c.control, c.text, c.border),
-        button::Status::Hovered => (c.panel, c.text, c.accent),
+        button::Status::Hovered => (c.raised, c.text, c.accent),
         button::Status::Pressed => (c.border, c.text, c.accent),
         button::Status::Disabled => (c.shell, c.muted, c.border),
     };
@@ -251,9 +254,9 @@ pub fn raised(theme: &Theme, status: button::Status) -> button::Style {
             radius: 4.0.into(),
         },
         shadow: iced::Shadow {
-            color: Color::BLACK.scale_alpha(0.5),
-            offset: iced::Vector::new(0.0, 1.0),
-            blur_radius: 2.0,
+            color: Color::BLACK.scale_alpha(0.65),
+            offset: iced::Vector::new(0.0, 2.0),
+            blur_radius: 4.0,
         },
         ..Default::default()
     }

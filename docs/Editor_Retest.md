@@ -6556,3 +6556,40 @@ panel, a pin value outside its column and unequal buttons at the foot of a
 dialog. Evidence: `artifacts/retest/ui-symmetry/`. `NOT_RUN`: State Machine,
 State Tree, Widget, Dialogue, Query and Data Table with an asset open; the merge,
 export, asset and report dialogs; other window sizes; hover and keyboard focus.
+
+## One line of bottom tabs, rows to the edge, more contrast (2026-12-26)
+
+Revision `ef45c27`, local changes. Owner, on the Scene panel: the bottom tabs
+must be one line that scrolls sideways, not two; the rows of the scene tree must
+reach where the `⋯` of the chosen one ends; and the whole editor needs better
+contrast.
+
+Reference: Unreal 5.9 `SDockingTabWell::ComputeChildSize` gives every tab one
+size and squeezes them into the well. The owner asked for scrolling instead, so
+the tabs keep their equal width and the line scrolls. `StyleColors.cpp` sets the
+layers apart: `Input` #0F0F0F, `Title` #151515, `Panel` #242424, `Header`
+#2F2F2F, `Dropdown` #383838, `DropdownOutline` #4C4C4C.
+
+Change: `editor/src/strip.rs` (a horizontal line the wheel moves whichever way it
+is turned; the chosen control is brought into view once, when it changes) holds
+the dock tabs. The scene tree lays `⋯` over the chosen row. The standard palette
+is darker for the canvas, the title and the lines between panels, lighter for
+controls, borders and the selection; a button lightens under the pointer. Dark
+High Contrast is unchanged.
+
+| Check | Result |
+| --- | --- |
+| `cargo build --locked -p editor` | `PASS` |
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS` |
+| `cargo test --locked -p editor --bins` | `PASS`, 1045 passed, 5 ignored |
+| The same, filtered to `theme strip uniform`, after the hover color | `PASS`, 10 passed |
+| `cargo xtask export --templates target/templates`, on the final code | `PASS` (GUI `NOT_RUN`, seen in the trial below) |
+
+### Trial on the owner's PC
+
+Debug build, disposable project, log without errors or warnings. The wheel took
+the tabs to Diagnostics and to Output; choosing Scene Composition in the View
+menu brought the Scene tab into view; every node row ended at the edge; `⋯`
+moved with the choice and unfolded its actions; a hovered button was lighter.
+Evidence: `artifacts/retest/ui-tabs-contrast/`. `NOT_RUN`: the new colors in the
+dialogs other than the recovery one, and on the owner's judgement of them.
