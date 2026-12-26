@@ -126,6 +126,13 @@ Paths are under `crates/`. Test filters run as
   `editor/src/studio/run/report.rs`.
   Check: `-p editor a_stop_outside_the_code_of_a_node_is_not_reported_before_a_node`,
   then Pause an idle game.
+- [ ] **What can be pressed has a body**: dock, inspector and graph tabs, list
+  rows and small buttons; the scene tree is a sunken list; bottom tabs that do
+  not fit go on a second line, as do the debugger's views. Files: `editor/src/theme.rs`
+  (`raised`, `tab`, `well`), `studio/view.rs` (`flat` is now `chip`, renamed in
+  every panel that uses it), `studio/view/panels/*`, `studio/view/tabs.rs`,
+  `welcome/view/actions.rs`. Linux: no platform difference expected. Check: look
+  at every dock tab.
 
 ### Repository and documents
 

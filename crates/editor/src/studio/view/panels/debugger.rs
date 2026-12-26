@@ -31,7 +31,8 @@ impl Studio {
             views = views.push(chip(view.label(), Some(choose), view == self.run.view));
         }
         // What every view shows is of one game.
-        let mut views = column![views].spacing(6);
+        // The views stand in a narrow column in one of them: they break there.
+        let mut views = column![views.wrap().vertical_spacing(6)].spacing(6);
         if let Some(games) = self.game_choice() {
             views = views.push(games);
         }
