@@ -6284,3 +6284,40 @@ line says the game is held before the node acts, while the panel says the stop
 is not inside code of a node. The game ships a Windows export preset only, so it
 needs a Linux one to be exported. The trial left its settings and best score in
 the game's user folder.
+
+## Linux port, export and package gates (2026-12-26)
+
+Same revision and machine as the second checkpoint. This machine has GLIBC 2.44.
+
+| Check (Linux x86_64) | Result |
+| --- | --- |
+| `cargo xtask export` (3017 tests, engine tests, native verification, sample exported and run in Debug and Release with its network check; GUI not covered) | PASS |
+| `cargo xtask package` | FAIL |
+| Start of a packaged editor, licence coverage of the package | NOT_RUN |
+
+The package gate stopped because the editor built here asks for a newer C
+library than the floor of 2.35 approved in `docs/Linux_Port_Plan.md`:
+`acosf`, `acoshf`, `asinf`, `atan2f`, `coshf` and `sinhf` bind to GLIBC 2.43,
+`cosh` and `sinh` to 2.44, and two weak references of the Rust standard library
+(`pidfd_getpid`, `pidfd_spawnp`) to 2.39. A program linked on this machine takes
+these versions. The game libraries built so far ask for 2.34 at most. A game or
+module that calls one of those functions would be refused by the export here;
+that is inferred from the same linkage and has not been tried.
+
+Open decision of the owner: build what is distributed against an older C
+library, or raise the floor to the one of the building machine.
+
+## Linux port, package with the floor at GLIBC 2.44 (2026-12-26)
+
+The owner raised the newest C library that an exported game or the packaged
+editor may require from 2.35 to 2.44, the one of the building machine. Both now
+run only on distributions with GLIBC 2.44 or newer. A later system update that
+brings newer symbol versions would stop the check again.
+
+| Check (Linux x86_64) | Result |
+| --- | --- |
+| `cargo test --locked -p builder --lib portable` (6), `cargo test --locked -p xtask` (30, 1 ignored) | PASS |
+| `cargo xtask check` | PASS |
+| `cargo xtask package`, with its licence coverage | PASS |
+| A copy of the package outside the repository: checksums, no home folder named, needs GLIBC 2.44, the editor starts and draws the project browser with a state folder of its own (`artifacts/retest/linux-port/packaged-editor.png`) | PASS |
+| The package on another machine | NOT_RUN |

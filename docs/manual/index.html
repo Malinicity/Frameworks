@@ -511,7 +511,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <div class="flow"><span>Your graphs</span><i>→</i><span>Rust source</span><i>→</i><span>Native library</span><i>→</i><span>Your Godot game</span></div>
 
 <h3 id="p-faq--platforms">Which operating systems are supported?<a class="anchor" href="#p-faq--platforms">¶</a></h3>
-<p>Linux x86_64 only, with GLIBC 2.35 or newer, a Wayland or X11 desktop and a Vulkan or OpenGL driver. The games the editor builds and exports are Linux programs.</p>
+<p>Linux x86_64 only, with GLIBC 2.44 or newer, a Wayland or X11 desktop and a Vulkan or OpenGL driver. The games the editor builds and exports are Linux programs.</p>
 <div class="admonition limit"><p class="title">Not available</p><p>There is no version for any other system (no macOS, web, Android or iOS), neither of the editor nor of the games it exports.</p></div>
 
 <h3 id="p-faq--release">Is there an installer or a release?<a class="anchor" href="#p-faq--release">¶</a></h3>
@@ -626,7 +626,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <tr><td>The Rust standard library</td><td>Its own terms</td></tr>
 <tr><td><code>gas_core</code> and the other gameplay cores you use</td><td>The root license of Frameworks. <code>gas_core</code> is a port of GAS_Engine; keep its notices.</td></tr>
 </tbody></table></div>
-<p>An export writes <code>&lt;program&gt;.notices.txt</code> beside your game. <strong>Give that file to players with the game.</strong> The exported library uses the C library of the player's system and asks for nothing newer than GLIBC 2.35, so players need only a Linux system with GLIBC 2.35 or newer: no Rust and no editor. A Release library names no folder of the machine that built it, and an export refuses a library that does not hold to both rules.</p>
+<p>An export writes <code>&lt;program&gt;.notices.txt</code> beside your game. <strong>Give that file to players with the game.</strong> The exported library uses the C library of the player's system and asks for nothing newer than GLIBC 2.44, so players need only a Linux system with GLIBC 2.44 or newer: no Rust and no editor. A Release library names no folder of the machine that built it, and an export refuses a library that does not hold to both rules.</p>
 <p>Godot itself is MIT licensed: its own notices also apply to the game.</p>
 
 <h2 id="p-license--editor">Distributing the editor<a class="anchor" href="#p-license--editor">¶</a></h2>
@@ -669,7 +669,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 
 <h2 id="p-install--requirements">Requirements<a class="anchor" href="#p-install--requirements">¶</a></h2>
 <div class="table-wrap"><table><thead><tr><th>You need</th><th>Version and notes</th><th>Needed for</th></tr></thead><tbody>
-<tr><td>Linux</td><td>x86_64, C library GLIBC 2.35 or newer, a Wayland or X11 desktop and a Vulkan or OpenGL driver</td><td>Everything</td></tr>
+<tr><td>Linux</td><td>x86_64, C library GLIBC 2.44 or newer, a Wayland or X11 desktop and a Vulkan or OpenGL driver</td><td>Everything</td></tr>
 <tr><td><a href="https://git-scm.com/">Git</a></td><td>Any recent version</td><td>Getting the source</td></tr>
 <tr><td><a href="https://rustup.rs/">Rust through rustup</a></td><td>Exactly 1.100.1 for <code>x86_64-unknown-linux-gnu</code> (the repository pins it)</td><td>Building the editor and every game</td></tr>
 <tr><td>C/C++ compiler and linker, C runtime development files</td><td><code>gcc</code> and <code>glibc</code>, from the package manager of your distribution</td><td>Building the editor and every game</td></tr>
@@ -677,7 +677,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <tr><td>Disk space</td><td>About 10 GiB free on the volume of the state folder and about 5 GiB on the volume of Cargo's home (15 GiB if they are the same volume). Build folders grow to many gigabytes.</td><td>Building</td></tr>
 <tr><td>Godot export templates</td><td>For your exact Godot version</td><td>Exporting only</td></tr>
 </tbody></table></div>
-<p>Players of a finished game need none of this: no Rust and no editor, only a Linux system with GLIBC 2.35 or newer.</p>
+<p>Players of a finished game need none of this: no Rust and no editor, only a Linux system with GLIBC 2.44 or newer.</p>
 
 <h2 id="p-install--source">Build and start the editor<a class="anchor" href="#p-install--source">¶</a></h2>
 <div class="admonition limit"><p class="title">No release yet</p><p>There is no installer or download. You build Frameworks from its source code.</p></div>
@@ -700,7 +700,7 @@ cargo run --locked -p editor</code></pre>
 <p>A debug build of the editor looks for the library in this order: the file named by <code>FRAMEWORKS_DEVELOPMENT_LIBRARY</code>, <code>libframeworks_development.so</code> beside <code>editor</code>, then <code>target/development/debug</code> or <code>release</code> (where Cargo names it <code>libframeworks.so</code>). A release (packaged) editor looks only beside <code>editor</code>. Rebuild the library after you update the source.</p>
 
 <h2 id="p-install--package">Running a packaged copy on another computer<a class="anchor" href="#p-install--package">¶</a></h2>
-<p><code>cargo xtask package</code> builds a folder, <code>target/package/frameworks-editor</code>, that you can copy elsewhere. It names no path of your machine and asks for nothing newer than GLIBC 2.35.</p>
+<p><code>cargo xtask package</code> builds a folder, <code>target/package/frameworks-editor</code>, that you can copy elsewhere. It names no path of your machine and asks for nothing newer than GLIBC 2.44.</p>
 <ol class="steps">
 <li>Copy the whole folder. Keep <code>libframeworks_development.so</code> beside <code>editor</code>.</li>
 <li>Start <code>./editor</code> from that folder. <code>README.txt</code> says how to add it to the applications of your desktop.</li>
@@ -6066,7 +6066,7 @@ Potion,25,true
 <li>Godot ended successfully, produced the program and did not report a missing extension library.</li>
 <li>The game holds exactly the library that was just built, byte for byte, and no other Frameworks game library.</li>
 <li>It holds no editor or development library and no authoring file.</li>
-<li>The library would load on a player's machine: it needs only the C library of the system, nothing newer than GLIBC 2.35, and looks for libraries nowhere on your computer.</li>
+<li>The library would load on a player's machine: it needs only the C library of the system, nothing newer than GLIBC 2.44, and looks for libraries nowhere on your computer.</li>
 <li>A Release library names no folder of your computer.</li>
 <li>Libraries you declare in your own <code>.gdextension</code> files are present as built (for a project without documents).</li>
 <li>The project did not change while the game was made: documents, project settings and <code>export_presets.cfg</code>.</li>
@@ -9087,7 +9087,7 @@ echo $?</code></pre>
 <li>your handwritten Rust modules, in the same library and the same world;</li>
 <li>GAS_Core, items, quests, dialogues and state trees, only when your content uses them.</li>
 </ul>
-<p>The library holds no editor and no compiler. Players need no Rust and no Frameworks, only a Linux system with GLIBC 2.35 or newer.</p>
+<p>The library holds no editor and no compiler. Players need no Rust and no Frameworks, only a Linux system with GLIBC 2.44 or newer.</p>
 <p>There are two profiles. A <strong>Debug</strong> build reports what runs, so the editor can light up wires and follow waits. A <strong>Release</strong> build is for players and leaves out nodes marked <span class="ui">Development only</span>.</p>
 
 <h2 id="p-architecture--services">Supporting parts<a class="anchor" href="#p-architecture--services">¶</a></h2>
@@ -9839,7 +9839,7 @@ cargo build --locked -p editor</code></pre>
 
 <h2 id="p-developing--package">Package the editor<a class="anchor" href="#p-developing--package">¶</a></h2>
 <pre><code class="lang-bash">cargo xtask package</code></pre>
-<p>The result is in <code>target/package/frameworks-editor</code>. It names no path of your machine and asks for nothing newer than GLIBC 2.35.</p>
+<p>The result is in <code>target/package/frameworks-editor</code>. It names no path of your machine and asks for nothing newer than GLIBC 2.44.</p>
 <div class="table-wrap"><table><thead><tr><th>File</th><th>Contents</th></tr></thead><tbody>
 <tr><td><code>editor</code></td><td>The application.</td></tr>
 <tr><td><code>libframeworks_development.so</code></td><td>Keep it beside the editor.</td></tr>

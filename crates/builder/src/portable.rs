@@ -19,8 +19,9 @@ const SYSTEM: [&str; 7] = [
     "ld-linux-x86-64.so.2",
 ];
 
-/// The newest C library a program may ask for.
-pub const NEWEST_GLIBC: (u32, u32) = (2, 35);
+/// The newest C library a program may ask for. What is linked on a system takes
+/// its versions, and 2.44 has newer mathematical functions.
+pub const NEWEST_GLIBC: (u32, u32) = (2, 44);
 
 /// The start of an ELF file of 64 bits, least significant byte first.
 const IDENT: [u8; 6] = [0x7f, b'E', b'L', b'F', 2, 1];
@@ -375,7 +376,7 @@ pub(crate) mod tests {
         let system = Elf {
             needed: &["libc.so.6", "libgcc_s.so.1", "ld-linux-x86-64.so.2"],
             runpath: Some("$ORIGIN:${ORIGIN}/lib"),
-            versions: &["GLIBC_2.2.5", "GLIBC_2.35"],
+            versions: &["GLIBC_2.2.5", "GLIBC_2.44"],
             ..Elf::default()
         };
         assert_eq!(told(&system), Some(Vec::new()));
@@ -390,7 +391,7 @@ pub(crate) mod tests {
     #[test]
     fn a_newer_c_library_than_players_have_is_told() {
         for version in [
-            "GLIBC_2.36",
+            "GLIBC_2.45",
             "GLIBC_3.0",
             "GLIBC_ABI_DT_RELR",
             "GLIBC_PRIVATE",
@@ -399,7 +400,7 @@ pub(crate) mod tests {
                 versions: &["GLIBC_2.34", version],
                 ..Elf::default()
             };
-            let said = ["it needs ", version, ", newer than GLIBC_2.35"].concat();
+            let said = ["it needs ", version, ", newer than GLIBC_2.44"].concat();
             assert_eq!(told(&held), Some(vec![said]));
         }
     }

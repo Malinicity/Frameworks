@@ -42,7 +42,7 @@ At its heart are two things that work on their own or together: **visual program
 
 ## Try it
 
-You need a Linux x86_64 desktop (Wayland or X11, GLIBC 2.35 or newer), [Rust](https://rustup.rs/) through rustup, and a C/C++ compiler with the C library's development files (`gcc` and `glibc` from your distribution). To run what you make you also need Godot 4.8.
+You need a Linux x86_64 desktop (Wayland or X11, GLIBC 2.44 or newer), [Rust](https://rustup.rs/) through rustup, and a C/C++ compiler with the C library's development files (`gcc` and `glibc` from your distribution). To run what you make you also need Godot 4.8.
 
 From the folder of this repository:
 

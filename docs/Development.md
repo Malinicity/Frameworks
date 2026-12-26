@@ -102,7 +102,7 @@ Run the independent Linux export consumers, which also export and run the sample
 cargo xtask export
 ```
 
-Build the editor to run it on another machine (into `target/package/frameworks-editor`, with its licences; it asks nothing newer than GLIBC 2.35 and names no path of yours; see [its notes](../xtask/package/README.txt)):
+Build the editor to run it on another machine (into `target/package/frameworks-editor`, with its licences; it asks nothing newer than GLIBC 2.44 and names no path of yours; see [its notes](../xtask/package/README.txt)):
 
 ```bash
 cargo xtask package

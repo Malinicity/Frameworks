@@ -40,7 +40,7 @@ Approved by the owner; written into the named files before the code.
 | 2 | Rule changes of 0.2, dependencies of section 6 | Approved |
 | 3 | Git | Work stays local; no commit, push or branch until the owner asks |
 | 4 | Godot | The distribution build for development; certification uses the official 4.8 download |
-| 5 | Newest glibc an exported game may require | 2.35; the check reports the version a library needs (section 2.7) |
+| 5 | Newest glibc an exported game may require | 2.44 (owner decision of 2026-12-26; approved as 2.35); the check reports the version a library needs (section 2.7) |
 | 6 | Linux file locks are advisory (table in 2.2.5) | Accepted: they bind Frameworks processes; other writers are detected, not stopped |
 | 7 | Linux Debug exports carry local folder paths | Accepted for now |
 | 8 | Result of a game killed by a signal | `128 + signal` |
@@ -316,7 +316,7 @@ Host facts (read only): rustc 1.100.1 gnu with `rust-lld` in the sysroot; `/usr/
 
 - Linux flags: `--remap-path-prefix` only (both separators logic unchanged). No `crt-static`: a gnu `cdylib` cannot be built with a static CRT (**H**, known rustc restriction). No `/PDBALTPATH`. Debug adds `-Csplit-debuginfo=off`.
 - `shipped::admit` calls `portable::unportable(bytes)`: parse ELF64 LE x86-64, `ET_DYN`; refuse if unreadable; refuse a `DT_NEEDED` outside `libc.so.6, libm.so.6, libgcc_s.so.1, libpthread.so.0, libdl.so.2, librt.so.1, ld-linux-x86-64.so.2` (**H**: confirm with the first build); refuse `DT_RPATH`/`DT_RUNPATH` naming a machine folder; refuse a `GLIBC_x.y` in `.gnu.version_r` above the floor. Release still refuses machine folders (`HOME`, cargo home).
-- Floor: 2.35 (what the Orchestrator CI image gives). A library built on glibc 2.44 may exceed it (**H**); see risks.
+- Floor: 2.44 (owner decision of 2026-12-26). It was 2.35, what the Orchestrator CI image gives, and what is built on glibc 2.44 exceeds it.
 - **Interface for the debugger**: on Linux `Manifest.symbols == None` (the line is already optional, manifest.rs:201-204). `Generation::library()` is both code and symbols: DWARF line tables and full variable info of the game crate, absolute store paths (no remap in Debug). Publication refuses a Debug `.so` without `.debug_info` and `.debug_line` (replaces store/build.rs:382). Expose `Generation::symbols_file()` returning the `.so`; the `.pdb` part and its handling are deleted. Generated dependencies keep `debug = false` (compiler template Cargo.toml.tmpl:18-19).
 
 #### 2.2.4 Names, descriptors, export
