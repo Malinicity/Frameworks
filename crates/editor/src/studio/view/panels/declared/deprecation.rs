@@ -2,8 +2,8 @@
 
 use super::{Studio, act, field};
 use crate::studio::declare::Act;
-use iced::Element;
 use iced::widget::{checkbox, column, text_input};
+use iced::{Element, Fill};
 use visual::graph::SymbolId;
 use visual::semantic::Symbols;
 
@@ -29,7 +29,7 @@ impl Studio {
                 .on_submit(act(Act::CommitNote))
                 .padding([6, 8])
                 .size(12)
-                .width(190);
+                .width(Fill);
             rows = rows.push(field("Message", crate::access::field("Message", held)));
         }
         rows.into()

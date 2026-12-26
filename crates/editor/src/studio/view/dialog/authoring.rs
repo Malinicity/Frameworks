@@ -5,6 +5,7 @@ use super::{primary, secondary};
 use crate::studio::Message;
 use crate::studio::authoring::{Msg, Page, Phase, State, label, message};
 use crate::theme;
+use crate::uniform::uniform;
 use builder::{CheckReport, Component, FindingKind};
 use iced::widget::{Column, column, container, row, scrollable, space, text};
 use iced::{Element, Fill};
@@ -12,6 +13,8 @@ use iced::{Element, Fill};
 const HEIGHT: u32 = 240;
 /// The last lines of a setup that are shown while it runs.
 const SHOWN: usize = 6;
+/// The column of what can be done about a part.
+const ACTIONS: u32 = 180;
 
 const PARTS: [Component; 8] = [
     Component::Godot,
@@ -107,9 +110,10 @@ fn rows(report: &CheckReport, verified: bool, details: bool, asking: bool) -> Co
         .spacing(8)
         .align_y(iced::Alignment::Center);
         if asking {
-            for (name, msg) in actions(report, part) {
-                line = line.push(secondary(name, Some(ask(msg.clone()))));
-            }
+            let offered = actions(report, part)
+                .iter()
+                .map(|(name, msg)| secondary(name, Some(ask(msg.clone()))));
+            line = line.push(container(uniform(offered).spacing(4.0).fill()).width(ACTIONS));
         }
         rows = rows.push(line);
         for finding in report.findings.iter().chain(&report.warnings) {
@@ -180,11 +184,14 @@ pub(in crate::studio) fn section(held: &State) -> Element<'_, Message> {
             content = content.push(
                 row![
                     muted("Terms:"),
-                    secondary("Rust licenses", Some(ask(Msg::Visit(Page::RustLicense)))),
-                    secondary(
-                        "Build Tools terms",
-                        Some(ask(Msg::Visit(Page::BuildToolsTerms)))
-                    ),
+                    uniform([
+                        secondary("Rust licenses", Some(ask(Msg::Visit(Page::RustLicense)))),
+                        secondary(
+                            "Build Tools terms",
+                            Some(ask(Msg::Visit(Page::BuildToolsTerms)))
+                        ),
+                    ])
+                    .spacing(8.0),
                 ]
                 .spacing(8)
                 .align_y(iced::Alignment::Center),
@@ -209,21 +216,23 @@ pub(in crate::studio) fn section(held: &State) -> Element<'_, Message> {
     let copy = || secondary("Copy diagnostics", Some(ask(Msg::CopyDiagnostics)));
     let buttons = match &held.phase {
         Phase::Idle | Phase::Canceled => {
-            row![secondary("Check environment", Some(ask(Msg::Check)))]
+            uniform([secondary("Check environment", Some(ask(Msg::Check)))]).fill()
         }
         Phase::Checking(_) | Phase::Verifying(_) | Phase::Installing(..) => {
-            row![secondary("Cancel", Some(ask(Msg::Cancel)))]
+            uniform([secondary("Cancel", Some(ask(Msg::Cancel)))])
         }
-        Phase::AwaitingConsent(_) => row![
+        Phase::AwaitingConsent(_) => uniform([
             secondary("Not now", Some(ask(Msg::Decline))),
             primary("Install", Some(ask(Msg::Consent))),
-        ],
-        Phase::NeedsAction(_) => row![primary("Set up authoring", Some(ask(Msg::SetUp))), again()]
-            .extend(details())
-            .push(copy()),
-        Phase::Ready(_) | Phase::Failed(_) => row![again()].extend(details()).push(copy()),
+        ]),
+        Phase::NeedsAction(_) => {
+            uniform([primary("Set up authoring", Some(ask(Msg::SetUp))), again()])
+                .extend(details())
+                .push(copy())
+        }
+        Phase::Ready(_) | Phase::Failed(_) => uniform([again()]).extend(details()).push(copy()),
     };
-    body.push(buttons.spacing(8)).into()
+    body.push(buttons.spacing(8.0)).into()
 }
 
 #[cfg(test)]

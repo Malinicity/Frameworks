@@ -6,7 +6,7 @@ use crate::studio::contents::TreeMsg;
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use iced::Element;
-use iced::widget::{column, pick_list, row, text_input};
+use iced::widget::{column, pick_list, row, space, text_input};
 use visual::graph::SymbolId;
 use visual::semantic::{
     StateTree, TreeField, TreeState, TreeVariable, VARIABLE_KINDS, VariablePart,
@@ -166,7 +166,8 @@ impl Studio {
             .align_y(iced::alignment::Vertical::Bottom);
             let start = VariablePart::Start;
             line = match held.start {
-                TreeValue::Place | TreeValue::Actor => line,
+                // The place of a field is kept, so the delete buttons stand in line.
+                TreeValue::Place | TreeValue::Actor => line.push(space::horizontal().width(WIDE)),
                 TreeValue::Items(_) => line.push(self.source_input(at, start, "Item row", held)),
                 TreeValue::Ready(_) => line.push(self.source_input(at, start, "Ability row", held)),
                 TreeValue::Attribute(_) => {

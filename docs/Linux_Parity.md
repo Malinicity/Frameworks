@@ -103,7 +103,8 @@ Paths are under `crates/`. Test filters run as
   `editor/src/studio/assets/intake.rs`, `intake/`, `studio/assets.rs`,
   `studio/run/worker.rs` (one import at a time), `studio/build/release.rs`,
   `studio/resource_tools/apply.rs`, `compose/flow.rs`,
-  `builder/src/project/import.rs` (`import_mark`). Linux: regaining focus must
+  `builder/src/project/import.rs` (`import_mark`). Every look also lists the
+  project again, so a file deleted outside leaves the lists. Linux: regaining focus must
   be tried by hand on Wayland and on X11.
   Check: `-p editor intake`, then copy a picture into an open project.
 - [ ] **A file deleted outside Godot** is no longer offered. Files:
@@ -133,6 +134,13 @@ Paths are under `crates/`. Test filters run as
   every panel that uses it), `studio/view/panels/*`, `studio/view/tabs.rs`,
   `welcome/view/actions.rs`. Linux: no platform difference expected. Check: look
   at every dock tab.
+- [ ] **What stands together is one size**: button groups take equal cells, menu
+  names, toolbar buttons and dialog foot buttons share a width, trees indent
+  inside the row and the Inspector has one label column. Files:
+  `editor/src/uniform.rs` (new, `mod uniform` in `main.rs`), `studio/menu.rs`,
+  `studio/given.rs`, `studio/view/*`, `studio/welcome/view*`. Linux: no platform
+  difference expected, but the fixed widths were judged with Windows fonts.
+  Check: open every dock tab, a dialog and the Project Browser.
 
 ### Repository and documents
 

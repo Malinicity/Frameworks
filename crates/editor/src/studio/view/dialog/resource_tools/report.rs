@@ -11,6 +11,8 @@ use iced::{Element, Fill};
 use visual::graph::Severity;
 
 const SHOWN: u32 = 120;
+/// The column of the severity, so that the messages start together.
+const WORD_WIDTH: u32 = 56;
 
 pub(super) fn report(rows: &[ReportRow]) -> Element<'_, Message> {
     let colors = theme::colors();
@@ -23,7 +25,7 @@ pub(super) fn report(rows: &[ReportRow]) -> Element<'_, Message> {
         };
         let asset = held.asset.as_deref();
         let content = row![
-            text(word).size(12).color(color),
+            text(word).size(12).color(color).width(WORD_WIDTH),
             text(held.message.as_str()).size(12).width(Fill),
             text(asset.map_or("", |held| held))
                 .size(11)

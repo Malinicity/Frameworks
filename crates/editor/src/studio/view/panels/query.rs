@@ -6,6 +6,7 @@ use crate::studio::contents::{Msg, QueryMsg, query_runs_as, query_title as title
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
+use crate::uniform::uniform;
 use iced::widget::{column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 use visual::semantic::{
@@ -39,13 +40,11 @@ impl Studio {
             let hint = text("Choose a spatial query to see its tests.").size(12);
             return container(hint).padding(14).into();
         };
-        let mut toolbar = row![].spacing(6).align_y(iced::alignment::Vertical::Center);
-        for (label, word) in ADD.iter().zip(MEASURES) {
-            toolbar = toolbar.push(action(label, Some(say(QueryMsg::AddTest(word)))));
-        }
-        toolbar = toolbar.push(space::horizontal()).push(muted(
-            "A state runs this query; its StateTreeRunner gives the places it keeps.",
-        ));
+        let tests = ADD.iter().zip(MEASURES);
+        let commands =
+            uniform(tests.map(|(label, word)| action(label, Some(say(QueryMsg::AddTest(word))))));
+        let hint = "A state runs this query; its StateTreeRunner gives the places it keeps.";
+        let toolbar = column![commands, muted(hint)].spacing(4);
         let mut fields = column![self.query_about(query), self.query_points_from(query)]
             .spacing(8)
             .padding([4, 10]);
@@ -131,6 +130,9 @@ impl Studio {
             let pick = move |word| say(QueryMsg::Set(part(TestPart::From), word));
             let now = from.map_or("asker", |held| *held);
             line = line.push(words("From", FROM.to_vec(), now, pick));
+        } else {
+            // The place of the list is kept, so the fields of all tests line up.
+            line = line.push(space::horizontal().width(INPUT));
         }
         let (low, high) = (part(TestPart::Low), part(TestPart::High));
         line = match test.what {
@@ -150,11 +152,9 @@ impl Studio {
         };
         let earlier = (at > 0).then(|| say(QueryMsg::Shift(at, true)));
         let later = (at + 1 < query.tests.len()).then(|| say(QueryMsg::Shift(at, false)));
-        line.push(action("Earlier", earlier))
-            .push(action("Later", later))
-            .push(action("Delete test", Some(say(QueryMsg::Remove(at)))))
-            .wrap()
-            .into()
+        let delete = action("Delete test", Some(say(QueryMsg::Remove(at))));
+        let tools = uniform([action("Earlier", earlier), action("Later", later), delete]);
+        line.push(tools).wrap().into()
     }
 
     fn query_keeps<'a>(&'a self, query: &Query) -> Element<'a, Message> {

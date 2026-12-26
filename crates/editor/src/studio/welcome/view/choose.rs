@@ -11,8 +11,9 @@ use crate::studio::welcome::choose::Msg as Choose;
 use crate::studio::welcome::{Candidate, Decision, Msg, Shown};
 use crate::studio::{Message, Studio};
 use crate::theme;
-use iced::Element;
+use crate::uniform::uniform;
 use iced::widget::{Column, column, text};
+use iced::{Element, Fill};
 use std::path::Path;
 
 fn inside(root: &Path, path: &Path) -> String {
@@ -34,6 +35,7 @@ impl Studio {
             let chosen = choice.chosen() == Some(path.as_path());
             let pick = free.then(|| hub(Msg::Choice(Choose::Choose(path.clone()))));
             let shown = button(text(inside(root, path)).size(13))
+                .width(Fill)
                 .padding([4, 10])
                 .style(if chosen {
                     theme::selected
@@ -168,9 +170,9 @@ impl Studio {
             body = body.push(text(told).size(13));
             answers.push(primary("Retry", again).into());
         } else {
-            let chooser = self
-                .selector(candidate)
-                .push(self.open_document(candidate.root()));
+            // As wide as the rows of the list over it.
+            let open = uniform([self.open_document(candidate.root())]).fill();
+            let chooser = self.selector(candidate).push(open);
             body = body
                 .push(frame::field("Startup document", chooser))
                 .push(muted("Repairing grants no permission to run the project."));

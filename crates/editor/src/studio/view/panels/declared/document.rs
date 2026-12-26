@@ -3,8 +3,8 @@
 use super::{act, field, muted, section};
 use crate::studio::declare::Act;
 use crate::studio::{Message, Studio};
-use iced::Element;
 use iced::widget::{checkbox, column, text_input};
+use iced::{Element, Fill};
 use visual::semantic::LIBRARY;
 
 /// What marking a document as a tool changes.
@@ -36,7 +36,7 @@ impl Studio {
                         .on_submit(act(Act::CommitLibrary))
                         .padding([6, 8])
                         .size(12)
-                        .width(168),
+                        .width(Fill),
                 ),
             ),
             field(

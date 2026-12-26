@@ -17,23 +17,33 @@ use crate::studio::run::{DebugView, Msg};
 use crate::studio::view::{action, chip};
 use crate::studio::{Message, Studio};
 use crate::theme;
+use crate::uniform::uniform;
 use iced::widget::{Column, column, container, row, scrollable, text};
 use iced::{Element, Fill};
 use visual::graph::Kind;
 
 impl Studio {
     pub(in crate::studio) fn debugger_view(&self) -> Element<'_, Message> {
-        let mut views = row![text("Debugger").size(14)]
-            .spacing(6)
-            .align_y(iced::alignment::Vertical::Center);
-        for view in DebugView::ALL {
+        let tabs = uniform(DebugView::ALL.map(|view| {
             let choose = Message::Run(Msg::View(view));
-            views = views.push(chip(view.label(), Some(choose), view == self.run.view));
+            chip(view.label(), Some(choose), view == self.run.view)
+        }));
+        // The views stand in a narrow column in one of them: there they are
+        // under their heading and share its width.
+        let stacked = self.run.view == DebugView::Execution;
+        let title = text("Debugger").size(14);
+        let mut views = if stacked {
+            column![title, tabs.fill()]
+        } else {
+            column![
+                row![title, tabs]
+                    .spacing(6)
+                    .align_y(iced::alignment::Vertical::Center)
+            ]
         }
+        .spacing(6);
         // What every view shows is of one game.
-        // The views stand in a narrow column in one of them: they break there.
-        let mut views = column![views.wrap().vertical_spacing(6)].spacing(6);
-        if let Some(games) = self.game_choice() {
+        if let Some(games) = self.game_choice(stacked) {
             views = views.push(games);
         }
         let shown = match self.run.view {
@@ -50,16 +60,16 @@ impl Studio {
 
     /// Where the game is stopped and what it holds, under `views`.
     fn execution_view<'a>(&'a self, views: Element<'a, Message>) -> Element<'a, Message> {
-        let controls = row![
+        let controls = uniform([
             action(
                 "Run",
-                Command::Run.message(self).filter(|_| !self.run.running())
+                Command::Run.message(self).filter(|_| !self.run.running()),
             ),
             action(
                 "Pause",
                 Command::PauseRun
                     .message(self)
-                    .filter(|_| self.run.traced.recorded)
+                    .filter(|_| self.run.traced.recorded),
             ),
             action("Continue", Command::ContinueRun.message(self)),
             action("Step into", Command::StepInto.message(self)),
@@ -71,12 +81,10 @@ impl Studio {
                 } else {
                     "Stop"
                 },
-                Command::StopRun.message(self)
+                Command::StopRun.message(self),
             ),
-        ]
-        .spacing(6)
-        .wrap()
-        .vertical_spacing(6);
+        ])
+        .fill();
         let mut body = column![views, controls, fact("State", self.run.label())].spacing(8);
         if self.run.stale(&self.workspace) {
             body = body.push(
@@ -99,15 +107,18 @@ impl Studio {
                 }
                 // A line written for two nodes offers both.
                 let one = place.targets.len() == 1;
-                for target in &place.targets {
-                    let label = match (target, one) {
-                        (Target::State { .. }, true) => "Show the state",
-                        (Target::State { .. }, false) => "Show state",
-                        (Target::Part { .. }, _) => "Show the part",
-                        (_, true) => "Show the node",
-                        (_, false) => "Show node",
-                    };
-                    body = body.push(chip(label, Some(target.message()), false));
+                if !place.targets.is_empty() {
+                    let shows = place.targets.iter().map(|target| {
+                        let label = match (target, one) {
+                            (Target::State { .. }, true) => "Show the state",
+                            (Target::State { .. }, false) => "Show state",
+                            (Target::Part { .. }, _) => "Show the part",
+                            (_, true) => "Show the node",
+                            (_, false) => "Show node",
+                        };
+                        chip(label, Some(target.message()), false)
+                    });
+                    body = body.push(uniform(shows).fill());
                 }
                 if place.targets.iter().any(|held| self.run.edited(*held)) {
                     body = body.push(
@@ -154,15 +165,12 @@ impl Studio {
     /// How long the wires and nodes execution has just passed through stay
     /// bright. They stay lit until the run ends; "Off" shows none of them.
     fn highlight_view(&self) -> Column<'_, Message> {
-        let mut choices = row![text("Execution highlight").size(12)]
-            .spacing(6)
-            .align_y(iced::alignment::Vertical::Center);
-        for fade in Fade::ALL {
-            let chosen = fade == self.prefs.fade;
+        let choices = uniform(Fade::ALL.map(|fade| {
             let choose = Message::Run(Msg::Fade(fade));
-            choices = choices.push(chip(fade.label(), Some(choose), chosen));
-        }
-        let mut body = column![choices].spacing(4);
+            chip(fade.label(), Some(choose), fade == self.prefs.fade)
+        }))
+        .fill();
+        let mut body = column![text("Execution highlight").size(12), choices].spacing(4);
         let dropped = self.run.lit.dropped;
         if dropped > 0 {
             let lost = [&dropped.to_string(), " arrivals came too fast to be shown"].concat();

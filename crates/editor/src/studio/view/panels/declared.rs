@@ -15,14 +15,16 @@ pub(super) use forms::{Choice, chooser};
 mod signature;
 mod types;
 
-use super::{answers, catalog_item, contains_ascii, property, section};
+use super::inspector::{field, wide};
+use super::{answers, catalog_item, contains_ascii, section};
 use crate::studio::declare::Act;
 use crate::studio::navigate::Nav;
 use crate::studio::node_palette::{self, labelled};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
-use iced::widget::{checkbox, column, container, row, space, text, text_input};
+use crate::uniform::uniform;
+use iced::widget::{checkbox, column, container, space, text, text_input};
 use iced::{Element, Fill, Padding};
 use visual::graph::{Kind, Node, SymbolId};
 
@@ -45,17 +47,6 @@ fn muted(content: &str) -> Element<'_, Message> {
     text(content).size(12).color(theme::colors().muted).into()
 }
 
-fn field<'a>(name: &'a str, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    row![
-        text(name).size(12).color(theme::colors().muted),
-        space::horizontal(),
-        content.into()
-    ]
-    .spacing(10)
-    .align_y(iced::alignment::Vertical::Center)
-    .into()
-}
-
 /// The function whose body is in front, if the graph in front is one.
 fn owner(studio: &Studio) -> Option<SymbolId> {
     let document = studio.workspace.document()?;
@@ -75,21 +66,20 @@ impl Studio {
                     .on_submit(act(Act::CommitName))
                     .padding([6, 8])
                     .size(12)
-                    .width(190),
+                    .width(Fill),
             ),
         )
     }
 
     fn common_actions(&self, id: SymbolId) -> Element<'_, Message> {
-        row![
+        uniform([
             action("Find references", Some(act(Act::References(id)))),
             action("Uses in the project", Some(Message::Nav(Nav::Uses(id)))),
             action("Rename in the project…", Some(Message::Nav(Nav::Rename))),
             action("Duplicate", Some(act(Act::Duplicate(id)))),
             action("Delete", Some(act(Act::Delete(id)))),
-        ]
-        .spacing(6)
-        .wrap()
+        ])
+        .fill()
         .into()
     }
 
@@ -116,25 +106,24 @@ impl Studio {
                     .on_submit(act(Act::CommitNodeValue))
                     .padding([6, 8])
                     .size(12)
-                    .width(168),
+                    .width(Fill),
                 ),
             };
             return column![field("Value", value), self.action_choice(node)]
-                .spacing(6)
+                .spacing(10)
                 .into();
         }
         let instead = visual::authoring::replacements(node.kind());
         if !instead.is_empty() {
-            let mut choices = row![].spacing(6);
-            for kind in instead {
+            let choices = instead.iter().map(|kind| {
                 let replace = Some(act(Act::Stand(node.id(), *kind)));
-                choices = choices.push(action(kind.title(), replace));
-            }
+                action(kind.title(), replace)
+            });
             return column![
                 text("This node is of the first catalog and is not compiled. Replace it with:")
                     .size(12)
                     .color(theme::colors().muted),
-                choices.width(Fill).wrap(),
+                uniform(choices).fill(),
             ]
             .spacing(6)
             .into();
@@ -142,18 +131,17 @@ impl Studio {
         match node.kind().mentions().next() {
             Some(id) => {
                 let recombine = matches!(node.kind(), Kind::Make(_) | Kind::Break(_));
-                let mut actions = row![
+                let mut actions = uniform([
                     action("Go to definition", Some(act(Act::Definition))),
                     action("Find references", Some(act(Act::References(id)))),
-                ]
-                .spacing(6);
+                ]);
                 if recombine {
                     actions = actions.push(action("Recombine", Some(act(Act::Recombine))));
                 }
                 if matches!(node.kind(), Kind::Expand(_)) {
                     actions = actions.push(action("Expand", Some(act(Act::Expand))));
                 }
-                actions.width(Fill).wrap().into()
+                actions.fill().into()
             }
             None => space::vertical().height(0).into(),
         }

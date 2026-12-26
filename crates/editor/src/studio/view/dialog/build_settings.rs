@@ -5,9 +5,10 @@ use crate::access::button;
 use crate::studio::build::Msg;
 use crate::studio::{Message, Studio};
 use crate::theme;
+use crate::uniform::uniform;
 use builder::Profile;
 use iced::Element;
-use iced::widget::{column, row, text};
+use iced::widget::{column, text};
 
 /// What the generated crate is built for, which no choice changes.
 const PLATFORM: &str = "Windows x86_64 · MSVC";
@@ -21,16 +22,14 @@ fn fact<'a>(name: &'a str, value: String) -> Element<'a, Message> {
 
 pub(super) fn build_settings(studio: &Studio) -> Element<'_, Message> {
     let current = studio.build.profile();
-    let mut choices = row![].spacing(6);
-    for (label, profile) in [("Debug", Profile::Debug), ("Release", Profile::Release)] {
+    let profiles = [("Debug", Profile::Debug), ("Release", Profile::Release)];
+    let choices = uniform(profiles.map(|(label, profile)| {
         let chosen = profile == current;
-        choices = choices.push(
-            button(text(label).size(12))
-                .padding([5, 10])
-                .style(if chosen { theme::selected } else { theme::flat })
-                .on_press_maybe((!chosen).then_some(Message::Build(Msg::Profile))),
-        );
-    }
+        button(text(label).size(12).center())
+            .padding([5, 10])
+            .style(if chosen { theme::selected } else { theme::flat })
+            .on_press_maybe((!chosen).then_some(Message::Build(Msg::Profile)))
+    }));
     let engine = match crate::studio::run::project::engine(studio.prefs.engine.as_deref()) {
         Ok(engine) => crate::storage::display(&engine),
         Err(why) => why.to_owned(),

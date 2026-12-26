@@ -5,30 +5,37 @@ use crate::studio::run::{GAMES, Msg};
 use crate::studio::view::{action, chip};
 use crate::studio::{Message, Studio};
 use crate::theme;
-use iced::Element;
+use crate::uniform::uniform;
 use iced::widget::{column, row, text, text_input};
+use iced::{Element, Fill};
 
 impl Studio {
     /// One button for each game of the last run; nothing when it had only one.
-    pub(super) fn game_choice(&self) -> Option<Element<'_, Message>> {
+    /// `stacked` puts the buttons under their name, over the whole column.
+    pub(super) fn game_choice(&self, stacked: bool) -> Option<Element<'_, Message>> {
         let games = self.run.games();
         if games.len() < 2 {
             return None;
         }
-        let mut body = row![text("Game").size(12)]
-            .spacing(6)
-            .align_y(iced::alignment::Vertical::Center);
-        for game in games {
+        let chosen = games.into_iter().map(|game| {
             let label = [&game.number.to_string(), " · ", game.standing].concat();
             let choose = Message::Run(Msg::Game(game.number));
-            body = body.push(chip(label, Some(choose), game.selected));
-        }
+            chip(label, Some(choose), game.selected)
+        });
         let stop = self
             .run
             .active_here()
             .then_some(Message::Run(Msg::StopGame));
-        body = body.push(action("Stop this game", stop));
-        Some(body.wrap().vertical_spacing(6).into())
+        let buttons = uniform(chosen).push(action("Stop this game", stop));
+        let name = text("Game").size(12);
+        Some(if stacked {
+            column![name, buttons.fill()].spacing(4).into()
+        } else {
+            row![name, buttons]
+                .spacing(6)
+                .align_y(iced::alignment::Vertical::Center)
+                .into()
+        })
     }
 
     /// What the next Run starts: each game with the arguments it is given.
@@ -54,7 +61,7 @@ impl Studio {
             body = body.push(line);
         }
         let more = (launches.len() < GAMES).then_some(Message::Run(Msg::AddGame));
-        body = body.push(action("Add a game", more));
+        body = body.push(action("Add a game", more).width(Fill));
         body.push(
             text("Each game has its own debugger session. Its arguments follow -- and take effect at the next Run.")
                 .size(12)

@@ -8,6 +8,7 @@ use crate::studio::Message;
 use crate::studio::resource_tools::compose::{Change, Msg, Stage, State};
 use crate::studio::view::action;
 use crate::theme;
+use crate::uniform::uniform;
 use builder::{Property, PropertyValue, SceneEdit, ValueKind};
 use iced::widget::{Column, column, row, text, text_input};
 use iced::{Element, Fill};
@@ -161,12 +162,7 @@ pub(super) fn properties<'a>(state: &State, can_read: bool) -> Column<'a, Messag
             (can_read && idle).then(|| say(Msg::Inspect)),
         )
     };
-    let mut held = column![
-        row![heading("Properties"), run]
-            .spacing(6)
-            .align_y(iced::alignment::Vertical::Center)
-    ]
-    .spacing(6);
+    let mut held = column![heading("Properties"), uniform([run]).fill()].spacing(6);
     if reading {
         return held.push(muted("Godot is reading the node on a copy…"));
     }

@@ -3,8 +3,8 @@
 use super::{act, field};
 use crate::studio::declare::Act;
 use crate::studio::{Message, Studio};
-use iced::Element;
 use iced::widget::pick_list;
+use iced::{Element, Fill};
 use visual::graph::{Literal, Node, Parts};
 
 impl Studio {
@@ -24,7 +24,7 @@ impl Studio {
         let now = held.actions.iter().find(|name| ***name == **now).cloned();
         let choose = |name: String| act(Act::ChooseNodeValue(name));
         let list = pick_list(held.actions.as_slice(), now.clone(), choose);
-        let list = list.text_size(12).width(190);
+        let list = list.text_size(12).width(Fill);
         let known = crate::access::choice("Action", held.actions.clone(), now, choose, list);
         Some(field("Action of the project", known))
     }

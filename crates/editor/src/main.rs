@@ -9,6 +9,7 @@ mod mcp;
 mod storage;
 mod studio;
 mod theme;
+mod uniform;
 
 // The compiler's own test documents, which the iteration is measured on. They
 // name `crate::support`, so they are declared at the root.

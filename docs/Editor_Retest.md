@@ -6456,3 +6456,103 @@ branch `Frameworks-Linux`). `docs/Linux_Parity.md` lists what that branch lacks.
 Manual: 1274 ids, none repeated, no broken anchor, tags balanced, and the
 Windows and Linux table renders in a browser. `NOT_RUN`: the Linux wording was
 taken from that branch and its documents, not tried on Linux.
+
+## Words that can be pressed have a body (2026-12-26)
+
+Owner report, with a picture of the Scene panel: the menus have no depth, and in
+the bottom tabs and the scene nodes it cannot be told what is information and
+what can be pressed. Extended the same day to every bottom tab and to the rest
+of the editor.
+
+### Reference
+
+Unreal 5.9, `StarshipCoreStyle.cpp`: an inactive `Docking.Tab` has no brush, the
+hovered and active ones take the panel brush over a darker tab well; table rows
+(`DefaultTableRowStyle`) lie on the recessed background and show hover and
+selection. `Frameworks_Mockup.html` draws the dock tabs flat too. The owner's
+request goes further than both: the body is there before the pointer is over
+it. Orchestrator was not checked for this.
+
+### Change
+
+- `theme.rs`: `raised` (body, border, shadow; accent border on hover; nothing
+  when disabled), `tab` and `well`.
+- Dock: its fourteen tabs use `tab` and go on a second line when they do not
+  fit; before, `Widget`, `State Machine`, `Scene`, `Output` and the hide arrow
+  were cut off at the owner's window width.
+- Scene tree: a `Nodes` category bar and a sunken list of raised rows with an
+  icon each.
+- The small button of the panels (`flat`, now `chip`) has a body; Explorer rows,
+  inspector and graph tabs and the start screen's actions too.
+- Debugger: the row of views wraps; `Profiler` lay over `Call Stack` and
+  `Ability Systems` was out of sight.
+- Unchanged: menu bar, menus, context menus, node search, the drag-wire list,
+  dialogs, icon-only toolbar buttons, the zoom readout.
+
+### Checks
+
+| Command | Result |
+|---|---|
+| `cargo test --locked -p editor -- scene dock access view theme` | 101 passed |
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS` |
+
+### Trial on the owner's PC
+
+Debug build, disposable project. Seen on screen: the dock tabs, the Scene panel
+with its scene open, the right panel's tabs, the Explorer and the Debugger after
+its correction; Search, Timeline, Data Table, State Tree, Widget, State Machine,
+Generated Rust and Output without an asset open. Evidence:
+`artifacts/retest/ui-affordance/`. `NOT_RUN`: hover and pressed states,
+keyboard focus, and the panels with a table, tree, machine, widget or dialogue
+open.
+
+The owner committed this change as `b5a90f5` and `bad472d`; these records came
+after.
+
+### The flying game of the guide, exported and played
+
+The disposable copy of the guide's project, its export presets naming the
+templates in `target/templates`, exported with `cargo run -p editor -- export
+--profile release --preset Windows`: `PASS`. The exported game started on
+Vulkan, NVIDIA GeForce RTX 4080 SUPER. Space makes the bird climb, the rocks
+cross from the right and a crash starts the game again
+(`artifacts/retest/guide-game/playing.jpg`). `NOT_RUN`: a point scored (key
+presses sent by the tool are too unevenly timed to pass the rocks), the sounds,
+stages 2 to 4 wired by hand and a clean machine.
+
+## What stands together is one size (2026-12-26)
+
+The owner: buttons, options and rows were each as wide as their own words, and
+every group, menu and list of Frameworks must be proportioned and symmetric. Six
+Claude Sonnet 5.6 subagents at high effort, authorized by the owner for this
+task, changed files that did not overlap (about 1.08 million tokens, above the
+500 to 700 thousand announced); the session built, reviewed, tested and tried the
+result.
+
+Reference: Unreal 5.9 `SUniformWrapPanel` and `SUniformGridPanel` give a group
+equal slots; `SExpanderArrow` keeps a tree's indentation inside the row.
+
+Change: `editor/src/uniform.rs` lays a group out in equal cells and even rows and
+holds every button group. Menu names, toolbar buttons with words and dialog foot
+buttons share a width. The Explorer and the trees indent inside the row. The
+Inspector has one label column. Document and dock tabs take one width.
+
+| Check | Result |
+| --- | --- |
+| `cargo build --locked -p editor` | `PASS` |
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS` |
+| `cargo test --locked -p editor` (the unit tests again after the later fixes) | `PASS` |
+
+### Trial on the owner's PC
+
+Debug build, disposable project. Seen on screen: the Project Browser and its New
+Project page, the menu bar and menus, the toolbar, the dock and document tabs,
+the Explorer, the Palette, the Inspector with a node and with a timeline, the
+Scene panel with its scene open, the Debugger, Preferences, Build settings,
+Project Settings, Keyboard Shortcuts and the recovery dialog. The trial found
+four faults, fixed and seen again except the last, confirmed by the bounds of its
+buttons: Transform placeholders cut short, smaller Undo and Redo in the Scene
+panel, a pin value outside its column and unequal buttons at the foot of a
+dialog. Evidence: `artifacts/retest/ui-symmetry/`. `NOT_RUN`: State Machine,
+State Tree, Widget, Dialogue, Query and Data Table with an asset open; the merge,
+export, asset and report dialogs; other window sizes; hover and keyboard focus.

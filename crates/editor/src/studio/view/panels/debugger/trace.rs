@@ -89,6 +89,7 @@ impl Studio {
                     Some(_) => iced::widget::container(
                         crate::access::button(text(label).size(12))
                             .padding([3, 8])
+                            .width(Fill)
                             .style(theme::control)
                             .on_press(Message::Run(Msg::Follow(cause))),
                     )

@@ -31,6 +31,7 @@ use crate::studio::reference::Msg;
 use crate::studio::resize::Edge;
 use crate::studio::symbols::Group;
 use crate::studio::{Message, RightTab, Studio};
+use crate::uniform::uniform;
 use crate::{icons::Icon, theme};
 use iced::widget::{column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
@@ -101,19 +102,19 @@ fn glyph(group: Group) -> Icon {
     }
 }
 
+/// A row of the tree. Its caller sets the padding, with the indentation inside.
 fn tree_item(
     label: &str,
     icon: Icon,
     color: iced::Color,
     message: Message,
     selected: bool,
-) -> Element<'_, Message> {
+) -> crate::access::Button<'_> {
     button(
         row![icon.view(color), text(label).size(12)]
             .spacing(7)
             .align_y(iced::alignment::Vertical::Center),
     )
-    .padding([5, 8])
     .width(Fill)
     .height(29)
     .style(if selected {
@@ -122,34 +123,24 @@ fn tree_item(
         theme::raised
     })
     .on_press(message)
-    .into()
 }
 
-/// How many characters a label and its category may have together to share one line.
-const ONE_LINE: usize = 34;
-
+/// An entry of the palette: its category under its label, so that all are as tall.
 fn catalog_item(
     label: impl text::IntoFragment<'static>,
     category: impl text::IntoFragment<'static>,
     message: Option<Message>,
 ) -> Element<'static, Message> {
-    let (label, category) = (label.into_fragment(), category.into_fragment());
-    let shared = label.chars().count() + category.chars().count() <= ONE_LINE;
-    // Either way the label takes only the width there is and breaks within it, so that
+    // The label takes only the width there is and breaks within it, so that
     // nothing ever leaves the row.
-    let label = text(label)
+    let label = text(label.into_fragment())
         .size(12)
         .width(Fill)
         .wrapping(text::Wrapping::WordOrGlyph);
-    let category = text(category).size(11).color(theme::colors().muted);
-    let said: Element<'static, Message> = if shared {
-        row![label, category]
-            .spacing(7)
-            .align_y(iced::alignment::Vertical::Center)
-            .into()
-    } else {
-        column![label, category].spacing(2).width(Fill).into()
-    };
+    let category = text(category.into_fragment())
+        .size(11)
+        .color(theme::colors().muted);
+    let said = column![label, category].spacing(2).width(Fill);
     button(
         row![Icon::Graph.view(theme::colors().accent), said]
             .spacing(7)
@@ -169,11 +160,8 @@ impl Studio {
             items = items.push(self.kind_item(kind, add, true));
         }
         if answers("Comment", "Layout", &self.search) {
-            items = items.push(catalog_item(
-                "Comment",
-                "Layout",
-                add.then_some(Message::AddFrame),
-            ));
+            let comment = catalog_item("Comment", "Layout", add.then_some(Message::AddFrame));
+            items = items.push(palette::unstarred(comment));
         }
         for kind in self.plain_kinds(false) {
             items = items.push(self.kind_item(kind, add, false));
@@ -249,7 +237,8 @@ impl Studio {
                 .name(group.label())
                 .style(theme::fold)
                 .on_press(Message::ToggleGroup(group)),
-            ];
+            ]
+            .spacing(1);
             if expanded {
                 if group == Group::Graphs {
                     for document in self.workspace.documents() {
@@ -303,7 +292,7 @@ impl Studio {
             scrollable(container(tree).padding([9, 6])).height(Fill),
             line(),
             container(
-                row![
+                uniform([
                     icon_action(
                         Icon::Gear,
                         "",
@@ -328,10 +317,10 @@ impl Studio {
                         false
                     )
                     .name("Open the palette"),
-                    space::horizontal(),
                     chip("‹", Some(Message::Explorer), false).name("Hide the explorer"),
-                ]
+                ])
                 .spacing(5)
+                .fill()
             )
             .padding(6),
         ])

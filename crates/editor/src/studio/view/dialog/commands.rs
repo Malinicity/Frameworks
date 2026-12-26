@@ -5,8 +5,12 @@ use crate::access::{button, field};
 use crate::studio::files::{Action, COMMANDS_ID};
 use crate::studio::{Message, Studio};
 use crate::theme;
-use iced::widget::{column, row, scrollable, space, text, text_input};
+use iced::widget::{column, row, scrollable, text, text_input};
 use iced::{Element, Fill};
+
+/// The columns of the menu a command is in and of its keys.
+const MENU_WIDTH: u32 = 90;
+const KEYS_WIDTH: u32 = 130;
 
 pub(super) fn palette<'a>(studio: &'a Studio, query: &'a str) -> Element<'a, Message> {
     let typed = field(
@@ -21,12 +25,16 @@ pub(super) fn palette<'a>(studio: &'a Studio, query: &'a str) -> Element<'a, Mes
     let mut list = column![].spacing(1);
     for held in studio.commands(query) {
         let line = row![
-            text(held.label).size(13),
-            text(held.menu).size(11).color(theme::colors().muted),
-            space::horizontal(),
+            text(held.label).size(13).width(Fill),
+            text(held.menu)
+                .size(11)
+                .color(theme::colors().muted)
+                .width(MENU_WIDTH),
             text(crate::studio::bindings::shown(held.command))
                 .size(11)
-                .color(theme::colors().muted),
+                .color(theme::colors().muted)
+                .width(KEYS_WIDTH)
+                .align_x(iced::Right),
         ]
         .spacing(8)
         .align_y(iced::alignment::Vertical::Center);

@@ -7,8 +7,9 @@ use super::{
 use crate::studio::files::{Action, Control, GRAPH_FIELD_ID, NameForm, NameTarget, Offers};
 use crate::studio::{GraphTab, Message, Studio};
 use crate::theme;
-use iced::Element;
+use crate::uniform::uniform;
 use iced::widget::{column, container, row, scrollable, space, text, text_input};
+use iced::{Element, Fill};
 use visual::semantic::Symbols;
 
 pub(super) fn name_form(form: &NameForm) -> Element<'_, Message> {
@@ -39,14 +40,15 @@ pub(super) fn name_form(form: &NameForm) -> Element<'_, Message> {
 }
 
 pub(super) fn connections(list: &Offers, buttons: Buttons) -> Element<'_, Message> {
-    let mut choices = column![].spacing(6);
+    let mut choices = column![].spacing(6).width(Fill);
     for (index, offer) in list.offers().iter().enumerate() {
-        choices = choices.push(buttons.secondary(offer.label(), Control::Connect(index)));
+        let choice = buttons.secondary(offer.label(), Control::Connect(index));
+        choices = choices.push(uniform([choice]).fill());
     }
     card(
         "Connect pins",
         closes(),
-        container(scrollable(choices)).max_height(super::LIST_HEIGHT + 40),
+        container(scrollable(choices).width(Fill)).max_height(super::LIST_HEIGHT + 40),
         answers([buttons.secondary("Cancel", Control::Cancel)]),
         NARROW,
     )

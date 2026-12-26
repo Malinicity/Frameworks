@@ -14,6 +14,7 @@ use crate::access::{Button, button, reachable};
 use crate::studio::files::{Action, FileCommand};
 use crate::studio::view::{frame, icon_action, line, reopen};
 use crate::studio::{Message, Studio};
+use crate::uniform::uniform;
 use crate::{icons::Icon, theme};
 use iced::widget::{
     column, container, mouse_area, responsive, row, scrollable, space, stack, text,
@@ -32,7 +33,7 @@ pub(in crate::studio) fn told(status: &'static str) -> &'static str {
     }
 }
 
-/// Below this width the bar of the new project form takes two lines.
+/// Below this width each field of the new project form takes its own line.
 const ONE_LINE: f32 = 880.0;
 /// What a dialog takes of the height of the window besides its body.
 const FRAMED: f32 = 190.0;
@@ -46,7 +47,7 @@ fn command(command: FileCommand) -> Message {
 }
 
 fn press(label: &str, message: Option<Message>) -> Button<'_> {
-    button(text(label).size(13))
+    button(text(label).size(13).center())
         .padding([6, 12])
         .style(theme::control)
         .on_press_maybe(message)
@@ -113,8 +114,7 @@ impl Studio {
         let project = Some(command(FileCommand::OpenProject));
         let foot = row![
             container(reopen(self, "Reopen last project on startup")).width(Fill),
-            press("Open Project", project),
-            main,
+            uniform([press("Open Project", project), main]).spacing(10.0),
         ]
         .spacing(10)
         .align_y(iced::Alignment::Center);

@@ -31,7 +31,7 @@ pub(super) fn chip<'a>(
     message: Option<Message>,
     active: bool,
 ) -> crate::access::Button<'a> {
-    button(text(label).size(13))
+    button(text(label).size(13).center())
         .padding([5, 8])
         .style(if active {
             theme::selected
@@ -42,7 +42,7 @@ pub(super) fn chip<'a>(
 }
 
 pub(super) fn action<'a>(label: &'a str, message: Option<Message>) -> crate::access::Button<'a> {
-    button(text(label).size(13))
+    button(text(label).size(13).center())
         .padding([5, 8])
         .style(theme::control)
         .on_press_maybe(message)
@@ -81,7 +81,7 @@ pub(super) fn icon_action(
         } else {
             theme::flat
         };
-    button(content)
+    button(container(content).align_x(iced::alignment::Horizontal::Center))
         .padding([5, 8])
         .style(style)
         .on_press_maybe(message)

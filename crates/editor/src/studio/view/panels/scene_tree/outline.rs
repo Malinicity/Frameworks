@@ -13,6 +13,11 @@ use iced::widget::button::{Status, Style};
 use iced::widget::{Column, column, container, mouse_area, row, space, text};
 use iced::{Element, Fill, Padding, Theme};
 
+/// The width kept at the end of every row for the chosen one's actions, so all
+/// rows end at the same place.
+const TOGGLE: f32 = 32.0;
+const GAP: f32 = 3.0;
+
 impl Studio {
     pub(super) fn outline<'a>(&self, state: &State, chosen: usize) -> Element<'a, Message> {
         let colors = theme::colors();
@@ -35,25 +40,36 @@ impl Studio {
             let named = row![icon.view(tint), text(node_label(node)).size(12)]
                 .spacing(7)
                 .align_y(iced::alignment::Vertical::Center);
+            let indented = Padding {
+                top: 4.0,
+                right: 8.0,
+                bottom: 4.0,
+                left: 8.0 + f32::from(depth) * INDENT,
+            };
             let entry = button(named)
-                .padding([4, 8])
+                .padding(indented)
                 .width(Fill)
                 .style(style)
                 .on_press(say(Msg::Select(path.clone())));
             let unfolded = at == chosen && state.unfolded;
-            let indent = u32::from(depth).saturating_mul(INDENT);
-            let mut line = row![space::horizontal().width(indent), entry]
+            let mut line = row![entry]
+                .spacing(GAP)
                 .align_y(iced::alignment::Vertical::Center);
-            if at == chosen {
-                let toggle =
-                    chip("⋯", Some(say(Msg::Unfold(path.clone()))), unfolded).name("Node actions");
-                line = line.spacing(3).push(toggle);
-            }
+            line = if at == chosen {
+                let toggle = chip("⋯", Some(say(Msg::Unfold(path.clone()))), unfolded)
+                    .padding([2, 8])
+                    .name("Node actions")
+                    .width(TOGGLE);
+                line.push(toggle)
+            } else {
+                line.push(space::horizontal().width(TOGGLE))
+            };
             let area = mouse_area(line).on_right_press(say(Msg::Unfold(path.clone())));
             list = list.push(area);
             if unfolded {
                 let actions = container(self.node_actions(state, path)).padding(Padding {
-                    left: f32::from(depth.saturating_add(1)) * 16.0,
+                    left: f32::from(depth.saturating_add(1)) * INDENT,
+                    right: TOGGLE + GAP,
                     ..Padding::default()
                 });
                 list = list.push(actions);
@@ -81,7 +97,7 @@ impl Studio {
             let on = Some(on.clone());
             let run = Message::ResourceTools(Tools::Run { tool, on });
             let label = ["Run ", &tool_label(&tools, tool)].concat();
-            actions = actions.push(chip(label, Some(run), false));
+            actions = actions.push(chip(label, Some(run), false).width(Fill));
         }
         actions
     }

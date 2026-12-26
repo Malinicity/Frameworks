@@ -1,13 +1,14 @@
 //! The Inspector of a table, which edits the row chosen in its panel, and of a
 //! timeline. Rows and keys have panels of their own.
 
-use super::{act, field, muted, section, types};
+use super::{act, field, muted, section, types, wide};
 use crate::studio::contents::{Msg, RowMsg, RowPart};
 use crate::studio::declare::Act;
 use crate::studio::view::action;
 use crate::studio::{DockTab, Message, Studio};
 use crate::theme;
-use iced::widget::{checkbox, column, row, text, text_input};
+use crate::uniform::uniform;
+use iced::widget::{checkbox, column, text, text_input};
 use iced::{Element, Fill};
 use visual::graph::{Kind, Literal, SymbolId};
 use visual::semantic::{Content, Held, Port, Row, Symbols, Table, Timeline};
@@ -43,11 +44,10 @@ impl Studio {
         let form = column![
             section("State machine"),
             self.name_field(),
-            row![action(
+            wide(action(
                 "Open panel",
                 Some(Message::Dock(DockTab::Animation))
-            )]
-            .spacing(6),
+            )),
             muted(
                 "Its states and transitions are in the panel below the graph. The compiler builds an AnimationTree of them; its parameters are variables of the class."
             ),
@@ -59,7 +59,7 @@ impl Studio {
         let form = column![
             section("Widget"),
             self.name_field(),
-            row![action("Open panel", Some(Message::Dock(DockTab::Widget)))].spacing(6),
+            wide(action("Open panel", Some(Message::Dock(DockTab::Widget)))),
             muted("Its controls and their properties are in the panel below the graph."),
         ];
         self.finish(form, content.id)
@@ -69,7 +69,7 @@ impl Studio {
         let form = column![
             section("Dialogue"),
             self.name_field(),
-            row![action("Open panel", Some(Message::Dock(DockTab::Dialogue)))].spacing(6),
+            wide(action("Open panel", Some(Message::Dock(DockTab::Dialogue)))),
             muted(
                 "Its beats are in the panel below the graph. The compiler writes it as a state machine of the dialogue core."
             ),
@@ -81,11 +81,10 @@ impl Studio {
         let form = column![
             section("State tree"),
             self.name_field(),
-            row![action(
+            wide(action(
                 "Open panel",
                 Some(Message::Dock(DockTab::StateTree))
-            )]
-            .spacing(6),
+            )),
             muted(
                 "Its states are in the panel below the graph. The compiler writes it as Rust of the state tree runtime; a StateTreeRunner node runs it by this name."
             ),
@@ -97,7 +96,7 @@ impl Studio {
         let form = column![
             section("Spatial query"),
             self.name_field(),
-            row![action("Open panel", Some(Message::Dock(DockTab::Query)))].spacing(6),
+            wide(action("Open panel", Some(Message::Dock(DockTab::Query)))),
             muted(
                 "Its points and tests are in the panel below the graph. A state of a state tree runs it, and the StateTreeRunner gives its places by this name."
             ),
@@ -116,13 +115,12 @@ impl Studio {
         let form = column![
             section("Timeline"),
             self.name_field(),
-            super::property("Belongs to", owner),
-            row![
+            field("Belongs to", text(owner).size(12)),
+            uniform([
                 action("Open panel", Some(Message::Dock(DockTab::Timeline))),
                 action("Add node", Some(place)),
-            ]
-            .spacing(6)
-            .wrap(),
+            ])
+            .fill(),
             muted("Its length, tracks and keys are in the panel below the graph."),
         ];
         self.finish(form, content.id)
@@ -141,17 +139,13 @@ impl Studio {
         let mut form = column![
             section("Table"),
             self.name_field(),
-            row![
-                super::property("Rows of", of),
-                action("Open structure", Some(act(Act::Select(table.of)))),
-            ]
-            .spacing(6),
-            row![
+            field("Rows of", text(of).size(12)),
+            wide(action("Open structure", Some(act(Act::Select(table.of))))),
+            uniform([
                 action("Add Get Row", place(Kind::Row(content.id))),
                 action("Add Row Names", place(Kind::Rows(content.id))),
-            ]
-            .spacing(6)
-            .wrap(),
+            ])
+            .fill(),
             section("Row editor"),
         ];
         if fields.is_empty() {
@@ -163,7 +157,10 @@ impl Studio {
             Some(held) => form.push(self.row_form(symbols, fields, held)),
             None => form
                 .push(muted("Choose a row in the Data Table panel."))
-                .push(action("Open panel", Some(Message::Dock(DockTab::Table)))),
+                .push(wide(action(
+                    "Open panel",
+                    Some(Message::Dock(DockTab::Table)),
+                ))),
         };
         self.finish(form, content.id)
     }
@@ -181,7 +178,7 @@ impl Studio {
                 .on_submit(say(RowMsg::Commit(part)))
                 .padding([6, 8])
                 .size(12)
-                .width(150);
+                .width(Fill);
             (name, input)
         };
         let name = state.text(RowPart::Name, || held.name.to_string());
@@ -217,15 +214,11 @@ impl Studio {
             };
             let reset = own.then(|| say(RowMsg::Reset(id)));
             let reset = reset.map(|reset| action("↺", Some(reset)).name("Leave as declared"));
-            form = form.push(field(
-                &port.name,
-                row![control, column(reset.map(Element::from))]
-                    .spacing(4)
-                    .align_y(iced::alignment::Vertical::Center),
-            ));
+            let reset = reset.map(wide);
+            form = form.push(field(&port.name, column![control, reset].spacing(4)));
         }
         form.push(text(DECLARED).size(11).color(theme::colors().muted))
-            .padding([4, 10])
+            .padding([4, 0])
             .width(Fill)
             .into()
     }

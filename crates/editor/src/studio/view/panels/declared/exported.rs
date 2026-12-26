@@ -1,12 +1,12 @@
 //! The Inspector of a member that Godot shows in its own.
 
 use super::forms::{Choice, chooser};
-use super::{act, field, labelled, muted, section};
+use super::{act, field, labelled, muted, section, wide};
 use crate::studio::declare::{Act, Change, Part, text_of};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
-use iced::Element;
 use iced::widget::{checkbox, column, pick_list, text_input};
+use iced::{Element, Fill};
 use visual::authoring::Authoring;
 use visual::semantic::{Accessors, Exported, Hint, Scope, Variable};
 
@@ -91,7 +91,7 @@ impl Studio {
                     .on_submit(change(Change::Commit(part)))
                     .padding([6, 8])
                     .size(12)
-                    .width(190),
+                    .width(Fill),
             ),
         )
     }
@@ -128,7 +128,7 @@ impl Studio {
                 ways.clone(),
                 current.clone(),
                 pick,
-                pick_list(ways, current, pick).text_size(12).width(190),
+                pick_list(ways, current, pick).text_size(12).width(Fill),
             ),
         ));
         match &export.hint {
@@ -177,7 +177,7 @@ impl Studio {
         };
         form.push(owner.map(|class| {
             let ask = super::classes::scenes_of(&class.name);
-            action("Scenes that use the class…", Some(ask))
+            wide(action("Scenes that use the class…", Some(ask)))
         }))
         .into()
     }

@@ -4,6 +4,7 @@ use crate::studio::resize::Edge;
 use crate::studio::run::DebugView;
 use crate::studio::view::{action, chip, icon_action, line, proceed};
 use crate::studio::{DOCK_SCROLL_ID, DockTab, GraphTab, Message, Studio};
+use crate::uniform::uniform;
 use crate::{icons::Icon, theme};
 use iced::widget::{column, container, row, scrollable, space, text};
 use iced::{Element, Fill, Padding};
@@ -19,7 +20,7 @@ fn dock_tab(
     let content = row![icon.view(color), text(label).size(13)]
         .spacing(7)
         .align_y(iced::alignment::Vertical::Center);
-    button(content)
+    button(container(content).align_x(iced::alignment::Horizontal::Center))
         .padding([6, 9])
         .style(theme::tab(active))
         .on_press(message)
@@ -63,7 +64,9 @@ impl Studio {
     /// The tabs of the dock. Those that do not fit go on a second line: none
     /// is out of reach, and the panel that is open shows its tab.
     fn dock_tabs(&self) -> Element<'_, Message> {
-        let mut tabs = row![].spacing(2);
+        let mut tabs = uniform(Vec::<crate::access::Button>::new())
+            .fill()
+            .spacing(2.0);
         for (tab, title, icon) in [
             (DockTab::Diagnostics, "Diagnostics", Icon::Check),
             (DockTab::References, "Find References", Icon::Search),
@@ -91,7 +94,7 @@ impl Studio {
         }
         let hide = icon_action(Icon::Down, "", Some(Message::Diagnostics), false, false)
             .name("Hide the bottom panel");
-        row![container(tabs.wrap().vertical_spacing(3)).width(Fill), hide]
+        row![tabs, hide]
             .align_y(iced::alignment::Vertical::Center)
             .into()
     }

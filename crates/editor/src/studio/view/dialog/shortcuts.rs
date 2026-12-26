@@ -6,10 +6,13 @@ use crate::studio::bindings::{self, Chord, Form, Msg, ROWS};
 use crate::studio::files::Action;
 use crate::studio::{Message, menu};
 use crate::theme;
+use crate::uniform::uniform;
 use iced::widget::{column, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 
 const SLOT_WIDTH: u32 = 116;
+const REMOVE_WIDTH: u32 = 23;
+const RESET_WIDTH: u32 = 42;
 
 fn ask(message: Msg) -> Message {
     file(Action::Keys(message))
@@ -32,7 +35,7 @@ fn titles() -> Vec<String> {
 }
 
 fn small<'a>(label: impl Into<String>, message: Message) -> crate::access::Button<'a> {
-    button(text(label.into()).size(11))
+    button(text(label.into()).size(11).center())
         .padding([4, 6])
         .style(theme::control)
         .on_press(message)
@@ -48,8 +51,9 @@ fn slot<'a>(form: &Form, at: usize, index: usize, chord: Option<Chord>) -> Eleme
     let remove: Element<'a, Message> = match chord {
         Some(_) => small("×", ask(Msg::Remove(at, index)))
             .name("Remove shortcut")
+            .width(REMOVE_WIDTH)
             .into(),
-        None => space().width(23).into(),
+        None => space().width(REMOVE_WIDTH).into(),
     };
     row![change, remove].spacing(2).into()
 }
@@ -67,8 +71,10 @@ fn asked<'a>(form: &Form, titles: &[String]) -> Option<Element<'a, Message>> {
                 .size(12)
                 .color(theme::colors().red)
                 .width(Fill),
-            small("Reassign", ask(Msg::Reassign)),
-            small("Keep", ask(Msg::Keep)),
+            uniform([
+                small("Reassign", ask(Msg::Reassign)),
+                small("Keep", ask(Msg::Keep)),
+            ]),
         ];
         return Some(choices.spacing(6).into());
     }
@@ -101,8 +107,10 @@ pub(super) fn editor(form: &Form) -> Element<'_, Message> {
         }
         let [first, other] = slots;
         let reset: Element<'_, Message> = match map.changed(at) {
-            Some(_) => small("Reset", ask(Msg::Reset(at))).into(),
-            None => space().width(42).into(),
+            Some(_) => small("Reset", ask(Msg::Reset(at)))
+                .width(RESET_WIDTH)
+                .into(),
+            None => space().width(RESET_WIDTH).into(),
         };
         list = list.push(
             row![

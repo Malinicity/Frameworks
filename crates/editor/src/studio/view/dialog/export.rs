@@ -5,9 +5,10 @@ use crate::access::button;
 use crate::studio::Message;
 use crate::studio::build::{Event, Form, Msg};
 use crate::theme;
+use crate::uniform::uniform;
 use builder::Profile;
 use iced::Element;
-use iced::widget::{column, row, text, text_input};
+use iced::widget::{column, text, text_input};
 
 fn say(event: Event) -> Message {
     Message::Build(Msg::Export(event))
@@ -15,25 +16,22 @@ fn say(event: Event) -> Message {
 
 pub(super) fn export(form: &Form) -> Element<'_, Message> {
     let colors = theme::colors();
-    let mut presets = row![].spacing(6);
-    for (at, preset) in form.presets.iter().enumerate() {
-        presets = presets.push(
-            button(text(&preset.name).size(12))
-                .padding([5, 10])
-                .style(if at == form.chosen {
-                    theme::selected
-                } else {
-                    theme::flat
-                })
-                .on_press(say(Event::Preset(at))),
-        );
-    }
+    let presets = uniform(form.presets.iter().enumerate().map(|(at, preset)| {
+        button(text(&preset.name).size(12).center())
+            .padding([5, 10])
+            .style(if at == form.chosen {
+                theme::selected
+            } else {
+                theme::flat
+            })
+            .on_press(say(Event::Preset(at)))
+    }));
     let mut body = column![
         message_text(
             "The saved documents of the project are built and installed in it, and Godot packages the game. A game that is already there stays until the new one is complete."
         ),
         category("Export"),
-        field("Preset of the project", presets.wrap()),
+        field("Preset of the project", presets),
         field(
             "Game",
             crate::access::field(

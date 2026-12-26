@@ -9,6 +9,9 @@ use crate::theme;
 use iced::widget::{Column, column, row, text};
 use iced::{Element, Fill};
 
+/// One width for "Watch", "Unwatch" and "Remove".
+const SWITCH: u32 = 80;
+
 impl Studio {
     pub(super) fn values_view(&self) -> Column<'_, Message> {
         let shown = self.run.held.levels.get(self.run.held.shown);
@@ -94,7 +97,7 @@ fn value_row<'a>(
 ) -> Element<'a, Message> {
     let head = row![
         text(name).size(12).width(Fill),
-        chip(label, Some(Message::Run(Msg::Watch(target, of))), false),
+        chip(label, Some(Message::Run(Msg::Watch(target, of))), false).width(SWITCH),
     ]
     .spacing(8)
     .align_y(iced::alignment::Vertical::Center);

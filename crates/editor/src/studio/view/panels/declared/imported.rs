@@ -1,11 +1,12 @@
 //! The Inspector for a class that another document declares.
 
-use super::{act, labelled, muted, section};
+use super::{act, labelled, muted, section, wide};
 use crate::studio::declare::{Act, declared_name};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
+use crate::uniform::uniform;
 use iced::Element;
-use iced::widget::{column, row, text};
+use iced::widget::{column, text};
 use visual::authoring::{Authoring, ImportedClass, Member, MemberKind};
 use visual::graph::{Kind, SymbolId};
 
@@ -39,11 +40,10 @@ impl Studio {
         if let Some(name) = declared_name(authoring, id) {
             form = form.push(text(name).size(13));
         }
-        let mut add = row![].spacing(6);
-        for (label, kind) in uses {
-            add = add.push(action(label, Some(act(Act::Place(*kind)))));
-        }
-        form = form.push(add.wrap());
+        let add = uses
+            .iter()
+            .map(|&(label, kind)| action(label, Some(act(Act::Place(kind)))));
+        form = form.push(uniform(add).fill());
         let typed = |name: &str, ty| {
             let mut line = labelled(name, " : ");
             line.push_str(&symbols.type_name(ty));
@@ -67,7 +67,7 @@ impl Studio {
         if symbols.origin(id).is_some() {
             form = form
                 .push(muted("Another document declares this. Change it there."))
-                .push(action("Take it again", Some(act(Act::TakeAgain(id)))));
+                .push(wide(action("Take it again", Some(act(Act::TakeAgain(id))))));
         }
         self.finish(form, id)
     }
@@ -132,7 +132,7 @@ impl Studio {
                     } else {
                         "Update members"
                     };
-                    form = form.push(action(label, Some(act(Act::TakeMembers(id)))));
+                    form = form.push(wide(action(label, Some(act(Act::TakeMembers(id))))));
                 }
             }
         }
@@ -142,10 +142,10 @@ impl Studio {
             form = form.push(text(note).size(12));
         }
         if !import.withheld.is_empty() {
-            form = form.push(action(
+            form = form.push(wide(action(
                 "Take their types too",
                 Some(act(Act::TakeTypes(id))),
-            ));
+            )));
         }
         Some(self.finish(form, id))
     }

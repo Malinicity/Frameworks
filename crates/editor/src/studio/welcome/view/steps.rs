@@ -9,8 +9,9 @@ use crate::studio::welcome::enter::TRUST_ID;
 use crate::studio::welcome::{Candidate, Decision, Interrupted, Msg, Request, Shown, Step};
 use crate::studio::{Message, Studio};
 use crate::theme;
+use crate::uniform::uniform;
 use iced::Element;
-use iced::widget::{Column, column, container, row, text};
+use iced::widget::{Column, column, container, text};
 use std::path::Path;
 
 /// How many documents of a folder are named.
@@ -99,15 +100,15 @@ impl Studio {
         let Shown::Trust(candidate) = self.hub.shown() else {
             return Sheet::new("Trust Project", column![]).back(Vec::new());
         };
-        let choices = row![
+        let choices = uniform([
             primary("Open in Safe Mode", Some(hub(Msg::OpenSafe))),
             press("Trust and Open", Some(hub(Msg::TrustAndOpen))),
             press("Cancel", Some(hub(Msg::Cancel))),
-        ]
-        .spacing(8);
+        ])
+        .spacing(8.0);
         let body = column![place(candidate.root()), text(WARNING).size(13)].spacing(12);
         let mut sheet = Sheet::new("Trust Project", body);
-        sheet.answers = vec![container(choices.wrap()).id(TRUST_ID).into()];
+        sheet.answers = vec![container(choices).id(TRUST_ID).into()];
         sheet
     }
 

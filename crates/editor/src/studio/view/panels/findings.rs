@@ -6,8 +6,9 @@ use crate::studio::declare::{Act, full_name};
 use crate::studio::view::chip;
 use crate::studio::{Message, Studio};
 use crate::theme;
-use iced::widget::{Row, column, container, row, scrollable, text};
-use iced::{Element, Fill};
+use crate::uniform::{Uniform, uniform};
+use iced::widget::{column, container, row, scrollable, text};
+use iced::{Element, Fill, Length};
 use visual::authoring::{Authoring, Code, Diagnostic, Severity};
 use visual::document::GraphId;
 
@@ -48,17 +49,34 @@ fn listed(findings: &[Diagnostic], filter: Filter) -> impl Iterator<Item = &Diag
 
 /// A switch for each severity found. One that is off stays, so that it can be
 /// turned on again.
-fn switches(findings: &[Diagnostic], filter: Filter) -> Row<'static, Message> {
-    let mut held = row![].spacing(8);
-    for severity in Group::ALL {
-        let shown = filter.shows(severity);
+fn switches(findings: &[Diagnostic], filter: Filter) -> Uniform<'static, Message> {
+    let found = Group::ALL.into_iter().filter(|severity| {
         let mut found = findings.iter();
-        if !shown || found.any(|held| group(held.code.severity()) == severity) {
-            let toggle = Some(Message::Build(Msg::ShowFinding(severity)));
-            held = held.push(chip(severity.label(), toggle, shown));
-        }
-    }
-    held
+        !filter.shows(*severity) || found.any(|held| group(held.code.severity()) == *severity)
+    });
+    uniform(found.map(|severity| {
+        let toggle = Some(Message::Build(Msg::ShowFinding(severity)));
+        chip(severity.label(), toggle, filter.shows(severity))
+    }))
+}
+
+/// A row of a result list: the whole row is pressed and its words start at the
+/// same edge as those of the rows around it.
+pub(super) fn result_row<'a>(
+    words: impl text::IntoFragment<'a>,
+    message: Option<Message>,
+    active: bool,
+) -> crate::access::Button<'a> {
+    crate::access::button(text(words).size(13))
+        .padding([5, 8])
+        .width(Fill)
+        .clip(true)
+        .style(if active {
+            theme::selected
+        } else {
+            theme::raised
+        })
+        .on_press_maybe(message)
 }
 
 impl Studio {
@@ -103,11 +121,12 @@ impl Studio {
                 row![
                     text(finding.code.id()).size(11).color(color).width(52),
                     text(severity.label()).size(11).color(color).width(54),
-                    container(chip(message, Some(target), false).width(Fill).clip(true))
-                        .width(Fill),
+                    container(result_row(message, Some(target), false))
+                        .width(Length::FillPortion(3)),
                     text(subject(authoring, finding))
                         .size(11)
-                        .color(theme::colors().muted),
+                        .color(theme::colors().muted)
+                        .width(Length::FillPortion(2)),
                 ]
                 .spacing(8)
                 .align_y(iced::alignment::Vertical::Center),
@@ -139,10 +158,11 @@ impl Studio {
                         .size(11)
                         .color(theme::colors().muted)
                         .width(84),
-                    container(chip(label, target, false).width(Fill).clip(true)).width(Fill),
+                    container(result_row(label, target, false)).width(Length::FillPortion(3)),
                     text(graph_name(authoring, reference.graph))
                         .size(11)
-                        .color(theme::colors().muted),
+                        .color(theme::colors().muted)
+                        .width(Length::FillPortion(1)),
                 ]
                 .spacing(8)
                 .align_y(iced::alignment::Vertical::Center),

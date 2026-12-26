@@ -10,6 +10,7 @@ use crate::studio::navigate::Go;
 use crate::studio::resize::Edge;
 use crate::studio::workspace::Document;
 use crate::studio::{Message, Studio};
+use crate::uniform::uniform;
 use crate::{icons::Icon, theme};
 use iced::widget::{column, container, row, space, text};
 use iced::{Element, Fill};
@@ -17,6 +18,8 @@ use iced::{Element, Fill};
 const TOOLBAR_HEIGHT: u32 = 46;
 const TAB_HEIGHT: u32 = 35;
 const CRUMB_HEIGHT: u32 = 38;
+/// The buttons of the toolbar that carry words are all this wide.
+const COMMAND_WIDTH: u32 = 96;
 
 fn separator() -> Element<'static, Message> {
     container(space::vertical())
@@ -51,7 +54,8 @@ impl Studio {
                 Command::File(FileCommand::Save).message(self),
                 false,
                 true
-            ),
+            )
+            .width(COMMAND_WIDTH),
             text(crate::studio::bindings::shown(Command::File(
                 FileCommand::Save
             )))
@@ -67,28 +71,31 @@ impl Studio {
                 Command::Validate.message(self),
                 false,
                 true
-            ),
+            )
+            .width(COMMAND_WIDTH),
             text("Build:").size(12).color(theme::colors().muted),
             action(
                 self.build.profile_label(),
                 Some(Message::Build(build::Msg::Profile))
             )
             .name("Build profile")
-            .width(108),
+            .width(COMMAND_WIDTH),
             icon_action(
                 Icon::Play,
                 "Run",
                 Command::Run.message(self).filter(|_| !self.run.running()),
                 self.run.running(),
                 true
-            ),
+            )
+            .width(COMMAND_WIDTH),
             icon_action(
                 Icon::Stop,
                 "Stop",
                 Command::StopRun.message(self),
                 false,
                 true
-            ),
+            )
+            .width(COMMAND_WIDTH),
             // After the buttons: its words change, and they must not move.
             text(self.build_label())
                 .size(11)
@@ -225,11 +232,10 @@ impl Studio {
     /// one, and nothing that belongs to the example kept behind it.
     fn bare_body(&self) -> Element<'_, Message> {
         let command = |command| Command::File(command).message(self);
-        let choices = row![
+        let choices = uniform([
             action("Open Document", command(FileCommand::Open)),
             action("New Document", command(FileCommand::New)),
-        ]
-        .spacing(8);
+        ]);
         let panel = column![
             text("This project has no visual documents").size(15),
             choices

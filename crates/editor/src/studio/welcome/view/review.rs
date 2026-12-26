@@ -10,6 +10,7 @@ use crate::studio::welcome::adopt::{Msg as Review, PAGE};
 use crate::studio::welcome::{Candidate, Msg, Request};
 use crate::studio::{Message, Studio};
 use crate::theme;
+use crate::uniform::uniform;
 use iced::widget::{Column, checkbox, column, row, scrollable, text};
 use iced::{Element, Fill, FillPortion};
 use std::path::Path;
@@ -156,28 +157,30 @@ impl Studio {
         };
         let (plan, options) = (&held.plan, held.options);
         let free = !adoption.writing();
-        let ways = column![
+        let ways = uniform([
             way(
                 "Create visual workspace",
                 "Create visual workspace, selected",
                 true,
                 options.workspace,
-                free
+                free,
             ),
             way(
                 "Register without visual documents",
                 "Register without visual documents, selected",
                 false,
                 options.workspace,
-                free
+                free,
             ),
-        ]
-        .spacing(8);
+        ])
+        .fill()
+        .spacing(8.0);
         let candidates = !plan.classes().is_empty();
         let mut body = column![frame::category("Decisions"), ways].spacing(8);
         if !plan.catalog() {
             let prepare = free.then(|| hub(Msg::PrepareCatalog));
-            body = body.push(press("Prepare Catalog from Home", prepare));
+            let prepare = press("Prepare Catalog from Home", prepare);
+            body = body.push(uniform([prepare]).fill());
         }
         if options.workspace
             && let Some(why) = plan.graphs()
@@ -262,7 +265,7 @@ impl Studio {
             .map(|page| review(Review::Page(page)));
         let next = held.page.saturating_add(1);
         let next = (next < held.pages()).then(|| review(Review::Page(next)));
-        let pages = row![press("Previous", previous), press("Next", next)].spacing(8);
+        let pages = uniform([press("Previous", previous), press("Next", next)]).spacing(8.0);
         let mut body = column![text(counted).size(13).font(theme::strong()), pages].spacing(8);
         for found in shown {
             let title = text(&found.title)

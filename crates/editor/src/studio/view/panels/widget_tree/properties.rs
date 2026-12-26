@@ -8,8 +8,9 @@ use crate::studio::contents::{
 };
 use crate::studio::{Message, Studio};
 use crate::theme;
+use crate::uniform::uniform;
 use iced::Element;
-use iced::widget::{column, row, text};
+use iced::widget::{column, container, row, text};
 use visual::graph::SymbolId;
 use visual::semantic::{
     Edges, FocusMode, MouseFilter, PartId, Sizing, Widget, WidgetClass, WidgetNode, WidgetSide,
@@ -17,7 +18,8 @@ use visual::semantic::{
 };
 
 const WIDE: u32 = 220;
-const NARROW: u32 = 90;
+/// Two of these and the space between them are as wide as one `WIDE`.
+const NARROW: u32 = 106;
 
 /// The anchor presets of Godot's `Control`, in its order: left, top, right and
 /// bottom. A preset sets the anchors and leaves the offsets.
@@ -302,25 +304,28 @@ impl Studio {
         ];
         for (axis, label, expand) in axes {
             let held = widget_flags(node, axis);
-            let mut line = row![muted(label)]
-                .spacing(4)
-                .align_y(iced::alignment::Vertical::Center);
-            for sizing in Sizing::ALL {
+            let flags = Sizing::ALL.into_iter().map(|sizing| {
                 let style = if held.sizing == sizing {
                     theme::selected
                 } else {
                     theme::control
                 };
                 let name = sizing_name(sizing);
-                let entry = button(text(name).size(11))
+                button(text(name).size(11).center())
                     .padding([3, 7])
                     .style(style)
-                    .on_press(say(WidgetMsg::Sizing(axis, sizing)));
-                line = line.push(entry);
-            }
-            line = line.push(toggle(expand, held.expand, move |expand| {
-                say(WidgetMsg::Expand(axis, expand))
-            }));
+                    .on_press(say(WidgetMsg::Sizing(axis, sizing)))
+            });
+            // Axis names of one width, so the flags of both start at one place.
+            let line = row![
+                container(muted(label)).width(NARROW),
+                uniform(flags).spacing(4.0),
+                toggle(expand, held.expand, move |expand| {
+                    say(WidgetMsg::Expand(axis, expand))
+                }),
+            ]
+            .spacing(4)
+            .align_y(iced::alignment::Vertical::Center);
             sizes = sizes.push(line.wrap());
         }
         sizes.into()

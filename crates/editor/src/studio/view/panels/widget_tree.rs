@@ -7,8 +7,9 @@ use crate::studio::contents::{Msg, WidgetMsg, WidgetPick, widget_instance_of};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
-use iced::widget::{column, container, mouse_area, row, scrollable, space, text};
-use iced::{Element, Fill, FillPortion};
+use crate::uniform::uniform;
+use iced::widget::{column, container, mouse_area, row, scrollable, text};
+use iced::{Element, Fill, FillPortion, Padding};
 use std::collections::BTreeSet;
 use visual::semantic::{PartId, Widget, WidgetClass, WidgetFault, WidgetNode};
 
@@ -21,8 +22,7 @@ mod pixels;
 mod preview;
 mod properties;
 
-const OUTLINE: u32 = 200;
-const INDENT: u32 = 16;
+const INDENT: f32 = 16.0;
 
 const fn say(message: WidgetMsg) -> Message {
     Message::Content(Msg::Widget(message))
@@ -41,20 +41,22 @@ fn classes() -> Vec<Offer> {
 
 /// The same classes as handles to drag onto the picture.
 fn carried<'a>() -> Element<'a, Message> {
-    let mut held = row![text("Drag onto the picture:").size(11)].spacing(4);
-    for class in WidgetClass::ALL {
-        let name = container(text(class.engine_class()).size(11))
+    let handles = WidgetClass::ALL.into_iter().map(|class| {
+        let name = container(text(class.engine_class()).size(11).center())
             .padding([2, 6])
             .style(container::bordered_box);
         let take = Message::Designer(crate::studio::designer::Msg::Carry(class));
-        let handle = mouse_area(name)
+        mouse_area(name)
             .interaction(iced::mouse::Interaction::Grab)
             .on_press(take)
             // Let go where it was taken: nothing is carried on.
-            .on_release(Message::Designer(crate::studio::designer::Msg::Uncarry));
-        held = held.push(handle);
-    }
-    held.wrap().into()
+            .on_release(Message::Designer(crate::studio::designer::Msg::Uncarry))
+    });
+    let label = text("Drag onto the picture:").size(11);
+    row![label, uniform(handles).spacing(4.0)]
+        .spacing(4)
+        .align_y(iced::alignment::Vertical::Center)
+        .into()
 }
 
 /// The controls `node` can be moved under: all but itself, what it holds, an
@@ -156,13 +158,13 @@ impl Studio {
         let body = row![
             scrollable(self.widget_outline(widget, node.id))
                 .height(Fill)
-                .width(OUTLINE),
+                .width(FillPortion(1)),
             container(self.widget_preview(widget, node.id))
                 .height(Fill)
-                .width(FillPortion(3)),
+                .width(FillPortion(2)),
             scrollable(self.control_fields(widget, node))
                 .height(Fill)
-                .width(FillPortion(2)),
+                .width(FillPortion(1)),
         ];
         column![
             self.widget_tools(widget, node),
@@ -191,10 +193,10 @@ impl Studio {
             WidgetMsg::Shift(false),
         );
         let movable = !parents(widget, node).is_empty();
-        row![
+        let tools = uniform([
             action(
                 "+  Child control…",
-                when(node.widget.is_none(), WidgetMsg::Pick(WidgetPick::Class))
+                when(node.widget.is_none(), WidgetMsg::Pick(WidgetPick::Class)),
             ),
             action("Duplicate", when(below.is_some(), WidgetMsg::Duplicate)),
             action("Delete control", when(below.is_some(), WidgetMsg::Remove)),
@@ -202,13 +204,10 @@ impl Studio {
             action("Move down", down),
             action(
                 "Move under…",
-                when(movable, WidgetMsg::Pick(WidgetPick::Parent))
+                when(movable, WidgetMsg::Pick(WidgetPick::Parent)),
             ),
-        ]
-        .spacing(6)
-        .padding([4, 10])
-        .align_y(iced::alignment::Vertical::Center)
-        .into()
+        ]);
+        container(tools).padding([4, 10]).into()
     }
 
     fn widget_outline<'a>(&self, widget: &Widget, chosen: PartId) -> Element<'a, Message> {
@@ -230,8 +229,8 @@ impl Studio {
             .collect();
         let mut outline = column![].spacing(2).padding([4, 10]);
         for node in &widget.nodes {
-            let levels = u32::try_from(widget.depth(node.id).saturating_sub(1));
-            let indent = levels.map_or(0, |levels| levels * INDENT);
+            let levels = u16::try_from(widget.depth(node.id).saturating_sub(1));
+            let indent = levels.map_or(0.0, f32::from) * INDENT;
             let style = if node.id == chosen {
                 theme::selected
             } else {
@@ -239,11 +238,16 @@ impl Studio {
             };
             let name = self.entry_name(node, broken.contains(&node.id));
             let entry = button(text(name).size(12))
-                .padding([4, 8])
+                .padding(Padding {
+                    top: 4.0,
+                    right: 8.0,
+                    bottom: 4.0,
+                    left: 8.0 + indent,
+                })
                 .width(Fill)
                 .style(style)
                 .on_press(say(WidgetMsg::Open(node.id)));
-            outline = outline.push(row![space::horizontal().width(indent), entry]);
+            outline = outline.push(entry);
         }
         outline.into()
     }

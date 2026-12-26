@@ -30,17 +30,20 @@ use crate::storage::{self, Expect, draft};
 use crate::studio::files::{Action, After, Choice, Control, Dialog, Recovery};
 use crate::studio::{Message, Studio};
 use crate::theme;
+use crate::uniform::uniform;
 use iced::widget::{column, container, row, scrollable, text};
 use iced::{Element, Fill, Theme};
 
 const LIST_HEIGHT: u32 = 260;
+/// What each button of a draft takes, the same in every row.
+const DRAFT_BUTTON: f32 = 132.0;
 
 fn file(action: Action) -> Message {
     Message::File(action)
 }
 
 fn primary(label: &str, message: Option<Message>) -> Element<'_, Message> {
-    button(text(label).size(13))
+    button(text(label).size(13).center())
         .padding([6, 14])
         .style(theme::primary)
         .on_press_maybe(message)
@@ -63,7 +66,7 @@ impl Buttons {
         style: fn(&Theme, iced::widget::button::Status) -> iced::widget::button::Style,
     ) -> Element<'_, Message> {
         let ringed = self.0 == Some(control);
-        button(text(label).size(13))
+        button(text(label).size(13).center())
             .padding([6, 14])
             .style(move |theme, status| {
                 let style = style(theme, status);
@@ -308,6 +311,14 @@ fn confirm(
     )
 }
 
+fn draft_buttons(buttons: Vec<Element<'_, Message>>) -> Element<'_, Message> {
+    let count = buttons.len() as f32;
+    let width = DRAFT_BUTTON * count + 8.0 * (count - 1.0).max(0.0);
+    container(uniform(buttons).spacing(8.0).fill())
+        .width(width)
+        .into()
+}
+
 fn draft_row(
     index: usize,
     found: &draft::Found,
@@ -344,14 +355,13 @@ fn draft_row(
             }
             content = content.push(summary);
             let mut buttons =
-                row![keys.primary("Recover", Control::Recovery(Choice::Recover(index)))].spacing(8);
+                vec![keys.primary("Recover", Control::Recovery(Choice::Recover(index)))];
             if saved.origin.is_some() {
-                buttons = buttons
+                buttons
                     .push(keys.secondary("Keep both", Control::Recovery(Choice::KeepBoth(index))));
             }
-            content = content.push(
-                buttons.push(keys.secondary(discard, Control::Recovery(Choice::Discard(index)))),
-            );
+            buttons.push(keys.secondary(discard, Control::Recovery(Choice::Discard(index))));
+            content = content.push(draft_buttons(buttons));
         }
         Err(error) => {
             content = content
@@ -361,7 +371,10 @@ fn draft_row(
                         .size(11)
                         .color(theme::colors().muted),
                 )
-                .push(keys.secondary(discard, Control::Recovery(Choice::Discard(index))));
+                .push(draft_buttons(vec![keys.secondary(
+                    discard,
+                    Control::Recovery(Choice::Discard(index)),
+                )]));
         }
     }
     container(content)

@@ -1,10 +1,12 @@
 //! The generated source and the output of compiling and building.
 
 use super::dock::{scroll, visible_rows};
+use super::findings::result_row;
 use super::property;
 use crate::studio::build::{Group, Line, Msg, Target, listed, summary};
 use crate::studio::view::{action, chip, icon_action};
 use crate::studio::{DOCK_SCROLL_ID, DockTab, Message, Studio};
+use crate::uniform::uniform;
 use crate::{icons::Icon, theme};
 use builder::Level;
 use iced::widget::{column, container, row, scrollable, space, text};
@@ -18,18 +20,18 @@ impl Studio {
     pub(in crate::studio) fn generated_source(&self) -> Option<Element<'_, Message>> {
         let generated = self.build.generated.as_ref()?;
         let mono = iced::Font::with_name("Consolas");
-        let mut files = row![].spacing(4);
-        for (index, file) in generated.files.iter().enumerate() {
+        let files = uniform(generated.files.iter().enumerate().map(|(index, file)| {
             let name = match file.path.rsplit(['/', '\\']).next() {
                 Some(tail) => tail,
                 None => &file.path,
             };
-            files = files.push(chip(
+            chip(
                 name,
                 Some(Message::Build(Msg::File(index))),
                 index == self.build.file,
-            ));
-        }
+            )
+        }))
+        .spacing(4);
         let shown = generated.files.get(self.build.file)?;
         let rows: Vec<&str> = shown.text.lines().collect();
         let range = visible_rows(rows.len(), self.dock_scroll, ROW);
@@ -151,15 +153,15 @@ impl Studio {
         if let Some(counted) = summary(&self.build.lines) {
             held = held.push(text(counted).size(12));
         }
-        for group in Group::ALL {
-            let shown = self.build.filter.shows(group);
+        let found = Group::ALL.into_iter().filter(|group| {
             let mut lines = self.build.lines.iter().chain(&self.run.live);
-            if !shown || lines.any(|line| Group::of(line.level) == group) {
-                let toggle = Some(Message::Build(Msg::Show(group)));
-                held = held.push(chip(group.label(), toggle, shown));
-            }
-        }
-        held.into()
+            !self.build.filter.shows(*group) || lines.any(|line| Group::of(line.level) == *group)
+        });
+        let switches = uniform(found.map(|group| {
+            let toggle = Some(Message::Build(Msg::Show(group)));
+            chip(group.label(), toggle, self.build.filter.shows(group))
+        }));
+        held.push(switches.spacing(8)).into()
     }
 }
 
@@ -177,7 +179,7 @@ fn output_line(held: &Line) -> Element<'_, Message> {
     let go = held.target.map(Target::message);
     row![
         text(label).size(11).color(color).width(54),
-        container(chip(&held.text, go, false).width(Fill).clip(true)).width(Fill),
+        result_row(&held.text, go, false),
     ]
     .spacing(8)
     .into()

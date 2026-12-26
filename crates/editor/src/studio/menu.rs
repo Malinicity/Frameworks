@@ -249,13 +249,10 @@ fn entries(menu: Menu) -> &'static [Entry] {
 }
 
 impl Menu {
+    /// Every name of the bar takes the width of the longest, so they stand
+    /// evenly.
     pub(super) const fn width(self) -> f32 {
-        match self {
-            Self::File | Self::Edit | Self::View | Self::Help => 48.0,
-            Self::Graph | Self::Build | Self::Tools => 58.0,
-            Self::Refactor => 74.0,
-            Self::Debug => 62.0,
-        }
+        74.0
     }
 
     pub(super) fn offset(self) -> f32 {
