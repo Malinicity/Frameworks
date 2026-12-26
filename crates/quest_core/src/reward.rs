@@ -1,13 +1,16 @@
-//! Paying a quest: items, effects, tags, abilities and events, whole or not at all.
+//! Paying a quest: items, effects, tags, abilities and events, whole or not at all. A quest
+//! that neither counts nor moves items needs no inventory.
 
-use crate::ids::RewardId;
+use crate::book::{Book, Failure, Goal};
+use crate::ids::{LevelKey, QuestId, RewardId};
+use crate::log::{QuestLog, QuestState};
 use gas_core::effects::EffectDefinition;
 use gas_core::identity::EntityId;
 use gas_core::signals::{EventData, Origin};
 use gas_core::tags::TagId;
 use gas_core::world::{AbilityDefinition, World};
 use inventory_core::equipment::{Bundle, GrantRefusal, Grants, Kind};
-use inventory_core::{Inventory, InventoryError, Need, Offer};
+use inventory_core::{Inventory, InventoryError, ItemProtoId, Need, Offer};
 use std::rc::Rc;
 
 /// What one quest pays.
@@ -26,6 +29,14 @@ pub struct Reward {
     pub events: Vec<EventData>,
 }
 
+impl Reward {
+    /// Whether paying it takes or gives items.
+    #[must_use]
+    pub fn moves_items(&self) -> bool {
+        !self.take.is_empty() || !self.give.is_empty()
+    }
+}
+
 /// Why a reward was not paid. Nothing was changed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RewardRefusal {
@@ -33,6 +44,8 @@ pub enum RewardRefusal {
     NoOwner,
     /// The inventory cannot take the exchange.
     Inventory(InventoryError),
+    /// The reward takes or gives items and there is no inventory.
+    NoInventory,
     /// The owner has no room for the effects, tags or abilities.
     NoRoom,
     /// The core refused a step; what was done was undone.
@@ -75,16 +88,57 @@ impl Rewards {
         self.table.get(usize::try_from(id.0).ok()?)
     }
 
+    /// Whether `quest` asks for items or pays in them: it counts one of the `followed`
+    /// levels, those that follow an inventory, or its reward moves items.
+    #[must_use]
+    pub fn needs_inventory(
+        &self,
+        book: &Book,
+        followed: &[(ItemProtoId, LevelKey)],
+        quest: QuestId,
+    ) -> bool {
+        let Some(def) = book.get(quest) else {
+            return false;
+        };
+        let counts = |key: LevelKey| followed.iter().any(|(_, held)| *held == key);
+        def.objectives
+            .iter()
+            .any(|held| matches!(held.goal, Goal::Level { key, .. } if counts(key)))
+            || def
+                .fail_when
+                .iter()
+                .any(|held| matches!(held, Failure::Level { key, .. } if counts(*key)))
+            || def
+                .reward
+                .and_then(|id| self.get(id))
+                .is_some_and(Reward::moves_items)
+    }
+
+    /// Whether a log taken from a save stands with no inventory to read: nothing in it was
+    /// counted from one and no quest under way needs one.
+    #[must_use]
+    pub fn stands_without_inventory(
+        &self,
+        log: &QuestLog,
+        followed: &[(ItemProtoId, LevelKey)],
+    ) -> bool {
+        followed.iter().all(|(_, key)| log.level(*key) == 0)
+            && log
+                .quests_in(QuestState::Active)
+                .all(|quest| !self.needs_inventory(log.book(), followed, quest))
+    }
+
     /// Pays the reward of `id` to `owner`: checks everything first, then
     /// changes the inventory and the entity, undoing all of it if a step the
-    /// check could not foresee is refused.
+    /// check could not foresee is refused. A reward that moves no items needs
+    /// no inventory.
     pub fn pay(
         &self,
         id: RewardId,
         origin: Origin,
         world: &mut World,
         owner: EntityId,
-        inventory: &mut Inventory,
+        inventory: Option<&mut Inventory>,
     ) -> Result<Paid, RewardRefusal> {
         let reward = self.get(id).ok_or(RewardRefusal::Unknown)?;
         let bundle = Bundle {
@@ -109,18 +163,27 @@ impl Rewards {
         {
             return Err(RewardRefusal::NoRoom);
         }
-        inventory
-            .can_exchange(&reward.take, &reward.give)
-            .map_err(RewardRefusal::Inventory)?;
-        let backup = inventory.clone();
-        inventory
-            .exchange(&reward.take, &reward.give)
-            .map_err(RewardRefusal::Inventory)?;
+        let items = match inventory {
+            _ if !reward.moves_items() => None,
+            None => return Err(RewardRefusal::NoInventory),
+            Some(inventory) => {
+                inventory
+                    .can_exchange(&reward.take, &reward.give)
+                    .map_err(RewardRefusal::Inventory)?;
+                let backup = inventory.clone();
+                inventory
+                    .exchange(&reward.take, &reward.give)
+                    .map_err(RewardRefusal::Inventory)?;
+                Some((inventory, backup))
+            }
+        };
         // Paid for good: the receipt is spent here and nothing can undo it later.
         match Grants::bring(world, owner, &bundle) {
             Ok(receipt) => receipt.commit_permanent(),
             Err(failed) => {
-                *inventory = backup;
+                if let Some((inventory, backup)) = items {
+                    *inventory = backup;
+                }
                 return Err(refusal(failed));
             }
         }

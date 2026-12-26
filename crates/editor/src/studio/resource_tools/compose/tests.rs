@@ -71,6 +71,11 @@ impl Desk {
         Ok(())
     }
 
+    fn unfolded(&self) -> Result<(Option<usize>, bool), &'static str> {
+        let state = self.studio.composition().ok_or("not read")?;
+        Ok((state.chosen(), state.unfolded))
+    }
+
     fn typed(&mut self, field: Field, text: &str) {
         self.say(Msg::Type(field, text.to_owned()));
     }
@@ -124,6 +129,50 @@ fn the_hierarchy_marks_instances_and_what_comes_from_them() -> Outcome {
     assert_eq!(held.class, "Node2D");
     let inner = tree.find("Held/Inner").and_then(|at| tree.node(at));
     assert_eq!(inner.map(|node| &node.origin), Some(&Origin::Within));
+    Ok(())
+}
+
+#[test]
+fn a_node_row_unfolds_on_the_node_it_chooses_and_folds_again() -> Outcome {
+    let mut desk = Desk::open()?;
+    let at = |desk: &Desk, path| desk.studio.composition()?.tree.find(path);
+    desk.say(Msg::Unfold("A".into()));
+    assert_eq!(desk.unfolded()?, (at(&desk, "A"), true));
+    desk.typed(Field::Position, "1, 2");
+    desk.say(Msg::Unfold("A".into()));
+    assert_eq!(desk.unfolded()?, (at(&desk, "A"), false));
+    assert_eq!(desk.state()?.typed.position, "1, 2");
+    desk.say(Msg::Unfold("A".into()));
+    desk.say(Msg::Select("B".into()));
+    assert_eq!(desk.unfolded()?, (at(&desk, "B"), false));
+    // Running a tool from the row leaves it folded.
+    desk.say(Msg::Unfold("B".into()));
+    drop(
+        desk.studio
+            .update(Message::ResourceTools(Tools::Run { tool: 0, on: None })),
+    );
+    assert_eq!(desk.unfolded()?, (at(&desk, "B"), false));
+    Ok(())
+}
+
+#[test]
+fn a_tool_is_run_only_on_a_node_that_the_scene_on_disk_has_at_that_place() -> Outcome {
+    let mut desk = Desk::open()?;
+    let on = |path: &str| (String::from("res://top.tscn"), String::from(path));
+    assert_eq!(desk.state()?.runnable("Held/Inner"), Ok(on("Held/Inner")));
+    // A step to a node changed inside an instance is shown and written nowhere.
+    let deeper = [TOP, "\n[node name=\"Hand\" parent=\"Held/Arm\"]\n"].concat();
+    fs::write(desk.scratch.file("top.tscn"), deeper)?;
+    desk.read()?;
+    assert!(desk.places()?.contains(&String::from("Held/Arm")));
+    assert!(desk.state()?.runnable("Held/Arm").is_err());
+    // With edits staged a place of the hierarchy may name another node of the file.
+    desk.say(Msg::Select("B".into()));
+    desk.say(Msg::Remove);
+    assert_eq!(desk.state()?.staged.len(), 1);
+    assert!(desk.state()?.runnable("A").is_err());
+    desk.say(Msg::Discard);
+    assert_eq!(desk.state()?.runnable("A"), Ok(on("A")));
     Ok(())
 }
 
@@ -338,9 +387,10 @@ fn what_was_previewed_is_applied_once_and_can_be_undone() -> Outcome {
         .as_ref()
         .ok_or("nothing written")?;
     let operation = held.operation;
-    let (batch, direction) = held.batch.as_ref().ok_or("no batch")?;
+    let (change, direction) = held.batch.as_ref().ok_or("no batch")?;
     assert_eq!(*direction, Direction::Forward);
-    assert_eq!(batch.files, proposal().files);
+    assert_eq!(change.name, "Scene changes");
+    assert_eq!(change.batch.files, proposal().files);
     // Nothing that comes while it is written changes what is awaited.
     desk.say(Msg::Apply);
     desk.say(Msg::Add);

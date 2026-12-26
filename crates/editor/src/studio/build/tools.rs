@@ -18,7 +18,7 @@ pub enum Kit {
 }
 
 /// A document of tools has no game to run in.
-pub(super) const ALONE: &str = "This document holds tools. Save it in the project chosen in Preferences and build: Tools > Resource Tools runs them";
+pub(super) const ALONE: &str = "This document holds tools. Save it in the project chosen in Preferences and build: Tools > Run Tool runs them";
 
 impl Kit {
     /// What may be run of a build: nothing of one that no longer answers what was asked.

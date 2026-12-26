@@ -310,7 +310,7 @@ impl Guard {
             return Err(io::Error::other(
                 [
                     path,
-                    ": project manifests are managed by the editor, not by Resource Tools",
+                    ": project manifests are managed by the editor, not by a tool",
                 ]
                 .concat(),
             ));

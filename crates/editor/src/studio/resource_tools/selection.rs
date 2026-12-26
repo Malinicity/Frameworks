@@ -82,6 +82,47 @@ impl Form {
         self.changed();
     }
 
+    /// Choose the scene and node the dialog was opened on, once they were read, and say whether
+    /// it did. When they are not there the author chooses.
+    pub(super) fn choose_asked(&mut self) -> bool {
+        let Some(run) = self.run.as_ref().filter(|run| run.unread) else {
+            return false;
+        };
+        let asked = run.on.clone();
+        // A project that could not be read says why where the scenes are offered. Nothing is
+        // known to be gone, and a later reading still looks for what was asked.
+        if self.found().is_none() {
+            self.offer_choice();
+            return false;
+        }
+        if let Some(run) = &mut self.run {
+            run.unread = false;
+        }
+        let rows = asked.and_then(|(scene, node)| {
+            let assets = &self.found()?.assets;
+            let at = assets.iter().position(|asset| asset.path == scene)?;
+            let nodes = &assets.get(at)?.nodes;
+            let row = nodes
+                .iter()
+                .position(|held| held.path == node && held.held.is_some())?;
+            Some((at, row))
+        });
+        let Some((scene, node)) = rows else {
+            self.offer_choice();
+            self.note = Some(GONE.to_owned());
+            return false;
+        };
+        self.pick_scene(scene);
+        self.pick_node(node);
+        true
+    }
+
+    fn offer_choice(&mut self) {
+        if let Some(run) = &mut self.run {
+            run.picking = true;
+        }
+    }
+
     /// Find the choice again in a new reading of the project.
     pub(super) fn follow(&mut self) {
         let (Some(picked), Some(found)) = (&self.scene, self.found()) else {
@@ -112,6 +153,7 @@ impl Form {
                 self.scene = None;
                 self.nodes.clear();
                 self.changed();
+                self.offer_choice();
                 self.stage = Stage::Idle;
                 self.note = Some(GONE.to_owned());
             }

@@ -3,7 +3,7 @@
 //! What is applied joins the history of Resource Tools, which undoes and redoes it.
 
 use super::super::apply::{Direction, answered, batch_of, publish};
-use super::super::{BUSY, NEEDS_ENGINE, STALE};
+use super::super::{BUSY, Change, NEEDS_ENGINE, STALE};
 use super::{Msg, Stage, State, listing};
 use crate::studio::assets::NO_PROJECT;
 use crate::studio::build::spawn;
@@ -282,8 +282,11 @@ impl Studio {
         }
         let project = ticket.project;
         let batch = batch_of(&proposal);
-        let written = Some((batch.clone(), Direction::Forward));
-        let operation = self.begin_write(project.clone(), written);
+        let change = Change {
+            name: String::from("Scene changes"),
+            batch: batch.clone(),
+        };
+        let operation = self.begin_write(project.clone(), Some((change, Direction::Forward)));
         let held = &mut self.resources.composing;
         held.stage = Stage::Applying(operation);
         held.note = None;

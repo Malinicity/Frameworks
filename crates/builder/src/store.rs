@@ -100,6 +100,8 @@ pub struct Generation {
     directory: PathBuf,
     library: PathBuf,
     manifest: Manifest,
+    /// Keeps a later build from removing what is being used.
+    _held: prune::Hold,
 }
 
 impl Generation {
@@ -108,6 +110,7 @@ impl Generation {
         let manifest = Manifest::read(&directory, number)?;
         manifest.check_files(&directory, false)?;
         Ok(Self {
+            _held: prune::Hold::of(&directory.join(&manifest.library.name))?,
             library: directory.join(&manifest.library.name),
             directory,
             manifest,

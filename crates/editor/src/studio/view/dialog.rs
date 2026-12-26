@@ -42,7 +42,7 @@ fn file(action: Action) -> Message {
 fn primary(label: &str, message: Option<Message>) -> Element<'_, Message> {
     button(text(label).size(13))
         .padding([6, 14])
-        .style(theme::selected)
+        .style(theme::primary)
         .on_press_maybe(message)
         .into()
 }
@@ -74,7 +74,7 @@ impl Buttons {
     }
 
     fn primary(self, label: &str, control: Control) -> Element<'_, Message> {
-        self.draw(label, control, theme::selected)
+        self.draw(label, control, theme::primary)
     }
 
     fn secondary(self, label: &str, control: Control) -> Element<'_, Message> {

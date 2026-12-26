@@ -280,7 +280,7 @@ fn turn_in_is_all_or_nothing_and_rewards_do_not_feed_their_own_quest() {
         let refusal = log.turn_in(quest(), |reward| {
             let id = reward.ok_or(RewardRefusal::Unknown)?;
             rewards
-                .pay(id, bridge.origin(), world, *owner, bag)
+                .pay(id, bridge.origin(), world, *owner, Some(bag))
                 .map(drop)
         });
         drop(log);
@@ -340,7 +340,7 @@ fn a_refused_reward_changes_nothing() {
         let outcome = log.turn_in(quest(), |reward| {
             let id = reward.ok_or(RewardRefusal::Unknown)?;
             rewards
-                .pay(id, bridge.origin(), world, *owner, bag)
+                .pay(id, bridge.origin(), world, *owner, Some(bag))
                 .map(drop)
         });
         drop(log);

@@ -220,6 +220,18 @@ pub fn selected(theme: &Theme, status: button::Status) -> button::Style {
     style
 }
 
+/// The button that takes a decision forward; disabled, it looks it.
+pub fn primary(theme: &Theme, status: button::Status) -> button::Style {
+    match status {
+        button::Status::Disabled => {
+            let mut style = control(theme, status);
+            style.text_color = flat(theme, status).text_color;
+            style
+        }
+        _ => selected(theme, status),
+    }
+}
+
 pub fn divider(_: &Theme) -> container::Style {
     surface(colors().border)
 }

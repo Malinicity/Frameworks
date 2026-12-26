@@ -265,7 +265,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <li><a href="#p-widgets">Widget (interface) designer</a></li>
 <li><a href="#p-scenes">Scene composition</a></li>
 <li><a href="#p-tables-timelines">Data tables and timelines</a></li>
-<li><a href="#p-resource-tools">Resource Tools</a></li>
+<li><a href="#p-resource-tools">Editor tools</a></li>
 </ul></details>
 <details open><summary>Build and test</summary><ul>
 <li><a href="#p-build-run">Compile, build and run</a></li>
@@ -360,7 +360,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 
 <h2 id="p-introduction--what">What Frameworks is<a class="anchor" href="#p-introduction--what">¶</a></h2>
 <p>You build behavior as <strong>graphs</strong>: boxes (nodes) that say what happens, under which conditions, and what follows, joined by wires. Frameworks compiles those graphs ahead of time. No interpreter reads your graphs while the game runs, and there is no script to write.</p>
-<p>Frameworks is a standalone application. It is not a plugin of the Godot editor and it never connects to an open Godot editor. When it needs the engine (to read what the engine offers, to import files, to check a library, to run Resource Tools or to export), it starts Godot in the background, does one operation and closes it. Running your game opens the game in its own window.</p>
+<p>Frameworks is a standalone application. It is not a plugin of the Godot editor and it never connects to an open Godot editor. When it needs the engine (to read what the engine offers, to import files, to check a library, to run editor tools or to export), it starts Godot in the background, does one operation and closes it. Running your game opens the game in its own window.</p>
 <p>It has two main capabilities that work on their own or together:</p>
 <dl class="def">
 <dt>Visual programming</dt>
@@ -383,7 +383,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <tr><td>Add items, quests and branching dialogues</td><td><a href="#p-content">Game content tables</a></td></tr>
 <tr><td>Let characters decide what to do and where to go</td><td><a href="#p-state-trees">State trees</a>, <a href="#p-queries">Spatial queries</a></td></tr>
 <tr><td>Animate characters and build menus</td><td><a href="#p-animation">Animation state machines</a>, <a href="#p-widgets">The widget designer</a></td></tr>
-<tr><td>Make your own editor tools for scenes and resources</td><td><a href="#p-resource-tools">Resource Tools</a></td></tr>
+<tr><td>Make your own editor tools for scenes and resources</td><td><a href="#p-resource-tools">Editor tools</a></td></tr>
 <tr><td>Write Rust where a graph is not enough</td><td><a href="#p-rust-modules">Handwritten Rust modules</a></td></tr>
 <tr><td>Bring a Godot project you already have</td><td><a href="#p-projects--import">Importing a Godot project</a></td></tr>
 <tr><td>Ship the game</td><td><a href="#p-export">Exporting your game</a></td></tr>
@@ -450,7 +450,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <tr><td>Time and network</td><td>Delays, signals with a time limit, awaited animations, tweens, sounds, navigation and scene changes; remote functions, hosting and joining over ENet and WebSocket.</td><td><a href="#p-time">Time</a>, <a href="#p-network">Networking</a></td></tr>
 <tr><td>Build, run, export</td><td>Compile, Build (Debug or Release), Run, and export from the editor or a command line. No runtime virtual machine.</td><td><a href="#p-build-run">Build and run</a>, <a href="#p-export">Export</a></td></tr>
 <tr><td>Debugging</td><td>Breakpoints with condition, hit count and log message; pause and stepping; call stack and values; live path highlighting, trace and profiler; up to eight games on one machine.</td><td><a href="#p-debugging">Debugging</a></td></tr>
-<tr><td>Designers</td><td>Animation state machines, widget designer with preview, scene composition, data tables, timelines, Resource Tools.</td><td><a href="#p-animation">Visual designers</a></td></tr>
+<tr><td>Designers</td><td>Animation state machines, widget designer with preview, scene composition, data tables, timelines, editor tools.</td><td><a href="#p-animation">Visual designers</a></td></tr>
 <tr><td>Rust</td><td>Handwritten modules in <code>rust_modules/</code>, linked into the same library; their classes are offered to graphs.</td><td><a href="#p-rust-modules">Rust modules</a></td></tr>
 <tr><td>Gameplay</td><td>GAS_Core, items, quests, dialogues, state trees, spatial queries, and tables for game rules in the editor.</td><td><a href="#p-gas-overview">Gameplay systems</a></td></tr>
 <tr><td>Automation</td><td><code>editor api</code> and <code>editor mcp</code> with a permission per kind of action; command-line compile and export.</td><td><a href="#p-machine">Machine interface</a>, <a href="#p-cli">Command line</a></td></tr>
@@ -482,7 +482,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <li>A variadic function of an extension class receives only the parameters it declares.</li>
 <li>A construction preview runs in a folder of its own, without the game's autoloads. It shows what is made of engine classes and lists the nodes it cannot copy.</li>
 </ul></div>
-<h3 id="p-status--limits-tools">Resource Tools<a class="anchor" href="#p-status--limits-tools">¶</a></h3>
+<h3 id="p-status--limits-tools">Editor tools<a class="anchor" href="#p-status--limits-tools">¶</a></h3>
 <div class="admonition limit"><p class="title">Scope</p><ul>
 <li>A move rewrites scenes, resources, shaders, project settings and <code>.import</code> files. It is refused when the file is named in a binary <code>.res</code> or <code>.scn</code>, a <code>.glb</code>, <code>.fbx</code> or <code>.blend</code>, or a format that is not rewritten (JSON, <code>cfg</code>, <code>gltf</code>, <code>obj</code>, <code>mtl</code>, <code>gdextension</code>, documents). Paths that code builds as it runs are not seen.</li>
 <li>A tool cannot reorder nodes or instance scenes. A tool that uses the gameplay cores cannot look at a scene whose nodes are classes of the game.</li>
@@ -559,7 +559,7 @@ cargo run --locked -p editor</code></pre>
 <p>A stable Godot 4.8 editor executable: <code>4.8.stable</code> or a patch such as <code>4.8.1.stable</code>. The Steam and the official builds both work. Release candidates, betas and other minor versions are refused.</p>
 
 <h3 id="p-faq--godot-open">Do I need the Godot editor open?<a class="anchor" href="#p-faq--godot-open">¶</a></h3>
-<p>No. Frameworks never connects to an open Godot editor. Run starts your game in its own window. Importing, reading the engine catalog, Resource Tools and export start Godot without a window.</p>
+<p>No. Frameworks never connects to an open Godot editor. Run starts your game in its own window. Importing, reading the engine catalog, editor tools and export start Godot without a window.</p>
 
 <h3 id="p-faq--existing-project">Can I use my existing Godot project?<a class="anchor" href="#p-faq--existing-project">¶</a></h3>
 <p>Yes. Use <span class="ui">File › Import Godot Project…</span>. You review what will be added (a manifest, visual class skeletons and a migration report) before anything is written. No scene, script or setting is changed. See <a href="#p-projects">Projects</a>.</p>
@@ -700,7 +700,7 @@ cd Frameworks</code></pre></li>
 <p>The first build compiles many dependencies and takes much longer than later ones. The path given with <code>--godot</code> is passed to the started editor as <code>GDRUST_GODOT_BIN</code>.</p>
 
 <h2 id="p-install--devlib">The development library<a class="anchor" href="#p-install--devlib">¶</a></h2>
-<p><strong>What it is:</strong> a small native Godot library of the editor's own, <code>frameworks_development.dll</code>. The editor places it in temporary projects whenever it starts Godot to check a library it built, to prove that your environment works, to run Resource Tools or to run a document in the sandbox. It is never installed in your project's exports.</p>
+<p><strong>What it is:</strong> a small native Godot library of the editor's own, <code>frameworks_development.dll</code>. The editor places it in temporary projects whenever it starts Godot to check a library it built, to prove that your environment works, to run editor tools or to run a document in the sandbox. It is never installed in your project's exports.</p>
 <p><code>cargo xtask editor --godot … --open</code> builds it for you. To build it yourself and then start the editor, run:</p>
 <pre><code class="lang-powershell">$env:GDRUST_GODOT_BIN = 'C:\Godot\Godot_v4.8-stable_win64.exe'
 cargo build --locked -p godot_adapter --features development --target-dir target/development
@@ -1058,7 +1058,7 @@ entry graphs/main.fwdoc</code></pre>
 <p>In Safe Mode a bar reads <span class="ui">Safe Mode · Native execution is disabled</span>, with the folder and a <span class="ui">Trust Project</span> button. Trusting runs nothing by itself.</p>
 <div class="table-wrap"><table><thead><tr><th>In Safe Mode</th><th></th></tr></thead><tbody>
 <tr><td>Allowed</td><td>Open, read, search, edit, save, Compile (graphs to Rust)</td></tr>
-<tr><td>Refused</td><td>Build, Run, Export, <span class="ui">Sync Project Catalog</span>, widget and construction previews, Resource Tools and scene composition</td></tr>
+<tr><td>Refused</td><td>Build, Run, Export, <span class="ui">Sync Project Catalog</span>, widget and construction previews, editor tools and scene composition</td></tr>
 </tbody></table></div>
 <p>After trusting, the status reads <span class="ui">Project trusted · native execution is enabled</span>. Trust belongs to the folder where the project is, not to its contents: if you move it, you are asked again. At most 64 trusted folders are remembered; the oldest is asked again. A project reopened at startup without a grant opens in Safe Mode without asking. If the grant cannot be saved: <span class="ui">Project opened in Safe Mode. Trust could not be saved.</span></p>
 <p>On a command line, <code>editor compile</code> and <code>editor export</code> refuse a project that was not allowed (<span class="ui">This project has not been allowed to run. Allow it in the editor, or pass --trust if you know where it comes from.</span>); <code>--trust</code> counts for that run only. See <a href="#p-cli">Command line</a>.</p>
@@ -1081,7 +1081,7 @@ entry graphs/main.fwdoc</code></pre>
 <p>With no project open, Run uses the editor's own <strong>sandbox project</strong> in the state folder: it adds one instance of every compiled node class and calls the function named <code>start</code> if the document has one, so you can try a document on its own. In your own project, Run starts its main scene; a project with no main scene reports <span class="ui">The project has no main scene to run · project.godot sets no run/main_scene in [application]</span>. Stop the game before changing a project's settings on disk.</p>
 
 <h2 id="p-projects--legacy">Projects made with earlier versions<a class="anchor" href="#p-projects--legacy">¶</a></h2>
-<p>Early versions installed a Godot plugin under <code>addons/frameworks_bridge</code>. It is no longer used. <span class="ui">Tools › Resource Tools…</span> shows what it left and offers <span class="ui">Remove legacy Frameworks integration</span>; a copy is kept outside the project, and files you changed are left in place. See <a href="#p-resource-tools">Resource Tools</a>.</p>
+<p>Early versions installed a Godot plugin under <code>addons/frameworks_bridge</code>. It is no longer used. <span class="ui">Tools › Tool History…</span> shows what it left and offers <span class="ui">Remove legacy Frameworks integration</span>; a copy is kept outside the project, and files you changed are left in place. See <a href="#p-resource-tools--history">Tool History</a>.</p>
 <div class="admonition seealso"><p class="title">See also</p><p><a href="#p-first-launch">First launch</a>, <a href="#p-files">Documents and files</a>, <a href="#p-build-run">Compile, build and run</a>.</p></div>
 <nav class="prevnext"><a class="prev" href="#p-first-launch">← First launch and environment setup</a><a class="next" href="#p-interface">The editor interface →</a></nav>
 </section>
@@ -1921,7 +1921,7 @@ cd Frameworks</code></pre>
 <li><span class="ui">Discard changes</span> (or <span class="ui">Discard and continue</span> when exiting or closing a project) drops the changes. This cannot be undone.</li>
 <li><span class="ui">Cancel</span> stops the whole operation, including the rest of an exit.</li>
 </ul>
-<p>Closing a project is refused while something is still using it: a save, a build, a running game, a Resource Tools task, the environment setup, a recovery, or a pending migration report. The status bar says which one. Exiting waits for saves and for recovery data to finish writing.</p>
+<p>Closing a project is refused while something is still using it: a save, a build, a running game, a change of resources being written, the environment setup, a recovery, or a pending migration report. The status bar says which one. Exiting waits for saves and for recovery data to finish writing.</p>
 
 <h2 id="p-files--upgrade">Format upgrades<a class="anchor" href="#p-files--upgrade">¶</a></h2>
 <p>Every document declares a format number (its <em>schema</em>) on its first line. Frameworks writes the <strong>oldest</strong> schema that can hold your content, so a document only moves up when you use something newer. See the <a href="#p-ref-formats--schemas">schema table</a>.</p>
@@ -2660,7 +2660,7 @@ cd Frameworks</code></pre>
 <h3 id="p-inspector--document-section">Document section<a class="anchor" href="#p-inspector--document-section">¶</a></h3>
 <div class="table-wrap"><table><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><span class="ui">Functions class</span></td><td>The name of the class that holds the document's functions. Empty uses the name shown greyed in the field.</td></tr>
-<tr><td><span class="ui">Editor tool</span></td><td>Marks the document as an editor tool: it is built apart and the game never contains it. Its functions without parameters appear in <span class="ui">Tools › Resource Tools…</span>. See <a href="#p-resource-tools">Resource Tools</a>.</td></tr>
+<tr><td><span class="ui">Editor tool</span></td><td>Marks the document as an editor tool: it is built apart and the game never contains it. Its tool functions appear in <span class="ui">Tools › Run Tool</span>. See <a href="#p-resource-tools">Editor tools</a>.</td></tr>
 <tr><td><span class="ui">Left out of builds</span></td><td>The document is not compiled into the game.</td></tr>
 </tbody></table></div>
 
@@ -4086,7 +4086,7 @@ cd Frameworks</code></pre>
 
 <h2 id="p-engine--ui">Showing values in the interface<a class="anchor" href="#p-engine--ui">¶</a></h2>
 <p><span class="ui">Set UI Value</span> shows a number in a bar, slider or spin box (any <code>Range</code>). <span class="ui">Set UI Text</span> shows a text in a <code>Label</code>, <code>RichTextLabel</code>, <code>Button</code>, <code>LineEdit</code> or <code>TextEdit</code>. Both write only when the value differs, so you can call them every frame. To build interfaces, see <a href="#p-widgets">The widget designer</a>.</p>
-<p>Nodes that change project files or report to the editor (<span class="ui">Selected Nodes</span>, <span class="ui">Rename File</span>, <span class="ui">Report Info</span>, <span class="ui">Report Warning</span>, <span class="ui">Report Error</span>) exist only in editor tools: see <a href="#p-resource-tools">Resource Tools</a>.</p>
+<p>Nodes that change project files or report to the editor (<span class="ui">Selected Nodes</span>, <span class="ui">Rename File</span>, <span class="ui">Report Info</span>, <span class="ui">Report Warning</span>, <span class="ui">Report Error</span>) exist only in editor tools: see <a href="#p-resource-tools">Editor tools</a>.</p>
 
 <h2 id="p-engine--save">Saving and loading<a class="anchor" href="#p-engine--save">¶</a></h2>
 <p>You save a <em>structure</em> (your own type, see <a href="#p-structs-classes">Structures</a>). Every field, including those of nested structures, must have a starting value and hold no objects or functions (compile error <code>FC0026</code> otherwise).</p>
@@ -4685,9 +4685,10 @@ cd Frameworks</code></pre>
 <tr><td><span class="ui">Delete node</span></td><td>Stages the removal of the node and its children.</td></tr>
 <tr><td><span class="ui">Move up</span> / <span class="ui">Move down</span></td><td>Changes its position among siblings.</td></tr>
 <tr><td><span class="ui">Move under…</span></td><td>Reparents it to <span class="ui">Scene root</span> or a path; if none is possible: <code>There is no other node to move it under</code>.</td></tr>
-<tr><td><span class="ui">Undo</span> / <span class="ui">Redo</span></td><td>Undo and redo applied changes (shared with <a href="#p-resource-tools">Resource Tools</a>).</td></tr>
+<tr><td><span class="ui">Undo</span> / <span class="ui">Redo</span></td><td>Undo and redo applied changes (shared with <a href="#p-resource-tools--history">Tool History</a>).</td></tr>
 <tr><td><span class="ui">Refresh</span></td><td>Reads the scenes again.</td></tr>
 </tbody></table></div>
+<p>To run an editor tool on a node, right-click its row, or click <span class="ui">⋯</span> on the chosen row. One <span class="ui">Run <em>tool</em></span> action per tool of the last build appears under the row; do the same again to hide them. Without tools, a line there says why. A tool sees the scene as saved, without your staged edits. See <a href="#p-resource-tools--run">Run a tool</a>.</p>
 
 <h2 id="p-scenes--node">Edit a node<a class="anchor" href="#p-scenes--node">¶</a></h2>
 <h3 id="p-scenes--rename">Rename<a class="anchor" href="#p-scenes--rename">¶</a></h3>
@@ -4809,7 +4810,7 @@ cd Frameworks</code></pre>
 
 <h2 id="p-scenes--limits">Limits<a class="anchor" href="#p-scenes--limits">¶</a></h2>
 <div class="admonition limit"><p class="title">Limits</p><p>There is no spatial or 2D scene viewport: scenes are composed as a tree with their transforms, and animation clips are authored in Godot. Only <code>.tscn</code> scenes are offered. A node inside an instanced scene is changed by composing that scene.</p></div>
-<div class="admonition seealso"><p class="title">See also</p><p><a href="#p-resource-tools">Resource Tools</a>, <a href="#p-engine">The engine from a graph</a>, <a href="#p-widgets">The widget designer</a>.</p></div>
+<div class="admonition seealso"><p class="title">See also</p><p><a href="#p-resource-tools">Editor tools</a>, <a href="#p-engine">The engine from a graph</a>, <a href="#p-widgets">The widget designer</a>.</p></div>
 
 <nav class="prevnext"><a class="prev" href="#p-widgets">← The widget (interface) designer</a><a class="next" href="#p-tables-timelines">Data tables and timelines →</a></nav>
 </section>
@@ -4977,17 +4978,18 @@ Potion,25,true
 <p>Timeline status messages: <code>Track added</code>, <code>Track moved</code>, <code>Track deleted · Ctrl+Z restores it</code>, <code>Key added</code>, <code>Key changed</code>, <code>Key deleted · Ctrl+Z restores it</code>, <code>Timeline changed</code>.</p>
 <div class="admonition seealso"><p class="title">See also</p><p><a href="#p-structs-classes">Structures and classes</a>, <a href="#p-content">Game content</a>, <a href="#p-time">Time and waiting</a>, <a href="#p-animation">Animation state machines</a>.</p></div>
 
-<nav class="prevnext"><a class="prev" href="#p-scenes">← Scene composition</a><a class="next" href="#p-resource-tools">Resource Tools: your own editor tools →</a></nav>
+<nav class="prevnext"><a class="prev" href="#p-scenes">← Scene composition</a><a class="next" href="#p-resource-tools">Editor tools: your own actions →</a></nav>
 </section>
 <section class="page" id="p-resource-tools">
-<nav class="crumbs"><a href="#p-home">Home</a><span>/</span><span>Visual designers</span><span>/</span><span>Resource Tools: your own editor tools</span></nav>
-<h1>Resource Tools: your own editor tools<a class="anchor" href="#p-resource-tools">¶</a></h1>
-<p class="lead">Resource Tools lets you write, with graphs, your own actions on the project: rename files, change properties of nodes and resources, add, remove, rename and reparent nodes, check content. Every change is shown before it happens, applied as shown, and can be undone.</p>
+<nav class="crumbs"><a href="#p-home">Home</a><span>/</span><span>Visual designers</span><span>/</span><span>Editor tools: your own actions</span></nav>
+<h1>Editor tools: your own actions<a class="anchor" href="#p-resource-tools">¶</a></h1>
+<p class="lead">Editor tools let you write, with graphs, your own actions on the project: rename files, change properties of nodes and resources, add, remove, rename and reparent nodes, check content. Every change is shown before it happens, applied as shown, and can be undone.</p>
 <div class="toc-local"><p>On this page</p><ul>
 <li><a href="#p-resource-tools--what">What an editor tool is</a></li>
 <li><a href="#p-resource-tools--mark">Make a document an editor tool</a></li>
 <li><a href="#p-resource-tools--write">Write a tool</a></li>
 <li><a href="#p-resource-tools--run">Run a tool</a></li>
+<li><a href="#p-resource-tools--history">Tool History</a></li>
 <li><a href="#p-resource-tools--report">Reports</a></li>
 <li><a href="#p-resource-tools--maintenance">Import again, recovery and old integrations</a></li>
 <li><a href="#p-resource-tools--moves">Rules for moving files</a></li>
@@ -5003,16 +5005,16 @@ Potion,25,true
 <h2 id="p-resource-tools--mark">Make a document an editor tool<a class="anchor" href="#p-resource-tools--mark">¶</a></h2>
 <ol class="steps">
 <li>Create a document used only for tools (see <a href="#p-projects">Projects</a>).</li>
-<li>In the Inspector of the document, section <span class="ui">Document</span>, tick <span class="ui">Editor tool</span>. The document is then built apart and the game never has it. Its tool functions appear in <span class="ui">Tools › Resource Tools…</span>, and setting a property of a node or resource plans the change instead of making it at once.</li>
+<li>In the Inspector of the document, section <span class="ui">Document</span>, tick <span class="ui">Editor tool</span>. The document is then built apart and the game never has it. Its tool functions appear in <span class="ui">Tools › Run Tool</span>, and setting a property of a node or resource plans the change instead of making it at once.</li>
 <li>Optionally set <span class="ui">Functions class</span> (default name for tool documents without one: <code>ToolFunctions</code>).</li>
-<li><a href="#p-build-run">Build</a> the project: Resource Tools runs the tools of the last build.</li>
+<li><a href="#p-build-run">Build</a> the project: <span class="ui">Tools › Run Tool</span> lists the tools of the last build.</li>
 </ol>
 <p>A tool document cannot import a document with classes: <code>An editor tool cannot import a document with classes: the library of the game already has them in the editor. Move what it needs to a document of functions and types.</code></p>
 
 <h2 id="p-resource-tools--write">Write a tool<a class="anchor" href="#p-resource-tools--write">¶</a></h2>
 <p>A tool is a function (in the tool document's functions class, or a static function of a built class) that returns nothing. It may have no parameters, or parameters that are <code>bool</code>, integer, float, text or a resource of an engine class; a form asks for them and their defaults fill it. See <a href="#p-functions">Functions</a>.</p>
 <div class="table-wrap"><table><thead><tr><th>Node</th><th>Purpose</th></tr></thead><tbody>
-<tr><td><span class="ui">Selected Nodes</span></td><td>Output <span class="ui">Nodes</span>: the nodes you chose in the window.</td></tr>
+<tr><td><span class="ui">Selected Nodes</span></td><td>Output <span class="ui">Nodes</span>: the nodes chosen in the run dialog.</td></tr>
 <tr><td><span class="ui">Rename File</span></td><td>Inputs <span class="ui">From</span> and <span class="ui">To</span>: plans to rename or move a file.</td></tr>
 <tr><td><span class="ui">Report Info</span>, <span class="ui">Report Warning</span>, <span class="ui">Report Error</span></td><td>Add a row to the report (<span class="ui">Asset</span>, <span class="ui">Message</span>).</td></tr>
 </tbody></table></div>
@@ -5032,52 +5034,56 @@ Potion,25,true
 <li><code>This works in the Godot editor and not in a game. Mark the document as an editor tool, or move it to one that is.</code></li>
 <li><code>The object has a script that takes over its properties</code> (objects whose script has <code>_set</code> or <code>_get</code>)</li>
 </ul>
-<p>A function that is not offered is listed with its reason, <code>Class · function is not a tool: …</code>: <code>it gives a result, and a tool gives none</code>, <code>its parameters are not the ones it declares</code>, or <code>its parameter `x` is a T, and a form asks only for a bool, int, float, string or resource</code>.</p>
+<p>A function that is not offered is listed in <span class="ui">Tools › Tool History…</span> with its reason: <code>Class · function is not a tool: …</code>: <code>it gives a result, and a tool gives none</code>, <code>its parameters are not the ones it declares</code>, or <code>its parameter `x` is a T, and a form asks only for a bool, int, float, string or resource</code>.</p>
 <pre><code class="lang-text">Function "Number props"
   Selected Nodes -&gt; For each -&gt; Set name ...
   Report Info  (Asset = scene, Message = "Renamed")</code></pre>
 
 <h2 id="p-resource-tools--run">Run a tool<a class="anchor" href="#p-resource-tools--run">¶</a></h2>
 <ol class="steps">
-<li>Open <span class="ui">Tools › Resource Tools…</span>.</li>
-<li>Choose <span class="ui">Tool</span>, listed as <span class="ui">Class · function</span> (chosen automatically if there is only one).</li>
-<li>Fill the parameters: each is labeled <span class="ui">name · true or false</span>, <span class="ui">whole number</span>, <span class="ui">number</span>, <span class="ui">text</span> or the resource class; resources use <span class="ui">Choose a file of the project</span>.</li>
-<li>If the tool works on nodes, under <span class="ui">Scene · a tool that only moves files needs none</span> click a scene and then its nodes. Chosen ones are numbered <code>#1</code>, <code>#2</code>… ; <span class="ui">The scene itself</span> chooses the root. A scene that cannot be read says <code>cannot be read</code>.</li>
-<li>Click <span class="ui">Preview</span> (<code>Running the tool…</code>). Read the proposal: property changes <code>node · property: before → after</code>, file moves and <code>Files that change: …</code> (every file that will be rewritten), plus the report.</li>
-<li>Click <span class="ui">Apply</span> (<code>Applying…</code>). You see <code>Done · Undo restores what was there</code>.</li>
-<li>Use <span class="ui">Undo</span> / <span class="ui">Redo</span> if needed; <span class="ui">Close</span> the window. The history is per project and per session.</li>
+<li>Start the tool in one of two ways. Choose it in <span class="ui">Tools › Run Tool</span>; or, in the <a href="#p-scenes--tree">Scene Composition</a> panel, right-click a node (or click <span class="ui">⋯</span> on the chosen row) and click <span class="ui">Run <em>tool</em></span> under it. A tool is named after its function, with spaces for <code>_</code> and a capital first letter, and <code> · Class</code> when two names would be alike.</li>
+<li>The run dialog opens, titled with the tool, with <span class="ui">Class · function</span> below. Fill the parameters: each is labeled <span class="ui">name · true or false</span>, <span class="ui">whole number</span>, <span class="ui">number</span>, <span class="ui">text</span> or the resource class; resources use <span class="ui">Choose a file of the project</span>.</li>
+<li>Check what it works on. Started from a node, the dialog says <code>Works on: scene · node</code>, and <span class="ui">Change…</span> shows the scenes and nodes. Started from the menu, they are shown under <code>Pick the nodes it works on · a tool that only moves files needs none</code>: click a scene and then its nodes. Chosen ones are numbered <code>#1</code>, <code>#2</code>… ; <span class="ui">The scene itself</span> chooses the root. A scene that cannot be read says <code>cannot be read</code>.</li>
+<li>Click <span class="ui">Run</span> (<code>Running the tool…</code>). A tool with no parameters started from a node runs as soon as the dialog has read the project.</li>
+<li>Read <span class="ui">What it would change</span>: property changes <code>node · property: before → after</code>, file moves and <code>Files that change: …</code> (every file that will be rewritten), plus the report. Changing a parameter or a node drops the proposal; click <span class="ui">Run</span> again. With nothing to change, the dialog says so and offers <span class="ui">Close</span>.</li>
+<li>Click <span class="ui">Apply</span> (<code>Applying…</code>), or <span class="ui">Cancel</span>. After applying you see <code>Done · Undo restores what was there</code>, with <span class="ui">Undo</span> and <span class="ui">Close</span>.</li>
 </ol>
-<figure><a class="zoom" href="img/resource-tools.jpg" target="_blank" title="Open at full size"><img src="img/resource-tools.jpg" alt="The Resource Tools window with the tool list, the scene list, a message asking to build the project first, and the buttons Undo, Redo, Preview, Apply and Close" loading="lazy"></a><figcaption>The Resource Tools window before the first build: the line in red says why nothing can run yet.</figcaption></figure>
-<p>A reason in red explains why you cannot run. Automation can also list and run tools: see <a href="#p-machine">Machine interface: editor api and editor mcp</a>.</p>
+<p>Without tools, <span class="ui">Run Tool</span> holds one disabled line: <code>Build the project to list its tools</code> or <code>The last build has no tools</code>.</p>
+<figure><a class="zoom" href="img/resource-tools.jpg" target="_blank" title="Open at full size"><img src="img/resource-tools.jpg" alt="The Gather tool window: Works on res://top.tscn · One with a Change button, What it would change with the position before and after, and the buttons Cancel and Apply" loading="lazy"></a><figcaption>A tool run from a node: what it works on, what it would change, then Apply.</figcaption></figure>
+<p>A reason in red explains why you cannot run, and <span class="ui">Run</span> is then disabled. Automation can also list and run tools: see <a href="#p-machine">Machine interface: editor api and editor mcp</a>.</p>
+
+<h2 id="p-resource-tools--history">Tool History<a class="anchor" href="#p-resource-tools--history">¶</a></h2>
+<p><span class="ui">Tools › Tool History…</span> lists no tools and no scenes. It offers <span class="ui">Undo</span>, <span class="ui">Redo</span> and <span class="ui">Close</span>, says what each would act on (<code>Undo: Gather</code>, <code>Redo: Gather</code>; what Scene Composition applied is named <code>Scene changes</code>), shows the report of the last run and the functions that are not tools, and, when they apply, the <a href="#p-resource-tools--maintenance">maintenance buttons</a>. The history is per project and per session.</p>
 
 <h2 id="p-resource-tools--report">Reports<a class="anchor" href="#p-resource-tools--report">¶</a></h2>
 <p>The <span class="ui">Report</span> lists <em>Info</em>, <em>Warning</em> and <em>Error</em> rows with the asset they refer to. Click a row with a scene to open it in the <a href="#p-scenes">Scene panel</a>; any other file opens in the Resource Picker filtered to it. If there are staged scene edits it says <code>Apply or discard the staged edits of the other scene first</code>.</p>
 
 <h2 id="p-resource-tools--maintenance">Import again, recovery and old integrations<a class="anchor" href="#p-resource-tools--maintenance">¶</a></h2>
+<p>These appear, when they apply, in <span class="ui">Tool History</span> and in the run dialog.</p>
 <div class="table-wrap"><table><thead><tr><th>Button or message</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><span class="ui">Import again</span></td><td>Asks Godot to import the files after a move. While <code>Files moved and Godot has not imported them yet · Tools &gt; Resource Tools &gt; Import again</code> shows, Run and Export are blocked. Status: <code>The project was imported again</code>.</td></tr>
+<tr><td><span class="ui">Import again</span></td><td>Asks Godot to import the files after a move. While <code>Files moved and Godot has not imported them yet · Tools &gt; Tool History &gt; Import again</code> shows, Run and Export are blocked. Status: <code>The project was imported again</code>.</td></tr>
 <tr><td><span class="ui">Recover</span></td><td>Finishes restoring after a change was cut off: <code>Recovery required: an earlier change of resources was cut off. Choose Recover.</code> then <code>The earlier change was recovered</code>.</td></tr>
 <tr><td><span class="ui">Remove legacy Frameworks integration</span></td><td>Removes files an earlier version left in the project: <code>An earlier version left this in the project. It is not used any more; a copy is kept outside the project.</code> Files not written by Frameworks show as <code>Not written by Frameworks, left as it is: …</code>.</td></tr>
 <tr><td><span class="ui">Move this folder to a backup</span></td><td>For a folder Frameworks does not recognise: <code>&lt;folder&gt; is not recognised. It can only be moved whole to a copy outside the project:</code></td></tr>
 </tbody></table></div>
 
 <h2 id="p-resource-tools--moves">Rules for moving files<a class="anchor" href="#p-resource-tools--moves">¶</a></h2>
-<p>A move updates the scenes, resources, shaders, project settings and <code>.import</code> files that name the old path, and recalculates relative paths. A reference by unique id alone does not stop a move. <span class="ui">Preview</span> lists every rewritten file and <span class="ui">Undo</span> restores them.</p>
+<p>A move updates the scenes, resources, shaders, project settings and <code>.import</code> files that name the old path, and recalculates relative paths. A reference by unique id alone does not stop a move. <span class="ui">What it would change</span> lists every rewritten file and <span class="ui">Undo</span> restores them.</p>
 <p>A move is refused when the file is named in a binary <code>.res</code> or <code>.scn</code>, in a <code>.glb</code>, <code>.fbx</code> or <code>.blend</code>, or in a format that is not rewritten (JSON, <code>cfg</code>, <code>gltf</code>, <code>obj</code>, <code>mtl</code>, <code>gdextension</code>, documents). Manifests and Frameworks documents (<code>.fwks</code>, <code>.fwdoc</code>) are managed in the editor. Nothing is written in <code>addons/</code> or <code>frameworks/</code>. You move the main resource, not its side file. A moved file keeps its type (extension).</p>
 <p>Movable extensions: <code>anim bin blend bmp csv dae dds exr fbx fnt font gdshader gdshaderinc glb gltf hdr jpeg jpg json ktx ktx2 lmbake material mesh meshlib mp3 mtl multimesh obj ogg ogv otf png res scn stylebox svg tga theme tres tscn ttf txt wav webp woff woff2</code>.</p>
 
 <h2 id="p-resource-tools--messages">Messages<a class="anchor" href="#p-resource-tools--messages">¶</a></h2>
-<h3 id="p-resource-tools--blockers">Why the window is blocked<a class="anchor" href="#p-resource-tools--blockers">¶</a></h3>
+<h3 id="p-resource-tools--blockers">Why a run is blocked<a class="anchor" href="#p-resource-tools--blockers">¶</a></h3>
 <ul>
 <li><code>Choose the folder of your project in File &gt; Preferences first</code></li>
 <li><code>Another change of resources is in progress</code></li>
-<li><code>Safe Mode · Native execution is disabled</code> (the window only inspects; see <a href="#p-projects">Projects and trust</a>)</li>
+<li><code>Safe Mode · Native execution is disabled</code> (the dialogs only inspect; see <a href="#p-projects">Projects and trust</a>)</li>
 <li><code>Godot is needed to run a tool · open File &gt; Preferences and choose it</code></li>
-<li><code>Build the project first: Resource Tools runs the tools of the last build</code></li>
+<li><code>Build the project first: Tools &gt; Run Tool runs the tools of the last build</code></li>
 <li><code>The last build of this project has no tools</code></li>
 <li><code>The build or the project changed since the preview. Preview again</code></li>
 </ul>
-<h3 id="p-resource-tools--running">While previewing and applying<a class="anchor" href="#p-resource-tools--running">¶</a></h3>
+<h3 id="p-resource-tools--running">While running and applying<a class="anchor" href="#p-resource-tools--running">¶</a></h3>
 <ul>
 <li><code>Choose a tool first</code></li>
 <li><code>The tool found nothing to change</code></li>
@@ -5089,10 +5095,10 @@ Potion,25,true
 <li><code>Not a file of the project: X</code> / <code>X is not in the project</code></li>
 <li><code>the tool ended without an answer</code>, <code>the answer of the tool is not text</code>, <code>the answer of the tool is not well formed</code></li>
 <li><code>Not read, so nothing moves: res://…</code></li>
-<li><code>Resource tools failed · see Output</code></li>
-<li><code>Resource tools finished</code></li>
+<li><code>Changing resources failed · see Output</code></li>
+<li><code>Changing resources finished</code></li>
 <li><code>Changes saved · import failed: …</code></li>
-<li><code>Recovery required · see Tools &gt; Resource Tools</code></li>
+<li><code>Recovery required · see Tools &gt; Tool History</code></li>
 </ul>
 <h3 id="p-resource-tools--move-errors">Refused file moves<a class="anchor" href="#p-resource-tools--move-errors">¶</a></h3>
 <ul>
@@ -5209,7 +5215,8 @@ Potion,25,true
 </ol>
 <p><strong>Activation</strong> means that a freshly built library becomes the current one only after Godot has loaded it and it offers what was promised. A failed, canceled or interrupted build never replaces your last working library.</p>
 <p>Each successful build is a numbered <strong>generation</strong>, kept in <code>%LOCALAPPDATA%\Frameworks\build</code> (or under the folder named by <code>FRAMEWORKS_STATE</code>). If the same sources already produced a generation, it is reused without running Cargo again.</p>
-<div class="admonition limit"><p class="title">Limit</p><p>There is no command that cleans the build folder, and old generations are not removed automatically. It can grow large.</p></div>
+<p>Before it compiles a new generation, Frameworks removes old ones. It keeps the activated generations and the last two of each profile (<span class="ui">Debug</span>, <span class="ui">Release</span>); a library that a program still holds stays until a later build. Going back further than that compiles again.</p>
+<div class="admonition limit"><p class="title">Limit</p><p>Most of the build folder is Cargo's cache, in its <code>target</code> folder. It is kept so that builds stay fast, and no command cleans it. You can delete it while nothing builds; the next build then compiles everything again.</p></div>
 <p><span class="ui">Build › Build Settings…</span> chooses the profile, <span class="ui">Debug</span> or <span class="ui">Release</span>, which Build, Run and Export use. It also shows the target (Windows x86_64, MSVC), the Godot executable and the build folder; these three cannot be changed there.</p>
 <p>If the front document is not part of your project, Build only builds the library and leaves your project alone. When your project has documents of its own, Output says: <code>This document is not saved in the project chosen in Preferences, which has documents of its own. It was not installed there.</code></p>
 
@@ -5319,10 +5326,10 @@ Potion,25,true
 <tr><td><code>The folder does not hold exactly one ordinary project file.</code></td><td>Keep one <code>.fwks</code> file in the project folder.</td></tr>
 <tr><td><code>The project has no main scene to run · project.godot sets no run/main_scene in [application]</code></td><td>Set the main scene in Godot.</td></tr>
 <tr><td><code>Cannot read project.godot: …</code></td><td>Check that the chosen folder is a Godot project.</td></tr>
-<tr><td><code>Files moved and Godot has not imported them yet · Tools &gt; Resource Tools &gt; Import again</code></td><td>Do what the message says (<a href="#p-resource-tools">Resource Tools</a>).</td></tr>
+<tr><td><code>Files moved and Godot has not imported them yet · Tools &gt; Tool History &gt; Import again</code></td><td>Do what the message says (<a href="#p-resource-tools--history">Tool History</a>).</td></tr>
 <tr><td><code>Two open documents have the identity of one that is imported</code></td><td>Close the duplicate copy of the document.</td></tr>
 <tr><td><code>A document of the project was changed by another program while it was building. Build again.</code></td><td>Build again.</td></tr>
-<tr><td><code>This document holds tools. Save it in the project chosen in Preferences and build: Tools &gt; Resource Tools runs them</code></td><td>Tool documents are not run; use Resource Tools.</td></tr>
+<tr><td><code>This document holds tools. Save it in the project chosen in Preferences and build: Tools &gt; Run Tool runs them</code></td><td>Tool documents are not run; use <span class="ui">Tools › Run Tool</span>.</td></tr>
 <tr><td><code>Stop the game to preview a construction</code></td><td>Stop the game first.</td></tr>
 <tr><td><code>Other games are still running · Stop ends them all</code></td><td>Press Stop, then Run.</td></tr>
 <tr><td><code>another session owns this project</code></td><td>Stop the game, or close the other window or command.</td></tr>
@@ -5331,7 +5338,7 @@ Potion,25,true
 <tr><td><code>The native build failed. Your last working library is unchanged.</code></td><td>Read the other lines of Output; see <a href="#p-troubleshooting">Troubleshooting</a>.</td></tr>
 </tbody></table></div>
 <div class="admonition seealso"><p class="title">See also</p><p><a href="#p-export">Exporting your game</a>, <a href="#p-debugging">Debugging</a>, <a href="#p-diagnostics">Errors, warnings and diagnostics</a>.</p></div>
-<nav class="prevnext"><a class="prev" href="#p-resource-tools">← Resource Tools: your own editor tools</a><a class="next" href="#p-diagnostics">Errors, warnings and diagnostics →</a></nav>
+<nav class="prevnext"><a class="prev" href="#p-resource-tools">← Editor tools: your own actions</a><a class="next" href="#p-diagnostics">Errors, warnings and diagnostics →</a></nav>
 </section>
 <section class="page" id="p-diagnostics">
 <nav class="crumbs"><a href="#p-home">Home</a><span>/</span><span>Build and test</span><span>/</span><span>Errors, warnings and diagnostics</span></nav>
@@ -7536,7 +7543,7 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <li>Declare your content and <a href="#p-build-run">build</a> the game.</li>
 <li>Give the player an <code>AbilitySystemComponent</code> and, if quests use items, an <a href="#p-inventory--scene">ItemBag</a>.</li>
 <li>Add a <code>QuestJournal</code> node below the component, as a child of the same character.</li>
-<li>In the Godot Inspector, set its <code>bag</code> property to the path of the <code>ItemBag</code>, for example <code>../Bag</code>.</li>
+<li>If quests use items, set its <code>bag</code> property in the Godot Inspector to the path of the <code>ItemBag</code>, for example <code>../Bag</code>.</li>
 </ol>
 <pre><code class="lang-text">Hero
 ├─ AbilitySystemComponent
@@ -7549,12 +7556,12 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <li>Offer: <code>quest_state("gather_herbs")</code> returns 1.</li>
 <li>Accept: <code>accept_quest("gather_herbs")</code>. It works for available and abandoned quests. If a failure level is already met, the quest fails at once.</li>
 <li>Progress: call <code>hear_event</code> or <code>set_level</code>, or let tags, attributes and items drive it. Watch <code>objective_progressed</code>, <code>objective_completed</code> and <code>quest_ready</code>.</li>
-<li>Hand in: <code>turn_in_quest("gather_herbs")</code>. It needs an active, ready quest, the journal's bag and its component.</li>
+<li>Hand in: <code>turn_in_quest("gather_herbs")</code>. It needs an active, ready quest and the journal's component; a quest that counts, takes or gives items also needs the journal's bag.</li>
 </ol>
 <p><code>quest_state_changed</code> tells you every change of state. <code>abandon_quest</code> gives up an active quest according to its <code>Abandon</code> policy. A dialogue can accept quests and raise events with its actions; see <a href="#p-dialogues--actions">Dialogue actions</a>. Full signatures are in <a href="#p-ref-rpg-classes--QuestJournal">QuestJournal</a>.</p>
 
 <h2 id="p-quests--save">Save and load<a class="anchor" href="#p-quests--save">¶</a></h2>
-<p><code>save_bytes()</code> returns the journal; <code>load_bytes(bytes)</code> restores it. Load the entity and the bag first. A journal saved <strong>before</strong> a reward was paid is refused (<span class="ui">RPG: the saved journal is from before a reward was paid; load the whole game.</span>), so that reloading only the journal cannot pay a reward twice. Loading also needs the journal's bag.</p>
+<p><code>save_bytes()</code> returns the journal; <code>load_bytes(bytes)</code> restores it. Load the entity and the bag first. A journal saved <strong>before</strong> a reward was paid is refused (<span class="ui">RPG: the saved journal is from before a reward was paid; load the whole game.</span>), so that reloading only the journal cannot pay a reward twice. A journal that counted items, or has an active quest that counts, takes or gives them, also needs the journal's bag to load.</p>
 
 <h2 id="p-quests--errors">Messages<a class="anchor" href="#p-quests--errors">¶</a></h2>
 <div class="table-wrap"><table>
@@ -7564,7 +7571,8 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <tr><td><span class="ui">RPG: the world is not installed, so the journal hears nothing of it.</span></td><td>The game world is missing.</td></tr>
 <tr><td><span class="ui">RPG: the journal found no AbilitySystemComponent to listen to.</span> / <span class="ui">RPG: the journal could not attach its listener.</span></td><td>Place the component above the journal.</td></tr>
 <tr><td><span class="ui">RPG: the journal is already at work.</span></td><td>A change was made while a reward or another change was running.</td></tr>
-<tr><td><span class="ui">RPG: the journal needs its bag and its entity to pay a reward.</span></td><td>Set <code>bag</code>.</td></tr>
+<tr><td><span class="ui">RPG: the journal needs its entity to pay a reward.</span></td><td>Place the component above the journal.</td></tr>
+<tr><td><span class="ui">RPG: the quest asks for items or pays in them and the journal has no bag.</span> / <span class="ui">RPG: the saved journal has to do with items and the journal has no bag.</span></td><td>Set <code>bag</code>.</td></tr>
 <tr><td><span class="ui">RPG: the saved journal could not be checked against its owner.</span></td><td>Load refused.</td></tr>
 <tr><td><span class="ui">RPG: no quest is named …</span> / <span class="ui">RPG: no quest event is named …</span> / <span class="ui">RPG: no quest level is named …</span></td><td>Wrong name.</td></tr>
 </tbody></table></div>
@@ -8964,7 +8972,7 @@ $LASTEXITCODE</code></pre>
 </ul>
 
 <h2 id="p-machine--tools">Editor tools<a class="anchor" href="#p-machine--tools">¶</a></h2>
-<p>A tool is a function of a document configured as a tool, the same ones <span class="ui">Tools › Resource Tools…</span> runs (see <a href="#p-resource-tools">Resource Tools</a>).</p>
+<p>A tool is a function of a document configured as a tool, the same ones <span class="ui">Tools › Run Tool</span> runs (see <a href="#p-resource-tools">Editor tools</a>).</p>
 <ol class="steps">
 <li><code>list_tools</code> (needs <code>--allow-compile</code>) returns the tools with their parameters, and <code>left_out</code> with the functions that cannot be tools and why.</li>
 <li><code>run_tool</code> without <code>apply</code> (needs compile, execute, <code>--godot</code> and trust) builds the project, runs the tool on a copy and reports what it would set, write and move, with a <code>proposal</code> value.</li>
@@ -9104,7 +9112,7 @@ $LASTEXITCODE</code></pre>
 <dt>Debugger</dt>
 <dd>A native debugger that drives the game process it started, through the Windows debugging interface and the library's symbols. Nothing listens on the network and nothing can attach to it. See <a href="#p-debugging">Debugging</a>.</dd>
 <dt>Development library</dt>
-<dd><code>frameworks_development.dll</code>: what the editor loads into the engine when the engine works for the editor, for example to run Resource Tools in a temporary project. It is never part of your game.</dd>
+<dd><code>frameworks_development.dll</code>: what the editor loads into the engine when the engine works for the editor, for example to run editor tools in a temporary project. It is never part of your game.</dd>
 <dt>Trust boundary</dt>
 <dd>Building and running execute the engine and project code, so they need a project you have trusted. See <a href="#p-projects">Projects</a>.</dd>
 </dl>
@@ -9845,7 +9853,7 @@ cargo lint
 cargo build --locked -p editor</code></pre>
 <p>The whole suite also needs the official Godot 4.8 export templates, under <code>target/templates</code> or in the folder named by <code>FRAMEWORKS_AOT_TEMPLATES</code>:</p>
 <pre><code class="lang-powershell">cargo test --locked --workspace --all-features</code></pre>
-<p>The engine tests of Resource Tools and scene composition load the development library under <code>target/development</code>. After a change to <code>crates/godot</code>, rebuild it first:</p>
+<p>The engine tests of editor tools and scene composition load the development library under <code>target/development</code>. After a change to <code>crates/godot</code>, rebuild it first:</p>
 <pre><code class="lang-powershell">cargo build --locked -p godot_adapter --features development --target-dir target/development</code></pre>
 <p>Close a Godot project before rebuilding the library it has loaded.</p>
 
@@ -10131,14 +10139,15 @@ cargo build --locked -p editor</code></pre>
 <div class="table-wrap"><table><thead><tr><th>Command</th><th>What it does</th><th>See</th></tr></thead><tbody>
 <tr><td><span class="ui">Godot Scene Picker…</span></td><td>Picks a scene of the project. Needs an open project.</td><td><a href="#p-scenes">Scenes</a></td></tr>
 <tr><td><span class="ui">Resource Picker…</span></td><td>Picks a resource of the project. Needs an open project.</td><td><a href="#p-engine">Engine</a></td></tr>
-<tr><td><span class="ui">Resource Tools…</span></td><td>Runs editor tools written as graphs.</td><td><a href="#p-resource-tools">Resource Tools</a></td></tr>
+<tr><td><span class="ui">Run Tool</span> ›</td><td>One entry per editor tool of the last build; opens its run dialog.</td><td><a href="#p-resource-tools--run">Run a tool</a></td></tr>
+<tr><td><span class="ui">Tool History…</span></td><td>Undoes and redoes applied changes; maintenance.</td><td><a href="#p-resource-tools--history">Tool History</a></td></tr>
 <tr><td><span class="ui">Sync Project Catalog</span></td><td>Asks the engine what classes and members the project offers. Refused in Safe Mode.</td><td><a href="#p-engine">Engine</a></td></tr>
 <tr><td><span class="ui">Update Engine Members</span></td><td>Refreshes what the document uses of the engine, keeping wires. Needs a synced catalog.</td><td><a href="#p-engine">Engine</a></td></tr>
 <tr><td><span class="ui">Dependency Inspector…</span></td><td>Shows dependencies in the Search panel.</td><td><a href="#p-refactoring">References</a></td></tr>
 <tr><td><span class="ui">Validate Project</span></td><td>Compiles and reports the findings.</td><td><a href="#p-build-run">Build</a></td></tr>
 <tr><td><span class="ui">GAS_Core Browser…</span></td><td>Lists ability-system declarations and rules.</td><td><a href="#p-gas-graphs">GAS_Core from graphs</a></td></tr>
 </tbody></table></div>
-<p>All Tools entries are always enabled.</p>
+<p>All Tools entries are always enabled, except the line <span class="ui">Run Tool</span> shows when there is no tool.</p>
 
 <h2 id="p-ref-menus--help">Help<a class="anchor" href="#p-ref-menus--help">¶</a></h2>
 <figure><a class="zoom" href="img/menu-help.jpg" target="_blank" title="Open at full size"><img src="img/menu-help.jpg" alt="The Help menu" loading="lazy"></a><figcaption>Help menu.</figcaption></figure>
@@ -10762,11 +10771,11 @@ cargo build --locked -p editor</code></pre>
 <p><code>Call remote</code> and <code>Call on peer</code> are offered only for functions you marked as remote: a function of a Node class that returns nothing and takes plain values.</p>
 
 <h2 id="p-ref-nodes--editor">Editor (tool documents only)<a class="anchor" href="#p-ref-nodes--editor">¶</a></h2>
-<p>Offered only in a document marked as an editor tool, for <a href="#p-resource-tools">Resource Tools</a>. In a game these are refused (<code>FW0044</code>).</p>
+<p>Offered only in a document marked as an <a href="#p-resource-tools">editor tool</a>. In a game these are refused (<code>FW0044</code>).</p>
 <div class="table-wrap"><table><thead><tr><th>Node</th><th>Inputs</th><th>Outputs</th><th>What it does</th></tr></thead><tbody>
-<tr><td><code>Selected Nodes · C</code></td><td>none</td><td>Exec; Nodes: list&lt;C&gt;</td><td>The nodes of class C selected in Resource Tools. If the selection changed when the change is applied, nothing changes.</td></tr>
+<tr><td><code>Selected Nodes · C</code></td><td>none</td><td>Exec; Nodes: list&lt;C&gt;</td><td>The nodes of class C chosen in the run dialog. If the selection changed when the change is applied, nothing changes.</td></tr>
 <tr><td><code>Rename File</code></td><td>From, To: String</td><td>Exec</td><td>Plans another name or folder for a project file; applied with the change, and undo brings it back.</td></tr>
-<tr><td><code>Report Info</code>, <code>Report Warning</code>, <code>Report Error</code></td><td>Asset: String (<code>res://</code> file; empty = the looked-at scene); Message: String</td><td>Exec</td><td>Adds a row to the Resource Tools report. Changes nothing.</td></tr>
+<tr><td><code>Report Info</code>, <code>Report Warning</code>, <code>Report Error</code></td><td>Asset: String (<code>res://</code> file; empty = the looked-at scene); Message: String</td><td>Exec</td><td>Adds a row to the report of the tool. Changes nothing.</td></tr>
 </tbody></table></div>
 
 <h2 id="p-ref-nodes--engine">Engine and extension nodes<a class="anchor" href="#p-ref-nodes--engine">¶</a></h2>
@@ -10883,7 +10892,7 @@ cargo build --locked -p editor</code></pre>
 <tr id="p-ref-diagnostics--fw0041"><td><code>FW0041</code></td><td>Error</td><td>An interface only states this function: what is in its graph never runs. Write it in the classes that have the interface.</td><td>Delete the extra nodes and write the logic in each implementing class.</td></tr>
 <tr id="p-ref-diagnostics--fw0042"><td><code>FW0042</code></td><td>Error</td><td>Choose the function to connect in the Inspector: it belongs to a class and takes exactly what the signal carries.</td><td>Select the node and choose a function with matching parameters.</td></tr>
 <tr id="p-ref-diagnostics--fw0043"><td><code>FW0043</code></td><td>Error</td><td>A function others can ask for belongs to a class of nodes, gives nothing back and takes plain values: no objects, files or structures. Its check is a pure function of the class that takes the same and gives true or false.</td><td>Adjust the remote function, its class or its check.</td></tr>
-<tr id="p-ref-diagnostics--fw0044"><td><code>FW0044</code></td><td>Error</td><td>This works in the Godot editor and not in a game. Mark the document as an editor tool, or move it to one that is.</td><td>Turn on <span class="ui">Editor tool</span> for the document, or move the logic into a tool document. See <a href="#p-resource-tools">Resource Tools</a>.</td></tr>
+<tr id="p-ref-diagnostics--fw0044"><td><code>FW0044</code></td><td>Error</td><td>This works in the Godot editor and not in a game. Mark the document as an editor tool, or move it to one that is.</td><td>Turn on <span class="ui">Editor tool</span> for the document, or move the logic into a tool document. See <a href="#p-resource-tools">Editor tools</a>.</td></tr>
 <tr id="p-ref-diagnostics--fw0045"><td><code>FW0045</code></td><td>Warning</td><td>These member types can form a strong reference cycle and keep objects alive. Use a weak reference or explicitly clear a link.</td><td>Make one link weak, or clear it when you are done.</td></tr>
 <tr id="p-ref-diagnostics--fw0046"><td><code>FW0046</code></td><td>Warning</td><td>This uses a member marked as deprecated. Its declaration says what to use instead.</td><td>Use the replacement. The panel shows the author's note after <code>Deprecated · </code>.</td></tr>
 <tr id="p-ref-diagnostics--fw0047"><td><code>FW0047</code></td><td>Error</td><td>A control moves the focus to one that was removed. Choose another neighbor or none.</td><td>Widget designer: change the focus neighbor. See <a href="#p-widgets">Widgets</a>.</td></tr>
@@ -11690,7 +11699,7 @@ cargo build --locked -p editor</code></pre>
 <p>No registered enumerations. State numbers: 0 locked, 1 available, 2 active, 3 completed, 4 failed, 5 abandoned, -1 unknown.</p>
 <h3 id="p-ref-rpg-classes--QuestJournal-property-descriptions">Property descriptions<a class="anchor" href="#p-ref-rpg-classes--QuestJournal-property-descriptions">¶</a></h3>
 <h4 class="member"><code>NodePath bag</code></h4>
-<p>The <code>ItemBag</code> used by item levels and rewards. Required for <code>turn_in_quest</code> and <code>load_bytes</code>.</p>
+<p>The <code>ItemBag</code> used by item levels and rewards. Needed only by quests that count, take or give items, to hand them in and to load a save.</p>
 <h3 id="p-ref-rpg-classes--QuestJournal-method-descriptions">Method descriptions<a class="anchor" href="#p-ref-rpg-classes--QuestJournal-method-descriptions">¶</a></h3>
 <h4 class="member"><code>bool accept_quest(name: StringName)</code></h4>
 <p>Accepts an available or abandoned quest.</p>
@@ -11834,7 +11843,7 @@ cargo build --locked -p editor</code></pre>
 <h4 class="member"><code>PackedByteArray save_memory()</code></h4>
 <p>Kept numbers and visited points.</p>
 <h4 class="member"><code>bool load_memory(bytes: PackedByteArray)</code></h4>
-<p>Restores them. A memory saved by an earlier version of Frameworks, which marked a line where it led, is refused and the current memory stays.</p>
+<p>Restores them. A memory saved when a line was marked where it led still loads: a mark is kept only when one beat alone can have led there, and a warning counts the marks dropped. A still older memory, or one saved for other dialogues, is refused and the current memory stays.</p>
 <h4 class="member"><code>PackedByteArray save_session()</code></h4>
 <p>The open conversation.</p>
 <h4 class="member"><code>bool load_session(bytes: PackedByteArray)</code></h4>
@@ -11944,7 +11953,7 @@ cargo build --locked -p editor</code></pre>
 
 <h3 id="p-ref-states-classes--method-descriptions">Method descriptions<a class="anchor" href="#p-ref-states-classes--method-descriptions">¶</a></h3>
 <h4 class="member" id="p-ref-states-classes--m-start"><code>bool start()</code></h4>
-<p>Binds the tree and starts it. Returns <code>false</code> if the tree is running or if it cannot start. A tree that reads items needs an <code>ItemBag</code> at <code>bag</code>, and one that reads quests a <code>QuestJournal</code> at <code>journal</code>: without them it does not start, and the error names the missing node. On a finished tree it returns <code>true</code> and runs it again. A new run starts from the declared variable values.</p>
+<p>Binds the tree and starts it. Returns <code>false</code> if the tree is running or if it cannot start. A tree that reads items needs an <code>ItemBag</code> at <code>bag</code>, and one that reads quests a <code>QuestJournal</code> at <code>journal</code>: without them it does not start, and the error names the missing node. If one of them is freed while the tree runs, the tree is not ticked until it is back: nothing moves, and one error says which is missing. On a finished tree it returns <code>true</code> and runs it again. A new run starts from the declared variable values.</p>
 <h4 class="member" id="p-ref-states-classes--m-stop"><code>void stop()</code></h4>
 <p>Leaves every state and gives up what they hold. Waiting events are reported with <code>event_cancelled</code>; queries and the state's dialogue are canceled.</p>
 <h4 class="member" id="p-ref-states-classes--m-is_running"><code>bool is_running()</code></h4>
@@ -12216,7 +12225,7 @@ cargo build --locked -p editor</code></pre>
 <tr><td><code>write_failed</code></td><td>The file could not be written.</td><td>Check disk, permissions and locks.</td></tr>
 <tr><td><code>cancelled</code></td><td>The work was stopped.</td><td>Run it again. A cancelled MCP call normally gets no answer at all.</td></tr>
 <tr><td><code>build_failed</code></td><td>The build, publication or export ended without what was asked.</td><td>Read the message and <code>output</code>.</td></tr>
-<tr><td><code>recovery_required</code></td><td>An earlier change of files was cut off and cannot be settled.</td><td>Open the project in the editor and check <span class="ui">Tools › Resource Tools…</span>. See <a href="#p-recovery">Recovery</a>.</td></tr>
+<tr><td><code>recovery_required</code></td><td>An earlier change of files was cut off and cannot be settled.</td><td>Open the project in the editor and check <span class="ui">Tools › Tool History…</span>. See <a href="#p-recovery">Recovery</a>.</td></tr>
 <tr><td><code>tool_failed</code></td><td>The editor tool ended without a proposal.</td><td>Fix the tool.</td></tr>
 <tr><td><code>invalid_manifest</code></td><td>An extension manifest (<code>.fwext</code>) is broken, or was removed since its classes were read.</td><td>Fix it, or run <span class="ui">Tools › Sync Project Catalog</span>.</td></tr>
 </tbody></table></div>
@@ -12593,7 +12602,7 @@ frameworks_generated/
 <dt>Widget</dt><dd>A piece of user interface built in the widget designer. See <a href="#p-widgets">Widgets</a>.</dd>
 <dt>Data table</dt><dd>Rows of the same structure edited in a grid.</dd>
 <dt>Timeline</dt><dd>Values that change over time by keys.</dd>
-<dt>Resource Tool</dt><dd>A document marked <span class="ui">Editor tool</span> that changes scenes and resources through <span class="ui">Tools › Resource Tools…</span>, previewed first and undoable. See <a href="#p-resource-tools">Resource Tools</a>.</dd>
+<dt>Editor tool</dt><dd>A function of a document marked <span class="ui">Editor tool</span> that changes scenes and resources, run from <span class="ui">Tools › Run Tool</span> or a node in Scene Composition, previewed first and undoable. See <a href="#p-resource-tools">Editor tools</a>.</dd>
 </dl>
 <div class="admonition seealso"><p class="title">See also</p><p><a href="#p-key-concepts">Key concepts</a>, <a href="#p-ref-formats">File formats</a>.</p></div>
 <nav class="prevnext"><a class="prev" href="#p-ref-formats">← File formats</a></nav>

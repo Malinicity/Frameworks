@@ -69,6 +69,8 @@ pub enum Command {
     UpdateMembers,
     Assets(crate::studio::assets::Sort),
     ResourceTools,
+    /// Run the tool at this place of the last build.
+    RunTool(usize),
     Compile,
     Build,
     CancelBuild,
@@ -245,6 +247,9 @@ impl Command {
             Self::ResourceTools => Some(Message::ResourceTools(
                 crate::studio::resource_tools::Msg::Open,
             )),
+            Self::RunTool(tool) => (tool < studio.offered_tools().len()).then_some(
+                Message::ResourceTools(crate::studio::resource_tools::Msg::Run { tool, on: None }),
+            ),
             Self::Compile => Some(Message::Build(Msg::Compile)),
             Self::Build => Some(Message::Build(Msg::Build)),
             Self::CancelBuild => studio

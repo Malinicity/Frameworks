@@ -83,9 +83,7 @@ impl Studio {
         form.legacy = found.legacy;
         form.aside = found.aside;
         form.interrupted = found.interrupted;
-        if let Some(said) = found.blocked.clone().or(found.unread) {
-            form.note = Some(said);
-        }
+        form.trouble = found.blocked.clone().or(found.unread);
         self.project_settled(found.blocked);
     }
 
@@ -170,6 +168,7 @@ impl Studio {
         form.legacy = None;
         form.aside = Vec::new();
         form.interrupted = false;
+        form.trouble = None;
         let open = form.open;
         self.look_at(open, project)
     }

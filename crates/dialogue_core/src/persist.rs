@@ -109,11 +109,7 @@ impl Memory {
     /// is untouched when the record is refused. A record of version 2 is read
     /// through `library`: the answer is how many of its marks no single beat
     /// accounts for, which are dropped. A current record drops none.
-    pub fn restore(
-        &mut self,
-        library: &dyn Library,
-        bytes: &[u8],
-    ) -> Result<usize, SnapshotError> {
+    pub fn restore(&mut self, library: &dyn Library, bytes: &[u8]) -> Result<usize, SnapshotError> {
         let mut reader = Reader::open(bytes, MEMORY, VERSION, self.snapshot_limit())?;
         let older = match reader.version() {
             VERSION => false,
@@ -169,8 +165,8 @@ impl Memory {
                 if marked != Some(true) {
                     continue;
                 }
-                let mut shown = points()
-                    .filter(|at| script.restore_prompt(*at, to, (0, 0)).is_some());
+                let mut shown =
+                    points().filter(|at| script.restore_prompt(*at, to, (0, 0)).is_some());
                 if let (Some(at), None) = (shown.next(), shown.next())
                     && let Some((word, bit)) = self.bit(*dialogue, at)
                     && let Some(held) = marks.get_mut(word)

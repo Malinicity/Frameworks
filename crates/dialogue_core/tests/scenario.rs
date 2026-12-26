@@ -352,7 +352,7 @@ fn a_dialogue_offers_a_quest_and_the_chain_pays_wears_and_saves() {
             return Err(());
         };
         rewards
-            .pay(id, Origin(1), world, *owner, bag)
+            .pay(id, Origin(1), world, *owner, Some(bag))
             .map(drop)
             .map_err(drop)
     });

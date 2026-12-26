@@ -28,7 +28,8 @@ const ORIGIN: Origin = Origin(0x5155);
 #[class(init, base=Node)]
 pub struct QuestJournal {
     base: Base<Node>,
-    /// The bag whose items the quests count and whose room the rewards use.
+    /// The bag whose items the quests count and whose room the rewards use. Quests that
+    /// neither ask for items nor pay in them need none.
     #[export]
     bag: NodePath,
     log: Option<Rc<RefCell<QuestLog>>>,
@@ -332,20 +333,14 @@ impl QuestJournal {
         // What was saved is not what the owner is now: the levels that follow it are read again
         // before the record is taken, and a source that cannot be read refuses the record.
         let bag = self.follow_bag();
-        let (Some(owner), Some(bridge), Some(bag)) = (self.owner, self.bridge.as_ref(), bag) else {
+        let (Some(owner), Some(bridge)) = (self.owner, self.bridge.as_ref()) else {
             return false;
         };
         if !Self::read_world(bridge, &mut loaded, owner) {
             warn(&["RPG: the saved journal could not be checked against its owner."]);
             return false;
         }
-        let read = {
-            let at_bag = bag.bind();
-            at_bag.inventory.as_ref().map(|inventory| {
-                quest_core::gas::Bridge::sync_items(&mut loaded, inventory, &content.item_levels);
-            })
-        };
-        if read.is_none() {
+        if !watch::restore_items(bag.as_ref(), &mut loaded, &content) {
             return false;
         }
         *log.borrow_mut() = loaded;

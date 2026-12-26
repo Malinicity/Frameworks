@@ -40,7 +40,7 @@ fn gather(menu: &'static str, held: &'static [Entry], out: &mut Vec<Listed>) {
                 }
             }
             Entry::Group(_, submenu) => gather(menu, under(submenu), out),
-            Entry::Action(_, None) | Entry::Divider => {}
+            Entry::Action(_, None) | Entry::Divider | Entry::Tool(_) => {}
         }
     }
 }

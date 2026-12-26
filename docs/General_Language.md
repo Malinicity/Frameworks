@@ -802,7 +802,7 @@ The approved mockup and the chapters 8 to 10 of the canon govern appearance and 
 |---|---|
 | Block 1 | Sync Project Catalog, Validate Project |
 | Block 2 | New Project…, Open Project…, Open Folder…, Import Godot Project…, Close Project… |
-| Block 4 | Rust Native Debug…, Rust Native Release…, Godot Scene Picker…, Resource Picker…, Resource Tools… |
+| Block 4 | Rust Native Debug…, Rust Native Release…, Godot Scene Picker…, Resource Picker…, Run Tool, Tool History… |
 | Block 6 | Dependency Inspector… (uses of classes and resources), Clear Breakpoints, Documentation (help of the selected node), Environment Info… |
 
 A Frameworks project is an engine project with a `<Name>.fwks` manifest beside `project.godot` (canon §12.6). The editor starts on the welcome hub.

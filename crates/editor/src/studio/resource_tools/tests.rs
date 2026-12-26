@@ -1,7 +1,7 @@
 //! Answers that arrive late, twice or for something else than what is on screen.
 
 use super::apply::{Direction, Pending, import};
-use super::{Msg, STALE, Stage, Ticket, assets, granted_preview};
+use super::{Change, Msg, STALE, Stage, Ticket, assets, granted_preview};
 use crate::storage::resource_tools::{Batch, RECOVERY, Step};
 use crate::storage::tests::Scratch;
 use crate::studio::build::tests::gates::generation;
@@ -18,6 +18,7 @@ type Outcome = Result<(), Box<dyn Error>>;
 
 mod access;
 mod forms;
+mod running;
 mod session;
 
 const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Top\" type=\"Node\"]\n\n[node name=\"One\" type=\"Node\" parent=\".\"]\n";
@@ -65,7 +66,7 @@ impl Desk {
         self.studio.pending_batch = Some(Pending {
             operation,
             project: self.project()?,
-            batch: batch.map(|batch| (batch, Direction::Forward)),
+            batch: batch.map(|batch| (change(batch), Direction::Forward)),
         });
         Ok(())
     }
@@ -74,6 +75,11 @@ impl Desk {
         let mut lines = self.studio.build.lines.iter();
         lines.any(|line| line.text.contains(text))
     }
+}
+
+fn change(batch: Batch) -> Change {
+    let name = String::from("Move");
+    Change { name, batch }
 }
 
 fn moved() -> Batch {
@@ -93,7 +99,7 @@ fn moved() -> Batch {
 fn the_scenes_are_kept_when_the_choice_changed_while_they_were_read() -> Outcome {
     let mut desk = Desk::new()?;
     let open = desk.open()?;
-    desk.say(Msg::Tool(0));
+    desk.studio.resource_form().ok_or("closed")?.changed();
     desk.read(open)?;
     assert!(desk.studio.resource_form().ok_or("closed")?.found.is_some());
     // The reading of a dialog that was closed answers nothing in the next one.
@@ -276,7 +282,7 @@ fn a_cut_change_is_recovered_only_when_asked() -> Outcome {
 fn a_project_that_is_not_trusted_is_neither_replayed_nor_imported() -> Outcome {
     let mut desk = Desk::new()?;
     desk.open()?;
-    desk.studio.resources.done.push(moved());
+    desk.studio.resources.done.push(change(moved()));
     desk.studio.resources.at = 1;
     let engine = desk.scratch.file("engine.cmd");
     fs::write(&engine, "@exit /b 1\r\n")?;

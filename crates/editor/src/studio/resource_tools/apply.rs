@@ -1,7 +1,7 @@
 //! Applying what was previewed, undoing and redoing it, and importing again. Each write has an
 //! operation and a project of its own, and only its own answer settles it.
 
-use super::{Msg, NEEDS_ENGINE, STALE, Stage};
+use super::{Change, Msg, NEEDS_ENGINE, STALE, Stage};
 use crate::storage::resource_tools::{Batch, RECOVERY, Step, apply, settled};
 use crate::studio::build::{Line, spawn};
 use crate::studio::trust::{self, SAFE_MODE, Warrant};
@@ -12,7 +12,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-const FAILED: &str = "Resource tools failed · see Output";
+const FAILED: &str = "Changing resources failed · see Output";
 
 /// Whether the files were published, and whether the project was imported again.
 type Done = (Result<(), String>, Result<(), String>);
@@ -84,7 +84,7 @@ impl Studio {
     pub(super) fn begin_write(
         &mut self,
         project: PathBuf,
-        batch: Option<(Batch, Direction)>,
+        batch: Option<(Change, Direction)>,
     ) -> u64 {
         let operation = self.operation();
         self.resources.busy = true;
@@ -134,8 +134,12 @@ impl Studio {
         }
         form.stage = Stage::Applying;
         let batch = batch_of(&proposal);
-        let held = Some((batch.clone(), Direction::Forward));
-        let operation = self.begin_write(project.clone(), held);
+        let name = form.run.as_ref().map_or("Tool", |run| &run.label);
+        let change = Change {
+            name: name.to_owned(),
+            batch: batch.clone(),
+        };
+        let operation = self.begin_write(project.clone(), Some((change, Direction::Forward)));
         spawn(
             move || {
                 let still = || proposal.unchanged(&project);
@@ -174,15 +178,15 @@ impl Studio {
         } else {
             history.can_undo().then(|| history.at - 1)
         };
-        let Some(batch) = wanted.and_then(|at| history.done.get(at)).cloned() else {
+        let Some(change) = wanted.and_then(|at| history.done.get(at)).cloned() else {
             return Task::none();
         };
         let (run, direction) = if forward {
-            (batch.clone(), Direction::Redo)
+            (change.batch.clone(), Direction::Redo)
         } else {
-            (batch.inverse(), Direction::Undo)
+            (change.batch.inverse(), Direction::Undo)
         };
-        let operation = self.begin_write(project.clone(), Some((batch, direction)));
+        let operation = self.begin_write(project.clone(), Some((change, direction)));
         spawn(
             move || {
                 let (places, never) = ((&*state, &*project, &*engine), AtomicBool::new(false));
@@ -236,7 +240,7 @@ impl Studio {
         if failed || !open {
             self.build.lines.push(Line {
                 level: if failed { Level::Error } else { Level::Note },
-                text: ["Resource Tools · ", &project.to_string_lossy(), " · ", told].concat(),
+                text: ["Tool History · ", &project.to_string_lossy(), " · ", told].concat(),
                 target: None,
             });
         }
@@ -244,14 +248,17 @@ impl Studio {
             self.status = if failed {
                 FAILED
             } else {
-                "Resource tools finished"
+                "Changing resources finished"
             };
         }
         if told.contains(RECOVERY) {
-            self.status = "Recovery required · see Tools > Resource Tools";
+            self.status = "Recovery required · see Tools > Tool History";
         }
         if let Some(form) = self.resource_form().filter(|_| open) {
-            form.stage = Stage::Idle;
+            // What was applied here stays to be undone, whatever else is written from it.
+            if !matches!(form.stage, Stage::Applied) {
+                form.stage = Stage::Idle;
+            }
             form.note = Some(told.to_owned());
         }
         open
@@ -266,7 +273,9 @@ impl Studio {
         let Some(Pending { project, batch, .. }) = self.answered_write(operation) else {
             return Task::none();
         };
+        let undo = matches!(batch, Some((_, Direction::Undo)));
         let told = match (&published, &imported) {
+            (Ok(()), Ok(())) if undo => String::from("Undone · Tools > Tool History can redo it"),
             (Ok(()), Ok(())) if batch.is_some() => {
                 String::from("Done · Undo restores what was there")
             }
@@ -277,7 +286,7 @@ impl Studio {
         if published.is_ok() {
             let imports = batch
                 .as_ref()
-                .is_none_or(|(batch, _)| !batch.moves.is_empty());
+                .is_none_or(|(change, _)| !change.batch.moves.is_empty());
             if imports {
                 let unimported = &mut self.resources.unimported;
                 unimported.retain(|held| *held != project);
@@ -285,14 +294,26 @@ impl Studio {
                     unimported.push(project.clone());
                 }
             }
-            if let Some((batch, direction)) = batch
+            if let Some((change, direction)) = batch
                 && self.resources.project.as_ref() == Some(&project)
             {
-                self.record(batch, direction);
+                self.record(change, direction);
             }
         }
         let failed = published.is_err() || imported.is_err();
+        // Only the dialog that asked for this Apply waits in that stage.
+        let ran = self
+            .resource_form()
+            .is_some_and(|form| matches!(form.stage, Stage::Applying));
         let shown = self.told_of(&project, &told, failed);
+        if (ran || undo)
+            && shown
+            && published.is_ok()
+            && let Some(form) = self.resource_form()
+        {
+            // What was undone is no longer applied: the dialog is back to setting up a run.
+            form.stage = if ran { Stage::Applied } else { Stage::Idle };
+        }
         let composed = self.composed_after_write(operation, &project, &published);
         match self.resource_form() {
             Some(form) if shown => Task::batch([composed, Self::read_scenes(form.open, project)]),
@@ -300,12 +321,12 @@ impl Studio {
         }
     }
 
-    fn record(&mut self, batch: Batch, direction: Direction) {
+    fn record(&mut self, change: Change, direction: Direction) {
         let history = &mut self.resources;
         match direction {
             Direction::Forward => {
                 history.done.truncate(history.at);
-                history.done.push(batch);
+                history.done.push(change);
                 history.at = history.done.len();
             }
             Direction::Undo => history.at = history.at.saturating_sub(1),
@@ -327,5 +348,5 @@ pub enum Direction {
 pub struct Pending {
     pub(super) operation: u64,
     pub(super) project: PathBuf,
-    pub(super) batch: Option<(Batch, Direction)>,
+    pub(super) batch: Option<(Change, Direction)>,
 }

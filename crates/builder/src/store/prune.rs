@@ -5,9 +5,44 @@ use super::{Profile, Store};
 use crate::manifest::{self, Manifest};
 use crate::paths;
 use std::cmp::Reverse;
-use std::fs;
+use std::fs::{self, File, OpenOptions};
 use std::io;
+use std::os::windows::fs::OpenOptionsExt;
 use std::path::Path;
+use std::sync::Arc;
+
+/// Others may read and write the file that is held; none may remove it.
+const READ_AND_WRITE: u32 = 0x1 | 0x2;
+
+/// The library of a generation somebody holds, kept open so that the system
+/// refuses to remove it: pruning leaves that generation whole, whichever
+/// program holds it. It says nothing about which generation it is.
+#[derive(Clone, Debug)]
+pub(super) struct Hold {
+    _library: Arc<File>,
+}
+
+impl Hold {
+    pub(super) fn of(library: &Path) -> io::Result<Self> {
+        let mut options = OpenOptions::new();
+        options.read(true).share_mode(READ_AND_WRITE);
+        Ok(Self {
+            _library: Arc::new(options.open(library)?),
+        })
+    }
+}
+
+impl PartialEq for Hold {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Hold {}
+
+/// How many of the last generations of a profile stay, activated or not: a
+/// build that fails after them, or going one source back, still finds them.
+const KEPT: usize = 2;
 
 /// What Windows answers for a file a program has open without sharing removal.
 const SHARING_VIOLATION: i32 = 32;
@@ -37,7 +72,7 @@ fn remove(directory: &Path, number: u64) -> io::Result<()> {
 
 impl Store {
     /// Remove the published generations that nothing needs: those no activation
-    /// names and that are not the last of their profile. One a program holds
+    /// names and that are not among the last of their profile. One a program holds
     /// stays for a later time, what this store did not publish stays, and all
     /// stay while an activation cannot be read.
     pub(crate) fn prune(&self) -> io::Result<()> {
@@ -60,14 +95,14 @@ impl Store {
             }
         }
         published.sort_by_key(|held| Reverse(held.0));
-        let (mut debug, mut release) = (false, false);
+        let (mut debug, mut release) = (0, 0);
         for (number, profile, directory) in published {
             let seen = match profile {
                 Profile::Debug => &mut debug,
                 Profile::Release => &mut release,
             };
-            let last = !std::mem::replace(seen, true);
-            if !last && !activated.contains(&number) {
+            *seen += 1;
+            if *seen > KEPT && !activated.contains(&number) {
                 remove(&directory, number)?;
             }
         }
@@ -145,27 +180,27 @@ mod tests {
     }
 
     #[test]
-    fn only_the_activated_and_the_last_of_each_profile_stay() -> Outcome {
+    fn only_the_activated_and_the_last_two_of_each_profile_stay() -> Outcome {
         let (store, generations) = emptied("builder-unit-prune")?;
-        for number in 1..=5 {
+        for number in 1..=6 {
             published(&generations, number, Profile::Debug)?;
         }
-        for number in 6..=7 {
+        for number in 7..=9 {
             published(&generations, number, Profile::Release)?;
         }
         activation(&store.root, "active.0", 1, 2)?;
         activation(&store.root, "active.1", 2, 3)?;
         // Not a generation of this store: it is not its to remove.
-        fs::create_dir_all(generations.join("9"))?;
+        fs::create_dir_all(generations.join("99"))?;
         store.prune()?;
-        assert_eq!(held(&generations)?, ["2", "3", "5", "7", "9"]);
+        assert_eq!(held(&generations)?, ["2", "3", "5", "6", "8", "9", "99"]);
         Ok(())
     }
 
     #[test]
     fn a_generation_whose_library_is_in_use_stays_whole() -> Outcome {
         let (store, generations) = emptied("builder-unit-prune-used")?;
-        for number in 1..=3 {
+        for number in 1..=4 {
             published(&generations, number, Profile::Debug)?;
         }
         let library = generations.join("1").join(manifest::library_name(1));
@@ -175,11 +210,27 @@ mod tests {
             .share_mode(1)
             .open(library)?;
         store.prune()?;
-        assert_eq!(held(&generations)?, ["1", "3"]);
+        assert_eq!(held(&generations)?, ["1", "3", "4"]);
         assert_eq!(held(&generations.join("1"))?.len(), 3);
         drop(used);
         store.prune()?;
-        assert_eq!(held(&generations)?, ["3"]);
+        assert_eq!(held(&generations)?, ["3", "4"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_generation_somebody_holds_stays() -> Outcome {
+        let (store, generations) = emptied("builder-unit-prune-held")?;
+        for number in 1..=4 {
+            published(&generations, number, Profile::Debug)?;
+        }
+        let kept = store.read(1)?;
+        store.prune()?;
+        assert_eq!(held(&generations)?, ["1", "3", "4"]);
+        kept.verify()?;
+        drop(kept);
+        store.prune()?;
+        assert_eq!(held(&generations)?, ["3", "4"]);
         Ok(())
     }
 

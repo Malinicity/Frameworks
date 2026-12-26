@@ -1,11 +1,12 @@
 //! Operating the menu bar from the keyboard: Ctrl+M opens it, arrows move,
 //! Enter activates and Escape closes.
 
-use super::{Entry, entries, submenus::subentries};
+use super::{Entry, entries};
 use crate::graph::Direction;
 use crate::studio::navigate::Nav;
 use crate::studio::{DockTab, Menu, Message, Studio};
 use iced::Task;
+use std::borrow::Cow;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MenuKey {
@@ -15,20 +16,18 @@ pub enum MenuKey {
 }
 
 fn reachable(studio: &Studio, entry: &Entry) -> bool {
-    match *entry {
-        Entry::Divider => false,
-        Entry::Group(..) => true,
-        Entry::Action(_, command) => command
+    matches!(entry, Entry::Group(..))
+        || entry
+            .command()
             .and_then(|command| command.message(studio))
-            .is_some(),
-    }
+            .is_some()
 }
 
 impl Studio {
-    fn open_entries(&self) -> Option<&'static [Entry]> {
+    fn open_entries(&self) -> Option<Cow<'static, [Entry]>> {
         match self.submenu {
-            Some(submenu) => Some(subentries(submenu)),
-            None => self.menu.map(entries),
+            Some(submenu) => Some(self.nested(submenu)),
+            None => self.menu.map(|menu| Cow::Borrowed(entries(menu))),
         }
     }
 
@@ -137,26 +136,31 @@ impl Studio {
                     self.menu_cursor = None;
                     self.step_menu_cursor(false);
                 }
-                Some(Entry::Action(_, Some(command))) => {
-                    if let Some(message) = command.message(self) {
+                entry => {
+                    let message = entry
+                        .and_then(Entry::command)
+                        .and_then(|command| command.message(self));
+                    if let Some(message) = message {
                         self.menu = None;
                         self.submenu = None;
                         self.menu_cursor = None;
                         return self.update(message);
                     }
                 }
-                _ => {}
             },
             MenuKey::Open => {}
         }
-        Task::none()
+        self.follow_cursor()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::studio::files::{Action, FileCommand as F, Files};
+    use crate::studio::build::tests::gates::tooled;
+    use crate::studio::build::tools::Kit;
+    use crate::studio::files::{Action, Dialog, FileCommand as F, Files};
+    use crate::studio::menu::Submenu;
 
     fn studio() -> Result<Studio, visual::graph::GraphError> {
         let mut studio = Studio::new()?;
@@ -226,6 +230,54 @@ mod tests {
         press(&mut studio, MenuKey::Move(Direction::Left));
         assert!(studio.submenu.is_none());
         assert_eq!(studio.menu, Some(Menu::Graph));
+        Ok(())
+    }
+
+    #[test]
+    fn run_tool_lists_the_tools_of_the_last_build_and_enter_opens_one()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let scratch = crate::storage::tests::Scratch::named("run-tool")?;
+        std::fs::write(scratch.file("project.godot"), "config_version=5\n")?;
+        let mut studio = studio().map_err(|error| error.message())?;
+        studio.choose_project(Some(scratch.path().to_path_buf()));
+        assert!(matches!(
+            *studio.nested(Submenu::RunTool),
+            [Entry::Action("Build the project to list its tools", None)]
+        ));
+        tooled(&mut studio, scratch.path(), &scratch.file("store"))?;
+        assert!(matches!(
+            *studio.nested(Submenu::RunTool),
+            [Entry::Action("The last build has no tools", None)]
+        ));
+        let product = studio.build.product.as_mut().ok_or("no product")?;
+        let Kit::Built(_, generated) = &mut product.tools else {
+            return Err("no tools".into());
+        };
+        std::sync::Arc::make_mut(generated).offered = Vec::from([compiler::Tool {
+            class: String::from("Level"),
+            function: String::from("move_all"),
+            params: Vec::new(),
+        }]);
+
+        drop(studio.update(Message::Menu(Menu::Tools)));
+        for _ in 0..12 {
+            if matches!(studio.cursor_entry(), Some(Entry::Group("Run Tool", _))) {
+                break;
+            }
+            press(&mut studio, MenuKey::Move(Direction::Down));
+        }
+        press(&mut studio, MenuKey::Move(Direction::Right));
+        assert!(matches!(studio.cursor_entry(), Some(Entry::Tool(0))));
+        // A list longer than the window scrolls, and the row under the cursor is brought in.
+        let moved = studio.menu_key(MenuKey::Move(Direction::Down));
+        assert!(moved.units() > 0);
+        press(&mut studio, MenuKey::Activate);
+        assert_eq!((studio.menu, studio.submenu), (None, None));
+        let Some(Dialog::ResourceTools(form)) = &studio.files.dialog else {
+            return Err("no dialog".into());
+        };
+        let run = form.run.as_ref().ok_or("no tool")?;
+        assert_eq!((run.label.as_str(), &run.on), ("Move all", &None));
         Ok(())
     }
 

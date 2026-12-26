@@ -12,6 +12,7 @@ pub use keyboard::MenuKey;
 #[cfg(test)]
 pub(in crate::studio) use palette::Listed;
 pub(in crate::studio) use palette::listed;
+use std::borrow::Cow;
 use submenus::subentries;
 
 use super::assets::Sort;
@@ -20,12 +21,14 @@ use super::declare::NewSymbol;
 use super::files::{FileCommand as F, GraphCommand as GC};
 use super::help::Aid;
 use super::navigate::Go;
+use super::resource_tools::tool_label;
 use super::run::DebugView;
+use super::view::TITLE_HEIGHT;
 use super::{DockTab, Menu, Message, Studio};
 use crate::access::button;
 use crate::{graph::CameraAction, theme};
-use iced::widget::{column, container, opaque, row, space, text};
-use iced::{Element, Fill};
+use iced::widget::{column, container, opaque, row, scrollable, space, text};
+use iced::{Element, Fill, Task};
 use visual::authoring::Extraction;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -36,6 +39,7 @@ pub enum Submenu {
     Connections,
     Zoom,
     Select,
+    RunTool,
 }
 
 /// A line of a menu. The keys shown beside a command are those it has now.
@@ -44,6 +48,18 @@ enum Entry {
     Action(&'static str, Option<Command>),
     Group(&'static str, Submenu),
     Divider,
+    /// The tool at this place of the last build, named when it is shown.
+    Tool(usize),
+}
+
+impl Entry {
+    const fn command(self) -> Option<Command> {
+        match self {
+            Self::Action(_, command) => command,
+            Self::Tool(tool) => Some(Command::RunTool(tool)),
+            Self::Group(..) | Self::Divider => None,
+        }
+    }
 }
 
 use Command as C;
@@ -214,7 +230,8 @@ fn entries(menu: Menu) -> &'static [Entry] {
         Menu::Tools => &[
             A("Godot Scene Picker…", Some(C::Assets(Sort::Scenes))),
             A("Resource Picker…", Some(C::Assets(Sort::Resources))),
-            A("Resource Tools…", Some(C::ResourceTools)),
+            G("Run Tool", Submenu::RunTool),
+            A("Tool History…", Some(C::ResourceTools)),
             A("Sync Project Catalog", Some(C::SyncReference)),
             A("Update Engine Members", Some(C::UpdateMembers)),
             A("Dependency Inspector…", Some(C::Go(Go::Depends))),
@@ -251,11 +268,36 @@ impl Menu {
     }
 }
 
+/// The height of a line of a menu, and the list of tools, which the keyboard scrolls.
+const LINE: u32 = 29;
+const TOOLS_SCROLL_ID: iced::advanced::widget::Id = iced::advanced::widget::Id::new("run-tool");
+
 impl Studio {
-    fn entry_panel(&self, entries: &[Entry], cursor: Option<usize>) -> Element<'_, Message> {
+    /// Bring the line under the cursor into the list of tools, which may be longer than the window.
+    fn follow_cursor(&self) -> Task<Message> {
+        match (self.submenu, self.menu_cursor) {
+            (Some(Submenu::RunTool), Some(at)) => {
+                // Two lines are kept above it; each is followed by a gap of one.
+                let above = at.saturating_sub(2) as f32 * (LINE + 1) as f32;
+                let offset = iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: above };
+                iced::widget::operation::scroll_to(TOOLS_SCROLL_ID, offset)
+            }
+            _ => Task::none(),
+        }
+    }
+
+    /// A panel of `entries`; one given the most it may be high scrolls past that.
+    fn entry_panel(
+        &self,
+        entries: &[Entry],
+        cursor: Option<usize>,
+        most: Option<f32>,
+    ) -> Element<'_, Message> {
         let mut items = column![].spacing(1);
+        let tools = self.offered_tools();
         for (index, entry) in entries.iter().enumerate() {
-            let (label, keys, message, selected) = match *entry {
+            let message = entry.command().and_then(|command| command.message(self));
+            let (label, named, keys, message, selected) = match *entry {
                 Entry::Divider => {
                     items = items.push(
                         container(space::horizontal())
@@ -265,41 +307,60 @@ impl Studio {
                     continue;
                 }
                 Entry::Action(label, command) => (
-                    label,
+                    Cow::Borrowed(label),
+                    Some(label),
                     command.map_or_else(String::new, shown),
-                    command.and_then(|command| command.message(self)),
+                    message,
+                    false,
+                ),
+                // A tool has no keys, so the text it shows names it.
+                Entry::Tool(tool) => (
+                    Cow::Owned(tool_label(&tools, tool)),
+                    None,
+                    String::new(),
+                    message,
                     false,
                 ),
                 Entry::Group(label, submenu) => (
-                    label,
+                    Cow::Borrowed(label),
+                    Some(label),
                     String::from("›"),
                     Some(Message::Submenu(submenu)),
                     self.submenu == Some(submenu),
                 ),
             };
+            let mut line = row![text(label).size(12)].align_y(iced::alignment::Vertical::Center);
+            if !keys.is_empty() {
+                line = line
+                    .push(space::horizontal())
+                    .push(text(keys).size(11).color(theme::colors().muted));
+            }
+            let mut entry = button(line);
+            if let Some(name) = named {
+                entry = entry.name(name);
+            }
             items = items.push(
-                button(
-                    row![
-                        text(label).size(12),
-                        space::horizontal(),
-                        text(keys).size(11).color(theme::colors().muted),
-                    ]
-                    .align_y(iced::alignment::Vertical::Center),
-                )
-                .width(Fill)
-                .name(label)
-                .height(29)
-                .padding([4, 8])
-                .style(if cursor == Some(index) {
-                    |theme: &iced::Theme, status| theme::ringed(theme::selected(theme, status))
-                } else if selected {
-                    theme::selected
-                } else {
-                    theme::flat
-                })
-                .on_press_maybe(message),
+                entry
+                    .width(Fill)
+                    .height(LINE)
+                    .padding([4, 8])
+                    .style(if cursor == Some(index) {
+                        |theme: &iced::Theme, status| theme::ringed(theme::selected(theme, status))
+                    } else if selected {
+                        theme::selected
+                    } else {
+                        theme::flat
+                    })
+                    .on_press_maybe(message),
             );
         }
+        let items = match most {
+            Some(most) => {
+                let list = scrollable(items).id(TOOLS_SCROLL_ID);
+                Element::from(container(list).max_height(most))
+            }
+            None => items.into(),
+        };
         opaque(container(items).padding(5).width(258).style(theme::popup))
     }
 
@@ -308,9 +369,12 @@ impl Studio {
             Some(_) => None,
             None => self.menu_cursor,
         };
-        let mut panels = row![self.entry_panel(entries(menu), outer)].spacing(3);
+        let mut panels = row![self.entry_panel(entries(menu), outer, None)].spacing(3);
         if let Some(submenu) = self.submenu {
-            panels = panels.push(self.entry_panel(subentries(submenu), self.menu_cursor));
+            // A build has as many tools as it has; what is under the title bar is what shows.
+            let below = self.sizes.window_height() - TITLE_HEIGHT as f32 - 20.0;
+            let most = (submenu == Submenu::RunTool).then_some(below.max(LINE as f32));
+            panels = panels.push(self.entry_panel(&self.nested(submenu), self.menu_cursor, most));
         }
         container(panels)
             .padding(iced::Padding {

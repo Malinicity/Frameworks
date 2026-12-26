@@ -56,6 +56,10 @@ impl Default for Sizes {
 }
 
 impl Sizes {
+    pub(super) const fn window_height(&self) -> f32 {
+        self.window.height
+    }
+
     /// The size of the panel at `edge`, which is `fallback` until it is chosen.
     /// A window made smaller takes a chosen size down with it.
     pub(super) fn of(&self, edge: Edge, fallback: u32) -> f32 {

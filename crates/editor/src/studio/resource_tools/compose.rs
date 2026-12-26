@@ -25,6 +25,9 @@ pub use tree::{Node, Tree};
 const GONE: &str = "The scene being composed is gone · the staged edits were discarded";
 const DROPPED: &str = "The scene changed · staged edits that no longer fit were discarded";
 const BUSY_APPLYING: &str = "The edits are being applied";
+const STAGED_FIRST: &str = "Apply or discard the staged edits to run a tool on a node";
+const NOT_WRITTEN: &str =
+    "No tool can be run on this node · the scene does not write it, or it cannot be read";
 
 /// A list of choices that opens under its button.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -58,6 +61,8 @@ pub enum Msg {
     Pick(Pick),
     Scene(String),
     Select(String),
+    /// Choose a node and show under its row what can be run on it, or hide that.
+    Unfold(String),
     Type(Field, String),
     Add,
     Instance(String),
@@ -94,6 +99,8 @@ pub struct State {
     pub tree: Tree,
     /// The chosen node, by its place once the staged edits are made.
     selected: String,
+    /// Whether what can be run on the chosen node is shown under its row.
+    pub unfolded: bool,
     pub typed: Typed,
     pub properties: Properties,
     pub picking: Option<Pick>,
@@ -118,6 +125,23 @@ impl State {
     pub fn chosen(&self) -> Option<usize> {
         let held = self.tree.find(&self.selected);
         held.or_else(|| self.tree.find("."))
+    }
+
+    /// What a tool is told it was run on, for the node at `path` of the hierarchy, or why it
+    /// cannot be. A tool works on the scene as it is on disk: with edits staged a place here may
+    /// name another node there, and a node the scene does not write cannot be chosen.
+    pub fn runnable(&self, path: &str) -> Result<(String, String), &'static str> {
+        if !self.staged.is_empty() {
+            return Err(STAGED_FIRST);
+        }
+        let listing = self.listing.as_ref().and_then(|held| held.as_ref().ok());
+        let scene = self.scene.as_deref();
+        let written = listing.zip(scene).and_then(|(listing, scene)| {
+            let mut nodes = listing.scene(scene)?.nodes.iter();
+            let found = nodes.any(|node| node.path == path && node.held.is_some());
+            found.then(|| (scene.to_owned(), path.to_owned()))
+        });
+        written.ok_or(NOT_WRITTEN)
     }
 
     /// Whatever was proposed or is being asked was for the edits as they were.
@@ -197,6 +221,7 @@ impl State {
             self.properties.typed.clear();
         }
         self.selected = path;
+        self.unfolded = false;
         self.picking = None;
         self.space = None;
         let name = self.chosen().and_then(|at| self.tree.node(at));
@@ -204,6 +229,16 @@ impl State {
             rename: name.map_or_else(String::new, |node| node.name.clone()),
             ..Typed::default()
         };
+    }
+
+    fn unfold(&mut self, path: String) {
+        // What is typed about the node already chosen stays.
+        if self.tree.find(&path) == self.chosen() {
+            self.unfolded = !self.unfolded;
+        } else {
+            self.select(path);
+            self.unfolded = true;
+        }
     }
 
     /// Stage `edit`, or say why it cannot be.
@@ -296,6 +331,7 @@ impl Studio {
             }
             Msg::Scene(path) => state.choose_scene(path),
             Msg::Select(path) => state.select(path),
+            Msg::Unfold(path) => state.unfold(path),
             Msg::Type(field, text) => state.typed.set(field, text),
             Msg::Space(space) => state.space = Some(space),
             Msg::Unstage => state.unstage(false),

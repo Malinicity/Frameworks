@@ -5,7 +5,7 @@ use crate::access::button;
 use crate::studio::assets::NO_PROJECT;
 use crate::studio::resource_tools::Msg as Tools;
 use crate::studio::resource_tools::compose::{
-    Field, Msg, Node, Origin, Pick, Space, Stage, State, Tree, parents,
+    Field, Msg, Node, Origin, Pick, Space, Stage, State, parents,
 };
 use crate::studio::view::{action, proposed};
 use crate::studio::{Message, Studio};
@@ -13,13 +13,14 @@ use crate::theme;
 use iced::widget::{Column, column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 
+mod outline;
 mod properties;
 #[cfg(test)]
 mod tests;
 mod words;
 
 use properties::properties;
-use words::{described, node_label};
+use words::described;
 
 const OUTLINE: u32 = 280;
 const STAGED: u32 = 340;
@@ -85,28 +86,6 @@ fn opener<'a>(label: &'a str, list: Pick, open: bool, can: bool) -> Element<'a, 
         .style(style)
         .on_press_maybe(can.then(|| say(Msg::Pick(list))))
         .into()
-}
-
-fn outline<'a>(tree: &Tree, chosen: usize) -> Element<'a, Message> {
-    let mut list = column![].spacing(2).padding([4, 10]);
-    for (at, depth) in tree.rows() {
-        let Some(node) = tree.node(at) else {
-            continue;
-        };
-        let style = if at == chosen {
-            theme::selected
-        } else {
-            theme::flat
-        };
-        let entry = button(text(node_label(node)).size(12))
-            .padding([4, 8])
-            .width(Fill)
-            .style(style)
-            .on_press(say(Msg::Select(tree.path(at))));
-        let indent = u32::from(depth).saturating_mul(INDENT);
-        list = list.push(row![space::horizontal().width(indent), entry]);
-    }
-    list.into()
 }
 
 /// What can be typed about the chosen node.
@@ -310,7 +289,7 @@ impl Studio {
             middle = middle.push(properties(state, blocked.is_none()));
         }
         body.push(row![
-            scrollable(outline(&state.tree, at))
+            scrollable(self.outline(state, at))
                 .height(Fill)
                 .width(OUTLINE),
             scrollable(middle).height(Fill).width(Fill),

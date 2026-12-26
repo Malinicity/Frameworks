@@ -1,7 +1,7 @@
 //! One sitting in Resource Tools: apply, undo, redo and import again, and the
 //! dialog opened again on the same project. No step asks for trust or for a folder.
 
-use super::{Desk, Outcome, moved};
+use super::{Desk, Outcome, change, moved};
 use crate::storage::tests::Scratch;
 use crate::studio::Studio;
 use crate::studio::assets::NO_PROJECT;
@@ -14,7 +14,7 @@ use std::fs;
 use std::sync::Arc;
 
 /// A trusted project with an engine, which is a file that runs nothing.
-fn ready() -> Result<Desk, Box<dyn std::error::Error>> {
+pub(super) fn ready() -> Result<Desk, Box<dyn std::error::Error>> {
     let mut desk = Desk::new()?;
     desk.studio.build.store = Some(desk.scratch.file("state").join("builds"));
     let engine = desk.scratch.file("engine.exe");
@@ -78,6 +78,10 @@ fn a_proposal_is_applied_once_and_then_undone_and_redone() -> Outcome {
     assert!(!desk.studio.resources.busy && desk.studio.pending_batch.is_none());
     assert_eq!(desk.studio.resources.done.len(), 1);
     alone(&desk.studio);
+    // The dialog keeps its answer over the reading that follows a write.
+    desk.read(open)?;
+    let form = desk.studio.resource_form().ok_or("closed")?;
+    assert!(matches!(form.stage, Stage::Applied) && form.note.is_some());
 
     for (msg, expected, undoable) in [
         (Msg::Undo, Direction::Undo, false),
@@ -191,7 +195,7 @@ fn resource_tools_asks_for_neither_trust_nor_a_folder() -> Outcome {
         .choose_project(Some(desk.scratch.path().to_path_buf()));
     desk.studio.build.store = Some(desk.scratch.file("state").join("builds"));
     desk.open()?;
-    desk.studio.resources.done.push(moved());
+    desk.studio.resources.done.push(change(moved()));
     desk.studio.resources.at = 1;
     for msg in [Msg::Undo, Msg::Redo, Msg::Import, Msg::Apply] {
         desk.say(msg);

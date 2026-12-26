@@ -33,8 +33,7 @@ fn what_a_tool_takes_is_read_as_its_type_and_a_change_drops_the_proposal() -> Ou
             param("look", theme, ""),
         ]),
     }]);
-    desk.say(Msg::Tool(0));
-    let form = desk.studio.resource_form().ok_or("closed")?;
+    form.pick_tool(0);
     assert_eq!(form.values, ["5", "false", ""]);
     let revision = form.revision;
     desk.say(Msg::Argument(0, String::from("many")));

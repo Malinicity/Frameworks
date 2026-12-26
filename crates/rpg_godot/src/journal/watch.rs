@@ -3,7 +3,7 @@
 
 use super::QuestJournal;
 use crate::bag::ItemBag;
-use crate::content::{Content, current, fail};
+use crate::content::{Content, current, fail, warn};
 use gas_core::world::ListenerId;
 use gas_godot::{AbilitySystemComponent, find_for_node, with_world, with_world_or_later};
 use godot::classes::Node;
@@ -44,6 +44,30 @@ fn read_items(bag: &Gd<ItemBag>, log: &RefCell<QuestLog>, content: &Content) -> 
         return false;
     };
     Bridge::sync_items(&mut log, inventory, &content.item_levels);
+    true
+}
+
+/// Reads the items again into a log taken from a save. With no bag it is taken only when it
+/// has nothing to do with items; a bag that is not ready cannot be read.
+pub(super) fn restore_items(
+    bag: Option<&Gd<ItemBag>>,
+    loaded: &mut QuestLog,
+    content: &Content,
+) -> bool {
+    let Some(bag) = bag else {
+        let stands = content
+            .rewards
+            .stands_without_inventory(loaded, &content.item_levels);
+        if !stands {
+            warn(&["RPG: the saved journal has to do with items and the journal has no bag."]);
+        }
+        return stands;
+    };
+    let at_bag = bag.bind();
+    let Some(inventory) = at_bag.inventory.as_ref() else {
+        return false;
+    };
+    Bridge::sync_items(loaded, inventory, &content.item_levels);
     true
 }
 

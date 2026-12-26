@@ -838,7 +838,7 @@ impl Script for Fork {
         9
     }
     fn restore_prompt(&self, at: StateId, resume: StateId, masks: (u16, u16)) -> Option<Prompt> {
-        (at.0 % 2 == 0 && resume.0 == 4 && masks == (0, 0)).then(|| say(&LINE))
+        (at.0.is_multiple_of(2) && resume.0 == 4 && masks == (0, 0)).then(|| say(&LINE))
     }
     fn advance(&self, _: &mut Cx<'_>, _: Input) -> Step {
         Step::Return

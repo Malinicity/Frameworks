@@ -2,8 +2,32 @@
 
 use super::{A, C, Entry, F, GC, Submenu};
 use crate::graph::{Arrangement, CameraAction};
-use crate::studio::Reach;
+use crate::studio::{Reach, Studio};
 use builder::Profile;
+use std::borrow::Cow;
+
+impl Studio {
+    /// The entries of a nested menu; those of Run Tool are the tools of the last build.
+    pub(super) fn nested(&self, menu: Submenu) -> Cow<'static, [Entry]> {
+        if menu != Submenu::RunTool {
+            return Cow::Borrowed(subentries(menu));
+        }
+        let count = self.offered_tools().len();
+        if count == 0 {
+            return Cow::Owned(Vec::from([A(self.no_tools(), None)]));
+        }
+        Cow::Owned((0..count).map(Entry::Tool).collect())
+    }
+
+    /// Why no tool is offered.
+    pub(in crate::studio) fn no_tools(&self) -> &'static str {
+        if self.build.product.is_none() {
+            "Build the project to list its tools"
+        } else {
+            "The last build has no tools"
+        }
+    }
+}
 
 pub(super) fn subentries(menu: Submenu) -> &'static [Entry] {
     match menu {
@@ -70,5 +94,7 @@ pub(super) fn subentries(menu: Submenu) -> &'static [Entry] {
             A("Reset Zoom", Some(C::Camera(CameraAction::Reset))),
             A("Frame All", Some(C::Camera(CameraAction::FrameAll))),
         ],
+        // The tools are of a build: see `Studio::nested`.
+        Submenu::RunTool => &[],
     }
 }

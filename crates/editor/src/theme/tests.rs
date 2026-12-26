@@ -11,6 +11,16 @@ fn high() -> &'static Colors {
 }
 
 #[test]
+fn a_primary_button_looks_disabled_when_it_is() {
+    use iced::widget::button::Status;
+    let theme = super::theme();
+    let active = super::primary(&theme, Status::Active);
+    let disabled = super::primary(&theme, Status::Disabled);
+    assert_ne!(active.background, disabled.background);
+    assert!(disabled.text_color.a < 1.0);
+}
+
+#[test]
 fn text_reads_on_every_surface() {
     let c = high();
     for surface in [c.shell, c.panel, c.raised, c.dock, c.node, c.tab, c.title] {

@@ -17,7 +17,7 @@ use crate::{icons::Icon, theme};
 use iced::widget::{column, container, mouse_area, row, space, text};
 use iced::{Element, Fill};
 
-const TITLE_HEIGHT: u32 = 39;
+pub(super) const TITLE_HEIGHT: u32 = 39;
 
 pub(in crate::studio) use dialog::{environment, proposed, reopen};
 pub(in crate::studio) use footer::FOOT_HEIGHT;

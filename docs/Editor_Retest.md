@@ -6014,4 +6014,48 @@ Changes: `xtask test`, `verify` and `export` remove the test folders after a pas
 | Deletion of `target/` but `templates`, confirmed by the owner | 125 GB to 194 MB |
 | `cargo xtask export --templates target/templates` from that empty folder (`artifacts/local/export-slim.log`) | `PASS` in 30 min; `target/` 11 GB after it (debug 9.0 GB) |
 
-Cost: the run that follows builds the test games again. Open: the editor's own store (`%LOCALAPPDATA%\Frameworks\build`, 2.9 GB with 11 generations here) never removes old generations.
+Cost: the run that follows builds the test games again. The editor's own store kept every generation; see the next section.
+
+## Old generations and the decisions against Unreal (2026-12-25, base `c38d9c8` with local changes)
+
+The owner asked that the editor delete its old builds, and that the manual-audit
+decisions be checked against Unreal. Commit `c38d9c8` was made while the work
+ran; it holds the first form of the purge, which kept one generation per profile.
+
+### Store retention
+
+Before compiling a new generation the builder keeps those either activation
+names and the last two of each profile, and removes the other published ones
+(`store/prune.rs`). The library goes first, so one a program holds stays whole.
+Staging, unknown entries and everything while a receipt cannot be read are left.
+
+The first form failed `a_store_switches_between_a_game_with_the_cores_and_one_without_them`:
+a failed build removed a generation its caller still held. Unreal deletes the
+temporary files of earlier hot reloads (`UnrealBuildTool/System/HotReload.cs`
+`DeleteTemporaryFiles`); no equivalent of a generation store was found.
+
+### Decisions against Unreal 5.9 (`3eff677`), read and not copied
+
+| Item | Reference | Deviation and change |
+|---|---|---|
+| 10 pure `GasGrant.number` | `K2Node_CallFunction.cpp:2968-3026` | A way that only loops back refused the whole update; that link is now dropped |
+| 17, 18 tree without bag or journal | `StateTreeComponent.cpp:141-157, 190-212` | A node freed mid-run read as zero; the tick is now refused until it is back. `conditions_read` has no default |
+| 21 older dialogue memory | `GameplayStatics.cpp:89-95, 172-207` | Version 2 loads; a mark is kept only when one beat alone leads there, with a warning for the rest |
+| 23 hidden objective | No equivalent | Unchanged; `RPG_Cores_Plan.md:166` |
+| 25 systems alone | `PluginReferenceDescriptor.h:35-36` | A quest with no items is handed in and loaded without an `ItemBag` |
+| 26 two grants by name | `AbilitySystemComponent_Abilities.cpp:989-1004, 1587-1601` | None: the first grant |
+| 27 press on idle `NonInstanced` | Canon §6.4, §6.6 | Unchanged: needs the owner's approval as a discrepancy |
+
+Items 10, 17/18 and 21/23/25 ran as three Claude Sonnet 5.6 subagents at high
+effort, under the owner's permission for this task; their diffs were reviewed here.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `cargo test -p builder --lib prune` | `PASS` 3 (failed first) |
+| `cargo test -p builder --lib`, `--test safety`, `--test store` | `PASS` 214, 6, 10 |
+| Editor on a disposable store holding a copy of the 11 generations: `Build › Build` | `PASS`: 3, 4 (activated), 7, 8, 10, 11 left, 701 MB to 280 MB; 12 built, activated and installed |
+| Items 10, 17, 18, 21, 25 tried on screen | `NOT_RUN`; covered by their focused tests only |
+| Allocation measurement of the tick with its node check | `NOT_RUN` |
+

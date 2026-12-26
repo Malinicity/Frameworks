@@ -1,16 +1,16 @@
-//! Choosing a tool of the project and the nodes it works on, seeing what it would change, and
-//! applying it.
+//! The run of one tool (what it takes, what it works on, what it would change, applying it) and
+//! the history of what was applied.
 
 use super::{LIST_HEIGHT, card, file, message_text, primary, secondary};
 use crate::access::button;
 use crate::storage::resource_tools::Aside;
 use crate::studio::Message;
 use crate::studio::files::Action;
-use crate::studio::resource_tools::{Form, History, Msg, Stage};
+use crate::studio::resource_tools::{Form, History, Msg, Run, Stage};
 use crate::studio::trust::SAFE_MODE;
 use crate::theme;
 use builder::{Proposal, SceneNode};
-use iced::widget::{Column, column, container, row, scrollable, space, text};
+use iced::widget::{Column, Row, column, container, row, scrollable, space, text};
 use iced::{Element, Fill};
 use visual::catalog::Catalog;
 
@@ -37,7 +37,11 @@ fn choice<'a>(
         space::horizontal(),
         text(class).size(11).color(colors.muted),
     ];
-    let look = if chosen { theme::selected } else { theme::flat };
+    let look = if chosen {
+        theme::selected
+    } else {
+        theme::control
+    };
     button(content)
         .width(Fill)
         .padding([4, 8])
@@ -74,27 +78,19 @@ fn node_row(at: usize, node: &SceneNode, order: Option<usize>) -> Element<'_, Me
     .style(if order.is_some() {
         theme::selected
     } else {
-        theme::flat
+        theme::control
     })
     .on_press(say(Msg::Node(at)));
     row![space::horizontal().width(STEP * depth), held].into()
 }
 
-fn tools(form: &Form) -> Column<'_, Message> {
-    let mut list = column![text("Tool").size(12).color(theme::colors().muted)].spacing(2);
-    for (at, tool) in form.tools.iter().enumerate() {
-        let name = [tool.class.as_str(), " · ", &tool.function].concat();
-        let look = if form.tool == Some(at) {
-            theme::selected
-        } else {
-            theme::flat
-        };
-        let held = button(text(name).size(12))
-            .width(Fill)
-            .padding([4, 8])
-            .style(look);
-        list = list.push(held.on_press(say(Msg::Tool(at))));
-    }
+fn muted<'a>(content: impl iced::widget::text::IntoFragment<'a>) -> Element<'a, Message> {
+    text(content).size(12).color(theme::colors().muted).into()
+}
+
+/// The functions of the build that are no tools, with why.
+fn left_out(form: &Form) -> Column<'_, Message> {
+    let mut list = column![].spacing(2);
     for held in &form.left_out {
         let line = [
             &held.class,
@@ -116,12 +112,7 @@ fn scenes(form: &Form) -> Element<'_, Message> {
         Some(Err(error)) => return message_text(error),
         Some(Ok(found)) => found,
     };
-    let mut list = column![
-        text("Scene · a tool that only moves files needs none")
-            .size(12)
-            .color(theme::colors().muted)
-    ]
-    .spacing(2);
+    let mut list = column![].spacing(2);
     for (at, asset) in found
         .assets
         .iter()
@@ -143,6 +134,30 @@ fn scenes(form: &Form) -> Element<'_, Message> {
         }
     }
     list.into()
+}
+
+/// The node the tool was asked from, or every scene and node to choose among.
+fn works_on<'a>(form: &'a Form, run: &'a Run) -> Element<'a, Message> {
+    if let Some((scene, node)) = run.on.as_ref().filter(|_| !run.picking) {
+        let node = match node.as_str() {
+            "." => "the scene itself",
+            path => path,
+        };
+        let line = ["Works on: ", scene, " · ", node].concat();
+        return row![
+            text(line).size(12).width(Fill),
+            secondary("Change…", Some(say(Msg::Change))),
+        ]
+        .spacing(8)
+        .align_y(iced::alignment::Vertical::Center)
+        .into();
+    }
+    column![
+        muted("Pick the nodes it works on · a tool that only moves files needs none"),
+        scrollable(scenes(form)).height(LIST_HEIGHT).width(Fill),
+    ]
+    .spacing(4)
+    .into()
 }
 
 /// What a proposal would change, row by row.
@@ -246,6 +261,38 @@ fn unrecognised(at: usize, held: &Aside, busy: bool) -> Column<'_, Message> {
     .spacing(4)
 }
 
+/// A run of the tool offers what moves it forward from its stage; the history, what was applied.
+fn buttons<'a>(form: &Form, history: &History, blocked: Option<&'static str>) -> Row<'a, Message> {
+    let safe = blocked == Some(SAFE_MODE);
+    let undo = secondary(
+        "Undo",
+        (!safe && history.can_undo()).then_some(say(Msg::Undo)),
+    );
+    let close = secondary("Close", Some(file(Action::Cancel)));
+    let cancel = secondary("Cancel", Some(file(Action::Cancel)));
+    let end = row![space::horizontal()].spacing(8);
+    let Some(run) = &form.run else {
+        let redo = secondary(
+            "Redo",
+            (!safe && history.can_redo()).then_some(say(Msg::Redo)),
+        );
+        return row![undo, redo, space::horizontal(), close].spacing(8);
+    };
+    match &form.stage {
+        Stage::Idle => {
+            let ready = blocked.is_none() && !run.waiting();
+            end.push(cancel)
+                .push(primary("Run", ready.then_some(say(Msg::Preview))))
+        }
+        Stage::Running(_) => end.push(cancel),
+        Stage::Proposed(held, _) if !held.is_empty() => end
+            .push(cancel)
+            .push(primary("Apply", Some(say(Msg::Apply)))),
+        Stage::Proposed(..) | Stage::Applying => end.push(close),
+        Stage::Applied => end.push(undo).push(close),
+    }
+}
+
 pub(super) fn resource_tools<'a>(
     form: &'a Form,
     history: &'a History,
@@ -255,24 +302,38 @@ pub(super) fn resource_tools<'a>(
     let busy = history.busy();
     // In Safe Mode the dialog shows; nothing that runs the engine is offered.
     let safe = blocked == Some(SAFE_MODE);
-    let mut body = column![tools(form)].spacing(8);
-    if let Some(taken) = arguments::arguments(form, catalog) {
-        body = body.push(taken);
+    let run = form.run.as_ref();
+    let mut body = column![].spacing(8);
+    if let (Some(run), Some(tool)) = (run, form.chosen_tool()) {
+        body = body.push(muted([&tool.class, " · ", &tool.function].concat()));
+        if !matches!(form.stage, Stage::Applied) {
+            if let Some(taken) = arguments::arguments(form, catalog) {
+                body = body.push(taken);
+            }
+            body = body.push(works_on(form, run));
+        }
     }
-    body = body.push(scrollable(scenes(form)).height(LIST_HEIGHT).width(Fill));
-    if let Some(why) = blocked {
+    // The history says only why it cannot undo.
+    if let Some(why) = blocked.filter(|_| run.is_some() || safe) {
         body = body.push(text(why).size(12).color(theme::colors().red));
     }
     match &form.stage {
         Stage::Running(_) => body = body.push(message_text("Running the tool…")),
         Stage::Applying => body = body.push(message_text("Applying…")),
-        Stage::Proposed(proposal, _) => {
-            body = body.push(scrollable(proposed(proposal)).height(120).width(Fill))
+        Stage::Proposed(proposal, _) if !proposal.is_empty() => {
+            body = body
+                .push(message_text("What it would change"))
+                .push(scrollable(proposed(proposal)).height(120).width(Fill));
         }
-        Stage::Idle => {}
+        Stage::Idle | Stage::Proposed(..) | Stage::Applied => {}
     }
-    if !history.report.is_empty() {
+    // In a run, only the report of what it ran: an earlier one is in the history.
+    let ran = !matches!(form.stage, Stage::Idle | Stage::Running(_));
+    if (run.is_none() || ran) && !history.report.is_empty() {
         body = body.push(report::report(&history.report));
+    }
+    if let Some(trouble) = &form.trouble {
+        body = body.push(muted(trouble.as_str()));
     }
     if history.needs_import() {
         body = body.push(secondary(
@@ -289,30 +350,22 @@ pub(super) fn resource_tools<'a>(
     for (at, held) in form.aside.iter().enumerate() {
         body = body.push(unrecognised(at, held, busy));
     }
-    if let Some(note) = &form.note {
-        body = body.push(text(note.as_str()).size(12).color(theme::colors().muted));
+    if run.is_none() && !form.left_out.is_empty() {
+        body = body.push(left_out(form));
     }
-    let idle = matches!(form.stage, Stage::Idle | Stage::Proposed(..));
-    let preview = (blocked.is_none() && idle && form.tool.is_some()).then_some(say(Msg::Preview));
-    let can_apply = matches!(&form.stage, Stage::Proposed(held, _) if !held.is_empty());
+    if let Some(note) = &form.note {
+        body = body.push(muted(note.as_str()));
+    }
+    if run.is_none() {
+        let held = [("Undo: ", history.undoing()), ("Redo: ", history.redoing())];
+        for (verb, name) in held {
+            if let Some(name) = name {
+                body = body.push(muted([verb, name].concat()));
+            }
+        }
+    }
     card(
-        "Resource Tools",
-        body.push(
-            row![
-                secondary(
-                    "Undo",
-                    (!safe && history.can_undo()).then_some(say(Msg::Undo))
-                ),
-                secondary(
-                    "Redo",
-                    (!safe && history.can_redo()).then_some(say(Msg::Redo))
-                ),
-                space::horizontal(),
-                secondary("Preview", preview),
-                primary("Apply", can_apply.then_some(say(Msg::Apply))),
-                secondary("Close", Some(file(Action::Cancel))),
-            ]
-            .spacing(8),
-        ),
+        run.map_or("Tool History", |run| &run.label),
+        body.push(buttons(form, history, blocked)),
     )
 }

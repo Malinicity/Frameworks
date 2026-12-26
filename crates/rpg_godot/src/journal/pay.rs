@@ -24,16 +24,15 @@ impl QuestJournal {
 impl QuestJournal {
     /// Hands in a finished quest: the reward is paid in one step, or nothing
     /// changes. Whoever hears the actor during the payment reads the quest and the
-    /// bag as they were; their own signals follow once both are committed.
+    /// bag as they were; their own signals follow once both are committed. A quest
+    /// that neither asks for items nor pays in them is handed in with no bag.
     #[func(gd_self)]
     pub fn turn_in_quest(mut this: Gd<Self>, name: StringName) -> bool {
         // Gathered with the node borrowed, which is over before anything is told.
-        let (content, log, mut bag, owner) = {
+        let (content, log, owner) = {
             let mut held = this.bind_mut();
-            let (Some(content), Some(bag), Some(owner)) =
-                (current(&held.content), held.bag_node(), held.owner)
-            else {
-                fail(&["RPG: the journal needs its bag and its entity to pay a reward."]);
+            let (Some(content), Some(owner)) = (current(&held.content), held.owner) else {
+                fail(&["RPG: the journal needs its entity to pay a reward."]);
                 return false;
             };
             let Some(log) = held.log.clone() else {
@@ -43,7 +42,7 @@ impl QuestJournal {
                 return false;
             }
             held.read_items_if_dirty();
-            (content, log, bag, owner)
+            (content, log, owner)
         };
         let Some(id) = content.quest(&name.to_string()) else {
             return false;
@@ -55,8 +54,23 @@ impl QuestJournal {
             }
             content.book.get(id).and_then(|quest| quest.reward)
         };
-        let Some((mut inventory, _)) = ItemBag::lend(&mut bag) else {
-            return false;
+        // The bag takes part only when the quest has to do with items.
+        let needed = content
+            .rewards
+            .needs_inventory(&content.book, &content.item_levels, id);
+        let mut lent = if needed {
+            let Some(mut bag) = this.bind().bag_node() else {
+                fail(&[
+                    "RPG: the quest asks for items or pays in them and the journal has no bag.",
+                ]);
+                return false;
+            };
+            let Some((inventory, _)) = ItemBag::lend(&mut bag) else {
+                return false;
+            };
+            Some((bag, inventory))
+        } else {
+            None
         };
         // How many events of a paid reward were lost; nothing when it was refused.
         let paid = {
@@ -68,7 +82,8 @@ impl QuestJournal {
                 Some(reward) => {
                     let paying = with_world(|world| {
                         let rewards = &content.rewards;
-                        rewards.pay(reward, ORIGIN, world, owner, &mut inventory)
+                        let items = lent.as_mut().map(|(_, inventory)| inventory);
+                        rewards.pay(reward, ORIGIN, world, owner, items)
                     });
                     match paying {
                         Ok(Ok(paid)) => Some(paid.events_lost),
@@ -79,7 +94,10 @@ impl QuestJournal {
         };
         // Committed together before anyone is told, so nothing heard pays it again.
         let done = paid.is_some() && log.borrow_mut().turn_in(id, |_| Ok::<(), ()>(())).is_ok();
-        ItemBag::give_back(&mut bag, inventory);
+        let mut bag = lent.map(|(mut bag, inventory)| {
+            ItemBag::give_back(&mut bag, inventory);
+            bag
+        });
         if this.is_instance_valid() {
             let mut held = this.bind_mut();
             if done {
@@ -89,7 +107,9 @@ impl QuestJournal {
             held.announce();
         }
         if done {
-            ItemBag::tell_changed(&mut bag);
+            if let Some(bag) = bag.as_mut() {
+                ItemBag::tell_changed(bag);
+            }
             if let Some(lost) = paid.filter(|lost| *lost > 0)
                 && this.is_instance_valid()
             {
