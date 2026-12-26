@@ -1,0 +1,983 @@
+frameworks-document 8
+catalog core 1
+document 87bf4921179e13631cd6385de7f4f4bd
+graphs next=17
+symbols next=155
+library "Field"
+variable 19 class=0 mutable "grid" object=20 null
+variable 25 class=0 mutable "props" list:object=4 [ ]
+variable 26 class=4 mutable "cell" vector2i ( 0 0 )
+export 26 "cell" plain
+variable 27 class=4 mutable "kind" enum=6 @7
+export 27 "kind" plain
+variable 28 class=4 mutable "data" string ""
+export 28 "data" plain
+variable 29 class=4 mutable "want" string ""
+export 29 "want" plain
+variable 30 class=4 mutable "to" vector2i ( 0 0 )
+export 30 "to" plain
+variable 31 class=4 mutable "track" i64 0
+export 31 "track" plain
+variable 32 class=4 mutable "blocks" bool false
+export 32 "blocks" plain
+variable 33 class=4 mutable "radius" f64 0
+export 33 "radius" plain
+variable 34 class=4 mutable "popup" object=21 null
+export 34 "popup" plain
+variable 35 class=4 mutable "look" object=22 null
+export 35 "look" plain
+variable 36 class=4 mutable "anim" object=23 null
+export 36 "anim" plain
+variable 37 class=4 mutable "gone" bool false
+variable 38 class=4 mutable "used" bool false
+variable 39 class=5 mutable "speed" f64 0
+export 39 "speed" plain
+variable 40 class=5 mutable "world_board" object=0 null
+export 40 "board" plain
+variable 41 class=5 mutable "route" list:vector2i [ ]
+variable 42 class=5 mutable "at" i64 0
+variable 43 class=5 mutable "running" bool false
+variable 44 class=5 mutable "stepping" bool false
+variable 45 class=5 mutable "goal" vector2 ( 0 0 )
+variable 46 class=5 mutable "facing" vector2i ( 0 1 )
+variable 122 local=2 mutable "layers" list:object=114 [ ]
+variable 130 local=67 mutable "nothing" object=4 null
+variable 132 class=5 mutable "dirs" map:vector2i:string [ ( -1 0 ) "w" ( 0 -1 ) "n" ( 0 1 ) "s" ( 1 0 ) "e" ]
+variable 153 class=5 mutable "shown_running" bool false
+variable 154 class=5 mutable "shown_facing" vector2i ( 0 0 )
+function 2 graph=1 owner=0
+end function
+function 50 graph=2 owner=0 pure
+input 51 "cell" vector2i ( 0 0 )
+output 52 "result" vector2 ( 0 0 )
+end function
+function 53 graph=3 owner=0 pure
+input 54 "pos" vector2 ( 0 0 )
+output 55 "result" vector2i ( 0 0 )
+end function
+function 56 graph=4 owner=0 pure
+input 57 "cell" vector2i ( 0 0 )
+output 58 "result" bool false
+end function
+function 59 graph=5 owner=0
+input 60 "cell" vector2i ( 0 0 )
+input 61 "solid" bool false
+end function
+function 62 graph=6 owner=0
+input 63 "from" vector2i ( 0 0 )
+input 64 "to" vector2i ( 0 0 )
+input 65 "partial" bool false
+output 66 "result" list:vector2i [ ]
+end function
+function 67 graph=7 owner=0 pure
+input 68 "cell" vector2i ( 0 0 )
+output 69 "p" object=4 null
+output 70 "found" bool false
+end function
+function 71 graph=8 owner=0
+input 72 "p" object=4 none
+end function
+function 73 graph=9 owner=4
+input 74 "pos" vector2 ( 0 0 )
+end function
+function 75 graph=10 owner=4
+end function
+function 76 graph=11 owner=4
+end function
+function 77 graph=12 owner=5
+input 78 "cells" list:vector2i [ ]
+end function
+function 79 graph=13 owner=5
+end function
+function 80 graph=14 owner=5
+input 81 "to_cell" vector2i ( 0 0 )
+end function
+function 144 graph=16 owner=5 overrides=142
+input 143 "delta" f64 0
+end function
+enum 6 "PropKind" next=12
+case 7 0 "TALK"
+case 8 1 "FAN"
+case 9 2 "TREE"
+case 10 3 "PEDESTAL"
+case 11 4 "DOOR"
+case 12 5 "CHEST"
+case 13 6 "KNIGHT"
+case 14 7 "PICKUP"
+case 15 8 "EXIT"
+case 16 9 "AMBUSH"
+case 17 10 "ENDING"
+case 18 11 "SOLID"
+end enum
+enum 102 "AStarGrid2D.DiagonalMode" next=0 native
+case 103 0 "DIAGONAL_MODE_ALWAYS"
+case 104 1 "DIAGONAL_MODE_NEVER"
+case 105 2 "DIAGONAL_MODE_AT_LEAST_ONE_WALKABLE"
+case 106 3 "DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES"
+case 107 4 "DIAGONAL_MODE_MAX"
+end enum
+signal 48 "stepped" owner=5
+end signal
+signal 49 "stopped" owner=5
+end signal
+class 0 "Board" base=1
+class 4 "Prop" base=1
+class 5 "Walker" base=4
+native 1 class "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 139 revision=3281777653332674613 mutable "position" "get_position" "set_position" vector2 ( 0 0 )
+variable 140 revision=13186573771532564081 mutable "scale" "get_scale" "set_scale" vector2 ( 0 0 )
+end native
+native 20 class counted "AStarGrid2D"
+ancestor "RefCounted"
+ancestor "Object"
+function 84 revision=15137142456515695425 pure "get_point_position"
+input 82 82 "id" vector2i ( 0 0 )
+output 83 83 "result" vector2 ( 0 0 )
+end function
+function 87 revision=7481483716549144730 pure "is_in_boundsv"
+input 85 85 "id" vector2i ( 0 0 )
+output 86 86 "result" bool false
+end function
+function 90 revision=3504331460528932354 pure "is_point_solid"
+input 88 88 "id" vector2i ( 0 0 )
+output 89 89 "result" bool false
+end function
+function 93 revision=3435780109029410729 "set_point_solid"
+input 91 91 "id" vector2i ( 0 0 )
+input 92 92 "solid" bool true optional
+end function
+function 98 revision=15261047864388312939 "get_id_path"
+input 94 94 "from_id" vector2i ( 0 0 )
+input 95 95 "to_id" vector2i ( 0 0 )
+input 96 96 "allow_partial_path" bool false optional
+output 97 97 "result" list:vector2i [ ]
+end function
+variable 99 revision=15685457568454918021 mutable "region" "get_region" "set_region" rect2i ( 0 0 0 0 )
+variable 100 revision=3671456122417887663 mutable "cell_size" "get_cell_size" "set_cell_size" vector2 ( 0 0 )
+variable 101 revision=10395095724007903543 mutable "offset" "get_offset" "set_offset" vector2 ( 0 0 )
+variable 108 revision=13229843502476244220 mutable "diagonal_mode" "get_diagonal_mode" "set_diagonal_mode" enum=102 none
+function 109 revision=11028041252956662529 "update"
+end function
+function 112 revision=6082706506141630999 "fill_solid_region"
+input 110 110 "region" rect2i ( 0 0 0 0 )
+input 111 111 "solid" bool true optional
+end function
+end native
+native 21 class "Sprite2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 22 class "AnimatedSprite2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 152 revision=13252597326314068658 "play"
+input 149 149 "name" name "" optional
+input 150 150 "custom_speed" f64 1 single optional
+input 151 151 "from_end" bool false optional
+end function
+end native
+native 23 class "AnimationPlayer"
+ancestor "AnimationMixer"
+ancestor "Node"
+ancestor "Object"
+end native
+native 24 class "TileMapLayer"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 121 revision=13840351306147531537 pure "get_used_cells"
+output 120 120 "result" list:vector2i [ ]
+end function
+function 126 revision=2317535607429855427 pure "get_cell_tile_data"
+input 124 124 "coords" vector2i ( 0 0 )
+output 125 125 "result" object=123 none
+end function
+end native
+native 113 class "SceneTree"
+ancestor "MainLoop"
+ancestor "Object"
+function 117 revision=8654710069864331115 "get_nodes_in_group"
+input 115 115 "group" name ""
+output 116 116 "result" list:object=114 [ ]
+end function
+end native
+native 114 class "Node"
+ancestor "Object"
+function 119 revision=4813322188633476242 pure "get_tree"
+output 118 118 "result" object=113 none
+end function
+function 142 revision=16816771830551571194 virtual "_process"
+input 141 141 "delta" f64 0
+end function
+end native
+native 123 class "TileData"
+ancestor "Object"
+function 129 revision=7291090059041686785 pure "get_custom_data_by_layer_id"
+input 127 127 "layer_id" i64 0 i32
+output 128 128 "result" bool false variant
+end function
+end native
+native 133 class "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 134 revision=11095226073150509194 mutable "visible" "is_visible" "set_visible" bool false
+end native
+native 135 builtin "Vector2"
+function 138 revision=4544066483255716401 pure "distance_to"
+input 136 136 "to" vector2 ( 0 0 )
+output 137 137 "result" f64 0
+end function
+function 148 revision=771889736911083386 pure "move_toward"
+input 145 145 "to" vector2 ( 0 0 )
+input 146 146 "delta" f64 0
+output 147 147 "result" vector2 ( 0 0 )
+end function
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 1 "Board.build"
+counters nodes=48 edges=78 frames=0
+node 0 entry=2 character
+node 1 do:create:20 character
+node 2 set=19 character
+node 3 set=99 character with value  rect2i ( 0 0 70 35 )
+node 4 set=100 character with value  vector2 ( 16 16 )
+node 5 set=101 character with value  vector2 ( 8 8 )
+node 6 set=108 character with value  enum=102 @104
+node 7 call=109 character
+node 8 call=112 character with p110  rect2i ( 0 0 70 35 )
+node 9 call=117 character with p115  name "ground"
+node 10 call=119 character
+node 11 for-each:list:object=114 character
+node 12 cast:114:24 character
+node 13 for-each:list:vector2i character
+node 14 call=121 character
+node 15 branch character
+node 16 call=87 character
+node 17 get=19 character
+node 18 call=93 character with p92  bool false
+node 19 for-each:list:object=114 character
+node 20 set=122 character
+node 21 get=122 character
+node 22 cast:114:24 character
+node 23 for-each:list:vector2i character
+node 24 call=121 character
+node 25 branch character
+node 26 call=87 character
+node 27 get=19 character
+node 28 call=93 character with p92  bool true
+node 29 and character
+node 30 call=126 character
+node 31 call=129 character
+node 32 set=25 character
+node 33 literal:list:object=4 character value [ ]
+node 34 call=117 character with p115  name "prop"
+node 35 for-each:list:object=114 character
+node 36 cast:114:4 character
+node 37 set=25 character
+node 38 append:list:object=4 character
+node 39 get=25 character
+node 40 branch character
+node 41 and character
+node 42 get=32 character
+node 43 get=37 character
+node 44 not character
+node 45 call=93 character
+node 46 get=26 character
+node 47 get=19 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 3 1.#0 -> 2.value
+edge 4 2.next -> 3.enter
+edge 5 1.#0 -> 3.target
+edge 6 3.next -> 4.enter
+edge 7 1.#0 -> 4.target
+edge 8 4.next -> 5.enter
+edge 9 1.#0 -> 5.target
+edge 10 5.next -> 6.enter
+edge 11 1.#0 -> 6.target
+edge 12 6.next -> 7.enter
+edge 13 1.#0 -> 7.target
+edge 14 7.next -> 8.enter
+edge 15 1.#0 -> 8.target
+edge 16 8.next -> 9.enter
+edge 17 10.p118 -> 9.target
+edge 20 11.body -> 12.enter
+edge 21 11.item -> 12.value
+edge 22 12.next -> 13.enter
+edge 23 12.result -> 14.target
+edge 24 14.p120 -> 13.in
+edge 25 13.body -> 15.enter
+edge 26 16.p86 -> 15.condition
+edge 27 17.value -> 16.target
+edge 28 15.true -> 18.enter
+edge 29 13.item -> 18.p91
+edge 30 17.value -> 18.target
+edge 31 13.item -> 16.p85
+edge 32 11.completed -> 19.enter
+edge 33 9.next -> 20.enter
+edge 34 9.p116 -> 20.value
+edge 35 20.next -> 11.enter
+edge 36 21.value -> 11.in
+edge 37 21.value -> 19.in
+edge 38 22.next -> 23.enter
+edge 39 24.p120 -> 23.in
+edge 40 23.body -> 25.enter
+edge 41 22.result -> 24.target
+edge 43 25.true -> 28.enter
+edge 44 23.item -> 26.p85
+edge 45 27.value -> 26.target
+edge 46 23.item -> 28.p91
+edge 47 27.value -> 28.target
+edge 48 19.body -> 22.enter
+edge 49 19.item -> 22.value
+edge 50 29.result -> 25.condition
+edge 51 26.p86 -> 29.left
+edge 52 22.result -> 30.target
+edge 53 23.item -> 30.p124
+edge 54 30.p125 -> 31.target
+edge 55 31.p128 -> 29.right
+edge 56 19.completed -> 32.enter
+edge 57 33.value -> 32.value
+edge 58 32.next -> 34.enter
+edge 59 10.p118 -> 34.target
+edge 60 34.p116 -> 35.in
+edge 61 34.next -> 35.enter
+edge 62 35.body -> 36.enter
+edge 63 35.item -> 36.value
+edge 64 36.next -> 37.enter
+edge 65 38.result -> 37.value
+edge 66 36.result -> 38.item
+edge 67 39.value -> 38.value
+edge 68 37.next -> 40.enter
+edge 69 41.result -> 40.condition
+edge 70 36.result -> 42.target
+edge 71 36.result -> 43.target
+edge 72 42.value -> 41.left
+edge 73 44.result -> 41.right
+edge 74 43.value -> 44.value
+edge 75 40.true -> 45.enter
+edge 76 36.result -> 46.target
+edge 77 47.value -> 45.target
+edge 78 46.value -> 45.p91
+layout
+place 0 -2580 -620
+place 1 -2222 -572
+place 2 -1863 -529
+place 3 -1546 -488
+place 4 -1208 -445
+place 5 -847 -402
+place 6 -487 -361
+place 7 -108 -318
+place 8 252 -275
+place 9 654 -234
+place 10 486 3
+place 11 -2138 194
+place 12 -1757 214
+place 13 -1335 214
+place 14 -1460 427
+place 15 -954 214
+place 16 -995 448
+place 17 -1165 659
+place 18 -614 214
+place 19 -235 194
+place 20 1078 -60
+place 21 -2349 448
+place 22 100 240
+place 23 522 240
+place 24 397 453
+place 25 903 240
+place 26 862 474
+place 27 692 685
+place 28 1243 240
+place 29 1140 520
+place 30 232 617
+place 31 613 778
+place 32 1500 -568
+place 33 1373 -357
+place 34 1838 -525
+place 35 2219 -357
+place 36 2559 -208
+place 37 2897 -166
+place 38 2811 46
+place 39 2600 194
+place 40 2178 448
+place 41 1965 595
+place 42 1606 554
+place 43 1606 743
+place 44 1902 829
+place 45 2643 448
+place 46 2325 651
+place 47 2516 806
+end graph
+graph 2 "Board.centre"
+counters nodes=4 edges=4 frames=0
+node 0 entry=50 character
+node 1 return=50 character
+node 2 call=84 character
+node 3 get=19 character
+edge 1 0.next -> 1.enter
+edge 2 2.p83 -> 1.p52
+edge 3 0.p51 -> 2.p82
+edge 4 3.value -> 2.target
+layout
+place 0 80 120
+place 1 925 165
+place 2 586 332
+place 3 344 502
+end graph
+graph 3 "Board.cell_of"
+counters nodes=8 edges=9 frames=0
+node 0 entry=53 character
+node 1 return=53 character
+node 2 compose:vector2i character
+node 3 decompose:vector2 character
+node 4 divide-f64 character with right  f64 16
+node 5 floor-f64 character
+node 6 divide-f64 character with right  f64 16
+node 7 floor-f64 character
+edge 1 0.next -> 1.enter
+edge 2 2.value -> 1.p55
+edge 3 0.p54 -> 3.value
+edge 4 3.#0 -> 4.left
+edge 5 4.result -> 5.value
+edge 6 5.result -> 2.#0
+edge 7 3.#1 -> 6.left
+edge 8 6.result -> 7.value
+edge 9 7.result -> 2.#1
+layout
+place 0 80 120
+place 1 1264 165
+place 2 973 332
+place 3 344 357
+place 4 610 332
+place 5 828 477
+place 6 610 574
+place 7 828 695
+end graph
+graph 4 "Board.open"
+counters nodes=7 edges=9 frames=0
+node 0 entry=56 character
+node 1 return=56 character
+node 2 and character
+node 3 call=87 character
+node 4 get=19 character
+node 5 not character
+node 6 call=90 character
+edge 1 0.next -> 1.enter
+edge 2 2.result -> 1.p58
+edge 3 3.p86 -> 2.left
+edge 4 0.p57 -> 3.p85
+edge 5 4.value -> 3.target
+edge 6 5.result -> 2.right
+edge 7 6.p89 -> 5.value
+edge 8 0.p57 -> 6.p88
+edge 9 4.value -> 6.target
+layout
+place 0 80 120
+place 1 1264 165
+place 2 973 357
+place 3 635 332
+place 4 344 502
+place 5 853 622
+place 6 586 622
+end graph
+graph 5 "Board.take"
+counters nodes=3 edges=4 frames=0
+node 0 entry=59 character
+node 1 call=93 character
+node 2 get=19 character
+edge 1 0.next -> 1.enter
+edge 2 0.p60 -> 1.p91
+edge 3 0.p61 -> 1.p92
+edge 4 2.value -> 1.target
+layout
+place 0 80 120
+place 1 925 165
+place 2 586 405
+end graph
+graph 6 "Board.route"
+counters nodes=10 edges=27 frames=0
+node 0 entry=62 character
+node 1 return=62 character
+node 2 call=98 character
+node 3 get=19 character
+node 4 call=90 character
+node 5 branch character
+node 6 call=93 character with p92  bool false
+node 7 call=98 character
+node 8 call=93 character with p92  bool true
+node 9 return=62 character
+edge 2 0.p63 -> 2.p94
+edge 3 0.next -> 5.enter
+edge 4 2.next -> 1.enter
+edge 5 2.p97 -> 1.p66
+edge 6 0.p64 -> 2.p95
+edge 7 0.p65 -> 2.p96
+edge 8 3.value -> 2.target
+edge 9 0.p63 -> 4.p88
+edge 10 3.value -> 4.target
+edge 11 4.p89 -> 5.condition
+edge 12 5.true -> 6.enter
+edge 13 0.p63 -> 6.p91
+edge 14 3.value -> 6.target
+edge 15 6.next -> 7.enter
+edge 16 0.p63 -> 7.p94
+edge 17 0.p64 -> 7.p95
+edge 18 0.p65 -> 7.p96
+edge 19 3.value -> 7.target
+edge 20 7.next -> 8.enter
+edge 21 0.p63 -> 8.p91
+edge 22 3.value -> 8.target
+edge 23 8.next -> 9.enter
+edge 24 7.p97 -> 9.p66
+edge 25 5.false -> 2.enter
+layout
+place 0 80 120
+place 1 2300 620
+place 2 1900 620
+place 3 369 647
+place 4 420 420
+place 5 760 120
+place 6 1100 120
+place 7 1500 120
+place 8 1900 120
+place 9 2300 120
+end graph
+graph 7 "Board.find"
+counters nodes=13 edges=16 frames=0
+node 0 entry=67 character
+node 1 for-each:list:object=4 character
+node 2 get=25 character
+node 3 branch character
+node 4 and character
+node 5 not character
+node 6 same:vector2i character
+node 7 get=26 character
+node 8 get=37 character
+node 9 return=67 character with p70  bool true
+node 11 return=67 character with p70  bool false
+node 12 get=130 character
+edge 1 0.next -> 1.enter
+edge 2 2.value -> 1.in
+edge 3 1.body -> 3.enter
+edge 4 4.result -> 3.condition
+edge 5 5.result -> 4.left
+edge 6 6.result -> 4.right
+edge 7 0.p68 -> 6.right
+edge 8 7.value -> 6.left
+edge 9 1.item -> 7.target
+edge 10 8.value -> 5.value
+edge 11 1.item -> 8.target
+edge 12 3.true -> 9.enter
+edge 14 1.item -> 9.p69
+edge 15 1.completed -> 11.enter
+edge 16 12.value -> 11.p69
+layout
+place 0 80 120
+place 1 610 165
+place 2 393 332
+place 3 1264 139
+place 4 1167 405
+place 5 998 502
+place 6 1022 647
+place 7 731 659
+place 8 731 477
+place 9 1675 139
+place 11 1675 502
+place 12 1505 599
+end graph
+graph 8 "Board.remove"
+counters nodes=7 edges=10 frames=0
+node 0 entry=71 character
+node 1 call=76 character
+node 2 branch character
+node 3 get=32 character
+node 4 call=59 character
+node 5 get=26 character
+node 6 set=32 character with value  bool false
+edge 1 0.next -> 1.enter
+edge 2 0.p72 -> 1.target
+edge 3 1.next -> 2.enter
+edge 4 3.value -> 2.condition
+edge 5 2.true -> 4.enter
+edge 6 0.p72 -> 3.target
+edge 7 5.value -> 4.p60
+edge 8 4.next -> 6.enter
+edge 9 0.p72 -> 5.target
+edge 10 0.p72 -> 6.target
+layout
+place 0 80 120
+place 1 442 165
+place 2 780 139
+place 3 707 357
+place 4 1142 139
+place 5 1070 405
+place 6 1505 139
+end graph
+graph 9 "Prop.near"
+counters nodes=18 edges=25 frames=0
+node 0 entry=73 character
+node 1 branch character
+node 2 valid:21 character
+node 3 get=34 character
+node 4 branch character
+node 5 and character
+node 6 not character
+node 7 get=134 character
+node 8 and character
+node 9 relate:greater:f64 character
+node 10 get=33 character
+node 11 relate:less-equal:f64 character
+node 12 call=138 character
+node 13 get=139 character
+node 14 set=140 character with value  vector2 ( 0.5 0.5 )
+node 15 set=134 character with value  bool true
+node 16 do:tween-2d:21 character with #1  path "scale" with #2  vector2 ( 1 1 ) with #3  f64 0.2
+node 17 set=134 character
+edge 1 0.next -> 1.enter
+edge 2 2.result -> 1.condition
+edge 3 3.value -> 2.value
+edge 4 1.true -> 4.enter
+edge 5 5.result -> 4.condition
+edge 6 6.result -> 5.right
+edge 7 7.value -> 6.value
+edge 8 3.value -> 7.target
+edge 9 8.result -> 5.left
+edge 10 9.result -> 8.left
+edge 11 10.value -> 9.left
+edge 12 11.result -> 8.right
+edge 13 10.value -> 11.right
+edge 14 12.p137 -> 11.left
+edge 15 0.p74 -> 12.p136
+edge 16 13.value -> 12.target
+edge 17 4.true -> 14.enter
+edge 18 3.value -> 14.target
+edge 19 14.next -> 15.enter
+edge 20 3.value -> 15.target
+edge 21 15.next -> 16.enter
+edge 22 3.value -> 16.#0
+edge 23 4.false -> 17.enter
+edge 24 8.result -> 17.value
+edge 25 3.value -> 17.target
+layout
+place 0 -2260 -280
+place 1 -1820 -280
+place 2 -2105 -17
+place 3 -2307 131
+place 4 -817 -273
+place 5 -1075 -53
+place 6 -1332 279
+place 7 -1700 352
+place 8 -1442 131
+place 9 -1921 462
+place 10 -2252 573
+place 11 -1369 535
+place 12 -1940 280
+place 13 -2252 390
+place 14 -302 -253
+place 15 102 -253
+place 16 507 -253
+place 17 -266 41
+end graph
+graph 10 "Prop.quiet"
+counters nodes=4 edges=3 frames=0
+node 0 entry=75 character
+node 1 set=33 character with value  f64 0
+node 2 call=73 character
+node 3 get=139 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 3 3.value -> 2.p74
+layout
+place 0 80 120
+place 1 411 161
+place 2 725 161
+place 3 420 380
+end graph
+graph 11 "Prop.retire"
+counters nodes=3 edges=2 frames=0
+node 0 entry=76 character
+node 1 set=37 character with value  bool true
+node 2 call=75 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+layout
+place 0 80 120
+place 1 411 161
+place 2 725 161
+end graph
+graph 12 "Walker.go"
+counters nodes=4 edges=4 frames=0
+node 0 entry=77 character
+node 1 set=41 character
+node 2 set=42 character with value  i64 1
+node 3 set=43 character with value  bool true
+edge 1 0.next -> 1.enter
+edge 2 0.p78 -> 1.value
+edge 3 1.next -> 2.enter
+edge 4 2.next -> 3.enter
+layout
+place 0 80 120
+place 1 411 137
+place 2 653 137
+place 3 919 137
+end graph
+graph 13 "Walker.halt"
+counters nodes=4 edges=3 frames=0
+node 0 entry=79 character
+node 1 set=42 character
+node 2 length:list:vector2i character
+node 3 get=41 character
+edge 1 0.next -> 1.enter
+edge 2 2.result -> 1.value
+edge 3 3.value -> 2.value
+layout
+place 0 80 120
+place 1 653 161
+place 2 411 318
+place 3 169 415
+end graph
+graph 14 "Walker.place"
+counters nodes=11 edges=15 frames=0
+node 0 entry=80 character
+node 1 call=59 character
+node 2 get=26 character
+node 3 get=40 character
+node 4 set=26 character
+node 5 call=59 character with p61  bool true
+node 6 set=139 character
+node 7 call=50 character
+node 8 set=43 character with value  bool false
+node 9 set=44 character with value  bool false
+node 10 set=154 character with value  vector2i ( 0 0 )
+edge 1 0.next -> 1.enter
+edge 2 2.value -> 1.p60
+edge 3 3.value -> 1.target
+edge 4 1.next -> 4.enter
+edge 5 0.p81 -> 4.value
+edge 6 4.next -> 5.enter
+edge 7 0.p81 -> 5.p60
+edge 8 3.value -> 5.target
+edge 9 5.next -> 6.enter
+edge 10 7.p52 -> 6.value
+edge 11 0.p81 -> 7.p51
+edge 12 3.value -> 7.target
+edge 13 6.next -> 8.enter
+edge 14 8.next -> 9.enter
+edge 15 9.next -> 10.enter
+layout
+place 0 -1900 -320
+place 1 -1446 -311
+place 2 -1703 -90
+place 3 -1703 131
+place 4 -1115 -311
+place 5 -784 -311
+place 6 -452 -311
+place 7 -857 58
+place 8 -85 -311
+place 9 246 -311
+place 10 580 -311
+end graph
+graph 16 "Walker._process"
+counters nodes=58 edges=74 frames=0
+node 0 entry=144 character
+node 1 sequence:2 character
+node 2 branch character
+node 3 get=44 character
+node 4 set=139 character
+node 5 call=148 character
+node 6 get=45 character
+node 7 get=139 character
+node 8 multiply character
+node 9 get=39 character
+node 10 branch character
+node 11 same:vector2 character
+node 12 set=44 character with value  bool false
+node 13 emit=48 character
+node 14 branch character
+node 15 get=43 character
+node 16 branch character
+node 17 and character
+node 18 relate:less:i64 character
+node 19 get=42 character
+node 20 length:list:vector2i character
+node 21 get=41 character
+node 22 call=56 character
+node 23 get=40 character
+node 24 element:list:vector2i character
+node 25 call=59 character with p61  bool true
+node 26 call=59 character
+node 27 set=46 character
+node 28 set=26 character
+node 29 set=45 character
+node 30 set=42 character
+node 31 set=44 character with value  bool true
+node 32 set=43 character with value  bool false
+node 33 emit=49 character
+node 34 get=26 character
+node 35 operate:subtract:vector2i character
+node 36 call=50 character
+node 37 add-i64 character with right  i64 1
+node 38 call=152 character
+node 39 get=35 character
+node 40 to-name:string character
+node 41 fill:string character with value  string "{0}_{1}"
+node 42 list-of:2:string character
+node 43 select:string character with true  string "run" with false  string "idle"
+node 44 element:map:vector2i:string character
+node 45 get=132 character
+node 46 get=46 character
+node 48 get=43 character
+node 49 get=153 character
+node 50 get=46 character
+node 51 get=154 character
+node 52 same:bool character
+node 53 same:vector2i character
+node 54 and character
+node 55 branch character
+node 56 set=153 character
+node 57 set=154 character
+edge 1 0.next -> 1.enter
+edge 2 1.#0 -> 2.enter
+edge 3 3.value -> 2.condition
+edge 4 2.true -> 4.enter
+edge 5 5.p147 -> 4.value
+edge 6 6.value -> 5.p145
+edge 7 7.value -> 5.target
+edge 8 8.result -> 5.p146
+edge 9 9.value -> 8.left
+edge 10 0.p143 -> 8.right
+edge 11 4.next -> 10.enter
+edge 12 11.result -> 10.condition
+edge 13 7.value -> 11.left
+edge 14 6.value -> 11.right
+edge 15 10.true -> 12.enter
+edge 16 12.next -> 13.enter
+edge 17 2.false -> 14.enter
+edge 18 15.value -> 14.condition
+edge 19 14.true -> 16.enter
+edge 20 17.result -> 16.condition
+edge 21 18.result -> 17.left
+edge 22 19.value -> 18.left
+edge 23 20.result -> 18.right
+edge 24 21.value -> 20.value
+edge 25 22.p58 -> 17.right
+edge 26 23.value -> 22.target
+edge 27 24.item -> 22.p57
+edge 28 21.value -> 24.value
+edge 29 19.value -> 24.index
+edge 30 16.true -> 25.enter
+edge 31 25.next -> 26.enter
+edge 32 26.next -> 27.enter
+edge 33 27.next -> 28.enter
+edge 34 28.next -> 29.enter
+edge 35 29.next -> 30.enter
+edge 36 30.next -> 31.enter
+edge 37 16.false -> 32.enter
+edge 38 32.next -> 33.enter
+edge 39 24.item -> 25.p60
+edge 40 23.value -> 25.target
+edge 41 23.value -> 26.target
+edge 42 34.value -> 26.p60
+edge 43 35.result -> 27.value
+edge 44 24.item -> 35.left
+edge 45 34.value -> 35.right
+edge 46 24.item -> 28.value
+edge 47 36.p52 -> 29.value
+edge 48 24.item -> 36.p51
+edge 49 23.value -> 36.target
+edge 50 37.result -> 30.value
+edge 51 19.value -> 37.left
+edge 53 39.value -> 38.target
+edge 54 40.result -> 38.p149
+edge 55 41.result -> 40.value
+edge 56 42.result -> 41.item
+edge 57 43.result -> 42.#0
+edge 58 15.value -> 43.condition
+edge 59 44.item -> 42.#1
+edge 60 45.value -> 44.value
+edge 61 46.value -> 44.key
+edge 62 48.value -> 52.left
+edge 63 49.value -> 52.right
+edge 64 50.value -> 53.left
+edge 65 51.value -> 53.right
+edge 66 52.result -> 54.left
+edge 67 53.result -> 54.right
+edge 68 54.result -> 55.condition
+edge 69 1.#1 -> 55.enter
+edge 70 55.false -> 56.enter
+edge 71 48.value -> 56.value
+edge 72 56.next -> 57.enter
+edge 73 50.value -> 57.value
+edge 74 57.next -> 38.enter
+layout
+place 0 -3500 -600
+place 1 -3178 -617
+place 2 -2815 -617
+place 3 -3123 -410
+place 4 -2395 -617
+place 5 -2674 -271
+place 6 -3234 -271
+place 7 -3234 -46
+place 8 -2955 233
+place 9 -3402 317
+place 10 -2002 -617
+place 11 -2116 -326
+place 12 -1668 -617
+place 13 -1333 -617
+place 14 -1612 55
+place 15 -2002 289
+place 16 -884 55
+place 17 -1108 346
+place 18 -1500 514
+place 19 -2002 485
+place 20 -1807 709
+place 21 -2227 793
+place 22 -1219 793
+place 23 -884 934
+place 24 -1640 1000
+place 25 -436 -18
+place 26 -46 -18
+place 27 347 -18
+place 28 739 -18
+place 29 1130 -18
+place 30 1522 -18
+place 31 1913 -18
+place 32 -436 261
+place 33 -46 261
+place 34 -325 540
+place 35 235 540
+place 36 739 597
+place 37 1297 540
+place 38 -99 -413
+place 39 -378 -179
+place 40 -882 -357
+place 41 -1442 -357
+place 42 -2449 -107
+place 43 -3623 -134
+place 44 -2729 229
+place 45 -3904 426
+place 46 -3119 649
+place 48 -1900 -820
+place 49 -1900 -720
+place 50 -1900 -1060
+place 51 -1900 -960
+place 52 -1560 -790
+place 53 -1560 -1030
+place 54 -1240 -900
+place 55 -960 -520
+place 56 -680 -520
+place 57 -400 -520
+end graph
+end document

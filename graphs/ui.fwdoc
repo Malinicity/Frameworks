@@ -1,0 +1,812 @@
+frameworks-document 8
+catalog core 1
+document 8bdf5b195d179d1281b5d47851ff0ce0
+graphs next=15
+symbols next=123
+library "Ui"
+variable 2 class=0 mutable "talk" object=3 null
+export 2 "talk" plain
+variable 12 class=0 mutable "bag" object=4 null
+export 12 "bag" plain
+variable 13 class=0 mutable "box" object=5 null
+export 13 "box" plain
+variable 14 class=0 mutable "face" object=6 null
+export 14 "face" plain
+variable 15 class=0 mutable "who" object=7 null
+export 15 "who" plain
+variable 16 class=0 mutable "line" object=8 null
+export 16 "line" plain
+variable 17 class=0 mutable "bar" object=5 null
+export 17 "bar" plain
+variable 18 class=0 mutable "blip" object=11 null
+export 18 "blip" plain
+variable 19 class=0 mutable "buttons" list:object=9 [ ]
+export 19 "buttons" plain
+variable 20 class=0 mutable "names" list:string [ ]
+export 20 "names" plain
+variable 21 class=0 mutable "faces" list:object=10 [ ]
+export 21 "faces" plain
+variable 22 class=0 mutable "marks" list:i64 [ ]
+variable 23 class=0 mutable "next" i64 0
+variable 41 class=0 mutable "shown" f64 0
+variable 42 class=0 mutable "pace" f64 0
+variable 43 class=0 mutable "hold" f64 0
+function 29 graph=1 owner=0 overrides=28
+end function
+function 40 graph=3 owner=0 overrides=38
+input 39 "delta" f64 0
+end function
+function 45 graph=5 owner=0
+end function
+function 46 graph=6 owner=0
+end function
+function 47 graph=7 owner=0
+end function
+function 48 graph=8 owner=0
+end function
+function 49 graph=9 owner=0
+end function
+function 50 graph=10 owner=0
+end function
+function 51 graph=11 owner=0
+input 55 "count" i64 0
+end function
+function 52 graph=12 owner=0
+input 54 "speaker" i64 0
+input 53 "text" string ""
+end function
+function 61 graph=13 owner=0
+end function
+class 0 "Screen" base=1
+native 1 class "CanvasLayer"
+ancestor "Node"
+ancestor "Object"
+end native
+native 3 script "DialogueRunner" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 60 revision=1537910509614256660 "choose"
+input 58 58 "n" i64 0
+output 59 59 "result" bool false
+end function
+function 66 revision=7922501275967129208 pure "choice_text"
+input 64 64 "n" i64 0
+output 65 65 "result" string ""
+end function
+function 82 revision=1482817808976916276 pure "cue_count"
+output 81 81 "result" i64 0
+end function
+function 85 revision=2859626892649439188 pure "cue_at"
+input 83 83 "n" i64 0
+output 84 84 "result" i64 0
+end function
+signal 91 revision=5374634277412919999 "line_shown"
+input 89 89 "speaker" i64 0
+input 90 90 "text" string ""
+end signal
+signal 93 revision=11834987349490307074 "choices_shown"
+input 92 92 "count" i64 0
+end signal
+signal 94 revision=10532389643299128884 "dialogue_ended"
+end signal
+function 102 revision=2904989939890189614 pure "cue_kind"
+input 100 100 "n" i64 0
+output 101 101 "result" string ""
+end function
+function 105 revision=8686041366134669080 pure "cue_value"
+input 103 103 "n" i64 0
+output 104 104 "result" f64 0
+end function
+function 120 revision=17213121020797070437 pure "choice_count"
+output 119 119 "result" i64 0
+end function
+function 122 revision=8452860341056530859 "continue_dialogue"
+output 121 121 "result" bool false
+end function
+end native
+native 4 script "ItemBag" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 71 revision=14137503450952330474 pure "count_of"
+input 69 69 "name" name ""
+output 70 70 "result" i64 0
+end function
+signal 95 revision=12076667674223255249 "items_changed"
+end signal
+end native
+native 5 class "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 68 revision=7167197599170756736 "grab_focus"
+input 67 67 "hide_focus" bool false optional
+end function
+end native
+native 6 class "TextureRect"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 80 revision=7137407198061874656 mutable "texture" "get_texture" "set_texture" object=10 none
+end native
+native 7 class "Label"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 8 class "RichTextLabel"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 87 revision=4339247254576333993 pure "get_parsed_text"
+output 86 86 "result" string ""
+end function
+variable 88 revision=2689412546460853789 mutable i32 "visible_characters" "get_visible_characters" "set_visible_characters" i64 0
+function 99 revision=11713274125233958958 pure "get_total_character_count"
+output 98 98 "result" i64 0 i32
+end function
+end native
+native 9 class "Button"
+ancestor "BaseButton"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 63 revision=5191575881123329058 mutable "text" "get_text" "set_text" string ""
+end native
+native 10 class counted "Texture2D"
+ancestor "Texture"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+requires readonly "_get_height"
+requires readonly "_get_width"
+end native
+native 11 class "AudioStreamPlayer"
+ancestor "Node"
+ancestor "Object"
+variable 111 revision=14071880518456234082 mutable "playing" "is_playing" "set_playing" bool false
+function 113 revision=3957814327901185023 "play"
+input 112 112 "from_position" f64 0 single optional
+end function
+end native
+native 27 class "Node"
+ancestor "Object"
+function 28 revision=10794396973797252549 virtual "_ready"
+end function
+function 38 revision=16816771830551571194 virtual "_process"
+input 37 37 "delta" f64 0
+end function
+function 79 revision=12066821527053084304 pure "get_child"
+input 76 76 "idx" i64 0 i32
+input 77 77 "include_internal" bool false optional
+output 78 78 "result" object=27 none
+end function
+end native
+native 56 class "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 57 revision=11095226073150509194 mutable "visible" "is_visible" "set_visible" bool false
+end native
+native 96 class "BaseButton"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+signal 97 revision=8661338725494549133 "pressed"
+end signal
+end native
+native 106 utility "@GlobalScope"
+function 110 revision=3455077518061827847 pure static "mini"
+input 107 107 "a" i64 0
+input 108 108 "b" i64 0
+output 109 109 "result" i64 0
+end function
+end native
+native 114 singleton "Input"
+ancestor "Object"
+function 118 revision=10723485044623718590 pure "is_action_just_pressed"
+input 115 115 "action" name ""
+input 116 116 "exact_match" bool false optional
+output 117 117 "result" bool false
+end function
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 1 "Screen._ready"
+counters nodes=30 edges=65 frames=0
+node 0 entry=29 character
+node 2 connect=91:52 character
+node 3 this:0 character
+node 4 get=2 character
+node 8 get=12 character
+node 11 get=19 character
+node 19 connect=93:51 character
+node 20 connect=94:47 character
+node 21 connect=95:49 character
+node 22 connect=97:46 character
+node 23 connect=97:50 character
+node 24 connect=97:48 character
+node 25 connect=97:61 character
+node 26 for-each:list:object=9 character
+node 29 match:4:i64 character with #1  i64 1 with #2  i64 2 with #3  i64 3
+edge 2 0.next -> 2.enter
+edge 3 3.value -> 2.value
+edge 4 4.value -> 2.target
+edge 24 2.next -> 19.enter
+edge 25 4.value -> 19.target
+edge 27 4.value -> 20.target
+edge 29 19.next -> 20.enter
+edge 30 8.value -> 21.target
+edge 32 20.next -> 21.enter
+edge 44 3.value -> 19.value
+edge 45 3.value -> 20.value
+edge 46 3.value -> 21.value
+edge 47 3.value -> 22.value
+edge 48 3.value -> 23.value
+edge 49 3.value -> 24.value
+edge 50 3.value -> 25.value
+edge 51 11.value -> 26.in
+edge 54 26.index -> 29.value
+edge 55 21.next -> 26.enter
+edge 56 26.body -> 29.enter
+edge 57 29.#0 -> 22.enter
+edge 58 29.#1 -> 23.enter
+edge 59 29.#2 -> 24.enter
+edge 60 29.#3 -> 25.enter
+edge 61 26.item -> 22.target
+edge 62 26.item -> 23.target
+edge 63 26.item -> 24.target
+edge 64 26.item -> 25.target
+edge 65 29.fallback -> 26.continue
+layout
+place 0 80 120
+place 2 422 165
+place 3 205 461
+place 4 96 352
+place 8 1507 479
+place 11 1651 751
+place 19 820 208
+place 20 1217 251
+place 21 1616 294
+place 22 2014 338
+place 23 2411 382
+place 24 2809 425
+place 25 3206 468
+place 26 1274 1241
+place 29 2148 1604
+end graph
+graph 5 "Screen.hide_buttons"
+counters nodes=4 edges=4 frames=0
+node 0 entry=45 character
+node 1 for-each:list:object=9 character
+node 2 get=19 character
+node 3 set=57 character with value  bool false
+edge 1 0.next -> 1.enter
+edge 2 2.value -> 1.in
+edge 3 1.item -> 3.target
+edge 4 1.body -> 3.enter
+layout
+place 0 80 120
+place 1 537 163
+place 2 247 318
+place 3 972 318
+end graph
+graph 6 "Screen.pick0"
+counters nodes=4 edges=3 frames=0
+node 0 entry=46 character
+node 1 call=45 character
+node 2 call=60 character
+node 3 get=2 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 3 3.value -> 2.target
+layout
+place 0 80 120
+place 1 437 163
+place 2 799 207
+place 3 558 354
+end graph
+graph 7 "Screen.on_end"
+counters nodes=3 edges=2 frames=0
+node 0 entry=47 character
+node 1 get=13 character
+node 2 set=57 character with value  bool false
+edge 1 1.value -> 2.target
+edge 2 0.next -> 2.enter
+layout
+place 0 80 120
+place 1 325 318
+place 2 688 270
+end graph
+graph 8 "Screen.pick2"
+counters nodes=7 edges=7 frames=0
+node 0 entry=48 character
+node 4 call=45 character
+node 5 call=60 character with p58  i64 2
+node 6 get=2 character
+edge 5 4.next -> 5.enter
+edge 6 6.value -> 5.target
+edge 7 0.next -> 4.enter
+layout
+place 0 80 120
+place 4 848 320
+place 5 1210 364
+place 6 969 511
+end graph
+graph 13 "Screen.pick3"
+counters nodes=7 edges=7 frames=0
+node 0 entry=61 character
+node 4 call=45 character
+node 5 call=60 character with p58  i64 3
+node 6 get=2 character
+edge 5 4.next -> 5.enter
+edge 6 6.value -> 5.target
+edge 7 0.next -> 4.enter
+layout
+place 0 80 120
+place 4 848 320
+place 5 1210 364
+place 6 969 511
+end graph
+graph 12 "Screen.on_line"
+counters nodes=38 edges=57 frames=0
+node 1 entry=52 character
+node 3 get=13 character
+node 4 set=57 character with value  bool true
+node 5 call=45 character
+node 6 do:show-text:7 character
+node 7 get=15 character
+node 8 element:list:string character
+node 9 get=20 character
+node 10 get=14 character
+node 11 set=80 character
+node 13 get=21 character
+node 14 set=57 character
+node 15 relate:not-equal:i64 character
+node 16 set=22 character with value  list:i64 [ ]
+node 17 call=82 character
+node 18 get=2 character
+node 19 for character
+node 20 call=85 character
+node 21 slice:string character
+node 22 do:show-text:8 character
+node 23 get=16 character
+node 24 call=87 character
+node 25 length:string character
+node 26 append:list:i64 character
+node 27 get=22 character
+node 28 set=22 character
+node 29 do:show-text:8 character
+node 30 set=88 character with value  i64 0
+node 31 set=41 character with value  f64 0
+node 32 set=23 character with value  i64 0
+node 33 set=43 character with value  f64 0
+node 34 set=42 character with value  f64 50
+node 35 for-each:list:object=10 character
+node 36 branch character
+node 37 relate:equal:i64 character
+edge 4 3.value -> 4.target
+edge 5 1.next -> 4.enter
+edge 6 4.next -> 5.enter
+edge 7 5.next -> 6.enter
+edge 8 7.value -> 6.#0
+edge 9 8.item -> 6.#1
+edge 10 1.p54 -> 8.index
+edge 11 9.value -> 8.value
+edge 12 10.value -> 11.target
+edge 17 10.value -> 14.target
+edge 19 1.p54 -> 15.left
+edge 20 15.result -> 14.value
+edge 21 14.next -> 16.enter
+edge 22 16.next -> 19.enter
+edge 23 18.value -> 17.target
+edge 25 17.p81 -> 19.last
+edge 26 19.body -> 22.enter
+edge 27 19.index -> 20.p83
+edge 28 18.value -> 20.target
+edge 29 1.p53 -> 21.value
+edge 30 20.p84 -> 21.last
+edge 32 21.result -> 22.#1
+edge 33 23.value -> 22.#0
+edge 34 23.value -> 24.target
+edge 35 24.p86 -> 25.value
+edge 36 25.result -> 26.item
+edge 37 27.value -> 26.value
+edge 38 22.next -> 28.enter
+edge 39 26.result -> 28.value
+edge 40 19.completed -> 29.enter
+edge 41 1.p53 -> 29.#1
+edge 42 23.value -> 29.#0
+edge 43 29.next -> 30.enter
+edge 44 23.value -> 30.target
+edge 45 30.next -> 31.enter
+edge 46 31.next -> 32.enter
+edge 47 32.next -> 33.enter
+edge 48 33.next -> 34.enter
+edge 49 13.value -> 35.in
+edge 50 6.next -> 35.enter
+edge 51 35.completed -> 14.enter
+edge 52 35.body -> 36.enter
+edge 53 37.result -> 36.condition
+edge 54 35.index -> 37.left
+edge 55 1.p54 -> 37.right
+edge 56 36.true -> 11.enter
+edge 57 35.item -> 11.value
+layout
+place 1 -1800 -140
+place 3 -1083 173
+place 4 -826 -121
+place 5 -458 -121
+place 6 -53 -121
+place 7 -348 98
+place 8 -127 283
+place 9 -458 394
+place 10 203 209
+place 11 388 -121
+place 13 93 577
+place 14 755 -121
+place 15 682 209
+place 16 1124 -121
+place 17 1499 -82
+place 18 1352 102
+place 19 1780 -580
+place 20 2313 -28
+place 21 1612 640
+place 22 2842 304
+place 23 2395 529
+place 24 3123 696
+place 25 3514 864
+place 26 3849 751
+place 27 3497 1132
+place 28 4393 460
+place 29 2288 -706
+place 30 2792 -679
+place 31 384 -679
+place 32 777 -734
+place 33 1300 -780
+place 34 1671 -824
+place 35 165 845
+place 36 835 900
+place 37 724 1095
+end graph
+graph 9 "Screen.on_bag"
+counters nodes=22 edges=30 frames=0
+node 0 entry=49 character
+node 1 for-each:list:string character
+node 5 list-of:5:string character with #0  string "Key" with #1  string "Coin" with #2  string "RedWand" with #3  string "BlueWand" with #4  string "GreenWand"
+node 6 call=71 character
+node 7 get=12 character
+node 8 to-name:string character
+node 10 get=17 character
+node 11 call=79 character
+node 12 cast:27:5 character
+node 13 set=57 character
+node 14 relate:greater:i64 character
+node 15 call=79 character
+node 16 cast:27:7 character
+node 17 set=57 character
+node 18 relate:greater:i64 character with right  i64 1
+node 19 do:show-text:7 character
+node 21 show:i64 character
+edge 1 0.next -> 1.enter
+edge 5 5.result -> 1.in
+edge 6 1.body -> 12.enter
+edge 7 7.value -> 6.target
+edge 8 8.result -> 6.p69
+edge 9 1.item -> 8.value
+edge 11 10.value -> 11.target
+edge 12 1.index -> 11.p76
+edge 13 11.p78 -> 12.value
+edge 15 12.result -> 13.target
+edge 16 12.next -> 13.enter
+edge 17 6.p70 -> 14.left
+edge 18 14.result -> 13.value
+edge 19 12.result -> 15.target
+edge 20 15.p78 -> 16.value
+edge 21 13.next -> 16.enter
+edge 22 16.result -> 17.target
+edge 23 16.next -> 17.enter
+edge 24 6.p70 -> 18.left
+edge 25 18.result -> 17.value
+edge 26 16.result -> 19.#0
+edge 27 17.next -> 19.enter
+edge 29 6.p70 -> 21.value
+edge 30 21.result -> 19.#1
+layout
+place 0 80 120
+place 1 475 166
+place 5 292 376
+place 6 844 155
+place 7 733 376
+place 8 1101 413
+place 10 1101 302
+place 11 1542 340
+place 12 1911 192
+place 13 2319 299
+place 14 2061 593
+place 15 2650 520
+place 16 2981 354
+place 17 3311 464
+place 18 3079 772
+place 19 3631 626
+place 21 2270 847
+end graph
+graph 10 "Screen.pick1"
+counters nodes=4 edges=3 frames=0
+node 0 entry=50 character
+node 1 call=45 character
+node 2 call=60 character with p58  i64 1
+node 3 get=2 character
+edge 1 1.next -> 2.enter
+edge 2 3.value -> 2.target
+edge 3 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 679 221
+place 2 1041 265
+place 3 800 412
+end graph
+graph 11 "Screen.on_choices"
+counters nodes=13 edges=24 frames=0
+node 0 entry=51 character
+node 1 for-each:list:object=9 character
+node 2 get=19 character
+node 3 set=57 character
+node 4 relate:less:i64 character
+node 5 branch character
+node 6 set=63 character
+node 7 call=66 character
+node 8 get=2 character
+node 9 call=68 character
+node 11 branch character
+node 12 relate:equal:i64 character
+edge 1 0.next -> 1.enter
+edge 2 2.value -> 1.in
+edge 3 1.item -> 3.target
+edge 4 1.body -> 3.enter
+edge 5 1.index -> 4.left
+edge 6 0.p55 -> 4.right
+edge 7 4.result -> 3.value
+edge 8 3.next -> 5.enter
+edge 9 4.result -> 5.condition
+edge 10 1.item -> 6.target
+edge 12 7.p65 -> 6.value
+edge 13 5.true -> 6.enter
+edge 15 1.index -> 7.p64
+edge 16 8.value -> 7.target
+edge 20 6.next -> 11.enter
+edge 21 12.result -> 11.condition
+edge 22 1.index -> 12.left
+edge 23 11.true -> 9.enter
+edge 24 1.item -> 9.target
+layout
+place 0 80 120
+place 1 397 163
+place 2 252 366
+place 3 820 240
+place 4 640 480
+place 5 1164 286
+place 6 1495 400
+place 7 1420 -60
+place 8 1127 -4
+place 9 870 -42
+place 11 1792 621
+place 12 1571 824
+end graph
+graph 3 "Screen._process"
+counters nodes=62 edges=92 frames=0
+node 0 entry=40 character
+node 2 branch character
+node 3 sequence:2 character
+node 4 get=57 character
+node 5 get=13 character
+node 6 branch character
+node 7 relate:less:i64 character
+node 8 get=88 character
+node 9 call=99 character
+node 10 get=16 character
+node 11 branch character
+node 12 relate:greater:f64 character
+node 13 get=43 character
+node 14 set=43 character
+node 15 subtract character
+node 16 set=41 character
+node 17 add character
+node 18 get=41 character
+node 19 multiply character
+node 20 get=42 character
+node 21 while character
+node 22 and character
+node 23 element:list:i64 character
+node 24 get=22 character
+node 25 get=23 character
+node 26 and character
+node 27 relate:less-equal:f64 character
+node 28 to-f64 character
+node 29 relate:less-equal:f64 character
+node 30 sequence:2 character
+node 31 branch character
+node 32 set=23 character
+node 33 add-i64 character with right  i64 1
+node 34 same:string character with right  string "pause"
+node 35 call=102 character
+node 36 get=2 character
+node 37 call=105 character
+node 38 set=43 character
+node 39 set=41 character
+node 40 branch character
+node 41 same:string character with right  string "speed"
+node 42 call=105 character
+node 43 set=42 character
+node 44 set=88 character
+node 45 call=110 character
+node 46 floor-f64 character
+node 47 branch character
+node 48 get=111 character
+node 49 get=18 character
+node 50 call=113 character
+node 51 branch character
+node 52 call=118 character with p115  name "advance"
+node 53 branch character
+node 54 set=88 character
+node 55 set=43 character with value  f64 0
+node 56 set=23 character
+node 57 length:list:i64 character
+node 58 branch character
+node 59 relate:equal:i64 character
+node 60 call=120 character
+node 61 call=122 character
+edge 2 0.next -> 2.enter
+edge 3 2.true -> 3.enter
+edge 4 4.value -> 2.condition
+edge 5 5.value -> 4.target
+edge 6 3.#0 -> 6.enter
+edge 7 7.result -> 6.condition
+edge 8 8.value -> 7.left
+edge 9 9.p98 -> 7.right
+edge 10 10.value -> 8.target
+edge 11 10.value -> 9.target
+edge 12 6.true -> 11.enter
+edge 13 12.result -> 11.condition
+edge 14 13.value -> 12.left
+edge 15 11.true -> 14.enter
+edge 16 15.result -> 14.value
+edge 17 13.value -> 15.left
+edge 18 0.p39 -> 15.right
+edge 19 11.false -> 16.enter
+edge 20 17.result -> 16.value
+edge 21 18.value -> 17.left
+edge 22 19.result -> 17.right
+edge 23 0.p39 -> 19.left
+edge 24 20.value -> 19.right
+edge 25 16.next -> 21.enter
+edge 26 22.result -> 21.condition
+edge 27 23.found -> 22.left
+edge 28 24.value -> 23.value
+edge 29 25.value -> 23.index
+edge 30 26.result -> 22.right
+edge 31 27.result -> 26.left
+edge 32 18.value -> 27.right
+edge 33 28.result -> 27.left
+edge 34 23.item -> 28.value
+edge 35 29.result -> 26.right
+edge 36 13.value -> 29.left
+edge 37 21.body -> 30.enter
+edge 39 30.#1 -> 32.enter
+edge 40 33.result -> 32.value
+edge 41 25.value -> 33.left
+edge 42 34.result -> 31.condition
+edge 43 35.p101 -> 34.left
+edge 44 30.#0 -> 31.enter
+edge 46 25.value -> 35.p100
+edge 47 36.value -> 35.target
+edge 48 31.true -> 38.enter
+edge 49 25.value -> 37.p103
+edge 50 36.value -> 37.target
+edge 52 37.p104 -> 38.value
+edge 53 38.next -> 39.enter
+edge 54 28.result -> 39.value
+edge 55 31.false -> 40.enter
+edge 56 41.result -> 40.condition
+edge 57 35.p101 -> 41.left
+edge 58 40.true -> 43.enter
+edge 59 25.value -> 42.p103
+edge 60 36.value -> 42.target
+edge 62 42.p104 -> 43.value
+edge 63 21.completed -> 44.enter
+edge 64 10.value -> 44.target
+edge 65 45.p109 -> 44.value
+edge 66 9.p98 -> 45.p107
+edge 67 46.result -> 45.p108
+edge 68 18.value -> 46.value
+edge 69 44.next -> 47.enter
+edge 70 48.value -> 47.condition
+edge 71 49.value -> 48.target
+edge 72 47.false -> 50.enter
+edge 73 49.value -> 50.target
+edge 74 3.#1 -> 51.enter
+edge 75 52.p117 -> 51.condition
+edge 76 51.true -> 53.enter
+edge 77 7.result -> 53.condition
+edge 78 53.true -> 54.enter
+edge 79 9.p98 -> 54.value
+edge 80 10.value -> 54.target
+edge 81 54.next -> 55.enter
+edge 82 55.next -> 56.enter
+edge 83 57.result -> 56.value
+edge 84 24.value -> 57.value
+edge 86 59.result -> 58.condition
+edge 87 60.p119 -> 59.left
+edge 88 53.false -> 58.enter
+edge 90 36.value -> 60.target
+edge 91 58.true -> 61.enter
+edge 92 36.value -> 61.target
+layout
+place 0 80 120
+place 2 550 166
+place 3 884 213
+place 4 310 419
+place 5 -121 515
+place 6 1219 257
+place 7 1076 563
+place 8 740 586
+place 9 740 874
+place 10 358 802
+place 11 1602 304
+place 12 1507 658
+place 13 1266 753
+place 14 2176 179
+place 15 1889 84
+place 16 1984 515
+place 17 1889 850
+place 18 1553 945
+place 19 1602 1081
+place 20 1318 1234
+place 21 2561 560
+place 22 2465 900
+place 23 2177 1426
+place 24 1892 1401
+place 25 1892 1616
+place 26 2656 1138
+place 27 2895 1472
+place 28 2608 1666
+place 29 3253 1091
+place 30 3253 457
+place 31 3697 395
+place 32 3569 837
+place 33 3443 1280
+place 34 3507 15
+place 35 3063 -48
+place 36 2811 -174
+place 37 4266 331
+place 38 4836 267
+place 39 5342 205
+place 40 4077 775
+place 41 3887 965
+place 42 4582 711
+place 43 5152 711
+place 44 4836 1217
+place 45 4328 1596
+place 46 4013 1817
+place 47 5467 1217
+place 48 5278 1596
+place 49 4962 1817
+place 50 4708 1091
+place 51 1546 -269
+place 52 407 -174
+place 53 2178 -300
+place 54 2937 -449
+place 55 3569 -410
+place 56 4077 -397
+place 57 3823 -112
+place 58 3063 -176
+place 59 2558 -94
+place 60 2052 -94
+place 61 3569 -19
+end graph
+end document

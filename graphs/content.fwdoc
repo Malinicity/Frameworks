@@ -1,0 +1,352 @@
+frameworks-document 14
+catalog core 1
+document 320547215f015d484db6f8b2d95f97f8
+graphs next=1
+symbols next=130
+library "Content"
+struct 0 "Attribute"
+field 1 "Base" f64 0
+field 2 "Meta" bool false
+field 3 "Clamp" bool false
+field 4 "Min" f64 0
+field 5 "Max" f64 0
+field 6 "MaxAttribute" string ""
+end struct
+struct 8 "Tag"
+field 9 "Note" string ""
+end struct
+struct 11 "Effect"
+field 12 "Policy" i64 0
+field 13 "Duration" f64 0
+field 14 "Turns" i64 0
+field 15 "Period" f64 0
+field 16 "Grants" string ""
+end struct
+struct 18 "Change"
+field 19 "Effect" string ""
+field 20 "Attribute" string ""
+field 21 "Operation" i64 0
+field 22 "Amount" f64 0
+field 23 "SourceAttribute" string ""
+field 24 "Coefficient" f64 1
+end struct
+struct 26 "Item"
+field 27 "Width" i64 1
+field 28 "Height" i64 1
+field 29 "Mass" i64 0
+field 30 "MaxStack" i64 1
+field 31 "Slots" i64 0
+field 32 "Fills" i64 0
+field 33 "State" list:i64 [ ]
+end struct
+struct 35 "Quest"
+field 36 "Mode" i64 0
+field 37 "Abandon" i64 1
+field 38 "TimeLimit" f64 0
+field 39 "RepeatAfter" f64 0
+field 40 "Reward" string ""
+end struct
+struct 42 "Objective"
+field 43 "Quest" string ""
+field 44 "Goal" i64 0
+field 45 "Name" string ""
+field 46 "Target" i64 1
+field 47 "Optional" bool false
+field 48 "Hidden" bool false
+end struct
+struct 50 "Requirement"
+field 51 "Quest" string ""
+field 52 "Kind" i64 0
+field 53 "Name" string ""
+field 54 "AtLeast" i64 1
+end struct
+struct 56 "Failure"
+field 57 "Quest" string ""
+field 58 "Kind" i64 0
+field 59 "Name" string ""
+field 60 "AtLeast" i64 1
+end struct
+struct 62 "Bag"
+field 63 "Width" i64 8
+field 64 "Height" i64 6
+field 65 "MayTurn" bool true
+field 66 "Capacity" i64 0
+field 67 "MaxItems" i64 32
+end struct
+struct 69 "Slot"
+field 70 "Note" string ""
+end struct
+struct 72 "Ability"
+field 73 "Effect" string ""
+field 74 "Target" i64 0
+field 75 "Cost" string ""
+field 76 "CostAmount" f64 0
+field 77 "Cooldown" f64 0
+field 78 "CooldownTurns" i64 0
+field 79 "CooldownTag" string ""
+field 80 "Cue" string ""
+end struct
+struct 82 "Kit"
+field 83 "Item" string ""
+field 84 "Source" string ""
+field 85 "Requires" string ""
+field 86 "Tag" string ""
+field 87 "Ability" string ""
+field 88 "Effect" string ""
+field 89 "Consume" string ""
+end struct
+struct 91 "Reward"
+field 92 "Take" string ""
+field 93 "TakeCount" i64 1
+field 94 "Give" string ""
+field 95 "GiveCount" i64 1
+field 96 "Effect" string ""
+field 97 "Ability" string ""
+field 98 "Event" string ""
+field 99 "Source" string ""
+end struct
+struct 101 "Event"
+field 102 "Tag" string ""
+end struct
+struct 104 "Level"
+field 105 "Source" i64 0
+field 106 "Name" string ""
+end struct
+table 7 "Attributes" of=0
+row "MaxHealth" struct=0 { 1 f64 100 2 bool false 3 bool true 4 f64 1 }
+row "Health" struct=0 { 1 f64 100 2 bool false 3 bool true 4 f64 0 6 string "MaxHealth" }
+row "Energy" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 6 }
+row "Attack" struct=0 { 1 f64 10 2 bool false 3 bool true 4 f64 0 }
+row "HitChance" struct=0 { 1 f64 100 2 bool false 3 bool true 4 f64 0 5 f64 100 }
+row "Evasion" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 100 }
+row "Speed" struct=0 { 1 f64 40 2 bool false 3 bool true 4 f64 0 }
+end table
+table 10 "Tags" of=8
+row "State.Downed" struct=8 { 9 string "A battler that fell" }
+row "Cooldown.Punch" struct=8 { 9 string "Punch is cooling down" }
+row "Flag.SmogToken" struct=8 { 9 string "Smog gave a token" }
+row "Flag.WidgeToken" struct=8 { 9 string "Widge gave a token" }
+row "Flag.ThiefToken" struct=8 { 9 string "The thief gave a token" }
+row "Flag.BuggsToken" struct=8 { 9 string "Buggs gave a token" }
+row "Flag.Hint" struct=8 { 9 string "The child said the hint" }
+row "Flag.TreeExamined" struct=8 { 9 string "The strange tree was examined" }
+row "Event.ClearPath" struct=8 { 9 string "Remove the strange tree" }
+row "Event.PlaceRed" struct=8 { 9 string "Put the red wand on the pedestal" }
+row "Event.PlaceBlue" struct=8 { 9 string "Put the blue wand on the pedestal" }
+row "Event.PlaceGreen" struct=8 { 9 string "Put the green wand on the pedestal" }
+row "Event.TakeWand" struct=8 { 9 string "Take the wand back from the pedestal" }
+row "Event.Delivered" struct=8 { 9 string "The fan got the tokens" }
+row "Event.WandsPlaced" struct=8 { 9 string "The three wands are in order" }
+row "Event.MechanicFound" struct=8 { 9 string "The old mechanic was found" }
+row "Event.Battle.Action" struct=8 { 9 string "A battle order" }
+row "State.Stunned" struct=8 { 9 string "Loses its opportunities" }
+end table
+table 17 "Effects" of=11
+row "Act" struct=11 { 12 i64 0 }
+row "Recharge" struct=11 { 12 i64 0 }
+row "PunchDamage" struct=11 { 12 i64 0 }
+row "ArrowDamage" struct=11 { 12 i64 0 }
+row "QuickDamage" struct=11 { 12 i64 0 }
+row "AreaDamage" struct=11 { 12 i64 0 }
+row "Mend" struct=11 { 12 i64 0 }
+row "Focused" struct=11 { 12 i64 2 }
+end table
+table 25 "Changes" of=18
+row "RechargeEnergy" struct=18 { 19 string "Recharge" 20 string "Energy" 21 i64 0 22 f64 1 }
+row "PunchHealth" struct=18 { 19 string "PunchDamage" 20 string "Health" 21 i64 0 22 f64 -150 23 string "Attack" 24 f64 -1 }
+row "ArrowHealth" struct=18 { 19 string "ArrowDamage" 20 string "Health" 21 i64 0 22 f64 -60 23 string "Attack" 24 f64 -1 }
+row "QuickHealth" struct=18 { 19 string "QuickDamage" 20 string "Health" 21 i64 0 22 f64 -30 23 string "Attack" 24 f64 -1 }
+row "AreaHealth" struct=18 { 19 string "AreaDamage" 20 string "Health" 21 i64 0 22 f64 -999 23 string "Attack" 24 f64 -1 }
+row "MendHealth" struct=18 { 19 string "Mend" 20 string "Health" 21 i64 0 22 f64 50 }
+row "FocusAttack" struct=18 { 19 string "Focused" 20 string "Attack" 21 i64 0 22 f64 10 }
+row "FocusHit" struct=18 { 19 string "Focused" 20 string "HitChance" 21 i64 0 22 f64 10 }
+end table
+table 34 "Items" of=26
+row "Key" struct=26 { 27 i64 1 28 i64 1 29 i64 0 30 i64 1 31 i64 0 32 i64 0 }
+row "Coin" struct=26 { 27 i64 1 28 i64 1 29 i64 0 30 i64 99 31 i64 0 32 i64 0 }
+row "RedWand" struct=26 { 27 i64 1 28 i64 1 29 i64 0 30 i64 1 31 i64 0 32 i64 0 }
+row "BlueWand" struct=26 { 27 i64 1 28 i64 1 29 i64 0 30 i64 1 31 i64 0 32 i64 0 }
+row "GreenWand" struct=26 { 27 i64 1 28 i64 1 29 i64 0 30 i64 1 31 i64 0 32 i64 0 }
+end table
+table 41 "Quests" of=35
+row "Autographs" struct=35 { 40 string "AutographReward" }
+row "Pedestals" struct=35 { }
+row "FindMechanic" struct=35 { }
+end table
+table 49 "Objectives" of=42
+row "AutographsDelivered" struct=42 { 43 string "Autographs" 44 i64 0 45 string "Delivered" 46 i64 1 47 bool false 48 bool false }
+row "PedestalsPlaced" struct=42 { 43 string "Pedestals" 44 i64 0 45 string "WandsPlaced" 46 i64 1 47 bool false 48 bool false }
+row "MechanicMet" struct=42 { 43 string "FindMechanic" 44 i64 0 45 string "Found" 46 i64 1 47 bool false 48 bool false }
+end table
+table 55 "Requirements" of=50
+end table
+table 61 "Failures" of=56
+end table
+table 68 "Bags" of=62
+row "Pack" struct=62 { 63 i64 8 64 i64 6 65 bool false 66 i64 0 67 i64 32 }
+end table
+table 71 "Slots" of=69
+end table
+table 81 "Abilities" of=72
+row "Punch" struct=72 { 73 string "Act" 74 i64 0 75 string "Energy" 76 f64 3 78 i64 4 79 string "Cooldown.Punch" }
+row "Focus" struct=72 { 73 string "Focused" 74 i64 0 }
+row "Heal" struct=72 { 73 string "Act" 74 i64 0 }
+row "ArrowStorm" struct=72 { 73 string "Act" 74 i64 0 }
+row "QuickAttack" struct=72 { 73 string "Act" 74 i64 0 }
+row "AreaAttack" struct=72 { 73 string "Act" 74 i64 0 }
+end table
+table 90 "Kits" of=82
+end table
+table 100 "Rewards" of=91
+row "AutographReward" struct=91 { 92 string "Coin" 93 i64 4 94 string "BlueWand" 95 i64 1 }
+end table
+table 103 "Events" of=101
+row "Delivered" struct=101 { 102 string "Event.Delivered" }
+row "WandsPlaced" struct=101 { 102 string "Event.WandsPlaced" }
+row "Found" struct=101 { 102 string "Event.MechanicFound" }
+end table
+table 107 "Levels" of=104
+end table
+dialogue 108 "opening"
+say 0 "Help me..." 1
+say 0 "Please help me..." 2
+say 0 "How many years have I been waiting?" 3
+say 0 "You were programmed for ONE JOB, meet me in the woods! Did your batteries run out? Why are they working now?" 4
+say 0 "I'm so hungry. Should have packed a lunch. Please help me..." end
+end dialogue
+dialogue 109 "ghost"
+say 9 "I've been waiting for you." 1
+say 9 "For a very, very long time. I should have packed a lunch." 2
+say 9 "Now I'm hungry and grumpy. Time to work out those bugs!" end
+end dialogue
+dialogue 110 "warrior"
+say 1 "You may ask, why am I so popular with the ladies?" 1
+say 1 "Is it because I'm super edgy? My angelic appearance? My poor social skills?" 2
+say 1 "Why, it's my unfathomably large sword, of course!" 3
+branch tag 2 0 end 4
+say 1 "Of course you would want [i]my[/i] autograph!" 5
+say 1 "Here's the awkward part, I can't write. Really." 6
+say 1 "Have this coin instead. If you squint real hard, you can pretend it has my face on it! Aren't I generous?" 7
+do give 1 1 8
+do tag 2 end
+end dialogue
+dialogue 111 "monk"
+say 2 "Me and the fam just got back from slaying another ancient being." 1
+say 2 "Punch 'im? What kind of monster do I look like?" 2
+say 2 "We got 'im with the power of friendship!" 3
+branch tag 3 0 end 4
+say 2 "An autograph? I'm sorry, but I can't unclench my mighty fists." 5
+say 2 "Here. Have one of these instead. May your little robot arms be strong." 6
+do give 1 1 7
+do tag 3 end
+end dialogue
+dialogue 112 "thief"
+say 3 "We defeated the Horrible Thing at the Centre of the Universe and all I got was a stupid badge." 1
+say 3 "What's in the chest? Well, what I stole is another matter! Heh{pause 0.2} heh{pause 0.2} heh{pause 0.2}..." 2
+branch tag 4 0 end 3
+say 3 "You want [b]what[/b]? An autograph? Do you know what parchment costs these days?" 4
+say 3 "Take this trinket instead. Don't say I never did anything for you." 5
+do give 1 1 6
+do tag 4 end
+end dialogue
+dialogue 113 "wizard"
+say 4 "FUS RO DOH!" 1
+say 4 ".{pause 0.5}.{pause 0.5}.{pause 0.5}No wait, that's not right." 2
+branch tag 5 0 end 3
+say 4 "You want my autograph? Bah, I do not have time for small tin people." 4
+say 4 "Here, take this meager handout and begone." 5
+do give 1 1 6
+do tag 5 end
+end dialogue
+dialogue 114 "smith"
+say 5 "You wouldn't walk into someone's house unannounced, {pause 0.5}{speed 15}would you?{speed 50}" end
+end dialogue
+dialogue 115 "runner"
+branch tag 6 0 4 1
+say 6 "Does your mom tell you to stop and look carefully at things?" 2
+say 6 "*My* mom always tells me I never notice anything unless I look twice!" 3
+do tag 6 end
+say 6 "What did that crazy lady say again?" 5
+say 6 "\"Green, blue, red?\"" 6
+do untag 6 end
+end dialogue
+dialogue 116 "fan"
+branch quest 0 3 13 1
+branch quest 0 2 6 2
+say 7 "THEY'RE HERE! {speed 14}The [color=orange][wave]Gang of Four[/wave][/color]{speed 50}, THEY'RE THE BEST!!!" 3
+say 7 "They're so cool! They can [color=orange][wave]TIME TRAVEL[/wave][/color] at whim! They've saved the known universe [color=orange][wave]6 TIMES[/wave][/color]! They defeated [color=red]Evillus McVillain[/color], [color=red]Frank the Tank[/color], and [color=red]Steve[/color] [color=orange][wave]LAST FRIDAY[/wave][/color]!" 4
+say 7 "I would give [color=orange][wave]ANYTHING[/wave][/color] for their autograph, but I'm TOO NERVOUS! AHHHHH!!!" 5
+do start 0 end
+branch item 1 4 7 12
+say 7 "They wanted me to have these?" 8
+say 7 "..." 9
+say 7 "THIS IS THE BEST DAY OF MY LIFE!!!" 10
+say 7 "How can I ever thank you? Here, have this wand that I [b]borrowed[/b] from that crazy old lady." 11
+do send 13 end
+say 7 "EXCITED? ME? WHY WOULD YOU THINK THAT?" end
+say 7 "THIS IS THE BEST DAY OF MY LIFE!!!" end
+end dialogue
+dialogue 118 "encounter"
+say 8 "Your father was a hamster and your mother reeked of elderberry!" 1
+say 8 "En garde!" end
+end dialogue
+dialogue 119 "victory"
+say 8 "Ow..." 1
+say 8 "Tis but a scratch!" end
+end dialogue
+dialogue 120 "loss"
+say 8 "Ha! Come on, you pansy!" end
+end dialogue
+dialogue 121 "sign"
+say 0 "[center]Marvellous Mathilda's Magnificent Munitions[/center][br][center](Closed for pest control)[/center][br]PS: Darn kids stay off my lawn or I'll turn you all into newts!!!" end
+end dialogue
+dialogue 122 "tree"
+branch tag 7 0 1 3
+say 0 "Wait, what if I went *around* the tree!?" 2
+do tag 8 end
+say 0 "It's too bad this tree is in the way..." 4
+do tag 7 end
+end dialogue
+dialogue 123 "pedestal"
+say 0 "The pedestal is empty." 1
+offer 4
+option "Place red wand" plain item 2 1 always 2
+option "Place blue wand" plain item 3 1 always 4
+option "Place green wand" plain item 4 1 always 6
+option "Do nothing" plain always always end
+do take 2 1 3
+do tag 9 end
+do take 3 1 5
+do tag 10 end
+do take 4 1 7
+do tag 11 end
+end dialogue
+dialogue 124 "occupied"
+say 0 "A wand rests on the pedestal." 1
+offer 2
+option "Remove wand" plain always always 2
+option "Do nothing" plain always always end
+do tag 12 end
+end dialogue
+statetree 126 "patrol"
+state "Root" root
+state "Walk" under=0
+game "walk"
+rule succeeded to=2 normal
+state "Rest" under=0
+wait 1.5
+rule succeeded to=1 normal
+ids 7 1 2 3 7 4 5 6
+end statetree
+dialogue 127 "battle_won"
+say 0 "Baloo's party won the battle!" 1
+say 0 "You wanted to find some coins, but animals have no pockets to carry them." end
+end dialogue
+dialogue 129 "battle_lost"
+say 0 "Baloo's party lost the battle!" end
+end dialogue
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+end document

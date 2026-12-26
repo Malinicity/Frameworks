@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/arena.tscn" id="arena"]
+[ext_resource type="PackedScene" path="res://scenes/battler.tscn" id="battler"]
+[ext_resource type="Texture2D" path="res://assets/battle/wolf.png" id="wolf"]
+
+[node name="Arena" node_paths=PackedStringArray("director") instance=ExtResource("arena")]
+director = NodePath("Director")
+
+[node name="Director" type="BattleDirector" parent="."]
+
+[node name="Bugcat" parent="Root/Units" index="2" instance=ExtResource("battler")]
+position = Vector2(249, 853)
+
+[node name="Wolf" parent="Root/Units" index="3" instance=ExtResource("battler")]
+position = Vector2(471, 669)
+max_health = 100.0
+speed = 30.0
+evasion = 0.0
+actions = Array[String](["AreaAttack"])
+
+[node name="Sprite" parent="Root/Units/Wolf" index="1"]
+texture = ExtResource("wolf")
+offset = Vector2(0, -235)
+
+[node name="Head" parent="Root/Units/Wolf" index="2"]
+position = Vector2(-100, -470)
+
+[node name="Target" parent="Root/Units/Wolf" index="3"]
+offset_left = -345.0
+offset_top = -279.0
+offset_right = -211.0
+offset_bottom = -191.0
+
+[editable path="Root/Units/Wolf"]

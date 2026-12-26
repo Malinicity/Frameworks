@@ -1,0 +1,1478 @@
+frameworks-document 8
+catalog core 1
+document 473416c3a00522176c87cb404e0b51c7
+graphs next=31
+symbols next=314
+variable 177 class=175 mutable "notes" list:struct=163 [ ]
+variable 178 class=175 mutable "overflow" bool false
+variable 213 class=175 mutable "taken" list:struct=163 [ ]
+variable 214 class=176 mutable "tick" i64 0
+variable 216 class=176 mutable "opp_id" i64 0
+variable 217 class=176 mutable "opp_slot" i64 0
+variable 218 class=176 mutable "pend_slot" i64 0
+variable 219 class=176 mutable "pend_grant" i64 0
+variable 220 class=176 mutable "pend_run" i64 0
+variable 221 class=176 mutable "attempts" i64 0
+variable 222 class=176 mutable "boundary_calls" i64 0
+variable 223 class=176 mutable "accepted" i64 0
+variable 224 class=176 mutable "committed" i64 0
+variable 225 class=176 mutable "ended" i64 0
+variable 226 class=176 mutable "opp_open" bool false
+variable 227 class=176 mutable "boundary_done" bool false
+variable 228 class=176 mutable "pend_open" bool false
+variable 229 class=176 mutable "pend_has_run" bool false
+variable 230 class=176 mutable "pend_known" bool false
+variable 231 class=176 mutable "pend_admitted" bool false
+variable 232 class=176 mutable "pend_committed" bool false
+variable 233 class=176 mutable "pend_ended" bool false
+variable 234 class=176 mutable "battle_phase" enum=168 @169
+variable 235 class=176 mutable "meters" list:struct=158 [ ]
+variable 236 class=176 mutable "actors" list:object=179 [ ]
+export 236 "actors" plain
+variable 237 class=176 mutable "inboxes" list:object=175 [ ]
+export 237 "inboxes" plain
+variable 238 class=176 mutable "heroes" list:bool [ ]
+export 238 "heroes" plain
+variable 239 class=176 readonly "GAUGE_MAX" i64 6000
+variable 298 local=296 mutable "best_slot" i64 -1
+variable 299 local=296 mutable "best_tick" i64 0
+variable 302 local=301 mutable "hero_alive" bool false
+variable 303 local=301 mutable "enemy_alive" bool false
+function 181 graph=8 owner=175
+input 182 "kind" i64 0
+input 183 "notice" object=180 none
+input 184 "value" i64 0
+end function
+function 192 graph=9 owner=175
+input 193 "notice" object=180 none
+end function
+function 194 graph=10 owner=175
+input 195 "notice" object=180 none
+end function
+function 198 graph=11 owner=175
+input 199 "notice" object=180 none
+end function
+function 202 graph=12 owner=175
+input 203 "asc" object=179 none
+end function
+function 210 graph=13 owner=175
+output 211 "result" list:struct=163 [ ]
+end function
+function 215 graph=14 owner=176
+end function
+function 249 graph=15 owner=176
+end function
+function 250 graph=16 owner=176
+end function
+function 251 graph=17 owner=176
+end function
+function 252 graph=18 owner=176
+end function
+function 253 graph=19 owner=176
+input 254 "why" string ""
+end function
+function 255 graph=20 owner=176
+input 256 "slot_index" i64 0
+end function
+function 257 graph=21 owner=176
+input 258 "id" i64 0
+end function
+function 259 graph=22 owner=176
+input 260 "slot_index" i64 0
+output 261 "result" bool false
+end function
+function 262 graph=23 owner=176
+input 263 "id" i64 0
+input 264 "slot_index" i64 0
+input 265 "ability_name" name ""
+input 266 "target_slot" i64 0
+output 267 "result" bool false
+end function
+function 272 graph=25 owner=176 overrides=270
+input 271 "delta" f64 0
+end function
+function 290 graph=26 owner=176
+input 291 "note_kind" i64 0
+input 292 "note_grant" i64 0
+input 293 "note_run" i64 0
+input 294 "note_value" i64 0
+end function
+function 295 graph=27 owner=176
+end function
+function 296 graph=28 owner=176
+output 297 "result" i64 0
+end function
+function 300 graph=29 owner=176
+end function
+function 301 graph=30 owner=176
+end function
+struct 158 "Meter" version=2
+field 159 "gauge" i64 0
+field 160 "ready" bool false
+field 161 "ready_tick" i64 0
+field 162 "retired" bool false
+end struct
+struct 163 "Note" version=2
+field 164 "kind" i64 0
+field 165 "grant" i64 0
+field 166 "run" i64 0
+field 167 "value" i64 0
+end struct
+enum 168 "Phase" next=6
+case 169 0 "Filling"
+case 170 1 "Opening"
+case 171 2 "Choosing"
+case 172 3 "Resolving"
+case 173 4 "Finished"
+case 174 5 "Faulted"
+end enum
+signal 240 "opened" owner=176
+input 241 "slot" i64 0
+input 242 "id" i64 0
+end signal
+signal 243 "closed" owner=176
+input 244 "slot" i64 0
+end signal
+signal 245 "over" owner=176
+input 246 "heroes_won" bool false
+end signal
+signal 247 "faulted" owner=176
+input 248 "why" string ""
+end signal
+class 175 "BattleInbox" base=2
+class 176 "BattleDirector" base=2
+native 2 class "Node"
+ancestor "Object"
+function 270 revision=5581187842667577596 virtual "_physics_process"
+input 269 269 "delta" f64 0
+end function
+end native
+native 179 script "AbilitySystemComponent" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+signal 205 revision=582922610131051318 "ability_activated"
+input 204 204 "notice" object=180 none
+end signal
+signal 207 revision=3358500933987130675 "ability_committed"
+input 206 206 "notice" object=180 none
+end signal
+signal 209 revision=16008983831703162286 "ability_runtime_ended"
+input 208 208 "notice" object=180 none
+end signal
+function 275 revision=5670694374777023061 pure "has_tag"
+input 273 273 "tag" name ""
+output 274 274 "result" bool false
+end function
+function 278 revision=4384967352864494274 pure "get_attribute"
+input 276 276 "name" name ""
+output 277 277 "result" f64 0
+end function
+function 281 revision=4300558257643777477 "advance_turn"
+input 279 279 "turns" i64 1 optional
+output 280 280 "result" bool false
+end function
+function 284 revision=8337334858242782025 "ability_grants"
+input 282 282 "name" name ""
+output 283 283 "result" list:object=185 [ ]
+end function
+function 289 revision=15626729311242583085 "activate_grant_on"
+input 285 285 "grant" object=185 none
+input 286 286 "event" name ""
+input 287 287 "target" object=179 none
+output 288 288 "result" bool false
+end function
+end native
+native 180 script counted "GasNotice" "" "" "RefCounted"
+ancestor "RefCounted"
+ancestor "Object"
+function 187 revision=13056549768516881242 "grant_ref"
+output 186 186 "result" object=185 none
+end function
+function 191 revision=2814808673684984437 pure "activation_number"
+output 190 190 "result" i64 0
+end function
+function 197 revision=586885814876489993 pure "commit_succeeded"
+output 196 196 "result" i64 0
+end function
+function 201 revision=10377150348068237610 pure "was_cancelled"
+output 200 200 "result" i64 0
+end function
+end native
+native 185 script counted "GasGrant" "" "" "RefCounted"
+ancestor "RefCounted"
+ancestor "Object"
+function 189 revision=8615802816644341841 "number"
+output 188 188 "result" i64 0
+end function
+end native
+native 304 utility "@GlobalScope"
+function 308 revision=3455077518061827847 pure static "mini"
+input 305 305 "a" i64 0
+input 306 306 "b" i64 0
+output 307 307 "result" i64 0
+end function
+function 313 revision=13582682693067058805 pure static "clampi"
+input 309 309 "value" i64 0
+input 310 310 "min" i64 0
+input 311 311 "max" i64 0
+output 312 312 "result" i64 0
+end function
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 8 "BattleInbox.push"
+counters nodes=12 edges=20 frames=0
+node 0 entry=181 character
+node 1 get=177 character
+node 2 length:list:struct=163 character
+node 3 relate:greater-equal:i64 character with right  i64 128
+node 4 branch character
+node 5 set=178 character with value  bool true
+node 6 append:list:struct=163 character
+node 7 set=177 character
+node 8 make=163 character
+node 9 call=187 character
+node 10 call=189 character
+node 11 call=191 character
+edge 1 1.value -> 2.value
+edge 2 2.result -> 3.left
+edge 3 0.next -> 4.enter
+edge 4 3.result -> 4.condition
+edge 5 4.true -> 5.enter
+edge 6 1.value -> 6.value
+edge 8 6.result -> 7.value
+edge 9 8.value -> 6.item
+edge 10 0.p182 -> 8.p164
+edge 11 0.p184 -> 8.p167
+edge 12 0.p183 -> 9.target
+edge 13 9.p186 -> 10.target
+edge 15 10.p188 -> 8.p165
+edge 16 0.p183 -> 11.target
+edge 17 11.p190 -> 8.p166
+edge 18 4.false -> 9.enter
+edge 19 9.next -> 10.enter
+edge 20 10.next -> 7.enter
+layout
+place 0 80 120
+place 1 -436 367
+place 2 -97 413
+place 3 266 415
+place 4 650 152
+place 5 1056 59
+place 6 1313 280
+place 7 1681 207
+place 8 946 575
+place 9 -232 611
+place 10 210 759
+place 11 614 768
+end graph
+graph 9 "BattleInbox.on_activated"
+counters nodes=2 edges=2 frames=0
+node 0 entry=192 character
+node 1 call=181 character
+edge 1 0.next -> 1.enter
+edge 2 0.p193 -> 1.p183
+layout
+place 0 80 120
+place 1 532 165
+end graph
+graph 10 "BattleInbox.on_committed"
+counters nodes=3 edges=4 frames=0
+node 0 entry=194 character
+node 1 call=181 character with p182  i64 1
+node 2 call=197 character
+edge 1 0.next -> 1.enter
+edge 2 0.p195 -> 1.p183
+edge 3 0.p195 -> 2.target
+edge 4 2.p196 -> 1.p184
+layout
+place 0 80 120
+place 1 532 165
+place 2 96 453
+end graph
+graph 11 "BattleInbox.on_ended"
+counters nodes=4 edges=6 frames=0
+node 0 entry=198 character
+node 1 call=181 character with p182  i64 2
+node 3 call=201 character
+edge 1 0.next -> 1.enter
+edge 2 0.p199 -> 1.p183
+edge 5 0.p199 -> 3.target
+edge 6 3.p200 -> 1.p184
+layout
+place 0 80 120
+place 1 532 165
+place 3 144 474
+end graph
+graph 12 "BattleInbox.listen"
+counters nodes=10 edges=13 frames=0
+node 0 entry=202 character
+node 5 connect=205:192 character
+node 7 connect=207:194 character
+node 9 connect=209:198 character
+edge 4 0.p203 -> 5.target
+edge 5 0.next -> 5.enter
+edge 8 5.next -> 7.enter
+edge 9 0.p203 -> 7.target
+edge 12 7.next -> 9.enter
+edge 13 0.p203 -> 9.target
+layout
+place 0 80 120
+place 5 -194 380
+place 7 411 387
+place 9 1016 387
+end graph
+graph 13 "BattleInbox.take"
+counters nodes=7 edges=6 frames=0
+node 0 entry=210 character
+node 1 get=177 character
+node 3 set=213 character
+node 4 set=177 character with value  list:struct=163 [ ]
+node 5 return=210 character
+node 6 get=213 character
+edge 2 1.value -> 3.value
+edge 3 0.next -> 3.enter
+edge 4 3.next -> 4.enter
+edge 5 4.next -> 5.enter
+edge 6 6.value -> 5.p211
+layout
+place 0 80 120
+place 1 -22 345
+place 3 248 345
+place 4 582 175
+place 5 1066 321
+place 6 800 514
+end graph
+graph 14 "BattleDirector.start"
+counters nodes=30 edges=51 frames=0
+node 0 entry=215 character
+node 1 set=214 character with value  i64 0
+node 2 set=216 character with value  i64 0
+node 3 set=217 character with value  i64 0
+node 4 set=226 character with value  bool false
+node 5 set=227 character with value  bool false
+node 6 set=228 character with value  bool false
+node 7 set=218 character with value  i64 0
+node 8 set=219 character with value  i64 0
+node 9 set=229 character with value  bool false
+node 10 set=220 character with value  i64 0
+node 11 set=230 character with value  bool false
+node 12 set=231 character with value  bool false
+node 13 set=232 character with value  bool false
+node 14 set=233 character with value  bool false
+node 15 set=221 character with value  i64 0
+node 16 set=222 character with value  i64 0
+node 17 set=223 character with value  i64 0
+node 18 set=224 character with value  i64 0
+node 19 set=225 character with value  i64 0
+node 20 set=235 character with value  list:struct=158 [ ]
+node 21 for-each:list:object=179 character
+node 22 get=236 character
+node 23 set=234 character with value  enum=168 @169
+node 24 append:list:struct=158 character
+node 25 set=235 character
+node 26 get=235 character
+node 27 call=202 character
+node 28 element:list:object=175 character
+node 29 get=237 character
+edge 21 0.next -> 2.enter
+edge 22 2.next -> 3.enter
+edge 23 3.next -> 4.enter
+edge 24 4.next -> 5.enter
+edge 25 5.next -> 6.enter
+edge 26 6.next -> 7.enter
+edge 27 7.next -> 1.enter
+edge 28 1.next -> 8.enter
+edge 29 8.next -> 9.enter
+edge 30 9.next -> 10.enter
+edge 31 10.next -> 11.enter
+edge 32 11.next -> 12.enter
+edge 33 12.next -> 13.enter
+edge 34 13.next -> 14.enter
+edge 35 14.next -> 15.enter
+edge 36 15.next -> 16.enter
+edge 37 16.next -> 17.enter
+edge 38 17.next -> 18.enter
+edge 39 18.next -> 19.enter
+edge 40 19.next -> 20.enter
+edge 41 20.next -> 21.enter
+edge 42 22.value -> 21.in
+edge 43 21.completed -> 23.enter
+edge 44 21.body -> 25.enter
+edge 45 24.result -> 25.value
+edge 46 26.value -> 24.value
+edge 47 25.next -> 27.enter
+edge 48 21.item -> 27.p203
+edge 49 28.item -> 27.target
+edge 50 21.index -> 28.index
+edge 51 29.value -> 28.value
+layout
+place 0 80 120
+place 1 364 -236
+place 2 -1232 -236
+place 3 -966 -236
+place 4 -700 -236
+place 5 -433 -236
+place 6 -167 -236
+place 7 99 -236
+place 8 630 -236
+place 9 897 -236
+place 10 1163 -236
+place 11 -1232 345
+place 12 -966 345
+place 13 -700 345
+place 14 -433 345
+place 15 -167 345
+place 16 364 345
+place 17 630 345
+place 18 897 345
+place 19 1163 345
+place 20 1429 345
+place 21 -917 -42
+place 22 -1232 18
+place 23 -555 200
+place 24 -22 -42
+place 25 341 -42
+place 26 -240 -91
+place 27 897 -42
+place 28 510 175
+place 29 171 296
+end graph
+graph 15 "BattleDirector.step"
+counters nodes=29 edges=36 frames=0
+node 0 entry=249 character
+node 1 branch character
+node 2 branch character
+node 3 call=253 character with p254  string "actor destroyed"
+node 4 call=250 character
+node 5 branch character
+node 6 call=301 character
+node 7 branch character
+node 8 call=296 character
+node 9 branch character
+node 10 call=255 character
+node 11 call=300 character
+node 12 call=296 character
+node 13 branch character
+node 14 call=255 character
+node 15 relate:less:i64 character
+node 16 relate:less:i64 character
+node 17 equal=168 character with right  enum=168 @169
+node 18 get=228 character
+node 19 and character
+node 20 get=234 character
+node 21 not character
+node 22 or character
+node 23 equal=168 character with right  enum=168 @173
+node 24 equal=168 character with right  enum=168 @174
+node 25 valid:179 character
+node 26 element:list:object=179 character
+node 27 get=236 character
+node 28 get=218 character
+edge 1 0.next -> 1.enter
+edge 2 1.false -> 2.enter
+edge 3 2.true -> 3.enter
+edge 4 2.false -> 4.enter
+edge 5 4.next -> 5.enter
+edge 6 5.false -> 6.enter
+edge 7 6.next -> 7.enter
+edge 8 5.true -> 7.enter
+edge 9 7.true -> 8.enter
+edge 10 8.next -> 9.enter
+edge 11 9.false -> 10.enter
+edge 12 9.true -> 11.enter
+edge 13 11.next -> 12.enter
+edge 14 12.next -> 13.enter
+edge 15 13.false -> 14.enter
+edge 16 15.result -> 9.condition
+edge 17 16.result -> 13.condition
+edge 18 8.p297 -> 15.left
+edge 19 8.p297 -> 10.p256
+edge 20 12.p297 -> 16.left
+edge 21 12.p297 -> 14.p256
+edge 22 17.result -> 7.condition
+edge 23 18.value -> 5.condition
+edge 24 19.result -> 2.condition
+edge 25 20.value -> 17.left
+edge 26 18.value -> 19.left
+edge 27 21.result -> 19.right
+edge 28 22.result -> 1.condition
+edge 29 23.result -> 22.left
+edge 30 24.result -> 22.right
+edge 31 20.value -> 23.left
+edge 32 20.value -> 24.left
+edge 33 25.result -> 21.value
+edge 34 26.item -> 25.value
+edge 35 27.value -> 26.value
+edge 36 28.value -> 26.index
+layout
+place 0 -1540 120
+place 1 -1280 -91
+place 2 -1039 6
+place 3 -796 272
+place 4 -773 6
+place 5 -482 6
+place 6 -264 175
+place 7 26 6
+place 8 268 -91
+place 9 534 -91
+place 10 800 -236
+place 11 800 103
+place 12 1090 55
+place 13 1404 55
+place 14 1526 345
+place 15 510 248
+place 16 1139 272
+place 17 123 369
+place 18 -458 345
+place 19 -1232 345
+place 20 -71 466
+place 21 -1135 538
+place 22 -1450 272
+place 23 -990 -260
+place 24 -651 -260
+place 25 -844 507
+place 26 -555 507
+place 27 -676 459
+place 28 -264 507
+end graph
+graph 16 "BattleDirector.drain"
+counters nodes=21 edges=24 frames=0
+node 0 entry=250 character
+node 1 for-each:list:object=175 character
+node 2 call=210 character
+node 3 call=295 character
+node 4 branch character
+node 5 call=253 character with p254  string "inbox overflow"
+node 6 branch character
+node 7 for-each:list:struct=163 character
+node 13 call=290 character
+node 14 get=237 character
+node 15 get=178 character
+node 16 break=163 character
+node 17 and character
+node 18 get=228 character
+node 19 relate:equal:i64 character
+node 20 get=218 character
+edge 1 0.next -> 1.enter
+edge 2 1.body -> 2.enter
+edge 3 1.completed -> 3.enter
+edge 4 2.next -> 4.enter
+edge 5 4.true -> 5.enter
+edge 6 5.next -> 6.enter
+edge 7 4.false -> 6.enter
+edge 8 6.true -> 7.enter
+edge 9 7.body -> 13.enter
+edge 10 14.value -> 1.in
+edge 11 1.item -> 2.target
+edge 12 2.p211 -> 7.in
+edge 13 15.value -> 4.condition
+edge 14 7.item -> 16.value
+edge 15 1.item -> 15.target
+edge 16 16.p164 -> 13.p291
+edge 17 16.p165 -> 13.p292
+edge 18 16.p166 -> 13.p293
+edge 19 16.p167 -> 13.p294
+edge 20 17.result -> 6.condition
+edge 21 18.value -> 17.left
+edge 22 19.result -> 17.right
+edge 23 1.index -> 19.left
+edge 24 20.value -> 19.right
+layout
+place 0 -1520 120
+place 1 -1184 -115
+place 2 -796 -211
+place 3 -796 441
+place 4 -410 -211
+place 5 -119 -211
+place 6 292 -91
+place 7 582 -139
+place 13 1018 -211
+place 14 -1401 321
+place 15 -555 103
+place 16 897 151
+place 17 147 151
+place 18 -167 272
+place 19 -119 466
+place 20 -410 514
+end graph
+graph 17 "BattleDirector.close"
+counters nodes=34 edges=36 frames=0
+node 0 entry=251 character
+node 8 text-of:8 character with value  string "opp {0} slot {1} gauge {2} attempts {3} boundary {4} accepted {5} committed {6} ended {7}"
+node 9 show:i64 character
+node 10 show:i64 character
+node 11 show:i64 character
+node 12 show:i64 character
+node 13 show:i64 character
+node 14 show:i64 character
+node 15 show:i64 character
+node 16 show:i64 character
+node 17 get=216 character
+node 18 get=217 character
+node 19 get=221 character
+node 20 get=222 character
+node 21 get=223 character
+node 22 get=224 character
+node 23 get=225 character
+node 24 break=158 character
+node 25 element:list:struct=158 character
+node 26 get=235 character
+node 27 print character
+node 28 set=235 character
+node 29 set=228 character with value  bool false
+node 30 set=226 character with value  bool false
+node 31 set=234 character with value  enum=168 @169
+node 32 emit=243 character
+node 33 replace:list:struct=158 character
+edge 1 9.result -> 8.#0
+edge 2 10.result -> 8.#1
+edge 3 11.result -> 8.#2
+edge 4 12.result -> 8.#3
+edge 5 13.result -> 8.#4
+edge 6 14.result -> 8.#5
+edge 7 15.result -> 8.#6
+edge 8 16.result -> 8.#7
+edge 9 17.value -> 9.value
+edge 10 18.value -> 10.value
+edge 11 19.value -> 12.value
+edge 12 20.value -> 13.value
+edge 13 21.value -> 14.value
+edge 14 22.value -> 15.value
+edge 15 23.value -> 16.value
+edge 16 24.p159 -> 11.value
+edge 17 25.item -> 24.value
+edge 18 18.value -> 25.index
+edge 19 26.value -> 25.value
+edge 21 8.result -> 27.message
+edge 27 0.next -> 27.enter
+edge 28 27.next -> 28.enter
+edge 29 28.next -> 29.enter
+edge 30 29.next -> 30.enter
+edge 31 30.next -> 31.enter
+edge 32 31.next -> 32.enter
+edge 33 18.value -> 32.p244
+edge 34 33.result -> 28.value
+edge 35 26.value -> 33.value
+edge 36 18.value -> 33.index
+layout
+place 0 80 120
+place 8 -264 -91
+place 9 -555 -211
+place 10 -676 -115
+place 11 -676 -18
+place 12 -676 78
+place 13 -676 175
+place 14 -676 272
+place 15 -676 369
+place 16 -676 466
+place 17 -990 -260
+place 18 -990 -115
+place 19 -990 103
+place 20 -990 200
+place 21 -990 296
+place 22 -990 393
+place 23 -990 489
+place 24 -1256 -18
+place 25 -1486 175
+place 26 -1450 441
+place 27 389 -91
+place 28 655 272
+place 29 921 272
+place 30 1187 272
+place 31 1453 272
+place 32 1453 -91
+place 33 292 441
+end graph
+graph 18 "BattleDirector.retry"
+counters nodes=3 edges=2 frames=0
+node 0 entry=252 character
+node 1 set=228 character with value  bool false
+node 2 set=234 character with value  enum=168 @171
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+layout
+place 0 80 120
+place 1 520 80
+place 2 800 78
+end graph
+graph 19 "BattleDirector.fault"
+counters nodes=4 edges=5 frames=0
+node 0 entry=253 character
+node 1 set=234 character with value  enum=168 @174
+node 2 print character
+node 3 emit=247 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 3 0.p254 -> 2.message
+edge 4 2.next -> 3.enter
+edge 5 0.p254 -> 3.p248
+layout
+place 0 280 -20
+place 1 679 23
+place 2 1066 69
+place 3 1404 115
+end graph
+graph 20 "BattleDirector.open"
+counters nodes=51 edges=57 frames=0
+node 0 entry=255 character
+node 2 set=234 character with value  enum=168 @170
+node 3 set=216 character
+node 4 set=217 character
+node 5 set=226 character with value  bool true
+node 6 set=227 character with value  bool false
+node 7 set=222 character
+node 8 element:list:object=179 character
+node 9 get=236 character
+node 10 call=281 character
+node 11 branch character
+node 32 set=235 character
+node 33 set=226 character with value  bool false
+node 34 set=234 character with value  enum=168 @169
+node 35 branch character
+node 36 call=251 character
+node 37 set=234 character with value  enum=168 @171
+node 38 emit=240 character
+node 39 call=253 character with p254  string "advance refused"
+node 40 set=227 character with value  bool true
+node 41 call=259 character
+node 42 branch character
+node 43 add-i64 character with right  i64 1
+node 44 add-i64 character with right  i64 1
+node 45 get=216 character
+node 46 get=222 character
+node 47 call=275 character with p273  name "State.Stunned"
+node 48 replace:list:struct=158 character
+node 49 make=158 character with p162  bool true
+node 50 get=235 character
+edge 8 0.p256 -> 8.index
+edge 9 9.value -> 8.value
+edge 10 8.item -> 10.target
+edge 23 0.next -> 2.enter
+edge 24 2.next -> 3.enter
+edge 25 3.next -> 4.enter
+edge 26 4.next -> 5.enter
+edge 27 5.next -> 6.enter
+edge 28 6.next -> 7.enter
+edge 29 7.next -> 10.enter
+edge 30 10.next -> 11.enter
+edge 31 11.false -> 39.enter
+edge 32 11.true -> 40.enter
+edge 33 10.p280 -> 11.condition
+edge 34 41.p261 -> 42.condition
+edge 35 42.false -> 32.enter
+edge 36 32.next -> 33.enter
+edge 37 33.next -> 34.enter
+edge 38 42.true -> 35.enter
+edge 39 35.true -> 36.enter
+edge 40 35.false -> 37.enter
+edge 41 37.next -> 38.enter
+edge 42 0.p256 -> 4.value
+edge 43 0.p256 -> 41.p260
+edge 44 0.p256 -> 38.p241
+edge 45 40.next -> 41.enter
+edge 46 41.next -> 42.enter
+edge 47 43.result -> 3.value
+edge 48 44.result -> 7.value
+edge 49 45.value -> 43.left
+edge 50 46.value -> 44.left
+edge 51 45.value -> 38.p242
+edge 52 47.p274 -> 35.condition
+edge 53 48.result -> 32.value
+edge 54 8.item -> 47.target
+edge 55 0.p256 -> 48.index
+edge 56 49.value -> 48.item
+edge 57 50.value -> 48.value
+layout
+place 0 80 120
+place 2 -1232 -236
+place 3 -966 -236
+place 4 -700 -236
+place 5 -433 -236
+place 6 -167 -236
+place 7 99 -236
+place 8 461 -91
+place 9 316 6
+place 10 413 -284
+place 11 824 -391
+place 32 -1232 82
+place 33 -966 82
+place 34 -700 82
+place 35 -410 82
+place 36 -167 34
+place 37 -167 252
+place 38 582 252
+place 39 1187 -377
+place 40 945 82
+place 41 1236 82
+place 42 1550 82
+place 43 -1135 -75
+place 44 -71 -75
+place 45 -1450 -75
+place 46 -410 -75
+place 47 -555 323
+place 48 -1184 275
+place 49 -1425 396
+place 50 -1486 227
+end graph
+graph 21 "BattleDirector.pass"
+counters nodes=8 edges=8 frames=0
+node 0 entry=257 character
+node 1 branch character
+node 2 and character
+node 3 equal=168 character with right  enum=168 @171
+node 4 relate:equal:i64 character
+node 5 get=216 character
+node 6 get=234 character
+node 7 call=251 character
+edge 1 0.next -> 1.enter
+edge 2 2.result -> 1.condition
+edge 3 3.result -> 2.left
+edge 4 4.result -> 2.right
+edge 5 0.p258 -> 4.left
+edge 6 5.value -> 4.right
+edge 7 6.value -> 3.left
+edge 8 1.true -> 7.enter
+layout
+place 0 80 120
+place 1 1066 103
+place 2 824 272
+place 3 582 272
+place 4 582 489
+place 5 389 562
+place 6 389 272
+place 7 1429 149
+end graph
+graph 22 "BattleDirector.alive"
+counters nodes=13 edges=15 frames=0
+node 0 entry=259 character
+node 1 get=236 character
+node 2 element:list:object=179 character
+node 3 valid:179 character
+node 4 branch character
+node 5 return=259 character with p261  bool false
+node 6 return=259 character
+node 7 and character
+node 8 not character
+node 10 relate:greater:f64 character
+node 11 call=275 character with p273  name "State.Downed"
+node 12 call=278 character with p276  name "Health"
+edge 1 1.value -> 2.value
+edge 2 0.p260 -> 2.index
+edge 3 2.item -> 3.value
+edge 4 0.next -> 4.enter
+edge 5 3.result -> 4.condition
+edge 6 4.false -> 5.enter
+edge 7 4.true -> 6.enter
+edge 8 7.result -> 6.p261
+edge 9 8.result -> 7.left
+edge 11 10.result -> 7.right
+edge 12 11.p274 -> 8.value
+edge 13 2.item -> 11.target
+edge 14 12.p277 -> 10.left
+edge 15 2.item -> 12.target
+layout
+place 0 80 120
+place 1 -22 321
+place 2 364 369
+place 3 800 514
+place 4 1139 103
+place 5 1501 272
+place 6 1501 30
+place 7 1187 -163
+place 8 945 -211
+place 10 945 6
+place 11 607 -236
+place 12 607 -18
+end graph
+graph 23 "BattleDirector.submit"
+counters nodes=43 edges=78 frames=0
+node 0 entry=262 character
+node 1 branch character
+node 2 branch character
+node 3 set=234 character with value  enum=168 @172
+node 4 set=228 character with value  bool true
+node 5 set=218 character
+node 6 set=219 character
+node 7 set=229 character with value  bool false
+node 8 set=230 character with value  bool false
+node 9 set=232 character with value  bool false
+node 10 set=233 character with value  bool false
+node 11 set=221 character
+node 12 set=230 character with value  bool true
+node 13 set=231 character
+node 14 branch character
+node 15 set=223 character
+node 16 call=250 character
+node 17 return=262 character
+node 18 return=262 character with p267  bool false
+node 19 element:list:object=179 character
+node 20 get=236 character
+node 21 call=284 character
+node 22 element:list:object=185 character
+node 23 call=189 character
+node 24 call=289 character with p286  name "Event.Battle.Action"
+node 25 element:list:object=179 character
+node 26 add-i64 character with right  i64 1
+node 27 add-i64 character with right  i64 1
+node 28 and character
+node 29 get=221 character
+node 30 get=223 character
+node 31 not character
+node 32 not character
+node 33 equal=168 character with right  enum=168 @171
+node 34 equal=168 character with right  enum=168 @174
+node 35 get=234 character
+node 36 and character
+node 37 equal=168 character with right  enum=168 @171
+node 38 and character
+node 39 relate:equal:i64 character
+node 40 relate:equal:i64 character
+node 41 get=216 character
+node 42 get=217 character
+edge 19 0.p264 -> 19.index
+edge 20 20.value -> 19.value
+edge 21 19.item -> 21.target
+edge 22 0.p265 -> 21.p282
+edge 23 21.p283 -> 22.value
+edge 24 22.found -> 2.condition
+edge 25 22.item -> 23.target
+edge 26 22.item -> 24.p285
+edge 27 0.next -> 1.enter
+edge 28 1.true -> 21.enter
+edge 29 21.next -> 2.enter
+edge 30 2.true -> 23.enter
+edge 31 23.next -> 3.enter
+edge 32 3.next -> 4.enter
+edge 33 4.next -> 5.enter
+edge 34 5.next -> 6.enter
+edge 35 6.next -> 7.enter
+edge 36 7.next -> 8.enter
+edge 37 8.next -> 9.enter
+edge 38 9.next -> 10.enter
+edge 39 10.next -> 11.enter
+edge 40 11.next -> 24.enter
+edge 41 24.next -> 12.enter
+edge 42 12.next -> 13.enter
+edge 43 13.next -> 14.enter
+edge 44 14.true -> 15.enter
+edge 45 15.next -> 16.enter
+edge 46 14.false -> 16.enter
+edge 47 16.next -> 17.enter
+edge 48 1.false -> 18.enter
+edge 49 2.false -> 18.enter
+edge 50 23.p188 -> 6.value
+edge 51 0.p264 -> 5.value
+edge 52 19.item -> 24.target
+edge 53 24.p288 -> 13.value
+edge 54 24.p288 -> 14.condition
+edge 55 25.item -> 24.p287
+edge 56 20.value -> 25.value
+edge 57 0.p266 -> 25.index
+edge 58 26.result -> 11.value
+edge 59 27.result -> 15.value
+edge 60 28.result -> 17.p267
+edge 61 29.value -> 26.left
+edge 62 30.value -> 27.left
+edge 63 31.result -> 28.left
+edge 64 32.result -> 28.right
+edge 65 33.result -> 31.value
+edge 66 34.result -> 32.value
+edge 67 35.value -> 33.left
+edge 68 36.result -> 1.condition
+edge 69 35.value -> 34.left
+edge 70 37.result -> 36.left
+edge 71 38.result -> 36.right
+edge 72 35.value -> 37.left
+edge 73 39.result -> 38.left
+edge 74 40.result -> 38.right
+edge 75 0.p263 -> 39.left
+edge 76 41.value -> 39.right
+edge 77 0.p264 -> 40.left
+edge 78 42.value -> 40.right
+layout
+place 0 80 120
+place 1 -1522 -356
+place 2 -1201 -356
+place 3 -849 -356
+place 4 -529 -356
+place 5 -210 -356
+place 6 111 -356
+place 7 430 -356
+place 8 750 -356
+place 9 1070 -356
+place 10 1390 -356
+place 11 1709 -356
+place 12 -1841 476
+place 13 -1489 476
+place 14 -1137 476
+place 15 -817 476
+place 16 -465 476
+place 17 -114 476
+place 18 -1233 -36
+place 19 -1906 28
+place 20 -2017 236
+place 21 -1618 284
+place 22 -1041 156
+place 23 -529 92
+place 24 1934 92
+place 25 1454 284
+place 26 1421 -100
+place 27 -882 348
+place 28 -81 220
+place 29 1198 -132
+place 30 -1105 316
+place 31 622 -4
+place 32 622 380
+place 33 462 -196
+place 34 462 380
+place 35 174 -196
+place 36 -1681 -100
+place 37 -1906 -196
+place 38 -1841 188
+place 39 -1553 92
+place 40 -594 284
+place 41 -1265 156
+place 42 -273 380
+end graph
+graph 25 "BattleDirector._physics_process"
+counters nodes=2 edges=1 frames=0
+node 0 entry=272 character
+node 1 call=249 character
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 582 166
+end graph
+graph 26 "BattleDirector.apply_note"
+counters nodes=37 edges=48 frames=0
+node 0 entry=290 character
+node 1 branch character
+node 2 branch character
+node 3 branch character
+node 4 branch character
+node 5 set=229 character with value  bool true
+node 6 set=220 character
+node 7 branch character
+node 8 call=253 character with p254  string "two runs"
+node 9 branch character
+node 10 branch character
+node 11 set=232 character with value  bool true
+node 12 set=233 character with value  bool true
+node 13 branch character
+node 14 set=233 character with value  bool true
+node 15 set=224 character
+node 16 set=225 character
+node 17 relate:equal:i64 character
+node 18 get=229 character
+node 19 and character
+node 20 and character
+node 21 and character
+node 22 and character
+node 23 relate:equal:i64 character with right  i64 1
+node 24 and character
+node 25 not character
+node 26 not character
+node 27 get=220 character
+node 28 get=233 character
+node 29 relate:equal:i64 character
+node 30 relate:equal:i64 character
+node 31 relate:equal:i64 character with right  i64 1
+node 32 add-i64 character with right  i64 1
+node 33 add-i64 character with right  i64 1
+node 34 get=219 character
+node 35 get=224 character
+node 36 get=225 character
+edge 1 0.next -> 1.enter
+edge 2 1.true -> 2.enter
+edge 3 2.true -> 3.enter
+edge 4 2.false -> 4.enter
+edge 5 3.false -> 5.enter
+edge 6 5.next -> 6.enter
+edge 7 3.true -> 7.enter
+edge 8 7.false -> 8.enter
+edge 9 4.true -> 9.enter
+edge 10 4.false -> 10.enter
+edge 11 9.true -> 11.enter
+edge 12 10.true -> 12.enter
+edge 13 10.false -> 13.enter
+edge 14 13.true -> 14.enter
+edge 15 11.next -> 15.enter
+edge 16 12.next -> 16.enter
+edge 17 17.result -> 7.condition
+edge 18 18.value -> 3.condition
+edge 19 19.result -> 9.condition
+edge 20 20.result -> 10.condition
+edge 21 21.result -> 13.condition
+edge 22 22.result -> 19.left
+edge 23 23.result -> 19.right
+edge 24 24.result -> 20.right
+edge 25 25.result -> 21.left
+edge 26 26.result -> 21.right
+edge 27 18.value -> 22.left
+edge 28 17.result -> 22.right
+edge 29 0.p294 -> 23.left
+edge 30 18.value -> 20.left
+edge 31 17.result -> 24.left
+edge 32 26.result -> 24.right
+edge 33 0.p293 -> 17.left
+edge 34 18.value -> 25.value
+edge 35 27.value -> 17.right
+edge 36 28.value -> 26.value
+edge 37 0.p293 -> 6.value
+edge 38 29.result -> 1.condition
+edge 39 30.result -> 2.condition
+edge 40 31.result -> 4.condition
+edge 41 32.result -> 15.value
+edge 42 33.result -> 16.value
+edge 43 0.p292 -> 29.left
+edge 44 0.p291 -> 30.left
+edge 45 0.p291 -> 31.left
+edge 46 34.value -> 29.right
+edge 47 35.value -> 32.left
+edge 48 36.value -> 33.left
+layout
+place 0 -1740 120
+place 1 -1329 -97
+place 2 -1023 -236
+place 3 -606 -263
+place 4 -606 98
+place 5 -217 -97
+place 6 117 -97
+place 7 -217 -263
+place 8 117 -263
+place 9 -217 98
+place 10 -328 376
+place 11 260 60
+place 12 61 320
+place 13 -50 515
+place 14 311 515
+place 15 590 14
+place 16 478 293
+place 17 896 -236
+place 18 896 -41
+place 19 1173 42
+place 20 1173 293
+place 21 1173 542
+place 22 1536 -153
+place 23 1536 126
+place 24 1536 348
+place 25 784 599
+place 26 784 460
+place 27 617 -138
+place 28 478 488
+place 29 -1274 391
+place 30 -995 530
+place 31 -718 614
+place 32 1813 29
+place 33 1813 558
+place 34 -1636 475
+place 35 1564 2
+place 36 1507 669
+end graph
+graph 27 "BattleDirector.settle"
+counters nodes=26 edges=27 frames=0
+node 0 entry=295 character
+node 1 branch character
+node 2 branch character
+node 3 branch character
+node 4 branch character
+node 5 call=253 character with p254  string "refused yet ran"
+node 6 call=252 character
+node 7 branch character
+node 8 call=251 character
+node 9 call=259 character
+node 10 branch character
+node 11 call=252 character
+node 12 call=251 character
+node 13 and character
+node 14 not character
+node 15 and character
+node 16 get=231 character
+node 17 get=233 character
+node 18 get=232 character
+node 19 get=229 character
+node 20 get=218 character
+node 21 get=228 character
+node 22 get=230 character
+node 23 call=275 character with p273  name "State.Stunned"
+node 24 element:list:object=179 character
+node 25 get=236 character
+edge 1 0.next -> 1.enter
+edge 2 1.true -> 2.enter
+edge 3 2.false -> 3.enter
+edge 4 2.true -> 4.enter
+edge 5 3.true -> 5.enter
+edge 6 3.false -> 6.enter
+edge 7 4.true -> 7.enter
+edge 8 7.true -> 8.enter
+edge 9 7.false -> 9.enter
+edge 10 9.next -> 10.enter
+edge 11 10.true -> 11.enter
+edge 12 10.false -> 12.enter
+edge 13 13.result -> 10.condition
+edge 14 9.p261 -> 13.left
+edge 15 14.result -> 13.right
+edge 16 15.result -> 1.condition
+edge 17 16.value -> 2.condition
+edge 18 17.value -> 4.condition
+edge 19 18.value -> 7.condition
+edge 20 19.value -> 3.condition
+edge 21 20.value -> 9.p260
+edge 22 21.value -> 15.left
+edge 23 22.value -> 15.right
+edge 24 23.p274 -> 14.value
+edge 25 24.item -> 23.target
+edge 26 20.value -> 24.index
+edge 27 25.value -> 24.value
+layout
+place 0 -1500 120
+place 1 -1159 -67
+place 2 -893 -139
+place 3 -627 272
+place 4 -555 -139
+place 5 -313 248
+place 6 -313 441
+place 7 -264 -211
+place 8 99 -236
+place 9 99 -18
+place 10 510 -18
+place 11 848 -115
+place 12 848 151
+place 13 389 272
+place 14 196 489
+place 15 -1256 393
+place 16 -1039 151
+place 17 -651 103
+place 18 -361 55
+place 19 -917 489
+place 20 -144 175
+place 21 -1473 296
+place 22 -1450 538
+place 23 700 420
+place 24 1066 441
+place 25 848 538
+end graph
+graph 28 "BattleDirector.pick"
+counters nodes=17 edges=24 frames=0
+node 0 entry=296 character
+node 1 for-each:list:struct=158 character
+node 2 get=235 character
+node 3 break=158 character
+node 4 branch character
+node 5 and character
+node 6 not character
+node 7 branch character
+node 8 branch character
+node 9 relate:less:i64 character
+node 10 relate:less:i64 character
+node 11 get=298 character
+node 12 get=299 character
+node 13 set=298 character
+node 14 return=296 character
+node 15 set=299 character
+node 16 get=298 character
+edge 1 0.next -> 1.enter
+edge 2 2.value -> 1.in
+edge 3 1.item -> 3.value
+edge 4 1.body -> 4.enter
+edge 5 5.result -> 4.condition
+edge 6 3.p160 -> 5.left
+edge 7 6.result -> 5.right
+edge 8 4.true -> 7.enter
+edge 9 3.p162 -> 6.value
+edge 10 7.false -> 8.enter
+edge 11 9.result -> 7.condition
+edge 12 10.result -> 8.condition
+edge 13 11.value -> 9.left
+edge 16 7.true -> 13.enter
+edge 17 1.completed -> 14.enter
+edge 18 8.true -> 13.enter
+edge 19 1.index -> 13.value
+edge 20 13.next -> 15.enter
+edge 21 3.p161 -> 15.value
+edge 22 16.value -> 14.p297
+edge 23 3.p161 -> 10.left
+edge 24 12.value -> 10.right
+layout
+place 0 80 120
+place 1 -869 -18
+place 2 -1184 151
+place 3 -555 248
+place 4 26 -91
+place 5 -144 175
+place 6 -264 441
+place 7 510 -211
+place 8 679 224
+place 9 292 -284
+place 10 413 418
+place 11 26 -260
+place 12 123 502
+place 13 945 30
+place 14 -506 -236
+place 15 1381 30
+place 16 -748 -139
+end graph
+graph 29 "BattleDirector.fill"
+counters nodes=31 edges=36 frames=0
+node 0 entry=300 character
+node 1 set=214 character
+node 7 for-each:list:struct=158 character
+node 8 branch character
+node 9 call=259 character
+node 10 branch character
+node 11 set=235 character
+node 12 replace:list:struct=158 character
+node 13 get=235 character
+node 14 make=158 character
+node 15 break=158 character
+node 16 and character
+node 17 call=308 character
+node 18 get=239 character
+node 19 add-i64 character
+node 20 get=214 character
+node 21 not character
+node 22 not character
+node 23 not character
+node 24 relate:less:i64 character
+node 25 call=313 character with p310  i64 1 with p311  i64 300
+node 26 truncate-f64 character
+node 27 call=278 character with p276  name "Speed"
+node 28 element:list:object=179 character
+node 29 get=236 character
+node 30 add-i64 character with right  i64 1
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 7.enter
+edge 3 7.body -> 8.enter
+edge 4 8.true -> 9.enter
+edge 5 9.next -> 10.enter
+edge 6 10.true -> 11.enter
+edge 7 12.result -> 11.value
+edge 8 7.index -> 9.p260
+edge 9 7.index -> 12.index
+edge 10 9.p261 -> 10.condition
+edge 11 13.value -> 12.value
+edge 12 14.value -> 12.item
+edge 13 7.item -> 15.value
+edge 14 16.result -> 8.condition
+edge 15 17.p307 -> 14.p159
+edge 16 18.value -> 17.p305
+edge 17 19.result -> 17.p306
+edge 18 20.value -> 14.p161
+edge 19 21.result -> 14.p160
+edge 20 15.p159 -> 19.left
+edge 21 22.result -> 16.left
+edge 22 23.result -> 16.right
+edge 23 15.p162 -> 22.value
+edge 24 15.p160 -> 23.value
+edge 25 24.result -> 21.value
+edge 26 17.p307 -> 24.left
+edge 27 18.value -> 24.right
+edge 28 25.p312 -> 19.right
+edge 29 26.result -> 25.p309
+edge 30 27.p277 -> 26.value
+edge 31 28.item -> 27.target
+edge 32 7.index -> 28.index
+edge 33 29.value -> 28.value
+edge 34 13.value -> 7.in
+edge 35 30.result -> 1.value
+edge 36 20.value -> 30.left
+layout
+place 0 -1520 120
+place 1 -1232 -91
+place 7 -941 -163
+place 8 -579 -236
+place 9 -288 -236
+place 10 50 -236
+place 11 316 -236
+place 12 461 30
+place 13 147 6
+place 14 123 200
+place 15 -869 175
+place 16 -603 55
+place 17 -264 296
+place 18 -506 369
+place 19 -506 489
+place 20 26 441
+place 21 -167 151
+place 22 -869 30
+place 23 -1111 103
+place 24 -361 30
+place 25 -844 441
+place 26 -1087 345
+place 27 945 224
+place 28 1066 418
+place 29 800 489
+place 30 -1425 369
+end graph
+graph 30 "BattleDirector.census"
+counters nodes=20 edges=25 frames=0
+node 0 entry=301 character
+node 1 for-each:list:object=179 character
+node 2 call=259 character
+node 3 branch character
+node 4 branch character
+node 5 set=302 character with value  bool true
+node 6 set=303 character with value  bool true
+node 7 set=235 character
+node 8 branch character
+node 9 set=234 character with value  enum=168 @173
+node 10 get=236 character
+node 11 element:list:bool character
+node 12 get=238 character
+node 13 emit=245 character
+node 14 replace:list:struct=158 character
+node 15 get=235 character
+node 16 make=158 character with p162  bool true
+node 17 get=302 character
+node 18 and character
+node 19 get=303 character
+edge 1 0.next -> 1.enter
+edge 2 1.body -> 2.enter
+edge 3 2.next -> 3.enter
+edge 4 3.true -> 4.enter
+edge 5 4.true -> 5.enter
+edge 6 4.false -> 6.enter
+edge 7 3.false -> 7.enter
+edge 8 1.completed -> 8.enter
+edge 9 1.index -> 2.p260
+edge 10 2.p261 -> 3.condition
+edge 11 8.false -> 9.enter
+edge 12 10.value -> 1.in
+edge 13 11.item -> 4.condition
+edge 14 1.index -> 11.index
+edge 15 12.value -> 11.value
+edge 16 9.next -> 13.enter
+edge 17 14.result -> 7.value
+edge 18 1.index -> 14.index
+edge 19 15.value -> 14.value
+edge 20 16.value -> 14.item
+edge 21 17.value -> 13.p246
+edge 22 18.result -> 8.condition
+edge 24 17.value -> 18.left
+edge 25 19.value -> 18.right
+layout
+place 0 -1520 120
+place 1 -1184 -115
+place 2 -821 -211
+place 3 -482 -211
+place 4 -216 -236
+place 5 50 -236
+place 6 50 -42
+place 7 -216 103
+place 8 -796 369
+place 9 -506 418
+place 10 -1450 345
+place 11 -506 30
+place 12 -700 175
+place 13 -22 441
+place 14 -361 272
+place 15 -603 296
+place 16 219 175
+place 17 -167 538
+place 18 -1062 466
+place 19 -1401 566
+end graph
+end document

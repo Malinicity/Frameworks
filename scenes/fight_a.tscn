@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/arena.tscn" id="arena"]
+[ext_resource type="PackedScene" path="res://scenes/battler.tscn" id="battler"]
+
+[node name="Arena" node_paths=PackedStringArray("director") instance=ExtResource("arena")]
+director = NodePath("Director")
+
+[node name="Director" type="BattleDirector" parent="."]
+
+[node name="Bugcat1" parent="Root/Units" index="2" instance=ExtResource("battler")]
+position = Vector2(465, 722)
+
+[node name="Bugcat2" parent="Root/Units" index="3" instance=ExtResource("battler")]
+position = Vector2(284, 896)
+
+[node name="Bugcat3" parent="Root/Units" index="4" instance=ExtResource("battler")]
+position = Vector2(606, 992)

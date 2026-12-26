@@ -1,0 +1,402 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/world.tscn" id="world"]
+[ext_resource type="FontFile" path="res://assets/ui/kenney_pixel.ttf" id="font"]
+[ext_resource type="Texture2D" path="res://assets/tiles/dungeon_tilemap.png" id="dungeon"]
+[ext_resource type="Texture2D" path="res://assets/tiles/town_tilemap.png" id="town"]
+[ext_resource type="Texture2D" path="res://assets/characters/child.png" id="child"]
+[ext_resource type="AudioStream" path="res://assets/music/apple_cider.mp3" id="apple"]
+[ext_resource type="AudioStream" path="res://assets/music/insect_factory.mp3" id="insect"]
+[ext_resource type="AudioStream" path="res://assets/music/squashin_bugs.mp3" id="squashin"]
+[ext_resource type="AudioStream" path="res://assets/music/fun_run.mp3" id="fun_run"]
+[ext_resource type="AudioStream" path="res://assets/sfx/typing1.wav" id="typing1"]
+[ext_resource type="AudioStream" path="res://assets/sfx/typing2.wav" id="typing2"]
+[ext_resource type="AudioStream" path="res://assets/sfx/typing3.wav" id="typing3"]
+[ext_resource type="AudioStream" path="res://assets/sfx/typing4.wav" id="typing4"]
+[ext_resource type="AudioStream" path="res://assets/sfx/typing5.wav" id="typing5"]
+
+[sub_resource type="Theme" id="ui_theme"]
+default_font = ExtResource("font")
+default_font_size = 48
+Button/font_sizes/font_size = 96
+
+[sub_resource type="AudioStreamPlaylist" id="apple_loop"]
+fade_time = 0.0
+stream_count = 1
+stream_0 = ExtResource("apple")
+
+[sub_resource type="AudioStreamPlaylist" id="insect_loop"]
+fade_time = 0.0
+stream_count = 1
+stream_0 = ExtResource("insect")
+
+[sub_resource type="AudioStreamRandomizer" id="typing"]
+streams_count = 5
+stream_0/stream = ExtResource("typing1")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("typing2")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("typing3")
+stream_2/weight = 1.0
+stream_3/stream = ExtResource("typing4")
+stream_3/weight = 1.0
+stream_4/stream = ExtResource("typing5")
+stream_4/weight = 1.0
+
+[sub_resource type="AtlasTexture" id="face_smog"]
+atlas = ExtResource("dungeon")
+region = Rect2(34, 136, 16, 16)
+
+[sub_resource type="AtlasTexture" id="face_widge"]
+atlas = ExtResource("dungeon")
+region = Rect2(68, 153, 16, 16)
+
+[sub_resource type="AtlasTexture" id="face_thief"]
+atlas = ExtResource("dungeon")
+region = Rect2(51, 136, 16, 16)
+
+[sub_resource type="AtlasTexture" id="face_buggs"]
+atlas = ExtResource("dungeon")
+region = Rect2(0, 119, 16, 16)
+
+[sub_resource type="AtlasTexture" id="face_smith"]
+atlas = ExtResource("dungeon")
+region = Rect2(34, 119, 16, 16)
+
+[sub_resource type="AtlasTexture" id="face_generic"]
+atlas = ExtResource("child")
+region = Rect2(1, 1, 16, 16)
+
+[sub_resource type="AtlasTexture" id="face_ghost"]
+atlas = ExtResource("dungeon")
+region = Rect2(17, 170, 16, 16)
+
+[sub_resource type="AtlasTexture" id="icon_key"]
+atlas = ExtResource("town")
+region = Rect2(153, 153, 16, 16)
+
+[sub_resource type="AtlasTexture" id="icon_coin"]
+atlas = ExtResource("town")
+region = Rect2(153, 119, 16, 16)
+
+[sub_resource type="AtlasTexture" id="icon_red_wand"]
+atlas = ExtResource("dungeon")
+region = Rect2(119, 170, 16, 16)
+
+[sub_resource type="AtlasTexture" id="icon_blue_wand"]
+atlas = ExtResource("dungeon")
+region = Rect2(136, 170, 16, 16)
+
+[sub_resource type="AtlasTexture" id="icon_green_wand"]
+atlas = ExtResource("dungeon")
+region = Rect2(102, 170, 16, 16)
+
+[sub_resource type="LabelSettings" id="count_text"]
+font_size = 48
+outline_size = 16
+outline_color = Color(0, 0, 0, 1)
+
+[sub_resource type="StyleBoxFlat" id="box_panel"]
+content_margin_left = 30.0
+content_margin_top = 68.0
+content_margin_right = 30.0
+content_margin_bottom = 28.0
+bg_color = Color(0.149, 0.169, 0.267, 1)
+
+[sub_resource type="Animation" id="ending_end"]
+resource_name = "end"
+length = 2.5
+tracks/0/type = "value"
+tracks/0/path = NodePath("Black:modulate")
+tracks/0/interp = 1
+tracks/0/keys = {
+"times": PackedFloat32Array(1.1, 1.4),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Color(1, 1, 1, 0), Color(1, 1, 1, 1)]
+}
+tracks/1/type = "value"
+tracks/1/path = NodePath("EndText:modulate")
+tracks/1/interp = 1
+tracks/1/keys = {
+"times": PackedFloat32Array(1.8, 2.5),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Color(1, 1, 1, 0), Color(1, 1, 1, 1)]
+}
+
+[sub_resource type="AnimationLibrary" id="ending_library"]
+_data = {
+&"end": SubResource("ending_end")
+}
+
+[node name="Main" type="MainController" node_paths=PackedStringArray("board", "player", "child", "fan", "patrol", "bag", "journal", "talker", "asc", "screen", "black", "radio", "pedestals", "spikes", "tree_layer", "ghost", "ending", "cursor", "marker")]
+board = NodePath("World")
+player = NodePath("World/Things/Player")
+child = NodePath("World/Things/Child")
+fan = NodePath("World/Things/Fan")
+patrol = NodePath("World/Things/Child/Patrol")
+bag = NodePath("World/Things/Player/Bag")
+journal = NodePath("World/Things/Player/Journal")
+talker = NodePath("World/Things/Player/Talk")
+asc = NodePath("World/Things/Player/ASC")
+screen = NodePath("Screen")
+black = NodePath("Screen/Black")
+radio = NodePath("Radio")
+tracks = Array[AudioStream]([SubResource("apple_loop"), SubResource("insect_loop"), ExtResource("squashin"), ExtResource("fun_run")])
+pedestals = [NodePath("World/Things/PedGreen"), NodePath("World/Things/PedBlue"), NodePath("World/Things/PedRed")]
+spikes = NodePath("World/Things/Spikes")
+tree_layer = NodePath("World/Town/StrangeTree")
+ghost = NodePath("World/Things/Mechanic")
+ending = NodePath("Screen/Ending")
+cursor = NodePath("World/Cursor")
+marker = NodePath("World/Marker")
+
+[node name="World" parent="." instance=ExtResource("world")]
+scale = Vector2(5, 5)
+
+[node name="Screen" type="Screen" parent="." node_paths=PackedStringArray("talk", "bag", "box", "face", "who", "line", "buttons", "bar", "blip")]
+layer = 10
+talk = NodePath("../World/Things/Player/Talk")
+bag = NodePath("../World/Things/Player/Bag")
+box = NodePath("Box")
+face = NodePath("Box/Panel/Line/Face")
+who = NodePath("Box/Panel/Line/Who")
+line = NodePath("Box/Panel/Line")
+buttons = [NodePath("Box/Choices/First"), NodePath("Box/Choices/Second"), NodePath("Box/Choices/Third"), NodePath("Box/Choices/Fourth")]
+names = Array[String](["", "Smog", "Widge", "THIEF", "Buggs", "Smith", "Energetic Child", "Adoring Fan", "Slightly Deceased Knight", "Very Old Mechanic"])
+faces = Array[Texture2D]([SubResource("face_generic"),SubResource("face_smog"), SubResource("face_widge"), SubResource("face_thief"), SubResource("face_buggs"), SubResource("face_smith"), SubResource("face_generic"), SubResource("face_generic"), SubResource("face_ghost"), SubResource("face_ghost")])
+bar = NodePath("Bar")
+blip = NodePath("Blip")
+
+[node name="Bar" type="HBoxContainer" parent="Screen"]
+offset_top = 976.0
+offset_right = 384.0
+offset_bottom = 992.0
+scale = Vector2(5, 5)
+mouse_filter = 2
+theme = SubResource("ui_theme")
+alignment = 1
+
+[node name="Key" type="TextureRect" parent="Screen/Bar"]
+visible = false
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+mouse_filter = 2
+texture = SubResource("icon_key")
+
+[node name="Count" type="Label" parent="Screen/Bar/Key"]
+visible = false
+layout_mode = 0
+offset_left = 8.0
+offset_top = 6.0
+offset_right = 95.0
+offset_bottom = 71.0
+scale = Vector2(0.2, 0.2)
+text = "1"
+label_settings = SubResource("count_text")
+
+[node name="Coin" type="TextureRect" parent="Screen/Bar"]
+visible = false
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+mouse_filter = 2
+texture = SubResource("icon_coin")
+
+[node name="Count" type="Label" parent="Screen/Bar/Coin"]
+visible = false
+layout_mode = 0
+offset_left = 8.0
+offset_top = 6.0
+offset_right = 95.0
+offset_bottom = 71.0
+scale = Vector2(0.2, 0.2)
+text = "1"
+label_settings = SubResource("count_text")
+
+[node name="RedWand" type="TextureRect" parent="Screen/Bar"]
+visible = false
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+mouse_filter = 2
+texture = SubResource("icon_red_wand")
+
+[node name="Count" type="Label" parent="Screen/Bar/RedWand"]
+visible = false
+layout_mode = 0
+offset_left = 8.0
+offset_top = 6.0
+offset_right = 95.0
+offset_bottom = 71.0
+scale = Vector2(0.2, 0.2)
+text = "1"
+label_settings = SubResource("count_text")
+
+[node name="BlueWand" type="TextureRect" parent="Screen/Bar"]
+visible = false
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+mouse_filter = 2
+texture = SubResource("icon_blue_wand")
+
+[node name="Count" type="Label" parent="Screen/Bar/BlueWand"]
+visible = false
+layout_mode = 0
+offset_left = 8.0
+offset_top = 6.0
+offset_right = 95.0
+offset_bottom = 71.0
+scale = Vector2(0.2, 0.2)
+text = "1"
+label_settings = SubResource("count_text")
+
+[node name="GreenWand" type="TextureRect" parent="Screen/Bar"]
+visible = false
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+mouse_filter = 2
+texture = SubResource("icon_green_wand")
+
+[node name="Count" type="Label" parent="Screen/Bar/GreenWand"]
+visible = false
+layout_mode = 0
+offset_left = 8.0
+offset_top = 6.0
+offset_right = 95.0
+offset_bottom = 71.0
+scale = Vector2(0.2, 0.2)
+text = "1"
+label_settings = SubResource("count_text")
+
+[node name="Black" type="ColorRect" parent="Screen"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="Box" type="Control" parent="Screen"]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -810.0
+offset_top = -480.0
+offset_right = 810.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme = SubResource("ui_theme")
+
+[node name="Panel" type="PanelContainer" parent="Screen/Box"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -168.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("box_panel")
+
+[node name="Line" type="RichTextLabel" parent="Screen/Box/Panel"]
+clip_contents = false
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/normal_font_size = 96
+theme_override_font_sizes/bold_font_size = 96
+theme_override_font_sizes/italics_font_size = 96
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
+visible_characters_behavior = 1
+
+[node name="Face" type="TextureRect" parent="Screen/Box/Panel/Line"]
+layout_mode = 0
+offset_left = -8.0
+offset_top = -116.0
+offset_right = 88.0
+offset_bottom = -20.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Who" type="Label" parent="Screen/Box/Panel/Line"]
+layout_mode = 0
+offset_left = 110.0
+offset_top = -118.0
+offset_right = 1100.0
+offset_bottom = -18.0
+theme_override_font_sizes/font_size = 96
+
+[node name="Choices" type="VBoxContainer" parent="Screen/Box"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="First" type="Button" parent="Screen/Box/Choices"]
+visible = false
+layout_mode = 2
+
+[node name="Second" type="Button" parent="Screen/Box/Choices"]
+visible = false
+layout_mode = 2
+
+[node name="Third" type="Button" parent="Screen/Box/Choices"]
+visible = false
+layout_mode = 2
+
+[node name="Fourth" type="Button" parent="Screen/Box/Choices"]
+visible = false
+layout_mode = 2
+
+[node name="EndText" type="Label" parent="Screen"]
+modulate = Color(1, 1, 1, 0)
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = SubResource("ui_theme")
+theme_override_font_sizes/font_size = 128
+text = "THANK YOU FOR PLAYING!"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Info" type="Label" parent="Screen/EndText"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 260.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 48
+text = "Find more info or ways to help out at
+github.com/gdquest-demos/godot-open-rpg!"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Ending" type="AnimationPlayer" parent="Screen"]
+libraries = {
+&"": SubResource("ending_library")
+}
+
+[node name="Blip" type="AudioStreamPlayer" parent="Screen"]
+stream = SubResource("typing")
+bus = &"SFX"
+
+[node name="Radio" type="AudioStreamPlayer" parent="."]
+bus = &"Music"
