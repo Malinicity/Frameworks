@@ -1,28 +1,56 @@
 use super::flow::shape;
 use super::listen::joined;
-use super::{property, section};
+use super::section;
 use crate::studio::resize::Edge;
-use crate::studio::view::{flat, icon_action, line};
+use crate::studio::view::{chip, icon_action, line};
 use crate::studio::{Message, RightTab, Studio};
+use crate::uniform::uniform;
 use crate::{icons::Icon, theme};
 use iced::widget::{checkbox, column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 use visual::graph::{DataType, Kind, ValueType};
 
 const RIGHT_WIDTH: u32 = 310;
+/// The width of every label, so that all controls start at one x.
+const LABEL: u32 = 104;
+/// The width of the type of a pin, so that what follows it starts at one x.
+const PIN_TYPE: u32 = 72;
 
+/// A label and its control, which starts and ends where all the others do.
 pub(super) fn field<'a>(
     name: &'a str,
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     row![
-        text(name).size(12).color(theme::colors().muted),
-        space::horizontal(),
-        content.into()
+        text(name)
+            .size(12)
+            .color(theme::colors().muted)
+            .width(LABEL)
+            .wrapping(text::Wrapping::WordOrGlyph),
+        container(content).width(Fill)
     ]
     .spacing(10)
     .align_y(iced::alignment::Vertical::Center)
     .into()
+}
+
+/// A button alone on its line fills it and centres its words, as the cells of a
+/// block do.
+pub(super) fn wide(button: crate::access::Button<'_>) -> Element<'_, Message> {
+    uniform([button]).fill().into()
+}
+
+/// A pin: its name, its type and what stands for its value, each in a column.
+fn pin_row<'a>(
+    name: &'a str,
+    ty: impl Into<Element<'a, Message>>,
+    value: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    let held = row![container(ty).width(PIN_TYPE), container(value).width(Fill)];
+    field(
+        name,
+        held.spacing(6).align_y(iced::alignment::Vertical::Center),
+    )
 }
 
 fn color(ty: ValueType) -> iced::Color {
@@ -31,7 +59,7 @@ fn color(ty: ValueType) -> iced::Color {
         ValueType::FLOAT => theme::colors().data,
         ValueType::INTEGER => theme::colors().green,
         ValueType::BOOLEAN => theme::colors().red,
-        ValueType::TEXT => theme::colors().accent,
+        ValueType::TEXT => theme::colors().string,
         ValueType::Data(_) => crate::graph::tint(ty),
         ValueType::Unknown => theme::colors().muted,
     }
@@ -56,7 +84,7 @@ impl Studio {
             return column![
                 text(frame.title()).size(16).wrapping(text::Wrapping::WordOrGlyph),
                 section("Comment Frame"),
-                field("Name", crate::access::field("Frame name", text_input("Frame name", &self.name).id(crate::studio::keys::NAME_ID).on_input(Message::Name).on_submit(Message::Rename).padding([6,8]).size(12).width(168))),
+                field("Name", crate::access::field("Frame name", text_input("Frame name", &self.name).id(crate::studio::keys::NAME_ID).on_input(Message::Name).on_submit(Message::Rename).padding([6,8]).size(12).width(Fill))),
                 self.name_feedback(),
                 field("Width", text(frame.rect().width()).size(12)),
                 field("Height", text(frame.rect().height()).size(12)),
@@ -84,7 +112,10 @@ impl Studio {
         else {
             return column![
                 section("Graph"),
-                property("Name", self.workspace.label(self.workspace.active)),
+                field(
+                    "Name",
+                    text(self.workspace.label(self.workspace.active)).size(12)
+                ),
                 field(
                     "Nodes",
                     text(self.session().graph().nodes().count()).size(12)
@@ -153,7 +184,7 @@ impl Studio {
             .spacing(10)
             .align_y(iced::alignment::Vertical::Center),
             section("General"),
-            property("Type", node.kind().category()),
+            field("Type", text(node.kind().category()).size(12)),
             field(
                 "Name",
                 crate::access::field(
@@ -164,11 +195,11 @@ impl Studio {
                         .on_submit(Message::Rename)
                         .padding([6, 8])
                         .size(12)
-                        .width(168)
+                        .width(Fill)
                 )
             ),
             self.name_feedback(),
-            column(switch.into_iter().chain(development)),
+            column(switch.into_iter().chain(development)).spacing(10),
             self.node_declaration(node),
             match (node.kind(), self.workspace.document()) {
                 (Kind::Listen(link), Some(held)) if link.takes_method() => {
@@ -186,12 +217,12 @@ impl Studio {
                 pin: spec.pin,
             };
             let promote = Some(Message::Declare(Act::Promote(endpoint, output)));
-            let mut actions = row![flat("Promote", promote, false)].spacing(2);
+            let mut actions = uniform([chip("Promote", promote, false)]).spacing(2.0);
             if let ValueType::Data(DataType::Struct(_)) = spec.ty {
                 let split = Some(Message::Declare(Act::Split(endpoint, output)));
-                actions = actions.push(flat("Split", split, false));
+                actions = actions.push(chip("Split", split, false));
             }
-            Element::from(actions)
+            Element::from(actions.fill())
         };
         for spec in node.inputs() {
             let (pin, ty) = (&spec.pin, &spec.ty);
@@ -200,29 +231,30 @@ impl Studio {
                 .graph()
                 .edges()
                 .any(|link| link.to.node == node.id() && link.to.pin == *pin);
-            fields = fields.push(
-                row![
-                    text(spec.label()).size(12).color(theme::colors().muted),
-                    space::horizontal(),
-                    container(text(ty.label()).size(10).color(theme::colors().data))
-                        .padding([2, 4])
-                        .style(theme::panel),
-                    space::horizontal(),
-                    match *ty {
-                        ValueType::Execution =>
-                            Element::from(text("●").size(11).color(theme::colors().muted)),
-                        _ if linked => text("Connected")
-                            .size(11)
-                            .color(theme::colors().muted)
-                            .into(),
-                        _ => promote(spec, false),
-                    },
-                ]
-                .spacing(6)
-                .align_y(iced::alignment::Vertical::Center),
-            );
+            let shown = text(ty.label())
+                .size(10)
+                .color(theme::colors().data)
+                .wrapping(text::Wrapping::WordOrGlyph);
+            fields = fields.push(pin_row(
+                spec.label(),
+                container(shown)
+                    .padding([2, 4])
+                    .width(Fill)
+                    .align_x(iced::alignment::Horizontal::Center)
+                    .style(theme::panel),
+                match *ty {
+                    ValueType::Execution => {
+                        Element::from(text("●").size(11).color(theme::colors().muted))
+                    }
+                    _ if linked => text("Connected")
+                        .size(11)
+                        .color(theme::colors().muted)
+                        .into(),
+                    _ => promote(spec, false),
+                },
+            ));
             if let Some(value) = self.given_row(node, spec).filter(|_| !linked) {
-                fields = fields.push(value);
+                fields = fields.push(field("", value));
             }
         }
         if node.inputs().is_empty() {
@@ -230,19 +262,22 @@ impl Studio {
         }
         fields = fields.push(section("Outputs"));
         for spec in node.outputs() {
-            fields = fields.push(field(
+            fields = fields.push(pin_row(
                 spec.label(),
                 row![
                     text("●").size(10).color(color(spec.ty)),
-                    text(spec.ty.label()).size(12).color(color(spec.ty)),
-                    if spec.ty == ValueType::Execution {
-                        Element::from(space::horizontal().width(0))
-                    } else {
-                        promote(spec, true)
-                    },
+                    text(spec.ty.label())
+                        .size(12)
+                        .color(color(spec.ty))
+                        .wrapping(text::Wrapping::WordOrGlyph),
                 ]
                 .spacing(4)
                 .align_y(iced::alignment::Vertical::Center),
+                if spec.ty == ValueType::Execution {
+                    Element::from(space::horizontal().width(0))
+                } else {
+                    promote(spec, true)
+                },
             ));
         }
         fields = fields.push(section("Documentation"));
@@ -290,31 +325,16 @@ impl Studio {
     }
 
     pub(in crate::studio) fn details(&self) -> Element<'_, Message> {
+        // Each tab takes a third and centres its icon and word there.
+        let tab = |icon: Icon, label: &'static str, shown: RightTab| {
+            let active = self.right == shown;
+            let button = icon_action(icon, label, Some(Message::Right(shown)), active, false);
+            wide(button.style(theme::tab(active)))
+        };
         let tabs = row![
-            icon_action(
-                Icon::Layers,
-                "Inspector",
-                Some(Message::Right(RightTab::Inspector)),
-                self.right == RightTab::Inspector,
-                false
-            )
-            .width(Fill),
-            icon_action(
-                Icon::Grid,
-                "Palette",
-                Some(Message::Right(RightTab::Palette)),
-                self.right == RightTab::Palette,
-                false
-            )
-            .width(Fill),
-            icon_action(
-                Icon::Book,
-                "Library",
-                Some(Message::Right(RightTab::Library)),
-                self.right == RightTab::Library,
-                false
-            )
-            .width(Fill),
+            tab(Icon::Layers, "Inspector", RightTab::Inspector),
+            tab(Icon::Grid, "Palette", RightTab::Palette),
+            tab(Icon::Book, "Library", RightTab::Library),
         ]
         .spacing(2);
         let content = match self.right {

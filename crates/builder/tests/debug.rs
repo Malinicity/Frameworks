@@ -1,5 +1,5 @@
 //! Real breakpoints, pause and continue in the engine running a generated
-//! library, resolved through the library's PDB. Stepping is in `stepping`.
+//! library, resolved through the library's DWARF. Stepping is in `stepping`.
 
 #[path = "../../compiler/tests/cases/corpus.rs"]
 mod corpus;

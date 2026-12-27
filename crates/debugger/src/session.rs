@@ -21,6 +21,8 @@ mod events;
 mod judge;
 mod running;
 mod shown;
+#[cfg(test)]
+mod stack_tests;
 mod stepping;
 #[cfg(test)]
 mod stepping_tests;

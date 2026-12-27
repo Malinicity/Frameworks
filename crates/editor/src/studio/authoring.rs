@@ -2,12 +2,16 @@
 //! preferences. One state holds it, every answer carries the token of the
 //! request it answers, and nothing is installed without consent.
 
+mod installer;
 mod pages;
 pub(in crate::studio) mod told;
 mod work;
+pub(crate) use installer::run as requirements;
 pub use pages::Page;
+pub(in crate::studio) use pages::open_outside;
 
 use super::{Message, Studio};
+use crate::studio::privacy::Identity;
 use crate::studio::settings::ENGINE_FIELD;
 use builder::{CheckReport, Component, Finding, FindingKind, Step};
 use iced::Task;
@@ -246,8 +250,8 @@ impl Studio {
                 if let Phase::NeedsAction(report) | Phase::Failed(report) | Phase::Ready(report) =
                     &self.authoring.phase
                 {
-                    let user = std::env::var("HOME").ok();
-                    return iced::clipboard::write(diagnostics(report, user.as_deref()));
+                    let user = Identity::of_session();
+                    return iced::clipboard::write(diagnostics(report, &user));
                 }
             }
             // The hub shows this state without the field, which is in the preferences.

@@ -801,7 +801,7 @@ Mandatory tests: group move undo then value edit, alternating inspector/graph un
 
 ### 10.1 Before implementing the language
 
-With future authorization, observe UE 5.9 on Windows and retain representative evidence per UX family: resolution/theme when relevant, input sequence, outcome, exceptions. Complete gesture catalog using docs/observation; one session can demonstrate multiple rows. Reproducible small/large graph project, functions, macros, variables, reroutes, conversions, animation, debugging. No single screenshot acceptance.
+With future authorization, observe UE 5.9 and retain representative evidence per UX family: resolution/theme when relevant, input sequence, outcome, exceptions. Complete gesture catalog using docs/observation; one session can demonstrate multiple rows. Reproducible small/large graph project, functions, macros, variables, reroutes, conversions, animation, debugging. No single screenshot acceptance.
 
 Define wireframes/states, test canvas primitives. Disposable prototype only if it resolves uncertainty impossible to resolve in small product vertical; no second demo UI. Synthetic nonexecutable data labeled. No fictional “Compile successful”. Production UI not coupled to temporary implementation.
 

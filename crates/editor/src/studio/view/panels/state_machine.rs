@@ -11,14 +11,13 @@ use crate::studio::contents::{
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
-use iced::widget::{column, container, row, scrollable, space, text};
-use iced::{Element, Fill};
+use crate::uniform::uniform;
+use iced::widget::{column, container, row, scrollable, text};
+use iced::{Element, Fill, FillPortion};
 use visual::semantic::{Animation, ParameterValue, PartId, Symbols};
 
 mod fields;
 mod preview;
-
-const OUTLINE: u32 = 300;
 
 const fn say(message: MachineMsg) -> Message {
     Message::Content(Msg::Machine(message))
@@ -34,7 +33,7 @@ fn entry<'a>(name: String, part: Option<PartId>, chosen: Option<PartId>) -> Elem
     let style = if part == chosen {
         theme::selected
     } else {
-        theme::flat
+        theme::raised
     };
     button(text(name).size(12))
         .padding([4, 8])
@@ -69,10 +68,10 @@ impl Studio {
         let body = row![
             scrollable(self.machine_outline(symbols, machine, chosen.id()))
                 .height(Fill)
-                .width(OUTLINE),
+                .width(FillPortion(1)),
             scrollable(shown.push(self.part_fields(symbols, machine, chosen)))
                 .height(Fill)
-                .width(Fill),
+                .width(FillPortion(3)),
         ];
         column![
             self.machine_tools(machine, chosen),
@@ -102,7 +101,7 @@ impl Studio {
             MachineChosen::Transition(_) => ("Delete transition", true),
             MachineChosen::Parameter(_) => ("Delete parameter", true),
         };
-        row![
+        let commands = uniform([
             action("+  State", Some(say(MachineMsg::AddState))),
             action("+  Transition", joins),
             action("+  Parameter…", Some(say(MachineMsg::Pick(open)))),
@@ -110,12 +109,13 @@ impl Studio {
             action("+  Layer", Some(say(MachineMsg::AddLayer))),
             action(delete, deletes.then(|| say(MachineMsg::Delete))),
             action(preview, Some(say(MachineMsg::Try(MachineTry::Toggle)))),
-            space::horizontal(),
-            muted("The game builds an AnimationTree of these."),
+        ]);
+        column![
+            commands,
+            muted("The game builds an AnimationTree of these.")
         ]
-        .spacing(6)
+        .spacing(4)
         .padding([4, 10])
-        .align_y(iced::alignment::Vertical::Center)
         .into()
     }
 

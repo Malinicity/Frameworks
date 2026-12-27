@@ -97,7 +97,7 @@ pub(super) fn references(
 }
 
 /// The documents `held` takes something from.
-fn sources(symbols: &Symbols) -> impl Iterator<Item = DocumentId> {
+pub(in crate::api) fn sources(symbols: &Symbols) -> impl Iterator<Item = DocumentId> {
     let imports = symbols.imports.iter().map(|import| import.document);
     let borrowed = symbols.borrowed().into_iter();
     imports.chain(borrowed.map(|(_, origin)| origin.document))

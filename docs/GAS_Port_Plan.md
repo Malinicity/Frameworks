@@ -6,6 +6,8 @@
 
 **Later status:** the remaining tasks up to 23 have since been carried out (the port map has no `pending` row). What closing left unverified or did differently is noted under Tasks 22 and 23; run records are in [Editor_Retest.md](Editor_Retest.md).
 
+**Platform note:** this plan was written and carried out on Windows, before this Linux version. Its toolchain, paths and commands are history, not instructions.
+
 **Goal:** port GAS_Engine `89d829527a036e6b4610966087f993c6e98172b6` one to one to Rust as GAS_Core, with the same behavior and only the tests needed to hold it.
 
 **Architecture:** `gas_core` is pure Rust built in layers with no cycles around one `World` that owns every entity. `gas_godot` adapts it to Godot: an `rlib` linked into the one native library a game ships, with no entry point or `.gdextension` of its own. The original stays frozen and runs only as a comparison reference driven from Rust.

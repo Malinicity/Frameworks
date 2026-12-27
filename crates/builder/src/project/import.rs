@@ -6,8 +6,9 @@ use super::imported::{invalid_import, retry_invalid};
 use crate::paths;
 use crate::run::{Failure, capture, tail};
 use std::fs::{self, File};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
@@ -40,6 +41,17 @@ pub(crate) const SOURCES: [&str; 23] = [
     "otf", "woff", "woff2", "fnt", "font", "glb", "gltf", "fbx", "dae", "obj",
 ];
 
+/// The files of the project that Godot imports. It skips a hidden one, which
+/// on Linux is one whose name starts with a dot.
+fn sources(root: &Path, cancel: &AtomicBool) -> io::Result<Vec<PathBuf>> {
+    let mut found = project_files(root, &SOURCES, cancel)?;
+    found.retain(|held| {
+        let name = held.file_name();
+        !name.is_some_and(|name| name.as_encoded_bytes().starts_with(b"."))
+    });
+    Ok(found)
+}
+
 /// Whether the project in `root` has to be imported before its game runs: it
 /// never was, or a file Godot imports is new or changed since the last time.
 pub fn import_due(root: &Path, cancel: &AtomicBool) -> io::Result<bool> {
@@ -47,7 +59,7 @@ pub fn import_due(root: &Path, cancel: &AtomicBool) -> io::Result<bool> {
         return Ok(true);
     }
     let since = fs::metadata(root.join(".godot").join(READY))?.modified()?;
-    for source in project_files(root, &SOURCES, cancel)? {
+    for source in sources(root, cancel)? {
         let mut record = source.clone().into_os_string();
         record.push(".import");
         if !Path::new(&record).try_exists()? || fs::metadata(&source)?.modified()? > since {
@@ -55,6 +67,17 @@ pub fn import_due(root: &Path, cancel: &AtomicBool) -> io::Result<bool> {
         }
     }
     Ok(false)
+}
+
+/// What the files Godot imports are now: their paths, lengths and dates. An
+/// import that failed is not worth asking for again until this changes.
+pub fn import_mark(root: &Path, cancel: &AtomicBool) -> io::Result<u64> {
+    let mut mark = DefaultHasher::new();
+    for source in sources(root, cancel)? {
+        let held = fs::metadata(&source)?;
+        (source, held.len(), held.modified()?).hash(&mut mark);
+    }
+    Ok(mark.finish())
 }
 
 fn stopped(cancel: &AtomicBool) -> io::Result<()> {

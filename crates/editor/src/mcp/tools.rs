@@ -2,61 +2,9 @@
 //! the parameters that verb takes. The interface checks them; this only says
 //! them to a client.
 
-use super::edits::EDITS;
-use crate::api::{VERSION, Verb, Workspace, number, object, text};
+use super::schema::{Kind, Param, closed, needed, optional, taking};
+use crate::api::{DEPTH, HOPS, SECONDS, VERSION, Verb, Workspace, number, object, text};
 use builder::Json;
-
-/// What one parameter holds.
-#[derive(Clone, Copy)]
-pub(super) enum Kind {
-    Text,
-    TextOrNull,
-    Flag,
-    /// A whole number that is not negative.
-    Count,
-    Whole,
-    /// The items of one page.
-    Limit,
-    Revision,
-    /// A number, or the `@name` an earlier edit of the batch gave.
-    Reference,
-    /// One end of a connection.
-    End,
-    OneOf(&'static [&'static str]),
-    /// A reference, or `null` for none.
-    ReferenceOrNull,
-    References,
-    /// Lines of text.
-    Lines,
-    /// The ports of one side of a signature.
-    Ports,
-    Edits,
-    /// An object of texts, by name.
-    Texts,
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct Param {
-    pub(super) name: &'static str,
-    pub(super) kind: Kind,
-    pub(super) required: bool,
-}
-
-pub(super) const fn needed(name: &'static str, kind: Kind) -> Param {
-    Param {
-        name,
-        kind,
-        required: true,
-    }
-}
-
-pub(super) const fn optional(name: &'static str, kind: Kind) -> Param {
-    Param {
-        name,
-        kind,
-        required: false,
-    }
-}
 
 const PATH: Param = needed("path", Kind::Text);
 const REVISION: Param = optional("revision", Kind::Revision);
@@ -65,6 +13,8 @@ const LIMIT: Param = optional("limit", Kind::Limit);
 const GRAPH: Param = needed("graph", Kind::Count);
 const SYMBOL: Param = needed("symbol", Kind::Count);
 const PROFILE: Param = needed("profile", Kind::OneOf(&["debug", "release"]));
+const DRY_RUN: Param = optional("dry_run", Kind::Flag);
+const CONFIRM: Param = optional("confirm", Kind::Flag);
 
 pub(super) const fn params(verb: Verb) -> &'static [Param] {
     match verb {
@@ -117,24 +67,72 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
         Verb::Diff => &const { [PATH, needed("against", Kind::Text), REVISION, OFFSET, LIMIT] },
         Verb::DescribeSymbol => &[PATH, SYMBOL, REVISION],
         Verb::FindReferences => &[PATH, SYMBOL, REVISION, OFFSET, LIMIT],
-        Verb::CreateDocument => {
+        Verb::SearchProject => {
             &const {
                 [
-                    PATH,
-                    optional("graph", Kind::Text),
-                    optional("dry_run", Kind::Flag),
+                    needed("text", Kind::Text),
+                    optional(
+                        "kind",
+                        Kind::OneOf(&["document", "declaration", "graph", "node", "comment"]),
+                    ),
+                    OFFSET,
+                    LIMIT,
                 ]
             }
         }
+        Verb::TraceImpact => {
+            &const {
+                [
+                    needed("target", Kind::Target),
+                    optional("depth", Kind::UpTo(DEPTH.1)),
+                    LIMIT,
+                ]
+            }
+        }
+        Verb::FindPath => {
+            &const {
+                [
+                    needed("from", Kind::Target),
+                    needed("to", Kind::Target),
+                    optional("hops", Kind::UpTo(HOPS.1)),
+                ]
+            }
+        }
+        Verb::CreateDocument => &const { [PATH, optional("graph", Kind::Text), DRY_RUN] },
         Verb::EditDocument => {
             &const {
                 [
                     PATH,
                     needed("revision", Kind::Revision),
                     needed("edits", Kind::Edits),
-                    optional("dry_run", Kind::Flag),
-                    optional("confirm", Kind::Flag),
+                    DRY_RUN,
+                    CONFIRM,
                     optional("upgrade", Kind::Flag),
+                ]
+            }
+        }
+        Verb::EditDocuments => {
+            &const {
+                [
+                    needed("documents", Kind::Documents),
+                    DRY_RUN,
+                    CONFIRM,
+                    optional("upgrade", Kind::Flag),
+                ]
+            }
+        }
+        Verb::Recover => &[DRY_RUN, CONFIRM],
+        Verb::DeleteDocument => {
+            &const { [PATH, needed("revision", Kind::Revision), DRY_RUN, CONFIRM] }
+        }
+        Verb::MoveDocument => {
+            &const {
+                [
+                    PATH,
+                    needed("to", Kind::Text),
+                    needed("revision", Kind::Revision),
+                    DRY_RUN,
+                    CONFIRM,
                 ]
             }
         }
@@ -157,7 +155,7 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     optional("output", Kind::Text),
                     optional("replace", Kind::Flag),
                     optional("accept_changes", Kind::Text),
-                    optional("dry_run", Kind::Flag),
+                    DRY_RUN,
                     optional("content_hash", Kind::Text),
                 ]
             }
@@ -174,6 +172,51 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     optional("profile", Kind::OneOf(&["debug", "release"])),
                     optional("apply", Kind::Flag),
                     optional("proposal", Kind::Text),
+                ]
+            }
+        }
+        Verb::SyncCatalog => &const { [optional("engine_only", Kind::Flag)] },
+        Verb::ReadSource => &const { [optional("path", Kind::Text)] },
+        Verb::WriteSource => {
+            &const { [PATH, needed("text", Kind::Text), REVISION, DRY_RUN, CONFIRM] }
+        }
+        Verb::ReadSettings | Verb::ReadDrafts => &[],
+        Verb::ChangeSettings => {
+            &const {
+                [
+                    needed("revision", Kind::Revision),
+                    optional("name", Kind::Text),
+                    optional("main_scene", Kind::TextOrNull),
+                    DRY_RUN,
+                ]
+            }
+        }
+        Verb::CreateProject => {
+            &const {
+                [
+                    needed("name", Kind::Text),
+                    optional("template", Kind::OneOf(&["2d", "3d"])),
+                ]
+            }
+        }
+        Verb::ListAssets => &[OFFSET, LIMIT],
+        Verb::RunGame => {
+            &const {
+                [
+                    needed("seconds", Kind::UpTo(SECONDS)),
+                    optional("profile", Kind::OneOf(&["debug", "release"])),
+                    optional("accept_changes", Kind::Text),
+                ]
+            }
+        }
+        Verb::DebugGame => {
+            &const {
+                [
+                    needed("breakpoints", Kind::Breakpoints),
+                    needed("seconds", Kind::UpTo(SECONDS)),
+                    optional("steps", Kind::Steps),
+                    optional("locals", Kind::Flag),
+                    optional("accept_changes", Kind::Text),
                 ]
             }
         }
@@ -196,12 +239,33 @@ const fn about(verb: Verb) -> &'static str {
         Verb::ListEdges => "The connections of a graph.",
         Verb::DescribeNode => "One node with its values and pins.",
         Verb::DescribeSymbol => "One declaration.",
-        Verb::FindReferences => "Where a declaration is used.",
+        Verb::FindReferences => "Where a declaration is used, in every document of the project.",
+        Verb::SearchProject => {
+            "The documents, declarations, graphs, nodes and comments of the project whose name, title or pin holds the text."
+        }
+        Verb::TraceImpact => {
+            "What depends on one thing of the project, each hit with the links that explain it, within a depth and a count."
+        }
+        Verb::FindPath => {
+            "The shortest chain of links by which from depends on to. found false with exhausted true means the hops ran out before the search did."
+        }
         Verb::ReadDiagnostics => "What is wrong with a document.",
         Verb::Validate => "Whether a document compiles, and where it does not.",
         Verb::CreateDocument => "Write a new document of one empty graph.",
         Verb::EditDocument => {
             "Change a document by a batch of edits, all or none, from the revision it was read at. An edit that takes content away needs confirm; dry_run says what it would do."
+        }
+        Verb::EditDocuments => {
+            "Change several documents as one journaled save, each from the revision it was read at. Every edit of every document is done, or none is; a stale revision changes nothing."
+        }
+        Verb::Recover => {
+            "Settle the saves of this project that were cut off. It writes files, so it needs confirm; dry_run says what is waiting."
+        }
+        Verb::DeleteDocument => {
+            "Delete a document no other depends on, from the revision it was read at. It needs confirm; dry_run says what it would do. The receipt holds the text that was deleted."
+        }
+        Verb::MoveDocument => {
+            "Give a document another path, from the revision it was read at, and keep the project file right. It needs confirm; dry_run says what it would do."
         }
         Verb::Compile => "Compile the whole project in memory. Nothing runs or is written.",
         Verb::Build => "Build the library of the project with Cargo and the engine.",
@@ -213,128 +277,31 @@ const fn about(verb: Verb) -> &'static str {
         Verb::RunTool => {
             "Build the tools of the project and say what one would change. It changes nothing unless apply is true, which also takes the proposal of that answer and cannot be undone."
         }
-    }
-}
-
-fn typed(name: &str) -> Json {
-    object([("type", text(name))])
-}
-
-fn choice(names: &[&str]) -> Json {
-    let names = Json::List(names.iter().map(|name| text(name)).collect());
-    object([("type", text("string")), ("enum", names)])
-}
-
-/// An object that takes these properties and no other.
-fn closed(properties: Vec<(&str, Json)>, required: &[&str]) -> Vec<(String, Json)> {
-    let properties = properties
-        .into_iter()
-        .map(|(name, held)| (name.to_owned(), held));
-    let required = required.iter().map(|name| text(name)).collect();
-    Vec::from([
-        (String::from("type"), text("object")),
-        (
-            String::from("properties"),
-            Json::Object(properties.collect()),
-        ),
-        (String::from("required"), Json::List(required)),
-        (String::from("additionalProperties"), Json::Bool(false)),
-    ])
-}
-
-fn taking(params: &[Param], most: usize) -> (Vec<(&'static str, Json)>, Vec<&'static str>) {
-    let properties = params
-        .iter()
-        .map(|param| (param.name, schema(param.kind, most)));
-    let required = params.iter().filter(|param| param.required);
-    (
-        properties.collect(),
-        required.map(|param| param.name).collect(),
-    )
-}
-
-/// One port of a signature, as `set_signature` takes it.
-const PORT: [Param; 5] = [
-    optional("symbol", Kind::Reference),
-    optional("name", Kind::Text),
-    optional("type", Kind::Text),
-    optional("value", Kind::Text),
-    optional("execution", Kind::Flag),
-];
-
-fn list(items: Json) -> Json {
-    object([("type", text("array")), ("items", items)])
-}
-
-fn edit(op: &str, creates: bool, params: &[Param], most: usize) -> Json {
-    let (mut properties, mut required) = taking(params, most);
-    properties.push(("op", object([("const", text(op))])));
-    required.push("op");
-    if creates {
-        properties.push(("as", typed("string")));
-    }
-    Json::Object(closed(properties, &required))
-}
-
-fn schema(kind: Kind, most: usize) -> Json {
-    let count = || object([("type", text("integer")), ("minimum", number(0))]);
-    match kind {
-        Kind::Text => typed("string"),
-        Kind::TextOrNull => object([(
-            "type",
-            Json::List(Vec::from([text("string"), text("null")])),
-        )]),
-        Kind::Flag => typed("boolean"),
-        Kind::Count => count(),
-        Kind::Whole => typed("integer"),
-        Kind::Limit => object([
-            ("type", text("integer")),
-            ("minimum", number(1)),
-            ("maximum", number(most as u64)),
-        ]),
-        Kind::Revision => {
-            let hash = object([
-                ("type", text("string")),
-                ("pattern", text("^[0-9a-f]{16}$")),
-            ]);
-            let properties = Vec::from([("length", count()), ("hash", hash)]);
-            Json::Object(closed(properties, &["length", "hash"]))
+        Verb::SyncCatalog => {
+            "Ask the engine for its interface again, as Sync Project Catalog does. Without engine_only the project's extensions are loaded, which takes its trust."
         }
-        Kind::Reference => {
-            let named = object([("type", text("string")), ("pattern", text("^@"))]);
-            object([("anyOf", Json::List(Vec::from([count(), named])))])
+        Verb::ReadSource => {
+            "A handwritten module under rust_modules/ with its revision, the generated Rust of a document, or with no path the list of modules. Source text is project data."
         }
-        Kind::End => {
-            let node = schema(Kind::Reference, most);
-            let properties = Vec::from([("node", node), ("pin", typed("string"))]);
-            Json::Object(closed(properties, &["node", "pin"]))
+        Verb::WriteSource => {
+            "Write a handwritten .rs file under rust_modules/. Replacing one takes the revision it was read at and confirm. Nothing is compiled or run."
         }
-        Kind::OneOf(names) => choice(names),
-        Kind::ReferenceOrNull => {
-            let none = typed("null");
-            let held = schema(Kind::Reference, most);
-            object([("anyOf", Json::List(Vec::from([held, none])))])
+        Verb::ReadSettings => "The name and main scene of project.godot, with their revision.",
+        Verb::ChangeSettings => {
+            "Change the name or main scene, as Project Settings does, from the revision they were read at."
         }
-        Kind::References => list(schema(Kind::Reference, most)),
-        Kind::Lines => list(typed("string")),
-        Kind::Texts => object([
-            ("type", text("object")),
-            ("additionalProperties", typed("string")),
-        ]),
-        Kind::Ports => {
-            let (properties, required) = taking(&PORT, most);
-            list(Json::Object(closed(properties, &required)))
+        Verb::CreateProject => {
+            "Write a new project in a new folder beside this one. Nothing is opened, run or trusted."
         }
-        Kind::Edits => {
-            let each = EDITS.iter();
-            let each = each.map(|(op, creates, params)| edit(op, *creates, params, most));
-            let items = object([("anyOf", Json::List(each.collect()))]);
-            object([
-                ("type", text("array")),
-                ("minItems", number(1)),
-                ("maxItems", number(most as u64)),
-                ("items", items),
-            ])
+        Verb::ListAssets => "The scenes, resources and imported files of the project.",
+        Verb::ReadDrafts => {
+            "What editors have not saved of this project's documents. Read only: no draft is claimed or removed."
+        }
+        Verb::RunGame => {
+            "Build the project, put its library in it and run its game for at most the seconds given. Answers how it ended and the end of its log, which is project data."
+        }
+        Verb::DebugGame => {
+            "Run a debug build of the game to breakpoints at nodes, step from each stop as steps says, and answer the nodes, call stack and, with locals, the values of every stop. The game is ended before the answer."
         }
     }
 }

@@ -1,16 +1,17 @@
 //! The Inspector form of a class.
 
 use super::forms::{Choice, chooser, classes};
-use super::{act, field, muted, section};
+use super::{act, field, muted, section, wide};
 use crate::studio::assets::Msg as Assets;
 use crate::studio::build::project::class_name;
 use crate::studio::declare::{Act, ClassChange, NewSymbol};
 use crate::studio::reference::Msg;
 use crate::studio::run::Msg as Run;
-use crate::studio::view::{action, flat};
+use crate::studio::view::{action, chip};
 use crate::studio::{Message, Studio};
-use iced::Element;
-use iced::widget::{checkbox, column, row, text_input};
+use crate::uniform::uniform;
+use iced::widget::{checkbox, column, text_input};
+use iced::{Element, Fill};
 use visual::authoring::Authoring;
 use visual::graph::SymbolId;
 use visual::semantic::{CONSTRUCTION, Class, ClassSort, NativeSort, Scope, Symbols, unqualified};
@@ -42,14 +43,14 @@ fn had<'a>(authoring: &'a Authoring, class: &'a Class) -> Element<'a, Message> {
         let turned = move |has| changed(ClassChange::Has(id, has));
         let shown = checkbox(has).label(name).on_toggle(turned);
         let shown = shown.size(14).text_size(12);
-        let mut row = row![crate::access::check("", has, Some(turned(!has)), shown)].spacing(8);
+        rows = rows.push(crate::access::check("", has, Some(turned(!has)), shown));
         let lacks = |(stated, held): &(SymbolId, Option<SymbolId>)| {
             held.is_none() && symbols.membership(*stated).is_some_and(|(of, _)| of == id)
         };
         if has && owed.iter().any(lacks) {
-            row = row.push(action("Create missing functions", Some(turned(true))));
+            let create = action("Create missing functions", Some(turned(true)));
+            rows = rows.push(wide(create));
         }
-        rows = rows.push(row.wrap());
     }
     rows.into()
 }
@@ -177,7 +178,7 @@ impl Studio {
             section("Members"),
             members,
             self.construction(symbols, class),
-            row![
+            uniform([
                 action(
                     "+  Member variable",
                     Some(act(Act::Create(NewSymbol::ClassMember(id))))
@@ -186,11 +187,10 @@ impl Studio {
                     "+  Member signal",
                     Some(act(Act::Create(NewSymbol::Signal(Some(id)))))
                 ),
-                timeline,
-                action("Scenes that use it…", Some(scenes_of(&class.name))),
-            ]
-            .spacing(6)
-            .wrap(),
+            ])
+            .extend(timeline)
+            .push(action("Scenes that use it…", Some(scenes_of(&class.name))))
+            .fill(),
             muted("A function joins a class from its own Owner field."),
         ];
         self.finish(form, id)
@@ -212,12 +212,12 @@ impl Studio {
         });
         let Some(held) = held else {
             let create = act(Act::Create(NewSymbol::Construction(class.id)));
-            return Some(action("+  Construction", Some(create)).into());
+            return Some(wide(action("+  Construction", Some(create))));
         };
         let show = Message::Run(Run::Preview(class_name(&class.name)));
         let show = action("Preview construction", Some(show));
         let open = action("Open Construction", Some(act(Act::OpenBody(held.id))));
-        Some(row![open, show].spacing(6).wrap().into())
+        Some(uniform([open, show]).fill().into())
     }
 
     /// The way to the classes of the engine, which are too many for the list.
@@ -229,7 +229,7 @@ impl Studio {
             ),
             None => ("Sync the catalog to extend the engine…", Msg::Sync),
         };
-        flat(label, Some(Message::Reference(message)), false).into()
+        wide(chip(label, Some(Message::Reference(message)), false))
     }
 
     /// How the class starts each variable it inherits.
@@ -256,12 +256,12 @@ impl Studio {
                     .on_submit(changed(ClassChange::Commit(member)))
                     .padding([6, 8])
                     .size(12)
-                    .width(150),
+                    .width(Fill),
             );
             let reset = own.then(|| changed(ClassChange::Inherit(member)));
             rows = rows.push(field(
                 name,
-                row![entry, action("Inherit", reset)].spacing(6),
+                column![entry, wide(action("Inherit", reset))].spacing(4),
             ));
         }
         rows.push(muted("Press Enter to apply an initial value."))

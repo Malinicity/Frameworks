@@ -1,6 +1,4 @@
-use super::geometry::{
-    CORNER_RADIUS, SHADOW_OFFSET, anchor, bounds as layout_bounds, paint_bounds, size,
-};
+use super::geometry::{CORNER_RADIUS, anchor, bounds as layout_bounds, paint_bounds, size};
 use crate::theme;
 
 use iced::advanced::text::{self, Paragraph as _};
@@ -9,6 +7,7 @@ use iced::{Color, Point, Size, Vector};
 use visual::graph::{CommentFrame, DataType, Flow, Kind, Node, Revision, ValueType};
 use visual::semantic::Symbols;
 
+pub(super) mod body;
 mod pins;
 pub(super) mod values;
 mod wire;
@@ -21,7 +20,7 @@ pub(crate) fn tint(ty: ValueType) -> Color {
         ValueType::FLOAT => theme::colors().data,
         ValueType::INTEGER => theme::colors().green,
         ValueType::BOOLEAN => theme::colors().red,
-        ValueType::TEXT => theme::colors().accent,
+        ValueType::TEXT => theme::colors().string,
         ValueType::Data(DataType::Struct(_)) => Color::from_rgb8(86, 156, 214),
         ValueType::Data(DataType::Enum(_)) => Color::from_rgb8(52, 168, 138),
         ValueType::Data(DataType::Object(_)) => Color::from_rgb8(72, 132, 200),
@@ -103,31 +102,13 @@ pub(super) fn node_geometry(
     let point = Point::new(body_box.x - paint_box.x, body_box.y - paint_box.y);
     let metrics = size(node);
     let body = Path::rounded_rectangle(point, metrics, CORNER_RADIUS.into());
-    frame.fill(
-        &Path::rounded_rectangle(point + SHADOW_OFFSET, metrics, CORNER_RADIUS.into()),
-        Color::BLACK.scale_alpha(shadow_alpha(paint.shadows)),
-    );
-    frame.fill(&body, theme::colors().node.scale_alpha(opacity));
+    frame.fill(&body, theme::colors().node_body.scale_alpha(opacity));
     frame.stroke(
         &body,
         Stroke::default().with_color(theme::colors().node_border.scale_alpha(opacity)),
     );
-    frame.fill(
-        &Path::new(|path| {
-            path.move_to(Point::new(point.x + 7.0, point.y));
-            path.line_to(Point::new(point.x + metrics.width - 7.0, point.y));
-            path.quadratic_curve_to(
-                Point::new(point.x + metrics.width, point.y),
-                Point::new(point.x + metrics.width, point.y + 7.0),
-            );
-            path.line_to(Point::new(point.x + metrics.width, point.y + 29.0));
-            path.line_to(Point::new(point.x, point.y + 29.0));
-            path.line_to(Point::new(point.x, point.y + 7.0));
-            path.quadratic_curve_to(point, Point::new(point.x + 7.0, point.y));
-            path.close();
-        }),
-        header_color(node.kind()).scale_alpha(opacity),
-    );
+    let color = header_color(node.kind());
+    body::header(frame, point, metrics.width, color, opacity);
     if node.properties().breakpoint {
         let dot = Path::circle(point + Vector::new(1.0, 5.0), 5.0);
         // A disabled one is hollow.
@@ -290,11 +271,6 @@ impl NodePaint {
         self.full.clear();
         self.pins.clear();
     }
-}
-
-// Source-over composition of `count` identical shadows.
-fn shadow_alpha(count: u8) -> f32 {
-    1.0 - 0.45_f32.powi(i32::from(count))
 }
 
 pub(super) fn header_color(kind: Kind) -> Color {

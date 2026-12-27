@@ -7,6 +7,7 @@ use crate::studio::resource_tools::compose::{Change, Field, Msg, Stage, Ticket};
 use crate::studio::trust::SAFE_MODE;
 use builder::{Inspection, Property, PropertyValue, SceneEdit, ValueKind};
 use iced::advanced::widget::Tree;
+use std::fs;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -133,6 +134,36 @@ fn a_property_is_given_a_value_and_reset_as_staged_edits() -> Outcome {
     // What may have changed is read again.
     desk.say(Msg::Unstage);
     assert!(desk.state()?.inspection().is_none());
+    Ok(())
+}
+
+#[test]
+fn only_files_of_a_class_the_property_takes_are_offered() -> Outcome {
+    let mut desk = Desk::open()?;
+    let imported = [
+        ("bird.png", "CompressedTexture2D"),
+        ("flap.ogg", "AudioStreamOggVorbis"),
+    ];
+    for (file, class) in imported {
+        let record = ["[remap]\n\ntype=\"", class, "\"\n"].concat();
+        fs::write(desk.scratch.file(file), "")?;
+        fs::write(desk.scratch.file(&[file, ".import"].concat()), record)?;
+    }
+    desk.read()?;
+    let offered = |desk: &Desk, classes: &[&str]| -> Result<Vec<String>, &'static str> {
+        let classes: Vec<String> = classes.iter().map(|held| (*held).to_owned()).collect();
+        let files = desk.state()?.files_for(&classes).into_iter();
+        Ok(files.map(|(path, _)| path.clone()).collect())
+    };
+    let pictures = ["Texture2D", "CompressedTexture2D"];
+    assert_eq!(offered(&desk, &pictures)?, ["res://bird.png"]);
+    let sounds = ["AudioStream", "AudioStreamOggVorbis"];
+    assert_eq!(offered(&desk, &sounds)?, ["res://flap.ogg"]);
+    // A property that names no class takes any file but the scene that is open.
+    assert_eq!(
+        offered(&desk, &[])?,
+        ["res://bird.png", "res://flap.ogg", "res://part.tscn"]
+    );
     Ok(())
 }
 

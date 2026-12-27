@@ -14,6 +14,7 @@ use iced::widget::operation;
 pub use marks::{Marking, Which};
 pub use search::Hit;
 use search::Subject;
+pub(crate) use search::{matching, named};
 use shelf::Shelf;
 pub use spread::Spread;
 use visual::graph::{NodeId, Position, Revision, SymbolId};

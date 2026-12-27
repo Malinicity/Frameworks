@@ -2,12 +2,12 @@
 //! document uses of one.
 
 use super::signature::Rows;
-use super::{act, flat_owned, labelled, muted, section};
+use super::{act, flat_owned, labelled, muted, section, wide};
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use iced::Element;
-use iced::widget::{column, row, text};
+use iced::widget::{column, text};
 use visual::graph::{Kind, SymbolId};
 use visual::semantic::{Holding, Native, NativeMember, NativeSort, Route, Shape, Symbols};
 
@@ -54,15 +54,15 @@ impl Studio {
         let callable = matches!(native.sort, NativeSort::Class | NativeSort::Script { .. });
         if callable && !native.is_scripting() {
             form = form
-                .push(action(
+                .push(wide(action(
                     "+  Function by name",
                     Some(act(Act::Create(NewSymbol::Stated(id)))),
-                ))
+                )))
                 .push(muted(
                     "For one that only some objects have, or that takes any number of values.",
                 ));
         }
-        let references = action("Find references", Some(act(Act::References(id))));
+        let references = wide(action("Find references", Some(act(Act::References(id)))));
         Some(form.push(references).spacing(10).into())
     }
 
@@ -89,10 +89,10 @@ impl Studio {
             form = form.push(muted(DYNAMIC));
         }
         if matches!(member.shape, Shape::Function { .. }) {
-            form = form.push(row![action(
+            form = form.push(wide(action(
                 "Add call",
-                Some(act(Act::Place(Kind::Call(id))))
-            )]);
+                Some(act(Act::Place(Kind::Call(id)))),
+            )));
         }
         if stated {
             form = form.push(self.port_form(symbols, Rows::PARAMETERS, Some(Rows::RESULTS)));
@@ -103,7 +103,7 @@ impl Studio {
                 .push(muted("The types it leaves open are for you to say."))
                 .push(self.port_form(symbols, Rows::STATED, Some(Rows::GIVEN)));
         }
-        let references = action("Find references", Some(act(Act::References(id))));
+        let references = wide(action("Find references", Some(act(Act::References(id)))));
         form.push(references).spacing(10).into()
     }
 }

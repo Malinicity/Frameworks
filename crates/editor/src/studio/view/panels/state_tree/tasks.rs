@@ -5,6 +5,7 @@ use super::{Named, TreeValue, WIDE, labelled, say, words};
 use crate::studio::contents::TreeMsg;
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
+use crate::uniform::uniform;
 use iced::Element;
 use iced::widget::{checkbox, column, pick_list, row};
 use std::fmt;
@@ -224,11 +225,9 @@ impl Studio {
             let line = line.push(crate::access::check("Optional", optional, taken, may_fail));
             let up = (at > 0).then(|| say(TreeMsg::ShiftTask(at, true)));
             let down = (at + 1 < state.tasks.len()).then(|| say(TreeMsg::ShiftTask(at, false)));
-            let line = line
-                .push(action("Move up", up))
-                .push(action("Move down", down));
             let delete = action("Delete task", Some(say(TreeMsg::RemoveTask(at))));
-            tasks = tasks.push(line.push(delete).wrap());
+            let tools = uniform([action("Move up", up), action("Move down", down), delete]);
+            tasks = tasks.push(line.push(tools).wrap());
         }
         let add = |label, kind| action(label, Some(say(TreeMsg::AddTask(kind))));
         let first = (0u16..)
@@ -239,19 +238,15 @@ impl Studio {
             .zip(&tree.variables)
             .find(|(_, held)| held.start == TreeValue::Actor);
         let aim = actor.map(|(at, _)| say(TreeMsg::AddAim(at)));
-        tasks = tasks.push(
-            row![
-                add("+  Game task", "game"),
-                add("+  Wait", "wait"),
-                add("+  Action", "do"),
-                add("+  Dialogue", "talk"),
-                add("+  Query", "query"),
-                action("+  Set variable", write),
-                action("+  Aim ability", aim),
-            ]
-            .spacing(6)
-            .wrap(),
-        );
+        tasks = tasks.push(uniform([
+            add("+  Game task", "game"),
+            add("+  Wait", "wait"),
+            add("+  Action", "do"),
+            add("+  Dialogue", "talk"),
+            add("+  Query", "query"),
+            action("+  Set variable", write),
+            action("+  Aim ability", aim),
+        ]));
         tasks.into()
     }
 }

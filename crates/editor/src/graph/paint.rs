@@ -2,10 +2,11 @@ use super::GraphView;
 use super::frames::frame_bounds;
 use super::geometry::{CORNER_RADIUS, bounds as node_bounds, paint_bounds, text_bounds};
 use super::gesture::Interaction;
-use super::shapes::{Detail, FULL_DETAIL, NodePaint, WireShape, node_geometry};
-use crate::{studio::GraphTab, theme};
+use super::shapes::{Detail, FULL_DETAIL, NodePaint, WireShape, body, node_geometry};
+use crate::studio::GraphTab;
 use iced::advanced::Renderer as _;
 use iced::advanced::graphics::geometry::Renderer as _;
+use iced::advanced::renderer::Quad;
 use iced::widget::canvas::{Cache, Group};
 use iced::{Color, Rectangle, Renderer, Transformation, Vector, mouse};
 use layers::{Extent, Placed};
@@ -13,6 +14,7 @@ use std::collections::BTreeMap;
 use visual::graph::{EdgeId, FrameId, Graph, GraphError, Node, NodeId, Revision};
 
 mod clip;
+mod halo;
 mod layers;
 mod lit;
 mod order;
@@ -179,13 +181,10 @@ impl Scene {
                 .nodes
                 .get_mut(&node.id())
                 .ok_or(GraphError::MissingNode)?;
-            if paint.appearance != node.appearance_revision()
-                || paint.links != paint.next_links
-                || paint.shadows != paint.next_shadows
-            {
+            paint.shadows = paint.next_shadows;
+            if paint.appearance != node.appearance_revision() || paint.links != paint.next_links {
                 paint.appearance = node.appearance_revision();
                 paint.links = paint.next_links;
-                paint.shadows = paint.next_shadows;
                 paint.clear();
             }
         }
@@ -212,6 +211,9 @@ impl Scene {
         let visible = clip * transform.inverse();
         self.reclip(view, clip, visible);
         let window = extent(visible);
+        // Only the node the pointer rests on, not one dragged across.
+        let resting = camera.active.is_none() && cursor.position_in(bounds).is_some();
+        let pointed = camera.over.filter(|_| resting);
         renderer.with_layer(clip, |renderer| {
             overlay::grid(renderer, camera, bounds);
         });
@@ -248,7 +250,7 @@ impl Scene {
         let mut run = runs.next();
         while let Some(nodes) = run {
             layer(renderer, &mut |renderer| {
-                self.outlines(view, renderer, window, below);
+                self.outlines(view, pointed, renderer, window, below);
                 if let Err(error) = self.draw_nodes(view, camera, renderer, window, nodes) {
                     failure = Some(error);
                 }
@@ -258,7 +260,7 @@ impl Scene {
         }
         let mut said: Option<(&trace::Caption, iced::Point)> = None;
         layer(renderer, &mut |renderer| {
-            self.outlines(view, renderer, window, below);
+            self.outlines(view, pointed, renderer, window, below);
             overlay::dim(renderer, view, visible);
             overlay::flags(renderer, view, &self.words, visible);
             lit::draw(renderer, view, visible);
@@ -335,6 +337,15 @@ impl Scene {
                 layers::Text::Shown if camera.zoom > FULL_DETAIL => Detail::Full,
                 layers::Text::Shown => Detail::Plain,
             };
+            renderer.fill_quad(
+                Quad {
+                    bounds: node_bounds(node),
+                    border: iced::border::rounded(CORNER_RADIUS),
+                    shadow: body::shadow(paint.shadows),
+                    ..Quad::default()
+                },
+                Color::TRANSPARENT,
+            );
             let area = paint_bounds(node);
             let geometry = paint.cache(detail).draw(renderer, area.size(), |frame| {
                 node_geometry(frame, (node, view.symbols), paint, detail)
@@ -344,33 +355,6 @@ impl Scene {
             });
         }
         Ok(())
-    }
-
-    fn outlines(
-        &self,
-        view: &GraphView<'_>,
-        renderer: &mut Renderer,
-        window: Extent,
-        run: &[Placed],
-    ) {
-        if view.selected.is_empty() {
-            return;
-        }
-        for item in run.iter().filter(|item| item.paint.intersects(window)) {
-            if self.order.is_selected(item.id, view.selected)
-                && let Some(node) = view.graph.node(item.id)
-            {
-                quad(
-                    renderer,
-                    node_bounds(node),
-                    Color::TRANSPARENT,
-                    Some(theme::colors().accent),
-                );
-                if let Some(paint) = self.nodes.get(&item.id) {
-                    paint.draw_pins(renderer, node);
-                }
-            }
-        }
     }
 }
 

@@ -52,7 +52,12 @@ pub(super) fn dots(
                 Point::new(at.x - DOT, at.y - DOT),
                 Size::new(DOT * 2.0, DOT * 2.0),
             );
-            mini_quad(renderer, dot, color, None, 0.0, DOT);
+            // The accent is as light as an execution wire: a rim sets it apart.
+            let rim = Color {
+                a: strength,
+                ..theme::colors().canvas
+            };
+            mini_quad(renderer, dot, color, Some(rim), 1.0, DOT);
         }
     }
 }

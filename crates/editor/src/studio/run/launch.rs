@@ -70,12 +70,6 @@ impl Studio {
         if debug {
             self.report_missing_sites(&product.source);
         }
-        let symbols = product
-            .generation
-            .library()
-            .parent()
-            .map(std::path::Path::to_path_buf)
-            .ok_or("The library has no folder")?;
         // The grant is of the root in use: it admits no other project, and a
         // session in Safe Mode starts no game.
         let warrant = self.admitted();
@@ -146,7 +140,6 @@ impl Studio {
                 arguments,
                 log: state.join(log),
                 library: Some(library.installed.library().to_path_buf()),
-                symbols: vec![symbols.clone()],
                 pause: Arc::new(AtomicBool::new(false)),
             };
             let before = Before {

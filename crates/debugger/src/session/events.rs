@@ -233,7 +233,11 @@ impl Session {
                 });
                 Ok(())
             }
-            Err(error) => Err(Error::NoSymbols(error.to_string())),
+            Err(error) => {
+                let library = path.display().to_string();
+                let why = [&error.to_string(), ": ", &library].concat();
+                Err(Error::NoSymbols(why))
+            }
         }
     }
 }
@@ -279,7 +283,6 @@ mod tests {
             arguments: vec!["--list".into()],
             log: PathBuf::from("/dev/null"),
             library: None,
-            symbols: Vec::new(),
             pause: Arc::new(AtomicBool::new(false)),
         }
     }

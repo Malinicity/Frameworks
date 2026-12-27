@@ -75,7 +75,11 @@ impl Studio {
         let node = crate::access::button(text(name).size(12))
             .padding([3, 8])
             .width(Fill)
-            .style(if chosen { theme::selected } else { theme::flat })
+            .style(if chosen {
+                theme::selected
+            } else {
+                theme::raised
+            })
             .on_press_maybe(open);
         let cause: Element<'_, Message> = match event.cause {
             0 => cell("engine or signal", 110),
@@ -85,6 +89,7 @@ impl Studio {
                     Some(_) => iced::widget::container(
                         crate::access::button(text(label).size(12))
                             .padding([3, 8])
+                            .width(Fill)
                             .style(theme::control)
                             .on_press(Message::Run(Msg::Follow(cause))),
                     )

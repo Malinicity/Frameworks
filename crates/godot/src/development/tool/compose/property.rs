@@ -251,6 +251,28 @@ fn of_classes(object: &Gd<Object>, classes: &[String]) -> bool {
     wanted.peek().is_none() || wanted.any(|class| object.is_class(class))
 }
 
+/// Every class of the engine a resource may be of where one of `classes` is taken, so that
+/// whoever knows only the class of a file can tell whether it fits; none when any does.
+fn fitting(classes: &[String]) -> Vec<String> {
+    let (excluded, wanted): (Vec<&String>, Vec<&String>) =
+        classes.iter().partition(|held| held.starts_with('-'));
+    let any = |held: &&String| matches!(held.as_str(), "Object" | "RefCounted" | "Resource");
+    if wanted.is_empty() || wanted.iter().any(any) {
+        return Vec::new();
+    }
+    let database = ClassDb::singleton();
+    let kept = |class: &String| {
+        let mut left_out = excluded.iter().filter_map(|held| held.strip_prefix('-'));
+        !left_out.any(|held| database.is_parent_class(class.as_str(), held))
+    };
+    let family = |wanted: &String| {
+        let below = database.get_inheriters_from_class(wanted.as_str());
+        let below = below.as_slice().iter().map(ToString::to_string);
+        std::iter::once(wanted.clone()).chain(below.collect::<Vec<_>>())
+    };
+    wanted.into_iter().flat_map(family).filter(kept).collect()
+}
+
 /// The value an edit writes, as the node takes it; nothing when it does not.
 fn converted(
     scene: &Scene,
@@ -386,9 +408,8 @@ pub(super) fn inspect(scene: &Scene, edit: &VarArray) -> Result<VarDictionary, S
         };
         let (count, classes) = match &kind {
             Kind::Numbers(_, count) => (count.to_string(), String::new()),
-            Kind::Path(classes) | Kind::Node(classes) | Kind::Resource(classes) => {
-                (String::new(), classes.join(","))
-            }
+            Kind::Path(classes) | Kind::Node(classes) => (String::new(), classes.join(",")),
+            Kind::Resource(classes) => (String::new(), fitting(classes).join(",")),
             _ => (String::new(), String::new()),
         };
         let mut row = VarDictionary::new();

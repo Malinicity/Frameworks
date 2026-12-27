@@ -7,6 +7,7 @@ use crate::studio::contents::{Msg, RowMsg};
 use crate::studio::view::{action, line};
 use crate::studio::{DOCK_SCROLL_ID, DockTab, Message, Studio};
 use crate::theme;
+use crate::uniform::uniform;
 use iced::widget::{column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 use visual::semantic::{Port, Row, Symbols};
@@ -62,8 +63,11 @@ fn grid_row<'a>(
                 .clip(true),
         );
     }
-    let style = if open { theme::selected } else { theme::flat };
-    crate::access::button(cells.align_y(iced::alignment::Vertical::Center))
+    let style = if open { theme::selected } else { theme::raised };
+    let cells = cells
+        .height(Fill)
+        .align_y(iced::alignment::Vertical::Center);
+    crate::access::button(cells)
         .name(&held.name)
         .padding(0)
         .height(ROW_HEIGHT)
@@ -86,25 +90,28 @@ impl Studio {
         let state = &self.contents.rows;
         let count = table.rows.len();
         let open = state.open.filter(|open| *open < count);
-        let toolbar = row![
+        let tools = uniform([
             action("+  New row", Some(say(RowMsg::Add))),
             action("Duplicate", open.map(|_| say(RowMsg::Copy))),
             action("Delete", open.map(|_| say(RowMsg::Remove))),
             action(
                 "Move up",
-                open.filter(|at| *at > 0).map(|_| say(RowMsg::Raise))
+                open.filter(|at| *at > 0).map(|_| say(RowMsg::Raise)),
             ),
             action(
                 "Move down",
-                open.filter(|at| at + 1 < count).map(|_| say(RowMsg::Lower))
+                open.filter(|at| at + 1 < count).map(|_| say(RowMsg::Lower)),
             ),
             action("Import CSV…", Some(say(RowMsg::Import))),
-            space::horizontal(),
+        ]);
+        let toolbar = row![
+            // Filling, so that the filter keeps its room and the tools wrap.
+            container(tools).width(Fill),
             crate::access::field(
                 "Find a row",
                 text_input("Find a row", &state.filter)
                     .on_input(|text| say(RowMsg::Filter(text)))
-                    .padding([4, 8])
+                    .padding([6, 8])
                     .size(12)
                     .width(190),
             ),

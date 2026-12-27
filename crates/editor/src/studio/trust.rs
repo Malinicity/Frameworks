@@ -130,6 +130,7 @@ impl Studio {
     /// own, so that no worker or answer of an earlier one changes it.
     pub(super) fn withhold(&mut self, withheld: bool) {
         self.withheld = Arc::new(AtomicBool::new(withheld));
+        self.intake.stop();
     }
 
     /// Write that the project at `project`, the one whose opening was confirmed,

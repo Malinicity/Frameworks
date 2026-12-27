@@ -1,6 +1,7 @@
 //! The setup's state, driven by the answers its workers would give.
 
 use super::{Msg, Phase, diagnostics, message};
+use crate::studio::privacy::Identity;
 use crate::studio::{Message, Studio};
 use builder::{CheckReport, Component, Finding, FindingKind};
 use visual::graph::GraphError;
@@ -124,7 +125,7 @@ fn what_is_copied_hides_the_user_folder_and_keeps_the_findings() {
         kind: FindingKind::Unusable,
         detail: String::from("/home/ada/.cargo/config.toml sets env.LIBRARY_PATH"),
     });
-    let copied = diagnostics(&report, Some("/home/ada"));
+    let copied = diagnostics(&report, &Identity::new("/home/ada", "ada"));
     assert!(!copied.contains("ada"), "{copied}");
     assert!(
         copied.contains("~/.cargo/config.toml sets env.LIBRARY_PATH"),
@@ -140,12 +141,35 @@ fn what_is_copied_carries_no_secret_however_the_tool_wrote_it() {
         "/HOME/ADA/.cargo/registry is locked; ",
         "failed to fetch `https://ada:s3cret@example.test/index`",
     ));
-    let copied = diagnostics(&report, Some("/home/ada/"));
+    let copied = diagnostics(&report, &Identity::new("/home/ada/", "ada"));
     assert!(!copied.to_lowercase().contains("ada"), "{copied}");
     assert!(!copied.contains("s3cret"), "{copied}");
     assert!(copied.contains("~/.cargo/registry is locked"), "{copied}");
     assert!(
         copied.contains("https://***@example.test/index"),
+        "{copied}"
+    );
+}
+
+#[test]
+fn what_is_copied_names_no_user_and_keeps_the_words_that_hold_the_name() {
+    let mut report = lacking(Component::Cargo, FindingKind::Unusable);
+    report.findings[0].detail = String::from("/mnt/Ed/target is owned by ed and was edited");
+    let copied = diagnostics(&report, &Identity::new("/home/ed", "ed"));
+    assert!(
+        copied.contains("/mnt/$USER/target is owned by $USER and was edited"),
+        "{copied}"
+    );
+}
+
+#[test]
+fn what_is_copied_hides_a_home_outside_ascii() {
+    let mut report = lacking(Component::Cargo, FindingKind::Unusable);
+    report.findings[0].detail = String::from("/home/añá/.cargo/config.toml is unreadable");
+    let copied = diagnostics(&report, &Identity::new("/home/añá", "añá"));
+    assert!(!copied.contains("añá"), "{copied}");
+    assert!(
+        copied.contains("~/.cargo/config.toml is unreadable"),
         "{copied}"
     );
 }
@@ -234,8 +258,7 @@ fn what_was_agreed_to_is_recorded_with_its_version() -> Outcome {
     studio.build.store = Some(std::path::PathBuf::from("unused"));
     // The worker is made and never run: nothing is installed.
     let _held = studio.begin_setup().ok_or("no setup started")?;
-    let agreed =
-        "Agreed: rustup toolchain install 1.100.1-x86_64-unknown-linux-gnu --profile minimal";
+    let agreed = "Agreed: rustup toolchain install 1.100.1-x86_64-unknown-linux-gnu --profile minimal --no-self-update";
     let said = &studio.authoring.said;
     assert!(said.iter().any(|line| line == agreed), "{said:?}");
     Ok(())

@@ -5,8 +5,9 @@
 use crate::access::button;
 use crate::studio::Message;
 use crate::theme;
+use crate::uniform::uniform;
 use iced::Element;
-use iced::widget::{checkbox, column, row, text, text_input};
+use iced::widget::{checkbox, column, text, text_input};
 
 /// One entry of a list of choices.
 pub(super) struct Offer {
@@ -21,22 +22,20 @@ pub(super) fn muted<'a>(
     text(content).size(11).color(theme::colors().muted).into()
 }
 
-/// The choices of an open list, each a button.
+/// The choices of an open list, each a button of one size.
 pub(super) fn offers<'a>(offers: Vec<Offer>) -> Element<'a, Message> {
-    let mut list = row![].spacing(4);
-    for offer in offers {
+    let entries = offers.into_iter().map(|offer| {
         let style = if offer.chosen {
             theme::selected
         } else {
             theme::control
         };
-        let entry = button(text(offer.name).size(12))
+        button(text(offer.name).size(12).center())
             .padding([3, 7])
             .style(style)
-            .on_press(offer.take);
-        list = list.push(entry);
-    }
-    list.wrap().into()
+            .on_press(offer.take)
+    });
+    uniform(entries).spacing(4.0).into()
 }
 
 /// A button that says what is chosen and, pressed, offers the rest under it.

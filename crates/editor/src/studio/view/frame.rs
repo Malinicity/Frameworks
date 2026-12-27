@@ -3,9 +3,10 @@
 //! on the left of that bar; on the right the safe answer comes first and Cancel
 //! or Close last.
 
-use super::{flat, line};
+use super::{chip, line};
 use crate::studio::Message;
 use crate::theme;
+use crate::uniform::uniform;
 use iced::widget::{center, column, container, opaque, row, space, text};
 use iced::{Alignment, Element, Fill};
 
@@ -89,7 +90,9 @@ fn title_bar(title: &str, close: Option<Message>) -> Element<'_, Message> {
         .push(text(title).size(14))
         .push(space::horizontal());
     if let Some(close) = close {
-        let button = flat("×", Some(close), false).name("Close");
+        let button = chip("×", Some(close), false)
+            .name("Close")
+            .style(theme::flat);
         content = content.push(container(button).width(CLOSE_WIDTH));
     }
     container(content)
@@ -99,12 +102,17 @@ fn title_bar(title: &str, close: Option<Message>) -> Element<'_, Message> {
         .into()
 }
 
+/// Every button at the foot of a dialog is at least this wide, so those at its
+/// two ends and those of one dialog and the next match.
+pub(in crate::studio) const FOOT_BUTTON: f32 = 96.0;
+
 fn foot(bar: Bar<'_>) -> Element<'_, Message> {
     let mut content = row![].spacing(10).align_y(Alignment::Center);
     if !bar.left.is_empty() {
-        content = content.push(row(bar.left).spacing(8).align_y(Alignment::Center));
+        let left = uniform(bar.left).spacing(8.0).at_least(FOOT_BUTTON);
+        content = content.push(left);
     }
-    let answers = row(bar.answers).spacing(8).wrap();
+    let answers = uniform(bar.answers).spacing(8.0).at_least(FOOT_BUTTON);
     container(content.push(container(answers).align_right(Fill)))
         .padding([12, 14])
         .width(Fill)

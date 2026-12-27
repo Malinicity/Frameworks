@@ -164,6 +164,42 @@ pub(super) fn whole(workspace: &Workspace) -> Result<Vec<Authoring>, Refusal> {
     Ok(held)
 }
 
+/// The documents that were read, and those that could not be.
+pub(super) type Loaded = (Vec<(DocumentStamp, Authoring)>, Vec<Listed>);
+
+/// Every document that can be read, with its stamp, and those that could not:
+/// for a question that says what it could not look at.
+pub(super) fn loaded(workspace: &Workspace) -> Result<Loaded, Refusal> {
+    let mut held: Vec<(DocumentStamp, Authoring)> = Vec::new();
+    let mut unread = Vec::new();
+    for named in documents(workspace)? {
+        going_on(workspace)?;
+        let path = match named {
+            Ok(path) => path,
+            Err(listed) => {
+                unread.push(listed);
+                continue;
+            }
+        };
+        let read = read_document(workspace, &path).and_then(|(stamp, data)| {
+            let document = restore(&stamp.path, &data)?;
+            let same = held.iter().find(|(_, other)| other.id() == document.id());
+            match same {
+                Some((first, _)) => Err(repeated(&first.path, &stamp.path)),
+                None => Ok((stamp, document)),
+            }
+        });
+        match read {
+            Ok(one) => held.push(one),
+            Err(why) => unread.push(Listed {
+                path,
+                read: Err(why),
+            }),
+        }
+    }
+    Ok((held, unread))
+}
+
 /// The compiler refuses this too, but only the reader knows the files.
 fn repeated(first: &str, second: &str) -> Refusal {
     let why = Reason::RepeatedDocument;

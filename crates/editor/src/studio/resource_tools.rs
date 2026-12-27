@@ -23,6 +23,7 @@ mod selection;
 mod tests;
 
 pub use apply::Pending;
+pub(in crate::studio) use apply::import as import_project;
 use iced::Task;
 pub use legacy::Looked;
 pub use opening::Run;
@@ -286,6 +287,15 @@ impl Studio {
     pub(in crate::studio) fn import_pending(&self) -> bool {
         let project = self.resource_project();
         project.is_some_and(|project| self.resources.unimported.contains(&project))
+    }
+
+    /// Keep whether the files of `project` still wait to be imported.
+    pub(in crate::studio) fn note_import(&mut self, project: &Path, done: bool) {
+        let unimported = &mut self.resources.unimported;
+        unimported.retain(|held| held != project);
+        if !done {
+            unimported.push(project.to_path_buf());
+        }
     }
 
     /// Why a tool cannot be run now, or nothing.

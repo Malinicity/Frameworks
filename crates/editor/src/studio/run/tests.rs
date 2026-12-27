@@ -2,7 +2,7 @@ use super::project;
 use super::report::Marks;
 use super::sites::Sites;
 use super::worker::{Before, Command, Event, Handle};
-use super::{Msg, Standing};
+use super::{Msg, Place, Standing};
 use crate::storage::tests::Scratch;
 use crate::studio::trust::SAFE_MODE;
 use crate::studio::{Message, Studio};
@@ -16,6 +16,7 @@ mod debugged;
 mod imports;
 mod recorded;
 mod states;
+mod unattended;
 mod with_engine;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
@@ -27,7 +28,6 @@ fn launch(program: &str, arguments: &[&str]) -> Launch {
         // Nothing reads it, so it goes to the null device and leaves no file.
         log: PathBuf::from("/dev/null"),
         library: None,
-        symbols: Vec::new(),
         pause: Arc::new(AtomicBool::new(false)),
     }
 }
@@ -252,6 +252,21 @@ fn the_instances_that_reached_a_breakpoint_are_listed_once_and_one_can_be_select
     assert_eq!(studio.run.instances.len(), super::INSTANCES);
     assert_eq!(studio.run.instances.last(), Some(&99));
     Ok(())
+}
+
+#[test]
+fn a_stop_outside_the_code_of_a_node_is_not_reported_before_a_node() {
+    let place = Place {
+        reason: "Paused",
+        function: None,
+        position: None,
+        instance: None,
+        targets: Vec::new(),
+    };
+    assert_eq!(
+        place.held(),
+        "Stopped · the game is held outside the code of a node"
+    );
 }
 
 #[test]

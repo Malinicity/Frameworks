@@ -83,7 +83,17 @@ fn an_instance_shows_what_it_inherits_and_an_override_is_reset_to_it() -> Outcom
     };
     assert_eq!(kind("position"), Some(ValueKind::Numbers(2)));
     assert_eq!(kind("z_index"), Some(ValueKind::Int));
-    assert!(matches!(kind("texture"), Some(ValueKind::Resource(_))));
+    let Some(ValueKind::Resource(taken)) = kind("texture") else {
+        return Err("a texture is no resource".into());
+    };
+    // Every class of picture the engine has, and nothing else.
+    let takes = |class: &str| taken.iter().any(|held| held == class);
+    assert!(
+        takes("Texture2D") && takes("CompressedTexture2D"),
+        "{taken:?}"
+    );
+    assert!(takes("GradientTexture1D"), "{taken:?}");
+    assert!(!takes("AudioStreamOggVorbis"), "{taken:?}");
     // Looking writes nothing.
     assert_eq!(fs::read(game.project.join("desk.tscn"))?, DESK.as_bytes());
 

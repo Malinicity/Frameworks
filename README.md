@@ -10,9 +10,11 @@ your graphs  →  Rust source  →  native library  →  your Godot game
 
 At its heart are two things that work on their own or together: **visual programming** and **GAS_Core**, a gameplay ability system written in Rust. Items, quests, dialogues, state trees and spatial queries join in when a game needs them.
 
-> **Early development.** Linux x86_64, and there is no release yet. [What works today, and what does not](docs/Status.md).
+> **Early development.** Native on Linux x86_64; the Windows version is on the `main` branch. [What works today, and what does not](docs/Status.md).
 
 ## See it in a game
+
+Frameworks provides complete, playable reference projects designed to teach developers how real games are assembled, from core gameplay mechanics to interconnected production systems. These projects are not merely ports, but enhanced educational implementations that demonstrate practical game development with Frameworks.
 
 **Aleteo** is a complete flappy-style game made with Frameworks: menus, three difficulties, saved best scores, four landscapes, sound, and English and Spanish. It has **574 nodes, no GDScript and no handwritten Rust.**
 
@@ -20,13 +22,17 @@ At its heart are two things that work on their own or together: **visual program
 
 [Play it and read its graphs](https://github.com/Malinicity/Frameworks/tree/Flappy-Birds) on the `Flappy-Birds` branch.
 
+**OpenRPG** rebuilds [GDQuest's Open RPG](https://github.com/gdquest-demos/godot-open-rpg) demo in Frameworks: exploration, dialogue, puzzles and quests, with fights in active time battle on GAS_Core and a save slot the original does not have. It has **1,650 nodes, no GDScript and no handwritten Rust.**
+
+[Play it and read its graphs](https://github.com/Malinicity/Frameworks/tree/OpenRPG) on the `OpenRPG` branch.
+
 ## What you can do with it
 
 **Draw logic and watch it run.** Place nodes, wire them, press Run. In a Debug build the path the game takes lights up on the graph. Stop at a breakpoint and read the values where they are.
 
 **Give your characters abilities.** Attributes, effects, costs and cooldowns, without building that machinery again for every game.
 
-**Tell a story.** Items, quests and branching dialogues come as tables and dialogue graphs.
+**Tell a story.** Items and quests come as tables, and branching dialogues are written line by line in their own panel.
 
 **Let characters decide.** State trees say what a character is doing, and spatial queries find where it should go.
 
@@ -42,20 +48,40 @@ At its heart are two things that work on their own or together: **visual program
 
 ## Try it
 
-You need a Linux x86_64 desktop (Wayland or X11, GLIBC 2.44 or newer), [Rust](https://rustup.rs/) through rustup, and a C/C++ compiler with the C library's development files (`gcc` and `glibc` from your distribution). To run what you make you also need Godot 4.8.
+Download `FrameworksSetup` from the [releases](https://github.com/Malinicity/Frameworks/releases), make it executable and run it. It installs what your computer lacks, after showing you the license terms, and names the system packages to install with your distribution.
 
-From the folder of this repository:
+```shell
+chmod +x FrameworksSetup-0.1.0
+./FrameworksSetup-0.1.0
+```
 
-```bash
-cargo run --locked -p editor
+**From source**:
+
+You need [Git](https://git-scm.com/), [Rust](https://rustup.rs/) through rustup, Godot 4.8, GLIBC 2.44 or newer, a Wayland or X11 desktop, a Vulkan or OpenGL driver, and `gcc` with the glibc development files.
+
+```shell
+git clone -b Frameworks-Linux https://github.com/Malinicity/Frameworks.git
+cd Frameworks
+cargo xtask editor --godot "<path to Godot 4.8>" --open
 ```
 
 The editor opens on a welcome screen. Choose **New Project**, pick 2D or 3D, and start on your first graph. If your machine is missing something, **Preferences** tells you what and helps you set it up. The first build takes a while; the next ones do not take nearly as long.
+
+## Connect an AI agent
+
+Frameworks has an MCP server built in: an AI agent can read, edit, compile, run and debug your project. There is nothing else to install, your client starts it. With Claude Code, after installing Frameworks:
+
+```bash
+claude mcp add frameworks -- "$HOME/.local/bin/frameworks-editor" mcp --project "$HOME/Games/Garden" --allow-all --godot /usr/bin/godot
+```
+
+Codex and GitHub Copilot take the same line with `codex mcp add` and `copilot mcp add`; Antigravity reads it from its `mcp_config.json`. Use the folder of your own game and the path of your Godot 4.8. Without an `--allow-` flag an agent can only read; `--allow-all` grants them all. Building and running also need the project to be trusted: allow it in the editor first. The manual has each client's file and every flag, under *Register it in an MCP client*, and [the skill](docs/SKILL.md) teaches an agent every tool.
 
 ## Where to go next
 
 | If you want to | Read |
 |---|---|
+| Learn Frameworks step by step | The manual: **Help › Documentation** (F1) in the editor, or `docs/manual/index.html` |
 | Know what works today and what does not | [Status](docs/Status.md) |
 | Build, test, package or export from a terminal | [Developing Frameworks](docs/Development.md) |
 | Drive a project from a script or an AI agent | [The machine interface](docs/llms.md) and its [skill](docs/SKILL.md) |

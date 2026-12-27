@@ -21,6 +21,7 @@ mod view;
 pub use adopt::Pending;
 pub use cards::Card;
 pub(in crate::studio) use create::PUBLISHING;
+pub(crate) use create::new_project;
 pub use flow::Msg;
 pub(in crate::studio) use flow::RECOVERING;
 pub use open::{Decision, Interrupted};

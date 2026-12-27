@@ -68,7 +68,7 @@ pub(in crate::api) fn port(held: &Port, symbols: &Symbols) -> Json {
     ])
 }
 
-pub(super) const fn role(held: Role) -> &'static str {
+pub(in crate::api) const fn role(held: Role) -> &'static str {
     match held {
         Role::Declaration => "declaration",
         Role::Read => "read",

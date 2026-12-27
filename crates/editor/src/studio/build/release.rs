@@ -10,6 +10,7 @@ use crate::studio::reference;
 use crate::studio::run::project::{self, Game};
 use crate::studio::trust::{self, Warrant};
 use builder::{CommitGate, ExportError, Generation, Order, Profile, Project, Receipt, Store};
+use compiler::Generated;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -42,6 +43,9 @@ pub(crate) struct Made {
     pub notes: Vec<String>,
     /// The library as installed, held while the game is made from it.
     installed: Option<Arc<Library>>,
+    /// The source the library was built from and the folder of its crate, which
+    /// the lines a debugger reports are read against.
+    pub(crate) code: Option<(Arc<Generated>, PathBuf)>,
     folder: Folder,
     /// The documents of the folder as they were built.
     closed: Vec<Closed>,
@@ -121,6 +125,7 @@ impl Making {
                 generation: None,
                 notes: vec![String::from("The project has no documents")],
                 installed: None,
+                code: None,
                 folder,
                 closed: Vec::new(),
             });
@@ -145,6 +150,7 @@ impl Making {
                 store.activate_checked(&candidate.generation, cancel, &CommitGate::default())
             })
             .map_err(|error| error.to_string())?;
+        let code = (Arc::clone(&generated), candidate.crate_dir.clone());
         let mut installation = Installation {
             token: 0,
             game: Game::Own(game),
@@ -187,6 +193,7 @@ impl Making {
                     generation: Some(candidate.generation),
                     notes,
                     installed: Some(library),
+                    code: Some(code),
                     folder,
                     closed: finished.closed,
                 })
@@ -214,6 +221,8 @@ impl Making {
         };
         let still = |placed: bool| made.unchanged(&settings, placed, cancel);
         let generation = made.generation.as_ref();
+        // The engine packages the project: nothing else imports into it meanwhile.
+        let _turn = crate::studio::run::importing();
         trust::check(self.warrant.as_ref())?;
         let receipt = builder::export_checked(&order, generation, &self.engine, cancel, &still);
         let receipt = receipt.map_err(|error| error.to_string())?;
@@ -251,6 +260,10 @@ impl Settings {
 }
 
 impl Made {
+    pub(crate) const fn installed(&self) -> Option<&Arc<Library>> {
+        self.installed.as_ref()
+    }
+
     /// Whether the game is still made from what was built. With the files in
     /// place (`placed`) a cancellation comes too late to count.
     fn unchanged(

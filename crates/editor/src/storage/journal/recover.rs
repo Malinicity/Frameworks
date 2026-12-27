@@ -327,6 +327,54 @@ pub fn recover(files: &impl Fs, journals: &Path) -> Vec<Recovered> {
     outcomes
 }
 
+/// The journals whose every file is inside `root`, each with those files: what
+/// a session on one project may look at. A torn journal names no project.
+/// Nothing is claimed or changed.
+pub fn within(
+    files: &impl Fs,
+    journals: &Path,
+    root: &Path,
+) -> Result<Vec<(PathBuf, Vec<PathBuf>)>, StoreError> {
+    let listing = match fs::read_dir(journals) {
+        Ok(listing) => listing,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(classify(&error)),
+    };
+    let (found, refused) = journals_in(listing.map(|entry| entry.map(|entry| entry.path())));
+    if let Some(error) = refused {
+        return Err(error);
+    }
+    let mut own = Vec::new();
+    for journal in found {
+        let bytes = match files.read(&journal, MAX_JOURNAL_BYTES) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(classify(&error)),
+        };
+        let Some(parsed) = parse(&bytes) else {
+            continue;
+        };
+        let paths: Vec<PathBuf> = parsed.entries.into_iter().map(|held| held.path).collect();
+        if !paths.is_empty() && paths.iter().all(|path| path.starts_with(root)) {
+            own.push((journal, paths));
+        }
+    }
+    Ok(own)
+}
+
+/// `recover`, of the journals `within` `root` alone.
+pub fn recover_within(
+    files: &impl Fs,
+    journals: &Path,
+    root: &Path,
+) -> Result<Vec<Recovered>, StoreError> {
+    let own = within(files, journals, root)?;
+    let own = own.into_iter().take(MAX_JOURNALS);
+    Ok(own
+        .filter_map(|(journal, _)| one(files, journals, journal))
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{StoreError, journals_in};

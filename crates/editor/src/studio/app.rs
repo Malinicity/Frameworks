@@ -2,7 +2,8 @@
 
 use super::welcome::{Hub, Request};
 use super::{Message, Studio, files, keys, run};
-use crate::theme;
+use crate::access::button;
+use crate::{caption, theme};
 use iced::Element;
 use iced::widget::{container, text};
 use std::path::{Path, PathBuf};
@@ -69,6 +70,13 @@ impl App {
     }
 
     pub fn update(&mut self, message: Message) -> iced::Task<Message> {
+        // The bar of the window asks the desktop itself. Closing from it is
+        // closing the window, which may have work to keep first.
+        let message = match message {
+            Message::Caption(caption::Action::Close) => leave(),
+            Message::Caption(action) => return caption::perform(action),
+            other => other,
+        };
         match self {
             Self::Ready(studio) => {
                 let walk = match message {
@@ -79,6 +87,7 @@ impl App {
                 iced::Task::batch([task, studio.settle(), walk])
             }
             Self::Failed(_) => match message {
+                Message::File(_) => iced::exit(),
                 Message::Access(crate::access::Signal::Opened(id)) => {
                     crate::access::open(id, true).map(Message::Access)
                 }
@@ -99,27 +108,50 @@ impl App {
                 iced::window::open_events()
                     .map(|id| Message::Access(crate::access::Signal::Opened(id))),
                 iced::event::listen_with(crate::access::focused),
+                iced::event::listen_with(crate::access::placed),
                 if crate::access::active() {
                     iced::event::listen_with(crate::access::stirred)
                 } else {
                     iced::Subscription::none()
                 },
-                iced::window::close_requests()
-                    .map(|_| Message::File(files::Action::Command(files::FileCommand::Exit))),
+                iced::window::close_requests().map(|_| leave()),
             ]),
-            Self::Failed(_) => iced::window::open_events()
-                .map(|id| Message::Access(crate::access::Signal::Opened(id))),
+            Self::Failed(_) => iced::Subscription::batch([
+                iced::window::open_events()
+                    .map(|id| Message::Access(crate::access::Signal::Opened(id))),
+                iced::window::close_requests().map(|_| leave()),
+            ]),
         }
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        match self {
+        let shown = match self {
             Self::Ready(studio) => studio.view(),
             Self::Failed(error) => container(text(error.message()).color(theme::colors().red))
                 .padding(24)
                 .into(),
-        }
+        };
+        caption::framed(
+            "Frameworks",
+            shown,
+            Message::Caption,
+            |action, said, glyph| {
+                button(glyph)
+                    .name(said)
+                    .padding(0)
+                    .width(caption::BUTTON)
+                    .height(caption::HEIGHT)
+                    .style(caption::style(action))
+                    .on_press(Message::Caption(action))
+                    .into()
+            },
+        )
     }
+}
+
+/// Closing the window, however it is asked, is leaving the editor.
+fn leave() -> Message {
+    Message::File(files::Action::Command(files::FileCommand::Exit))
 }
 
 impl Studio {

@@ -17,10 +17,10 @@ pub const SERIES: [Series; 9] = [
     ("count", 16, 16_000_000),
     ("calls", 4_000_000, 4_000_000),
     ("calls without the contract", 4_000_000, 4_000_000),
-    ("fill 1k", 2_000, 2_000_000),
+    ("fill 1k", 4_000, 4_000_000),
     ("fill 10k", 200, 2_000_000),
     ("fill 10k same error type", 200, 2_000_000),
-    ("fill 1k without the checks", 2_000, 2_000_000),
+    ("fill 1k without the checks", 4_000, 4_000_000),
     ("fill 10k without the checks", 200, 2_000_000),
 ];
 

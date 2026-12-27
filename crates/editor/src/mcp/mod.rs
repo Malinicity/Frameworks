@@ -6,6 +6,7 @@
 
 mod edits;
 mod protocol;
+mod schema;
 mod server;
 #[cfg(test)]
 mod tests;
@@ -25,7 +26,8 @@ const REFUSED: u8 = 1;
 const MISUSED: u8 = 2;
 
 const USAGE: &str = "editor mcp --project DIR [--allow-edit] [--allow-compile] [--allow-execute]
-           [--allow-artifact-write] [--allow-export] [--godot EXE] [--trust]
+           [--allow-artifact-write] [--allow-export] [--allow-delete]
+           [--allow-create] [--allow-all] [--godot EXE] [--trust]
 
 A Model Context Protocol server on its input and output, for one project. Its
 tools are the verbs of `editor api`, and the flags mean what they mean there:

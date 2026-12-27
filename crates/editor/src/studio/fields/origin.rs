@@ -4,7 +4,7 @@
 
 use crate::studio::files::Action;
 use crate::studio::navigate::Nav;
-use crate::studio::{Message, build, designer, reference, resize, run};
+use crate::studio::{Message, assets, build, designer, reference, resize, run};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::studio) enum Origin {
@@ -19,7 +19,7 @@ pub(in crate::studio) enum Origin {
 
 pub(in crate::studio) const fn origin(message: &Message) -> Origin {
     match message {
-        Message::ReadModules => Origin::Itself,
+        Message::ReadModules | Message::Assets(assets::Msg::Arrived(..)) => Origin::Itself,
         Message::Resize(message) => resized(message),
         Message::Run(message) => ran(message),
         Message::Build(message) => built(message),
@@ -32,6 +32,7 @@ pub(in crate::studio) const fn origin(message: &Message) -> Origin {
         Message::Access(_)
         | Message::Assets(_)
         | Message::Authoring(_)
+        | Message::Caption(_)
         | Message::ResourceTools(_)
         | Message::DismissPopup
         | Message::DockScroll(..) => Origin::Beside,

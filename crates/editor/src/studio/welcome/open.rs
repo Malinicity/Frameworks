@@ -1,7 +1,7 @@
 //! What a request to open a project means. There is one resolution, it runs on
 //! a worker, it only reads, and it answers with one decision for what it finds.
 
-use super::templates::OUTPUTS;
+use super::templates::{ASSETS, OUTPUTS};
 use super::{Candidate, Request};
 use crate::storage::manifest;
 use crate::storage::{self, Disk, Loaded, StoreError, journal, resource_tools};
@@ -369,7 +369,8 @@ fn unfinished(root: &Path) -> std::io::Result<bool> {
             let kind = entry.file_type()?;
             let name = [&prefix, &*entry.file_name().to_string_lossy()].concat();
             let leads = [&name, "/"].concat();
-            if kind.is_dir() && written().any(|output| output.starts_with(&leads)) {
+            let holds = || written().any(|output| output.starts_with(&leads));
+            if kind.is_dir() && (holds() || ASSETS.contains(&name.as_str())) {
                 open.push((entry.path(), leads));
                 folders.push(name);
             } else if kind.is_file() && written().any(|output| output == name) {

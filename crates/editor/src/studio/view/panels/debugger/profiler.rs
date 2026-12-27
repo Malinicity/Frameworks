@@ -3,11 +3,12 @@
 
 use super::recorded::{cell, said};
 use crate::studio::run::{Msg, Scope};
-use crate::studio::view::{action, flat};
+use crate::studio::view::{action, chip};
 use crate::studio::{Message, Studio};
 use crate::theme;
+use crate::uniform::uniform;
 use debugger::{Cost, Profile};
-use iced::widget::{column, row, space, text};
+use iced::widget::{column, container, row, space, text};
 use iced::{Element, Fill};
 
 const CALLS: u32 = 70;
@@ -81,17 +82,16 @@ fn spent(cost: &Cost, nanoseconds: u64) -> String {
 impl Studio {
     pub(super) fn profiler_view(&self) -> Element<'_, Message> {
         let traced = &self.run.traced;
-        let mut scopes = row![].spacing(6).align_y(iced::alignment::Vertical::Center);
-        for scope in Scope::ALL {
+        let scopes = uniform(Scope::ALL.map(|scope| {
             let choose = Message::Run(Msg::Scope(scope));
-            scopes = scopes.push(flat(scope.label(), Some(choose), scope == self.run.scope));
-        }
+            chip(scope.label(), Some(choose), scope == self.run.scope)
+        }));
         let export = traced.profile.as_ref();
-        scopes = scopes.push(space::horizontal()).push(action(
-            "Export CSV…",
-            export.map(|_| Message::Run(Msg::Export)),
-        ));
-        let mut heading = column![scopes].spacing(4);
+        let export = action("Export CSV…", export.map(|_| Message::Run(Msg::Export)));
+        let top = row![scopes, space::horizontal(), export]
+            .spacing(6)
+            .align_y(iced::alignment::Vertical::Center);
+        let mut heading = column![top].spacing(4);
         match &traced.profile {
             Some(profile) => {
                 heading = heading
@@ -102,7 +102,8 @@ impl Studio {
                 }
                 heading = heading.push(
                     row![
-                        text("Name").size(12).width(Fill),
+                        // Over the words of the buttons under it.
+                        container(text("Name").size(12)).padding([0, 8]).width(Fill),
                         cell("Calls", CALLS),
                         cell("Total", TIME),
                         cell("p50", TIME),
@@ -144,7 +145,7 @@ impl Studio {
             let name = crate::access::button(text(name).size(12))
                 .padding([3, 8])
                 .width(Fill)
-                .style(theme::flat)
+                .style(theme::raised)
                 .on_press_maybe(open);
             let cost = &held.cost;
             let line = row![

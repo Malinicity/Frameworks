@@ -24,6 +24,7 @@ impl Desk {
         let scratch = Scratch::new()?;
         fs::write(scratch.file("project.godot"), "config_version=5\n")?;
         fs::write(scratch.file("big foe.tscn"), SCENE)?;
+        fs::write(scratch.file("face.png"), "")?;
         fs::write(scratch.file("face.png.import"), RECORD)?;
         let mut studio = Studio::new().map_err(|error| error.message())?;
         studio.choose_project(Some(scratch.path().to_path_buf()));

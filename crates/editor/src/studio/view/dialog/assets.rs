@@ -63,7 +63,8 @@ fn opened(at: usize, asset: &Asset) -> Column<'_, Message> {
             .color(theme::colors().muted),
     ]
     .spacing(4)
-    .padding([4, 12]);
+    // Indented on the left only: its rows end where the others do.
+    .padding(iced::Padding::ZERO.top(4).bottom(4).left(12));
     for (place, node) in asset.nodes.iter().enumerate() {
         shown = shown.push(node_row(at, place, node));
     }

@@ -2,6 +2,7 @@
 
 use super::check::{data_home, kept, lacking_templates, room};
 use super::config::{changes_the_build, conflicting, home};
+use super::findings::{Refusal, both};
 use super::linker::{TARGET, driver, release};
 use super::toolchain::{listed, pinned};
 use super::tools::Tools;
@@ -321,4 +322,30 @@ fn the_identity_names_what_compiles_and_what_is_linked() -> Outcome {
         assert!(found, "{library} is not identified");
     }
     Ok(())
+}
+
+#[test]
+fn a_machine_that_lacks_two_things_is_told_both() {
+    let lacking = |component| Finding::new(component, FindingKind::Missing, "").into();
+    let told = both::<(), ()>(
+        Err(lacking(Component::Rust)),
+        Err(lacking(Component::Linker)),
+    );
+    let named = match told {
+        Err(Refusal::Lacks(found)) => found.iter().map(|held| held.component).collect(),
+        _ => Vec::new(),
+    };
+    assert_eq!(named, [Component::Rust, Component::Linker]);
+}
+
+/// What is shown before consenting is what runs, and it updates nothing the
+/// user already had: rustup updates itself on an install unless told not to.
+#[test]
+fn installing_the_toolchain_leaves_the_users_rustup_as_it_is() {
+    let shown = super::Step::Toolchain.command_line();
+    let wanted = ["rustup toolchain install ", &super::toolchain::name()].concat();
+    assert_eq!(
+        shown,
+        [&wanted, " --profile minimal --no-self-update"].concat()
+    );
 }

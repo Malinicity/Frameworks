@@ -34,9 +34,12 @@ pub(in crate::studio) fn proof() -> Result<Generated, String> {
         .map_err(|refusal| refusal.to_string())
 }
 
-/// The engine chosen, else the one the environment names.
+/// The engine chosen, else the one the environment names, else the installed one.
 fn engine(chosen: Option<PathBuf>) -> Option<PathBuf> {
-    chosen.or_else(|| std::env::var_os(crate::studio::run::project::ENGINE).map(PathBuf::from))
+    // A variable that names nothing is still handed on, for the check to say so.
+    chosen
+        .or_else(|| std::env::var_os(crate::studio::run::project::ENGINE).map(PathBuf::from))
+        .or_else(|| crate::studio::run::project::engine(None).ok())
 }
 
 /// The store error of a worker, as text.

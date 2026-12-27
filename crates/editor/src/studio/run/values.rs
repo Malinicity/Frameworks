@@ -19,7 +19,7 @@ const PIN: usize = 48;
 
 /// A value a node or a local variable holds in one call.
 #[derive(Clone, Debug, PartialEq)]
-pub(in crate::studio) struct Reading {
+pub(crate) struct Reading {
     pub target: Target,
     pub label: Label,
     /// Its type, as the graph names it.
@@ -33,13 +33,13 @@ pub(in crate::studio) struct Reading {
 /// One call the game is stopped inside of.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Call {
-    pub(in crate::studio) function: Option<String>,
+    pub(crate) function: Option<String>,
     /// The nodes its line stands for.
-    pub(in crate::studio) targets: Vec<Target>,
-    pub(in crate::studio) readings: Vec<Reading>,
+    pub(crate) targets: Vec<Target>,
+    pub(crate) readings: Vec<Reading>,
     /// The wait it goes on after, when it is no call of the one that armed it:
     /// that call has returned.
-    pub(in crate::studio) continuation: Option<Target>,
+    pub(crate) continuation: Option<Target>,
 }
 
 /// One value a line offers.

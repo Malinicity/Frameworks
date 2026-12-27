@@ -39,7 +39,12 @@ fn asset(path: String, source: Vec<u8>) -> Option<Asset> {
 pub fn imported(root: &Path, cancel: &AtomicBool) -> io::Result<Vec<Asset>> {
     let mut found = Vec::new();
     for record in project_files(root, &["import"], cancel)? {
-        let file = place(root, &record.with_extension(""));
+        let held = record.with_extension("");
+        // A record left by a file that was deleted outside Godot names nothing.
+        if !held.is_file() {
+            continue;
+        }
+        let file = place(root, &held);
         if let Some(source) = paths::read(&record, LARGEST)? {
             found.extend(asset(file, source));
         }

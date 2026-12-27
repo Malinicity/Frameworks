@@ -4,9 +4,10 @@ use crate::studio::build::Target;
 use crate::studio::run::Msg as Run;
 use crate::studio::run::form::{Choice, Form, HitRule, Msg};
 use crate::studio::run::points::{Point, Standing};
-use crate::studio::view::{action, flat, proceed};
+use crate::studio::view::{action, chip, proceed};
 use crate::studio::{Message, Studio};
 use crate::theme;
+use crate::uniform::uniform;
 use iced::widget::{Column, checkbox, column, container, pick_list, row, scrollable, text};
 use iced::{Element, Fill};
 use visual::graph::Compare;
@@ -35,16 +36,14 @@ impl Studio {
         let points = self.points();
         let some = !points.is_empty();
         let press = |message: Msg| some.then_some(asked(message));
-        let controls = row![
+        let controls = uniform([
             action("Previous", press(Msg::Step(false))),
             action("Next", press(Msg::Step(true))),
             action("Enable all", press(Msg::All(true))),
             action("Disable all", press(Msg::All(false))),
             action("Remove all", press(Msg::RemoveAll)),
-        ]
-        .spacing(6)
-        .wrap()
-        .vertical_spacing(6);
+        ])
+        .fill();
         let mut list = column![controls].spacing(8);
         if !some {
             list = list.push(muted(
@@ -81,12 +80,15 @@ impl Studio {
                 .style(if self.run.visited == Some(target) {
                     theme::selected
                 } else {
-                    theme::flat
+                    theme::raised
                 })
                 .on_press(asked(Msg::Show(target))),
         );
-        head = head.push(flat("Edit", Some(asked(Msg::Open(target))), false));
-        head = head.push(flat("Remove", Some(asked(Msg::Remove(target))), false));
+        let changes = uniform([
+            chip("Edit", Some(asked(Msg::Open(target))), false),
+            chip("Remove", Some(asked(Msg::Remove(target))), false),
+        ]);
+        head = head.push(changes.spacing(8));
         let [label, why] = standing.said();
         let color = match standing {
             Standing::Invalid(_) => theme::colors().red,
@@ -129,13 +131,11 @@ impl Studio {
             picker,
         ));
         if form.value.is_some() {
-            let mut operators = row![].spacing(4);
-            for compare in Compare::ALL {
+            let operators = uniform(Compare::ALL.map(|compare| {
                 let choose = asked(Msg::Compare(compare));
-                let chosen = compare == form.compare;
-                operators = operators.push(flat(compare.sign(), Some(choose), chosen));
-            }
-            body = body.push(operators);
+                chip(compare.sign(), Some(choose), compare == form.compare)
+            }));
+            body = body.push(operators.spacing(4).fill());
             body = body.push(field("Compared with", &form.against, Msg::Against));
         }
         body = body.push(muted(match form.target {
@@ -148,12 +148,11 @@ impl Studio {
         }));
 
         body = body.push(text("Hit count").size(12));
-        let mut rules = row![].spacing(4);
-        for rule in HitRule::ALL {
+        let rules = uniform(HitRule::ALL.map(|rule| {
             let choose = asked(Msg::Hits(rule));
-            rules = rules.push(flat(rule.label(), Some(choose), rule == form.hits));
-        }
-        body = body.push(rules);
+            chip(rule.label(), Some(choose), rule == form.hits)
+        }));
+        body = body.push(rules.spacing(4).fill());
         if form.hits != HitRule::Always {
             body = body.push(field("Hits", &form.count, Msg::Count));
         }
@@ -194,13 +193,11 @@ impl Studio {
         if let Some(problem) = form.problem {
             body = body.push(text(problem).size(12).color(theme::colors().red));
         }
-        body.push(
-            row![
-                proceed("Apply", Some(asked(Msg::Apply))),
-                action("Cancel", Some(asked(Msg::Close))),
-            ]
-            .spacing(6),
-        )
+        let ends = uniform([
+            proceed("Apply", Some(asked(Msg::Apply))),
+            action("Cancel", Some(asked(Msg::Close))),
+        ]);
+        body.push(ends.fill())
     }
 }
 

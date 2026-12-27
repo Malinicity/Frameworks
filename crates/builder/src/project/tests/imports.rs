@@ -261,3 +261,34 @@ fn stopping_an_import_does_not_start_another_process() -> Outcome {
     assert!(super::super::never_imported(&root));
     Ok(())
 }
+
+/// Godot keeps the record of a picture that was deleted outside its editor:
+/// it is not a file of the project any more.
+#[test]
+fn a_record_whose_file_is_gone_is_no_resource() -> Outcome {
+    let root = folder("orphan-record")?;
+    let record = "[remap]\n\nimporter=\"texture\"\ntype=\"CompressedTexture2D\"\n";
+    fs::write(root.join("held.png.import"), record)?;
+    fs::write(root.join("held.png"), "")?;
+    fs::write(root.join("gone.png.import"), record)?;
+    let found = crate::project::imported(&root, &AtomicBool::new(false))?;
+    let paths: Vec<_> = found.iter().map(|held| held.path.as_str()).collect();
+    assert_eq!(paths, ["res://held.png"]);
+    Ok(())
+}
+
+/// Godot skips a file whose name starts with a dot on Linux and keeps no
+/// record of it: it cannot leave the project waiting for an import.
+#[test]
+fn a_hidden_file_is_no_source_to_import() -> Outcome {
+    let root = folder("import-hidden")?;
+    fs::create_dir_all(root.join(".godot/imported"))?;
+    let engine = engine(&root, &[COUNTED, "0.into()"].concat())?;
+    let cancel = AtomicBool::new(false);
+    super::super::import(&engine, &root, &cancel)?;
+    let mark = super::super::import_mark(&root, &cancel)?;
+    fs::write(root.join(".held.png"), "hidden")?;
+    assert!(!super::super::import_due(&root, &cancel)?);
+    assert_eq!(super::super::import_mark(&root, &cancel)?, mark);
+    Ok(())
+}

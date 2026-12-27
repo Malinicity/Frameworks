@@ -11,7 +11,10 @@ use visual::graph::Endpoint;
 
 #[derive(Clone, Debug)]
 pub enum Signal {
+    /// The window has appeared.
     Opened(window::Id),
+    /// The window has moved, been resized or changed scale.
+    Placed(window::Id),
     Scale(f32),
     /// Whether the window holds the keyboard.
     Focused(bool),
@@ -52,7 +55,8 @@ pub fn open(id: window::Id, focused: bool) -> Task<Signal> {
     let attached = window::run(id, move |_| super::platform::attach(sender, focused))
         .then(move |()| window::scale_factor(id).map(Signal::Scale));
     let asked = Task::run(requests, Signal::Request);
-    Task::batch([attached, asked])
+    let placed = super::place::place(id).discard();
+    Task::batch([attached.chain(placed), asked])
 }
 
 /// Gives the keyboard to one text field and takes it from every other widget.
@@ -106,6 +110,9 @@ pub struct Bridge {
 
 impl Bridge {
     pub fn opened(&mut self, id: window::Id) -> Task<Message> {
+        if self.window == Some(id) {
+            return super::place::place(id).discard();
+        }
         self.window = Some(id);
         self.scale = 1.0;
         open(id, self.focused).map(Message::Access)

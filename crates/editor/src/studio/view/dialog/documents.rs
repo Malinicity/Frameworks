@@ -6,6 +6,7 @@ use crate::studio::files::{Control, Delivery, Question, RecentChoice, RecentList
 use crate::studio::welcome::entry::Order;
 use crate::studio::{Message, Studio};
 use crate::theme;
+use crate::uniform::uniform;
 use iced::widget::{column, container, row, scrollable, text};
 use iced::{Element, Fill};
 use std::path::{Path, PathBuf};
@@ -24,9 +25,9 @@ fn recent_row(list: &RecentList, index: usize, buttons: Buttons) -> Option<Eleme
             .wrapping(text::Wrapping::Glyph),
     ]
     .spacing(4);
-    let mut actions = row![].spacing(8);
+    let mut actions = Vec::new();
     if item.available {
-        actions = actions.push(buttons.primary("Open", Control::Recent(RecentChoice::Open(index))));
+        actions.push(buttons.primary("Open", Control::Recent(RecentChoice::Open(index))));
     } else {
         content = content.push(
             text("Not found. It may have been moved, renamed or be on a disconnected drive.")
@@ -34,12 +35,12 @@ fn recent_row(list: &RecentList, index: usize, buttons: Buttons) -> Option<Eleme
                 .color(theme::colors().red),
         );
     }
-    actions = actions.push(buttons.secondary(
+    actions.push(buttons.secondary(
         "Remove from list",
         Control::Recent(RecentChoice::Remove(index)),
     ));
     Some(
-        container(content.push(actions))
+        container(content.push(uniform(actions).spacing(8.0)))
             .padding(10)
             .width(Fill)
             .style(|_| theme::surface(theme::colors().dock))

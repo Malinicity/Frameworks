@@ -8,8 +8,9 @@ use crate::studio::contents::{
 };
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
+use crate::uniform::uniform;
 use iced::Element;
-use iced::widget::{column, row, text};
+use iced::widget::{column, container, row, text};
 use visual::semantic::{Animation, ParameterValue};
 
 const HOW: &str = "Give the parameters values and step the rules the game goes by. A step takes one transition. No pose or sprite is drawn: the clips are in your scene's AnimationPlayer and the editor holds only their names. Crossfades and clip lengths are not timed: say when the clip has ended.";
@@ -64,10 +65,12 @@ impl Studio {
                 Some(ParameterValue::Number(_)) => {
                     let words = ("Value, then Enter", "Value in the preview");
                     let part = MachineTyped::TryValue(parameter.id);
+                    // Names of one width, so the fields start at one place.
                     let line = row![
-                        muted(&*parameter.name),
+                        container(muted(&*parameter.name)).width(130),
                         self.part_input(machine, words, part, 130),
-                    ];
+                    ]
+                    .align_y(iced::alignment::Vertical::Bottom);
                     shown = shown.push(line.spacing(8));
                 }
                 None => {}
@@ -79,10 +82,10 @@ impl Studio {
         let ended = toggle("The clip has ended", preview.ended, |ended| {
             try_it(MachineTry::Ended(ended))
         });
-        let steps = row![
+        let steps = uniform([
             action("Step", Some(try_it(MachineTry::Step))),
             action("Start over", Some(try_it(MachineTry::Restart))),
-        ];
-        shown.push(ended).push(steps.spacing(8)).into()
+        ]);
+        shown.push(ended).push(steps).into()
     }
 }

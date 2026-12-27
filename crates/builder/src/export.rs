@@ -161,7 +161,7 @@ fn product_only(project: &Path, cancel: &AtomicBool) -> Result<(), ExportError> 
 fn lacking(said: &str) -> bool {
     let [_, feature] = ENGINE_FEATURES;
     said.lines()
-        .any(|line| line.contains(".gdextension") && line.contains(feature))
+        .any(|line| line.contains(".gdextension\"") && line.contains(feature))
 }
 
 /// The engine ends well although a declared library is missing from the game,

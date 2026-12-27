@@ -27,9 +27,6 @@ pub struct Launch {
     /// The library whose code is debugged: that file and no other. `None`
     /// is a process that loads no generated library.
     pub library: Option<PathBuf>,
-    /// Directories of separate symbol files. The debug information travels
-    /// inside the library, so none is read from them.
-    pub symbols: Vec<PathBuf>,
     /// Set from another thread to pause a run in progress; the run then
     /// returns `Stop::Paused`. The session clears it when it acts.
     pub pause: Arc<AtomicBool>,

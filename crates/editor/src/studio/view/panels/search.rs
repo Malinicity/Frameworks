@@ -1,14 +1,20 @@
 //! The dock page that looks through the documents of the project.
 
 use super::dock::{scroll, visible_rows};
+use super::findings::result_row;
 use crate::studio::navigate::{Marking, Nav, QUERY_ID, Which};
-use crate::studio::view::flat;
+use crate::studio::view::chip;
 use crate::studio::{DOCK_SCROLL_ID, DockTab, Message, Studio};
 use crate::theme;
+use crate::uniform::uniform;
 use iced::widget::{column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 
 use crate::studio::SEARCH_ROW as ROW;
+
+/// The buttons of a bookmark take this width in every row, whatever its first
+/// one says, so that the rows keep their columns.
+const MARKS: u32 = 360;
 
 impl Studio {
     pub(in crate::studio) fn search_results(&self) -> Element<'_, Message> {
@@ -46,8 +52,8 @@ impl Studio {
         let shown = hits.iter().enumerate().skip(range.start).take(range.len());
         for (index, hit) in shown {
             let reveal = hit.place.map(|_| Message::Nav(Nav::Reveal(index)));
-            let entry = flat(hit.label.as_str(), reveal, self.is_chosen(index)).width(Fill);
-            let mut line = row![entry.clip(true)].spacing(6);
+            let entry = result_row(hit.label.as_str(), reveal, self.is_chosen(index));
+            let mut line = row![entry].spacing(6);
             if let Some(which) = self.bookmark_at(index) {
                 let asks = |act: fn(Which) -> Marking| {
                     let message = Message::Nav(Nav::Mark(act(which)));
@@ -58,10 +64,12 @@ impl Studio {
                 } else {
                     "Share"
                 };
-                line = line
-                    .push(flat(share, asks(Marking::Share), false))
-                    .push(flat("Rename", asks(Marking::Rename), false))
-                    .push(flat("Remove", asks(Marking::Remove), false));
+                let marks = uniform([
+                    chip(share, asks(Marking::Share), false),
+                    chip("Rename", asks(Marking::Rename), false),
+                    chip("Remove", asks(Marking::Remove), false),
+                ]);
+                line = line.push(container(marks.fill()).width(MARKS));
             }
             entries = entries.push(container(line).height(ROW as f32));
         }

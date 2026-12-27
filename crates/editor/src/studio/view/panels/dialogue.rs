@@ -5,6 +5,7 @@ use crate::studio::contents::{BEATS_ID, Msg, TalkMsg, event_choices};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
+use crate::uniform::uniform;
 use iced::widget::{column, container, pick_list, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 use std::fmt;
@@ -25,6 +26,8 @@ impl fmt::Display for Named {
 
 const WIDE: u32 = 260;
 const NARROW: u32 = 120;
+/// The one width of the buttons that take something of a card away.
+const REMOVE: u32 = 120;
 
 fn wrapped<'a>(items: Vec<Element<'a, Message>>) -> Element<'a, Message> {
     row(items).spacing(8).wrap().into()
@@ -57,7 +60,7 @@ impl Studio {
             let hint = text("Choose a dialogue to see its beats.").size(12);
             return container(hint).padding(14).into();
         };
-        let toolbar = row![
+        let commands = uniform([
             action("+  Line", Some(say(TalkMsg::Add("say")))),
             action("+  Answers", Some(say(TalkMsg::Add("offer")))),
             action("+  Typed answer", Some(say(TalkMsg::Add("ask")))),
@@ -66,12 +69,10 @@ impl Studio {
             action("+  Event", Some(say(TalkMsg::Add("event")))),
             action("+  Action", Some(say(TalkMsg::Add("do")))),
             action("+  Branch", Some(say(TalkMsg::Add("branch")))),
-            space::horizontal(),
-            muted("Beat 0 begins the conversation. A line takes {0} (what slot 0 holds, typed or a number), {#0} (a number kept for good), {pause 0.5}, {speed 30}, {effect 2}, {glossary 5}."),
-        ]
-        .spacing(6)
-        .padding([4, 10])
-        .align_y(iced::alignment::Vertical::Center);
+        ]);
+        let toolbar = column![commands, muted("Beat 0 begins the conversation. A line takes {0} (what slot 0 holds, typed or a number), {#0} (a number kept for good), {pause 0.5}, {speed 30}, {effect 2}, {glossary 5}.")]
+            .spacing(4)
+            .padding([4, 10]);
         let mut beats = column![].spacing(6).padding([4, 10]);
         for (at, beat) in held.beats.iter().enumerate() {
             beats = beats.push(self.beat_card(held, at, beat));
@@ -88,7 +89,7 @@ impl Studio {
             row![
                 text([&at.to_string(), "  ", kind(beat)].concat()).size(12),
                 space::horizontal(),
-                action("Delete", Some(say(TalkMsg::Remove(at)))),
+                action("Delete", Some(say(TalkMsg::Remove(at)))).width(REMOVE),
             ]
             .align_y(iced::alignment::Vertical::Center)
         ]
@@ -104,8 +105,11 @@ impl Studio {
                 let remove = action(
                     "Delete answer",
                     Some(say(TalkMsg::RemoveAnswer(at, usize::from(on)))),
-                );
-                card = card.push(row![muted(answers(on)), remove].spacing(8));
+                )
+                .width(REMOVE);
+                let head = row![muted(answers(on)), space::horizontal(), remove]
+                    .align_y(iced::alignment::Vertical::Center);
+                card = card.push(head);
                 answer = Some(on);
             }
             let event = match beat {

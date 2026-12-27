@@ -126,12 +126,6 @@ impl Generation {
         &self.library
     }
 
-    /// Where a debugger reads the symbols of this generation: the library of a
-    /// Debug one carries the lines of its code and its variables.
-    pub fn symbols_file(&self) -> &Path {
-        &self.library
-    }
-
     pub fn profile(&self) -> Profile {
         self.manifest.profile
     }

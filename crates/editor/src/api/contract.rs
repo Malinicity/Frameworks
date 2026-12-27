@@ -2,13 +2,14 @@
 //! JSON object with `version`, `id`, `verb` and optional `params`. An answer is
 //! a receipt or a refusal, never words that have to be read to tell which.
 
-use super::access::{Limits, Permission};
+use super::access::Limits;
 use super::check::Validated;
 use super::compile::Compiled;
 use super::edit::Edited;
 use super::project::Project;
 use super::query::Answer;
 pub(crate) use super::refusal::{Code, Refusal};
+pub(crate) use super::verb::Verb;
 use crate::storage::Base;
 use builder::{Json, parse_json};
 use visual::document::DocumentId;
@@ -19,134 +20,6 @@ pub(crate) const VERSION: u64 = 1;
 
 /// The longest identity of a request.
 const LONGEST_ID: usize = 128;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Verb {
-    DescribeProject,
-    ListGraphs,
-    ListSymbols,
-    ListNodes,
-    /// What can be added to a graph, as the editor's Palette holds it.
-    ListNodeKinds,
-    /// The stored catalog of the engine and of the project's extensions.
-    ListCatalog,
-    DescribeCatalog,
-    ListPins,
-    ListEdges,
-    DescribeNode,
-    DescribeSymbol,
-    FindReferences,
-    ReadDiagnostics,
-    Validate,
-    /// What differs between two versions of one document.
-    Diff,
-    CreateDocument,
-    EditDocument,
-    /// What the compiler makes of the project. Nothing runs.
-    Compile,
-    /// The same, built into a library with Cargo and the engine.
-    Build,
-    /// The same, put in the project: the artifact is only written by this.
-    Publish,
-    /// The game of the project, packaged as the editor's Export does it.
-    Export,
-    /// The tools of the editor the project holds, with what each asks for.
-    ListTools,
-    /// What a tool would change, and only when asked, the change.
-    RunTool,
-}
-
-impl Verb {
-    pub(crate) const ALL: [Self; 23] = [
-        Self::DescribeProject,
-        Self::ListGraphs,
-        Self::ListSymbols,
-        Self::ListNodes,
-        Self::ListNodeKinds,
-        Self::ListCatalog,
-        Self::DescribeCatalog,
-        Self::ListPins,
-        Self::ListEdges,
-        Self::DescribeNode,
-        Self::DescribeSymbol,
-        Self::FindReferences,
-        Self::ReadDiagnostics,
-        Self::Validate,
-        Self::Diff,
-        Self::CreateDocument,
-        Self::EditDocument,
-        Self::Compile,
-        Self::Build,
-        Self::Publish,
-        Self::Export,
-        Self::ListTools,
-        Self::RunTool,
-    ];
-
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::DescribeProject => "describe_project",
-            Self::ListGraphs => "list_graphs",
-            Self::ListSymbols => "list_symbols",
-            Self::ListNodes => "list_nodes",
-            Self::ListNodeKinds => "list_node_kinds",
-            Self::ListCatalog => "list_catalog",
-            Self::DescribeCatalog => "describe_catalog",
-            Self::Diff => "diff",
-            Self::ListPins => "list_pins",
-            Self::ListEdges => "list_edges",
-            Self::DescribeNode => "describe_node",
-            Self::DescribeSymbol => "describe_symbol",
-            Self::FindReferences => "find_references",
-            Self::ReadDiagnostics => "read_diagnostics",
-            Self::Validate => "validate",
-            Self::CreateDocument => "create_document",
-            Self::EditDocument => "edit_document",
-            Self::Compile => "compile",
-            Self::Build => "build",
-            Self::Publish => "publish",
-            Self::Export => "export",
-            Self::ListTools => "list_tools",
-            Self::RunTool => "run_tool",
-        }
-    }
-
-    /// What a session needs for it, every one asked before anything is done.
-    pub(crate) const fn permissions(self) -> &'static [Permission] {
-        match self {
-            Self::DescribeProject
-            | Self::ListGraphs
-            | Self::ListSymbols
-            | Self::ListNodes
-            | Self::ListNodeKinds
-            | Self::ListCatalog
-            | Self::DescribeCatalog
-            | Self::Diff
-            | Self::ListPins
-            | Self::ListEdges
-            | Self::DescribeNode
-            | Self::DescribeSymbol
-            | Self::FindReferences
-            | Self::ReadDiagnostics
-            | Self::Validate => &[Permission::Read],
-            Self::CreateDocument | Self::EditDocument => &[Permission::Edit],
-            Self::Compile | Self::ListTools => &[Permission::Compile],
-            // Applying what a tool proposes also takes Edit, asked then.
-            Self::Build | Self::RunTool => &[Permission::Compile, Permission::Execute],
-            Self::Publish => &[
-                Permission::Compile,
-                Permission::Execute,
-                Permission::WriteArtifact,
-            ],
-            Self::Export => &[
-                Permission::Compile,
-                Permission::Execute,
-                Permission::WriteArtifact,
-                Permission::Export,
-            ],
-        }
-    }
-}
 
 /// The content of a file, as its length and hash. A document holds no revision
 /// of its own, so this is the revision an edit expects to still find.

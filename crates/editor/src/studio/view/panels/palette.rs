@@ -28,6 +28,9 @@ pub(super) fn explained<'a>(
     tooltip(content, tip.style(theme::popup), tooltip::Position::Left).into()
 }
 
+/// The room of the star, which entries without one keep so that all end alike.
+const STAR: f32 = 32.0;
+
 /// `item` with the star that keeps it at hand.
 pub(super) fn starred<'a>(
     item: impl Into<Element<'a, Message>>,
@@ -35,10 +38,17 @@ pub(super) fn starred<'a>(
     kept: bool,
 ) -> Element<'a, Message> {
     let toggle = Some(Message::Reference(Msg::Favorite(entry)));
-    let star = icon_action(Icon::Star, "", toggle, kept, false);
+    let star = icon_action(Icon::Star, "", toggle, kept, false).width(STAR);
     row![item.into(), star]
         .spacing(2)
         .align_y(iced::alignment::Vertical::Center)
+        .into()
+}
+
+/// `item` that no star keeps, as wide as those that have one.
+pub(super) fn unstarred<'a>(item: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    row![item.into(), space::horizontal().width(STAR)]
+        .spacing(2)
         .into()
 }
 

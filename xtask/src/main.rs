@@ -1,5 +1,6 @@
 mod architecture;
 mod consumer;
+mod installer;
 mod json;
 mod mandatory;
 mod naming;
@@ -233,6 +234,14 @@ fn run(runner: &mut Runner) -> io::Result<()> {
                 runner.note("FRAMEWORKS_LOCAL_VERIFY_PASS (GUI and export NOT_RUN)")
             }
         }
+        Some("installer") if !open => {
+            native::prepare(runner, godot)?;
+            sources::check(runner)?;
+            package::package(runner)?;
+            let out = Path::new("target/package");
+            installer::build(runner, Path::new(package::OUT), out)?;
+            runner.note("FRAMEWORKS_INSTALLER_PASS (verification NOT_RUN)")
+        }
         Some("package") if !open => {
             native::prepare(runner, godot)?;
             sources::check(runner)?;
@@ -261,7 +270,7 @@ fn run(runner: &mut Runner) -> io::Result<()> {
             Ok(())
         }
         _ => Err(failure(
-            "usage: cargo xtask visual|lint|check|test|verify|export [--godot PATH] [--templates PATH] | editor [--godot PATH] [--open] | package [--godot PATH]",
+            "usage: cargo xtask visual|lint|check|test|verify|export [--godot PATH] [--templates PATH] | editor [--godot PATH] [--open] | package [--godot PATH] | installer [--godot PATH]",
         )),
     }
 }

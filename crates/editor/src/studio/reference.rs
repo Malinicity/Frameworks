@@ -11,6 +11,7 @@ mod scripts;
 pub(super) mod tests;
 
 pub(super) use fetch::offered;
+pub(crate) use fetch::sync_catalog;
 pub(super) use pick::{Deed, Pick, Seen, picks};
 pub(super) use scripts::Reading;
 

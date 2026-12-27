@@ -5,7 +5,8 @@
 //! are assigned in world space, so a plan stays valid for any camera and is
 //! rebuilt only when the projection or its outlines change. There is no level
 //! cap: the number of levels is the longest chain of partially covered text.
-//! Text that an opaque body covers completely is not drawn and adds no level.
+//! Text that a body covers completely is not drawn and adds no level: a body
+//! lets too little through for it to be read.
 //!
 //! Cost is `O(n log n)` for indexing plus at most `OCCLUDER_BUDGET` and
 //! `SCAN_BUDGET` comparisons per node and cell. Exhausting a budget only
@@ -54,7 +55,7 @@ fn key(x: i32, y: i32) -> u64 {
     (u64::from(x as u32) << 32) | u64::from(y as u32)
 }
 
-/// An opaque rounded body able to hide what was painted below it.
+/// A rounded body solid enough to hide what was painted below it.
 #[derive(Clone, Copy, Debug)]
 pub struct Cover {
     pub body: Extent,

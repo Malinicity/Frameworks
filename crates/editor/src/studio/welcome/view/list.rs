@@ -7,6 +7,7 @@ use crate::studio::welcome::rows::Row;
 use crate::studio::welcome::{Msg, Request};
 use crate::studio::{Message, Studio};
 use crate::theme;
+use crate::uniform::uniform;
 use iced::widget::text_input;
 use iced::widget::{column, container, mouse_area, opaque, row, scrollable, space, stack, text};
 use iced::{Element, Fill};
@@ -71,7 +72,8 @@ impl Studio {
             };
             tile(held, marks)
         });
-        let tiles = row(tiles).spacing(12).wrap();
+        // The tallest tile sets the height of them all.
+        let tiles = uniform(tiles).spacing(12.0);
         let mut page = mouse_area(
             column![head, scrollable(container(tiles).width(Fill)).height(Fill)]
                 .spacing(12)
@@ -171,7 +173,7 @@ fn menu(held: &Row, writing: bool) -> Element<'_, Message> {
         press(label, message)
             .width(Fill)
             .padding([4, 10])
-            .style(theme::flat)
+            .style(theme::menu_row)
     };
     let mut items = column![
         item("Open", Some(open)).name(&names.open),

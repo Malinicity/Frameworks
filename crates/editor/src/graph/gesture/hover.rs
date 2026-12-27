@@ -96,8 +96,18 @@ pub(super) fn track(
     radius: f32,
     shell: &mut Shell<'_, Message>,
 ) {
-    let target = point.filter(|_| !view.popup_open).and_then(|point| {
-        flagged(view, point).or_else(|| match hit_node(view.graph, point, radius) {
+    let point = point.filter(|_| !view.popup_open);
+    let hit = point.and_then(|point| hit_node(view.graph, point, radius));
+    let over = hit.as_ref().map(|hit| match hit {
+        NodeHit::Body(node) => node.id(),
+        NodeHit::Pin(endpoint, _) => endpoint.node,
+    });
+    if state.over != over {
+        state.over = over;
+        shell.request_redraw();
+    }
+    let target = point.and_then(|point| {
+        flagged(view, point).or_else(|| match hit {
             Some(NodeHit::Pin(endpoint, output)) => Some(Target::Pin(endpoint, output)),
             Some(NodeHit::Body(_)) => None,
             None => hit_wire(view.graph, point, radius).map(Target::Wire),

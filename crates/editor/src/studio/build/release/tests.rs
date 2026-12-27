@@ -24,6 +24,7 @@ fn a_game_is_packaged_only_from_the_project_as_it_was_built() -> Result<(), Stri
         generation: None,
         notes: Vec::new(),
         installed: None,
+        code: None,
         folder: Folder::of(&root).ok_or("no folder")?,
         closed: Vec::new(),
     };

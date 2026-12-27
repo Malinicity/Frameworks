@@ -13,7 +13,7 @@ mod recover;
 
 pub(crate) use origin::of as origin;
 pub use recover::pending;
-pub use recover::{adopt, decline, recover};
+pub use recover::{adopt, decline, recover, recover_within, within};
 
 use super::disk::{self, Fs, classify, staging_path};
 use super::held::{self, Held};

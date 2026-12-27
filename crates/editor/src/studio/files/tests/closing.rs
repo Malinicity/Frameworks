@@ -1,6 +1,8 @@
 //! Closing tabs, documents and the application with unsaved changes.
 
 use super::*;
+use crate::caption;
+use crate::studio::App;
 use crate::studio::files::GraphCommand;
 
 #[test]
@@ -259,5 +261,29 @@ fn a_report_queued_behind_another_decision_stops_the_exit_until_it_is_decided() 
     // Continue Without Report: the notice it went ahead of comes back.
     editor.act(Action::Cancel);
     assert!(matches!(editor.dialog(), Some(Dialog::Notice { .. })));
+    Ok(())
+}
+
+#[test]
+fn closing_from_the_bar_of_the_window_asks_as_exit_does() -> Outcome {
+    let mut editor = Editor::new()?;
+    editor.command(F::New);
+    editor.add();
+    let Editor {
+        studio,
+        scratch: _scratch,
+    } = editor;
+    let mut app = App::Ready(Box::new(studio));
+    drop(app.update(Message::Caption(caption::Action::Close)));
+    let App::Ready(studio) = &app else {
+        return Err(Failure("the editor stopped").into());
+    };
+    assert!(matches!(
+        studio.files.dialog,
+        Some(Dialog::Unsaved {
+            after: After::Exit,
+            ..
+        })
+    ));
     Ok(())
 }

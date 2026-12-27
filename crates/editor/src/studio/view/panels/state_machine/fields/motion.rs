@@ -112,7 +112,8 @@ impl Studio {
                 line = line.push(y);
             }
             let remove = action("Remove point", Some(say(MachineMsg::RemovePoint(at))));
-            fields = fields.push(line.push(remove).wrap());
+            let line = line.push(remove).align_y(iced::alignment::Vertical::Bottom);
+            fields = fields.push(line.wrap());
         }
         fields
             .push(action("+  Point", Some(say(MachineMsg::AddPoint))))

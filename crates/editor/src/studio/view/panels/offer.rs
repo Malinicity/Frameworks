@@ -32,7 +32,7 @@ impl Studio {
                 .width(Fill)
                 .height(Length::Shrink)
                 .padding([7, 8])
-                .style(theme::flat)
+                .style(theme::menu_row)
                 .on_press(Message::Wire(WireAct::Choose(index)));
             items = items.push(explained(item, choice.help()));
         }

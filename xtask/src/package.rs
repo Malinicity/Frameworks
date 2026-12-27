@@ -16,7 +16,7 @@ use std::process::Command;
 
 const TARGET: &str = "x86_64-unknown-linux-gnu";
 const BUILD: &str = "target/package/build";
-const OUT: &str = "target/package/frameworks-editor";
+pub const OUT: &str = "target/package/frameworks-editor";
 /// The licence texts kept in the repository because no crate ships them.
 const KEPT: &str = "crates/editor/licenses";
 /// Crates of one project whose licence only the named one ships.
@@ -314,7 +314,7 @@ fn manifest(runner: &mut Runner, crates: &Crates) -> io::Result<String> {
 }
 
 /// Every file under `folder`, by its path from it with `/`.
-fn packaged(folder: &Path, inside: &str, found: &mut Vec<String>) -> io::Result<()> {
+pub fn packaged(folder: &Path, inside: &str, found: &mut Vec<String>) -> io::Result<()> {
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
         let name = entry.file_name();
@@ -344,6 +344,26 @@ fn sums(out: &Path) -> io::Result<String> {
         return Err(failure(["sha256sum failed: ", said.trim()].concat()));
     }
     String::from_utf8(ran.stdout).map_err(|_| failure("sha256sum answered something else"))
+}
+
+/// The manual `Help › Documentation` opens, kept where the editor looks for it.
+fn manual(root: &Path, out: &Path) -> io::Result<()> {
+    let under = |folder: &Path, name: &str| {
+        name.split('/')
+            .fold(folder.to_path_buf(), |path, part| path.join(part))
+    };
+    let from = root.join("docs").join("manual");
+    let to = out.join("docs").join("manual");
+    let mut pages = Vec::new();
+    packaged(&from, "", &mut pages)?;
+    for page in pages {
+        let copy = under(&to, &page);
+        if let Some(folder) = copy.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        fs::copy(under(&from, &page), copy)?;
+    }
+    Ok(())
 }
 
 pub fn package(runner: &mut Runner) -> io::Result<()> {
@@ -392,6 +412,7 @@ pub fn package(runner: &mut Runner) -> io::Result<()> {
         fs::copy(file, out.join(file))?;
     }
     fs::create_dir_all(out.join("docs"))?;
+    manual(&root, out)?;
     for (from, to) in COPIED {
         fs::copy(from, out.join(to))?;
     }

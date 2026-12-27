@@ -42,7 +42,7 @@ pub use filter::Group;
 pub(in crate::studio) use filter::{Filter, listed};
 pub(in crate::studio) use place::{node as node_place, part_named};
 pub use publish::{Library, Outcome};
-pub(crate) use release::{Consent, Making, listed as listed_changes, told};
+pub(crate) use release::{Consent, Made, Making, listed as listed_changes, told};
 pub use request::{Request, Source};
 pub use target::Target;
 pub(super) use target::target_of;
@@ -287,7 +287,7 @@ impl State {
 }
 
 /// The store of built libraries, beside the recovery folder.
-fn store_root() -> Option<PathBuf> {
+pub(in crate::studio) fn store_root() -> Option<PathBuf> {
     let recovery = crate::storage::draft::directory()?;
     Some(recovery.parent()?.join("build"))
 }

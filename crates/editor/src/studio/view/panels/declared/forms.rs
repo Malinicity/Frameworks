@@ -1,12 +1,13 @@
 //! The Inspector form of each kind of declaration.
 
 use super::signature::Rows;
-use super::{act, field, muted, owner, section, types};
+use super::{act, field, muted, owner, section, types, wide};
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
-use iced::Element;
-use iced::widget::{checkbox, column, pick_list, row, text_input};
+use crate::uniform::uniform;
+use iced::widget::{checkbox, column, pick_list, text, text_input};
+use iced::{Element, Fill};
 use offered::{accesses, owners, uses};
 use visual::authoring::{Authoring, Refactor};
 use visual::graph::{DataType, Kind, Listen, SymbolId};
@@ -45,7 +46,7 @@ pub(in crate::studio::view::panels) fn chooser<'a>(
             move |choice: Choice| act(choose(choice.id)),
             pick_list(choices, selected, move |choice| act(choose(choice.id)))
                 .text_size(12)
-                .width(190),
+                .width(Fill),
         ),
     )
 }
@@ -84,7 +85,7 @@ fn membership<'a>(
                     act(Act::Visibility(choice))
                 })
                 .text_size(12)
-                .width(190),
+                .width(Fill),
             ),
         ));
         rows = rows.push(muted(
@@ -158,7 +159,7 @@ impl Studio {
             let title = "Structure";
             let form = self.typed_form(symbols, id, title, Rows::FIELDS, &uses);
             let table = act(Act::Create(NewSymbol::Table(id)));
-            let table = action("+  New table of these", Some(table));
+            let table = wide(action("+  New table of these", Some(table)));
             return Some(column![form, table].spacing(10).into());
         }
         if symbols.enumeration(id).is_some() {
@@ -179,14 +180,13 @@ impl Studio {
                 section("Signal"),
                 self.name_field(),
                 membership(symbols, signal.owner, signal.visibility, true),
-                row![
+                uniform([
                     action("Add Emit", Some(act(Act::Place(Kind::Emit(id))))),
                     action("Add Handler", Some(act(Act::Place(Kind::Handler(id))))),
                     action("Add Await", Some(act(Act::Place(Kind::Await(id))))),
                     action("Add Connect", Some(act(Act::Place(Kind::Listen(joins))))),
-                ]
-                .spacing(6)
-                .wrap(),
+                ])
+                .fill(),
                 self.port_form(symbols, Rows::SIGNAL, None),
             ];
             return Some(self.finish(form, id));
@@ -206,12 +206,11 @@ impl Studio {
                     "Macro"
                 }),
                 self.name_field(),
-                row![
+                uniform([
                     action("Open body", Some(act(Act::OpenBody(id)))),
                     action("Add use", Some(act(Act::Place(Kind::Expand(id))))),
-                ]
-                .spacing(6)
-                .wrap(),
+                ])
+                .fill(),
                 self.port_form(symbols, Rows::INPUTS, Some(Rows::OUTPUTS)),
             ];
             return Some(self.finish(form, id));
@@ -239,14 +238,13 @@ impl Studio {
         rows: Rows,
         nodes: &[(&'static str, Kind)],
     ) -> Element<'a, Message> {
-        let mut uses = row![].spacing(6);
-        for (label, kind) in nodes {
-            uses = uses.push(action(label, Some(act(Act::Place(*kind)))));
-        }
+        let uses = nodes
+            .iter()
+            .map(|&(label, kind)| action(label, Some(act(Act::Place(kind)))));
         let form = column![
             section(title),
             self.name_field(),
-            uses.wrap(),
+            uniform(uses).fill(),
             self.port_form(symbols, rows, None),
         ];
         self.finish(form, id)
@@ -291,20 +289,19 @@ impl Studio {
                 .map(|_| waiting(id, function.purity)),
             (function.dispatch == Dispatch::Scripts).then(|| retired(id)),
             super::remote::form(authoring, function),
-            row![
+            uniform([
                 action("Open body", Some(act(Act::OpenBody(id)))),
                 action("Add call", Some(act(Act::Place(Kind::Call(id))))),
                 action(
                     "Add return",
                     inside.then(|| act(Act::Place(Kind::Return(id))))
                 ),
-            ]
-            .spacing(6)
-            .wrap(),
-            action(
+            ])
+            .fill(),
+            wide(action(
                 "+  New local variable",
                 Some(act(Act::Create(NewSymbol::Local(id))))
-            ),
+            )),
         ];
         if function.owner.is_some() {
             let mut targets = Vec::from([Choice {
@@ -350,14 +347,14 @@ impl Studio {
                     .on_submit(act(Act::CommitValue))
                     .padding([6, 8])
                     .size(12)
-                    .width(190),
+                    .width(Fill),
             ),
         };
         let place: Element<'a, Message> = match variable.scope {
             Scope::Local(function) => {
                 let owner = symbols.function(function);
                 let name = owner.and_then(|owner| authoring.name(owner.graph));
-                super::property("Local to", name.map_or("Local", |name| name))
+                field("Local to", text(name.map_or("Local", |name| name)).size(12))
             }
             Scope::Member => membership(symbols, None, variable.visibility, false),
             Scope::Class(class) => membership(symbols, Some(class), variable.visibility, false),
@@ -379,7 +376,7 @@ impl Studio {
                         |choice| act(Act::Retype(choice.ty))
                     )
                     .text_size(12)
-                    .width(190)
+                    .width(Fill)
                 )
             ),
             field("Default", default),
@@ -388,15 +385,14 @@ impl Studio {
             visual::graph::DataType::Object(class) => {
                 let offered = variable.default != visual::graph::Literal::Null(class);
                 let press = offered.then(|| act(Act::Null));
-                Some(field("", action("Set to null", press)))
+                Some(field("", wide(action("Set to null", press))))
             }
             _ => None,
         };
         let offered = accesses(variable.scope);
-        let mut nodes = row![].spacing(6);
-        for (label, kind) in uses(variable.id, variable.scope) {
-            nodes = nodes.push(action(label, Some(act(Act::Place(kind)))));
-        }
+        let placed = uses(variable.id, variable.scope).into_iter();
+        let placed = placed.map(|(label, kind)| action(label, Some(act(Act::Place(kind)))));
+        let nodes = uniform(placed).fill();
         let rest: [Element<'a, Message>; 5] = [
             field(
                 "Access",
@@ -409,7 +405,7 @@ impl Studio {
                         act(Act::Access(access))
                     })
                     .text_size(12)
-                    .width(190),
+                    .width(Fill),
                 ),
             ),
             muted("Press Enter to apply a name or a default value."),

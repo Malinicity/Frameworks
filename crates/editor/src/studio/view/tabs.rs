@@ -1,24 +1,25 @@
 //! Open graph tabs and the saved state of their documents.
 
-use super::{Icon, flat, icon_action};
+use super::{Icon, chip, icon_action};
 use crate::access::button;
 use crate::studio::{GraphTab, Message, Studio};
 use crate::theme;
-use iced::widget::{row, scrollable, space, text};
-use iced::{Element, Fill};
+use crate::uniform::uniform;
+use iced::widget::{container, row, scrollable, space, stack, text};
+use iced::{Element, Fill, Padding};
+
+/// What the label of a tab leaves free for its close button.
+const CLOSE_ROOM: f32 = 34.0;
 
 impl Studio {
     pub(super) fn tab_strip(&self) -> Element<'_, Message> {
-        let mut tabs: iced::widget::Row<'_, Message> =
-            row![].spacing(3).align_y(iced::alignment::Vertical::Center);
         let several = self.workspace.documents().len() > 1;
-        for tab in self.workspace.tabs() {
-            tabs = tabs.push(self.tab(*tab, several));
-        }
-        let add: Element<'_, Message> = icon_action(Icon::Plus, "", None, false, false)
-            .name("New tab")
-            .into();
-        tabs = tabs.push(add);
+        let open = self.workspace.tabs().iter();
+        let open = uniform(open.map(|tab| self.tab(*tab, several))).spacing(3.0);
+        let add = icon_action(Icon::Plus, "", None, false, false).name("New tab");
+        let tabs = row![open, add]
+            .spacing(3)
+            .align_y(iced::alignment::Vertical::Center);
         row![
             scrollable(tabs)
                 .direction(scrollable::Direction::Horizontal(
@@ -52,14 +53,21 @@ impl Studio {
                 content = content.push(text("●").size(9).color(theme::colors().accent));
             }
         }
-        row![
-            button(content)
-                .padding([5, 8])
-                .style(if active { theme::selected } else { theme::flat })
-                .on_press(Message::OpenGraph(tab)),
-            flat("×", Some(Message::CloseGraph(tab)), false).name("Close tab"),
-        ]
-        .into()
+        // Every tab is as wide as the widest: what it says is centred in it and
+        // its close button lies over its right end.
+        let open = button(container(content).align_x(iced::alignment::Horizontal::Center))
+            .padding(Padding {
+                top: 5.0,
+                bottom: 5.0,
+                left: 8.0,
+                right: CLOSE_ROOM,
+            })
+            .style(theme::tab(active))
+            .on_press(Message::OpenGraph(tab));
+        let close = chip("×", Some(Message::CloseGraph(tab)), false)
+            .name("Close tab")
+            .style(theme::flat);
+        stack![open, container(close).align_right(Fill).center_y(Fill)].into()
     }
 
     /// Name and saved state of the active document, for the status bar.

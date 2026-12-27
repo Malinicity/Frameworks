@@ -19,7 +19,8 @@ impl Place {
         match self.targets.first() {
             Some(Target::State { .. }) => "Stopped · the game is held before the state acts",
             Some(Target::Part { .. }) => "Stopped · the game is held in a part of a tree or query",
-            _ => "Stopped · the game is held before the node acts",
+            Some(_) => "Stopped · the game is held before the node acts",
+            None => "Stopped · the game is held outside the code of a node",
         }
     }
 }

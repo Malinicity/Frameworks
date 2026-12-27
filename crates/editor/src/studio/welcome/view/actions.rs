@@ -11,16 +11,17 @@ use crate::studio::view::{environment, frame};
 use crate::studio::welcome::{Msg, Request, Step};
 use crate::studio::{Message, Studio, reference};
 use crate::theme;
-use iced::widget::{column, container, row, scrollable, text};
+use crate::uniform::uniform;
+use iced::widget::{column, container, scrollable, text};
 use iced::{Element, Fill};
 
 const WIDTH: u32 = 250;
 
 fn entry<'a>(label: &'a str, message: Message, on: bool) -> Element<'a, Message> {
-    button(text(label).size(13))
+    button(text(label).size(13).width(Fill).center())
         .width(Fill)
         .padding([7, 10])
-        .style(if on { theme::selected } else { theme::flat })
+        .style(if on { theme::selected } else { theme::raised })
         .on_press(message)
         .into()
 }
@@ -48,17 +49,13 @@ impl Studio {
             let shown = column![
                 frame::category("Startup project"),
                 muted(storage::display(root)).wrapping(text::Wrapping::Glyph),
-                press("Open Startup Project", Some(open)),
+                uniform([press("Open Startup Project", Some(open)).padding([7, 10])]).fill(),
             ]
             .spacing(6);
             body = body.push(shown);
         }
-        body = body.push(
-            container(environment(&self.authoring))
-                .padding(10)
-                .width(Fill)
-                .style(theme::panel),
-        );
+        // Not boxed: its button is as wide as the entries above it.
+        body = body.push(environment(&self.authoring));
         container(scrollable(body.padding(10)).height(Fill))
             .width(WIDTH)
             .height(Fill)
@@ -81,12 +78,12 @@ impl Studio {
             }
             let prepare = Message::Reference(reference::Msg::Prepare);
             let inspect = hub(Msg::Ask(again.clone()));
-            let buttons = row![
+            let buttons = uniform([
                 primary("Inspect Project Again", Some(inspect)),
                 press("Prepare Godot 4.8 catalog", Some(prepare)),
-            ]
-            .spacing(8);
-            shown = shown.push(buttons.wrap());
+            ])
+            .spacing(8.0);
+            shown = shown.push(buttons);
         }
         container(shown)
             .padding(12)

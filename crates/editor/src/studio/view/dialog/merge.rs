@@ -5,9 +5,19 @@ use super::{Buttons, WIDE, answers, card, closes, message_text, split};
 use crate::studio::Message;
 use crate::studio::files::{Control, Review};
 use crate::theme;
+use crate::uniform::uniform;
 use iced::widget::{column, container, row, scrollable, text};
 use iced::{Element, Fill};
 use visual::document::Side;
+
+/// What each column of buttons takes, so that the rows line up.
+const SHOW_WIDTH: u32 = 70;
+const SIDE_WIDTH: u32 = 130;
+
+/// The place of a button in a row; an empty one keeps the column.
+fn slot<'a>(button: Option<Element<'a, Message>>, width: u32) -> Element<'a, Message> {
+    container(uniform(button).fill()).width(width).into()
+}
 
 pub(super) fn review(review: &Review, buttons: Buttons) -> Element<'_, Message> {
     let mut list = column![].spacing(6);
@@ -33,10 +43,13 @@ pub(super) fn review(review: &Review, buttons: Buttons) -> Element<'_, Message> 
         ]
         .spacing(10)
         .align_y(iced::alignment::Vertical::Center);
-        if review.place(index).is_some() {
-            line = line.push(buttons.secondary("Show", Control::MergeShow(index)));
-        }
-        list = list.push(line.push(buttons.secondary(choice, Control::MergeSide(index))));
+        let show = review
+            .place(index)
+            .is_some()
+            .then(|| buttons.secondary("Show", Control::MergeShow(index)));
+        let side = buttons.secondary(choice, Control::MergeSide(index));
+        line = line.push(slot(show, SHOW_WIDTH));
+        list = list.push(line.push(slot(Some(side), SIDE_WIDTH)));
     }
     list = list.push(
         text(if review.incoming.is_empty() {
@@ -51,8 +64,13 @@ pub(super) fn review(review: &Review, buttons: Buttons) -> Element<'_, Message> 
         let mut line = row![text(change).size(12).width(Fill)]
             .spacing(10)
             .align_y(iced::alignment::Vertical::Center);
-        if review.place(index).is_some() {
-            line = line.push(buttons.secondary("Show", Control::MergeShow(index)));
+        let show = review
+            .place(index)
+            .is_some()
+            .then(|| buttons.secondary("Show", Control::MergeShow(index)));
+        line = line.push(slot(show, SHOW_WIDTH));
+        if !review.clashes.is_empty() {
+            line = line.push(slot(None, SIDE_WIDTH));
         }
         list = list.push(line);
     }

@@ -82,6 +82,8 @@ Preserve the approved dark design, layout, icons and behavior. Verify affected i
 
 **Try it on the owner's PC, never with probes.** Every change that can be observed is tried in the real application on the owner's PC, with computer control: launch it on a disposable project, act on it and read what the screen and the files show. Write no probe to observe behavior instead, meaning a throwaway program, instrumented build, harness or temporary test. Tests that stay as regression or contract checks are not probes and do not replace the trial. Without computer control, report the trial as `NOT_RUN`.
 
+**On the owner's real desktop.** Trials run on the owner's own COSMIC Wayland session, with the application started as the owner starts it. Never use a test X server, a nested or virtual display or any other screen the owner does not use: it may have no window manager and it does not show the window the owner gets. If a gesture or a capture cannot be done on the real desktop, report it as `NOT_RUN`.
+
 ## 11. Select checks by impact
 
 Choose by scope. Verify actual coverage in `.cargo/config.toml` and `xtask/src/main.rs` before relying on a command.

@@ -4,15 +4,27 @@ How to build, run and verify Frameworks, and where things live. The [README](../
 
 ## Requirements
 
-Linux x86_64 with a Wayland or X11 desktop and a Vulkan or OpenGL driver, Rust through rustup (the repository pins 1.100.1), and a C/C++ compiler with the C library's development files (`gcc` and `glibc` from your distribution). Building the editor does not need Godot. Building or running a graph needs Godot 4.8 stable (the distribution's package or the official build).
+Git and Rust through rustup (the repository pins 1.100.1), and:
+
+- **Linux x86_64**: GLIBC 2.44 or newer, a Wayland or X11 desktop, a Vulkan or OpenGL driver, `gcc` and the glibc development files (`gcc` and `glibc` from your distribution).
+
+Building the editor does not need Godot. Building or running a graph needs Godot 4.8 stable: the distribution's package or the official build.
 
 ## Build and start the editor
 
-From the folder of this repository:
+```bash
+git clone -b Frameworks-Linux https://github.com/Malinicity/Frameworks.git
+```
 
 ```bash
-cargo run --locked -p editor
+cd Frameworks
 ```
+
+```bash
+cargo xtask editor --godot "<path to Godot 4.8>" --open
+```
+
+This also builds the editor's development library, which the environment check and the check that a built game loads need. `cargo run --locked -p editor` alone does not build it.
 
 The first build of a game compiles the Godot bindings and takes much longer than the next ones. Game libraries are built offline: when a dependency has not been downloaded yet, or a tool is missing, the failed build offers **Set up authoring**, which opens the environment check in Preferences.
 
@@ -39,8 +51,10 @@ cargo run --locked -p editor -- compile --project /path/to/game --godot /usr/bin
 ```
 
 ```bash
-cargo run --locked -p editor -- export --project /path/to/game --godot /usr/bin/godot --profile release --preset "Linux" --output /path/to/build/game.x86_64
+cargo run --locked -p editor -- export --project /path/to/game --godot /usr/bin/godot --profile release --preset Linux --output /path/to/build/game.x86_64
 ```
+
+`--preset` is the name of a preset in the project's `export_presets.cfg`. A project made by New Project has `Linux`, which is also what Godot calls a Linux preset added there unless you rename it.
 
 Building runs the engine and code of the project, so it has to be a project already allowed to run in the editor, or `--trust` has to say so. Exporting over a game that is already there needs `--replace`.
 
@@ -64,7 +78,7 @@ cargo lint
 cargo build --locked -p editor
 ```
 
-`cargo xtask visual` checks formatting, the source limits of every crate, and runs Clippy and the tests of `visual`, `editor`, `gas_core` and `xtask`. It runs no engine: the editor tests that need one (the `with_engine` modules) are left out there and run with `cargo xtask test` and `cargo xtask verify`. `cargo lint` also covers the native crates and needs Godot.
+`cargo xtask visual` checks formatting, the source limits of the crates under `crates/`, and runs Clippy and the tests of `visual`, `editor`, `gas_core` and `xtask`. It runs no engine: the editor tests that need one (the `with_engine` modules) are left out there and run with `cargo xtask test` and `cargo xtask verify`. `cargo lint` also covers the native crates and needs Godot.
 
 The whole suite also needs the official Godot 4.8 export templates, under `target/templates` or where `FRAMEWORKS_AOT_TEMPLATES` says. Without them the export test fails.
 
@@ -107,6 +121,14 @@ Build the editor to run it on another machine (into `target/package/frameworks-e
 ```bash
 cargo xtask package
 ```
+
+Build the Linux installer from that package (into `target/package`, as `FrameworksSetup-<version>`):
+
+```bash
+cargo xtask installer
+```
+
+The installer is Rust, like the rest of Frameworks. What the computer lacks is checked by the editor itself (`editor requirements`). Run the installer to open it, or from a terminal with `--silent --accept-licenses`. It installs to `~/.local/opt/frameworks`, adds `frameworks-editor` to `~/.local/bin` and a desktop entry, installs rustup, Rust 1.100.1 and Godot 4.8 when missing after you accept their licenses, and names the system packages that lack with the command for you to run; it never asks for administrator rights. `frameworks-editor uninstall`, or the **Uninstall Frameworks** entry, removes the program, what the installer installed and the settings; projects are not touched.
 
 Close the Godot project before rebuilding the library. Plain Cargo commands and IDE builds of the whole workspace do not go through xtask, so they need `GDRUST_GODOT_BIN` in their environment:
 

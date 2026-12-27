@@ -187,7 +187,6 @@ pub(crate) fn debugged(role: &str) -> io::Result<Launch> {
         arguments: arguments.iter().map(Into::into).collect(),
         log: PathBuf::from("/dev/null"),
         library: None,
-        symbols: Vec::new(),
         pause: Arc::new(AtomicBool::new(false)),
     })
 }
@@ -255,6 +254,53 @@ pub(crate) fn library() -> io::Result<(PathBuf, u64)> {
     let found = elf::exported(&std::fs::read(path)?, [function]);
     let [offset] = found.ok_or(io::ErrorKind::NotFound)?;
     Ok((PathBuf::from(path), offset))
+}
+
+/// Where the system's `sched_yield` is: its library, and how far into it.
+pub(crate) fn yielding() -> io::Result<(PathBuf, u64)> {
+    // SAFETY: the name is a C string, looked up in what is already loaded.
+    let function = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"sched_yield".as_ptr()) };
+    let address = function as u64;
+    let holds = |line: &&str| {
+        let span = line.split(' ').next().and_then(|held| held.split_once('-'));
+        let read = |held| u64::from_str_radix(held, 16).ok();
+        let span = span.and_then(|(start, end)| read(start).zip(read(end)));
+        span.is_some_and(|(start, end)| (start..end).contains(&address))
+    };
+    let maps = std::fs::read_to_string("/proc/self/maps")?;
+    let line = maps.lines().find(holds);
+    let path = line
+        .and_then(|line| line.find('/').and_then(|at| line.get(at..)))
+        .ok_or(io::ErrorKind::NotFound)?;
+    let found = elf::exported(&std::fs::read(path)?, ["sched_yield"]);
+    let [offset] = found.ok_or(io::ErrorKind::NotFound)?;
+    Ok((PathBuf::from(path), offset))
+}
+
+/// The line of the call in `into_the_system`.
+pub(crate) const SYSTEM_CALL: u32 = line!() + 6;
+
+/// A call into the system's own code, which the next line follows.
+#[inline(never)]
+pub(crate) fn into_the_system() {
+    // SAFETY: takes nothing and keeps nothing.
+    let _ = unsafe { libc::sched_yield() };
+    black_box(());
+}
+
+/// What the system's sort calls back, on the way to the system again.
+extern "C" fn compared(_: *const libc::c_void, _: *const libc::c_void) -> libc::c_int {
+    into_the_system();
+    0
+}
+
+/// A call that leaves this program for the system and comes back into it.
+#[inline(never)]
+pub(crate) fn called_back_by_the_system() {
+    let mut items = black_box([2u8, 1]);
+    // SAFETY: two one-byte items, and a comparison that reads neither.
+    unsafe { libc::qsort(items.as_mut_ptr().cast(), items.len(), 1, Some(compared)) };
+    black_box(items);
 }
 
 /// Call `touched` in a new process and then here.

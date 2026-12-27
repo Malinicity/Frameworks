@@ -1,17 +1,48 @@
 //! What the document declares, as Explorer rows and as Palette entries.
 
+use super::super::palette::unstarred;
 use super::classes::sees_time;
-use super::{act, answers, catalog_item, contains_ascii, flat_owned, indented, muted, owner};
+use super::{INDENT, act, answers, catalog_item, contains_ascii, indented, muted, owner};
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::node_palette::{self, is_object, labelled};
 use crate::studio::symbols::Group;
-use crate::studio::view::flat;
+use crate::studio::view::chip;
 use crate::studio::{Message, Studio};
-use iced::Element;
+use crate::theme;
 use iced::widget::{column, container, text};
+use iced::{Element, Fill, Padding};
 use visual::authoring::Authoring;
 use visual::graph::{Kind, SymbolId};
 use visual::semantic::{ClassSort, Held, NativeSort, Scope, Variable};
+
+/// A row of one heading: the indentation is inside it, so that every row starts
+/// and ends where the others of the tree do.
+fn listed(
+    label: String,
+    message: Message,
+    selected: bool,
+    grab: Option<Message>,
+) -> Element<'static, Message> {
+    let row = crate::access::button(text(label).size(12));
+    let row = match grab {
+        Some(grab) => row.on_grab(grab),
+        None => row,
+    };
+    row.padding(Padding {
+        top: 6.0,
+        bottom: 6.0,
+        left: INDENT + 8.0,
+        right: 8.0,
+    })
+    .width(Fill)
+    .style(if selected {
+        theme::selected
+    } else {
+        theme::raised
+    })
+    .on_press(message)
+    .into()
+}
 
 impl Studio {
     pub(in crate::studio) fn authoring(&self) -> Option<&Authoring> {
@@ -205,17 +236,21 @@ impl Studio {
             if contains_ascii(&label, &self.sought) {
                 let variable = symbols.variables.iter().any(|held| held.id == id);
                 let grab = variable.then(|| act(Act::Carry(id)));
-                let entry = flat_owned(label, act(Act::Select(id)), selected == Some(id), grab);
-                rows = rows.push(indented(entry));
+                rows = rows.push(listed(
+                    label,
+                    act(Act::Select(id)),
+                    selected == Some(id),
+                    grab,
+                ));
             }
         }
         for (label, kind) in self.offered(group) {
-            rows = rows.push(indented(flat(label, Some(act(Act::Create(kind))), false)));
+            rows = rows.push(chip(label, Some(act(Act::Create(kind))), false).width(Fill));
         }
         if group == Group::Types {
             for (label, document, class) in self.importable() {
                 let import = act(Act::Import(document, class));
-                rows = rows.push(indented(flat_owned(label, import, false, None)));
+                rows = rows.push(listed(label, import, false, None));
             }
         }
         rows.into()
@@ -265,11 +300,8 @@ impl Studio {
     ) -> Element<'_, Message> {
         let mut items = column![].spacing(4);
         for (label, kind) in self.declared_shown() {
-            items = items.push(catalog_item(
-                label,
-                kind.category(),
-                add.then_some(Message::Add(kind)),
-            ));
+            let message = add.then_some(Message::Add(kind));
+            items = items.push(unstarred(catalog_item(label, kind.category(), message)));
         }
         items.into()
     }

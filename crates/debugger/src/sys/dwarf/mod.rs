@@ -172,6 +172,8 @@ impl Target {
 #[cfg(test)]
 mod tests {
     use super::Target;
+    use std::io::Write;
+    use std::time::Instant;
 
     /// A library can be unloaded and mapped again where it was.
     #[test]
@@ -184,6 +186,71 @@ mod tests {
         }
         assert!(target.unload_symbols(0x7000_0000).is_err());
         Ok(())
+    }
+
+    /// What indexing a file takes, written to the error output. The file is
+    /// the one `DEBUGGER_INDEXED_LIBRARY` names, or this test program, whose
+    /// lines must then be found:
+    /// `cargo test -p debugger indexing_cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement over a large file"]
+    fn indexing_cost() -> std::io::Result<()> {
+        const BASE: u64 = 0x7000_0000;
+        let named = std::env::var_os("DEBUGGER_INDEXED_LIBRARY");
+        let own = named.is_none();
+        let path = match named {
+            Some(path) => std::path::PathBuf::from(path),
+            None => std::env::current_exe()?,
+        };
+        let size = std::fs::metadata(&path)?.len() / 1024;
+        let mut target = Target::own()?;
+        let (before, _) = resident()?;
+        let mut taken = [0u128; 5];
+        let mut held = 0;
+        for (round, slot) in taken.iter_mut().enumerate() {
+            if round > 0 {
+                target.unload_symbols(BASE)?;
+            }
+            let start = Instant::now();
+            target.load_symbols(BASE, &path)?;
+            *slot = start.elapsed().as_millis();
+            if round == 0 {
+                held = resident()?.0.saturating_sub(before);
+            }
+        }
+        let (_, peak) = resident()?;
+        if own {
+            let line = line!();
+            let address = target.address_of("sys/dwarf/mod.rs", line - 1);
+            let address = address?.ok_or(std::io::ErrorKind::NotFound)?;
+            let found = target.line_at(address)?.map(|(_, line)| line);
+            assert_eq!(found, Some(line - 1));
+        }
+        let told = [
+            "file KiB ",
+            &size.to_string(),
+            ", index ms in turn ",
+            &taken.map(|ms| ms.to_string()).join(" "),
+            ", resident KiB held after the first ",
+            &held.to_string(),
+            ", peak of the process ",
+            &peak.to_string(),
+            "\n",
+        ];
+        std::io::stderr().write_all(told.concat().as_bytes())
+    }
+
+    /// The memory of this process that is resident now, and the most that was,
+    /// in KiB.
+    fn resident() -> std::io::Result<(u64, u64)> {
+        let status = std::fs::read_to_string("/proc/self/status")?;
+        let of = |name: &str| {
+            let mut lines = status.lines();
+            let held = lines.find_map(|line| line.strip_prefix(name))?;
+            held.split_whitespace().next()?.parse().ok()
+        };
+        let both = of("VmRSS:").zip(of("VmHWM:"));
+        both.ok_or_else(|| std::io::ErrorKind::InvalidData.into())
     }
 
     #[test]

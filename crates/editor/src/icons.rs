@@ -1,4 +1,3 @@
-use crate::studio::Message;
 use iced::advanced::graphics::geometry::Renderer as _;
 use iced::advanced::widget::tree;
 use iced::advanced::{Layout, Renderer as _, Widget, layout, renderer};
@@ -30,6 +29,8 @@ pub enum Icon {
     Gear,
     Book,
     Star,
+    Square,
+    Cross,
 }
 
 impl Icon {
@@ -158,6 +159,8 @@ impl Icon {
             ],
             Self::Plus => &[&[(12., 5.), (12., 19.)], &[(5., 12.), (19., 12.)]],
             Self::Minus => &[&[(5., 12.), (19., 12.)]],
+            Self::Square => &[&[(5., 5.), (19., 5.), (19., 19.), (5., 19.), (5., 5.)]],
+            Self::Cross => &[&[(6., 6.), (18., 18.)], &[(18., 6.), (6., 18.)]],
             Self::Down => &[&[(5., 8.), (12., 15.), (19., 8.)]],
             Self::Layers => &[
                 &[(2., 8.), (12., 3.), (22., 8.), (12., 13.), (2., 8.)],
@@ -235,7 +238,7 @@ impl Icon {
         }
     }
 
-    pub fn view(self, color: Color) -> Element<'static, Message> {
+    pub fn view<M: 'static>(self, color: Color) -> Element<'static, M> {
         Element::new(IconView { icon: self, color })
     }
 
@@ -321,7 +324,7 @@ struct IconState {
     cache: Cache,
 }
 
-impl Widget<Message, Theme, Renderer> for IconView {
+impl<M> Widget<M, Theme, Renderer> for IconView {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<RefCell<IconState>>()
     }

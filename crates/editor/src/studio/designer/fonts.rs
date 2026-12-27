@@ -89,7 +89,26 @@ const fn stretch(held: fontdb::Stretch) -> Stretch {
 #[cfg(test)]
 mod tests {
     use super::{PreviewFont, load};
+    use iced::advanced::graphics::text::{cosmic_text::fontdb, font_system};
     use iced::font::{Family, Weight};
+
+    /// The bytes and family of a bold font the system has installed: the first
+    /// face of its file, so that it is the one `load` reads.
+    fn system_bold() -> Option<(Vec<u8>, String)> {
+        let mut system = font_system().write().ok()?;
+        let db = system.raw().db();
+        db.faces()
+            .filter(|face| {
+                face.weight == fontdb::Weight::BOLD
+                    && face.index == 0
+                    && !matches!(face.source, fontdb::Source::Binary(_))
+            })
+            .find_map(|face| {
+                let (family, _) = face.families.first()?;
+                let data = db.with_face_data(face.id, |data, _| data.to_vec())?;
+                Some((data, family.clone()))
+            })
+    }
 
     fn file(data: Vec<u8>) -> PreviewFont {
         PreviewFont {
@@ -99,16 +118,16 @@ mod tests {
     }
 
     #[test]
-    fn a_font_file_is_drawn_by_its_family_and_what_is_none_is_not() -> std::io::Result<()> {
-        // A font most desktops carry, found the way the desktop finds it.
-        let found = std::process::Command::new("fc-match")
-            .args(["--format=%{file}", "DejaVu Sans:bold"])
-            .output()?;
-        let found = std::path::PathBuf::from(String::from_utf8_lossy(&found.stdout).as_ref());
-        let bold = file(std::fs::read(found)?);
+    fn a_font_file_is_drawn_by_its_family_and_what_is_none_is_not() -> Result<(), &'static str> {
+        let (data, expected) = system_bold()
+            .ok_or("no bold system font in the font database: install one to run this test")?;
+        let bold = file(data);
         let first = load(&bold).font;
-        let family = first.map(|font| (font.family, font.weight));
-        assert_eq!(family, Some((Family::Name("DejaVu Sans"), Weight::Bold)));
+        let drawn = first.and_then(|font| match font.family {
+            Family::Name(name) => Some((name, font.weight)),
+            _ => None,
+        });
+        assert_eq!(drawn, Some((expected.as_str(), Weight::Bold)));
         // Given once: the second time it is the same font, not another copy of its name.
         assert_eq!(load(&bold).font, first);
         assert_eq!(load(&file(b"not a font".to_vec())).font, None);

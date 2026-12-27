@@ -18,6 +18,8 @@ mod swap;
 pub(crate) mod tests;
 
 pub use alias::{Alias, compare as compare_files};
+#[cfg(test)]
+pub(crate) use disk::cut::refusing;
 pub use disk::{
     Disk, Failed, Fs, Published, Warning, admit_format, classify, load, observe, publish,
 };

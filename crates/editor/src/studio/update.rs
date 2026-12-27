@@ -5,7 +5,7 @@ use super::files::{Action, Dialog};
 use super::reference::Msg::{Seek, Taken};
 use super::{MenuKey, Message, Studio, keys};
 use crate::graph::CameraRequest;
-use held::leaves_the_build_alone;
+use held::{leaves_the_build_alone, passes_a_dialog};
 use iced::{Task, widget::operation};
 use visual::graph::{Edit, GraphError};
 
@@ -146,11 +146,8 @@ impl Studio {
         if self.files.dialog.is_some() && !unprompted {
             match &message {
                 Message::DismissPopup => return self.file_action(Action::Cancel),
-                Message::File(_) | Message::FocusStep(_) | Message::DockScroll(..) => {}
-                // The preferences and the build settings have these buttons.
-                Message::Contrast | Message::Build(super::build::Msg::Profile) => {}
-                // A pending file decision owns the interaction.
-                _ => return Task::none(),
+                behind if !passes_a_dialog(behind) => return Task::none(),
+                _ => {}
             }
         }
         let revision = self.session().revision();
@@ -245,6 +242,7 @@ impl Studio {
             }
             Message::Access(_)
             | Message::Resize(_)
+            | Message::Caption(_)
             | Message::Authoring(_)
             | Message::Assets(_)
             | Message::ResourceTools(_)

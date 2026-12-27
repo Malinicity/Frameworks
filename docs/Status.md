@@ -1,6 +1,15 @@
 # Status
 
-What Frameworks does today and what it does not do yet, as of 2026-12-26. Early development, Linux x86_64 only, no release. The evidence behind these statements is in [Editor_Retest.md](Editor_Retest.md).
+What Frameworks does today and what it does not do yet, as of 2026-12-26. Early development. `cargo xtask installer` builds the Linux installer. The evidence behind these statements is in [Editor_Retest.md](Editor_Retest.md).
+
+## Platforms
+
+Frameworks is native on two systems, and each version makes games for its own:
+
+- **Windows x86_64**, on the `main` branch.
+- **Linux x86_64**, on the `Frameworks-Linux` branch: GLIBC 2.44 or newer, a Wayland or X11 desktop, a Vulkan or OpenGL driver, and `gcc` with the glibc development files. A player of an exported game needs GLIBC 2.44 or newer.
+
+This page describes the Linux version.
 
 ## What works today
 
@@ -31,7 +40,7 @@ A native desktop editor (Iced 0.14, wgpu) over an engine-independent Rust model,
 - **Items, quests and dialogues**: `inventory_core`, `quest_core` and `dialogue_core` work on top of GAS_Core and share one snapshot format. `rpg_godot` gives a game three nodes over them: `ItemBag` (grid, weight, slots, equipment), `QuestJournal` (objectives, requirements, timers, rewards) and `DialogueRunner` (lines, answers, typed answers, waits, calls between dialogues, events, numbers kept for good, marks in a line such as a pause or an effect).
 - **State trees**: authored in the State Tree tab (rules, events, delays, conditions, variables, child choice, linked trees, held tags), compiled to Rust and run by `StateTreeRunner`, or written by hand over `states_core`. They save and restore, emit signals and can be driven from graphs. See [States_Core_Design_ADR.md](States_Core_Design_ADR.md).
 - **Spatial queries**: authored in the Query tab, in 2D and 3D, over rings, annuli, grids, cones or targets, scored by distance, height, sight, room, path and projection, answering with the best, the top few or a random one of the best. A task of a tree or a graph runs them.
-- **Game rules in the editor**: tables for attributes, tags, effects, abilities, items, quests, slots, rewards and bag rules, and a dialogue graph kind with branches on items, quests, attributes and held tags, all written as Rust by *Build > Write Game Content*. A document with such content links the cores into the game's own library; one without stays as small as before. *Tools > GAS_Core Browser* lists what a document declares.
+- **Game rules in the editor**: tables for attributes, tags, effects, abilities, items, quests, slots, rewards and bag rules, and dialogues written line by line in the Dialogue panel, with branches on items, quests, attributes and held tags, all written as Rust by *Build > Write Game Content*. A document with such content links the cores into the game's own library; one without stays as small as before. *Tools > GAS_Core Browser* lists what a document declares.
 - **Nodes for the members of the cores**: after *Tools > Sync Project Catalog* the palette offers the methods and signals the catalog read from the classes above (call, emit, await, connect and disconnect for a signal). The catalog is read again when you ask, and by a build whose engine, extensions or manifests are no longer those it was read with. What the sample exercises, from Rust and from graphs, and what has no evidence is listed in [members-by-declaration.txt](../artifacts/retest/gas-visual/members-by-declaration.txt); this is not a claim that every member was run from a graph.
 - **Verification**: automated tests, a strict Clippy policy and a locked dependency graph.
 
@@ -60,4 +69,4 @@ These are limits of the product and its scope.
 - Generated code is not free of allocations on every path: a text written in a graph, a text a graph builds on each tick, and a value handed to a function, the engine or an operation that keeps it are allocated or copied each time. A value that is only looked at is borrowed.
 - No overall compliance with the canon's performance budgets is claimed. Measurements are from one machine, some paired cases against handwritten Rust have been over budget, the time from a change to the running game has only a few samples, and Godot's native allocations are not measured.
 - Screen-reader support is provided through AccessKit over AT-SPI; it has not been tried with a screen reader on Linux. Fractional display scales and two displays with different scales have not been tried. Known limits are listed in [editor-design.md](editor-design.md).
-- Linux x86_64 is the only platform. The evidence recorded before 2026-12-26 was taken on Windows and does not speak for Linux: the editor, its dialogs and gestures, running and debugging a game, and an exported game on another machine are still to be tried by hand here.
+- Windows x86_64 and Linux x86_64 are the only platforms, and neither version makes games for the other. The evidence recorded before 2026-12-26 was taken on Windows and does not speak for Linux. What has been tried by hand here, and what has not, is in the "Linux port" sections of [Editor_Retest.md](Editor_Retest.md): editing on a native Wayland window, several instances and awaits in the debugger, and an exported game on another machine are still to be tried.

@@ -2,7 +2,7 @@
 
 use super::Request;
 use accesskit::{
-    Action, ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, TreeUpdate,
+    Action, ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, Rect, TreeUpdate,
 };
 use accesskit_unix::Adapter;
 use iced::futures::channel::mpsc::UnboundedSender;
@@ -59,6 +59,16 @@ pub fn publish(update: TreeUpdate) {
     ADAPTER.with_borrow_mut(|slot| {
         if let Some(adapter) = slot {
             adapter.update_if_active(|| update);
+        }
+    });
+}
+
+/// Screen positions are taken from the inner area alone, and iced reports no
+/// outer size: one area stands for both.
+pub fn place(area: Rect) {
+    ADAPTER.with_borrow_mut(|slot| {
+        if let Some(adapter) = slot {
+            adapter.set_root_window_bounds(area, area);
         }
     });
 }

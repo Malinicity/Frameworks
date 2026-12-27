@@ -9,7 +9,7 @@ use builder::Json;
 use client::{META, Outcome, code, desk, named, request, whole};
 use std::fs;
 
-const READS: [&str; 15] = [
+const READS: [&str; 18] = [
     "describe_project",
     "list_graphs",
     "list_symbols",
@@ -22,13 +22,20 @@ const READS: [&str; 15] = [
     "describe_node",
     "describe_symbol",
     "find_references",
+    "search_project",
+    "trace_impact",
+    "find_path",
     "read_diagnostics",
     "validate",
     "diff",
 ];
-const WRITES: [&str; 8] = [
+const WRITES: [&str; 12] = [
     "create_document",
     "edit_document",
+    "edit_documents",
+    "recover",
+    "delete_document",
+    "move_document",
     "compile",
     "build",
     "publish",
@@ -36,6 +43,21 @@ const WRITES: [&str; 8] = [
     "list_tools",
     "run_tool",
 ];
+/// What was added after them, in the order of the list.
+const LATER: [&str; 10] = [
+    "run_game",
+    "debug_game",
+    "sync_catalog",
+    "read_source",
+    "write_source",
+    "read_settings",
+    "change_settings",
+    "create_project",
+    "list_assets",
+    "read_drafts",
+];
+/// The ones of those that only read.
+const LATER_READS: [&str; 4] = ["read_source", "read_settings", "list_assets", "read_drafts"];
 
 /// The names of the tools a list holds, each with a closed, versioned schema.
 fn tools(held: &Json) -> Result<Vec<&str>, &'static str> {
@@ -80,7 +102,8 @@ fn both_eras_are_spoken_and_only_what_was_granted_is_listed() -> Outcome {
     assert!(result.get("cacheScope").and_then(Json::text).is_some());
 
     let listed = server.ask(2, "tools/list", "")?;
-    assert_eq!(tools(&listed)?, READS);
+    let reads = [&READS[..], &LATER_READS[..]].concat();
+    assert_eq!(tools(&listed)?, reads);
 
     server.send(&request(3, "tools/list", "").replace("2026-07-28", "1900-01-01"))?;
     let refused = server.next()?;
@@ -114,7 +137,7 @@ fn both_eras_are_spoken_and_only_what_was_granted_is_listed() -> Outcome {
     assert_eq!(whole(&pong, "id"), Some(6));
     assert_eq!(pong.get("result"), Some(&Json::Object(Vec::new())));
     server.send(r#"{"jsonrpc":"2.0","id":7,"method":"tools/list"}"#)?;
-    assert_eq!(tools(&server.next()?)?, READS);
+    assert_eq!(tools(&server.next()?)?, reads);
     server.send(r#"{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"describe_project","arguments":{}}}"#)?;
     let told = client::Told::of(&server.next()?)?;
     assert!(!told.error);
@@ -127,15 +150,10 @@ fn both_eras_are_spoken_and_only_what_was_granted_is_listed() -> Outcome {
 #[test]
 fn every_tool_is_listed_to_a_session_that_was_given_everything() -> Outcome {
     let desk = desk("all")?;
-    let mut server = desk.serve(&[
-        "--allow-edit",
-        "--allow-compile",
-        "--allow-execute",
-        "--allow-artifact-write",
-        "--allow-export",
-    ])?;
+    let mut server = desk.serve(&["--allow-all"])?;
     let listed = server.ask(1, "tools/list", "")?;
-    assert_eq!(tools(&listed)?, [&READS[..], &WRITES[..]].concat());
+    let every = [&READS[..], &WRITES[..], &LATER[..]].concat();
+    assert_eq!(tools(&listed)?, every);
     assert_eq!(server.close()?, Some(0));
     Ok(())
 }

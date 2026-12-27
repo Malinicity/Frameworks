@@ -260,6 +260,45 @@ fn a_step_goes_on_through_code_compiled_in_from_elsewhere() -> Outcome {
     Ok(())
 }
 
+/// Run the activation stopped on `line` one instruction at a time until it is
+/// on another, and tell the line each instruction the compiler gives none reads
+/// as.
+fn without_a_line(session: &mut Session, line: u32) -> Result<Vec<u32>, Error> {
+    let deadline = Instant::now() + fixtures::PATIENCE;
+    let top = session.registers()?.rsp;
+    let mut met = Vec::new();
+    for _ in 0..10_000 {
+        session.go(true, deadline)?;
+        let registers = session.registers()?;
+        // What a call runs is not of this activation.
+        if registers.rsp < top {
+            continue;
+        }
+        let Some((_, read)) = session.target.line_at(registers.rip)? else {
+            break;
+        };
+        if session.target.is_unnumbered(registers.rip)? {
+            met.push(read);
+        } else if read != line {
+            break;
+        }
+    }
+    Ok(met)
+}
+
+/// Code the compiler gives no line reads by its address as of the row before
+/// it, which in `calling` is of a line above: a step over goes through it.
+#[test]
+fn a_step_goes_through_code_the_compiler_gives_no_line() -> Outcome {
+    let mut session = stopped(CALLS, CALLING + 7)?;
+    let met = without_a_line(&mut session, CALLING + 7)?;
+    // Without such code on the way, the step below would prove nothing.
+    assert!(met.iter().any(|read| *read != CALLING + 7), "{met:?}");
+    let mut session = stopped(CALLS, CALLING + 7)?;
+    stepped(session.step(&[]), CALLING + 8)?;
+    Ok(())
+}
+
 fn signal(session: &Session) -> Outcome {
     let thread = session.focus()?;
     Ok(fixtures::signal_thread(session.target.id()?, thread)?)

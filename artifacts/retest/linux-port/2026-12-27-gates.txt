@@ -1,0 +1,14 @@
+Base 3704f73 with uncommitted changes. CachyOS, COSMIC on Wayland, NVIDIA RTX 4080 SUPER (Vulkan),
+Rust 1.100.1, Godot 4.8 stable (/usr/bin/godot), export templates 4.8.stable.
+
+cargo xtask export --templates <4.8.stable>   PASS  TOTAL 825160 ms; 3089 tests passed, 0 failed, 31 ignored
+ignored engine tests of editor (unattended)    PASS  2 passed
+cargo test --release -p gas_core -- --ignored  PASS  5 passed
+-- after the title bar and the installer change --
+cargo lint                                     PASS
+cargo test --locked -p editor                  PASS  1090 passed, 0 failed, 5 ignored
+cargo xtask check                              PASS  (before the last change to installation/install.rs)
+cargo xtask installer                          PASS  FrameworksSetup-0.1.0, SHA-256 0d0c5ab99503a1ce1c8d819a55e4444be08d807190d77a5bbc532b11b9bbb7ec
+silent install --accept-licenses, empty HOME   PASS  exit 0; downloaded Rust 1.100.1 and crates (before the last change)
+silent uninstall of it                         PASS  exit 0; only Godot's own logs and cache were left
+requirements prepare, XDG_* on a scratch       PASS  nothing written outside the scratch and state folders

@@ -11,7 +11,6 @@ fn session() -> std::io::Result<Handle> {
         arguments: Vec::new(),
         log: PathBuf::from("/dev/null"),
         library: None,
-        symbols: Vec::new(),
         pause: Arc::new(AtomicBool::new(false)),
     };
     Handle::start(

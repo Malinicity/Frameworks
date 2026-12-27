@@ -91,7 +91,7 @@ The following language rules were undefined. They are fixed here and recorded in
 | Area | Where | Keep |
 |---|---|---|
 | Environment checks (AF-01 to AF-03) | `crates/builder/src/environment/` | TOML read with `toml_edit`, complete toolchain identity, no inherited flags. Do not redo. Two defects remain: §20.5 |
-| Per-profile installation (AF-04) | `crates/builder/src/install/formats.rs`, `store/build.rs` | `Record`, `Slot`, `Origin`; `windows.editor.debug` is the last installed, `windows.debug` and `windows.release` only their own |
+| Per-profile installation (AF-04) | `crates/builder/src/install/formats.rs`, `store/build.rs` | `Record`, `Slot`, `Origin`; `linux.editor.debug` is the last installed, `linux.debug` and `linux.release` only their own |
 | Filesystem errors (AF-05) | `paths.rs`, `install/transaction.rs`, `install/list.rs` | Operation and path in every message. The cause of `os error 5` is unknown: no blind retries |
 | Debugger honesty (AF-06) | `crates/compiler/src/origin.rs`, `crates/debugger` | `ReceiverRole::Unavailable` stays honest. §20.6 says what may improve |
 | AF-07, AF-08 | `docs/Editor_Retest.md` | Editor distribution and the iteration sample count are known limits, not work of this delivery |
@@ -357,6 +357,8 @@ One index per published snapshot, built off the interface thread, with normalize
 ### 9.1 Types to add
 
 Add one variant, `DataType::Builtin(Builtin)`, with `Builtin` a closed `Copy` enumeration: `StringName`, `NodePath`, `Rid`, `Vector2`, `Vector2i`, `Vector3`, `Vector3i`, `Vector4`, `Vector4i`, `Rect2`, `Rect2i`, `Transform2D`, `Transform3D`, `Basis`, `Quaternion`, `Aabb`, `Plane`, `Projection`, `Color`, `Callable` and the packed arrays. One variant keeps the many `match` statements small. Engine enumerations and flags use `DataType::Enum` over a native record.
+
+**Since.** `Builtin` holds these except the packed arrays (`graph/builtin.rs`).
 
 For each type, in the same change: default, validation, literal and editor, document word, equality, copy rule, pin color, IR, emitted spelling, crossing in both directions, engine check, round trip. A type with a missing column is not offered.
 
@@ -972,7 +974,7 @@ The reference is UE 5.9. The granular inventory does not exist: build it for the
 
 During the work, the tests of the module being changed. At the end of each coherent batch:
 
-```powershell
+```bash
 cargo fmt --all -- --check
 cargo xtask visual
 cargo lint
@@ -982,11 +984,11 @@ git diff --check
 
 At the end of a block, once, on its final tree:
 
-```powershell
-cargo xtask export --godot $env:GDRUST_GODOT_BIN --templates target\templates
+```bash
+cargo xtask export --godot "$GDRUST_GODOT_BIN" --templates target/templates
 ```
 
-That command already runs limits, format, lint, all tests with all features, the native check and the exports: do not run the same suite again. `cargo xtask visual` skips what needs the engine and proves nothing about it. The engine on this machine is `C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe`; `target\templates` has the three template files. Count and explain ignored tests. A missing prerequisite is a blocked check, not a pass. If a suite is slow, make it faster before repeating it.
+That command already runs limits, format, lint, all tests with all features, the native check and the exports: do not run the same suite again. `cargo xtask visual` skips what needs the engine and proves nothing about it. The engine is the one `GDRUST_GODOT_BIN` names; `target/templates` has the export templates. Count and explain ignored tests. A missing prerequisite is a blocked check, not a pass. If a suite is slow, make it faster before repeating it.
 
 Then redeploy to the sandbox and repeat there the scenarios the block touched (`CLAUDE.md` §17).
 

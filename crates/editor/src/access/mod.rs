@@ -8,6 +8,7 @@
 mod bridge;
 mod collect;
 mod mark;
+mod place;
 mod platform;
 mod reach;
 mod widget;
@@ -15,6 +16,7 @@ mod widget;
 pub use bridge::{Bridge, Join, Signal, focused, open, stirred};
 pub use collect::{Behavior, Collect, Snapshot};
 pub use mark::{Info, Mark};
+pub use place::placed;
 pub use reach::reachable;
 pub use widget::{Button, button, check, choice, dialog, field, status};
 

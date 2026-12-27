@@ -17,12 +17,11 @@ pub(crate) const SAY: &str = "say";
 pub(crate) const STRIKE: &str = "strike";
 pub(crate) const TWINS: &str = "twins";
 
-/// One installation of the corpus: what was compiled, its project, the folder
-/// of its symbols, the sources it was built from and the installed library.
+/// One installation of the corpus: what was compiled, its project, the sources it
+/// was built from and the installed library.
 pub(crate) struct Installed {
     pub(crate) generated: Generated,
     pub(crate) project: PathBuf,
-    pub(crate) symbols: PathBuf,
     pub(crate) root: PathBuf,
     pub(crate) library: PathBuf,
 }
@@ -40,14 +39,8 @@ pub(crate) fn installed_of(generated: Generated, name: &str, script: &str) -> Ma
     launch::clear(&project)?;
     let library = install(&built.generation, &project)?;
     fixtures::prepare(&project, (script, ""))?;
-    let symbols = built
-        .generation
-        .library()
-        .parent()
-        .ok_or("no generation folder")?;
     let root = store.crate_dir(Profile::Debug);
     Ok(Installed {
-        symbols: symbols.to_path_buf(),
         generated,
         project,
         root,
@@ -69,7 +62,6 @@ pub(crate) fn launch_of(
             .collect(),
         log: project.join("engine.log"),
         library: Some(installed.library.clone()),
-        symbols: vec![installed.symbols.clone()],
         pause: match pause {
             Some(flag) => flag,
             None => std::sync::Arc::new(AtomicBool::new(false)),

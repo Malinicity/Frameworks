@@ -37,10 +37,15 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static COUNTER: Counting = Counting;
 
-unsafe extern "system" {
-    fn GetCurrentThread() -> isize;
-    fn SetThreadAffinityMask(thread: isize, mask: usize) -> usize;
-    fn GetCurrentProcessorNumber() -> u32;
+/// `cpu_set_t` of glibc: 1024 processors, one bit each.
+#[repr(C)]
+struct CpuSet {
+    bits: [u64; 16],
+}
+
+unsafe extern "C" {
+    fn sched_setaffinity(thread: i32, size: usize, mask: *const CpuSet) -> i32;
+    fn sched_getcpu() -> i32;
 }
 
 /// Keeps both sides of every pair on one logical processor. A processor with
@@ -53,11 +58,16 @@ fn pin() -> Result<(), &'static str> {
         Ok(text) => text.parse().map_err(|_| "not a processor number")?,
         Err(_) => 2,
     };
-    let mask = 1_usize.checked_shl(processor).ok_or("no such processor")?;
-    if unsafe { SetThreadAffinityMask(GetCurrentThread(), mask) } == 0 {
+    let mut mask = CpuSet { bits: [0; 16] };
+    let word = usize::try_from(processor / u64::BITS).map_err(|_| "no such processor")?;
+    *mask.bits.get_mut(word).ok_or("no such processor")? = 1_u64 << (processor % u64::BITS);
+    // SAFETY: the mask is a live local of the size given; thread 0 is the
+    // calling one.
+    if unsafe { sched_setaffinity(0, size_of::<CpuSet>(), &mask) } != 0 {
         return Err("no such processor");
     }
-    if unsafe { GetCurrentProcessorNumber() } != processor {
+    // SAFETY: the call takes nothing and only reads where the thread runs.
+    if u32::try_from(unsafe { sched_getcpu() }) != Ok(processor) {
         return Err("the thread did not move to the processor");
     }
     let mut out = std::io::stderr().lock();
@@ -68,7 +78,7 @@ fn pin() -> Result<(), &'static str> {
 const SMALL: i64 = 1_000;
 const LARGE: i64 = 10_000;
 /// Repetitions per sample, so that a sample lasts long enough to be timed.
-const SMALL_RUNS: i64 = 2_000;
+const SMALL_RUNS: i64 = 4_000;
 const LARGE_RUNS: i64 = 200;
 const POLY_CALLS: i64 = 4_000_000;
 const COUNT_RUNS: i64 = 16;

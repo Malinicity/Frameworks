@@ -1,16 +1,19 @@
 //! The notifies and curves of a state or layer.
 
 use super::super::super::choices::{Offer, muted};
-use super::{NARROW, WIDE, say, section};
+use super::{WIDE, say, section};
 use crate::studio::contents::{
     MachineChosen, MachineMsg, MachinePick, MachineTyped, machine_clips,
 };
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
+use crate::uniform::uniform;
 use iced::Element;
 use iced::widget::{column, row};
 use visual::semantic::{Animation, PartId};
 
+/// The one width of the buttons that take a notify or a curve away.
+const REMOVE: u32 = 130;
 const MARKS: &str = "A notify emits the signal of the class with its name, which has no parameters, each time the clip passes its time while it is seen. A curve gives the float variable of the class with its name the value of its keys, written as time:value and separated by commas, blended as the clips are.";
 
 impl Studio {
@@ -34,9 +37,10 @@ impl Studio {
                     MachineTyped::MarkName(held.id),
                     WIDE
                 ),
-                self.part_input(machine, time, MachineTyped::NotifyTime(held.id), NARROW),
-                action("Remove notify", Some(say(MachineMsg::RemoveMark(held.id)))),
-            ];
+                self.part_input(machine, time, MachineTyped::NotifyTime(held.id), WIDE),
+                action("Remove notify", Some(say(MachineMsg::RemoveMark(held.id)))).width(REMOVE),
+            ]
+            .align_y(iced::alignment::Vertical::Bottom);
             fields = fields.push(line.spacing(8).wrap());
         }
         for held in machine.curves.iter().filter(|held| Some(held.part) == part) {
@@ -50,18 +54,19 @@ impl Studio {
                     WIDE
                 ),
                 self.part_input(machine, keys, MachineTyped::CurveKeys(held.id), WIDE),
-                action("Remove curve", Some(say(MachineMsg::RemoveMark(held.id)))),
-            ];
+                action("Remove curve", Some(say(MachineMsg::RemoveMark(held.id)))).width(REMOVE),
+            ]
+            .align_y(iced::alignment::Vertical::Bottom);
             fields = fields.push(line.spacing(8).wrap());
         }
         if clips.is_empty() {
             return fields.push(muted("Name a clip to key them on.")).into();
         }
-        let add = row![
+        let add = uniform([
             action("+  Notify", Some(say(MachineMsg::AddNotify))),
             action("+  Curve", Some(say(MachineMsg::AddCurve))),
-        ];
-        fields.push(add.spacing(8).wrap()).into()
+        ]);
+        fields.push(add).into()
     }
 
     /// Which of `clips` the notify or curve `id` is on.

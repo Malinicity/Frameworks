@@ -48,7 +48,10 @@ pub(super) fn browse(browser: &Browser) -> Element<'_, Message> {
             })
             .on_press_maybe(idle.then(|| file(Action::Choose(entry.clone()))))
     };
-    let up = button(text("›  ..").size(12))
+    // Its mark and its words stand in the columns of the entries under it.
+    let up = row![text("›").size(12).width(12), text("..").size(12)].spacing(8);
+    let up = button(up)
+        .name("›  ..")
         .width(Fill)
         .padding([5, 8])
         .style(theme::flat)

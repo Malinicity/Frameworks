@@ -10,6 +10,7 @@ use crate::studio::Message;
 use crate::studio::resource_tools::{Form, History, Msg, Run, Stage};
 use crate::studio::trust::SAFE_MODE;
 use crate::theme;
+use crate::uniform::uniform;
 use builder::{Proposal, SceneNode};
 use iced::widget::{Column, column, container, row, scrollable, space, text};
 use iced::{Element, Fill};
@@ -338,14 +339,18 @@ pub(super) fn resource_tools<'a>(
     if let Some(trouble) = &form.trouble {
         body = body.push(muted(trouble.as_str()));
     }
+    let mut mends = Vec::new();
     if history.needs_import() {
-        body = body.push(secondary(
+        mends.push(secondary(
             "Import again",
             (!busy && !safe).then_some(say(Msg::Import)),
         ));
     }
     if form.interrupted {
-        body = body.push(secondary("Recover", (!busy).then_some(say(Msg::Recover))));
+        mends.push(secondary("Recover", (!busy).then_some(say(Msg::Recover))));
+    }
+    if !mends.is_empty() {
+        body = body.push(uniform(mends));
     }
     if let Some(found) = &form.legacy {
         body = body.push(legacy(found, busy));

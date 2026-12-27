@@ -19,25 +19,33 @@ use iced::widget::{column, container, mouse_area, row, space, text};
 use iced::{Element, Fill};
 
 pub(super) const TITLE_HEIGHT: u32 = 39;
+/// What is above the space of the floating panels: the bar of the window and the
+/// menu bar.
+pub(super) const ABOVE: u32 = crate::caption::HEIGHT + TITLE_HEIGHT;
 /// The space left of the first menu, which the panel of a menu is placed from.
 pub(super) const TITLE_PADDING: u16 = 10;
 
 pub(in crate::studio) use dialog::{environment, proposed, reopen};
 pub(in crate::studio) use footer::FOOT_HEIGHT;
 
-pub(super) fn flat<'a>(
+/// A small button with a body, so words that can be pressed do not read as text.
+pub(super) fn chip<'a>(
     label: impl text::IntoFragment<'a>,
     message: Option<Message>,
     active: bool,
 ) -> crate::access::Button<'a> {
-    button(text(label).size(13))
+    button(text(label).size(13).center())
         .padding([5, 8])
-        .style(if active { theme::selected } else { theme::flat })
+        .style(if active {
+            theme::selected
+        } else {
+            theme::raised
+        })
         .on_press_maybe(message)
 }
 
 pub(super) fn action<'a>(label: &'a str, message: Option<Message>) -> crate::access::Button<'a> {
-    button(text(label).size(13))
+    button(text(label).size(13).center())
         .padding([5, 8])
         .style(theme::control)
         .on_press_maybe(message)
@@ -76,7 +84,7 @@ pub(super) fn icon_action(
         } else {
             theme::flat
         };
-    button(content)
+    button(container(content).align_x(iced::alignment::Horizontal::Center))
         .padding([5, 8])
         .style(style)
         .on_press_maybe(message)
@@ -116,14 +124,10 @@ impl Studio {
     fn titlebar(&self) -> Element<'_, Message> {
         let mut bar = row![].align_y(iced::alignment::Vertical::Center);
         for menu in Menu::ALL {
-            bar = bar.push(
-                flat(
-                    menu.label(),
-                    Some(Message::Menu(menu)),
-                    self.menu == Some(menu),
-                )
-                .width(menu.width()),
-            );
+            // A menu bar is read as one: its names need no body.
+            let open = self.menu == Some(menu);
+            let name = chip(menu.label(), Some(Message::Menu(menu)), open).width(menu.width());
+            bar = bar.push(name.style(if open { theme::selected } else { theme::flat }));
         }
         container(bar)
             .padding([0, TITLE_PADDING])
@@ -168,9 +172,9 @@ impl Studio {
         let overlay: Element<'_, Message> = match self.menu {
             Some(menu) => self.menu_panel(menu),
             None => match self.context {
-                Some(request) => self.context_panel(request, TITLE_HEIGHT as f32),
-                None if self.given.is_some() => self.given_panel(TITLE_HEIGHT as f32),
-                None => self.offer_panel(TITLE_HEIGHT as f32),
+                Some(request) => self.context_panel(request, ABOVE as f32),
+                None if self.given.is_some() => self.given_panel(ABOVE as f32),
+                None => self.offer_panel(ABOVE as f32),
             },
         };
         let body = column![

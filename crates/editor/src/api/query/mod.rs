@@ -13,12 +13,14 @@ use super::contract::{Code, DocumentStamp, Refusal, Revision, Verb, object};
 use super::params::Window;
 use super::project::{Listed, read_document};
 use builder::Json;
-pub(super) use search::{finding, opened};
+pub(super) use search::{finding, opened, sources};
+pub(super) use symbols::entries;
 use visual::authoring::Authoring;
 use visual::document::{DocumentData, GraphId};
 use visual::graph::{Session, SymbolId};
 pub(super) use words::{
-    count, graph as graph_json, pin as pin_json, port as port_json, symbol as symbol_json,
+    count, graph as graph_json, pin as pin_json, port as port_json, role as role_name,
+    symbol as symbol_json,
 };
 
 /// What is asked about a document.

@@ -1,11 +1,12 @@
 //! The rows of a declaration's ports: parameters, results, fields, cases or
 //! tunnels, edited in place and applied together.
 
-use super::{act, muted, section, types};
+use super::{act, muted, section, types, wide};
 use crate::studio::declare::{Act, Held, PortEdit, PortRow};
-use crate::studio::view::{action, flat, proceed};
+use crate::studio::view::{action, chip, proceed};
 use crate::studio::{Message, Studio};
-use iced::widget::{checkbox, column, pick_list, row, text, text_input};
+use crate::uniform::uniform;
+use iced::widget::{checkbox, column, pick_list, text, text_input};
 use iced::{Element, Fill};
 use visual::semantic::Symbols;
 
@@ -134,25 +135,25 @@ impl Studio {
                 continue;
             }
             let mut item = column![
-                row![
-                    crate::access::field(
-                        "Port name",
-                        text_input("Name", &port.name)
-                            .on_input(move |name| edit(PortEdit::Name(index, name)))
-                            .padding([5, 7])
-                            .size(12)
-                            .width(Fill)
-                    ),
-                    flat(
+                crate::access::field(
+                    "Port name",
+                    text_input("Name", &port.name)
+                        .on_input(move |name| edit(PortEdit::Name(index, name)))
+                        .padding([5, 7])
+                        .size(12)
+                        .width(Fill)
+                ),
+                uniform([
+                    chip(
                         "↑",
                         (index > 0).then(|| edit(PortEdit::Raise(index))),
                         false
                     )
                     .name("Move port up"),
-                    flat("✕", Some(edit(PortEdit::Remove(index))), false).name("Remove port"),
-                ]
-                .spacing(4)
-                .align_y(iced::alignment::Vertical::Center)
+                    chip("✕", Some(edit(PortEdit::Remove(index))), false).name("Remove port"),
+                ])
+                .spacing(4.0)
+                .fill(),
             ]
             .spacing(4);
             if shape.execution {
@@ -189,7 +190,7 @@ impl Studio {
             list = list.push(muted(shape.empty));
         }
         if !shape.fixed {
-            list = list.push(action(shape.add, Some(edit(PortEdit::Add))));
+            list = list.push(wide(action(shape.add, Some(edit(PortEdit::Add)))));
         }
         list.into()
     }
@@ -217,11 +218,11 @@ impl Studio {
             ));
         }
         form.push(
-            row![
+            uniform([
                 proceed("Apply", Some(act(Act::ApplySignature))),
                 action("Reset", Some(act(Act::ResetSignature))),
-            ]
-            .spacing(6),
+            ])
+            .fill(),
         )
         .into()
     }

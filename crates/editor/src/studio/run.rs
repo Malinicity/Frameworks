@@ -24,6 +24,7 @@ mod tail;
 #[cfg(test)]
 mod tests;
 mod traced;
+mod unattended;
 mod values;
 mod worker;
 
@@ -42,7 +43,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 pub use traced::Scope;
 use traced::Traced;
-pub(in crate::studio) use values::{Call, Reading};
+pub(crate) use unattended::{Ending, Failed, Plan, Played, Point, ready};
+pub(crate) use values::{Call, Reading};
+pub(in crate::studio) use worker::importing;
 use worker::{Event, Handle};
 
 /// What the debugger tab shows.

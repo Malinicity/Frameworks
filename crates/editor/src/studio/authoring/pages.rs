@@ -1,6 +1,7 @@
 //! The official pages the editor sends its user to, opened by the desktop.
 
 use iced::Task;
+use std::ffi::OsStr;
 use std::process::{Command, Stdio};
 
 /// What the desktop provides to open an address in the user's browser.
@@ -12,6 +13,7 @@ pub enum Page {
     Rustup,
     Godot,
     RustLicense,
+    Source,
 }
 
 impl Page {
@@ -20,15 +22,21 @@ impl Page {
             Self::Rustup => "https://rustup.rs/",
             Self::Godot => "https://godotengine.org/download/linux/",
             Self::RustLicense => "https://www.rust-lang.org/policies/licenses",
+            Self::Source => "https://github.com/Malinicity/Frameworks",
         }
     }
 }
 
-/// Ask the desktop to open `page`. The task answers whether it did; an error
-/// means the opener could not be started.
+/// Ask the desktop to open `page`.
 pub(super) fn open(page: Page) -> std::io::Result<Task<bool>> {
+    open_outside(page.url())
+}
+
+/// Hand an address or a file to what the desktop opens it with. The task answers
+/// whether it did; an error means the opener could not be started.
+pub(in crate::studio) fn open_outside(target: impl AsRef<OsStr>) -> std::io::Result<Task<bool>> {
     let mut child = Command::new(OPENER)
-        .arg(page.url())
+        .arg(target)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

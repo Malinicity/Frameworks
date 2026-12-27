@@ -35,7 +35,7 @@ impl Step {
             Self::Toolchain => concat!(
                 "rustup toolchain install 1.100.1-",
                 target!(),
-                " --profile minimal"
+                " --profile minimal --no-self-update"
             ),
             Self::Dependencies => concat!("cargo fetch --locked --target ", target!()),
         }
@@ -84,8 +84,8 @@ pub fn set_up(
                 StoreError::Environment(vec![lack])
             })?;
             let mut command = Command::new(rustup);
-            command.args(["toolchain", "install", &toolchain::name()]);
-            command.args(["--profile", "minimal"]);
+            // What was shown before consenting is what runs.
+            command.args(step.command_line().split(' ').skip(1));
             (command, Component::Rust)
         }
         Step::Dependencies => {

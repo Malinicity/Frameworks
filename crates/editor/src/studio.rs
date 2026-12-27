@@ -27,6 +27,7 @@ pub use given::{Asked, Msg as ValueMsg, Slot};
 pub use selection::{Combine, Reach};
 pub use wires::{Place, WireAct};
 mod navigate;
+mod privacy;
 mod project_settings;
 mod reference;
 mod resize;
@@ -40,11 +41,17 @@ mod welcome;
 mod wires;
 mod workspace;
 
+pub(crate) use assets::listed_assets;
+pub(crate) use authoring::requirements;
 pub(crate) use build::project::{Folder, class_name};
 pub(crate) use build::{Consent, Making, Target, listed_changes, told as exported};
 pub(crate) use files::Diff;
-pub(crate) use reference::offers;
+pub(crate) use navigate::{matching, named};
+pub(crate) use project_settings::{Kept, change_settings, shown_settings};
+pub(crate) use reference::{offers, sync_catalog};
+pub(crate) use run::{Call, Ending, Failed, Plan, Played, Point, Reading, ready};
 pub(crate) use trust::granted;
+pub(crate) use welcome::new_project;
 
 pub use app::App;
 pub use keys::shortcut;
@@ -122,6 +129,7 @@ pub enum Message {
     Authoring(authoring::Msg),
     Build(build::Msg),
     Resize(resize::Msg),
+    Caption(crate::caption::Action),
     Run(run::Msg),
     File(files::Action),
     Reference(reference::Msg),
@@ -275,6 +283,8 @@ pub struct Studio {
     /// that was closed or edited since is not taken.
     checks: u64,
     resources: resource_tools::History,
+    /// The look for files that arrived in the project.
+    intake: assets::intake::Intake,
     pending_batch: Option<resource_tools::Pending>,
     camera: CameraRequest,
     minimap: bool,
@@ -353,6 +363,7 @@ impl Studio {
             dock_scroll: 0,
             checks: 0,
             resources: resource_tools::History::default(),
+            intake: assets::intake::Intake::default(),
             pending_batch: None,
             camera: CameraRequest::default(),
             minimap: true,

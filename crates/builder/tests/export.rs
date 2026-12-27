@@ -324,7 +324,7 @@ fn exported_corpus_runs_in_both_profiles() -> Outcome {
     // In the language of the editor: the descriptor and the features it lists.
     let lacking = said
         .lines()
-        .any(|line| line.contains(".gdextension") && line.contains("linuxbsd"));
+        .any(|line| line.contains(".gdextension\"") && line.contains("linuxbsd"));
     assert!(
         refused || lacking,
         "nothing said the library is missing: {said}"

@@ -2,7 +2,7 @@
 //! of its own, and of one with none.
 
 use super::Session;
-use crate::sys::fixtures;
+use crate::sys::{EventKind, fixtures, same_path};
 use crate::{Breakpoint, Error, Local, ReceiverRole, Stop};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -95,10 +95,39 @@ fn a_breakpoint_in_a_shared_library_is_hit_each_time_it_is_loaded() -> Outcome {
 fn a_library_without_debug_information_cannot_hold_a_breakpoint() -> Outcome {
     let (library, _) = fixtures::library()?;
     let mut launch = fixtures::debugged(fixtures::LOADS)?;
-    launch.library = Some(library);
+    launch.library = Some(library.clone());
     let mut session = Session::launch(&launch)?;
     session.add_breakpoint(at("src/lib.rs", 1))?;
-    let refused = session.run(fixtures::PATIENCE);
-    assert!(matches!(refused, Err(Error::NoSymbols(_))), "{refused:?}");
+    named(session.run(fixtures::PATIENCE), &library)
+}
+
+/// The refusal says which file lacks what was needed.
+fn named<T>(refused: Result<T, Error>, library: &Path) -> Outcome {
+    let Err(Error::NoSymbols(why)) = &refused else {
+        return Err("a refusal other than NoSymbols".into());
+    };
+    let library = library.to_str().ok_or("a path that is no text")?;
+    assert!(why.contains(library), "{why}");
     Ok(())
+}
+
+/// Without its debug information no line holds code: that is what is said of
+/// a breakpoint asked for once the library is loaded, not that the line asked
+/// for has none.
+#[test]
+fn a_breakpoint_asked_late_of_such_a_library_says_what_is_missing() -> Outcome {
+    let (library, _) = fixtures::library()?;
+    let mut launch = fixtures::debugged(fixtures::LOADS)?;
+    launch.library = Some(library.clone());
+    let mut session = Session::launch(&launch)?;
+    loop {
+        let event = fixtures::next(&mut session.target)?;
+        session.handle(&event)?;
+        if let EventKind::Loaded { path, .. } = &event.kind
+            && same_path(path, &library)
+        {
+            break;
+        }
+    }
+    named(session.add_breakpoint(at("src/lib.rs", 1)), &library)
 }

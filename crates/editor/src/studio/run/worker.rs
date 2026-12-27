@@ -19,7 +19,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, mpsc};
+use std::sync::{Mutex, MutexGuard, mpsc};
 use std::time::Duration;
 
 /// A run has no time limit of its own: only a stop, an exit or a pause ends it.
@@ -145,9 +145,18 @@ impl Drop for Handle {
     }
 }
 
-/// Held while a game imports the files of its project: the games of one run
-/// start together, and only one of them may write there.
+/// Held while the engine imports the files of a project: the games of one run
+/// start together, and only one in this process may write there at a time.
 static IMPORTING: Mutex<()> = Mutex::new(());
+
+/// The turn to have the engine import.
+pub(in crate::studio) fn importing() -> MutexGuard<'static, ()> {
+    // One that a thread died holding guards no data.
+    match IMPORTING.lock() {
+        Ok(held) => held,
+        Err(left) => left.into_inner(),
+    }
+}
 
 /// What is asked and done before the game starts.
 #[derive(Default)]
@@ -246,7 +255,7 @@ struct Work {
 }
 
 /// The generated file and line a stop is at.
-fn place_of(stop: &Stop) -> Option<(&str, u32)> {
+pub(super) fn place_of(stop: &Stop) -> Option<(&str, u32)> {
     let frame = match stop {
         Stop::Breakpoint { frame, .. } | Stop::Stepped { frame } | Stop::Paused { frame } => frame,
         Stop::Exited(_) => return None,
@@ -264,7 +273,7 @@ fn instance_of(session: &Session, sites: &Sites, stop: &Stop) -> Option<u64> {
 /// The calls, each followed by the uses of macros and collapsed graphs its node
 /// was expanded through, the innermost first. They are no calls of the machine:
 /// each holds what the frame it is part of holds.
-fn with_uses(session: &mut Session, sites: &Sites, calls: Vec<Call>) -> Vec<Call> {
+pub(super) fn with_uses(session: &mut Session, sites: &Sites, calls: Vec<Call>) -> Vec<Call> {
     let Ok(frames) = session.stack() else {
         return calls;
     };
@@ -302,11 +311,7 @@ fn work(mut job: Work) {
     // Stop ends an import as it ends the game that would follow it.
     let ready = exact().and_then(|()| match &job.before.import {
         Some(project) => {
-            // One that a thread died holding guards no data.
-            let _turn = match IMPORTING.lock() {
-                Ok(held) => held,
-                Err(left) => left.into_inner(),
-            };
+            let _turn = importing();
             admitted()?;
             if job.before.shared && !builder::import_due(project, &job.ending)? {
                 Ok(())

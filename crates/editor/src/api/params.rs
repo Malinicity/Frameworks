@@ -94,8 +94,26 @@ impl Params {
             .ok_or_else(|| wrong(name, "a whole number"))
     }
 
+    /// A count of at least 1 and at most `most`, or `otherwise`.
+    pub(crate) fn up_to(
+        &mut self,
+        name: &str,
+        otherwise: usize,
+        most: usize,
+    ) -> Result<usize, Refusal> {
+        let held = self.or(name, otherwise)?;
+        if held == 0 {
+            return Err(wrong(name, "at least 1"));
+        }
+        if held > most {
+            let message = [name, " is at most ", &most.to_string()].concat();
+            return Err(Refusal::new(Code::PayloadTooLarge, message));
+        }
+        Ok(held)
+    }
+
     /// A whole number that is not negative and fits `T`, when it is given.
-    fn optional<T: TryFrom<i64>>(&mut self, name: &str) -> Result<Option<T>, Refusal> {
+    pub(crate) fn optional<T: TryFrom<i64>>(&mut self, name: &str) -> Result<Option<T>, Refusal> {
         let Some(held) = self.take(name) else {
             return Ok(None);
         };

@@ -5,10 +5,9 @@ use crate::studio::contents::{Msg, TreeMsg};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
-use iced::widget::{
-    checkbox, column, container, pick_list, row, scrollable, space, text, text_input,
-};
-use iced::{Element, Fill};
+use crate::uniform::uniform;
+use iced::widget::{checkbox, column, container, pick_list, row, scrollable, text, text_input};
+use iced::{Element, Fill, FillPortion, Padding};
 use std::fmt;
 use visual::graph::SymbolId;
 use visual::semantic::{
@@ -22,8 +21,7 @@ mod scope;
 mod tasks;
 mod variables;
 
-const OUTLINE: u32 = 240;
-const INDENT: u32 = 16;
+const INDENT: f32 = 16.0;
 pub(super) const WIDE: u32 = 220;
 const NARROW: u32 = 130;
 
@@ -110,40 +108,43 @@ impl Studio {
         };
         let open = self.contents.tree.open;
         let below = |message| (open > 0).then(|| say(message));
-        let toolbar = row![
+        let commands = uniform([
             action("+  Child state", Some(say(TreeMsg::AddState))),
             action("Delete state", below(TreeMsg::Remove)),
             action("Move up", below(TreeMsg::Shift(true))),
             action("Move down", below(TreeMsg::Shift(false))),
-            space::horizontal(),
-            muted("The first child the actor meets is entered. Rules are read from the active state up to the root; one to a state already active is skipped unless it enters it again."),
-        ]
-        .spacing(6)
-        .padding([4, 10])
-        .align_y(iced::alignment::Vertical::Center);
+        ]);
+        let toolbar = column![commands, muted("The first child the actor meets is entered. Rules are read from the active state up to the root; one to a state already active is skipped unless it enters it again.")]
+            .spacing(4)
+            .padding([4, 10]);
         let mut outline = column![].spacing(2).padding([4, 10]);
         for (at, state) in tree.states.iter().enumerate() {
-            let levels = u32::try_from(tree.depth(at).saturating_sub(1));
-            let indent = levels.map_or(0, |levels| levels * INDENT);
+            let levels = u16::try_from(tree.depth(at).saturating_sub(1));
+            let indent = levels.map_or(0.0, f32::from) * INDENT;
             let style = if at == open {
                 theme::selected
             } else {
-                theme::flat
+                theme::raised
             };
             let chosen = crate::access::button(text(outline_name(state)).size(12))
-                .padding([4, 8])
+                .padding(Padding {
+                    top: 4.0,
+                    right: 8.0,
+                    bottom: 4.0,
+                    left: 8.0 + indent,
+                })
                 .width(Fill)
                 .style(style)
                 .on_press(say(TreeMsg::Open(at)));
-            outline = outline.push(row![space::horizontal().width(indent), chosen]);
+            outline = outline.push(chosen);
         }
         let fields: Element<'_, Message> = match tree.states.get(open) {
             Some(state) => self.state_fields(tree, state),
             None => muted("Choose a state."),
         };
         let body = row![
-            scrollable(outline).height(Fill).width(OUTLINE),
-            scrollable(fields).height(Fill).width(Fill),
+            scrollable(outline).height(Fill).width(FillPortion(1)),
+            scrollable(fields).height(Fill).width(FillPortion(3)),
         ];
         column![toolbar, self.refusal_line(), body].into()
     }
@@ -289,11 +290,9 @@ impl Studio {
         line = line.push(words("If active", vec![OVER, AGAIN], now, pick));
         let up = (at > 0).then(|| say(TreeMsg::ShiftRule(at, true)));
         let down = (at + 1 < state.rules.len()).then(|| say(TreeMsg::ShiftRule(at, false)));
-        line = line
-            .push(action("Move up", up))
-            .push(action("Move down", down));
         let delete = action("Delete rule", Some(say(TreeMsg::RemoveRule(at))));
-        line.push(delete).wrap().into()
+        let tools = uniform([action("Move up", up), action("Move down", down), delete]);
+        line.push(tools).wrap().into()
     }
 }
 

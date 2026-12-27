@@ -25,6 +25,7 @@ NOTICES.txt      the software the editor is built from, licences in licenses/
 frameworks.desktop, frameworks.svg   the entry and icon for the desktop
 docs/llms.md     the machine interface, `editor api` and `editor mcp`
 docs/SKILL.md    how an AI agent uses it
+docs/manual/     the manual, opened by Help > Documentation (F1)
 
 Exported games
 --------------

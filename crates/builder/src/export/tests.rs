@@ -126,9 +126,9 @@ fn what_no_export_wrote_is_never_replaced() -> Outcome {
     }
     // A name that differs in case is another file, and stays as it is.
     let target = folder("other-case")?;
-    fs::write(target.join("GAME.EXE"), "mine")?;
+    fs::write(target.join("GAME.X86_64"), "mine")?;
     exported(&target, true, &files, &plain)?;
-    assert_eq!(read(&target, "GAME.EXE").as_deref(), Some("mine"));
+    assert_eq!(read(&target, "GAME.X86_64").as_deref(), Some("mine"));
     assert_eq!(read(&target, EXE).as_deref(), Some("game"));
     let target = folder("directory")?;
     fs::create_dir(target.join(PCK))?;

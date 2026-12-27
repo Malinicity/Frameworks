@@ -7,7 +7,7 @@ use crate::theme;
 use iced::widget::{
     column, container, opaque, operation, row, scrollable, space, text, text_input,
 };
-use iced::{Element, Fill, Rectangle, Task};
+use iced::{Element, Fill, Length, Rectangle, Task};
 use visual::graph::{
     DataType, Edit, Endpoint, Form, Given, Kind, Literal, Node, NodeId, PinSpec, Revision,
     ValueType,
@@ -16,6 +16,8 @@ use visual::semantic::Symbols;
 
 /// The least room the field takes, however small the graph is drawn.
 const WIDTH: f32 = 132.0;
+/// The width of the way back to a default, beside a value in the Inspector.
+const RESET: f32 = 44.0;
 const HEIGHT: f32 = 24.0;
 const ROW: f32 = 26.0;
 const LIST_LIMIT: f32 = 220.0;
@@ -83,7 +85,7 @@ impl Open {
         self.asked.area.is_some()
     }
 
-    fn view(&self, width: f32) -> Element<'_, Message> {
+    fn view(&self, width: Length) -> Element<'_, Message> {
         let say = Message::Given;
         let field = text_input("Value", &self.text)
             .id(keys::GIVEN_ID)
@@ -103,7 +105,7 @@ impl Open {
                 let item = button(text(&**name).size(12))
                     .width(Fill)
                     .padding([4, 7])
-                    .style(theme::flat)
+                    .style(theme::menu_row)
                     .on_press(say(Msg::Choose(index)));
                 items = items.push(item);
             }
@@ -267,7 +269,7 @@ impl Studio {
             return space::horizontal().height(0).into();
         };
         let top = area.y + (area.height - HEIGHT) / 2.0 - title_height;
-        container(opaque(open.view(area.width.max(WIDTH))))
+        container(opaque(open.view(area.width.max(WIDTH).into())))
             .padding(iced::Padding {
                 left: area.x.max(0.0),
                 top: top.max(0.0),
@@ -294,7 +296,7 @@ impl Studio {
         let open = self.given.as_ref();
         let slot = Slot::Input(input);
         if let Some(open) = open.filter(|open| !open.floats() && open.asked.slot == slot) {
-            return Some(row![space::horizontal(), open.view(WIDTH)].into());
+            return Some(open.view(Fill));
         }
         let tab = self.workspace.active;
         let value = symbols.resting(node, spec.pin);
@@ -307,7 +309,7 @@ impl Studio {
             area: None,
         }));
         let write = button(text(shown).size(12).wrapping(text::Wrapping::None))
-            .width(WIDTH)
+            .width(Fill)
             .padding([4, 7])
             .name(spec.label())
             .style(theme::control)
@@ -318,7 +320,10 @@ impl Studio {
                 .style(theme::flat)
                 .on_press(Message::Given(Msg::Reset(tab, revision, input)))
         });
-        let row = row![space::horizontal(), reset, write].spacing(4);
+        let mut row = row![write].spacing(4);
+        if let Some(reset) = reset {
+            row = row.push(reset.width(RESET));
+        }
         Some(row.align_y(iced::alignment::Vertical::Center).into())
     }
 }

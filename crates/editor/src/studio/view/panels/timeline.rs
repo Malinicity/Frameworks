@@ -9,6 +9,7 @@ use super::{property, section};
 use crate::studio::contents::{Bend, Msg, TimeMsg, TimePart};
 use crate::studio::view::{action, icon_action};
 use crate::studio::{Message, Studio};
+use crate::uniform::uniform;
 use crate::{icons::Icon, theme};
 use iced::widget::{Column, canvas, checkbox, column, container, pick_list, row};
 use iced::widget::{scrollable, space, text, text_input};
@@ -156,7 +157,8 @@ impl Studio {
                 .color(theme::colors().accent),
         ]
         .align_y(iced::alignment::Vertical::Center);
-        let mut names = column![container(top).height(RULER).padding([0, 8])];
+        let top = container(top).height(RULER).padding([0, 8]);
+        let mut names = column![top.align_y(iced::alignment::Vertical::Center)];
         for track in &held.tracks {
             let open = chosen == Some(track.id);
             let line = row![
@@ -169,13 +171,15 @@ impl Studio {
                     .color(theme::colors().muted)
                     .wrapping(iced::widget::text::Wrapping::None),
             ]
-            .spacing(6);
+            .spacing(6)
+            .height(Fill)
+            .align_y(iced::alignment::Vertical::Center);
             let press = crate::access::button(line)
-                .padding([4, 8])
+                .padding([0, 8])
                 .width(Fill)
                 .height(LANE)
                 .clip(true)
-                .style(if open { theme::selected } else { theme::flat })
+                .style(if open { theme::selected } else { theme::raised })
                 .on_press(say(TimeMsg::Track(track.id)));
             let rest = strip::lane_height(track, chosen) - LANE;
             names = names.push(press).push(space::vertical().height(rest));
@@ -239,13 +243,12 @@ impl Studio {
             section("Track"),
             self.typed(held, "Name", TimePart::Track),
             property("Gives", track.sort.label()),
-            row![
-                action("Key at the head", Some(say(add))),
+            action("Key at the head", Some(say(add))).width(Fill),
+            uniform([
                 icon_action(Icon::Minus, "", remove, false, false).name("Delete track"),
                 action("↑", (!first).then(|| say(TimeMsg::RaiseTrack))).name("Move track up"),
-            ]
-            .spacing(6)
-            .wrap(),
+            ])
+            .fill(),
         ]
         .spacing(7)
     }
@@ -277,7 +280,7 @@ impl Studio {
                 .push(muted("Slope it leaves with, per second"))
                 .push(self.lanes(held, track, TimePart::Leave));
         }
-        numbers.push(action("Delete key", Some(say(TimeMsg::RemoveKey))))
+        numbers.push(action("Delete key", Some(say(TimeMsg::RemoveKey))).width(Fill))
     }
 
     fn lanes<'a>(

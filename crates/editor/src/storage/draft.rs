@@ -354,6 +354,30 @@ pub fn scan(folder: &Path) -> Result<Scan, StoreError> {
     Ok(scan)
 }
 
+/// Every draft of the folder, each with whether a running editor owns it. They
+/// are read and left as they are: no lock is cleared and nothing is claimed.
+pub(crate) fn peek(folder: &Path) -> Result<Vec<(Draft, bool)>, StoreError> {
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(disk::classify(&error)),
+    };
+    let mut files: Vec<_> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|file| file.extension().is_some_and(|value| value == EXTENSION))
+        .collect();
+    files.sort();
+    files.truncate(MAX_SCANNED);
+    let held = files.into_iter().filter_map(|file| {
+        let open = owner_of(&file).map(|owner| is_running(folder, owner));
+        // One that was taken or cannot be read is not told.
+        let draft = bytes(&file).and_then(|bytes| parse(&bytes)).ok()?;
+        Some((draft, matches!(open, Some(Ok(true)))))
+    });
+    Ok(held.collect())
+}
+
 /// Take an abandoned draft for this process under the name `to`. The rename
 /// is the claim: of two editors racing for one draft only one still finds it.
 /// The claimed file must hold the bytes that were offered, whether or not

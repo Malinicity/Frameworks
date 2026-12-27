@@ -307,8 +307,11 @@ fn a_program_built_again_after_another_is_built_from_its_own_sources() -> Outcom
     );
     assert_eq!(back.generation, first);
     // Without its generation the first program has to be built again, where
-    // the artifact of the second is the newest there is.
-    fs::remove_dir_all(root.join("generations").join(first.number().to_string()))?;
+    // the artifact of the second is the newest there is. A held generation
+    // cannot be removed, so it is let go of first.
+    let folder = root.join("generations").join(first.number().to_string());
+    drop((back, first));
+    fs::remove_dir_all(folder)?;
     let again = build(&store, &generated()?)?;
     assert!(!again.reused);
     assert_eq!(add(&again.generation, "built-again")?, "ADD 5");

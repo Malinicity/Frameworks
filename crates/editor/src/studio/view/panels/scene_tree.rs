@@ -10,6 +10,7 @@ use crate::studio::resource_tools::compose::{
 use crate::studio::view::{action, proceed, proposed};
 use crate::studio::{Message, Studio};
 use crate::theme;
+use crate::uniform::uniform;
 use iced::widget::{Column, column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 
@@ -22,9 +23,7 @@ mod words;
 use properties::properties;
 use words::described;
 
-const OUTLINE: u32 = 280;
-const STAGED: u32 = 340;
-const INDENT: u32 = 16;
+const INDENT: f32 = 16.0;
 /// The height of an open list of choices.
 const CHOICES: u32 = 96;
 
@@ -45,15 +44,14 @@ fn choices<'a>(offered: Vec<(String, Msg)>, none: &'static str) -> Element<'a, M
     if offered.is_empty() {
         return muted(none);
     }
-    let mut list = row![].spacing(4);
-    for (name, take) in offered {
-        let entry = button(text(name).size(12))
+    let entries = offered.into_iter().map(|(name, take)| {
+        button(text(name).size(12).center())
             .padding([3, 7])
             .style(theme::control)
-            .on_press(say(take));
-        list = list.push(entry);
-    }
-    container(scrollable(list.wrap()).width(Fill))
+            .on_press(say(take))
+    });
+    let list = uniform(entries).fill().spacing(4.0);
+    container(scrollable(list).width(Fill))
         .max_height(CHOICES)
         .into()
 }
@@ -71,6 +69,7 @@ fn input<'a>(
         .size(12);
     column![muted(label), crate::access::field(name, input)]
         .spacing(2)
+        .width(Fill)
         .into()
 }
 
@@ -81,7 +80,7 @@ fn opener<'a>(label: &'a str, list: Pick, open: bool, can: bool) -> Element<'a, 
     } else {
         theme::control
     };
-    button(text(label).size(13))
+    button(text(label).size(13).center())
         .padding([5, 8])
         .style(style)
         .on_press_maybe(can.then(|| say(Msg::Pick(list))))
@@ -132,11 +131,11 @@ fn fields<'a>(state: &State, at: usize, node: &Node) -> Column<'a, Message> {
             .spacing(6),
         )
         .push(
-            row![
-                action("Add node", Some(say(Msg::Add))),
+            uniform([
+                action("Add node", Some(say(Msg::Add))).into(),
                 opener("Instance a scene…", Pick::Instance, instance, true),
-            ]
-            .spacing(6),
+            ])
+            .fill(),
         );
     if instance {
         let listing = state.listing.as_ref().and_then(|held| held.as_ref().ok());
@@ -152,21 +151,19 @@ fn fields<'a>(state: &State, at: usize, node: &Node) -> Column<'a, Message> {
     let three = state.space() == Space::Three;
     let space_of = |label: &'static str, space: Space, on: bool| {
         let style = if on { theme::selected } else { theme::control };
-        button(text(label).size(12))
+        button(text(label).size(12).center())
             .padding([3, 7])
             .style(style)
             .on_press(say(Msg::Space(space)))
     };
-    held = held.push(
-        row![
-            heading("Transform"),
-            Element::from(space_of("2D", Space::Two, !three)),
-            Element::from(space_of("3D", Space::Three, three)),
-            muted("empty stays as it is"),
-        ]
-        .spacing(6)
-        .align_y(iced::alignment::Vertical::Center),
-    );
+    let spaces = uniform([
+        space_of("2D", Space::Two, !three),
+        space_of("3D", Space::Three, three),
+    ]);
+    held = held
+        .push(heading("Transform"))
+        .push(spaces.fill())
+        .push(muted("empty stays as it is"));
     let (position, rotation, scale) = if three {
         (
             "Position x, y, z",
@@ -176,34 +173,43 @@ fn fields<'a>(state: &State, at: usize, node: &Node) -> Column<'a, Message> {
     } else {
         ("Position x, y", "Rotation (degrees)", "Scale x, y")
     };
-    let mut values = row![
+    // Two fields a line, each one half wide, so no name is cut short.
+    let pair = |first, second| {
+        row![first, second]
+            .spacing(6)
+            .align_y(iced::alignment::Vertical::Bottom)
+    };
+    let fourth = if three {
+        space::horizontal().into()
+    } else {
+        input(
+            ("Skew (degrees)", "Skew"),
+            &typed.skew,
+            Field::Skew,
+            Msg::Transform,
+        )
+    };
+    let what = state.tree.path(at);
+    held.push(pair(
         input(
             (position, "Position"),
             &typed.position,
             Field::Position,
-            Msg::Transform
+            Msg::Transform,
         ),
         input(
             (rotation, "Rotation"),
             &typed.rotation,
             Field::Rotation,
-            Msg::Transform
-        ),
-        input((scale, "Scale"), &typed.scale, Field::Scale, Msg::Transform),
-    ]
-    .spacing(6);
-    if !three {
-        values = values.push(input(
-            ("Skew (degrees)", "Skew"),
-            &typed.skew,
-            Field::Skew,
             Msg::Transform,
-        ));
-    }
-    let what = state.tree.path(at);
-    held.push(values)
-        .push(action("Set transform", Some(say(Msg::Transform))))
-        .push(muted(what))
+        ),
+    ))
+    .push(pair(
+        input((scale, "Scale"), &typed.scale, Field::Scale, Msg::Transform),
+        fourth,
+    ))
+    .push(uniform([action("Set transform", Some(say(Msg::Transform)))]).fill())
+    .push(muted(what))
 }
 
 impl Studio {
@@ -289,13 +295,9 @@ impl Studio {
             middle = middle.push(properties(state, blocked.is_none()));
         }
         body.push(row![
-            scrollable(self.outline(state, at))
-                .height(Fill)
-                .width(OUTLINE),
+            scrollable(self.outline(state, at)).height(Fill).width(Fill),
             scrollable(middle).height(Fill).width(Fill),
-            scrollable(staged(state, blocked))
-                .height(Fill)
-                .width(STAGED),
+            scrollable(staged(state, blocked)).height(Fill).width(Fill),
         ])
         .into()
     }
@@ -322,14 +324,15 @@ impl Studio {
         };
         row![
             scene,
-            action("Refresh", Some(say(Msg::Refresh))),
-            action("Delete node", when(movable.is_some(), Msg::Remove)),
-            action("Move up", when(up, Msg::Shift(true))),
-            action("Move down", when(down, Msg::Shift(false))),
-            opener("Move under…", Pick::Parent, moving, can_move),
-            space::horizontal(),
-            action("Undo", history(self.resources.can_undo(), Tools::Undo)),
-            action("Redo", history(self.resources.can_redo(), Tools::Redo)),
+            uniform([
+                action("Refresh", Some(say(Msg::Refresh))).into(),
+                action("Delete node", when(movable.is_some(), Msg::Remove)).into(),
+                action("Move up", when(up, Msg::Shift(true))).into(),
+                action("Move down", when(down, Msg::Shift(false))).into(),
+                opener("Move under…", Pick::Parent, moving, can_move),
+                action("Undo", history(self.resources.can_undo(), Tools::Undo)).into(),
+                action("Redo", history(self.resources.can_redo(), Tools::Redo)).into(),
+            ]),
         ]
         .spacing(6)
         .padding([4, 10])
@@ -355,11 +358,11 @@ fn staged<'a>(state: &'a State, blocked: Option<&'static str>) -> Element<'a, Me
     let idle = matches!(state.stage, Stage::Idle | Stage::Proposed(..));
     let any = !state.staged.is_empty() && !matches!(state.stage, Stage::Applying(_));
     held = held.push(
-        row![
+        uniform([
             action("Unstage last", any.then(|| say(Msg::Unstage))),
             action("Discard all", any.then(|| say(Msg::Discard))),
-        ]
-        .spacing(6),
+        ])
+        .fill(),
     );
     match &state.stage {
         Stage::Running(_) => held = held.push(muted("Godot is making the edits on a copy…")),
@@ -383,6 +386,6 @@ fn staged<'a>(state: &'a State, blocked: Option<&'static str>) -> Element<'a, Me
     } else {
         action("Preview", can_preview.then(|| say(Msg::Preview)))
     };
-    held.push(row![run, proceed("Apply", can_apply.then(|| say(Msg::Apply)))].spacing(6))
-        .into()
+    let apply = proceed("Apply", can_apply.then(|| say(Msg::Apply)));
+    held.push(uniform([run, apply]).fill()).into()
 }

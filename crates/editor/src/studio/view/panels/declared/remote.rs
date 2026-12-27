@@ -5,8 +5,9 @@ use super::{act, field, muted, section};
 use crate::studio::Message;
 use crate::studio::declare::Act;
 use crate::studio::view::action;
-use iced::Element;
-use iced::widget::{column, pick_list, row};
+use crate::uniform::uniform;
+use iced::widget::{column, pick_list};
+use iced::{Element, Fill};
 use visual::authoring::{Authoring, Code, Refactor};
 use visual::graph::{Audience, Kind, SymbolId};
 use visual::semantic::{Caller, Function, Remote, Transfer, unqualified};
@@ -25,7 +26,7 @@ fn one_of<'a, T: Clone + PartialEq + std::fmt::Display + 'static>(
     to: impl Fn(T) -> Message + Copy + 'a,
 ) -> Element<'a, Message> {
     let shown = pick_list(all.clone(), Some(held.clone()), to);
-    let shown = shown.text_size(12).width(190);
+    let shown = shown.text_size(12).width(Fill);
     field(
         name,
         crate::access::choice(name, all, Some(held), to, shown),
@@ -103,9 +104,10 @@ pub(super) fn form<'a>(
         form = form.push(muted(Code::UnsuitedRemote.message()));
     }
     let send = |to| act(Act::Place(Kind::Send(to, id)));
-    let uses = row![
+    let uses = uniform([
         action("Add remote call", Some(send(Audience::Everyone))),
         action("Add call on peer", Some(send(Audience::One))),
-    ];
-    Some(form.push(uses.spacing(6).wrap()).into())
+    ])
+    .fill();
+    Some(form.push(uses).into())
 }

@@ -23,7 +23,7 @@ use super::help::Aid;
 use super::navigate::Go;
 use super::resource_tools::tool_label;
 use super::run::DebugView;
-use super::view::{TITLE_HEIGHT, TITLE_PADDING};
+use super::view::{ABOVE, TITLE_PADDING};
 use super::{DockTab, Menu, Message, Studio};
 use crate::access::button;
 use crate::{graph::CameraAction, theme};
@@ -239,7 +239,8 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("GAS_Core Browser…", Some(C::Go(Go::Rules))),
         ],
         Menu::Help => &[
-            A("Documentation", Some(C::Aid(Aid::Node))),
+            A("Documentation", Some(C::Aid(Aid::Manual))),
+            A("Selected Node Help", Some(C::Aid(Aid::Node))),
             A("Keyboard Shortcuts…", Some(C::Aid(Aid::Shortcuts))),
             A("Report Issue…", Some(C::File(F::ReportIssue))),
             A("About Frameworks…", Some(C::Aid(Aid::About))),
@@ -249,13 +250,10 @@ fn entries(menu: Menu) -> &'static [Entry] {
 }
 
 impl Menu {
+    /// Every name of the bar takes the width of the longest, so they stand
+    /// evenly.
     pub(super) const fn width(self) -> f32 {
-        match self {
-            Self::File | Self::Edit | Self::View | Self::Help => 48.0,
-            Self::Graph | Self::Build | Self::Tools => 58.0,
-            Self::Refactor => 74.0,
-            Self::Debug => 62.0,
-        }
+        74.0
     }
 
     pub(super) fn offset(self) -> f32 {
@@ -349,7 +347,7 @@ impl Studio {
                     } else if selected {
                         theme::selected
                     } else {
-                        theme::flat
+                        theme::menu_row
                     })
                     .on_press_maybe(message),
             );
@@ -372,7 +370,7 @@ impl Studio {
         let mut panels = row![self.entry_panel(entries(menu), outer, None)].spacing(3);
         if let Some(submenu) = self.submenu {
             // A build has as many tools as it has; what is under the title bar is what shows.
-            let below = self.sizes.window_height() - TITLE_HEIGHT as f32 - 20.0;
+            let below = self.sizes.window_height() - ABOVE as f32 - 20.0;
             let most = (submenu == Submenu::RunTool).then_some(below.max(LINE as f32));
             panels = panels.push(self.entry_panel(&self.nested(submenu), self.menu_cursor, most));
         }

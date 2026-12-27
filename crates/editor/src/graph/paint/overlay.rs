@@ -272,6 +272,18 @@ impl Words {
     }
 }
 
+/// The band of what the output says at `level`, or of a node that only a Debug
+/// build runs: what fills it and the ink of its words.
+pub(super) fn band_colors(level: Option<Level>) -> (Color, Color) {
+    let colors = theme::colors();
+    let fill = match level {
+        Some(Level::Error) => colors.red,
+        Some(Level::Warning) => colors.warning,
+        Some(Level::Note | Level::Help) | None => colors.accent,
+    };
+    (fill, colors.canvas)
+}
+
 /// Each node the output has something to say about has a mark on its header and
 /// a band under it, and each that only a Debug build runs says so there. Resting the pointer on either reads what it says. Only
 /// what is in `visible` is painted.
@@ -285,8 +297,9 @@ pub(super) fn flags(
         let band = flag_band(node);
         let flagged = view.flags.iter().any(|flag| flag.node == node.id());
         if node.properties().development && !flagged && band.intersects(&visible) {
-            mini_quad(renderer, band, theme::colors().accent, None, 0.0, 3.0);
-            words.development.center(renderer, band);
+            let (fill, ink) = band_colors(None);
+            mini_quad(renderer, band, fill, None, 0.0, 3.0);
+            words.development.center(renderer, band, ink);
         }
     }
     for flag in &view.flags {
@@ -297,16 +310,16 @@ pub(super) fn flags(
         if !band.intersects(&visible) && !mark.intersects(&visible) {
             continue;
         }
-        let colors = theme::colors();
-        let (fill, word) = match flag.level {
-            Level::Error => (colors.red, &words.error),
-            Level::Warning => (colors.accent, &words.warning),
-            Level::Note | Level::Help => (colors.accent, &words.note),
+        let (fill, ink) = band_colors(Some(flag.level));
+        let word = match flag.level {
+            Level::Error => &words.error,
+            Level::Warning => &words.warning,
+            Level::Note | Level::Help => &words.note,
         };
         mini_quad(renderer, band, fill, None, 0.0, 3.0);
-        word.center(renderer, band);
+        word.center(renderer, band, ink);
         mini_quad(renderer, mark, fill, Some(Color::WHITE), 1.0, 9.0);
-        words.bang.center(renderer, mark);
+        words.bang.center(renderer, mark, ink);
     }
 }
 
@@ -325,7 +338,7 @@ pub(super) fn values(renderer: &mut Renderer, view: &GraphView<'_>, visible: Rec
         if bubble.intersects(&visible) {
             let colors = theme::colors();
             mini_quad(renderer, bubble, colors.dock, Some(colors.green), 1.0, 9.0);
-            held.caption.center(renderer, bubble);
+            held.caption.center(renderer, bubble, colors.text);
         }
     }
 }

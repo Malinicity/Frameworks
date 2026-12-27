@@ -24,7 +24,6 @@ fn the_debugged_process_gets_no_added_environment_and_writes_to_the_log()
         arguments: vec!["-0".into()],
         log: log.clone(),
         library: None,
-        symbols: Vec::new(),
         pause: Arc::new(AtomicBool::new(false)),
     };
     let stop = Session::launch(&launch)?.run(Duration::from_secs(30))?;

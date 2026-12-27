@@ -3,8 +3,9 @@
 
 use super::recorded::{cell, said};
 use crate::studio::run::Msg;
-use crate::studio::view::flat;
+use crate::studio::view::chip;
 use crate::studio::{Message, Studio};
+use crate::uniform::uniform;
 use debugger::{Inspection, Part};
 use iced::Element;
 use iced::widget::{column, row, text};
@@ -148,18 +149,17 @@ impl Studio {
     fn system_choice<'a>(&'a self, found: &'a Inspection) -> Element<'a, Message> {
         let choice = self.run.traced.choice;
         let follow = Message::Run(Msg::Inspect(None));
-        let mut choices = row![flat("Selected instance", Some(follow), choice.is_none())]
-            .spacing(6)
-            .align_y(iced::alignment::Vertical::Center);
-        for system in &found.systems {
+        let selected = chip("Selected instance", Some(follow), choice.is_none());
+        let choices = uniform([selected]).extend(found.systems.iter().map(|system| {
             let choose = Message::Run(Msg::Inspect(Some(system.node)));
             let name = system.name.as_str();
-            choices = choices.push(flat(name, Some(choose), system.node == found.shown));
+            chip(name, Some(choose), system.node == found.shown)
+        }));
+        if found.systems_left_out == 0 {
+            return choices.into();
         }
-        if found.systems_left_out > 0 {
-            let count = found.systems_left_out.to_string();
-            choices = choices.push(said([&count, " more are not listed"].concat()));
-        }
-        choices.wrap().vertical_spacing(6).into()
+        let count = found.systems_left_out.to_string();
+        let more = said([&count, " more are not listed"].concat());
+        column![choices, more].spacing(6).into()
     }
 }

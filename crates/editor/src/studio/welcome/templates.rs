@@ -14,6 +14,9 @@ pub(in crate::studio) const DOCUMENT: &str = "graphs/main.fwdoc";
 const SCENE: &str = "scenes/main.tscn";
 const PRESETS: &str = "export_presets.cfg";
 const SETTINGS: &str = "project.godot";
+/// Where the author puts pictures and sounds; made empty. Each folder is listed after the
+/// one that holds it.
+pub(in crate::studio) const ASSETS: [&str; 3] = ["assets", "assets/images", "assets/audio"];
 /// The class of the scene root, under the name its build registers.
 pub(in crate::studio) const CONTROLLER: &str = "MainController";
 
@@ -217,7 +220,11 @@ pub(in crate::studio) fn plan(
         } else {
             Expected::Absent
         },
-        folders: Vec::from([String::from("graphs"), String::from("scenes")]),
+        folders: ["graphs", "scenes"]
+            .into_iter()
+            .chain(ASSETS)
+            .map(String::from)
+            .collect(),
         outputs: outputs
             .map(|(path, bytes)| Output::new(path, bytes))
             .collect(),

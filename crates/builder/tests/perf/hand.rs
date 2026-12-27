@@ -8,17 +8,39 @@ thread_local! {
     static NESTING: Cell<(u32, usize)> = const { Cell::new((0, 0)) };
 }
 
-unsafe extern "system" {
-    fn GetCurrentThreadStackLimits(low: *mut usize, high: *mut usize);
+/// `pthread_attr_t` of glibc on x86_64: 56 bytes, aligned as a `long`.
+#[repr(C, align(8))]
+struct Attributes {
+    _opaque: [u8; 56],
+}
+
+unsafe extern "C" {
+    fn pthread_self() -> usize;
+    fn pthread_getattr_np(thread: usize, into: *mut Attributes) -> i32;
+    fn pthread_attr_getstack(from: *const Attributes, low: *mut usize, size: *mut usize) -> i32;
+    fn pthread_attr_destroy(what: *mut Attributes) -> i32;
 }
 
 /// Written from the decision alone (at most 1024 nested activations and a
 /// margin of 1 MiB, or a quarter of a small stack, kept free): a program by
-/// hand that honours it carries these checks too.
-fn stack_floor() -> usize {
-    let (mut low, mut high) = (0_usize, 0_usize);
-    unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
-    low + (1024 * 1024).min((high - low) / 4)
+/// hand that honours it carries these checks too. `None` when the C library
+/// cannot say what the stack of this thread is, which refuses the activation.
+#[cold]
+#[inline(never)]
+fn stack_floor() -> Option<usize> {
+    let mut attributes = Attributes { _opaque: [0; 56] };
+    // SAFETY: the pointer is to a live local as large and as aligned as the
+    // library's type, which the call initializes when it answers 0.
+    if unsafe { pthread_getattr_np(pthread_self(), &mut attributes) } != 0 {
+        return None;
+    }
+    let (mut low, mut size) = (0_usize, 0_usize);
+    // SAFETY: the attributes were initialized above and both outputs are live
+    // locals of the size of a pointer and of `size_t`.
+    let read = unsafe { pthread_attr_getstack(&attributes, &mut low, &mut size) };
+    // SAFETY: the attributes were initialized above and are not used again.
+    unsafe { pthread_attr_destroy(&mut attributes) };
+    (read == 0 && size > 0).then(|| low + (1024 * 1024).min(size / 4))
 }
 
 /// Remembers the depth and the floor it was entered with, as a careful
@@ -54,7 +76,11 @@ fn nest() -> Result<Nested, u32> {
     let here = std::ptr::addr_of!(marker) as usize;
     NESTING.with(|cell| {
         let (depth, held) = cell.get();
-        let floor = if held == 0 { stack_floor() } else { held };
+        let floor = if held == 0 {
+            stack_floor().ok_or(5_u32)?
+        } else {
+            held
+        };
         refuse(depth, floor, here, 0)?;
         cell.set((depth + 1, floor));
         Ok(Nested { depth, floor })

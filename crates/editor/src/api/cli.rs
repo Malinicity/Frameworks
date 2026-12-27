@@ -19,23 +19,28 @@ const PROJECT: &str = "--project";
 const GODOT: &str = "--godot";
 const TRUST: &str = "--trust";
 /// Each flag that grants one permission, for the invocation it is given to.
-const GRANTS: [(&str, Permission); 5] = [
+const GRANTS: [(&str, Permission); 7] = [
     ("--allow-edit", Permission::Edit),
     ("--allow-compile", Permission::Compile),
     ("--allow-execute", Permission::Execute),
     ("--allow-artifact-write", Permission::WriteArtifact),
     ("--allow-export", Permission::Export),
+    ("--allow-delete", Permission::Delete),
+    ("--allow-create", Permission::Create),
 ];
+/// Every permission of `GRANTS` at once. Trust is not one of them.
+const ALL: &str = "--allow-all";
 
 #[cfg(test)]
 pub(super) fn flags() -> impl Iterator<Item = &'static str> {
     let granting = GRANTS.iter().map(|(flag, _)| *flag);
-    [PROJECT, GODOT, TRUST].into_iter().chain(granting)
+    [PROJECT, GODOT, TRUST, ALL].into_iter().chain(granting)
 }
 
 /// What the interface takes, said here and nowhere else.
 pub(crate) const USAGE: &str = r#"editor api --project DIR [--allow-edit] [--allow-compile] [--allow-execute]
-           [--allow-artifact-write] [--allow-export] [--godot EXE] [--trust]
+           [--allow-artifact-write] [--allow-export] [--allow-delete]
+           [--allow-create] [--allow-all] [--godot EXE] [--trust]
 
 Reads one request from its input and writes one answer, both as JSON:
   {"version":1,"id":"1","verb":"describe_project"}
@@ -49,9 +54,17 @@ the first; those that list also take "offset" and "limit":
   list_pins                   graph, optional node
   describe_node               graph, node
   describe_symbol             symbol
-  find_references             symbol
+  find_references             symbol; every document of the project
   diff                        against (an older version of the same document);
                               what differs from it to "path"
+These ask about the whole project and take no "path" of their own. A target is
+{path}, with symbol, or with graph and maybe node:
+  search_project              text; optional kind (document, declaration,
+                              graph, node, comment), offset, limit
+  trace_impact                target; optional depth (8, at most 32), limit.
+                              What depends on it, each with its chain of links
+  find_path                   from, to; optional hops (16, at most 64). How
+                              from depends on to
 These read the stored catalog of the engine and of the project's extensions,
 and start no engine:
   list_catalog                graph; optional text or owner, class. Without
@@ -62,6 +75,15 @@ These write, and take --allow-edit:
                               functions is named like the file
   edit_document               revision, edits; optional dry_run, confirm,
                               upgrade
+  edit_documents              documents (each {path, revision, edits}); optional
+                              dry_run, confirm, upgrade. One save, all or none
+  recover                     optional dry_run, confirm. Settles the saves of
+                              this project that were cut off
+These take a file away, and take --allow-delete:
+  delete_document             path, revision; dry_run or confirm. Refused while
+                              another document needs it
+  move_document               path, to, revision; dry_run or confirm. Keeps the
+                              project file right
 Each edit is an object with "op" and what it takes; "as" names what it makes,
 and a later edit refers to that as "@name":
   create_graph                name
@@ -138,9 +160,39 @@ These are the tools of the editor the project holds:
                               --allow-execute and --godot. It only says what
                               the tool would change; apply writes it, takes
                               --allow-edit and the proposal of that answer
-build, publish, export and run_tool run code of the project: it has to be one
-that was allowed to run in the editor, or --trust has to say so, for this
-invocation alone. Ctrl+C stops the command and what it started.
+These run the game of the project, built and guarded as Run does it, for at
+most 600 seconds. Each takes --allow-compile, --allow-execute,
+--allow-artifact-write and --godot:
+  run_game                    seconds; optional profile (debug, release),
+                              accept_changes. No breakpoint stops it. The answer
+                              holds how it ended and the end of its log
+  debug_game                  breakpoints (each {path, graph, node}), seconds;
+                              optional steps (continue, over, into, out),
+                              locals, accept_changes. A debug build. It answers
+                              each stop with its nodes and call stack, and ends
+                              at the stop after the last step
+These do what the dialogs of the editor do:
+  sync_catalog                optional engine_only. Asks the engine again; takes
+                              --allow-compile, --allow-execute and --godot, and
+                              without engine_only the trust of the project
+  read_source                 optional path: a module under rust_modules/, or a
+                              document for its generated Rust (which also takes
+                              --allow-compile). Without it, the modules
+  write_source                path (a .rs under rust_modules/), text; revision
+                              and confirm to replace; optional dry_run. Takes
+                              --allow-edit
+  read_settings               name, main scene and their revision
+  change_settings             revision; optional name, main_scene (a scene or
+                              null), dry_run. Takes --allow-edit
+  list_assets                 optional offset, limit
+  read_drafts                 what editors have not saved of these documents
+  create_project              name; optional template (2d, 3d). A new folder
+                              beside the project, with no trust recorded; takes
+                              --allow-create
+build, publish, export, run_tool, run_game and debug_game run code of the
+project: it has to be one that was allowed to run in the editor, or --trust has
+to say so, for this invocation alone. Ctrl+C stops the command and what it
+started.
 Without an --allow flag the command only reads the project. It ends with 0 for a
 receipt, 1 for a refusal or a failure and 2 for a wrong command line.
 "#;
@@ -175,6 +227,12 @@ pub(crate) fn asked(words: Vec<OsString>) -> Option<Asked> {
         let grant = GRANTS.iter().find(|(flag, _)| word == *flag);
         if let Some((_, permission)) = grant.filter(|(_, held)| !given.contains(held)) {
             given.push(*permission);
+        } else if word == ALL && given.len() <= GRANTS.len() {
+            for (_, permission) in GRANTS {
+                if !given.contains(&permission) {
+                    given.push(permission);
+                }
+            }
         } else if word == PROJECT && root.is_none() {
             root = Some(PathBuf::from(words.next()?));
         } else if word == GODOT && godot.is_none() {

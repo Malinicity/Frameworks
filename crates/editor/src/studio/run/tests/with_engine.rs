@@ -24,16 +24,17 @@ use visual::graph::{
 
 /// The `_ready` of a node the sandbox adds: a loop from 1 to 5 that prints
 /// twice a turn, then a signal whose handler waits and prints once more.
-struct Program {
-    draft: Draft,
-    stops: NodeId,
-    tells: NodeId,
+pub(super) struct Program {
+    pub(super) draft: Draft,
+    pub(super) stops: NodeId,
+    pub(super) tells: NodeId,
     /// The print after the wait, which runs once the last stop is over.
     after: NodeId,
+    /// The graph that holds the nodes.
+    pub(super) graph: visual::document::GraphId,
 }
 
-fn program() -> Result<Program, Box<dyn Error>> {
-    let catalog = catalog(ENGINE)?;
+pub(super) fn program(catalog: &visual::catalog::Catalog) -> Result<Program, Box<dyn Error>> {
     let mut draft = Draft::new(11)?;
     let class = draft.commit(&Refactor::CreateClass)?.symbol;
     let class = class.ok_or("no class")?;
@@ -102,6 +103,7 @@ fn program() -> Result<Program, Box<dyn Error>> {
         stops,
         tells,
         after,
+        graph,
     })
 }
 
@@ -129,7 +131,7 @@ fn installed(studio: &mut Studio) -> Result<Arc<Library>, Box<dyn Error>> {
 fn a_session_judges_its_breakpoints_and_reads_the_game_until_it_closes() -> Outcome {
     let state = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/editor-debug-worker");
     let state = std::path::absolute(state)?;
-    let program = program()?;
+    let program = program(&catalog(ENGINE)?)?;
     let data = program.draft.authoring.snapshot();
     let data = data.map_err(|_| "it did not save")?;
     let mut studio = Studio::new().map_err(|error| error.message())?;
@@ -141,7 +143,6 @@ fn a_session_judges_its_breakpoints_and_reads_the_game_until_it_closes() -> Outc
     let Destination::Run(project::Game::Sandbox(dir)) = &product.settings.destination else {
         return Err("it is not run in the sandbox".into());
     };
-    let symbols = product.generation.library().parent();
     let launch = Launch {
         program: product.settings.engine.clone(),
         // Frames pass as fast as they are made; the game ends by itself soon
@@ -160,7 +161,6 @@ fn a_session_judges_its_breakpoints_and_reads_the_game_until_it_closes() -> Outc
         .collect(),
         log: state.join("engine.log"),
         library: Some(library.installed.library().to_path_buf()),
-        symbols: vec![symbols.ok_or("no folder")?.to_path_buf()],
         pause: Arc::new(AtomicBool::new(false)),
     };
     studio.run.sites = Arc::new(Sites::new(&product.generated, &product.crate_dir));

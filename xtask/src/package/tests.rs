@@ -1,4 +1,4 @@
-use super::{COPIED, crates_of, inspect, packaged, portable, quoted, sums};
+use super::{COPIED, crates_of, inspect, manual, packaged, portable, quoted, sums};
 use std::path::{Path, PathBuf};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
@@ -86,4 +86,21 @@ fn a_pinned_channel_is_read() {
     let held = "[toolchain]\nchannel = \"1.2.3\"\n";
     assert_eq!(quoted(held, "channel"), Some("1.2.3"));
     assert_eq!(quoted(held, "profile"), None);
+}
+
+#[test]
+fn the_manual_goes_into_the_package_with_its_pictures() -> Result<(), Box<dyn std::error::Error>> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let name = ["frameworks-manual-", &std::process::id().to_string()].concat();
+    let out = std::env::temp_dir().join(name);
+    std::fs::create_dir_all(&out)?;
+    let copied = manual(&root, &out);
+    let folder = out.join("docs").join("manual");
+    let page = folder.join("index.html").is_file();
+    let pictures = std::fs::read_dir(folder.join("img"));
+    let pictured = pictures.is_ok_and(|mut held| held.next().is_some());
+    std::fs::remove_dir_all(&out)?;
+    copied?;
+    assert!(page && pictured);
+    Ok(())
 }

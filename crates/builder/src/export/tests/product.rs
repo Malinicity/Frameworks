@@ -87,5 +87,6 @@ fn a_declared_library_that_the_engine_lacks_refuses_the_game() {
             "{said}"
         );
     }
-    assert!(complete("savepack: end\nres://mine.gdextension\nlinuxbsd").is_ok());
+    // A file of the game that only shares a word with that line is not one.
+    assert!(complete("savepack: end\nsavepack: Storing res://mine.gdextension\nlinuxbsd").is_ok());
 }

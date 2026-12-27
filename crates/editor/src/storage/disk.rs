@@ -68,6 +68,10 @@ impl Fs for Disk {
     }
 
     fn exchange(&self, staged: &Path, destination: &Path) -> io::Result<()> {
+        #[cfg(test)]
+        if cut::refuses(destination) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         exchange(staged, destination)
     }
 
@@ -348,5 +352,36 @@ pub fn observe(files: &impl Fs, path: &Path) -> Result<Expect, StoreError> {
         Ok(bytes) => Ok(Expect::Matches(Base::of(&bytes))),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Expect::Absent),
         Err(error) => Err(classify(&error)),
+    }
+}
+
+/// One destination whose replacement is refused, to cut a save off half way.
+/// No file system call of a test without the rights of the system does that.
+#[cfg(test)]
+pub(crate) mod cut {
+    use std::cell::RefCell;
+    use std::path::{Path, PathBuf};
+
+    thread_local! {
+        static REFUSED: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    }
+
+    /// Replacements are refused while this is held.
+    pub(crate) struct Refusing;
+
+    pub(crate) fn refusing(destination: &Path) -> Refusing {
+        REFUSED.set(destination.canonicalize().ok());
+        Refusing
+    }
+
+    impl Drop for Refusing {
+        fn drop(&mut self) {
+            REFUSED.set(None);
+        }
+    }
+
+    pub(super) fn refuses(destination: &Path) -> bool {
+        let found = destination.canonicalize().ok();
+        REFUSED.with_borrow(|held| found.is_some() && *held == found)
     }
 }

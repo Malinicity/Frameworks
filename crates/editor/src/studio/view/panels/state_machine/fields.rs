@@ -21,7 +21,8 @@ mod motion;
 mod rules;
 
 const WIDE: u32 = 260;
-const NARROW: u32 = 130;
+/// Two of these and the space between them are as wide as one `WIDE`.
+const NARROW: u32 = 126;
 
 const PARAMETERS: &str = "A parameter is the variable of the class with the same name, boolean for a flag and float or integer for a number: logic sets it with that variable's Set node, and both start with the same value.";
 const PRIORITY: &str = "Of the transitions that are ready, one that waits for a parameter goes before one that waits for the clip's end; then the lowest priority number; of equal numbers, the one made first.";

@@ -8,7 +8,7 @@ use visual::graph::Edit;
 impl Studio {
     pub(super) fn assist(&mut self, signal: Signal) -> Task<Message> {
         match signal {
-            Signal::Opened(id) => self.bridge.opened(id),
+            Signal::Opened(id) | Signal::Placed(id) => self.bridge.opened(id),
             Signal::Focused(held) => self.bridge.window_focused(held),
             Signal::Scale(scale) => {
                 self.bridge.rescale(scale);

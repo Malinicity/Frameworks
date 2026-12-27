@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 /// `push rax`, `pop rax`, `ret`: two adjacent instructions, and a thread that
 /// goes on past the first byte without having run it takes the process down.
 const CODE: [u8; 3] = [0x50, 0x58, 0xc3];
-const LIMIT: Duration = Duration::from_secs(60);
+pub(super) const LIMIT: Duration = Duration::from_secs(60);
 /// How the program is told what to run when it is the one debugged.
 const ONE_THREAD: &str = "one-thread";
 const TWO_THREADS: &str = "two-threads";
@@ -65,7 +65,7 @@ fn in_turn() {
 /// Where the debugged process has this program, and how far that is from where
 /// this process has it.
 #[derive(Clone, Copy)]
-struct Image {
+pub(super) struct Image {
     base: u64,
     bias: u64,
 }
@@ -96,7 +96,8 @@ fn call(function: fn(), times: usize) {
 /// What the debugged process runs; in an ordinary run of the tests, nothing.
 #[test]
 fn debuggee() {
-    let told = |role| std::env::args().any(|held| held == role);
+    let told = |role: &str| std::env::args().any(|held| held == role);
+    super::stack_tests::debuggee(told);
     if told(ONE_THREAD) {
         call(first, ALONE);
     }
@@ -125,7 +126,7 @@ fn debuggee() {
     }
 }
 
-fn next(session: &mut Session) -> Result<Event, Error> {
+pub(super) fn next(session: &mut Session) -> Result<Event, Error> {
     let until = Instant::now() + LIMIT;
     while Instant::now() < until {
         if let Some(event) = session.target.wait(Duration::from_millis(100))? {
@@ -136,7 +137,7 @@ fn next(session: &mut Session) -> Result<Event, Error> {
 }
 
 /// A process held before it has run anything, with the code in place.
-fn held(role: &str) -> Result<(Session, Event, Image), Box<dyn std::error::Error>> {
+pub(super) fn held(role: &str) -> Result<(Session, Event, Image), Box<dyn std::error::Error>> {
     let arguments = [
         "session::tests::debuggee",
         "--exact",
@@ -150,7 +151,6 @@ fn held(role: &str) -> Result<(Session, Event, Image), Box<dyn std::error::Error
         arguments: arguments.iter().map(Into::into).collect(),
         log: PathBuf::from("/dev/null"),
         library: None,
-        symbols: Vec::new(),
         pause: Arc::new(AtomicBool::new(false)),
     })?;
     let created = next(&mut session)?;
@@ -175,7 +175,7 @@ fn hits(session: &mut Session) -> Result<Vec<usize>, Error> {
     }
 }
 
-fn ask(session: &mut Session, address: u64, index: usize) -> Result<(), Error> {
+pub(super) fn ask(session: &mut Session, address: u64, index: usize) -> Result<(), Error> {
     session.claim(address, index, (ReceiverRole::Unavailable, None))?;
     Ok(())
 }
@@ -206,7 +206,10 @@ fn no_hit_is_lost_while_two_threads_stand_on_breakpoints() -> Result<(), Box<dyn
 const UNEXPECTED: &str = "a stop other than the one awaited";
 
 /// The program's own lines, loaded before any of it runs.
-fn with_lines(session: &mut Session, image: Image) -> Result<(), Box<dyn std::error::Error>> {
+pub(super) fn with_lines(
+    session: &mut Session,
+    image: Image,
+) -> Result<(), Box<dyn std::error::Error>> {
     let path = std::env::current_exe()?;
     session.target.load_symbols(image.base, &path)?;
     session.module = Some(Module {

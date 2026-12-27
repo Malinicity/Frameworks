@@ -1,6 +1,7 @@
 //! What the authoring environment is told in: the name of each part, what a
 //! lack means to the author and the text that can be pasted elsewhere.
 
+use crate::studio::privacy::Identity;
 use builder::{CheckReport, Component, Finding, FindingKind};
 
 /// The name a component has for the author.
@@ -69,29 +70,9 @@ fn without_credentials(text: &str) -> String {
     out
 }
 
-/// `text` with the user's home folder written as `~`, in any letter case: that
-/// hides more than the file system would match, never less.
-pub(in crate::studio) fn without_folder(text: &str, folder: &str) -> String {
-    let folder = folder.trim_end_matches('/');
-    // A home that is the root of the file system names nobody.
-    if folder.is_empty() {
-        return text.to_owned();
-    }
-    let (seen, wanted) = (text.to_ascii_lowercase(), folder.to_ascii_lowercase());
-    let mut out = String::with_capacity(text.len());
-    let mut from = 0;
-    for (at, found) in seen.match_indices(&wanted) {
-        out.extend(text.get(from..at));
-        out.push('~');
-        from = at + found.len();
-    }
-    out.extend(text.get(from..));
-    out
-}
-
-/// A report as text to paste elsewhere, without the user's folder or any
-/// credential in it.
-pub(in crate::studio) fn diagnostics(report: &CheckReport, user: Option<&str>) -> String {
+/// A report as text to paste elsewhere, without the user's folder, their name
+/// or any credential in it.
+pub(in crate::studio) fn diagnostics(report: &CheckReport, user: &Identity) -> String {
     let mut text = String::from("Frameworks authoring environment\n");
     for (component, version) in &report.versions {
         text.extend([label(*component), ": ", version, "\n"]);
@@ -106,9 +87,5 @@ pub(in crate::studio) fn diagnostics(report: &CheckReport, user: Option<&str>) -
             "\n",
         ]);
     }
-    let text = without_credentials(&text);
-    match user.filter(|user| !user.is_empty()) {
-        Some(user) => without_folder(&text, user),
-        None => text,
-    }
+    user.removed_from(&without_credentials(&text))
 }

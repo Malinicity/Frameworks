@@ -1,8 +1,19 @@
 # Native editor remediation — evidence and acceptance ledger
 
-**Evidence removed (2026-12-18).** At the owner's request, everything under `artifacts/` except `artifacts/retest/aot-fixes-03/` was deleted. The paths that earlier sections name are still in git history at revision `54a7051`.
+**Evidence removed (2026-12-18).** At the owner's request, everything under `artifacts/` except `artifacts/retest/aot-fixes-03/` was deleted. The paths that earlier sections name are still in git history at revision `54a7051`. **Since.** `artifacts/retest/aot-fixes-03/` was removed too, in `7dee6a9`.
 
-## Current summary (2026-12-21)
+## Current summary (2026-12-26)
+
+- Delivered state: `9373bc8` on `main` (Help menu, Windows installer, documentation), released as `v0.1.0`. The entries of this day were written over `40a0aa1` before it was committed.
+- Latest results: [Help menu](#help-menu-the-manual-on-f1-and-an-about-window-2026-12-26), [connecting an AI agent and the documentation](#connecting-an-ai-agent-and-the-documentation-2026-12-26), [audit of this record](#audit-of-this-record-and-of-manual-audit-findings-33-77-2026-12-26) and [the installer and the gate](#windows-installer-and-uninstaller-2026-12-26).
+- Open, product limits: [Status](Status.md#what-does-not-work-yet).
+- Open, in the code: the manual-audit findings listed as still present in [the audit of this record](#audit-of-this-record-and-of-manual-audit-findings-33-77-2026-12-26).
+- Open, waiting for the owner: finding 27, a press on an idle `NonInstanced` ability ([pending decisions](#the-pending-decisions-settled-2026-12-25-base-ee24ac0-with-local-changes)), and the enter conditions of a deep target's ancestors ([cold audit of `577d959`](#cold-audit-of-577d959-22-findings-checked-and-corrected-2026-12-24-base-cbb13af)).
+- Accepted by the owner as `NOT_RUN` (2026-12-23): physical network disconnection, `release_refused` and native allocations in the probes.
+- Not tried on screen or hardware: each section names its own. The latest are those of the installer, the Help menu and the node look, and the gamepad, other `WASD` keys, sound and music, floating damage text and flip of the play-test of 2026-12-24.
+- Evidence kinds are kept apart below: automated test, native integration in Godot, GUI walkthrough, CLI run and measurement. Logs under `artifacts/local/` are ignored by git and are not published evidence.
+
+## Summary of 2026-12-21 (superseded)
 
 - Audited revision: `c14f72f`. Delivered state: `f8dfb55` plus the work tree.
 - Latest result: [Standalone retest audit of `c14f72f`](#standalone-retest-audit-of-c14f72f-2026-12-21) and [debt closed after it](#debt-closed-after-the-standalone-audit-2026-12-22).
@@ -4576,6 +4587,8 @@ Not done in this entry: item and quest tables compiled from documents, persisten
 - `Tools > GAS_Core Browser…` was disabled (no source of declarations). It now lists, in the Search dock, what every document of the project declares: `compiler::browse` returns one line per attribute (`Attribute  Health  ·  base 100`), tag, effect (`Effect  Poison  ·  duration 3 s, every 1 s  ·  grants State.Poisoned`) and change (`Change  Damage  ·  Health add -25`), read from the same tables that `compiler::content` writes (one authority, no second reading). The list is `Nav::Rules` over `show_rows`, so it shares the dock with search results.
 - Tests: compiler `gas` (4, two new: `the_browser_lists_what_the_tables_declare`, `a_document_without_rules_lists_nothing`), editor `navigate::tests::the_browser_lists_the_rules_the_documents_declare` (556 passed). Gates `fmt --check`, `cargo lint`, `cargo xtask visual` PASS.
 - Real editor (computer control): opened `smith.fwdoc`, `Tools > GAS_Core Browser…` showed the 2 attributes, 8 tags, 5 effects and 5 changes authored above.
+
+**Correction (2026-12-26).** It does not list every document of the project: it lists the open documents and those already read (`studio/navigate.rs`, `Nav::Rules` takes `sources()` without reading the rest).
 - Not in this entry: browsing live engine state (needs the debugger session), graph-authored abilities.
 
 ### Grid placement, trades between bags and quest counts through the engine (2026-12-20)
@@ -6201,7 +6214,6 @@ At the owner's further request the mentions of Unreal Blueprint also left
 `README.md`, `THIRD_PARTY.md` and `docs/Status.md` (prose only; no build needed).
 The engineering documents that use it as a working reference keep it.
 
-
 ## Linux port, first checkpoint (2026-12-26)
 
 Owner decision: this tree is the Linux version of Frameworks. No Windows code,
@@ -6321,3 +6333,805 @@ brings newer symbol versions would stop the check again.
 | `cargo xtask package`, with its licence coverage | PASS |
 | A copy of the package outside the repository: checksums, no home folder named, needs GLIBC 2.44, the editor starts and draws the project browser with a state folder of its own (`artifacts/retest/linux-port/packaged-editor.png`) | PASS |
 | The package on another machine | NOT_RUN |
+
+## Linux port, tests replaced or removed (2026-12-26)
+
+Against `dda6ab4`, by test name over `crates` and `xtask`.
+
+| Test of the Windows version | On Linux |
+| --- | --- |
+| `a_busy_hard_link_to_an_open_document_is_not_a_free_destination` | `a_hard_link_to_an_open_document_is_not_a_free_destination` |
+| `a_change_made_while_waiting_is_not_written_over` | `a_change_made_by_another_is_not_written_over` |
+| `an_installation_waits_for_a_file_another_holds_for_a_moment` | `a_file_another_keeps_open_is_replaced_and_still_read_as_it_was`: an open file is replaced, nothing waits |
+| `a_destination_locked_by_windows_is_reported_and_kept` | `an_unreadable_destination_is_reported_and_kept` |
+| `no_writer_fits_between_validation_and_replacement` | `a_write_between_the_look_and_the_exchange_is_put_back`, `a_write_that_cannot_be_put_back_is_kept_and_said`: a weaker guarantee, the write is detected rather than excluded |
+| `a_crate_directory_replaced_by_a_junction_is_not_followed` | `a_crate_directory_replaced_by_a_link_is_not_followed` |
+| `a_file_behind_a_junction_is_not_copied` | `a_file_behind_a_link_is_not_copied` |
+| `a_junction_in_the_way_is_refused_and_nothing_goes_through_it` | `a_link_in_the_way_is_refused_and_nothing_goes_through_it` |
+| `a_handle_used_again_loads_the_library_as_the_first_time` | `a_module_loaded_again_loads_as_the_first_time` |
+| `a_name_too_long_to_be_read_whole_is_cut_at_its_end` | `a_long_name_is_read_whole` |
+| `a_process_whose_symbols_cannot_be_started_is_ended` | `a_process_that_cannot_be_prepared_is_ended` |
+| `ending_a_process_closes_the_files_its_events_handed_over` | `ending_a_process_leaves_no_process_and_no_open_file` |
+| `the_debugged_process_keeps_the_normal_heap` | `the_debugged_process_gets_no_added_environment_and_writes_to_the_log` |
+| `a_library_whose_imports_cannot_be_read_is_refused` | `a_library_whose_needs_cannot_be_read_is_refused` |
+| `a_program_that_needs_the_redistributable_is_told` | `a_program_that_needs_more_than_the_system_is_told` |
+| `the_imports_are_read_from_the_program_as_it_was_built` | `a_program_that_needs_more_than_the_system_is_not_packaged` |
+| `every_document_of_the_package_is_there_and_listed_from_its_folder` | `every_file_of_the_repository_is_there_and_listed_from_its_folder` |
+| `a_path_is_found_however_it_was_written` | `a_folder_is_found_only_as_it_is_written`: names differ by case here |
+| `a_linker_that_is_not_microsofts_is_refused` | `a_driver_is_taken_only_when_it_makes_programs_for_this_system` |
+| `what_else_the_linker_says_is_still_a_warning` | `whatever_the_linker_says_is_still_a_warning` |
+| `names_that_windows_would_not_create_as_typed_stay_in_the_form` | `names_no_file_can_hold_stay_in_the_form` |
+| `names_windows_would_not_keep_are_refused_as_typed` | `names_no_file_can_hold_are_refused_as_typed` |
+| `the_settings_of_a_project_say_its_actions_and_its_windows_presets` | `the_settings_of_a_project_say_its_actions_and_its_linux_presets` |
+
+Removed with no counterpart, because what they held does not exist here:
+
+- `an_environment_script_that_fails_is_a_lack_of_the_build_tools`,
+  `an_incomplete_kit_says_what_it_lacks_and_versions_are_not_mixed`,
+  `installations_are_tried_newest_first_and_then_by_path`,
+  `only_the_needed_variables_of_a_developer_prompt_are_kept`,
+  `a_path_the_shell_would_rewrite_is_never_put_in_a_command` and
+  `the_notice_of_an_import_library_is_not_a_warning`: there is no Visual Studio
+  environment to find and no shell to run it.
+- `a_provider_that_cannot_be_attached_is_reported`: the AT-SPI adapter has no
+  attach failure to report.
+- `structures_have_the_sizes_the_system_documents`: the system structures come
+  from the `libc` crate, not from hand-written declarations.
+
+## Linux port, completion against the plan (2026-12-26)
+
+Base `3704f73` with local changes. Two read-only subagents (Sonnet 5.6, high
+effort) compared `docs/Linux_Port_Plan.md` with the tree: no work package was
+missing. The gaps they found, and what was done:
+
+| Gap | Now |
+| --- | --- |
+| Copied diagnostics removed the home folder but not the user name | One remover in `studio/privacy.rs`, shared with the issue report; `authoring::` (14), `privacy`, `fonts` and `issue` tests PASS |
+| A font test required DejaVu Sans through `fc-match` | It takes a bold system face from the font database |
+| `crates/builder/tests/perf` still called `kernel32` | `pthread_getattr_np`, `sched_setaffinity`, `sched_getcpu`; result of the gate below |
+| Text naming Windows in the canon (10.1), `General_Language.md`, the dialogs mockup, `Status.md`, one test and one test comment | Corrected; `GAS_Port_Plan.md` is marked as history |
+| `Launch::symbols` and `Generation::symbols_file` had no reader | Removed |
+| No test met a DWARF line-0 row | `a_step_goes_through_code_the_compiler_gives_no_line`; debugger crate 68 PASS |
+| "Upgrade Project" wrapped "Cancel" with the wider Linux font | That dialog is 60 px wider |
+| No list of the tests replaced or removed | The section above |
+| `store::prune install::` asked 20 times in a row | PASS 20/20, 22 tests each |
+
+The 40 images of the manual were retaken from the Linux editor on a private X
+server on this PC, on the demo projects, and scaled to the old sizes; no image
+shows a user name. One alternative text was corrected. Seen while capturing and
+left as in the Windows version: a window that loses focus dismisses the open
+dialog (`studio/keys.rs`, unchanged since `dda6ab4`); the debugger's inner tabs
+crowd each other at this width; short wires between pins of one row can draw a
+loop.
+
+### Debugger measurements (risks 7 and 8 of the plan)
+
+Debug profile of the debugger, 28 logical processors.
+
+| Idle threads | 0 | 8 | 32 | 64 | 128 |
+| --- | --- | --- | --- | --- | --- |
+| Microseconds per stepped instruction | 8 | 25 | 85 | 180 | 410 |
+
+A step of 500,000 instructions with 64 threads would take about 90 s, above the
+60 s patience of a step. That is computed from the table, not measured.
+
+| Indexed file (5 loads) | Debug ms | Release ms | Memory held |
+| --- | --- | --- | --- |
+| Debugger test binary, 24741 KiB | 359-366 | NOT_RUN | 56 MiB |
+| Game library, 24009 KiB | 236-250 | 25-32 | 22 MiB |
+| Game library, 14294 KiB | 154-162 | 16-21 | 13 MiB |
+
+### Canon debugger rows and cases, headless
+
+| Row or case | Proof | Result |
+| --- | --- | --- |
+| DBG-01 | visual `breakpoints`, `run::form`, `clearing_breakpoints` | PASS |
+| DBG-02 | `run::judge`, `with_engine`, visual `breakpoints` | PASS |
+| DBG-03 | builder `debug::{stepping,operations}`, debugger `stepping_tests` | PASS |
+| DBG-04 | `run::passed`, `the_nodes_execution_reaches_are_heard...` | PASS; instance filter NOT_RUN |
+| DBG-05 | `debug::values`, `run::sites`, compiler `readable` | PASS |
+| DBG-06 | `a_stop_tells_the_calls...`, debugger `unwind`, `a_line_after_a_wait...` | PASS; frame navigation in the editor NOT_RUN |
+| DBG-07 | `debug::trace`, compiler `waits::traced`, `run::tests::recorded` | PASS |
+| DBG-08 | `a_breakpoint_stops_only_for_the_selected_instance...`, `run::tests::debugged` | PASS |
+| DBG-09 | `debug::inspect`, debugger `inspect` | PASS for attributes; effects, grants, tags, cooldowns and scope NOT_RUN |
+| DBG-10 | `run::faults`, `build::tests::refusals`, `panels::findings` | PASS; double click NOT_RUN |
+| DBG-11 | builder `debug::peers` | PASS on this computer; another computer NOT_RUN (owner decision) |
+| DBG-12 | debugger `profile`, `debug::trace`, `recorded` | PASS |
+| DBG-13 | compiler `development`, `a_node_that_is_off...`, visual `document` | Policy PASS; no banner for a differing configuration was found, here or in `dda6ab4` |
+| DBG-14 | compiler `first` and `trace`, `run::sites`, `only_the_nodes_edited...stale` | PASS |
+| DBG-15 | debugger `waits`, `passes`, `watch`, `events`, `the_trace_is_bounded...` | PASS; backpressure NOT_RUN |
+| Breakpoint before a write; conditional true and false | `pause_before_write`, `with_engine`, `run::judge` | PASS |
+| Step in function, macro and await | `debug::stepping`, `debug::operations` | PASS |
+| Step in loop, instance freed while paused, network loss, source map mismatch | none | NOT_RUN; no test or record of the Windows version proved them either |
+| Multiple instances, effect order | `debug::peers`, the selected instance test, `pause_before_write` | PASS |
+| Release export, comparison without pauses | builder `--test export`, `--test native` | PASS |
+
+## Windows parity with the Linux branch and the machine interface (2026-12-26, base `dda6ab4` with local changes)
+
+The owner asked for every fix and product feature of `origin/Frameworks-Linux`
+(`3704f73`) that Windows lacked, and for the MCP server to reach the whole
+framework, taking the design of NeoCortex (a separate project of the owner's)
+as a reference. Eight Claude Sonnet 5.6 subagents at high effort researched and
+implemented it under the owner's permission for this task. Nothing is committed.
+
+Environment: Windows 11 x86_64 MSVC, Rust 1.100.1, Godot
+`4.8.stable.steam.6b1d9928d`, Vulkan 1.4.357 Forward+, NVIDIA RTX 4080 SUPER.
+Raw evidence: `artifacts/retest/linux-parity/`.
+
+The comparison was with the Linux branch. The canon §2.5 check against
+Orchestrator and Unreal was `NOT_RUN` for these items.
+
+### Defects corrected
+
+| Case | Owner of the fix | Change |
+|---|---|---|
+| Export published an incomplete game when the editor of Godot spoke another language | `builder/src/export.rs` | The missing-library warning is told by its file, platform and architecture, not by an English sentence |
+| A save of several documents with a read-only member wrote the others | `editor/src/storage/journal.rs` | The set is refused before the first file is replaced |
+| Paused outside node code, the status line said the stop was before a node | `editor/src/studio/run/report.rs` | It says the game is held outside the code of a node |
+| A lock file removed between its opening and its lock was taken as held | `editor/src/storage/held.rs` | The locked file is checked to be the one at the path |
+| Undoing a tool removed a read-only file | `editor/src/storage/resource_tools/rows.rs` | Refused, as replacing one is |
+| `delete_document` and `move_document` removed a read-only document (found in review, test failed first) | `editor/src/api/files.rs` | Refused with `write_failed` |
+| Caller frames of the call stack read the line after the call | `debugger/src/sys/unwind.rs` | Each physical frame reads the call it returns to |
+| A stack that crossed another module lost its outer frames | `debugger/src/session/events.rs` | Every loaded image is registered with dbghelp |
+| A game without a PDB gave no reason | `debugger/src/session/traps.rs` | `NoSymbols` names the missing file |
+
+`a_program_built_again_after_another_is_built_from_its_own_sources` failed with
+`os error 32` in the workspace run: since `6d3448d` a held generation keeps its
+library open, and the test removed the folder while holding it. The test now
+lets go of both generations first; no assertion changed.
+
+Not ported: the tests of `xtask package`, of its timeout report, of the Godot
+resolution, of the real-library export check and of debugger stepping. The
+`<name>.console.exe` of a Debug export stays; it is a product decision.
+
+### Machine interface
+
+From 23 to 40 verbs. New: `search_project`, `trace_impact`, `find_path`,
+`edit_documents`, `recover`, `delete_document`, `move_document`, `run_game`,
+`debug_game`, `sync_catalog`, `read_source`, `write_source`, `read_settings`,
+`change_settings`, `create_project`, `list_assets`, `read_drafts`. New flags:
+`--allow-delete`, `--allow-create` and `--allow-all`, which is not trust. New
+refusals: `in_use`, `launch_failed`. Canon §19 holds: no system command, no
+write to addons, no trust granted by the interface, destructive verbs confirmed.
+What it still cannot do is listed in `docs/llms.md`.
+
+With `--allow-edit`, `--allow-execute` and trust, a client can write Rust in the
+project and run it. Project code is not sandboxed.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS` |
+| `cargo xtask check` | `PASS` (native tests `NOT_RUN` there) |
+| `cargo xtask test` | `FAIL` on the first run, at the store test above; it stops at the first failing binary |
+| `cargo test --locked --workspace --all-features --no-fail-fast` | `PASS` 122 binaries, 2975 passed, 0 failed, 28 ignored |
+| `cargo xtask export --templates target/templates` | `PASS` on the final tree, 963 s, `export.log`; its GUI scope `NOT_RUN` |
+
+### Tried on the owner's PC
+
+A disposable project made by `create_project`, with its own `FRAMEWORKS_STATE`.
+
+| Case | Result |
+|---|---|
+| `sync_catalog` with `engine_only` on the real engine | `PASS`: 1091 classes |
+| `debug_game`, breakpoints in a function and in one reached through a signal | `PASS`: both stacks name the calling node, and the second keeps the frames across the engine (`trial-debug.json`) |
+| `edit_documents` on two documents, one read-only | `PASS`: refused, both files byte for byte as before, no journal left |
+| `delete_document` and `move_document` of the read-only document | `PASS`: refused, files unchanged |
+| `editor mcp`: `initialize`, `tools/list`, `search_project`, `trace_impact` | `PASS`: 40 tools |
+| Godot export of a disposable project with no release library | `PASS`: exit code 0 and a game written; the only notice is a warning that holds `.gdextension"`, `windows` and `x86_64`, the marks the exporter reads (`trial-missing-library.log`). With the editor in another language `NOT_RUN` |
+| Editor window: status line after Pause outside node code | `PASS` with computer control, the game idle and stopped in `ZwDelayExecution`: "Stopped · the game is held outside the code of a node" (`trial-pause-status.jpg`) |
+| Editor window: `Tools › Sync Project Catalog` | `PASS`: "The catalog of the engine is up to date", with the engine and project catalogs written again (`trial-sync-status.jpg`) |
+| Tool undo over a read-only file, lock-file race, missing PDB | `NOT_RUN` on screen; covered by their tests |
+
+Risks and next action: `delete_document` and `move_document` are not journaled,
+so a process killed between their steps can leave both copies or the manifest
+changed; the copies under `deleted/` are never removed. The cost of registering
+the images of Godot in the debugger was not measured.
+
+The two window cases ran later the same day, on a build that also held changes
+another session was making in this folder. The gates above were run before those
+changes and do not cover them.
+
+After that session ended, `cargo xtask export --templates target/templates` ran
+once on the combined tree: `PASS` in 1296 s (`combined-export.log`), with 122 test
+binaries, 2976 passed, 0 failed and 28 ignored (`combined-export-tests.log`),
+`graph_members` and `routes` among them. No file of `crates`, `xtask` or `docs`
+changed during the run; its GUI scope is `NOT_RUN`. A first attempt stopped on a
+test file of 454 lines, which was split.
+
+## Asset folders, the file list of a property and the starter guide (2026-12-26, base `dda6ab4` with local changes)
+
+Environment: Windows 11 x86_64, Rust 1.100.1, Godot 4.8 (Steam build). The tree
+also held uncommitted work of another session; it was kept, and the editor test
+run below covers it together with this change.
+
+### Faults
+
+1. The list of a resource property offered every file of the project, so a sound
+   could be picked for `texture` and a picture for `stream`. Cause: the editor
+   only sorted exact class names first and dropped nothing.
+2. A new project had no place for pictures and sounds, and the only guide copied
+   them from `artifacts/`, a temporary development folder.
+3. Two tests of `builder` read their data from `artifacts/retest/gas-visual/`.
+
+### Reference
+
+| Source | Behavior | Decision |
+|---|---|---|
+| Unreal 5.9.0 `3eff677`, `SPropertyMenuAssetPicker.cpp` | `AllowedClasses` with `bRecursiveClasses = true`, plus an exclusion set | Offer the classes the property takes and the classes that inherit them |
+| Orchestrator `311b310`, `src/orchestration/variable.cpp` | `PROPERTY_HINT_RESOURCE_TYPE`: Godot's `EditorResourcePicker` keeps the class and its subclasses | Same |
+| Unreal 5.9.0 `3eff677`, `GameProjectUtils.cpp:1473` | A new project gets a `Content` folder | A new project gets `assets/images` and `assets/audio`, empty; Godot reads any other folder too |
+
+### Change
+
+- The development library sends the classes a property takes, expanded to those
+  that inherit them (`godot/src/development/tool/compose/property.rs`); the
+  editor lists only files of those classes (`State::files_for`).
+- New Project makes the two folders, its form names them, and a creation cut
+  short is still recognized with the folders in place.
+- The two test data files moved to `crates/builder/tests/data/`, unchanged.
+  `members-by-declaration.txt` in the old folder still cites the old paths.
+- Manual: new page "A flying game with art and sound" (English, the manual's
+  theme), "Pictures, sounds and other files" under Projects, the file list in
+  Scene composition and the new project tables.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Editor test `only_files_of_a_class_the_property_takes_are_offered`, engine test `compose_properties` | `FAIL` before, `PASS` after |
+| Welcome tests of the editor | `FAIL` before the folders (68 passed, 3 failed), `PASS` after (71 passed) |
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS` |
+| `cargo test --locked -p editor` | `PASS` (main binary 1036 passed, 0 failed, 5 ignored) |
+| `builder` tests `graph_members` and `routes` with the moved data | compiled (`--no-run`), `PASS`; not executed |
+| Manual in the browser: images, internal links, duplicate ids, page order | `PASS` |
+| `cargo xtask check`, `test`, `export` | `NOT_RUN` by this session |
+| Line limit of `cargo xtask check`, found by the combined export of the other session | `FAIL` at `welcome/choose/tests.rs` (454 lines; `cargo lint` does not measure it). The unfinished project case moved to `choose/tests/unfinished.rs`: 425 and 34 lines, 71 welcome tests `PASS` |
+
+### Tried on the owner's PC
+
+A project made by New Project with its own `FRAMEWORKS_STATE`, then a copy of an
+already wired one with the files under `assets/`.
+
+| Case | Result |
+|---|---|
+| New Project form and disk: `assets/images`, `assets/audio` | `PASS` (`artifacts/retest/asset-folders/`) |
+| Build, add a `Sprite2D` and an `AudioStreamPlayer`, Preview, Apply | `PASS` |
+| `texture` offers only the four pictures, `stream` only the three sounds | `PASS` |
+| Run imports the files and the game starts; the wired copy runs without errors | `PASS` |
+| Guide, earlier walk: project, variables, whole scene, stage 1 of the logic, the bird falls | `PASS` |
+| Guide, stages 2 to 4 wired by hand, `Space` in the game, export, clean install | `NOT_RUN` |
+
+Risks and next action: files copied into a project are not listed by the Scene
+panel until a Run imports them; importing when the panel reads the project would
+remove that step. The first hand-built copy printed "4 ObjectDB instances were
+leaked" and "2 resources still in use at exit" when closed while a sound played;
+cause not investigated.
+
+## Automatic import of new files (2026-12-26, base `dda6ab4` with local changes)
+
+Environment: Windows 11 x86_64, Rust 1.100.1, Godot 4.8 stable (Steam build,
+`6b1d9928d`). The tree holds the uncommitted work of the two entries above.
+
+### Lists of a resource property, in the window
+
+A disposable copy of the flying game, opened with the editor and the development
+library built from this tree: `texture` of a `Sprite2D` offered the four pictures
+and nothing else, `stream` of an `AudioStreamPlayer` the three sounds. `PASS`
+(`artifacts/retest/auto-import/texture-list.jpg`, `stream-list.jpg`).
+
+### Fault
+
+A drawing or sound copied into the project was in no list until a Run imported
+the project: the previous entry's first open point.
+
+### Reference
+
+| Source | Behavior | Decision |
+|---|---|---|
+| Unreal 5.9, `Engine/Source/Editor/UnrealEd/Private/AutoReimport/AutoReimportManager.cpp`, `EditorLoadingSavingSettings.h` | A directory watcher on the content folders when "Monitor Content Directories" is on, with a threshold, automatic creation of new assets and an optional prompt | Keep the automatic import of new files; no watcher and no new dependency |
+| Godot `4.8-stable`, `editor/editor_node.cpp`, `editor/file_system/editor_file_system.cpp` | `NOTIFICATION_APPLICATION_FOCUS_IN` calls `scan_changes()`, which defers when a scan is running | Same: look when the window is focused again, and when the Scene panel opens |
+| Orchestrator `92d7275` | A Godot plugin: it relies on Godot's scan | Nothing to take |
+
+### Change
+
+- `crates/editor/src/studio/assets/intake.rs`: one look at a time, off the
+  thread of the interface. Only for a project that may run (never in Safe Mode),
+  with an engine chosen and no game, build, export or resource change at work.
+  It is stopped by a change of project, of access or by a resource write.
+- One lock for every import of this process (`run/worker.rs`): Run, Import
+  again, the resource writes, the export and the new look.
+- An import that failed is not asked for again until a source file or the engine
+  changes (`builder::import_mark`).
+- After an import the Scene panel takes the new files. What is chosen, loaded or
+  staged stays.
+- `builder::imported` leaves out a `.import` record whose file was deleted
+  outside Godot: it was still offered in every list.
+
+### Messages when a game is closed while a sound plays
+
+"4 ObjectDB instances were leaked" and "2 resources still in use at exit" are a
+fault of Godot 4.8, not of Frameworks: godotengine/godot issue 76745 quotes the
+same messages (`AudioStreamPlaybackOggVorbis`, `OggPacketSequence` and the
+stream). `AudioServer` drops a playback only in a mix step, and none runs once
+the drivers stop. Pull request 122742 (`253a07b`, merged 2026-12-14) empties the
+list on exit; `4.8-stable` (2026-12-10) does not hold it. Nothing changes in
+Frameworks. The messages are printed as the game closes and affect no play.
+
+### Trial on the owner's PC and correction (same date)
+
+Disposable copy of the flying game, editor and development library built from
+this tree. Evidence in `artifacts/retest/auto-import/`.
+
+| Case | Result |
+|---|---|
+| `texture` offers the pictures and `stream` the sounds, nothing else | `PASS` |
+| A picture and a sound copied in are imported when the window is looked at again, and listed without F5 or Run | `PASS` |
+| Safe Mode imports nothing | `PASS` |
+| A picture deleted outside the editor leaves the list | `FAIL`, corrected, retried `PASS` (`deleted-after-fix.jpg`) |
+
+Cause of the failure: a look with nothing to import answered nothing, so the
+open list was never read again. A look now lists the project each time and
+reports only an import. `what_was_copied_into_a_project_is_imported_and_listed`
+deletes a source and failed before the change (`[]` for `["res://first.svg"]`).
+
+The second launch of the editor, used to take the focus from the first one, is
+the trigger of the retry; the file dialog of the editor is drawn inside its
+window and moves no focus.
+
+Limitation kept: a file replaced by one with an older date than the last import
+is not seen as changed.
+
+### Checks
+
+| Command | Result |
+|---|---|
+| `cargo test --locked -p editor intake::` | 5 passed |
+| `cargo test --locked -p editor -- intake only_files_of_a_class_the_property_takes_are_offered` | 6 passed |
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS` |
+| `cargo test --locked -p editor -p builder` (before the fixture correction) | 1422 passed, 1 failed, 19 ignored; the failure was a fixture without its source files. Cargo stops at the first failing binary, so this run is not the full gate |
+
+### Documentation
+
+`docs/manual/index.html`, `README.md`, `docs/Status.md`, `docs/Development.md`
+and one sentence of `docs/llms.md` now state Windows and Linux (the latter on
+branch `Frameworks-Linux`). `docs/Linux_Parity.md` lists what that branch lacks.
+Manual: 1274 ids, none repeated, no broken anchor, tags balanced, and the
+Windows and Linux table renders in a browser. `NOT_RUN`: the Linux wording was
+taken from that branch and its documents, not tried on Linux.
+
+## Words that can be pressed have a body (2026-12-26)
+
+Owner report, with a picture of the Scene panel: the menus have no depth, and in
+the bottom tabs and the scene nodes it cannot be told what is information and
+what can be pressed. Extended the same day to every bottom tab and to the rest
+of the editor.
+
+### Reference
+
+Unreal 5.9, `StarshipCoreStyle.cpp`: an inactive `Docking.Tab` has no brush, the
+hovered and active ones take the panel brush over a darker tab well; table rows
+(`DefaultTableRowStyle`) lie on the recessed background and show hover and
+selection. `Frameworks_Mockup.html` draws the dock tabs flat too. The owner's
+request goes further than both: the body is there before the pointer is over
+it. Orchestrator was not checked for this.
+
+### Change
+
+- `theme.rs`: `raised` (body, border, shadow; accent border on hover; nothing
+  when disabled), `tab` and `well`.
+- Dock: its fourteen tabs use `tab` and go on a second line when they do not
+  fit; before, `Widget`, `State Machine`, `Scene`, `Output` and the hide arrow
+  were cut off at the owner's window width.
+- Scene tree: a `Nodes` category bar and a sunken list of raised rows with an
+  icon each.
+- The small button of the panels (`flat`, now `chip`) has a body; Explorer rows,
+  inspector and graph tabs and the start screen's actions too.
+- Debugger: the row of views wraps; `Profiler` lay over `Call Stack` and
+  `Ability Systems` was out of sight.
+- Unchanged: menu bar, menus, context menus, node search, the drag-wire list,
+  dialogs, icon-only toolbar buttons, the zoom readout.
+
+### Checks
+
+| Command | Result |
+|---|---|
+| `cargo test --locked -p editor -- scene dock access view theme` | 101 passed |
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS` |
+
+### Trial on the owner's PC
+
+Debug build, disposable project. Seen on screen: the dock tabs, the Scene panel
+with its scene open, the right panel's tabs, the Explorer and the Debugger after
+its correction; Search, Timeline, Data Table, State Tree, Widget, State Machine,
+Generated Rust and Output without an asset open. Evidence:
+`artifacts/retest/ui-affordance/`. `NOT_RUN`: hover and pressed states,
+keyboard focus, and the panels with a table, tree, machine, widget or dialogue
+open.
+
+The owner committed this change as `b5a90f5` and `bad472d`; these records came
+after.
+
+### The flying game of the guide, exported and played
+
+The disposable copy of the guide's project, its export presets naming the
+templates in `target/templates`, exported with `cargo run -p editor -- export
+--profile release --preset Windows`: `PASS`. The exported game started on
+Vulkan, NVIDIA GeForce RTX 4080 SUPER. Space makes the bird climb, the rocks
+cross from the right and a crash starts the game again
+(`artifacts/retest/guide-game/playing.jpg`). `NOT_RUN`: a point scored (key
+presses sent by the tool are too unevenly timed to pass the rocks), the sounds,
+stages 2 to 4 wired by hand and a clean machine.
+
+## What stands together is one size (2026-12-26)
+
+The owner: buttons, options and rows were each as wide as their own words, and
+every group, menu and list of Frameworks must be proportioned and symmetric. Six
+Claude Sonnet 5.6 subagents at high effort, authorized by the owner for this
+task, changed files that did not overlap (about 1.08 million tokens, above the
+500 to 700 thousand announced); the session built, reviewed, tested and tried the
+result.
+
+Reference: Unreal 5.9 `SUniformWrapPanel` and `SUniformGridPanel` give a group
+equal slots; `SExpanderArrow` keeps a tree's indentation inside the row.
+
+Change: `editor/src/uniform.rs` lays a group out in equal cells and even rows and
+holds every button group. Menu names, toolbar buttons with words and dialog foot
+buttons share a width. The Explorer and the trees indent inside the row. The
+Inspector has one label column. Document and dock tabs take one width.
+
+| Check | Result |
+| --- | --- |
+| `cargo build --locked -p editor` | `PASS` |
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS` |
+| `cargo test --locked -p editor` (the unit tests again after the later fixes) | `PASS` |
+
+### Trial on the owner's PC
+
+Debug build, disposable project. Seen on screen: the Project Browser and its New
+Project page, the menu bar and menus, the toolbar, the dock and document tabs,
+the Explorer, the Palette, the Inspector with a node and with a timeline, the
+Scene panel with its scene open, the Debugger, Preferences, Build settings,
+Project Settings, Keyboard Shortcuts and the recovery dialog. The trial found
+four faults, fixed and seen again except the last, confirmed by the bounds of its
+buttons: Transform placeholders cut short, smaller Undo and Redo in the Scene
+panel, a pin value outside its column and unequal buttons at the foot of a
+dialog. Evidence: `artifacts/retest/ui-symmetry/`. `NOT_RUN`: State Machine,
+State Tree, Widget, Dialogue, Query and Data Table with an asset open; the merge,
+export, asset and report dialogs; other window sizes; hover and keyboard focus.
+
+## One line of bottom tabs, rows to the edge, more contrast (2026-12-26)
+
+Revision `ef45c27`, local changes. Owner, on the Scene panel: the bottom tabs
+must be one line that scrolls sideways, not two; the rows of the scene tree must
+reach where the `⋯` of the chosen one ends; and the whole editor needs better
+contrast.
+
+Reference: Unreal 5.9 `SDockingTabWell::ComputeChildSize` gives every tab one
+size and squeezes them into the well. The owner asked for scrolling instead, so
+the tabs keep their equal width and the line scrolls. `StyleColors.cpp` sets the
+layers apart: `Input` #0F0F0F, `Title` #151515, `Panel` #242424, `Header`
+#2F2F2F, `Dropdown` #383838, `DropdownOutline` #4C4C4C.
+
+Change: `editor/src/strip.rs` (a horizontal line the wheel moves whichever way it
+is turned; the chosen control is brought into view once, when it changes) holds
+the dock tabs. The scene tree lays `⋯` over the chosen row. The standard palette
+is darker for the canvas, the title and the lines between panels, lighter for
+controls, borders and the selection; a button lightens under the pointer. Dark
+High Contrast is unchanged.
+
+| Check | Result |
+| --- | --- |
+| `cargo build --locked -p editor` | `PASS` |
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS` |
+| `cargo test --locked -p editor --bins` | `PASS`, 1045 passed, 5 ignored |
+| The same, filtered to `theme strip uniform`, after the hover color | `PASS`, 10 passed |
+| `cargo xtask export --templates target/templates`, on the final code | `PASS` (GUI `NOT_RUN`, seen in the trial below) |
+
+### Trial on the owner's PC
+
+Debug build, disposable project, log without errors or warnings. The wheel took
+the tabs to Diagnostics and to Output; choosing Scene Composition in the View
+menu brought the Scene tab into view; every node row ended at the edge; `⋯`
+moved with the choice and unfolded its actions; a hovered button was lighter.
+Evidence: `artifacts/retest/ui-tabs-contrast/`. `NOT_RUN`: the new colors in the
+dialogs other than the recovery one, and on the owner's judgement of them.
+
+## Node look, menu rows, silver and a soft white (2026-12-26)
+
+Revision `3037105`, local changes. Owner, in this order: nodes could look nicer
+(accepted: a soft shadow, a header gradient, an edge under the pointer and a glow
+on the selection, for every node of every graph, with the pins staying on the
+border); the rows of the top-bar menus must light under the pointer; the amber no
+longer fits, anywhere; blue does not fit either; silver `#E4E4E9`, chosen from
+eight swatches; node bodies a little translucent; then less translucent, because
+a wire seen through a node gets in the way of reading it; the white of the text
+is too harsh.
+
+Reference, Unreal 5.9: `StarshipStyle.cpp` 4053–4064 (`Graph.Node.Body`,
+`TitleGloss`, `TitleHighlight`, `Shadow`, `ShadowSelected`, 12×12 shadow);
+`SGraphNode.cpp` about 880–949 (title layers) and 1865
+(`GetShadowBrush(selected)`); `StyleColors.cpp` (`Foreground` `#C0C0C0`,
+`ForegroundHeader` `#C8C8C8`, `Warning` `#FFB800`, blue `#0070E0` for what is
+selected). Differences: the owner refused blue, so silver; the edge under the
+pointer and the translucent body were not confirmed in Unreal.
+
+Change:
+
+- Nodes: `graph/shapes/body.rs` (soft shadow, header), `graph/geometry.rs`
+  (`SHADOW_BLUR`, `paint_bounds`), `graph/paint/halo.rs` (edge and glow),
+  `graph/gesture.rs` and `gesture/hover.rs` (the node under the pointer). The
+  body is (40,41,42) at 0.93, opaque in Dark High Contrast.
+- Menus: a row under the pointer had the color of the popup itself
+  (`raised` on `raised`); `theme::menu_row` gives it `hover`.
+- Colors: silver accent and neutral selection; `warning` and `string` apart from
+  the accent; text (214,212,208), white in Dark High Contrast. Selected text in a
+  field lies on `selected`; differing values are bold, the chosen timeline key is
+  larger and running dots have a rim, because the accent no longer marks them by
+  hue.
+- Words on light fills take a dark ink (`paint/overlay.rs`, `paint/trace.rs`).
+  Found while softening the white: with a silver accent the `DEVELOPMENT ONLY`
+  and `NOTE` bands would have been white on silver.
+- The header's light end went from 16% to 12% to keep titles at 4.5:1 with the
+  softer text.
+- A lit line along the top of each header is gone: the owner saw it as a stray
+  stroke on every node.
+- Manual, `editor-design.md` and `Linux_Parity.md` follow. The manual underlines
+  links, which the silver accent no longer sets apart from the text.
+
+Each behavior had a failing test before its change.
+
+| Check | Result |
+| --- | --- |
+| `cargo fmt --all -- --check` | `PASS` |
+| `cargo lint` | `PASS` (native tests `NOT_RUN`) |
+| `cargo test --locked -p editor --bins` | `PASS`, 1057 passed, 5 ignored |
+| `cargo build --locked -p editor` | `PASS` |
+| `cargo xtask export --templates target/templates`, on the final code | `NOT_RUN` on that tree: stopped when the code changed |
+
+### Trial on the owner's PC
+
+Debug build, disposable project; the log of the last run is empty.
+
+- Before silver: shadow and header, pins on the border, edge under the pointer,
+  glow of the selection; rows of File, View and Export (submenu) lit under the
+  pointer.
+- With silver: Project Browser, selected node, tabs and tree, a ticked box, a
+  File row under the pointer, selected text in the Name field, Dark High Contrast
+  on and off.
+- With the final build: Project Browser and recovery dialog with the softer
+  white; wires barely seen through node bodies at 130%; the `DEVELOPMENT ONLY`
+  band in dark ink and the unsaved dots; Undo brought the document back to
+  `Saved`.
+
+Evidence: `artifacts/retest/ui-nodes-menus-silver/`; only
+`headers-without-the-line.jpg` shows the final nodes;
+`translucent-node-bodies.jpg` and `development-band-dark-ink.jpg` have the final
+colors and still show the line. `NOT_RUN` on screen: the chosen timeline key, the comparison dialog,
+running dots, `ERROR`, `WARNING` and `NOTE` bands, `String` pins, the right-click
+menus and the other popup lists, one node over another, and Linux.
+
+Risks: a node that partly covers another lets it show faintly. The manual's
+screenshots still show the amber look.
+
+## Help menu: the manual on F1 and an About window (2026-12-26)
+
+Base `40a0aa1`, uncommitted. The owner: in `Help`, `Documentation F1` and
+`About Frameworks` did nothing; F1 should open the manual, and About should say
+what Frameworks is, much like Unreal's.
+
+Reference: Unreal 5.9 (`3eff677`), `UnrealEd/Private/AboutScreen.cpp` and
+`MainFrameActions.cpp` (`AboutUnrealEd_Execute`): a window "About Unreal Editor"
+with a banner, title, version and platform, logo buttons to its sites, legal
+lines and `Close`. Adapted: the name and tagline beside the product icon, what
+it is, version, platform, engine, toolkit and license, the buttons `Manual` and
+`Source on GitHub`, and `Close`. No copyright line: the repository states none.
+
+Changes: `Help › Documentation` (F1) opens `docs/manual/index.html`, looked for
+beside the program and up to three folders higher; a window says where when it
+is not there. The node description it used to give is `Help › Selected Node
+Help`. `About` is a window (`view/dialog/about.rs`). Reading the manual passes an
+open window or a library activation (`update/held.rs`).
+
+| Command | Result |
+|---|---|
+| `cargo test --locked -p editor --bins` | `PASS`, 1061 passed, 5 ignored |
+| `cargo lint`, `cargo fmt --all` | `PASS`; native tests `NOT_RUN` |
+| `cargo build --locked -p editor` | `PASS` |
+
+Trial on the owner's PC, with the manual copied beside the program as a package
+holds it: the menu shows both entries; About opened with `0.1.0` and `Windows
+(x86_64)`; its `Manual` button left the status `The manual opened in your
+browser` and Edge showed `Frameworks Documentation`. `NOT_RUN` on screen:
+pressing F1 (background control was released when Edge came forward; the key is
+covered by a test), `Source on GitHub`, the missing-manual window and `Selected
+Node Help`. Evidence: `artifacts/retest/help-menu/`. The manual's picture of the
+Help menu is the old one.
+
+## Connecting an AI agent, and the documentation (2026-12-26)
+
+Base `40a0aa1`, uncommitted. The owner: how an AI connects to Frameworks' MCP
+server, the same in the manual in English, whether Codex, Copilot and
+Antigravity can too, the README brought up to date without speaking of what
+Linux lacks, and everything under `docs/` up to date, `SKILL.md` above all.
+
+- The manual registers the server, with a subsection for Codex, GitHub Copilot
+  and Antigravity. The README has `Connect an AI agent` and the installer under
+  `Try it`.
+- The manual and `Status.md` no longer describe what the Linux version lacks;
+  `Linux_Parity.md` keeps it. This replaces the part about the manual in
+  [Automatic import](#automatic-import-of-new-files-2026-12-26).
+- `SKILL.md` was rewritten with the 40 tools of the server. The MCP examples
+  given before it omitted `--godot`, which the tools that run the engine need;
+  the README, the manual and `SKILL.md` give it.
+- `the_skill_page_lists_every_verb` (`editor/src/api/tests/skill.rs`) keeps the
+  page naming every tool: it fails against the page of `40a0aa1` and with one
+  row removed (`read_drafts`), and passes on the current page.
+- `llms.md` loses a bullet that contradicted another. `editor-design.md` states
+  the current colors, and the two mockups use the silver accent.
+
+| Check | Result |
+|---|---|
+| `editor mcp` of the packaged editor, by hand: `initialize`, `tools/list` | `PASS`, 40 tools |
+| `cargo test --locked -p editor the_skill_page_lists_every_verb` | `PASS` |
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS`; native tests `NOT_RUN` |
+| Connecting from Claude Code, Codex, Copilot or Antigravity | `NOT_RUN` |
+
+## Audit of this record and of manual-audit findings 33-77 (2026-12-26)
+
+Base `40a0aa1`, uncommitted. The owner asked for the whole record, not only
+this day's, to be checked and brought up to date without losing evidence.
+
+The file was read from start to end. Every `artifacts/` path it cites is on
+disk or in git history; the commit names this repository does not hold are
+pins of other projects. Changed: the note on removed evidence, a new current
+summary (the old one kept as superseded), the correction under *GAS_Core
+Browser*, and the entries of this day. Earlier entries are otherwise as written.
+
+Findings 33-77 of `artifacts/retest/manual-audit-findings.md` had no pass of
+their own. They were checked by reading the code of this tree; none was tried
+on screen.
+
+| Outcome | Findings |
+|---|---|
+| Resolved before this day or by the work of this day | 33 (`Apply` uses `theme::primary`, which looks disabled), 34 (the debugger's views wrap), 35 (`Insert Reroute`), 37 (About window), 38 (Build Settings), 49 (window title), 56 (the note says parameters are asked for), 63 (store retention) |
+| Documentation corrected today | 60 (quick start is `cargo xtask editor`), 61 (preset `Windows`), 65, 66, 67, 70, 71, 72 (the ADR names the triggers of the panel; it already said there is no `take`), 73 (the world-shared mark is noted as not built; state per item is built), 74 |
+| Nothing to change | 64 (the **Since** note under the paragraph answers it), 68 (`Editor_Audit.md` is a historical audit) |
+| This record corrected, behaviour unchanged | 69 |
+
+Still present in the code:
+
+| # | What |
+|---|---|
+| 36 | The `+` of a new tab has no action and is always disabled |
+| 39 | Menu entries with different names do the same thing |
+| 40 | Palette and Library show the same |
+| 41 | The Inspector's `Validation` always says `Editable`; its `↗` does nothing |
+| 42 | The footer has a fixed red dot |
+| 43 | The profile button shows `▾` and toggles |
+| 44 | `Focus on the graph` and `Frame all nodes` share an icon |
+| 45 | `Rename…` and `F2` act only on nodes and frames |
+| 46 | `Confirm location` compares with the folder the program was started from |
+| 47 | Compare with File calls the other file `Saved file` |
+| 48 | A `.fwdoc` dropped on the window is looked up as an asset, not opened |
+| 50 | Explorer rows, menu bar, tabs, Inspector, the other dock panels and the footer are not `Tab` stops |
+| 51 | `Save Selection as Template…` is not greyed without a selection |
+| 52 | `FW0001` names two messages |
+| 53 | `FW0029` shows as a warning and compiling refuses it |
+| 54 | Two messages say `Use Write Content`; the menu says `Write Game Content…` |
+| 55 | The help of Save says the previous file is kept beside it with `.bak`; it is kept under `.frameworks-save` |
+| 57 | Warnings and errors of a tool show an internal `(site N)` |
+| 58 | `Await Timer` and `Delay` name the same node |
+| 62 | Preferences accepts any Godot 4.8; compiling requires a stable one |
+| 75 | The usage line of `xtask` offers `--godot` for `visual`, which refuses it |
+| 77 | `editor compile` publishes a build; the `compile` tool of the server only checks |
+
+Not checked: whether `FC0015` should mention capitals (59; `FC0028` now reads
+clearly), whether `Run` differs between the toolbar and the Debug menu (second
+half of 51), file watching for open documents (second half of 48), and 76,
+which is the README of another branch.
+
+Next action: the owner decides which of the findings still present are worked.
+
+## Windows installer and uninstaller (2026-12-26)
+
+Base `40a0aa1`, uncommitted. The owner: an installer that can run again safely,
+checks the programs Frameworks needs and installs the missing ones without
+assuming `winget`; no script of another language, Inno Setup being the one
+exception the owner allowed; an uninstaller that removes what was installed.
+
+Reference comparison (canon 2.5): `NOT_RUN`.
+
+- `installer/frameworks.iss`, built by `cargo xtask installer`: per user, under
+  `%LOCALAPPDATA%\Programs\Frameworks`, Windows 11. A page lists what is
+  missing with its license terms; nothing is downloaded without consent
+  (`/ACCEPTLICENSES=yes` when silent). rustup and Godot are checked by SHA-256.
+- `editor requirements` answers what is missing and prepares Rust, its
+  dependencies and a first graph (`studio/authoring/installer.rs`).
+- rustup is run with `--profile minimal --no-self-update`. `launch.exe` starts
+  the editor without a console. An engine placed beside the editor is found.
+- `installed.txt` records what the installer added. Uninstalling lists it and
+  asks to remove it (default yes), and asks apart to delete the editor's
+  preferences and build results (default no). Projects are not touched.
+
+Found during the work:
+
+- A run of `editor requirements prepare` updated the owner's own rustup from
+  1.29.3 to 1.29.4. That was not intended; `--no-self-update` prevents it, and
+  the update was not reverted.
+- `vs_buildtools.exe` comes from `aka.ms` over HTTPS with no fixed hash,
+  because Microsoft renews it, and the installer does not check its signature.
+- A trial that pointed `USERPROFILE` at a folder that did not exist made
+  Windows resolve `%LOCALAPPDATA%` under it and install into `C:\nothing`. It
+  was uninstalled from there and the folder moved out of `C:\`.
+- In the welcome screen, `Authoring environment` and `Verifying a build…` touch
+  with no space between them. Not changed.
+
+| Check | Result |
+|---|---|
+| `cargo test --locked -p editor --bins` | `PASS`, 1063 passed, 5 ignored |
+| Environment tests of `builder` (19), `xtask` (19) | `PASS` |
+| `cargo xtask export --templates target/templates` | `PASS`: 26 stages; 3008 tests passed, 0 failed, 28 ignored; sample exported and run; GUI `NOT_RUN` |
+| `cargo xtask installer` | `PASS`; 13777462 bytes, SHA-256 `2536b0100cec507dd201ae0b8232e757c5eb3afdec56f4fe0ee3f4b564b3c739` |
+
+A first run of the gate failed because `launch.rs` lacked
+`#![forbid(unsafe_code)]`; it was added. After the gate, only the test of the
+`SKILL.md` page and documents changed.
+
+Trial of the final installer on the owner's PC
+(`artifacts/retest/installer/trial.txt`):
+
+| Case | Result |
+|---|---|
+| Silent install with everything present: ready, no download | `PASS` |
+| Installed editor: starts, `Check environment` all `Ready` after a build, `editor mcp` gives 40 tools with `--allow-all` | `PASS` |
+| Silent install with rustup, Rust and Godot hidden, no consent: the three listed with terms, nothing downloaded | `PASS` |
+| Wizard: license page, then cancel, nothing installed | `PASS` |
+| Uninstall: folder and Start menu shortcut removed | `PASS` |
+| Requirements page on screen: the three listed with terms, the box unticked; `Next` without it asks first; then cancelled, nothing installed | `PASS` |
+| Real downloads and installs, removal of installed requirements, restart, a clean machine, SmartScreen | `NOT_RUN` |
+
+The requirements page was tried after the others, once the owner approved
+accepting the MPL to reach it. The third-party terms were not accepted.
+
+The owner committed the work as `9373bc8`, pushed it and published it as
+release `v0.1.0`; the uploaded file has the SHA-256 of the trialed installer.
+
+Risk: the path that installs requirements has never run against a machine that
+lacks them.
+
+## Linux: Windows changes ported, installer and own title bar (2026-12-27)
+
+Base `3704f73`, uncommitted. The owner: copy to Linux everything
+`docs/Linux_Parity.md` of `main` names and make it work; an installer that
+installs what is missing and an uninstaller that removes everything; then, the
+window had no title bar with the cube, the name and the minimize, maximize and
+close buttons; and trials run on the owner's real desktop (`CLAUDE.md` §10).
+
+Reference comparison (canon 2.5): `NOT_RUN`. The work follows the Windows
+version on `main`. Results and hashes: `artifacts/retest/linux-port/2026-12-27-gates.txt`.
+
+- Title bar: `crates/editor/src/caption.rs`; the windows are opened without
+  decorations. Close goes through Exit, so unsaved work is asked about.
+- Installer: the engine writes its logs and caches of the first build to the
+  download folder, which is removed, so uninstalling leaves none of them.
+- The manual's Windows paths left in the flying game page are Linux paths.
+
+| Case | Result |
+|---|---|
+| Full gate with export before the title bar | `PASS` |
+| Editor tests, lint and installer build after it | `PASS` |
+| Silent install with downloads and silent uninstall | `PASS` before the last installer change; that change itself `NOT_RUN` end to end |
+| Title bar seen and used on the owner's desktop: look, drag, resize, buttons | `NOT_RUN` |
+| Installer and uninstaller windows on screen | `NOT_RUN` |
+| Manual's flying game page followed on the real desktop, Linux screenshots | `NOT_RUN` |
+
+COSMIC on Wayland has no tool here that sends clicks or keys, and its screenshot
+tool waits for a permission. Part of the flying game page (steps 1 to 3, the two
+types, the variables and the ten scene objects) was tried on a private X server
+before the owner forbade it: it does not count.
+
+Risks: the requirement downloads have run only in a temporary home folder, never
+on a machine without them; uninstalling removes `~/.cargo` and `~/.rustup` whole
+when the install created them. Next: the owner looks at the title bar.

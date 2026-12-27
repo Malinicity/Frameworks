@@ -12,8 +12,11 @@ use visual::graph::GraphData;
 
 mod catalog;
 mod compile;
+mod dialogs;
 mod nodes;
+mod project;
 mod query;
+mod skill;
 
 type Outcome = Result<(), Box<dyn Error>>;
 
