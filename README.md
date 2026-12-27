@@ -14,6 +14,8 @@ At its heart are two things that work on their own or together: **visual program
 
 ## See it in a game
 
+Frameworks provides complete, playable reference projects designed to teach developers how real games are assembled, from core gameplay mechanics to interconnected production systems. These projects are not merely ports, but enhanced educational implementations that demonstrate practical game development with Frameworks.
+
 **Aleteo** is a complete flappy-style game made with Frameworks: menus, three difficulties, saved best scores, four landscapes, sound, and English and Spanish. It has **574 nodes, no GDScript and no handwritten Rust.**
 
 [![Main menu of Aleteo](https://github.com/Malinicity/Frameworks/blob/Flappy-Birds/docs/screenshots/menu.jpg?raw=true)](https://github.com/Malinicity/Frameworks/tree/Flappy-Birds)
