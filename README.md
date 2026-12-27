@@ -22,6 +22,10 @@ Frameworks provides complete, playable reference projects designed to teach deve
 
 [Play it and read its graphs](https://github.com/Malinicity/Frameworks/tree/Flappy-Birds) on the `Flappy-Birds` branch.
 
+**OpenRPG** rebuilds [GDQuest's Open RPG](https://github.com/gdquest-demos/godot-open-rpg) demo in Frameworks: exploration, dialogue, puzzles and quests, with fights in active time battle on GAS_Core and a save slot the original does not have. It has **1,650 nodes, no GDScript and no handwritten Rust.**
+
+[Play it and read its graphs](https://github.com/Malinicity/Frameworks/tree/OpenRPG) on the `OpenRPG` branch.
+
 ## What you can do with it
 
 **Draw logic and watch it run.** Place nodes, wire them, press Run. In a Debug build the path the game takes lights up on the graph. Stop at a breakpoint and read the values where they are.
