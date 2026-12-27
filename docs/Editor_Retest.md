@@ -7123,7 +7123,7 @@ version on `main`. Results and hashes: `artifacts/retest/linux-port/2026-12-27-g
 | Full gate with export before the title bar | `PASS` |
 | Editor tests, lint and installer build after it | `PASS` |
 | Silent install with downloads and silent uninstall | `PASS` before the last installer change; that change itself `NOT_RUN` end to end |
-| Title bar seen and used on the owner's desktop: look, drag, resize, buttons | `NOT_RUN` |
+| Title bar on the owner's desktop | `PASS` by the owner: seen and accepted; drag, resize and each button not reported one by one |
 | Installer and uninstaller windows on screen | `NOT_RUN` |
 | Manual's flying game page followed on the real desktop, Linux screenshots | `NOT_RUN` |
 
@@ -7134,4 +7134,5 @@ before the owner forbade it: it does not count.
 
 Risks: the requirement downloads have run only in a temporary home folder, never
 on a machine without them; uninstalling removes `~/.cargo` and `~/.rustup` whole
-when the install created them. Next: the owner looks at the title bar.
+when the install created them. Committed as `803f71f` and released as
+`v0.1.0-linux`.
