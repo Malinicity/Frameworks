@@ -239,7 +239,8 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("GAS_Core Browser…", Some(C::Go(Go::Rules))),
         ],
         Menu::Help => &[
-            A("Documentation", Some(C::Aid(Aid::Node))),
+            A("Documentation", Some(C::Aid(Aid::Manual))),
+            A("Selected Node Help", Some(C::Aid(Aid::Node))),
             A("Keyboard Shortcuts…", Some(C::Aid(Aid::Shortcuts))),
             A("Report Issue…", Some(C::File(F::ReportIssue))),
             A("About Frameworks…", Some(C::Aid(Aid::About))),

@@ -8,11 +8,13 @@ and the machine interface" to the end. Nothing below has been run on Linux.
 
 ## Before rebooting into Linux
 
-- [ ] **The owner commits and pushes this tree.** What is listed up to "One line
-  of bottom tabs" is on `origin/main` (`3037105`). The five items that start at
-  "Silver instead of amber" are uncommitted and in no branch; include the
-  untracked `crates/editor/src/graph/paint/halo.rs`, `graph/shapes/body.rs` and
-  `artifacts/retest/ui-nodes-menus-silver/`.
+- [ ] **The owner commits and pushes this tree.** What is listed up to "A row of
+  a menu or popup" is on `origin/main` (`40a0aa1`). The two `Help` items and the
+  installer items that follow it are uncommitted and in no branch; include the
+  untracked `crates/editor/src/studio/view/dialog/about.rs`,
+  `crates/editor/src/studio/authoring/installer.rs`,
+  `crates/editor/src/bin/launch.rs`, `installer/`, `xtask/src/installer.rs` and
+  `xtask/src/package/`.
 
 ## Merging into `Frameworks-Linux`
 
@@ -194,6 +196,38 @@ Paths are under `crates/`. Test filters run as
   platform difference expected.
   Check: `-p editor the_row_of_a_menu`, then pass the pointer over every menu
   of the top bar and a submenu.
+- [ ] **Help › Documentation (F1) opens the manual**, and the old node
+  description is `Help › Selected Node Help`: `studio/help.rs` (`manual_of`,
+  `open_manual`), `studio/bindings/table.rs`, `studio/menu.rs`,
+  `studio/update/held.rs` (`passes_a_dialog`, moved out of `update.rs`).
+  Linux: `open_outside` in `studio/authoring.rs` calls `explorer.exe`; use the
+  `xdg-open` of `studio/authoring/pages.rs` there, and ship `docs/manual` in
+  the package.
+  Check: `-p editor studio::help` and `-p editor studio::update::held`, then
+  press F1.
+- [ ] **Help › About Frameworks is a window**: `studio/view/dialog/about.rs`
+  (new), `Dialog::About`, `Page::Source`. Linux: the platform line reads
+  `Linux (x86_64)` by itself; give `Page::Source` its address in `pages.rs`.
+  Check: open it, then press its `Manual` button.
+
+### Installer and setup
+
+- [ ] **Setting up the toolchain does not update rustup**: `--no-self-update` in
+  `builder/src/environment/setup.rs`, and what runs is now the line shown before
+  consenting. Linux: the same line with its own target.
+  Check: `-p builder --lib installing_the_toolchain`.
+- [ ] **A check names every tool that lacks**, not only the first:
+  `builder/src/environment/{tools,findings}.rs` (`both`).
+  Check: `-p builder --lib a_machine_that_lacks`.
+- [ ] **The package carries the manual** (`manual` in `xtask/src/package.rs`, its
+  tests now in `package/tests.rs`), so `Help › Documentation` works in it.
+- [ ] **An installer**: Windows has `installer/frameworks.iss` (Inno Setup, the
+  owner's one exception to Rust only), `cargo xtask installer`,
+  `editor requirements` (`studio/authoring/installer.rs`), the engine found in
+  the `godot` folder beside the editor (`beside` in `studio/run/project.rs`) and
+  `launch.exe` (`editor/src/bin/launch.rs`, Windows only: do not bring it). How
+  Linux is installed, and whether it downloads what lacks, is for the owner to
+  decide.
 
 
 ### Repository and documents
@@ -203,12 +237,15 @@ Paths are under `crates/`. Test filters run as
   Check: `-p builder --test graph_members` and `-p builder --test routes`.
 - [ ] **Manual**: after replacing the Linux copy, try the new page "A flying game
   with art and sound" there.
-- [ ] **When parity lands**, remove from the manual the section
-  `p-status--linux` ("Windows and Linux today"), its entry in the table of
-  contents and the sentence under `p-install--systems` that points to it. Keep
-  what that section says is still untried on Linux somewhere, until it is tried.
-- [ ] **When parity lands**, update the platform notes in `README.md` and
-  [Status.md](Status.md) that point here.
+- [ ] **Documentation corrections of 2026-12-26**, in the Linux copies too:
+  quick start `cargo xtask editor --godot "<path>" --open` (`cargo run -p
+  editor` alone builds no development library), the export preset name, the
+  report jobs in `llms.md`, `gas.scopes` in `GAS_Core_API.md`, which buttons
+  `Tab` reaches in `editor-design.md`, dialogues described as lines of the
+  Dialogue panel (`README.md`, `Status.md`, manual), and connecting an AI agent,
+  Codex, Copilot and Antigravity included, with the Linux paths.
+- [ ] **The `SKILL.md` page and its test**: `editor/src/api/tests/skill.rs` fails
+  when the page does not list a verb of the server; bring both together.
 
 ## Documents on `main` that still describe Windows only
 

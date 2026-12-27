@@ -328,7 +328,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <p class="lead">Draw your game's logic and ship it as native code. Frameworks is a desktop application for making Godot 4.8 games: you build behavior as graphs, Frameworks turns them into Rust, compiles them, and your game loads the result as a native library.</p>
 <div class="flow"><span>Your graphs</span><i>→</i><span>Rust source</span><i>→</i><span>Native library</span><i>→</i><span>Your Godot game</span></div>
 <figure><a class="zoom" href="img/editor-overview.jpg" target="_blank" title="Open at full size"><img src="img/editor-overview.jpg" alt="The Frameworks editor with a graph open" loading="lazy"></a><figcaption>The editor: project explorer, graph canvas, inspector and bottom panels.</figcaption></figure>
-<div class="admonition important"><p class="title">Early development</p><p>Native on Windows x86_64 and on Linux x86_64, and there is no release yet. The Linux version is on the <code>Frameworks-Linux</code> branch; see <a href="#p-install--systems">Windows and Linux</a>. Read <a href="#p-status">What works and what does not</a> before you plan a game around a feature.</p></div>
+<div class="admonition important"><p class="title">Early development</p><p>Native on Windows x86_64 and on Linux x86_64. The Linux version is on the <code>Frameworks-Linux</code> branch; see <a href="#p-install--systems">Windows and Linux</a>. Read <a href="#p-status">What works and what does not</a> before you plan a game around a feature.</p></div>
 <h2 id="p-home--start">Where to begin</h2>
 <p>Pick the line that sounds like you.</p>
 <div class="tiles">
@@ -374,7 +374,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <dd>A gameplay ability system written in Rust: tags, attributes, effects, abilities, costs, cooldowns, cues, targeting, tasks and networking. It is a port of the GAS_Engine addon.</dd>
 </dl>
 <p>Items and inventory, quests, dialogues, state trees and spatial queries are added when a game needs them.</p>
-<div class="admonition limit"><p class="title">Not available</p><p>Frameworks runs on Windows x86_64 and Linux x86_64 only, and there is no release or installer: you build it from source. See <a href="#p-status">What works and what does not</a> and <a href="#p-install">Installing and requirements</a>.</p></div>
+<div class="admonition limit"><p class="title">Not available</p><p>Frameworks runs on Windows x86_64 and Linux x86_64 only. See <a href="#p-status">What works and what does not</a> and <a href="#p-install">Installing and requirements</a>.</p></div>
 
 <h2 id="p-introduction--pipeline">How your game is built<a class="anchor" href="#p-introduction--pipeline">¶</a></h2>
 <div class="flow"><span>Your graphs</span><i>→</i><span>Rust source</span><i>→</i><span>Native library (GDExtension)</span><i>→</i><span>Your Godot game</span></div>
@@ -439,7 +439,6 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <p class="lead">What Frameworks can do and where its scope ends, as of 2026-12-26. Read this before you plan a game.</p>
 <div class="toc-local"><p>On this page</p><ul>
 <li><a href="#p-status--works">What works</a></li>
-<li><a href="#p-status--linux">Windows and Linux today</a></li>
 <li><a href="#p-status--limits">Limits</a></li>
 </ul></div>
 
@@ -461,24 +460,11 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <tr><td>Automation</td><td><code>editor api</code> and <code>editor mcp</code> with a permission per kind of action; command-line compile and export.</td><td><a href="#p-machine">Machine interface</a>, <a href="#p-cli">Command line</a></td></tr>
 </tbody></table></div>
 
-<h2 id="p-status--linux">Windows and Linux today<a class="anchor" href="#p-status--linux">¶</a></h2>
-<p>Frameworks runs natively on both. The Linux version is on the <code>Frameworks-Linux</code> branch of the repository and each system makes games for itself: the Windows editor exports Windows games and the Linux editor exports Linux games. The paths, file names and tools that differ are listed in <a href="#p-install--systems">Windows and Linux</a>.</p>
-<p>The two are meant to do the same things. Today the Linux branch does not yet have these, which this manual describes as the Windows version has them:</p>
-<div class="table-wrap"><table><thead><tr><th>Feature</th><th>On the Linux branch today</th></tr></thead><tbody>
-<tr><td>The <a href="#p-accessibility--themes">silver look</a>: node shadows, the edge under the pointer and the glow of the selection, menu rows lit under the pointer</td><td>The earlier amber look.</td></tr>
-<tr><td><a href="#p-projects--assets">Automatic import of new files</a></td><td>A drawing or sound you copy into the project is listed after the next Run.</td></tr>
-<tr><td><code>assets/images</code> and <code>assets/audio</code> in a new project</td><td>You make the folders yourself.</td></tr>
-<tr><td>File lists of a resource property filtered by class in <a href="#p-scenes">Scene composition</a></td><td>The list offers every file of the project.</td></tr>
-<tr><td><a href="#p-machine">Machine interface</a></td><td>23 verbs instead of 40: no search or impact verbs, no editing of several documents at once, no deleting or moving, no running or debugging, no source, settings, assets or drafts, and no new projects.</td></tr>
-</tbody></table></div>
-<p>Checked on Linux: building, the tests, export, the packaged editor, the sample game and the debugger. Not yet tried there: input on a native Wayland window, sound by ear, a gamepad, a screen reader and a second machine.</p>
-
 <h2 id="p-status--limits">Limits<a class="anchor" href="#p-status--limits">¶</a></h2>
 <h3 id="p-status--limits-platform">Platform and scope<a class="anchor" href="#p-status--limits-platform">¶</a></h3>
 <div class="admonition limit"><p class="title">Not available</p><ul>
 <li>Platforms other than Windows x86_64 and Linux x86_64.</li>
 <li>Making a game for one system from the other.</li>
-<li>A release or installer: you build the editor from source.</li>
 <li>Running or translating scripts (GDScript, C#). A Godot project can be imported with its scripts in place, but a project that holds scripts or enabled editor plugins is not run or exported.</li>
 <li>Connecting to an open Godot editor.</li>
 </ul></div>
@@ -534,10 +520,10 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <div class="admonition limit"><p class="title">Not available</p><p>There is no macOS, web, Android or iOS version, neither of the editor nor of the games it exports, and a game for one system cannot be made from the other.</p></div>
 
 <h3 id="p-faq--release">Is there an installer or a release?<a class="anchor" href="#p-faq--release">¶</a></h3>
-<p>Not yet. Frameworks is in early development. You get the source and start the editor with Cargo. See <a href="#p-install">Installing and requirements</a>. On Linux, clone the Linux branch by adding <code>-b Frameworks-Linux</code> to the first command.</p>
+<p>Yes: run <code>FrameworksSetup</code> from the releases of the project on GitHub, or build it yourself. Frameworks is in early development. See <a href="#p-install--installer">The Windows installer</a>; to start from the source, on either system, see <a href="#p-install--source">Build and start the editor</a>.</p>
 <pre><code class="lang-shell">git clone https://github.com/Malinicity/Frameworks.git
 cd Frameworks
-cargo run --locked -p editor</code></pre>
+cargo xtask editor --godot "&lt;path to Godot 4.8&gt;" --open</code></pre>
 
 <h3 id="p-faq--price">What license is it under?<a class="anchor" href="#p-faq--price">¶</a></h3>
 <p>Mozilla Public License 2.0. See <a href="#p-license">License and third-party notices</a>.</p>
@@ -611,7 +597,7 @@ cargo run --locked -p editor</code></pre>
 <p>A command is grey only while it cannot be used, for example <span class="ui">Stop, Build and Run</span> when no game is running, or <span class="ui">Project Settings…</span> with no project open.</p>
 
 <h3 id="p-faq--accessibility">Does it work with screen readers?<a class="anchor" href="#p-faq--accessibility">¶</a></h3>
-<p>The editor publishes its interface through AccessKit: to UI Automation on Windows and to AT-SPI on Linux, where it has not yet been tried with a screen reader. See <a href="#p-accessibility">Accessibility and display</a> for keyboard use, screen readers and display scaling.</p>
+<p>The editor publishes its interface through AccessKit: to UI Automation on Windows and to AT-SPI on Linux. See <a href="#p-accessibility">Accessibility and display</a> for keyboard use, screen readers and display scaling.</p>
 
 <h3 id="p-faq--automation">Can a script or an AI agent drive it?<a class="anchor" href="#p-faq--automation">¶</a></h3>
 <p>Yes: <code>editor api</code> and <code>editor mcp</code> query, edit, validate, compile, build and export a project, each kind of action behind its own permission. See <a href="#p-machine">Machine interface</a>.</p>
@@ -682,6 +668,7 @@ cargo run --locked -p editor</code></pre>
 <div class="toc-local"><p>On this page</p><ul>
 <li><a href="#p-install--systems">Windows and Linux</a></li>
 <li><a href="#p-install--requirements">Requirements</a></li>
+<li><a href="#p-install--installer">The Windows installer</a></li>
 <li><a href="#p-install--source">Build and start the editor</a></li>
 <li><a href="#p-install--devlib">The development library</a></li>
 <li><a href="#p-install--package">Running a packaged copy on another computer</a></li>
@@ -703,7 +690,6 @@ cargo run --locked -p editor</code></pre>
 <tr><td>What a player needs</td><td>Nothing extra</td><td>GLIBC 2.44 or newer</td></tr>
 <tr><td>Command examples</td><td>PowerShell</td><td>Shell</td></tr>
 </tbody></table></div>
-<p>Some features of the Windows version are not yet on the Linux branch: see <a href="#p-status--linux">Windows and Linux today</a>.</p>
 
 <h2 id="p-install--requirements">Requirements<a class="anchor" href="#p-install--requirements">¶</a></h2>
 <div class="table-wrap"><table><thead><tr><th>You need</th><th>Version and notes</th><th>Needed for</th></tr></thead><tbody>
@@ -717,8 +703,27 @@ cargo run --locked -p editor</code></pre>
 </tbody></table></div>
 <p>Players of a finished game need none of this: no Rust and no editor, and on Windows no Visual C++ redistributable. On Linux they need only a system with GLIBC 2.44 or newer.</p>
 
+<h2 id="p-install--installer">The Windows installer<a class="anchor" href="#p-install--installer">¶</a></h2>
+<p><code>FrameworksSetup-&lt;version&gt;.exe</code> installs Frameworks for your user, in <code>%LOCALAPPDATA%\Programs\Frameworks</code>, without administrator rights. It does not use <code>winget</code>.</p>
+<ol class="steps">
+<li>Run it and accept the license of Frameworks.</li>
+<li>Read <span class="ui">Requirements</span>. It lists only what this computer lacks, with the license terms of each, and downloads it from its maker:
+<div class="table-wrap"><table><thead><tr><th>What</th><th>From</th><th>Where it goes</th></tr></thead><tbody>
+<tr><td>rustup</td><td><code>static.rust-lang.org</code></td><td>Your <code>.cargo</code> folder; your <code>PATH</code> is not changed</td></tr>
+<tr><td>Rust 1.100.1 and the libraries of a game</td><td>Through rustup</td><td>Beside your other toolchains; your default stays</td></tr>
+<tr><td>Visual Studio Build Tools with C++ and the Windows SDK</td><td>Microsoft (asks for administrator rights)</td><td>Visual Studio's own folders</td></tr>
+<tr><td>Godot 4.8</td><td>The Godot releases on GitHub</td><td>The <code>godot</code> folder of Frameworks</td></tr>
+</tbody></table></div></li>
+<li>Accept the terms to download and install them, or go on without: the editor opens and edits, but cannot build a game until you set them up.</li>
+<li>When something was installed, a first graph is built and loaded to show that it works. This takes a few minutes.</li>
+</ol>
+<p>Running the installer again, or a newer one, replaces the program and downloads only what is still missing. A silent run is <code>FrameworksSetup-&lt;version&gt;.exe /VERYSILENT</code>; it downloads nothing unless you add <code>/ACCEPTLICENSES=yes</code>.</p>
+<p>The installed program is also the server an AI agent connects to: see <a href="#p-machine--register">Register it in an MCP client</a>.</p>
+<p><strong>Uninstalling</strong> (Windows Settings, Apps) removes Frameworks. It then lists what this installer installed and asks whether to remove that too, and asks separately, with <span class="ui">No</span> as the default, whether to delete your preferences, recovery drafts and build results. What the computer already had and your projects are left as they are.</p>
+<div class="admonition seealso"><p class="title">Building the installer</p><p>With <a href="https://jrsoftware.org/isinfo.php">Inno Setup 6</a> installed, <code>cargo xtask installer</code> writes it to <code>target/package</code>.</p></div>
+
 <h2 id="p-install--source">Build and start the editor<a class="anchor" href="#p-install--source">¶</a></h2>
-<div class="admonition limit"><p class="title">No release yet</p><p>There is no installer or download. You build Frameworks from its source code.</p></div>
+<p>To work on Frameworks itself, or to use it on Linux, build it from its source code.</p>
 <ol class="steps">
 <li>Install Git, rustup, the compiler and linker of your system (see the table above) and Godot 4.8.</li>
 <li>Get the source in a terminal. On Linux, add <code>-b Frameworks-Linux</code> to the first command to get the Linux branch.
@@ -746,7 +751,7 @@ cargo run --locked -p editor</code></pre>
 <p><code>cargo xtask package</code> builds a folder, <code>target/package/frameworks-editor</code>, that you can copy elsewhere. It names no path of your machine. On Windows it needs no Visual C++ redistributable; on Linux it asks for nothing newer than GLIBC 2.44.</p>
 <ol class="steps">
 <li>Copy the whole folder. Keep the development library beside the editor program.</li>
-<li>Start <code>editor.exe</code> on Windows, or <code>./editor</code> from that folder on Linux (<code>README.txt</code> says how to add it to the applications of your desktop).</li>
+<li>Start <code>launch.exe</code> on Windows (the editor without a console window; <code>editor.exe</code> is the same program for the command line), or <code>./editor</code> from that folder on Linux (<code>README.txt</code> says how to add it to the applications of your desktop).</li>
 <li>On that machine install Rust 1.100.1, the compiler and linker of the system and Godot 4.8 to compile games. The editor detects them and says what is missing (see <a href="#p-first-launch--environment">environment check</a>).</li>
 </ol>
 <div class="table-wrap"><table><thead><tr><th>File in the package</th><th>Contents</th></tr></thead><tbody>
@@ -917,7 +922,7 @@ cargo run --locked -p editor</code></pre>
 <ol class="steps">
 <li>Press <span class="ui">Set up authoring</span> (or <span class="ui">Install required version</span> / <span class="ui">Download dependencies</span>).</li>
 <li>Read <span class="ui">These commands will run:</span>
-<pre><code class="lang-text">rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal
+<pre><code class="lang-text">rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --no-self-update
 cargo fetch --locked --target x86_64-pc-windows-msvc</code></pre>
 On Linux the target is <code>x86_64-unknown-linux-gnu</code> in both commands. Only the ones needed are listed. Terms are linked as <span class="ui">Rust licenses</span> and, on Windows, <span class="ui">Build Tools terms</span>.</li>
 <li>Press <span class="ui">Install</span>, or <span class="ui">Not now</span>.</li>
@@ -989,7 +994,7 @@ entry graphs/main.fwdoc</code></pre>
 <tr><td><code>export_presets.cfg</code></td><td>A preset named <code>Windows</code> (platform <code>Windows Desktop</code>; from the Linux editor, <code>Linux</code>, platform <code>Linux</code>), x86_64, that excludes <code>*.fwks</code>, <code>*.fwdoc</code> and <code>FRAMEWORKS_MIGRATION.md</code>.</td></tr>
 <tr><td><code>project.godot</code></td><td>Name, main scene <code>res://scenes/main.tscn</code> and Godot 4.8 feature.</td></tr>
 <tr><td><code>&lt;Name&gt;.fwks</code></td><td>The manifest, written last.</td></tr>
-<tr><td><code>assets/images/</code>, <code>assets/audio/</code></td><td>Empty folders for your <a href="#p-projects--assets">pictures and sounds</a>. The <a href="#p-status--linux">Linux branch</a> does not create them yet.</td></tr>
+<tr><td><code>assets/images/</code>, <code>assets/audio/</code></td><td>Empty folders for your <a href="#p-projects--assets">pictures and sounds</a>.</td></tr>
 </tbody></table></div>
 <p>A project whose folder holds only these is trusted and opened right away. <code>MainController</code> exists for Godot once you have built the project.</p>
 <h3 id="p-projects--new-errors">Messages of the form<a class="anchor" href="#p-projects--new-errors">¶</a></h3>
@@ -1006,7 +1011,7 @@ entry graphs/main.fwdoc</code></pre>
 <h2 id="p-projects--assets">Pictures, sounds and other files<a class="anchor" href="#p-projects--assets">¶</a></h2>
 <p>A file belongs to your game when it is inside the project folder. There is no import button: copy it there, for example with File Explorer or your file manager. Put pictures in <code>assets/images</code> and sounds in <code>assets/audio</code>; any other folder inside the project works too. In the game the path starts with <code>res://</code>, which means the project folder, as in <code>res://assets/images/bird.png</code>.</p>
 <p>Godot reads pictures (<code>.png</code>, <code>.jpg</code>, <code>.svg</code>), sounds (<code>.ogg</code>, <code>.wav</code>, <code>.mp3</code>) and fonts (<code>.ttf</code>, <code>.otf</code>) among others.</p>
-<div class="admonition important"><p class="title">New files are imported for you</p><p>When you come back to the editor's window, or open the <a href="#p-scenes">Scene panel</a>, Frameworks has Godot import what is new or changed in the project. The status bar says <code>The new files of the project were imported</code> and the file lists offer them. This needs a trusted project and a chosen Godot, and waits while a game, a build, an export or a resource change is running. <span class="ui">Run</span> (<kbd>F5</kbd>) imports them too. A file you replace with an older copy, one that keeps an earlier date, is not noticed: save it again from the program that made it. The <a href="#p-status--linux">Linux branch</a> does not do this yet: there a copied file is listed after the next Run.</p></div>
+<div class="admonition important"><p class="title">New files are imported for you</p><p>When you come back to the editor's window, or open the <a href="#p-scenes">Scene panel</a>, Frameworks has Godot import what is new or changed in the project. The status bar says <code>The new files of the project were imported</code> and the file lists offer them. This needs a trusted project and a chosen Godot, and waits while a game, a build, an export or a resource change is running. <span class="ui">Run</span> (<kbd>F5</kbd>) imports them too. A file you replace with an older copy, one that keeps an earlier date, is not noticed: save it again from the program that made it.</p></div>
 <p>To use a file, give it to a property of a node: a picture to the <code>texture</code> of a <code>Sprite2D</code>, a sound to the <code>stream</code> of an <code>AudioStreamPlayer</code>. <a href="#p-flying-game">A flying game with art and sound</a> does it step by step.</p>
 
 <h2 id="p-projects--open">Open a project<a class="anchor" href="#p-projects--open">¶</a></h2>
@@ -1636,7 +1641,7 @@ entry graphs/main.fwdoc</code></pre>
   scenes\main.tscn     your scene (a Main node and a camera)
   assets\images\       put your pictures here (empty)
   assets\audio\        put your sounds here (empty)</code></pre>
-<p>On Linux the paths use <code>/</code>. The <a href="#p-status--linux">Linux branch</a> does not create the two <code>assets</code> folders yet: make them yourself.</p>
+<p>On Linux the paths use <code>/</code>. If your project has no <code>assets</code> folders, make them yourself.</p>
 <p><strong>You should see</strong> the editor with a single node in the middle, the start of <code>_ready</code>.</p>
 <figure><a class="zoom" href="img/flying-new-editor.jpg" target="_blank" title="Open at full size"><img src="img/flying-new-editor.jpg" alt="The editor just after creating the project" loading="lazy"></a><figcaption>The editor right after creating the project.</figcaption></figure>
 
@@ -1659,7 +1664,7 @@ entry graphs/main.fwdoc</code></pre>
 <tr><td><code>audio\hit.ogg</code></td><td><code>assets\audio\hit.ogg</code></td><td>Crash</td></tr>
 </tbody></table></div>
 <p>They are public domain (CC0), by Kenney and Bevouliin; <code>THIRD_PARTY.md</code> in that download says so. For your own games use <code>.png</code>, <code>.jpg</code> or <code>.svg</code> pictures, <code>.ogg</code>, <code>.wav</code> or <code>.mp3</code> sounds and <code>.ttf</code> or <code>.otf</code> fonts.</p>
-<div class="admonition important"><p class="title">Go back to the editor</p><p>When you return to the editor's window, Godot imports the new files by itself: wait until the status bar says <code>The new files of the project were imported</code>. A <code>.import</code> file appears beside each one, and the lists offer them. There is nothing to press. The <a href="#p-status--linux">Linux branch</a> does not do this yet: there the files are listed after the next Run, so press <kbd>F5</kbd> once and close the game.</p></div>
+<div class="admonition important"><p class="title">Go back to the editor</p><p>When you return to the editor's window, Godot imports the new files by itself: wait until the status bar says <code>The new files of the project were imported</code>. A <code>.import</code> file appears beside each one, and the lists offer them. There is nothing to press. If a file is not listed, press <kbd>F5</kbd> once and close the game.</p></div>
 
 <h2 id="p-flying-game--screen">4. The screen in a minute<a class="anchor" href="#p-flying-game--screen">¶</a></h2>
 <ul>
@@ -1736,7 +1741,7 @@ entry graphs/main.fwdoc</code></pre>
 </tbody></table></div>
 <p><code>Score</code> is not placed: a Label takes no <span class="ui">Set transform</span>, which is why it hangs from <code>Hud</code>.</p>
 <h3 id="p-flying-game--values">Give them a picture, a sound and a text<a class="anchor" href="#p-flying-game--values">¶</a></h3>
-<p>Click an object, choose <span class="ui">Read properties</span>, type in <span class="ui">Filter</span>, click the property's name and pick a value from the list (or type it and choose <span class="ui">Set</span>). The list offers only the files the property takes: pictures for <code>texture</code>, sounds for <code>stream</code> (on the <a href="#p-status--linux">Linux branch</a> it still offers every file of the project). When you change object, choose <span class="ui">Read properties</span> again and replace the old text in <span class="ui">Filter</span>.</p>
+<p>Click an object, choose <span class="ui">Read properties</span>, type in <span class="ui">Filter</span>, click the property's name and pick a value from the list (or type it and choose <span class="ui">Set</span>). The list offers only the files the property takes: pictures for <code>texture</code>, sounds for <code>stream</code>. When you change object, choose <span class="ui">Read properties</span> again and replace the old text in <span class="ui">Filter</span>.</p>
 <div class="table-wrap"><table><thead><tr><th>Object</th><th>Property</th><th>Value</th></tr></thead><tbody>
 <tr><td><code>Sky</code></td><td><code>texture</code></td><td><code>res://assets/images/sky.png</code></td></tr>
 <tr><td><code>RockTop</code></td><td><code>texture</code></td><td><code>res://assets/images/rock_top.png</code></td></tr>
@@ -1928,7 +1933,7 @@ entry graphs/main.fwdoc</code></pre>
 <p>Aleteo uses visual programming only; it does not use GAS_Core.</p>
 
 <h2 id="p-example-aleteo--get">Get it and build it<a class="anchor" href="#p-example-aleteo--get">¶</a></h2>
-<p>The game lives on the <code>Flappy-Birds</code> branch of the Frameworks repository, which holds only the game. A ready-to-play <code>Aleteo-Windows.zip</code> is there too, for Windows only: extract everything into one folder and run <code>Aleteo.exe</code> with its <code>.dll</code> beside it. There is no Linux download: on Linux, build it from source. The game has only a <code>Windows Desktop</code> export preset, so to export it on Linux add a <span class="ui">Linux</span> preset in Godot first.</p>
+<p>The game lives on the <code>Flappy-Birds</code> branch of the Frameworks repository, which holds only the game. A ready-to-play <code>Aleteo-Windows.zip</code> is there too: on Windows, extract everything into one folder and run <code>Aleteo.exe</code> with its <code>.dll</code> beside it. On Linux, build it from source, and add a <span class="ui">Linux</span> export preset in Godot before you export it.</p>
 <p>To build from source, place the framework and the game side by side (on Linux, add <code>-b Frameworks-Linux</code> to the first command):</p>
 <pre><code class="lang-shell">git clone https://github.com/Malinicity/Frameworks.git Frameworks
 git clone -b Flappy-Birds --single-branch https://github.com/Malinicity/Frameworks.git Aleteo
@@ -3063,7 +3068,7 @@ cd Frameworks</code></pre>
 <p>Each output shows its type and, unless it is an execution pin, <span class="ui">Promote</span>. See <a href="#p-types">Types, values and conversions</a>.</p>
 <h3 id="p-inspector--rest">Documentation, State and Metadata<a class="anchor" href="#p-inspector--rest">¶</a></h3>
 <div class="table-wrap"><table><thead><tr><th>Item</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><span class="ui">Documentation</span></td><td>One sentence about what the node does. <kbd>F1</kbd> (<span class="ui">Help › Documentation</span>) gives a longer description with every pin.</td></tr>
+<tr><td><span class="ui">Documentation</span></td><td>One sentence about what the node does. <span class="ui">Help › Selected Node Help</span> gives a longer description with every pin.</td></tr>
 <tr><td><span class="ui">References</span></td><td>The number of wires connected to the node.</td></tr>
 <tr><td><span class="ui">Breakpoint</span></td><td>Sets or removes a breakpoint (also <kbd>F9</kbd>). See <a href="#p-debugging">Debugging</a>.</td></tr>
 <tr><td><span class="ui">Stable ID</span></td><td>The node's number inside the graph, such as <code>n3</code>.</td></tr>
@@ -6555,7 +6560,7 @@ Potion,25,true
 </ol>
 <div class="table-wrap"><table><thead><tr><th>Message</th><th>Cause</th><th>Fix</th></tr></thead><tbody>
 <tr><td><em>Rust is required to turn your graph into a native library.</em></td><td><code>rustup</code>, <code>rustc</code> or <code>cargo</code> is not there.</td><td><span class="ui">Get rustup</span>, install it, then <span class="ui">Check again</span>.</td></tr>
-<tr><td><em>This graph requires Rust and Cargo 1.100.1 for Windows x64.</em></td><td>The pinned toolchain is not installed.</td><td><span class="ui">Install required version</span>. It runs <code>rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal</code> (on Linux the message ends <em>for Linux x86_64</em> and the target is <code>x86_64-unknown-linux-gnu</code>).</td></tr>
+<tr><td><em>This graph requires Rust and Cargo 1.100.1 for Windows x64.</em></td><td>The pinned toolchain is not installed.</td><td><span class="ui">Install required version</span>. It runs <code>rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --no-self-update</code> (on Linux the message ends <em>for Linux x86_64</em> and the target is <code>x86_64-unknown-linux-gnu</code>).</td></tr>
 <tr><td><em>Cargo cannot be used as it is configured.</em></td><td>Your Cargo setup changes the build. See <a href="#p-troubleshooting--cargo-config">below</a>.</td><td>Remove the setting the details name.</td></tr>
 <tr><td><em>Windows native build tools are missing. Your graph has not been changed.</em></td><td>Visual Studio Build Tools, or their x64 C++ tools, are not installed.</td><td><span class="ui">Install build tools</span>, and select <em>Desktop development with C++</em> with a Windows SDK. Check again.</td></tr>
 <tr><td><em>The native linker could not build a test program.</em></td><td>The build tools are damaged or not the Microsoft linker. Linux: <code>cc</code> does not work, is not a GCC or Clang for x86_64 Linux, or its test program fails.</td><td>Repair the installation with the Visual Studio Installer (Linux: repair or reinstall the compiler). Read <span class="ui">Show details</span>.</td></tr>
@@ -9093,7 +9098,7 @@ echo $?</code></pre>
 <p>A success ends with a line that starts with <code>Exported "PRESET" (release) to …</code>, followed by the names of the written files and either the generation number of the library inside the game or the words <code>it holds no library of Frameworks</code>.</p>
 
 <h2 id="p-cli--api-mcp">editor api and editor mcp<a class="anchor" href="#p-cli--api-mcp">¶</a></h2>
-<p>These two subcommands share one set of options. The <a href="#p-status--linux">Linux branch</a> has 23 verbs, not the 40 of Windows, so it lacks the permissions for what it cannot do yet, such as deleting and moving documents or creating projects.</p>
+<p>These two subcommands share one set of options.</p>
 <pre><code class="lang-text">editor api --project DIR [--allow-edit] [--allow-compile] [--allow-execute]
            [--allow-artifact-write] [--allow-export] [--allow-delete]
            [--allow-create] [--allow-all] [--godot EXE] [--trust]
@@ -9182,7 +9187,6 @@ editor mcp --project DIR [the same options]</code></pre>
 <nav class="crumbs"><a href="#p-home">Home</a><span>/</span><span>Extending and automating</span><span>/</span><span>Machine interface</span></nav>
 <h1>Machine interface: editor api and editor mcp<a class="anchor" href="#p-machine">¶</a></h1>
 <p class="lead">A program or an AI agent can read, search, edit, check, compile, build, publish, export, run and debug one project, and run its editor tools, without opening the editor. You control what it may do with permission flags.</p>
-<div class="admonition important"><p class="title">Linux has fewer verbs</p><p>This page describes the 40 verbs of the Windows version. The <a href="#p-status--linux">Linux branch</a> has 23: it does not yet have <code>search_project</code>, <code>trace_impact</code>, <code>find_path</code>, <code>edit_documents</code>, <code>recover</code>, <code>delete_document</code>, <code>move_document</code>, <code>run_game</code>, <code>debug_game</code>, <code>sync_catalog</code>, <code>read_source</code>, <code>write_source</code>, <code>read_settings</code>, <code>change_settings</code>, <code>create_project</code>, <code>list_assets</code> or <code>read_drafts</code>, nor the flags <code>--allow-delete</code>, <code>--allow-create</code> and <code>--allow-all</code>.</p></div>
 <div class="toc-local"><p>On this page</p><ul>
 <li><a href="#p-machine--what">What it is</a></li>
 <li><a href="#p-machine--rules">Rules for safe use</a></li>
@@ -9409,12 +9413,38 @@ echo $?</code></pre>
 <p><code>editor mcp</code> takes the same flags as <code>editor api</code> and serves the same interface over its input and output as JSON-RPC 2.0, one message per line. It serves one project and ends when its input ends, which also stops what is running, so keep the input open until the answers arrive.</p>
 
 <h3 id="p-machine--register">Register it in an MCP client<a class="anchor" href="#p-machine--register">¶</a></h3>
+<p>There is nothing separate to install: the server is part of the editor program, and your client starts it. Neither the installer nor the editor registers it in any client, so you do that once for each project.</p>
 <ol class="steps">
-<li>Find the full path of <code>editor.exe</code> (Linux: <code>editor</code>) and of your project folder.</li>
-<li>Choose the flags. Start with none (read only), then add <code>--allow-edit</code> and others as you need them.</li>
+<li>Find the full path of <code>editor.exe</code> (Linux: <code>editor</code>). With <a href="#p-install--installer">the Windows installer</a> it is <code>%LOCALAPPDATA%\Programs\Frameworks\editor.exe</code>. Use <code>editor.exe</code>, not <code>launch.exe</code>, which only opens the window.</li>
+<li>Find your project folder: the one that holds <code>project.godot</code> and the <code>.fwks</code> file.</li>
+<li>Choose the flags. None is read only; <code>--allow-edit</code> and the other <code>--allow-</code> flags each grant one thing, and <code>--allow-all</code> grants them all (see <a href="#p-machine--permissions">Permissions and trust</a>). Building and running also need a trusted project: allow it in the editor first, or add <code>--trust</code>. Building, publishing, running and exporting also need <code>--godot</code> with the path of your Godot 4.8 executable; if the installer downloaded Godot, it is <code>%LOCALAPPDATA%\Programs\Frameworks\godot\Godot_v4.8-stable_win64.exe</code>.</li>
 <li>In your MCP client, add a server of the <em>stdio</em> type whose command is that path and whose arguments are <code>mcp</code>, <code>--project</code>, the folder, and your flags.</li>
 <li>Restart or reload the client. The server's tools appear under the name you chose.</li>
 </ol>
+<p>With Claude Code and an installed Frameworks, from PowerShell, with the folder of your game:</p>
+<pre><code class="lang-powershell">claude mcp add frameworks -- "$env:LOCALAPPDATA\Programs\Frameworks\editor.exe" mcp --project "C:\Games\Garden" --allow-all --godot "C:\Godot\Godot_v4.8-stable_win64.exe"</code></pre>
+<p>Without the <code>claude</code> command, write a <code>.mcp.json</code> file at the root of the folder your session works in. Claude Code asks you to approve a server declared this way the first time, and reads <code>${LOCALAPPDATA}</code> in it; another client may need the full path.</p>
+<pre><code class="lang-text">{
+  "mcpServers": {
+    "frameworks": {
+      "command": "${LOCALAPPDATA}\\Programs\\Frameworks\\editor.exe",
+      "args": ["mcp", "--project", "C:\\Games\\Garden", "--allow-all", "--godot", "C:\\Godot\\Godot_v4.8-stable_win64.exe"]
+    }
+  }
+}</code></pre>
+<h4 id="p-machine--other-clients">Codex, GitHub Copilot and Antigravity</h4>
+<p>They start the same program with the same arguments; only the file differs. Write the full path of <code>editor.exe</code> in their files.</p>
+<div class="table-wrap"><table><thead><tr><th>Client</th><th>File</th><th>Command</th></tr></thead><tbody>
+<tr><td>Codex (CLI, IDE extension and the ChatGPT desktop app)</td><td><code>~/.codex/config.toml</code></td><td><code>codex mcp add frameworks -- &lt;command&gt;</code></td></tr>
+<tr><td>GitHub Copilot (CLI and VS Code)</td><td><code>~/.copilot/mcp-config.json</code>, or <code>.mcp.json</code> at the root of the workspace</td><td><code>copilot mcp add frameworks -- &lt;command&gt;</code></td></tr>
+<tr><td>Google Antigravity</td><td><code>~/.gemini/config/mcp_config.json</code></td><td><code>agy mcp add frameworks &lt;command&gt;</code></td></tr>
+</tbody></table></div>
+<p><code>&lt;command&gt;</code> is the program followed by its arguments: <code>"…\editor.exe" mcp --project "C:\Games\Garden" --allow-all --godot "C:\Godot\Godot_v4.8-stable_win64.exe"</code>. Codex's file is TOML:</p>
+<pre><code class="lang-text">[mcp_servers.frameworks]
+command = 'C:\Users\Ada\AppData\Local\Programs\Frameworks\editor.exe'
+args = ["mcp", "--project", 'C:\Games\Garden', "--allow-all", "--godot", 'C:\Godot\Godot_v4.8-stable_win64.exe']</code></pre>
+<p>Antigravity's file has the <code>mcpServers</code> shape shown above. So does Copilot's, whose entries also state <code>"type": "stdio"</code> and <code>"tools": ["*"]</code>. Copilot no longer reads <code>.vscode/mcp.json</code> directly.</p>
+<p>A package built from the source holds the program in <code>target\package\frameworks-editor</code>. Every packaging deletes and makes that folder again, so register an installed or copied program instead.</p>
 <p>Many clients use a configuration of this shape. The file and its location depend on your client, so check its documentation. On Linux use Linux paths, such as <code>/home/ada/frameworks-editor/editor</code> and <code>/home/ada/Games/Garden</code>.</p>
 <pre><code class="lang-text">{
   "mcpServers": {
@@ -10152,7 +10182,7 @@ fn alive(entity: gas_core::identity::EntityId) -&gt; bool {
 
 <h2 id="p-accessibility--scaling">Scaling and zoom<a class="anchor" href="#p-accessibility--scaling">¶</a></h2>
 <ul>
-<li>The interface follows the display scale of Windows or of your Linux desktop (on Linux, fractional scales and two displays with different scales have not been tried).</li>
+<li>The interface follows the display scale of Windows or of your Linux desktop.</li>
 <li>There is no separate setting for interface size or font size.</li>
 <li>The canvas has its own zoom, 20% to 250%: mouse wheel over the canvas, <kbd>Ctrl</kbd>+<kbd>=</kbd>, <kbd>Ctrl</kbd>+<kbd>-</kbd>, <kbd>Ctrl</kbd>+<kbd>0</kbd> (100%), or <span class="ui">View › Zoom</span>. Values inside nodes can be edited by clicking only above 65% zoom (input values).</li>
 <li>Panels can be resized or hidden to make room. See <a href="#p-interface--layout">Resizing and hiding panels</a>.</li>
@@ -10184,7 +10214,7 @@ fn alive(entity: gas_core::identity::EntityId) -&gt; bool {
 <p>Many shortcuts act on the graph only when the canvas has the keyboard. <strong>Click the canvas first</strong> before using keys such as <kbd>Space</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd> or <kbd>F9</kbd>. While you type in a field, keys belong to the field.</p>
 
 <h2 id="p-accessibility--screenreader">Screen readers<a class="anchor" href="#p-accessibility--screenreader">¶</a></h2>
-<p>Frameworks publishes its interface to Windows UI Automation (through AccessKit), which is what screen readers such as Narrator and NVDA read. Nothing needs to be turned on: the information is built the first time an assistive program asks for it. On Linux it is published over AT-SPI (also through AccessKit), which screen readers such as Orca read; this has not yet been tried with a screen reader.</p>
+<p>Frameworks publishes its interface to Windows UI Automation (through AccessKit), which is what screen readers such as Narrator and NVDA read. Nothing needs to be turned on: the information is built the first time an assistive program asks for it. On Linux it is published over AT-SPI (also through AccessKit), which screen readers such as Orca read.</p>
 <ul>
 <li>The window is announced as <span class="ui">Frameworks</span>. Buttons, checkboxes and text fields have names; fields report their current text.</li>
 <li>The status line is announced when it changes.</li>
@@ -10262,7 +10292,8 @@ cargo run --locked -p editor</code></pre>
 cargo xtask visual
 cargo xtask export [--godot PATH] [--templates PATH]
 cargo xtask editor [--godot PATH] [--open]
-cargo xtask package [--godot PATH]</code></pre>
+cargo xtask package [--godot PATH]
+cargo xtask installer [--godot PATH]</code></pre>
 <div class="table-wrap"><table><thead><tr><th>Command</th><th>What it does</th><th>Needs Godot</th></tr></thead><tbody>
 <tr><td><code>visual</code></td><td>Source checks, formatting, Clippy and the tests of <code>visual</code>, <code>editor</code>, <code>gas_core</code> and <code>xtask</code>. Tests that need an engine are left out.</td><td>No</td></tr>
 <tr><td><code>lint</code></td><td>Clippy over the whole workspace with warnings as errors, plus the forbidden-construct checks.</td><td>Yes</td></tr>
@@ -10294,6 +10325,8 @@ cargo build --locked -p editor</code></pre>
 <p>The result is in <code>target/package/frameworks-editor</code>. It names no path of your machine. On Windows it needs no Visual C++ redistributable; on Linux it asks for nothing newer than GLIBC 2.44.</p>
 <div class="table-wrap"><table><thead><tr><th>File</th><th>Contents</th></tr></thead><tbody>
 <tr><td><code>editor.exe</code> (Linux: <code>editor</code>)</td><td>The application.</td></tr>
+<tr><td><code>launch.exe</code> (Windows)</td><td>Opens the editor without a console window.</td></tr>
+<tr><td><code>docs/manual/</code></td><td>This manual.</td></tr>
 <tr><td><code>frameworks_development.dll</code> (Linux: <code>libframeworks_development.so</code>)</td><td>Keep it beside the editor.</td></tr>
 <tr><td><code>frameworks.desktop</code>, <code>frameworks.svg</code> (Linux)</td><td>The desktop entry and icon.</td></tr>
 <tr><td><code>README.txt</code>, <code>REQUIRES.txt</code>, <code>UPGRADE.txt</code></td><td>Start, requirements, upgrading and going back.</td></tr>
@@ -10301,7 +10334,7 @@ cargo build --locked -p editor</code></pre>
 <tr><td><code>LICENSE</code>, <code>THIRD_PARTY.md</code>, <code>NOTICES.txt</code>, <code>licenses/</code></td><td>Licenses.</td></tr>
 <tr><td><code>docs/llms.md</code>, <code>docs/SKILL.md</code></td><td>The machine interface and its use by AI agents.</td></tr>
 </tbody></table></div>
-<p>There is no installer: unpack a new version into a new folder and keep the old one. Preferences and recovery drafts in the <a href="#p-install--systems">state folder</a> (on Windows <code>%LOCALAPPDATA%\Frameworks</code>) are shared by versions. A newer editor reads older documents, and asks before saving one in a newer format, keeping a copy of the old file.</p>
+<p>On Windows, <code>cargo xtask installer</code> also makes <code>target/package/FrameworksSetup-&lt;version&gt;.exe</code> from the package with Inno Setup 6 (see <a href="#p-install--installer">The Windows installer</a>). A folder unpacked by hand installs nothing: unpack a new version into a new folder and keep the old one. Preferences and recovery drafts in the <a href="#p-install--systems">state folder</a> (on Windows <code>%LOCALAPPDATA%\Frameworks</code>) are shared by versions. A newer editor reads older documents, and asks before saving one in a newer format, keeping a copy of the old file.</p>
 
 <h2 id="p-developing--layout">Repository layout<a class="anchor" href="#p-developing--layout">¶</a></h2>
 <div class="table-wrap"><table><thead><tr><th>Path</th><th>Contents</th></tr></thead><tbody>
@@ -10586,10 +10619,11 @@ cargo build --locked -p editor</code></pre>
 <h2 id="p-ref-menus--help">Help<a class="anchor" href="#p-ref-menus--help">¶</a></h2>
 <figure><a class="zoom" href="img/menu-help.jpg" target="_blank" title="Open at full size"><img src="img/menu-help.jpg" alt="The Help menu" loading="lazy"></a><figcaption>Help menu.</figcaption></figure>
 <div class="table-wrap"><table><thead><tr><th>Command</th><th>Shortcut</th><th>What it does</th><th>Enabled</th></tr></thead><tbody>
-<tr><td><span class="ui">Documentation</span></td><td><kbd>F1</kbd></td><td>Describes the selected node: when it runs, what it takes and gives, and the engine's help. Without a selection the status says <span class="ui">Select a node to read what it does</span>.</td><td>Always</td></tr>
+<tr><td><span class="ui">Documentation</span></td><td><kbd>F1</kbd></td><td>Opens this manual in your browser. It is read from the <span class="ui">docs/manual</span> folder that comes with the editor; if it is not there, a window says where it was looked for.</td><td>Always</td></tr>
+<tr><td><span class="ui">Selected Node Help</span></td><td></td><td>Describes the selected node: when it runs, what it takes and gives, and the engine's help. Without a selection the status says <span class="ui">Select a node to read what it does</span>.</td><td>Always</td></tr>
 <tr><td><span class="ui">Keyboard Shortcuts…</span></td><td></td><td>Lists the keys of every command, and changes them.</td><td>Always</td></tr>
 <tr><td><span class="ui">Report Issue…</span></td><td></td><td>Writes a draft of a report to a local file. Nothing is sent.</td><td>Always</td></tr>
-<tr><td><span class="ui">About Frameworks…</span></td><td></td><td>Shows the version in the status line: <span class="ui">Frameworks · Rust / Iced 0.14.0 · Godot 4.8 target</span>.</td><td>Always</td></tr>
+<tr><td><span class="ui">About Frameworks…</span></td><td></td><td>Opens a window that says what Frameworks is, with its version, platform, engine target and license, and buttons to this manual and to the source.</td><td>Always</td></tr>
 <tr><td><span class="ui">Environment Info…</span></td><td></td><td>Shows the Godot executable, the project, the built libraries, the compiler and linker, and the environment variables a build ignores.</td><td>Always</td></tr>
 </tbody></table></div>
 <p>See <a href="#p-troubleshooting">Troubleshooting</a>.</p>
@@ -10724,7 +10758,7 @@ cargo build --locked -p editor</code></pre>
 <tr><td><kbd>Home</kbd></td><td>Frame all</td><td>C</td></tr>
 <tr><td><kbd>Ctrl</kbd>+<kbd>=</kbd> or <kbd>Ctrl</kbd>+<kbd>+</kbd>, <kbd>Ctrl</kbd>+<kbd>-</kbd>, <kbd>Ctrl</kbd>+<kbd>0</kbd></td><td>Zoom in, zoom out, 100%</td><td>C</td></tr>
 <tr><td><kbd>↑</kbd>, <kbd>↓</kbd></td><td>Step through results while the <span class="ui">Search</span> panel is open</td><td>A</td></tr>
-<tr><td><kbd>F1</kbd></td><td>Documentation of the selected node</td><td>A</td></tr>
+<tr><td><kbd>F1</kbd></td><td>Open this manual</td><td>A</td></tr>
 </tbody></table></div>
 
 <h2 id="p-ref-shortcuts--build">Run and debug<a class="anchor" href="#p-ref-shortcuts--build">¶</a></h2>
@@ -10893,7 +10927,7 @@ cargo build --locked -p editor</code></pre>
 <li>Drag a variable from the Explorer onto the canvas and choose <span class="ui">Get</span> or <span class="ui">Set</span> (<kbd>Ctrl</kbd> places Get, <kbd>Alt</kbd> places Set; dropping on a pin decides by the pin).</li>
 <li><span class="ui">Graph › Add Math Expression…</span> turns a typed formula into math nodes.</li>
 </ul>
-<p>To read about a node on the canvas, select it and press <kbd>F1</kbd> (<span class="ui">Help › Documentation</span>): it shows its category, when it runs, and each pin with its type. See <a href="#p-canvas">Working on the canvas</a> and <a href="#p-nodes-wires">Nodes, pins and wires</a>.</p>
+<p>To read about a node on the canvas, select it and choose <span class="ui">Help › Selected Node Help</span>: it shows its category, when it runs, and each pin with its type. See <a href="#p-canvas">Working on the canvas</a> and <a href="#p-nodes-wires">Nodes, pins and wires</a>.</p>
 
 <h2 id="p-ref-nodes--common">Rules common to all nodes<a class="anchor" href="#p-ref-nodes--common">¶</a></h2>
 <ul>
@@ -13031,7 +13065,7 @@ frameworks_generated/
 <dt>QuestJournal</dt><dd>The quest node: objectives, requirements, timers and rewards. See <a href="#p-quests">Quests</a>.</dd>
 <dt>Objective / requirement / reward</dt><dd>What must be done / what must be true first / what is given at the end.</dd>
 <dt>DialogueRunner</dt><dd>The dialogue node: lines, answers, waits and calls between dialogues. See <a href="#p-dialogues">Dialogues</a>.</dd>
-<dt>Dialogue graph</dt><dd>A graph kind for conversations, with branches on items, quests, attributes and tags.</dd>
+<dt>Dialogue</dt><dd>A conversation written in the Dialogue panel as numbered lines, answers and branches on items, quests, attributes and tags.</dd>
 <dt>Mark (dialogue)</dt><dd>A note inside a line, such as a pause or an effect.</dd>
 <dt>Game content tables</dt><dd>Tables for attributes, tags, effects, abilities, items, quests, slots, rewards and bag rules, turned into Rust by <span class="ui">Build › Write Game Content</span>.</dd>
 </dl>

@@ -15,6 +15,12 @@ pub(in crate::studio) const ENGINE: &str = "GDRUST_GODOT_BIN";
 /// The variable that names the user's own engine project.
 pub(in crate::studio) const OWN: &str = "FRAMEWORKS_PROJECT";
 
+/// The engine the installer puts in the `godot` folder of `folder`.
+pub(in crate::studio) fn beside(folder: &Path) -> Option<PathBuf> {
+    let engine = folder.join("godot").join("Godot_v4.8-stable_win64.exe");
+    engine.is_file().then_some(engine)
+}
+
 const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"Frameworks game\"\nrun/main_scene=\"res://run.tscn\"\n";
 
 /// Adds one instance of every node class the contract of the installed generation names, then
@@ -101,9 +107,12 @@ pub(crate) fn engine(chosen: Option<&Path>) -> Result<PathBuf, &'static str> {
     match std::env::var_os(ENGINE) {
         Some(path) if Path::new(&path).is_file() => Ok(PathBuf::from(path)),
         Some(_) => Err("GDRUST_GODOT_BIN does not name a file"),
-        None => {
-            Err("Choose the Godot 4.8 executable in File > Preferences to build and run the game")
-        }
+        None => std::env::current_exe()
+            .ok()
+            .and_then(|program| beside(program.parent()?))
+            .ok_or(
+                "Choose the Godot 4.8 executable in File > Preferences to build and run the game",
+            ),
     }
 }
 
@@ -193,4 +202,23 @@ pub(in crate::studio) fn prepare(
         Game::Sandbox(_) | Game::Preview(_) => None,
     };
     builder::install_for_run(generation, game.dir(), own, contract)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::beside;
+    use crate::storage::tests::Scratch;
+
+    #[test]
+    fn the_engine_the_installer_put_beside_the_editor_is_found()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = Scratch::named("engine")?;
+        assert_eq!(beside(root.path()), None);
+        let folder = root.path().join("godot");
+        std::fs::create_dir(&folder)?;
+        let engine = folder.join("Godot_v4.8-stable_win64.exe");
+        std::fs::write(&engine, "")?;
+        assert_eq!(beside(root.path()), Some(engine));
+        Ok(())
+    }
 }

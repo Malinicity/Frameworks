@@ -237,8 +237,7 @@ fn what_was_agreed_to_is_recorded_with_its_version() -> Outcome {
     studio.build.store = Some(std::path::PathBuf::from("unused"));
     // The worker is made and never run: nothing is installed.
     let _held = studio.begin_setup().ok_or("no setup started")?;
-    let agreed =
-        "Agreed: rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal";
+    let agreed = "Agreed: rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --no-self-update";
     let said = &studio.authoring.said;
     assert!(said.iter().any(|line| line == agreed), "{said:?}");
     Ok(())

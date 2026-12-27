@@ -1,8 +1,19 @@
 # Native editor remediation — evidence and acceptance ledger
 
-**Evidence removed (2026-12-18).** At the owner's request, everything under `artifacts/` except `artifacts/retest/aot-fixes-03/` was deleted. The paths that earlier sections name are still in git history at revision `54a7051`.
+**Evidence removed (2026-12-18).** At the owner's request, everything under `artifacts/` except `artifacts/retest/aot-fixes-03/` was deleted. The paths that earlier sections name are still in git history at revision `54a7051`. **Since.** `artifacts/retest/aot-fixes-03/` was removed too, in `7dee6a9`.
 
-## Current summary (2026-12-21)
+## Current summary (2026-12-26)
+
+- Base revision `40a0aa1` on `main`; delivered state: that revision plus the uncommitted work tree (Help menu, Windows installer, documentation).
+- Latest results: [Help menu](#help-menu-the-manual-on-f1-and-an-about-window-2026-12-26), [connecting an AI agent and the documentation](#connecting-an-ai-agent-and-the-documentation-2026-12-26), [audit of this record](#audit-of-this-record-and-of-manual-audit-findings-33-77-2026-12-26) and [the installer and the gate](#windows-installer-and-uninstaller-2026-12-26).
+- Open, product limits: [Status](Status.md#what-does-not-work-yet).
+- Open, in the code: the manual-audit findings listed as still present in [the audit of this record](#audit-of-this-record-and-of-manual-audit-findings-33-77-2026-12-26).
+- Open, waiting for the owner: finding 27, a press on an idle `NonInstanced` ability ([pending decisions](#the-pending-decisions-settled-2026-12-25-base-ee24ac0-with-local-changes)), and the enter conditions of a deep target's ancestors ([cold audit of `577d959`](#cold-audit-of-577d959-22-findings-checked-and-corrected-2026-12-24-base-cbb13af)).
+- Accepted by the owner as `NOT_RUN` (2026-12-23): physical network disconnection, `release_refused` and native allocations in the probes.
+- Not tried on screen or hardware: each section names its own. The latest are those of the installer, the Help menu and the node look, and the gamepad, other `WASD` keys, sound and music, floating damage text and flip of the play-test of 2026-12-24.
+- Evidence kinds are kept apart below: automated test, native integration in Godot, GUI walkthrough, CLI run and measurement. Logs under `artifacts/local/` are ignored by git and are not published evidence.
+
+## Summary of 2026-12-21 (superseded)
 
 - Audited revision: `c14f72f`. Delivered state: `f8dfb55` plus the work tree.
 - Latest result: [Standalone retest audit of `c14f72f`](#standalone-retest-audit-of-c14f72f-2026-12-21) and [debt closed after it](#debt-closed-after-the-standalone-audit-2026-12-22).
@@ -4576,6 +4587,8 @@ Not done in this entry: item and quest tables compiled from documents, persisten
 - `Tools > GAS_Core Browser…` was disabled (no source of declarations). It now lists, in the Search dock, what every document of the project declares: `compiler::browse` returns one line per attribute (`Attribute  Health  ·  base 100`), tag, effect (`Effect  Poison  ·  duration 3 s, every 1 s  ·  grants State.Poisoned`) and change (`Change  Damage  ·  Health add -25`), read from the same tables that `compiler::content` writes (one authority, no second reading). The list is `Nav::Rules` over `show_rows`, so it shares the dock with search results.
 - Tests: compiler `gas` (4, two new: `the_browser_lists_what_the_tables_declare`, `a_document_without_rules_lists_nothing`), editor `navigate::tests::the_browser_lists_the_rules_the_documents_declare` (556 passed). Gates `fmt --check`, `cargo lint`, `cargo xtask visual` PASS.
 - Real editor (computer control): opened `smith.fwdoc`, `Tools > GAS_Core Browser…` showed the 2 attributes, 8 tags, 5 effects and 5 changes authored above.
+
+**Correction (2026-12-26).** It does not list every document of the project: it lists the open documents and those already read (`studio/navigate.rs`, `Nav::Rules` takes `sources()` without reading the rest).
 - Not in this entry: browsing live engine state (needs the debugger session), graph-authored abilities.
 
 ### Grid placement, trades between bags and quest counts through the engine (2026-12-20)
@@ -6644,7 +6657,7 @@ Each behavior had a failing test before its change.
 | `cargo lint` | `PASS` (native tests `NOT_RUN`) |
 | `cargo test --locked -p editor --bins` | `PASS`, 1057 passed, 5 ignored |
 | `cargo build --locked -p editor` | `PASS` |
-| `cargo xtask export --templates target/templates`, on the final code | EXPORT_RESULT |
+| `cargo xtask export --templates target/templates`, on the final code | `NOT_RUN` on that tree: stopped when the code changed |
 
 ### Trial on the owner's PC
 
@@ -6670,3 +6683,183 @@ menus and the other popup lists, one node over another, and Linux.
 
 Risks: a node that partly covers another lets it show faintly. The manual's
 screenshots still show the amber look.
+
+## Help menu: the manual on F1 and an About window (2026-12-26)
+
+Base `40a0aa1`, uncommitted. The owner: in `Help`, `Documentation F1` and
+`About Frameworks` did nothing; F1 should open the manual, and About should say
+what Frameworks is, much like Unreal's.
+
+Reference: Unreal 5.9 (`3eff677`), `UnrealEd/Private/AboutScreen.cpp` and
+`MainFrameActions.cpp` (`AboutUnrealEd_Execute`): a window "About Unreal Editor"
+with a banner, title, version and platform, logo buttons to its sites, legal
+lines and `Close`. Adapted: the name and tagline beside the product icon, what
+it is, version, platform, engine, toolkit and license, the buttons `Manual` and
+`Source on GitHub`, and `Close`. No copyright line: the repository states none.
+
+Changes: `Help › Documentation` (F1) opens `docs/manual/index.html`, looked for
+beside the program and up to three folders higher; a window says where when it
+is not there. The node description it used to give is `Help › Selected Node
+Help`. `About` is a window (`view/dialog/about.rs`). Reading the manual passes an
+open window or a library activation (`update/held.rs`).
+
+| Command | Result |
+|---|---|
+| `cargo test --locked -p editor --bins` | `PASS`, 1061 passed, 5 ignored |
+| `cargo lint`, `cargo fmt --all` | `PASS`; native tests `NOT_RUN` |
+| `cargo build --locked -p editor` | `PASS` |
+
+Trial on the owner's PC, with the manual copied beside the program as a package
+holds it: the menu shows both entries; About opened with `0.1.0` and `Windows
+(x86_64)`; its `Manual` button left the status `The manual opened in your
+browser` and Edge showed `Frameworks Documentation`. `NOT_RUN` on screen:
+pressing F1 (background control was released when Edge came forward; the key is
+covered by a test), `Source on GitHub`, the missing-manual window and `Selected
+Node Help`. Evidence: `artifacts/retest/help-menu/`. The manual's picture of the
+Help menu is the old one.
+
+## Connecting an AI agent, and the documentation (2026-12-26)
+
+Base `40a0aa1`, uncommitted. The owner: how an AI connects to Frameworks' MCP
+server, the same in the manual in English, whether Codex, Copilot and
+Antigravity can too, the README brought up to date without speaking of what
+Linux lacks, and everything under `docs/` up to date, `SKILL.md` above all.
+
+- The manual registers the server, with a subsection for Codex, GitHub Copilot
+  and Antigravity. The README has `Connect an AI agent` and the installer under
+  `Try it`.
+- The manual and `Status.md` no longer describe what the Linux version lacks;
+  `Linux_Parity.md` keeps it. This replaces the part about the manual in
+  [Automatic import](#automatic-import-of-new-files-2026-12-26).
+- `SKILL.md` was rewritten with the 40 tools of the server. The MCP examples
+  given before it omitted `--godot`, which the tools that run the engine need;
+  the README, the manual and `SKILL.md` give it.
+- `the_skill_page_lists_every_verb` (`editor/src/api/tests/skill.rs`) keeps the
+  page naming every tool: it fails against the page of `40a0aa1` and with one
+  row removed (`read_drafts`), and passes on the current page.
+- `llms.md` loses a bullet that contradicted another. `editor-design.md` states
+  the current colors, and the two mockups use the silver accent.
+
+| Check | Result |
+|---|---|
+| `editor mcp` of the packaged editor, by hand: `initialize`, `tools/list` | `PASS`, 40 tools |
+| `cargo test --locked -p editor the_skill_page_lists_every_verb` | `PASS` |
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS`; native tests `NOT_RUN` |
+| Connecting from Claude Code, Codex, Copilot or Antigravity | `NOT_RUN` |
+
+## Audit of this record and of manual-audit findings 33-77 (2026-12-26)
+
+Base `40a0aa1`, uncommitted. The owner asked for the whole record, not only
+this day's, to be checked and brought up to date without losing evidence.
+
+The file was read from start to end. Every `artifacts/` path it cites is on
+disk or in git history; the commit names this repository does not hold are
+pins of other projects. Changed: the note on removed evidence, a new current
+summary (the old one kept as superseded), the correction under *GAS_Core
+Browser*, and the entries of this day. Earlier entries are otherwise as written.
+
+Findings 33-77 of `artifacts/retest/manual-audit-findings.md` had no pass of
+their own. They were checked by reading the code of this tree; none was tried
+on screen.
+
+| Outcome | Findings |
+|---|---|
+| Resolved before this day or by the work of this day | 33 (`Apply` uses `theme::primary`, which looks disabled), 34 (the debugger's views wrap), 35 (`Insert Reroute`), 37 (About window), 38 (Build Settings), 49 (window title), 56 (the note says parameters are asked for), 63 (store retention) |
+| Documentation corrected today | 60 (quick start is `cargo xtask editor`), 61 (preset `Windows`), 65, 66, 67, 70, 71, 72 (the ADR names the triggers of the panel; it already said there is no `take`), 73 (the world-shared mark is noted as not built; state per item is built), 74 |
+| Nothing to change | 64 (the **Since** note under the paragraph answers it), 68 (`Editor_Audit.md` is a historical audit) |
+| This record corrected, behaviour unchanged | 69 |
+
+Still present in the code:
+
+| # | What |
+|---|---|
+| 36 | The `+` of a new tab has no action and is always disabled |
+| 39 | Menu entries with different names do the same thing |
+| 40 | Palette and Library show the same |
+| 41 | The Inspector's `Validation` always says `Editable`; its `↗` does nothing |
+| 42 | The footer has a fixed red dot |
+| 43 | The profile button shows `▾` and toggles |
+| 44 | `Focus on the graph` and `Frame all nodes` share an icon |
+| 45 | `Rename…` and `F2` act only on nodes and frames |
+| 46 | `Confirm location` compares with the folder the program was started from |
+| 47 | Compare with File calls the other file `Saved file` |
+| 48 | A `.fwdoc` dropped on the window is looked up as an asset, not opened |
+| 50 | Explorer rows, menu bar, tabs, Inspector, the other dock panels and the footer are not `Tab` stops |
+| 51 | `Save Selection as Template…` is not greyed without a selection |
+| 52 | `FW0001` names two messages |
+| 53 | `FW0029` shows as a warning and compiling refuses it |
+| 54 | Two messages say `Use Write Content`; the menu says `Write Game Content…` |
+| 55 | The help of Save says the previous file is kept beside it with `.bak`; it is kept under `.frameworks-save` |
+| 57 | Warnings and errors of a tool show an internal `(site N)` |
+| 58 | `Await Timer` and `Delay` name the same node |
+| 62 | Preferences accepts any Godot 4.8; compiling requires a stable one |
+| 75 | The usage line of `xtask` offers `--godot` for `visual`, which refuses it |
+| 77 | `editor compile` publishes a build; the `compile` tool of the server only checks |
+
+Not checked: whether `FC0015` should mention capitals (59; `FC0028` now reads
+clearly), whether `Run` differs between the toolbar and the Debug menu (second
+half of 51), file watching for open documents (second half of 48), and 76,
+which is the README of another branch.
+
+Next action: the owner decides which of the findings still present are worked.
+
+## Windows installer and uninstaller (2026-12-26)
+
+Base `40a0aa1`, uncommitted. The owner: an installer that can run again safely,
+checks the programs Frameworks needs and installs the missing ones without
+assuming `winget`; no script of another language, Inno Setup being the one
+exception the owner allowed; an uninstaller that removes what was installed.
+
+Reference comparison (canon 2.5): `NOT_RUN`.
+
+- `installer/frameworks.iss`, built by `cargo xtask installer`: per user, under
+  `%LOCALAPPDATA%\Programs\Frameworks`, Windows 11. A page lists what is
+  missing with its license terms; nothing is downloaded without consent
+  (`/ACCEPTLICENSES=yes` when silent). rustup and Godot are checked by SHA-256.
+- `editor requirements` answers what is missing and prepares Rust, its
+  dependencies and a first graph (`studio/authoring/installer.rs`).
+- rustup is run with `--profile minimal --no-self-update`. `launch.exe` starts
+  the editor without a console. An engine placed beside the editor is found.
+- `installed.txt` records what the installer added. Uninstalling lists it and
+  asks to remove it (default yes), and asks apart to delete the editor's
+  preferences and build results (default no). Projects are not touched.
+
+Found during the work:
+
+- A run of `editor requirements prepare` updated the owner's own rustup from
+  1.29.3 to 1.29.4. That was not intended; `--no-self-update` prevents it, and
+  the update was not reverted.
+- `vs_buildtools.exe` comes from `aka.ms` over HTTPS with no fixed hash,
+  because Microsoft renews it, and the installer does not check its signature.
+- A trial that pointed `USERPROFILE` at a folder that did not exist made
+  Windows resolve `%LOCALAPPDATA%` under it and install into `C:\nothing`. It
+  was uninstalled from there and the folder moved out of `C:\`.
+- In the welcome screen, `Authoring environment` and `Verifying a build…` touch
+  with no space between them. Not changed.
+
+| Check | Result |
+|---|---|
+| `cargo test --locked -p editor --bins` | `PASS`, 1063 passed, 5 ignored |
+| Environment tests of `builder` (19), `xtask` (19) | `PASS` |
+| `cargo xtask export --templates target/templates` | `PASS`: 26 stages; 3008 tests passed, 0 failed, 28 ignored; sample exported and run; GUI `NOT_RUN` |
+| `cargo xtask installer` | `PASS`; 13777462 bytes, SHA-256 `2536b0100cec507dd201ae0b8232e757c5eb3afdec56f4fe0ee3f4b564b3c739` |
+
+A first run of the gate failed because `launch.rs` lacked
+`#![forbid(unsafe_code)]`; it was added. After the gate, only the test of the
+`SKILL.md` page and documents changed.
+
+Trial of the final installer on the owner's PC
+(`artifacts/retest/installer/trial.txt`):
+
+| Case | Result |
+|---|---|
+| Silent install with everything present: ready, no download | `PASS` |
+| Installed editor: starts, `Check environment` all `Ready` after a build, `editor mcp` gives 40 tools with `--allow-all` | `PASS` |
+| Silent install with rustup, Rust and Godot hidden, no consent: the three listed with terms, nothing downloaded | `PASS` |
+| Wizard: license page, then cancel, nothing installed | `PASS` |
+| Uninstall: folder and Start menu shortcut removed | `PASS` |
+| Requirements page on screen (it lies past accepting the license) | `NOT_RUN` |
+| Real downloads and installs, removal of installed requirements, restart, a clean machine, SmartScreen | `NOT_RUN` |
+
+Risk: the path that installs requirements has never run against a machine that
+lacks them.

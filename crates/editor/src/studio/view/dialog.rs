@@ -1,5 +1,6 @@
 //! Modal surfaces for file decisions, drawn inside the editor window.
 
+mod about;
 mod assets;
 mod authoring;
 mod browse;
@@ -146,6 +147,7 @@ impl Studio {
                 *outside,
                 buttons,
             ),
+            Dialog::About => about::about(buttons),
             Dialog::Startup(order) => documents::startup(order, buttons),
             Dialog::Recovery(recovery) => recover(recovery, buttons),
             Dialog::Upgrade { path, .. } => documents::upgrade(path, buttons),

@@ -24,8 +24,10 @@ cd Frameworks
 ```
 
 ```powershell
-cargo run --locked -p editor
+cargo xtask editor --godot "<path to Godot 4.8>" --open
 ```
+
+This also builds the editor's development library, which the environment check and the check that a built game loads need. `cargo run --locked -p editor` alone does not build it.
 
 The first build of a game compiles the Godot bindings and takes much longer than the next ones. Game libraries are built offline: when a dependency has not been downloaded yet, or a tool is missing, the failed build offers **Set up authoring**, which opens the environment check in Preferences.
 
@@ -52,8 +54,10 @@ cargo run --locked -p editor -- compile --project C:\path\to\game --godot C:\pat
 ```
 
 ```powershell
-cargo run --locked -p editor -- export --project C:\path\to\game --godot C:\path\to\Godot.exe --profile release --preset "Windows Desktop" --output C:\path\to\build\game.exe
+cargo run --locked -p editor -- export --project C:\path\to\game --godot C:\path\to\Godot.exe --profile release --preset Windows --output C:\path\to\build\game.exe
 ```
+
+`--preset` is the name of a preset in the project's `export_presets.cfg`. A project made by New Project has `Windows`; one added in Godot is called `Windows Desktop` unless you rename it.
 
 Building runs the engine and code of the project, so it has to be a project already allowed to run in the editor, or `--trust` has to say so. Exporting over a game that is already there needs `--replace`.
 
@@ -77,7 +81,7 @@ cargo lint
 cargo build --locked -p editor
 ```
 
-`cargo xtask visual` checks formatting, the source limits of every crate, and runs Clippy and the tests of `visual`, `editor`, `gas_core` and `xtask`. It runs no engine: the editor tests that need one (the `with_engine` modules) are left out there and run with `cargo xtask test` and `cargo xtask verify`. `cargo lint` also covers the native crates and needs Godot.
+`cargo xtask visual` checks formatting, the source limits of the crates under `crates/`, and runs Clippy and the tests of `visual`, `editor`, `gas_core` and `xtask`. It runs no engine: the editor tests that need one (the `with_engine` modules) are left out there and run with `cargo xtask test` and `cargo xtask verify`. `cargo lint` also covers the native crates and needs Godot.
 
 The whole suite also needs the official Godot 4.8 export templates, under `target/templates` or where `FRAMEWORKS_AOT_TEMPLATES` says. Without them the export test fails.
 
@@ -120,6 +124,14 @@ Build the editor to run it on another machine (into `target/package/frameworks-e
 ```powershell
 cargo xtask package
 ```
+
+Build the Windows installer from that package (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php); into `target/package`):
+
+```powershell
+cargo xtask installer
+```
+
+Inno Setup and its script, `installer/frameworks.iss`, are the one part of Frameworks that is not Rust, by the owner's decision for the installer alone. What the computer lacks is checked by the editor itself (`editor requirements`).
 
 Close the Godot project before rebuilding the DLL. Plain Cargo commands and IDE builds of the whole workspace do not go through xtask, so they need `GDRUST_GODOT_BIN` in their environment:
 

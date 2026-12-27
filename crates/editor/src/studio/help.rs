@@ -4,6 +4,7 @@
 use super::files::{COMMANDS_ID, Dialog, NO_FIELD_ID};
 use super::{Message, Studio};
 use iced::Task;
+use std::path::{Path, PathBuf};
 use visual::document::GraphId;
 use visual::graph::{Edit, GraphError, Node, PinSpec, Session, ValueType};
 use visual::semantic::Symbols;
@@ -12,6 +13,9 @@ use visual::semantic::Symbols;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Aid {
     About,
+    /// The manual, in the browser.
+    Manual,
+    /// What the selected node does.
     Node,
     Environment,
     ClearBreakpoints,
@@ -53,7 +57,57 @@ pub(super) fn acts(runs: bool) -> &'static str {
     }
 }
 
+fn page_of(folder: &Path) -> PathBuf {
+    folder.join("docs").join("manual").join("index.html")
+}
+
+/// The manual that came with `program`: beside it in a package, or up to three
+/// folders higher in a source build.
+fn manual_of(program: &Path) -> Option<PathBuf> {
+    let folders = program.ancestors().skip(1).take(4);
+    folders.map(page_of).find(|page| page.is_file())
+}
+
+/// What the About window says of this build.
+pub(in crate::studio) fn facts() -> [(&'static str, String); 5] {
+    let system = match std::env::consts::OS {
+        "windows" => "Windows",
+        "linux" => "Linux",
+        other => other,
+    };
+    let built = ["Rust ", env!("CARGO_PKG_RUST_VERSION"), " · Iced 0.14.0"];
+    [
+        ("Version", String::from(env!("CARGO_PKG_VERSION"))),
+        (
+            "Platform",
+            [system, " (", std::env::consts::ARCH, ")"].concat(),
+        ),
+        ("Engine", String::from("Godot 4.8")),
+        ("Built with", built.concat()),
+        ("License", String::from(env!("CARGO_PKG_LICENSE"))),
+    ]
+}
+
 impl Studio {
+    fn open_manual(&mut self, program: &Path) {
+        match manual_of(program) {
+            Some(manual) if super::authoring::open_outside(&manual) => {
+                self.status = "The manual opened in your browser";
+            }
+            Some(_) => self.status = "The manual could not be opened",
+            None => {
+                let looked = program.parent().map_or_else(String::new, |folder| {
+                    crate::storage::display(&page_of(folder))
+                });
+                self.tell(
+                    "Documentation",
+                    "The manual was not found beside the program",
+                    looked,
+                );
+            }
+        }
+    }
+
     /// What the engine says of a member or a class the node uses.
     fn engine_says(&self, symbols: &Symbols, node: &Node) -> Option<String> {
         let held = self.reference.held()?;
@@ -147,9 +201,11 @@ impl Studio {
                 return iced::widget::operation::focus(COMMANDS_ID);
             }
             Aid::Shortcuts => return self.open_shortcuts(),
-            Aid::About => {
-                self.status = "Frameworks · Rust / Iced 0.14.0 · Godot 4.8 target";
-            }
+            Aid::Manual => match std::env::current_exe() {
+                Ok(program) => self.open_manual(&program),
+                Err(_) => self.status = "The manual could not be opened",
+            },
+            Aid::About => self.files.ask(Dialog::About),
             Aid::ClearBreakpoints => self.remove_every_point(),
             Aid::SwitchBreakpoints(on) => self.switch_every_point(on),
         }
@@ -199,12 +255,65 @@ impl super::workspace::Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::Aid;
+    use super::{Aid, facts, manual_of};
+    use crate::storage::tests::Scratch;
     use crate::studio::files::Dialog;
-    use crate::studio::{Message, Studio};
+    use crate::studio::{Command, Message, Studio, bindings};
+    use std::error::Error;
     use visual::graph::{Edit, GraphError, Kind, Position};
 
     type Outcome = Result<(), GraphError>;
+    type Done = Result<(), Box<dyn Error>>;
+
+    #[test]
+    fn the_manual_is_found_beside_the_program_and_above_a_source_build() -> Done {
+        let root = Scratch::named("manual")?;
+        let folder = root.path().join("docs").join("manual");
+        let beside = root.path().join("editor.exe");
+        assert_eq!(manual_of(&beside), None);
+        std::fs::create_dir_all(&folder)?;
+        std::fs::write(folder.join("index.html"), "")?;
+        let built = ["target", "x86_64-pc-windows-msvc", "release", "editor.exe"]
+            .iter()
+            .fold(root.path().to_path_buf(), |path, part| path.join(part));
+        for program in [beside, built] {
+            assert_eq!(manual_of(&program), Some(folder.join("index.html")));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn f1_is_the_manual_and_a_missing_one_says_where_it_was_expected() -> Done {
+        assert_eq!(bindings::shown(Command::Aid(Aid::Manual)), "F1");
+        let root = Scratch::named("manual")?;
+        let mut studio = Studio::new().map_err(|error| error.message())?;
+        studio.open_manual(&root.path().join("editor.exe"));
+        let expected = root.path().join("docs").join("manual").join("index.html");
+        let text = told(&studio);
+        assert!(text.contains(&crate::storage::display(&expected)), "{text}");
+        Ok(())
+    }
+
+    #[test]
+    fn about_opens_a_window_that_names_this_build() -> Done {
+        let mut studio = Studio::new().map_err(|error| error.message())?;
+        drop(studio.update(Message::Aid(Aid::About)));
+        assert!(matches!(studio.files.dialog, Some(Dialog::About)));
+        let said: Vec<String> = facts()
+            .into_iter()
+            .map(|(name, value)| [name, ": ", &value].concat())
+            .collect();
+        let said = said.join("\n");
+        for part in [
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::ARCH,
+            "Godot 4.8",
+            "MPL-2.0",
+        ] {
+            assert!(said.contains(part), "{part} is missing from\n{said}");
+        }
+        Ok(())
+    }
 
     fn told(studio: &Studio) -> &str {
         match &studio.files.dialog {

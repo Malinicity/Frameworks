@@ -37,6 +37,8 @@ enum Launch {
     Api(Vec<OsString>),
     /// The same interface as a protocol server, with what follows its name.
     Mcp(Vec<OsString>),
+    /// What the installer asks, with what follows its name.
+    Requirements(Vec<OsString>),
 }
 
 fn route(args: Vec<OsString>) -> Launch {
@@ -53,6 +55,7 @@ fn route(args: Vec<OsString>) -> Launch {
     match args.split_first() {
         Some((first, rest)) if first == "api" => Launch::Api(rest.to_vec()),
         Some((first, rest)) if first == "mcp" => Launch::Mcp(rest.to_vec()),
+        Some((first, rest)) if first == "requirements" => Launch::Requirements(rest.to_vec()),
         _ => Launch::Command(args),
     }
 }
@@ -62,6 +65,7 @@ fn main() -> ExitCode {
         Launch::Command(words) => return headless::run(words),
         Launch::Api(words) => return api::run(words),
         Launch::Mcp(words) => return mcp::run(words),
+        Launch::Requirements(words) => return studio::requirements(words),
         Launch::Hub => window(studio::App::new),
         Launch::Project(path) => window(move || studio::App::start(Some(path.clone()))),
     };
@@ -117,6 +121,8 @@ mod tests {
         assert_eq!(route(api), Launch::Api(words(&["--project", "a"])));
         let mcp = words(&["mcp", "--project", "a"]);
         assert_eq!(route(mcp), Launch::Mcp(words(&["--project", "a"])));
+        let asked = route(words(&["requirements", "prepare"]));
+        assert_eq!(asked, Launch::Requirements(words(&["prepare"])));
     }
 
     /// The shell hands a quoted path over as one argument, and it stays whole.

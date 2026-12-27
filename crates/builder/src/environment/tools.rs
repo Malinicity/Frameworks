@@ -1,7 +1,7 @@
 //! The compiler, linker and kit a game library is made with, proven by linking
 //! a program with them.
 
-use super::findings::{Component, Finding, FindingKind, Refusal};
+use super::findings::{Component, Finding, FindingKind, Refusal, both};
 use super::{
     LINKING, PATIENCE, Private, TARGET, TOOLCHAIN, cargo_home, config, digest, disown, last_words,
     msvc, system, toolchain,
@@ -152,8 +152,9 @@ impl Tools {
     /// Look for the tools and prove that they link a program.
     pub(super) fn detect(scratch: &Path, cancel: &AtomicBool) -> Result<Self, Refusal> {
         let private = Private::new(scratch)?;
-        let rust = toolchain::resolve(&private.0, cancel)?;
-        let msvc = msvc::resolve(&system()?, cancel)?;
+        let rust = toolchain::resolve(&private.0, cancel);
+        let msvc = msvc::resolve(&system()?, cancel);
+        let (rust, msvc) = both(rust, msvc)?;
         link(&rust, &msvc, &private.0, cancel)?;
 
         let mut files = Vec::new();

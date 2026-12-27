@@ -89,6 +89,8 @@ pub enum Dialog {
     Report(Box<crate::studio::welcome::Pending>),
     /// The profile a build uses, and what it builds for.
     BuildSettings,
+    /// What Frameworks is and which build this is.
+    About,
     /// Copies that would replace what is there.
     Replace(Box<super::Delivery>),
     Notice {

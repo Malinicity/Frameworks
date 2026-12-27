@@ -71,7 +71,7 @@ impl Dialog {
             Self::Conflict { .. } | Self::Unverified { .. } => {
                 Vec::from([Control::Confirm, Control::SaveCopy, Control::Cancel])
             }
-            Self::Notice { .. } | Self::BuildSettings => Vec::from([Control::Cancel]),
+            Self::Notice { .. } | Self::BuildSettings | Self::About => Vec::from([Control::Cancel]),
             Self::Diff(diff) => {
                 let step = [DiffMsg::Previous, DiffMsg::Next];
                 let mut controls: Vec<_> = step.map(Control::Diff).into();

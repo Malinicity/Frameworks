@@ -2,8 +2,10 @@
 //! preferences. One state holds it, every answer carries the token of the
 //! request it answers, and nothing is installed without consent.
 
+mod installer;
 pub(in crate::studio) mod told;
 mod work;
+pub(crate) use installer::run as requirements;
 
 use super::{Message, Studio};
 use crate::studio::settings::ENGINE_FIELD;
@@ -27,6 +29,15 @@ pub enum Page {
     Godot,
     RustLicense,
     BuildToolsTerms,
+    Source,
+}
+
+/// Hand an address or a file to what the desktop opens it with.
+pub(super) fn open_outside(target: impl AsRef<std::ffi::OsStr>) -> bool {
+    let opener = std::process::Command::new("explorer.exe")
+        .arg(target)
+        .spawn();
+    opener.is_ok()
 }
 
 impl Page {
@@ -37,6 +48,7 @@ impl Page {
             Self::Godot => "https://godotengine.org/download/windows/",
             Self::RustLicense => "https://www.rust-lang.org/policies/licenses",
             Self::BuildToolsTerms => "https://visualstudio.microsoft.com/license-terms/",
+            Self::Source => "https://github.com/Malinicity/Frameworks",
         }
     }
 }
@@ -272,10 +284,7 @@ impl Studio {
                 return opened.chain(iced::widget::operation::focus(ENGINE_FIELD));
             }
             Msg::Visit(page) => {
-                let opened = std::process::Command::new("explorer.exe")
-                    .arg(page.url())
-                    .spawn();
-                if opened.is_err() {
+                if !open_outside(page.url()) {
                     self.status = "The page could not be opened";
                 }
             }

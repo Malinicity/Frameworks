@@ -67,3 +67,18 @@ impl From<Finding> for Refusal {
         Self::Lacks(vec![finding])
     }
 }
+
+/// Both answers, or everything the two say is lacking.
+pub(super) fn both<A, B>(
+    first: Result<A, Refusal>,
+    second: Result<B, Refusal>,
+) -> Result<(A, B), Refusal> {
+    match (first, second) {
+        (Ok(first), Ok(second)) => Ok((first, second)),
+        (Err(Refusal::Lacks(mut found)), Err(Refusal::Lacks(more))) => {
+            found.extend(more);
+            Err(Refusal::Lacks(found))
+        }
+        (Err(refused), _) | (_, Err(refused)) => Err(refused),
+    }
+}

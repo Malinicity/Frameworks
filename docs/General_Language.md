@@ -358,6 +358,8 @@ One index per published snapshot, built off the interface thread, with normalize
 
 Add one variant, `DataType::Builtin(Builtin)`, with `Builtin` a closed `Copy` enumeration: `StringName`, `NodePath`, `Rid`, `Vector2`, `Vector2i`, `Vector3`, `Vector3i`, `Vector4`, `Vector4i`, `Rect2`, `Rect2i`, `Transform2D`, `Transform3D`, `Basis`, `Quaternion`, `Aabb`, `Plane`, `Projection`, `Color`, `Callable` and the packed arrays. One variant keeps the many `match` statements small. Engine enumerations and flags use `DataType::Enum` over a native record.
 
+**Since.** `Builtin` holds these except the packed arrays (`graph/builtin.rs`).
+
 For each type, in the same change: default, validation, literal and editor, document word, equality, copy rule, pin color, IR, emitted spelling, crossing in both directions, engine check, round trip. A type with a missing column is not offered.
 
 | Place | Change |

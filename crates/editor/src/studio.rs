@@ -41,6 +41,7 @@ mod wires;
 mod workspace;
 
 pub(crate) use assets::listed_assets;
+pub(crate) use authoring::requirements;
 pub(crate) use build::project::{Folder, class_name};
 pub(crate) use build::{Consent, Making, Target, listed_changes, told as exported};
 pub(crate) use files::Diff;

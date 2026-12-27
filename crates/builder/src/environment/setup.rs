@@ -32,7 +32,7 @@ impl Step {
     pub const fn command_line(self) -> &'static str {
         match self {
             Self::Toolchain => {
-                "rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal"
+                "rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --no-self-update"
             }
             Self::Dependencies => "cargo fetch --locked --target x86_64-pc-windows-msvc",
         }
@@ -81,8 +81,8 @@ pub fn set_up(
                 StoreError::Environment(vec![lack])
             })?;
             let mut command = Command::new(rustup);
-            command.args(["toolchain", "install", &toolchain::name()]);
-            command.args(["--profile", "minimal"]);
+            // What was shown before consenting is what runs.
+            command.args(step.command_line().split(' ').skip(1));
             (command, Component::Rust)
         }
         Step::Dependencies => {

@@ -287,7 +287,7 @@ impl State {
 }
 
 /// The store of built libraries, beside the recovery folder.
-fn store_root() -> Option<PathBuf> {
+pub(in crate::studio) fn store_root() -> Option<PathBuf> {
     let recovery = crate::storage::draft::directory()?;
     Some(recovery.parent()?.join("build"))
 }

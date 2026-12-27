@@ -1,5 +1,6 @@
-//! What an activation of the library leaves possible.
+//! What stays possible while something holds the editor.
 
+use crate::studio::help::Aid;
 use crate::studio::reference::Msg::{Cancel, Leave};
 use crate::studio::{Message, build};
 
@@ -31,7 +32,37 @@ pub(super) fn leaves_the_build_alone(message: &Message) -> bool {
             | Message::ToggleGroup(_)
             | Message::DismissPopup
             | Message::Copy
-            | Message::Aid(crate::studio::help::Aid::About)
+            | Message::Aid(Aid::About | Aid::Manual)
             | Message::Contrast
     )
+}
+
+/// What reaches the editor while a window is open over it. A pending decision
+/// owns the rest of the interaction.
+pub(super) fn passes_a_dialog(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::File(_)
+            | Message::FocusStep(_)
+            | Message::DockScroll(..)
+            // The preferences and the build settings have these buttons.
+            | Message::Contrast
+            | Message::Build(build::Msg::Profile)
+            // Reading the manual changes nothing.
+            | Message::Aid(Aid::Manual)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::passes_a_dialog;
+    use crate::studio::Message;
+    use crate::studio::help::Aid;
+
+    #[test]
+    fn the_manual_opens_from_the_window_over_the_editor_and_nothing_else_of_help() {
+        assert!(passes_a_dialog(&Message::Aid(Aid::Manual)));
+        assert!(!passes_a_dialog(&Message::Aid(Aid::About)));
+        assert!(!passes_a_dialog(&Message::Undo));
+    }
 }

@@ -1,0 +1,70 @@
+# Trial of FrameworksSetup-0.1.0.exe, 2026-12-26. Lines of the setup logs, paths shortened.
+
+## First run, everything present
+  Requirements of this computer: ready
+  Installation process succeeded.
+Lines with Downloading: 0
+
+## Second run over it
+  Requirements of this computer: ready
+  Installation process succeeded.
+
+## GDRUST_GODOT_BIN, CARGO_HOME and USERPROFILE naming nothing, licenses not accepted
+  Requirements of this computer: missing godot
+  missing rustup
+  missing rust
+  
+  Requirements page: Missing on this computer:
+  
+  - rustup 1.29.4 (12 MB), from static.rust-lang.org
+    License terms: https://www.rust-lang.org/policies/licenses
+  
+  - Rust 1.100.1 and the libraries a game is built from (about 1 GB), through rustup. Your default toolchain stays as it is.
+  
+  - Godot 4.8 (67 MB), from github.com/godotengine, inside the Frameworks folder
+    License terms: https://godotengine.org/license/
+  
+  
+  Defaulting to Yes for suppressed message box (Yes/No):
+  Without them Frameworks opens and edits, but cannot build a game. Continue without installing them?
+Lines with Downloading: 0
+
+## Uninstall
+  Defaulting to No for suppressed message box (Yes/No):
+  Also delete the preferences, recovery drafts and build results of Frameworks? Your projects are not touched.
+
+# Final installer, 2026-12-26 19:03, 13777462 bytes,
+# SHA-256 2536b0100cec507dd201ae0b8232e757c5eb3afdec56f4fe0ee3f4b564b3c739
+
+## Silent, everything present
+  Requirements of this computer: ready
+Lines with Downloading: 0
+  installed editor, requirements: ready 
+  installed editor mcp, tools/list: 22 without permissions, 40 with --allow-all
+
+## Silent, rustup, Rust and Godot hidden, licenses not accepted
+  Requirements page: Missing on this computer:
+  
+  - rustup 1.29.4 (12 MB), from static.rust-lang.org
+  License terms: https://www.rust-lang.org/policies/licenses
+  
+  - Rust 1.100.1 and the libraries a game is built from (about 1 GB), through rustup. Your default toolchain stays as it is.
+  License terms: https://www.rust-lang.org/policies/licenses
+  
+  - Godot 4.8 (67 MB), from github.com/godotengine, inside the Frameworks folder
+  License terms: https://godotengine.org/license/
+  
+  
+  Defaulting to Yes for suppressed message box (Yes/No):
+  Without them Frameworks opens and edits, but cannot build a game. Continue without installing them?
+Lines with Downloading: 0
+
+## Wizard on screen, tools hidden
+  License page (MPL 2.0): "I do not accept" chosen, Next disabled.
+  Cancel, Exit Setup: Yes. Exit code 2, nothing installed.
+
+## Installed editor on screen (everything present)
+  Starts from launch.exe and through the Windows shell, window not minimized.
+  Check environment: Godot, Rust, Cargo, C++ build tools, Windows SDK,
+  Dependencies and Disk space Ready, after building and loading a first graph.
+  Uninstall: exit 0, install folder and Start menu shortcut removed.

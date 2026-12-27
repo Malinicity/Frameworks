@@ -16,7 +16,7 @@ use std::process::Command;
 
 const TARGET: &str = "x86_64-pc-windows-msvc";
 const BUILD: &str = "target/package/build";
-const OUT: &str = "target/package/frameworks-editor";
+pub const OUT: &str = "target/package/frameworks-editor";
 /// The licence texts kept in the repository because no crate ships them.
 const KEPT: &str = "crates/editor/licenses";
 /// Crates of one project whose licence only the named one ships.
@@ -340,6 +340,26 @@ fn sums(out: &Path) -> io::Result<String> {
     Ok(sums)
 }
 
+/// The manual `Help › Documentation` opens, kept where the editor looks for it.
+fn manual(root: &Path, out: &Path) -> io::Result<()> {
+    let under = |folder: &Path, name: &str| {
+        name.split('/')
+            .fold(folder.to_path_buf(), |path, part| path.join(part))
+    };
+    let from = root.join("docs").join("manual");
+    let to = out.join("docs").join("manual");
+    let mut pages = Vec::new();
+    packaged(&from, "", &mut pages)?;
+    for page in pages {
+        let copy = under(&to, &page);
+        if let Some(folder) = copy.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        fs::copy(under(&from, &page), copy)?;
+    }
+    Ok(())
+}
+
 pub fn package(runner: &mut Runner) -> io::Result<()> {
     let root = env::current_dir()?;
     let binary = build(runner, &root)?;
@@ -380,12 +400,16 @@ pub fn package(runner: &mut Runner) -> io::Result<()> {
     fs::write(out.join("NOTICES.txt"), notices)?;
     fs::write(out.join("REQUIRES.txt"), REQUIRES)?;
     fs::copy(&binary, out.join("editor.exe"))?;
+    let launcher = binary.with_file_name("launch.exe");
+    inspect(&launcher, &root)?;
+    fs::copy(launcher, out.join("launch.exe"))?;
     let kept = Path::new(KEPT).join("LICENSE.chromium");
     fs::copy(kept, out.join("licenses").join("LICENSE.chromium"))?;
     for file in ["LICENSE", "THIRD_PARTY.md"] {
         fs::copy(file, out.join(file))?;
     }
     fs::create_dir_all(out.join("docs"))?;
+    manual(&root, out)?;
     for (from, to) in DOCS {
         fs::copy(from, out.join(to))?;
     }
@@ -397,39 +421,4 @@ pub fn package(runner: &mut Runner) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{DOCS, inspect, packaged, portable, quoted};
-    use std::path::Path;
-
-    #[test]
-    fn the_imports_are_read_from_the_program_as_it_was_built()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let program = portable::tests::importing("KERNEL32.dll").ok_or("no program")?;
-        let name = ["frameworks-inspect-", &std::process::id().to_string()].concat();
-        let file = std::env::temp_dir().join(name);
-        std::fs::write(&file, program)?;
-        let told = inspect(&file, Path::new(r"C:\no such folder"));
-        std::fs::remove_file(&file)?;
-        Ok(told?)
-    }
-
-    #[test]
-    fn every_document_of_the_package_is_there_and_listed_from_its_folder()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        for (from, _) in DOCS {
-            assert!(root.join(from).is_file(), "{from}");
-        }
-        let mut found = Vec::new();
-        packaged(&root.join("xtask"), "", &mut found)?;
-        assert!(found.iter().any(|name| name == "package/UPGRADE.txt"));
-        Ok(())
-    }
-
-    #[test]
-    fn a_pinned_channel_is_read() {
-        let held = "[toolchain]\nchannel = \"1.2.3\"\n";
-        assert_eq!(quoted(held, "channel"), Some("1.2.3"));
-        assert_eq!(quoted(held, "profile"), None);
-    }
-}
+mod tests;
