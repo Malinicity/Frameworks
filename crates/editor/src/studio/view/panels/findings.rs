@@ -100,7 +100,7 @@ impl Studio {
             let severity = finding.code.severity();
             let color = match severity {
                 Severity::Error => theme::colors().red,
-                Severity::Warning => theme::colors().accent,
+                Severity::Warning => theme::colors().warning,
             };
             let target = Message::Declare(self.finding_target(finding));
             // What the author of a deprecated member says to use instead.

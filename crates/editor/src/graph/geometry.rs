@@ -74,7 +74,9 @@ pub fn bounds(node: &Node) -> Rectangle {
 }
 
 pub const CORNER_RADIUS: f32 = 7.0;
-pub const SHADOW_OFFSET: Vector = Vector::new(2.0, 4.0);
+pub const SHADOW_OFFSET: Vector = Vector::new(0.0, 5.0);
+/// How far the soft edge of a shadow or of a glow reaches.
+pub const SHADOW_BLUR: f32 = 12.0;
 pub const PIN_RADIUS: f32 = 4.5;
 /// Half extent of the execution pin triangle.
 pub const EXEC_PIN_HALF: f32 = 5.0;
@@ -85,16 +87,19 @@ const TEXT_INSET: f32 = 10.0;
 const TEXT_MARGIN: f32 = 4.0;
 
 /// Everything a node projection may paint: body and border, pins that stick
-/// out of both sides, and the offset shadow. Layout bounds stay [`bounds`];
-/// interaction zones are defined by [`hit_node`] and ignore the shadow.
+/// out of both sides, the soft shadow under it and the glow around it. Layout
+/// bounds stay [`bounds`]; interaction zones are defined by [`hit_node`] and
+/// ignore both.
 pub fn paint_bounds(node: &Node) -> Rectangle {
     let body = bounds(node);
-    let side = EXEC_PIN_HALF + PIN_STROKE;
+    let side = SHADOW_BLUR.max(EXEC_PIN_HALF + PIN_STROKE);
+    let top = (SHADOW_BLUR - SHADOW_OFFSET.y).max(BORDER_STROKE);
+    let bottom = (SHADOW_BLUR + SHADOW_OFFSET.y).max(BORDER_STROKE);
     Rectangle {
         x: body.x - side,
-        y: body.y - BORDER_STROKE,
-        width: body.width + side + side.max(SHADOW_OFFSET.x + BORDER_STROKE),
-        height: body.height + 2.0 * BORDER_STROKE + SHADOW_OFFSET.y,
+        y: body.y - top,
+        width: body.width + 2.0 * side,
+        height: body.height + top + bottom,
     }
 }
 
@@ -291,12 +296,15 @@ mod tests {
                     assert!(paint.contains(pin + Vector::new(EXEC_PIN_HALF, EXEC_PIN_HALF)));
                 }
             }
-            let shadow = Point::new(
-                body.x + body.width + SHADOW_OFFSET.x - 0.5,
-                body.y + body.height + SHADOW_OFFSET.y - 0.5,
-            );
-            assert!(paint.contains(shadow));
-            assert!(hit_node(session.graph(), shadow, 0.0).is_none());
+            let below = body.y + body.height + SHADOW_OFFSET.y + SHADOW_BLUR - 0.5;
+            let above = body.y - (SHADOW_BLUR - SHADOW_OFFSET.y) + 0.5;
+            for reach in [
+                Point::new(body.x - SHADOW_BLUR + 0.5, below),
+                Point::new(body.x + body.width + SHADOW_BLUR - 0.5, above),
+            ] {
+                assert!(paint.contains(reach), "{kind:?}: {reach:?}");
+                assert!(hit_node(session.graph(), reach, 0.0).is_none());
+            }
             let text = text_bounds(node);
             assert!(text.x > body.x && text.x + text.width < body.x + body.width);
             assert!(text.y > body.y && text.y + text.height < body.y + body.height);

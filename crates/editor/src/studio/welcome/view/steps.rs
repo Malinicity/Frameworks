@@ -191,7 +191,7 @@ impl Studio {
         let mut body = column![
             place(root),
             text(told).size(13),
-            text(warning).size(13).color(theme::colors().accent),
+            text(warning).size(13).color(theme::colors().warning),
         ]
         .spacing(10);
         if let Some(why) = self.hub.recovery_failure() {

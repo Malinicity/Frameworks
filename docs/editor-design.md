@@ -38,12 +38,13 @@ Apple-level craftsmanship is hierarchy, typography, alignment and precision, not
 | Panel | #232324 | Docks |
 | Raised | #2B2B2C | Menus/inputs |
 | Border | #3B3B3D | Thin separators |
-| Text | #F2F0EC | Primary |
-| Muted | #B5B2AD | Secondary |
-| Accent | #D4A86A | Warm champagne, focus |
+| Text | #D6D4D0 | Primary, a soft white |
+| Muted | #B8B5B0 | Secondary |
+| Accent | #E4E4E9 | Silver: focus and what is chosen |
 | Success | #8AB99A | Status |
-| Warning | #E1B06F | Warning |
+| Warning | #E0B270 | Warning, and nothing else |
 | Danger | #D78480 | Error |
+| Text pins | #D670C4 | String values |
 
 Licensed system-compatible sans, Segoe UI Variable where available, fallback; 12–14 logical px body, 13–15 node title, 16–18 section headings; monospace signatures/code. 4/8 px spacing; 36–44 toolbar, 32–36 tabs, 26–30 tree rows, 28–32 menus/inputs, 4–8 corner radius; accessible 24+ px hit targets. Original consistent line icons, tooltips, keyboard labels, 100–200% DPI. Contrast >=4.5:1 normal text, >=3:1 meaningful nontext; actual tests. No animations delaying actions. Iced publishes no accessibility tree (Iced issue 552), so the editor attaches AccessKit itself; evaluate real assistive technology, not only keyboard.
 
@@ -66,7 +67,11 @@ What can be pressed shows it before the pointer is over it (owner, 2026-12-26): 
 
 What stands together is one size (owner, 2026-12-26), everywhere in Frameworks: a group of buttons takes equal cells (`uniform`, as Unreal's `SUniformWrapPanel`: the widest sets the cell and the rows are kept even), the rows of a list or a tree start and end together with the indentation inside the row (what acts on the chosen row lies over it, so no room is kept for it beside the others), and parallel columns share the width or keep a fixed proportion. The names of the menu bar take the width of the longest. The toolbar buttons that carry words, and the buttons at the foot of any dialog, are at least 96 wide.
 
-The standard palette keeps its graphite and amber and sets the layers further apart (owner, 2026-12-26), after Unreal's `FStyleColors`: the canvas, the wells and the lines between panels are darker than the panels; what can be pressed, its outline and what is chosen are lighter, and a button lightens under the pointer. Dark High Contrast is unchanged.
+The standard palette sets its layers further apart (owner, 2026-12-26), after Unreal's `FStyleColors`: the canvas, the wells and the lines between panels are darker than the panels; what can be pressed, its outline and what is chosen are lighter, and a button lightens under the pointer.
+
+Silver replaces amber everywhere (owner, 2026-12-26; blue was tried and refused): the accent is `#E4E4E9`, white in Dark High Contrast, and what is chosen lies on neutral grey. The text is a soft white, `#D6D4D0`, short of pure white and lighter than Unreal's `Foreground` `#C0C0C0`; High Contrast keeps pure white. Amber remains only where it says warning, as Unreal's `Warning` does and the canon's amber wire validation asks; String pins are magenta, as Blueprint's. Words on a light fill (the bands of a node) take a dark ink, and the selected text of a field lies on the color of what is chosen. Where the accent no longer says something by its hue, size, weight or a rim says it: the chosen timeline key, the values that differ in a comparison, the dots on a running wire. The row of a menu or popup under the pointer lights.
+
+Every node of every graph (owner, 2026-12-26) casts a soft shadow, has a header that fades from light to dark with a gloss above, and a body that lets 7% of what is behind through, so a wire under it only hints at itself; High Contrast bodies are opaque. Pins stay astride the border. Under the pointer a node lights its edge; the selected one takes a brighter 2 px edge and a glow, as Unreal's `ShadowSelected` does. The edge under the pointer is ours: it was not confirmed in Unreal.
 
 The header (owner, 2026-12-25): the cube is the window's icon in the system title bar, followed by the name `Frameworks`. The menu bar starts with the menus at its left edge, with no brand, project name or label on it. The toolbar names the engine `Engine: Off` or `Engine: On`, with `Engine: Starting` while a run is built and `Engine: Paused` while the debugger holds it. The status bar names neither the target engine nor the toolkit; Help › About Frameworks… keeps the version line.
 
@@ -103,7 +108,7 @@ After design and feasibility, build real create/open, context search/add typed n
 
 ## Interactive HTML reference
 
-[Frameworks_Mockup.html](Frameworks_Mockup.html) is the interactive visual reference for the approved graphite/champagne desktop workspace. Download the raw file and open it in a local desktop browser. It is self-contained and needs no server, installation, external font, CDN or JavaScript dependency. This is a design artifact under docs, not production Frameworks code or a new runtime/backend. The native Rust/Iced implementation must reproduce its approved visual hierarchy, proportions, color tokens, control states and interactions; any required deviation needs explicit review. The previous generated image is the aesthetic direction, not a pixel-level implementation or executable evidence.
+[Frameworks_Mockup.html](Frameworks_Mockup.html) is the interactive visual reference for the approved graphite desktop workspace; its champagne accent has since given way to silver (owner, 2026-12-26). Download the raw file and open it in a local desktop browser. It is self-contained and needs no server, installation, external font, CDN or JavaScript dependency. This is a design artifact under docs, not production Frameworks code or a new runtime/backend. The native Rust/Iced implementation must reproduce its approved visual hierarchy, proportions, color tokens, control states and interactions; any required deviation needs explicit review. The previous generated image is the aesthetic direction, not a pixel-level implementation or executable evidence.
 
 The reference contains nine main menus, four nested menu groups, 103 unique top-level command IDs, contextual node/pin/wire/frame/canvas actions, actual sample graph edits, history, selection, typed connections, search, inspector, resizable docks, minimap, settings and local document import/export. Compile/build/run/debug, external Godot services and future GAS_Core are explicitly marked prototype previews/simulations or unavailable; no native build or engine execution is claimed. The Rust source preview is illustrative, not a complete semantic lowering. Browser document JSON is prototype data only, not an approved production persistence format. No Iced or Godot dependency is introduced by the HTML.
 

@@ -290,7 +290,7 @@ impl Studio {
             buttons = buttons.push(press("Cancel Preparing", Some(cancel)));
         }
         let told = "Creating a project needs a catalog of a Godot 4.8 engine, and none is stored.";
-        let warning = text(told).size(13).color(theme::colors().accent);
+        let warning = text(told).size(13).color(theme::colors().warning);
         let mut body = column![warning, buttons].spacing(8);
         if let Some(why) = &self.reference.failed {
             body = body.push(alert(why.as_str()));

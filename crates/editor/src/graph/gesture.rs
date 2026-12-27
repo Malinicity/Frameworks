@@ -67,6 +67,8 @@ pub struct Interaction {
     /// The last press, which decides whether the next one is a double click.
     click: Option<iced::advanced::mouse::Click>,
     pub(super) hover: Option<hover::Hover>,
+    /// The node under the pointer, its pins included.
+    pub(super) over: Option<NodeId>,
     held: Option<held::Letter>,
     followed: Option<std::time::Instant>,
 }
@@ -83,6 +85,7 @@ impl Default for Interaction {
             focused: false,
             click: None,
             hover: None,
+            over: None,
             held: None,
             followed: None,
         }
@@ -312,6 +315,8 @@ impl Interaction {
                 });
             }
             Event::Mouse(mouse::Event::CursorMoved { .. }) if self.active.is_none() => {
+                // What lies under the minimap is not what the pointer is on.
+                let point = point.filter(|_| !over_minimap(view, bounds, cursor));
                 return hover::track(self, view, point, radius, shell);
             }
             Event::Mouse(mouse::Event::CursorMoved { .. }) if self.active.is_some() => {

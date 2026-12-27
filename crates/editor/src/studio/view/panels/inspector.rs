@@ -59,7 +59,7 @@ fn color(ty: ValueType) -> iced::Color {
         ValueType::FLOAT => theme::colors().data,
         ValueType::INTEGER => theme::colors().green,
         ValueType::BOOLEAN => theme::colors().red,
-        ValueType::TEXT => theme::colors().accent,
+        ValueType::TEXT => theme::colors().string,
         ValueType::Data(_) => crate::graph::tint(ty),
         ValueType::Unknown => theme::colors().muted,
     }

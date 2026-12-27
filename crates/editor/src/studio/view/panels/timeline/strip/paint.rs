@@ -12,6 +12,13 @@ use visual::semantic::{Track, TrackSort};
 /// The least pixels between two lines of the ruler.
 const APART: f64 = 64.0;
 const DOT: f32 = 4.5;
+
+/// How far a key reaches from its place. The chosen one is larger, so that it
+/// does not rest on color alone.
+fn reach(chosen: bool) -> f32 {
+    if chosen { DOT + 1.5 } else { DOT }
+}
+
 /// Half the height of the band of a track of colors.
 const BAND: f32 = 5.0;
 
@@ -39,11 +46,12 @@ fn label(frame: &mut Frame, content: String, position: Point, color: Color) {
 
 fn diamond(frame: &mut Frame, at: Point, chosen: bool) {
     let colors = theme::colors();
+    let half = reach(chosen) + 1.5;
     let shape = Path::new(|path| {
-        path.move_to(Point::new(at.x, at.y - 6.0));
-        path.line_to(Point::new(at.x + 6.0, at.y));
-        path.line_to(Point::new(at.x, at.y + 6.0));
-        path.line_to(Point::new(at.x - 6.0, at.y));
+        path.move_to(Point::new(at.x, at.y - half));
+        path.line_to(Point::new(at.x + half, at.y));
+        path.line_to(Point::new(at.x, at.y + half));
+        path.line_to(Point::new(at.x - half, at.y));
         path.close();
     });
     let fill = if chosen { colors.accent } else { colors.text };
@@ -184,9 +192,9 @@ impl Strip<'_> {
                 } else {
                     hue(track.sort, part)
                 };
-                frame.fill(&Path::circle(at, DOT), fill);
+                frame.fill(&Path::circle(at, reach(chosen)), fill);
                 let rim = Stroke::default().with_color(colors.canvas);
-                frame.stroke(&Path::circle(at, DOT), rim);
+                frame.stroke(&Path::circle(at, reach(chosen)), rim);
             }
         }
     }
@@ -218,5 +226,15 @@ impl Strip<'_> {
             let chosen = self.track == Some(track.id) && self.key == Some(key.id);
             diamond(frame, at, chosen);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reach;
+
+    #[test]
+    fn a_chosen_key_is_drawn_larger() {
+        assert!(reach(true) >= reach(false) + 1.0);
     }
 }

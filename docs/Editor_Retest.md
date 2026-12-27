@@ -6593,3 +6593,80 @@ menu brought the Scene tab into view; every node row ended at the edge; `⋯`
 moved with the choice and unfolded its actions; a hovered button was lighter.
 Evidence: `artifacts/retest/ui-tabs-contrast/`. `NOT_RUN`: the new colors in the
 dialogs other than the recovery one, and on the owner's judgement of them.
+
+## Node look, menu rows, silver and a soft white (2026-12-26)
+
+Revision `3037105`, local changes. Owner, in this order: nodes could look nicer
+(accepted: a soft shadow, a header gradient, an edge under the pointer and a glow
+on the selection, for every node of every graph, with the pins staying on the
+border); the rows of the top-bar menus must light under the pointer; the amber no
+longer fits, anywhere; blue does not fit either; silver `#E4E4E9`, chosen from
+eight swatches; node bodies a little translucent; then less translucent, because
+a wire seen through a node gets in the way of reading it; the white of the text
+is too harsh.
+
+Reference, Unreal 5.9: `StarshipStyle.cpp` 4053–4064 (`Graph.Node.Body`,
+`TitleGloss`, `TitleHighlight`, `Shadow`, `ShadowSelected`, 12×12 shadow);
+`SGraphNode.cpp` about 880–949 (title layers) and 1865
+(`GetShadowBrush(selected)`); `StyleColors.cpp` (`Foreground` `#C0C0C0`,
+`ForegroundHeader` `#C8C8C8`, `Warning` `#FFB800`, blue `#0070E0` for what is
+selected). Differences: the owner refused blue, so silver; the edge under the
+pointer and the translucent body were not confirmed in Unreal.
+
+Change:
+
+- Nodes: `graph/shapes/body.rs` (soft shadow, header), `graph/geometry.rs`
+  (`SHADOW_BLUR`, `paint_bounds`), `graph/paint/halo.rs` (edge and glow),
+  `graph/gesture.rs` and `gesture/hover.rs` (the node under the pointer). The
+  body is (40,41,42) at 0.93, opaque in Dark High Contrast.
+- Menus: a row under the pointer had the color of the popup itself
+  (`raised` on `raised`); `theme::menu_row` gives it `hover`.
+- Colors: silver accent and neutral selection; `warning` and `string` apart from
+  the accent; text (214,212,208), white in Dark High Contrast. Selected text in a
+  field lies on `selected`; differing values are bold, the chosen timeline key is
+  larger and running dots have a rim, because the accent no longer marks them by
+  hue.
+- Words on light fills take a dark ink (`paint/overlay.rs`, `paint/trace.rs`).
+  Found while softening the white: with a silver accent the `DEVELOPMENT ONLY`
+  and `NOTE` bands would have been white on silver.
+- The header's light end went from 16% to 12% to keep titles at 4.5:1 with the
+  softer text.
+- A lit line along the top of each header is gone: the owner saw it as a stray
+  stroke on every node.
+- Manual, `editor-design.md` and `Linux_Parity.md` follow. The manual underlines
+  links, which the silver accent no longer sets apart from the text.
+
+Each behavior had a failing test before its change.
+
+| Check | Result |
+| --- | --- |
+| `cargo fmt --all -- --check` | `PASS` |
+| `cargo lint` | `PASS` (native tests `NOT_RUN`) |
+| `cargo test --locked -p editor --bins` | `PASS`, 1057 passed, 5 ignored |
+| `cargo build --locked -p editor` | `PASS` |
+| `cargo xtask export --templates target/templates`, on the final code | EXPORT_RESULT |
+
+### Trial on the owner's PC
+
+Debug build, disposable project; the log of the last run is empty.
+
+- Before silver: shadow and header, pins on the border, edge under the pointer,
+  glow of the selection; rows of File, View and Export (submenu) lit under the
+  pointer.
+- With silver: Project Browser, selected node, tabs and tree, a ticked box, a
+  File row under the pointer, selected text in the Name field, Dark High Contrast
+  on and off.
+- With the final build: Project Browser and recovery dialog with the softer
+  white; wires barely seen through node bodies at 130%; the `DEVELOPMENT ONLY`
+  band in dark ink and the unsaved dots; Undo brought the document back to
+  `Saved`.
+
+Evidence: `artifacts/retest/ui-nodes-menus-silver/`; only
+`headers-without-the-line.jpg` shows the final nodes;
+`translucent-node-bodies.jpg` and `development-band-dark-ink.jpg` have the final
+colors and still show the line. `NOT_RUN` on screen: the chosen timeline key, the comparison dialog,
+running dots, `ERROR`, `WARNING` and `NOTE` bands, `String` pins, the right-click
+menus and the other popup lists, one node over another, and Linux.
+
+Risks: a node that partly covers another lets it show faintly. The manual's
+screenshots still show the amber look.

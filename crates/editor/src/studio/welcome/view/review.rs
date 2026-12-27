@@ -145,7 +145,7 @@ impl Studio {
             body = body.push(text(line).size(13));
         }
         for warning in held.plan.warnings() {
-            body = body.push(text(warning).size(12).color(theme::colors().accent));
+            body = body.push(text(warning).size(12).color(theme::colors().warning));
         }
         body
     }

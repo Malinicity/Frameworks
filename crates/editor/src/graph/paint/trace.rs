@@ -80,14 +80,14 @@ impl Caption {
         self.paragraph.min_bounds()
     }
 
-    /// In white, in the middle of `bounds`.
-    pub(super) fn center(&self, renderer: &mut Renderer, bounds: Rectangle) {
+    /// In `ink`, in the middle of `bounds`.
+    pub(super) fn center(&self, renderer: &mut Renderer, bounds: Rectangle, ink: Color) {
         let text = self.paragraph.min_bounds();
         let at = Point::new(
             bounds.center_x() - text.width * 0.5,
             bounds.center_y() - text.height * 0.5,
         );
-        renderer.fill_paragraph(&self.paragraph, at, Color::WHITE, bounds);
+        renderer.fill_paragraph(&self.paragraph, at, ink, bounds);
     }
 
     /// Drawn beside `point` at the same size on screen whatever the zoom, within
@@ -123,7 +123,7 @@ impl Caption {
                     theme::colors().dock,
                     Some(theme::colors().accent),
                 );
-                renderer.fill_paragraph(&self.paragraph, inset, Color::WHITE, bounds);
+                renderer.fill_paragraph(&self.paragraph, inset, theme::colors().text, bounds);
             });
         });
     }

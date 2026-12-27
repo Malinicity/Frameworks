@@ -91,3 +91,27 @@ fn the_band_under_a_node_tells_what_the_output_says_of_it() -> Result<(), GraphE
     assert_eq!(label(&state), None);
     Ok(())
 }
+
+#[test]
+fn the_node_under_the_pointer_is_marked_until_it_leaves() -> Result<(), GraphError> {
+    let (session, id) = linked()?;
+    let node = session.graph().node(id).ok_or(GraphError::MissingNode)?;
+    let mut state = interaction();
+    drop(moved(&mut state, &session, at(bounds(node).center())));
+    assert_eq!(state.over, Some(id));
+    let pin = at(anchor(node, origin(node), true, 0));
+    drop(moved(&mut state, &session, pin));
+    assert_eq!(state.over, Some(id));
+    drop(moved(&mut state, &session, at(Point::new(400.0, 450.0))));
+    assert_eq!(state.over, None);
+    Ok(())
+}
+
+#[test]
+fn a_node_under_the_minimap_is_not_marked() -> Result<(), GraphError> {
+    let (held, _) = session(Kind::Constant, Position::new(620, 390))?;
+    let mut state = interaction();
+    drop(moved(&mut state, &held, at(Point::new(660.0, 420.0))));
+    assert_eq!(state.over, None);
+    Ok(())
+}

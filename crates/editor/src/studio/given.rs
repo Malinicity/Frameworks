@@ -105,7 +105,7 @@ impl Open {
                 let item = button(text(&**name).size(12))
                     .width(Fill)
                     .padding([4, 7])
-                    .style(theme::flat)
+                    .style(theme::menu_row)
                     .on_press(say(Msg::Choose(index)));
                 items = items.push(item);
             }

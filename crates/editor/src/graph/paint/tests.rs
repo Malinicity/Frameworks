@@ -271,9 +271,11 @@ fn a_frame_covering_a_title_starts_a_new_layer() -> Result<(), GraphError> {
     Ok(())
 }
 
+/// A body hides nearly all of what is behind it. The text it covers whole is
+/// left out: behind a body this solid it would not read.
 #[test]
-fn covering_bodies_are_opaque() {
-    assert_eq!(theme::colors().node.a, 1.0);
+fn covering_bodies_hide_most_of_what_is_behind() {
+    assert!(theme::colors().node_body.a >= 0.9);
 }
 
 #[test]
@@ -325,4 +327,17 @@ fn a_label_stays_inside_the_view() {
     // A label wider than the view starts at its left edge.
     let wide = Size::new(900.0, 40.0);
     assert_eq!(trace::beside(Point::new(300.0, 10.0), wide, room).x, -300.0);
+}
+
+/// The bands of a node are light fills: their words are inked dark.
+#[test]
+fn the_words_of_a_band_read_on_its_fill() {
+    use builder::Level;
+    let levels = [Level::Error, Level::Warning, Level::Note, Level::Help];
+    for level in levels.map(Some).into_iter().chain([None]) {
+        let (fill, ink) = super::overlay::band_colors(level);
+        let (a, b) = (fill.relative_luminance(), ink.relative_luminance());
+        let contrast = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+        assert!(contrast >= 4.5, "{level:?}: {contrast}");
+    }
 }

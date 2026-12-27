@@ -20,7 +20,7 @@ pub(super) fn report(rows: &[ReportRow]) -> Element<'_, Message> {
     for (at, held) in rows.iter().enumerate() {
         let (word, color) = match held.severity {
             Severity::Info => ("Info", colors.muted),
-            Severity::Warning => ("Warning", colors.accent),
+            Severity::Warning => ("Warning", colors.warning),
             Severity::Error => ("Error", colors.red),
         };
         let asset = held.asset.as_deref();

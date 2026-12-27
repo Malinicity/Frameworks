@@ -8,10 +8,11 @@ and the machine interface" to the end. Nothing below has been run on Linux.
 
 ## Before rebooting into Linux
 
-- [ ] **The owner commits and pushes this tree.** All of the work listed here is
-  uncommitted and is in no branch. Include the untracked files (among them
-  `crates/editor/src/api/`, `crates/builder/tests/data/` and the new manual
-  images) and the two deletions under `artifacts/retest/gas-visual/`.
+- [ ] **The owner commits and pushes this tree.** What is listed up to "One line
+  of bottom tabs" is on `origin/main` (`3037105`). The five items that start at
+  "Silver instead of amber" are uncommitted and in no branch; include the
+  untracked `crates/editor/src/graph/paint/halo.rs`, `graph/shapes/body.rs` and
+  `artifacts/retest/ui-nodes-menus-silver/`.
 
 ## Merging into `Frameworks-Linux`
 
@@ -149,6 +150,51 @@ Paths are under `crates/`. Test filters run as
   `studio/view/panels/scene_tree/outline.rs`, `theme.rs`. Linux: check that the
   wheel moves the tabs there too.
   Check: `-p editor strip`, then turn the wheel over the tabs.
+- [ ] **Silver instead of amber, and a soft white text**: `editor/src/theme.rs`.
+  Standard: text (214,212,208), accent (228,228,233), `selected` (72,72,78),
+  `selected_border` the accent, new `warning` (224,178,112), `string`
+  (214,112,196) and `hover` (71,71,74). Dark High Contrast: accent and
+  `selected_border` white, `warning` (240,192,122), `string` (255,150,232),
+  `selected` (62,62,68), `hover` (66,66,70), text still white. `theme()` uses
+  `Theme::custom_with_fn`: the palette's warning is `warning` and `primary.weak`
+  is `selected` with `text`, so selected text in a field reads. Warnings take
+  `warning` in `studio/view/panels/output.rs`, `findings.rs`,
+  `view/dialog/resource_tools/report.rs` and `welcome/view/{new,review,steps}.rs`;
+  `TEXT` pins and chips take `string` (`graph/shapes.rs`,
+  `view/panels/inspector.rs`). Where the accent no longer says something by its
+  hue: differing values are heavier (`view/dialog/diff.rs`; set
+  `theme::strong()` only on what differs and name no font), the chosen timeline
+  key is larger (`view/panels/timeline/strip/paint.rs`) and running dots have a
+  canvas rim (`graph/paint/lit.rs`). Linux: no platform difference expected.
+  Check: `-p editor theme::` and `-p editor a_chosen_key_is_drawn_larger`.
+- [ ] **Words on light fills are inked dark**: `graph/paint/overlay.rs`
+  (`band_colors`: the `ERROR`, `WARNING`, `NOTE` and `DEVELOPMENT ONLY` bands and
+  the `!` mark take `canvas`), `graph/paint/trace.rs` (`center` takes the ink;
+  wire captions take `text`). Linux: no platform difference expected.
+  Check: `-p editor the_words_of_a_band`, then mark a node Development only.
+- [ ] **What a node looks like, in every graph**: a soft shadow and a header
+  that fades from 12% lighter to 22% darker with a gloss and no line of its own
+  (`graph/shapes/body.rs`, new, `mod body` in `shapes.rs`; `graph/geometry.rs`
+  with `SHADOW_OFFSET` (0,5), `SHADOW_BLUR` 12 and `paint_bounds`;
+  `graph/paint.rs` draws the shadow as a quad). The body is `node_body`,
+  (40,41,42) at 0.93, opaque in Dark High Contrast, so a wire behind it only
+  hints at itself. Pins stay astride the border. Linux: the shadow is a quad
+  shadow of iced_wgpu; look at it on Vulkan.
+  Check: `-p editor graph::`, then look at a graph with a wire behind a node.
+- [ ] **The edge under the pointer and the glow of the selection**:
+  `graph/paint/halo.rs` (new), `graph/gesture.rs` (`Interaction::over`),
+  `graph/gesture/hover.rs`. No edge while something is dragged or over the
+  minimap. Linux: try the pointer by hand on Wayland and on X11.
+  Check: `-p editor the_node_under_the_pointer`,
+  `-p editor a_node_under_the_minimap_is_not_marked` and
+  `-p editor a_selected_node_glows`.
+- [ ] **A row of a menu or popup lights under the pointer**: `theme.rs`
+  (`menu_row`), used by `studio/menu.rs`, `studio/given.rs`,
+  `studio/view/panels/offer.rs` and `studio/welcome/view/list.rs`. Linux: no
+  platform difference expected.
+  Check: `-p editor the_row_of_a_menu`, then pass the pointer over every menu
+  of the top bar and a submenu.
+
 
 ### Repository and documents
 

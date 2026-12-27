@@ -103,20 +103,21 @@ fn side(diff: &Diff, index: usize, open: GraphTab) -> Element<'_, Message> {
 }
 
 fn value(held: Option<&str>, differs: bool) -> Element<'_, Message> {
+    // What differs is heavier and lighter than what both sides share.
     let color = if differs {
         theme::colors().accent
     } else {
-        theme::colors().text
+        theme::colors().muted
     };
     let content = held.map_or("—", |held| held);
-    container(
-        text(content)
-            .size(12)
-            .color(color)
-            .wrapping(text::Wrapping::WordOrGlyph),
-    )
-    .width(Fill)
-    .into()
+    let mut said = text(content)
+        .size(12)
+        .color(color)
+        .wrapping(text::Wrapping::WordOrGlyph);
+    if differs {
+        said = said.font(theme::strong());
+    }
+    container(said).width(Fill).into()
 }
 
 /// What is said about the chosen change, on each side.

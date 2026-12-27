@@ -173,7 +173,7 @@ fn menu(held: &Row, writing: bool) -> Element<'_, Message> {
         press(label, message)
             .width(Fill)
             .padding([4, 10])
-            .style(theme::flat)
+            .style(theme::menu_row)
     };
     let mut items = column![
         item("Open", Some(open)).name(&names.open),

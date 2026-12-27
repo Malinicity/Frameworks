@@ -346,7 +346,7 @@ impl Studio {
                     } else if selected {
                         theme::selected
                     } else {
-                        theme::flat
+                        theme::menu_row
                     })
                     .on_press_maybe(message),
             );

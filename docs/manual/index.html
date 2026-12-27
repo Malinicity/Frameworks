@@ -9,8 +9,8 @@
 /* Frameworks editor theme (crates/editor/src/theme.rs, Standard) */
 :root{
   --canvas:#151515; --shell:#1c1c1d; --panel:#232324; --raised:#2b2b2c; --control:#252526;
-  --border:#3b3b3d; --text:#f2f0ec; --muted:#b5b2ad; --accent:#d4a86a; --green:#8ab99a;
-  --red:#d78480; --title:#181819; --dock:#1b1b1c; --selected:#38312a; --selected-border:#69533b;
+  --border:#3b3b3d; --text:#d6d4d0; --muted:#b5b2ad; --accent:#e4e4e9; --green:#8ab99a;
+  --red:#d78480; --title:#181819; --dock:#1b1b1c; --selected:#48484e; --selected-border:#e4e4e9;
   --tab:#202021; --node:#202121; --node-border:#626360; --data:#a6cb88; --grid:#292929; --major:#363636;
   --side:300px;
   --sans:"Segoe UI",system-ui,-apple-system,sans-serif;
@@ -19,8 +19,9 @@
 *{box-sizing:border-box}
 html{scroll-behavior:auto;scroll-padding-top:1.25rem}
 body{margin:0;background:var(--shell);color:var(--text);font:16px/1.65 var(--sans)}
-a{color:var(--accent);text-decoration:none}
-a:hover{text-decoration:underline}
+a{color:var(--accent);text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:2px}
+a:hover{text-decoration-color:var(--accent)}
+.brand a,.toc a,.tiles a,.prevnext a,a.anchor,a.zoom{text-decoration:none}
 a:focus-visible,summary:focus-visible,input:focus-visible+label{outline:2px solid var(--text);outline-offset:2px}
 input.switch{position:absolute;opacity:0;width:1px;height:1px}
 
@@ -464,6 +465,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <p>Frameworks runs natively on both. The Linux version is on the <code>Frameworks-Linux</code> branch of the repository and each system makes games for itself: the Windows editor exports Windows games and the Linux editor exports Linux games. The paths, file names and tools that differ are listed in <a href="#p-install--systems">Windows and Linux</a>.</p>
 <p>The two are meant to do the same things. Today the Linux branch does not yet have these, which this manual describes as the Windows version has them:</p>
 <div class="table-wrap"><table><thead><tr><th>Feature</th><th>On the Linux branch today</th></tr></thead><tbody>
+<tr><td>The <a href="#p-accessibility--themes">silver look</a>: node shadows, the edge under the pointer and the glow of the selection, menu rows lit under the pointer</td><td>The earlier amber look.</td></tr>
 <tr><td><a href="#p-projects--assets">Automatic import of new files</a></td><td>A drawing or sound you copy into the project is listed after the next Run.</td></tr>
 <tr><td><code>assets/images</code> and <code>assets/audio</code> in a new project</td><td>You make the folders yourself.</td></tr>
 <tr><td>File lists of a resource property filtered by class in <a href="#p-scenes">Scene composition</a></td><td>The list offers every file of the project.</td></tr>
@@ -1179,7 +1181,7 @@ entry graphs/main.fwdoc</code></pre>
 <tr><td><span class="ui">Stop</span></td><td>Stops a run. Enabled only while a run is active.</td><td><span class="ui">Debug › Stop</span></td></tr>
 <tr><td>Build state text</td><td>One of <span class="ui">Not compiled</span>, <span class="ui">Compiling…</span>, <span class="ui">Building…</span>, <span class="ui">Activating…</span>, <span class="ui">Installing…</span>, <span class="ui">Exporting…</span>, <span class="ui">Compiled</span>, <span class="ui">Compiled with warnings</span>, <span class="ui">Built</span>, <span class="ui">Built with warnings</span>, <span class="ui">Built · not installed</span>, <span class="ui">Built · installation failed</span>, <span class="ui">Build failed</span>, <span class="ui">Build canceled</span>, <span class="ui">Refused</span>, <span class="ui">Superseded</span>, <span class="ui">Stale</span> (the document changed since it was compiled).</td><td>—</td></tr>
 <tr><td>Magnifier icon (<span class="ui">Node palette</span>)</td><td>Shows the <span class="ui">Palette</span> tab of the right panel.</td><td><span class="ui">Palette</span> tab</td></tr>
-<tr><td>Dot and engine state</td><td><span class="ui">Engine: Off</span>, <span class="ui">Engine: Starting</span>, <span class="ui">Engine: On</span> or <span class="ui">Engine: Paused</span> (paused by the debugger). The dot is amber while a run is active and red otherwise.</td><td>—</td></tr>
+<tr><td>Dot and engine state</td><td><span class="ui">Engine: Off</span>, <span class="ui">Engine: Starting</span>, <span class="ui">Engine: On</span> or <span class="ui">Engine: Paused</span> (paused by the debugger). The dot is light while a run is active and red otherwise.</td><td>—</td></tr>
 </tbody></table></div>
 
 <h2 id="p-interface--explorer">Explorer<a class="anchor" href="#p-interface--explorer">¶</a></h2>
@@ -1188,7 +1190,7 @@ entry graphs/main.fwdoc</code></pre>
 
 <h2 id="p-interface--center">Tabs, navigation bar and canvas<a class="anchor" href="#p-interface--center">¶</a></h2>
 <h3 id="p-interface--tabs">Graph tabs<a class="anchor" href="#p-interface--tabs">¶</a></h3>
-<p>A <dfn>tab</dfn> shows one graph. The strip holds graphs of every open document; the document name appears on each tab when more than one document is open, and an amber dot marks a document with unsaved changes. Click a tab to bring it forward, <span class="ui">×</span> to close it. Closing a tab never deletes a graph. Closing the last tab of a document closes the document, asking first if it has unsaved changes. The strip scrolls sideways when it is full.</p>
+<p>A <dfn>tab</dfn> shows one graph. The strip holds graphs of every open document; the document name appears on each tab when more than one document is open, and a dot marks a document with unsaved changes. Click a tab to bring it forward, <span class="ui">×</span> to close it. Closing a tab never deletes a graph. Closing the last tab of a document closes the document, asking first if it has unsaved changes. The strip scrolls sideways when it is full.</p>
 <div class="admonition limit"><p class="title">Not available</p><p>The <span class="ui">+</span> button after the last tab is disabled. To open a graph, click it in the Explorer. To create one, use <span class="ui">Graph › Graphs › New Graph…</span>.</p></div>
 <h3 id="p-interface--crumbs">Navigation bar<a class="anchor" href="#p-interface--crumbs">¶</a></h3>
 <p>Under the tabs: <span class="ui">‹</span> and <span class="ui">›</span> go back and forward through the places you visited, then the document name and graph name. At the right: focus on the graph (hides the side panels and the dock), frame all nodes, snap to grid (highlighted when on), zoom out, the zoom percentage (click it to return to 100%) and zoom in.</p>
@@ -2577,6 +2579,8 @@ cd Frameworks</code></pre>
 <ul>
 <li>Rest the pointer on a pin to read its name, its type and whether it is an input or an output. Its wires are highlighted.</li>
 <li>Rest the pointer on a wire to read which node leads to which.</li>
+<li>Rest the pointer on a node to light its edge. A selected node has a brighter edge with a glow around it.</li>
+<li>A wire that passes behind a node shows only faintly through its body, and not at all in <a href="#p-accessibility--themes">Dark High Contrast</a>.</li>
 <li>A node with a problem has an <span class="ui">ERROR</span>, <span class="ui">WARNING</span> or <span class="ui">NOTE</span> band and a <span class="ui">!</span> mark. Rest the pointer on either to read the message. See <a href="#p-diagnostics">Errors, warnings and diagnostics</a>.</li>
 <li>At 65% zoom or less, the values of unconnected inputs are not drawn and cannot be clicked on the node. Zoom in, or edit them in the Inspector.</li>
 <li>A turned-off node is drawn faded. A node with the <span class="ui">DEVELOPMENT ONLY</span> band is left out of Release builds. See <a href="#p-nodes-wires--disable">Turning a node off</a>.</li>
@@ -3192,7 +3196,7 @@ cd Frameworks</code></pre>
 <tr><td><code>f64</code></td><td>Light olive green <code>#A6CB88</code></td><td><code>#BEE69C</code></td></tr>
 <tr><td><code>i64</code></td><td>Sage green <code>#8AB99A</code></td><td><code>#A6DEB8</code></td></tr>
 <tr><td><code>bool</code></td><td>Red <code>#D78480</code></td><td><code>#FF9C96</code></td></tr>
-<tr><td><code>String</code></td><td>Amber <code>#D4A86A</code></td><td><code>#F0C07A</code></td></tr>
+<tr><td><code>String</code></td><td>Magenta <code>#D670C4</code></td><td><code>#FF96E8</code></td></tr>
 <tr><td>Structure</td><td colspan="2">Blue <code>#569CD6</code></td></tr>
 <tr><td>Enumeration</td><td colspan="2">Teal <code>#34A88A</code></td></tr>
 <tr><td>Object (class)</td><td colspan="2">Darker blue <code>#4884C8</code></td></tr>
@@ -10123,18 +10127,19 @@ fn alive(entity: gas_core::identity::EntityId) -&gt; bool {
 </ul></div>
 
 <h2 id="p-accessibility--themes">Dark and Dark High Contrast<a class="anchor" href="#p-accessibility--themes">¶</a></h2>
-<p>Frameworks is always dark. It has two sets of colors with the same layout, icons and warm amber accent:</p>
+<p>Frameworks is always dark. It has two sets of colors with the same layout, icons and silver accent:</p>
 <dl class="def">
-<dt>Dark (default)</dt><dd>Graphite surfaces and warm white text.</dd>
+<dt>Dark (default)</dt><dd>Graphite surfaces and a soft, warm white text.</dd>
 <dt>Dark High Contrast</dt><dd>Nearly black surfaces, pure white text, brighter secondary text, borders and semantic colors, and a 2 pixel border (instead of 1) around the selected item.</dd>
 </dl>
 <div class="table-wrap"><table><thead><tr><th>Color</th><th>Dark</th><th>Dark High Contrast</th></tr></thead><tbody>
-<tr><td>Canvas</td><td><code>#151515</code></td><td><code>#080808</code></td></tr>
-<tr><td>Panel</td><td><code>#232324</code></td><td><code>#101010</code></td></tr>
-<tr><td>Border</td><td><code>#3B3B3D</code></td><td><code>#8C8982</code></td></tr>
-<tr><td>Text</td><td><code>#F2F0EC</code></td><td><code>#FFFFFF</code></td></tr>
-<tr><td>Secondary text</td><td><code>#B5B2AD</code></td><td><code>#DEDBD4</code></td></tr>
-<tr><td>Accent</td><td><code>#D4A86A</code></td><td><code>#F0C07A</code></td></tr>
+<tr><td>Canvas</td><td><code>#111111</code></td><td><code>#080808</code></td></tr>
+<tr><td>Panel</td><td><code>#242425</code></td><td><code>#101010</code></td></tr>
+<tr><td>Border</td><td><code>#4E4E51</code></td><td><code>#8C8982</code></td></tr>
+<tr><td>Text</td><td><code>#D6D4D0</code></td><td><code>#FFFFFF</code></td></tr>
+<tr><td>Secondary text</td><td><code>#B8B5B0</code></td><td><code>#DEDBD4</code></td></tr>
+<tr><td>Accent</td><td><code>#E4E4E9</code></td><td><code>#FFFFFF</code></td></tr>
+<tr><td>Warning</td><td><code>#E0B270</code></td><td><code>#F0C07A</code></td></tr>
 <tr><td>Success</td><td><code>#8AB99A</code></td><td><code>#A6DEB8</code></td></tr>
 <tr><td>Error</td><td><code>#D78480</code></td><td><code>#FF9C96</code></td></tr>
 </tbody></table></div>

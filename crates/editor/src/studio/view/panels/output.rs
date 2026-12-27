@@ -168,7 +168,8 @@ impl Studio {
 fn output_line(held: &Line) -> Element<'_, Message> {
     let color = match held.level {
         Level::Error => theme::colors().red,
-        Level::Warning | Level::Note | Level::Help => theme::colors().accent,
+        Level::Warning => theme::colors().warning,
+        Level::Note | Level::Help => theme::colors().accent,
     };
     let label = match held.level {
         Level::Error => "error",
