@@ -8,13 +8,10 @@ and the machine interface" to the end. Nothing below has been run on Linux.
 
 ## Before rebooting into Linux
 
-- [ ] **The owner commits and pushes this tree.** What is listed up to "A row of
-  a menu or popup" is on `origin/main` (`40a0aa1`). The two `Help` items and the
-  installer items that follow it are uncommitted and in no branch; include the
-  untracked `crates/editor/src/studio/view/dialog/about.rs`,
-  `crates/editor/src/studio/authoring/installer.rs`,
-  `crates/editor/src/bin/launch.rs`, `installer/`, `xtask/src/installer.rs` and
-  `xtask/src/package/`.
+- [x] **The owner commits and pushes this tree.** Everything listed here is on
+  `origin/main`: up to "A row of a menu or popup" in `40a0aa1`, the two `Help`
+  items, the installer items and what follows them in `9373bc8` (release
+  `v0.1.0`).
 
 ## Merging into `Frameworks-Linux`
 

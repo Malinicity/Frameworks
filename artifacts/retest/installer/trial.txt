@@ -68,3 +68,9 @@ Lines with Downloading: 0
   Check environment: Godot, Rust, Cargo, C++ build tools, Windows SDK,
   Dependencies and Disk space Ready, after building and loading a first graph.
   Uninstall: exit 0, install folder and Start menu shortcut removed.
+
+## Requirements page on screen, after the release (tools hidden)
+  License accepted by the owner's approval; destination inside the scratchpad.
+  Requirements: rustup, Rust and Godot listed with terms, box unticked.
+  Next without the box: "Continue without installing them?" (default Yes); No.
+  Cancel, Exit Setup: Yes. Exit code 2, nothing installed, no download.

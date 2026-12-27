@@ -4,7 +4,7 @@
 
 ## Current summary (2026-12-26)
 
-- Base revision `40a0aa1` on `main`; delivered state: that revision plus the uncommitted work tree (Help menu, Windows installer, documentation).
+- Delivered state: `9373bc8` on `main` (Help menu, Windows installer, documentation), released as `v0.1.0`. The entries of this day were written over `40a0aa1` before it was committed.
 - Latest results: [Help menu](#help-menu-the-manual-on-f1-and-an-about-window-2026-12-26), [connecting an AI agent and the documentation](#connecting-an-ai-agent-and-the-documentation-2026-12-26), [audit of this record](#audit-of-this-record-and-of-manual-audit-findings-33-77-2026-12-26) and [the installer and the gate](#windows-installer-and-uninstaller-2026-12-26).
 - Open, product limits: [Status](Status.md#what-does-not-work-yet).
 - Open, in the code: the manual-audit findings listed as still present in [the audit of this record](#audit-of-this-record-and-of-manual-audit-findings-33-77-2026-12-26).
@@ -6858,8 +6858,14 @@ Trial of the final installer on the owner's PC
 | Silent install with rustup, Rust and Godot hidden, no consent: the three listed with terms, nothing downloaded | `PASS` |
 | Wizard: license page, then cancel, nothing installed | `PASS` |
 | Uninstall: folder and Start menu shortcut removed | `PASS` |
-| Requirements page on screen (it lies past accepting the license) | `NOT_RUN` |
+| Requirements page on screen: the three listed with terms, the box unticked; `Next` without it asks first; then cancelled, nothing installed | `PASS` |
 | Real downloads and installs, removal of installed requirements, restart, a clean machine, SmartScreen | `NOT_RUN` |
+
+The requirements page was tried after the others, once the owner approved
+accepting the MPL to reach it. The third-party terms were not accepted.
+
+The owner committed the work as `9373bc8`, pushed it and published it as
+release `v0.1.0`; the uploaded file has the SHA-256 of the trialed installer.
 
 Risk: the path that installs requirements has never run against a machine that
 lacks them.
