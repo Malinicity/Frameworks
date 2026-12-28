@@ -17,10 +17,16 @@ use visual::semantic::{
 
 #[path = "animation_blend.rs"]
 mod blend;
+#[path = "animation_clock.rs"]
+mod clock;
 #[path = "animation_marks.rs"]
 mod marks;
+#[path = "animation_reverse.rs"]
+mod reverse;
 #[path = "animation_rules.rs"]
 mod rules;
+#[path = "animation_speed.rs"]
+mod speed;
 
 /// The flags of the machine, in the order the model is asked about them.
 const FLAGS: [&str; 4] = ["moving", "sprint", "attack", "cycle"];
@@ -115,7 +121,7 @@ fn states(fixture: &mut Fixture, class: SymbolId) -> Made<States> {
             to,
             fade: Float::new(0.2).ok_or("not finite")?,
             priority,
-            condition,
+            when: vec![condition],
         };
         made(fixture, id, AnimationEdit::AddTransition(draft))?;
     }

@@ -1,7 +1,7 @@
 //! The panel of a dialogue: its beats in the order they were made, each with
 //! the fields it says and where it leads.
 
-use crate::studio::contents::{BEATS_ID, Msg, TalkMsg, event_choices};
+use crate::studio::contents::{BEATS_ID, Msg, TalkMsg, event_choices, lost_row};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
@@ -9,7 +9,7 @@ use crate::uniform::uniform;
 use iced::widget::{column, container, pick_list, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 use std::fmt;
-use visual::semantic::{Act, Answer, Beat, Dialogue, Field, Part};
+use visual::semantic::{Answer, Beat, Field, Part, RowIndex, RowKind, RowRef};
 
 /// A dialogue offered to a call, or a row to an action, shown by its name.
 #[derive(Clone, PartialEq)]
@@ -51,6 +51,7 @@ const fn kind(beat: &Beat) -> &'static str {
         Beat::Event { .. } => "Wait for event",
         Beat::Do { .. } => "Action",
         Beat::Branch { .. } => "Branch",
+        Beat::Random { .. } => "Random",
     }
 }
 
@@ -60,6 +61,8 @@ impl Studio {
             let hint = text("Choose a dialogue to see its beats.").size(12);
             return container(hint).padding(14).into();
         };
+        // The rows of the whole project, read once for every beat.
+        let rows = self.project_rows();
         let commands = uniform([
             action("+  Line", Some(say(TalkMsg::Add("say")))),
             action("+  Answers", Some(say(TalkMsg::Add("offer")))),
@@ -69,13 +72,14 @@ impl Studio {
             action("+  Event", Some(say(TalkMsg::Add("event")))),
             action("+  Action", Some(say(TalkMsg::Add("do")))),
             action("+  Branch", Some(say(TalkMsg::Add("branch")))),
+            action("+  Random", Some(say(TalkMsg::Add("random")))),
         ]);
-        let toolbar = column![commands, muted("Beat 0 begins the conversation. A line takes {0} (what slot 0 holds, typed or a number), {#0} (a number kept for good), {pause 0.5}, {speed 30}, {effect 2}, {glossary 5}.")]
+        let toolbar = column![commands, muted("Beat 0 begins the conversation. A line takes {0} (what slot 0 holds, typed or a number), {#0} (a number kept for good), {pause 0.5}, {speed 30}, {effect 2}, {glossary 5}. {key name} names a line for its translation; dialogue_lines.csv holds the translations.")]
             .spacing(4)
             .padding([4, 10]);
         let mut beats = column![].spacing(6).padding([4, 10]);
         for (at, beat) in held.beats.iter().enumerate() {
-            beats = beats.push(self.beat_card(held, at, beat));
+            beats = beats.push(self.beat_card(&rows, at, beat));
         }
         if held.beats.is_empty() {
             beats = beats.push(muted("No beats yet. Add a line to begin."));
@@ -84,7 +88,7 @@ impl Studio {
         column![toolbar, self.refusal_line(), beats].into()
     }
 
-    fn beat_card<'a>(&'a self, held: &Dialogue, at: usize, beat: &Beat) -> Element<'a, Message> {
+    fn beat_card<'a>(&'a self, rows: &RowIndex, at: usize, beat: &Beat) -> Element<'a, Message> {
         let mut card = column![
             row![
                 text([&at.to_string(), "  ", kind(beat)].concat()).size(12),
@@ -94,40 +98,45 @@ impl Studio {
             .align_y(iced::alignment::Vertical::Center)
         ]
         .spacing(4);
-        let _ = held;
         let mut line: Vec<Element<'a, Message>> = Vec::new();
-        let mut answer = None;
+        let mut group = None;
         for field in beat.fields() {
-            if let Part::Answer(on, _) = field.part
-                && answer != Some(on)
+            // The fields of each answer, or way, stand under a heading of their own.
+            let headed = match field.part {
+                Part::Answer(on, _) => Some((on, "Answer ", "Delete answer")),
+                Part::Weight(on) => Some((on, "Way ", "Delete way")),
+                _ => None,
+            };
+            if let Some((on, named, delete)) = headed
+                && group != Some(on)
             {
                 card = card.push(wrapped(std::mem::take(&mut line)));
                 let remove = action(
-                    "Delete answer",
+                    delete,
                     Some(say(TalkMsg::RemoveAnswer(at, usize::from(on)))),
                 )
                 .width(REMOVE);
-                let head = row![muted(answers(on)), space::horizontal(), remove]
+                let heading = [named, &(u16::from(on) + 1).to_string()].concat();
+                let head = row![muted(heading), space::horizontal(), remove]
                     .align_y(iced::alignment::Vertical::Center);
                 card = card.push(head);
-                answer = Some(on);
+                group = Some(on);
             }
-            let event = match beat {
-                Beat::Do { act, .. }
-                    if matches!(act, Act::QuestEvent(_)) && field.part == Part::Key =>
-                {
-                    self.event(at, *act)
-                }
-                _ => None,
-            };
-            line.push(match event {
-                Some(event) => event,
+            let row = beat.row_of(field.part);
+            let row = row.and_then(|row| self.row_picker(rows, at, &field, row));
+            line.push(match row {
+                Some(row) => row,
                 None => self.field(at, &field),
             });
         }
         card = card.push(wrapped(line));
-        if matches!(beat, Beat::Offer { .. }) {
-            card = card.push(action("+  Answer", Some(say(TalkMsg::AddAnswer(at)))));
+        let more = match beat {
+            Beat::Offer { .. } => Some("+  Answer"),
+            Beat::Random { .. } => Some("+  Way"),
+            _ => None,
+        };
+        if let Some(more) = more {
+            card = card.push(action(more, Some(say(TalkMsg::AddAnswer(at)))));
         }
         let shown = self.contents.talk.shown == Some(at);
         container(card)
@@ -203,29 +212,57 @@ impl Studio {
         crate::access::choice(field.label, offered, now, pick, picker)
     }
 
-    /// The events of the game a build takes, to choose the one an action makes happen by
-    /// name. None without a table of events, where the key is a number of the game's own.
-    fn event<'a>(&'a self, at: usize, act: Act) -> Option<Element<'a, Message>> {
-        let reads = act.reads()?;
-        let symbols = self.workspace.document()?.authoring().symbols();
-        let names: Vec<&str> = (reads.1..)
-            .map_while(|id| symbols.row_name(reads, id))
-            .collect();
-        if names.is_empty() {
+    /// The rows of the project's table, to choose the one an action or a condition stands
+    /// for by name. None without the table, where the number is the game's own.
+    fn row_picker<'a>(
+        &'a self,
+        rows: &RowIndex,
+        at: usize,
+        field: &Field,
+        (kind, held): (RowKind, &RowRef),
+    ) -> Option<Element<'a, Message>> {
+        let names: Vec<&str> = rows.rows(kind).map(|(_, name)| name).collect();
+        if names.is_empty() && held.number().is_some() {
             return None;
         }
-        let accepted = compiler::accepted_events(symbols);
-        let (offered, now) = event_choices(&names, accepted.as_deref(), act.key());
+        // The number the list knows the held row by; a number that the table has a row
+        // for is none, since the row is to be named.
+        let number = match held {
+            RowRef::Named(name) => rows.number(kind, name),
+            RowRef::Number(number) => rows.name(kind, *number).is_none().then_some(*number),
+        };
+        let (offered, now) = if kind == RowKind::Event {
+            let accepted = self.event_symbols().and_then(compiler::accepted_events);
+            // Zero where there is no number; the answer is then left aside.
+            let held_number = number.iter().sum();
+            let (offered, now) = event_choices(&names, accepted.as_deref(), held_number);
+            (offered, number.and(now))
+        } else {
+            let offered: Vec<(u32, String)> = rows
+                .rows(kind)
+                .map(|(number, name)| (number, String::from(name)))
+                .collect();
+            let found = number.and_then(|held| offered.iter().find(|(row, _)| *row == held));
+            let now = found.cloned();
+            (offered, now)
+        };
+        // The list knows its entries by number; what it lost has none of its own.
+        let now = match now {
+            Some(now) => now,
+            None => (number.iter().sum(), lost_row(rows, kind, held)),
+        };
         let named = |(id, name)| Named { id, name };
         let offered: Vec<Named> = offered.into_iter().map(named).collect();
-        let now = now.map(named);
-        let pick = move |held: Named| say(TalkMsg::Row(at, held.id));
+        let now = Some(named(now));
+        let part = field.part;
+        let pick = move |held: Named| say(TalkMsg::Row(at, part, held.name));
         let picker = pick_list(offered.clone(), now.clone(), pick)
-            .placeholder("Choose an event")
+            .placeholder("Choose a row")
             .text_size(11)
             .width(WIDE);
-        let chosen = crate::access::choice("Event", offered, now, pick, picker);
-        Some(column![muted("Event"), chosen].spacing(2).into())
+        let label = kind.table();
+        let chosen = crate::access::choice(label, offered, now, pick, picker);
+        Some(column![muted(label), chosen].spacing(2).into())
     }
 }
 
@@ -234,8 +271,4 @@ const fn wide(part: Part) -> bool {
         part,
         Part::Text | Part::Answer(_, Answer::Text | Answer::Disabled)
     )
-}
-
-fn answers(at: u8) -> String {
-    ["Answer ", &(u16::from(at) + 1).to_string()].concat()
 }

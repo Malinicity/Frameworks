@@ -1,6 +1,6 @@
 //! What one parameter of a tool holds, and the JSON schema that says it.
 
-use super::edits::EDITS;
+use super::edits::{EDITS, SCENE_EDITS};
 use crate::api::{POINTS, number, object, text};
 use builder::Json;
 
@@ -41,6 +41,22 @@ pub(super) enum Kind {
     Breakpoints,
     /// What is done after each stop.
     Steps,
+    /// Changes to the input actions of the project.
+    Actions,
+    /// The capacities of the world of a game.
+    Capacities,
+    /// The events of one of them.
+    Events,
+    /// A number with decimals.
+    Decimal,
+    /// Exactly this many numbers.
+    Vector(usize),
+    /// What `set_property` gives a property: its type and, but for nothing, its value.
+    SceneValue,
+    /// Whatever the type beside it says.
+    Any,
+    /// The edits of a scene.
+    SceneEdits,
 }
 
 #[derive(Clone, Copy)]
@@ -135,6 +151,58 @@ const BREAKPOINT: [Param; 3] = [
     needed("node", Kind::Count),
 ];
 
+/// A value of a property of a scene.
+const VALUE: [Param; 2] = [
+    needed(
+        "type",
+        Kind::OneOf(&[
+            "bool", "int", "float", "text", "numbers", "resource", "node", "nothing",
+        ]),
+    ),
+    optional("value", Kind::Any),
+];
+
+/// The capacities of the world of a game, each a number or null.
+const CAPACITIES: [Param; 10] = [
+    optional("entities", Kind::Any),
+    optional("tags", Kind::Any),
+    optional("attributes", Kind::Any),
+    optional("modifiers", Kind::Any),
+    optional("effects", Kind::Any),
+    optional("abilities", Kind::Any),
+    optional("instances", Kind::Any),
+    optional("tasks", Kind::Any),
+    optional("commands", Kind::Any),
+    optional("receipts", Kind::Any),
+];
+
+/// A change to one input action.
+const ACTION: [Param; 4] = [
+    needed("name", Kind::Text),
+    optional("remove", Kind::Flag),
+    optional("deadzone", Kind::Decimal),
+    optional("events", Kind::Events),
+];
+
+/// One event of an action; which members it takes depends on `type`.
+const EVENT: [Param; 12] = [
+    needed(
+        "type",
+        Kind::OneOf(&["key", "mouse", "joy_button", "joy_axis", "other"]),
+    ),
+    optional("key", Kind::Text),
+    optional("physical", Kind::Flag),
+    optional("button", Kind::Text),
+    optional("axis", Kind::Text),
+    optional("direction", Kind::Whole),
+    optional("index", Kind::Count),
+    optional("ctrl", Kind::Flag),
+    optional("alt", Kind::Flag),
+    optional("shift", Kind::Flag),
+    optional("meta", Kind::Flag),
+    optional("label", Kind::Text),
+];
+
 /// The edits of one document of a set.
 const DOCUMENT: [Param; 3] = [
     needed("path", Kind::Text),
@@ -217,6 +285,10 @@ fn schema(kind: Kind, most: usize) -> Json {
         ]),
         Kind::Ports => list(shape(&PORT, most)),
         Kind::Target => shape(&TARGET, most),
+        Kind::Decimal => typed("number"),
+        Kind::Events => list(shape(&EVENT, most)),
+        Kind::Capacities => shape(&CAPACITIES, most),
+        Kind::Actions => list(shape(&ACTION, most)),
         Kind::Documents => some(shape(&DOCUMENT, most), most),
         Kind::Breakpoints => some(shape(&BREAKPOINT, most), POINTS),
         Kind::Steps => object([
@@ -224,6 +296,20 @@ fn schema(kind: Kind, most: usize) -> Json {
             ("maxItems", number(POINTS as u64)),
             ("items", choice(&["continue", "over", "into", "out"])),
         ]),
+        Kind::Vector(size) => object([
+            ("type", text("array")),
+            ("minItems", number(size as u64)),
+            ("maxItems", number(size as u64)),
+            ("items", typed("number")),
+        ]),
+        Kind::SceneValue => shape(&VALUE, most),
+        Kind::Any => object([]),
+        Kind::SceneEdits => {
+            let each = SCENE_EDITS.iter();
+            let each = each.map(|(op, params)| edit(op, false, params, most));
+            let items = object([("anyOf", Json::List(each.collect()))]);
+            some(items, most)
+        }
         Kind::Edits => {
             let each = EDITS.iter();
             let each = each.map(|(op, creates, params)| edit(op, *creates, params, most));

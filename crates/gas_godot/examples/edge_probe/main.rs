@@ -125,7 +125,7 @@ fn check(name: &str, holds: bool) -> bool {
 
 type Case = (&'static str, fn(&mut EdgeProbe) -> bool);
 
-const CASES: [Case; 16] = [
+const CASES: [Case; 17] = [
     (
         "a_spawn_with_no_parent_makes_nothing",
         EdgeProbe::spawn_alone,
@@ -162,6 +162,7 @@ const CASES: [Case; 16] = [
         "a_cue_timer_is_not_a_method",
         EdgeProbe::cue_timer_is_private,
     ),
+    ("cue_arguments_are_the_cores", EdgeProbe::cue_arguments),
     // Last: it answers a frame later.
     ("a_close_from_a_packet_stops_the_rest", EdgeProbe::packets),
 ];

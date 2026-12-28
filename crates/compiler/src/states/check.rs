@@ -24,11 +24,11 @@ struct Ways {
 }
 
 /// Whether the choice by score can read this one and get a number every time.
-fn always_scored(tree: &StateTree, score: TreeScore) -> bool {
+fn always_scored(tree: &StateTree, score: &TreeScore) -> bool {
     match score {
         TreeScore::None => true,
         TreeScore::Variable(at) => matches!(
-            tree.variables.get(usize::from(at)).map(|held| held.start),
+            tree.variables.get(usize::from(*at)).map(|held| &held.start),
             Some(TreeValue::Flag(_) | TreeValue::Whole(_) | TreeValue::Number(_))
         ),
         TreeScore::Attribute(_) => false,
@@ -58,7 +58,7 @@ fn entry(tree: &StateTree, at: usize) -> Ways {
         let found = entry(tree, below);
         ways.leaves.extend(found.leaves);
         ways.sure |= found.sure;
-        scored &= state.pick != TreePick::Highest || always_scored(tree, held.score);
+        scored &= state.pick != TreePick::Highest || always_scored(tree, &held.score);
         // In order, what follows a child that is surely entered is not reached.
         if ways.sure && state.pick == TreePick::Ordered {
             break;
@@ -144,7 +144,7 @@ pub(super) fn writes(tree: &StateTree) -> Result<(), &'static str> {
         };
         let held = tree.variables.get(usize::from(*variable));
         let value = value.get();
-        match held.map(|held| held.start) {
+        match held.map(|held| &held.start) {
             Some(TreeValue::Flag(_)) if *add || (value != 0.0 && value != 1.0) => {
                 return Err("A flag is set to 0 or 1, and nothing is added to it.");
             }

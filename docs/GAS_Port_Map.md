@@ -14,6 +14,16 @@ Added beyond the original since the port (2026-12-22, for State trees,
 A tag count or effect a scope holds is left alone by the ported removal, stack and tag operations;
 only its holder, or a reset of the entity, takes it away.
 
+Also added beyond the original: `World::reduce_cooldown` and `World::reset_cooldown`
+(`gas_core`, `world/ability/cooldown.rs`), with cooldown questions and cuts by ability name on
+`AbilitySystemComponent`.
+
+Ability graphs are also beyond the original: the compiler writes a class marked as an ability graph
+as an implementation of `world::Ability`, with no change to a ported algorithm, and the `Ability`
+table says how a row starts and where it runs (`Triggers`, `Activation`, `NetExecution`). The
+component gained `press_input`, `release_input` and `send_gameplay_event_about`. See "Ability graphs"
+in [GAS_Core_API.md](GAS_Core_API.md).
+
 Engine status of the rows: "no engine run" records the state when the owner stopped engine probes
 (2026-12-20). Rows the sample game ran afterwards in Godot say so; the source test rows keep the
 disposition decided then.

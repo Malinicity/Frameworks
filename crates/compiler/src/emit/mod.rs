@@ -1,7 +1,12 @@
 //! From the typed program to Rust source and the map that explains it.
 
+mod ability;
+mod ability_nodes;
+mod ability_saved;
+mod ability_shared;
 mod animations;
 mod body;
+mod calculations;
 mod classes;
 mod collect;
 mod contents;
@@ -245,6 +250,7 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
     let class_index = crate::origin::number(files.len());
     let mut classes = Writer::new(class_index, room);
     classes::write(&mut classes, (program, &names, &needs))?;
+    ability::write(&mut classes, program, &names)?;
     room = written(&classes, room, &whole)?;
     files.push(SourceFile {
         path: String::from("src/classes.rs"),
@@ -271,8 +277,14 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
     files.push(library(program));
     files.push(file("Cargo.toml", MANIFEST));
     // A game plans nothing, and has nothing of the editor that would.
+    calculations::add(&mut files, program, &names, &needs)?;
     let plan = if program.tools { PLAN } else { UNPLANNED };
     files.push(file("src/plan.rs", plan));
+    if !program.abilities.is_empty() {
+        files.push(file("src/abilities.rs", ABILITIES));
+        files.push(file("src/ability_acts.rs", ABILITY_ACTS));
+        files.push(file("src/ability_record.rs", ABILITY_RECORD));
+    }
     files.push(file("src/ties.rs", TIES));
     files.push(file("src/timelines.rs", TIMELINES));
     files.push(file("src/waits.rs", WAITING));
@@ -399,6 +411,9 @@ fn declarations(program: &Program) -> Vec<(u128, u32)> {
 }
 
 const LIB: &str = include_str!("templates/lib.rs.tmpl");
+const ABILITIES: &str = include_str!("templates/ability.rs.tmpl");
+const ABILITY_ACTS: &str = include_str!("templates/ability_acts.rs.tmpl");
+const ABILITY_RECORD: &str = include_str!("templates/ability_record.rs.tmpl");
 const NATIVE: &str = include_str!("templates/native.rs.tmpl");
 const UNPLANNED: &str = "//! A game plans nothing.\n";
 const MANIFEST: &str = include_str!("templates/Cargo.toml.tmpl");
@@ -419,10 +434,12 @@ fn library(program: &Program) -> SourceFile {
         .collect();
     // The marker without its line end: a checkout that ends lines with CR LF
     // must not leave the crate without its exports.
-    file(
-        "src/lib.rs",
-        &LIB.replacen("// @exports", shown.trim_end(), 1),
-    )
+    let mut root = LIB.replacen("// @exports", shown.trim_end(), 1);
+    if !program.abilities.is_empty() {
+        root = root.replacen("mod classes;", "pub mod abilities;\nmod classes;", 1);
+    }
+    root = calculations::declared(program, root);
+    file("src/lib.rs", &root)
 }
 
 fn file(path: &str, text: &str) -> SourceFile {

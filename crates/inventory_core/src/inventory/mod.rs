@@ -2,15 +2,22 @@
 
 mod add;
 mod bundle;
+mod definition;
 mod edit;
 mod grid;
 mod persist;
+mod place;
 mod sort;
+
+// The record of what is worn reads the bag of the same version.
+#[cfg(feature = "gas")]
+pub(crate) use persist::{SIGNED, VERSION};
 
 use crate::catalog::{Catalog, MAX_STATE};
 use crate::error::InventoryError;
 use crate::ids::{ItemId, ItemProtoId, Mass};
 pub use bundle::Need;
+use definition::Definitions;
 use grid::Cells;
 pub use grid::{Grid, Placement};
 use std::rc::Rc;
@@ -61,6 +68,7 @@ pub struct Inventory {
     revision: u64,
     /// Places held while an addition is being planned; kept to avoid allocating.
     planned: Vec<Placement>,
+    definitions: Definitions,
 }
 
 /// A copy keeps the room for every item its rules allow, and taking another
@@ -78,6 +86,7 @@ impl Clone for Inventory {
             mass: 0,
             revision: 0,
             planned: Vec::with_capacity(room),
+            definitions: self.definitions,
         };
         copy.clone_from(self);
         copy
@@ -86,6 +95,7 @@ impl Clone for Inventory {
     fn clone_from(&mut self, source: &Self) {
         self.catalog.clone_from(&source.catalog);
         self.rules = source.rules;
+        self.definitions = source.definitions;
         self.slots.clone_from(&source.slots);
         self.free.clone_from(&source.free);
         self.cells.clone_from(&source.cells);
@@ -113,6 +123,11 @@ impl Inventory {
             cells: Cells::new(rules.grid),
             free: (0..rules.max_items).rev().collect(),
             planned: Vec::with_capacity(usize::from(rules.max_items)),
+            definitions: Definitions {
+                made: None,
+                made_rules: rules,
+                current: None,
+            },
             catalog,
             rules,
             slots,

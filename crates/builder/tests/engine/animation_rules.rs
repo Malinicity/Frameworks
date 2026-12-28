@@ -90,7 +90,7 @@ fn states(fixture: &mut Fixture, class: SymbolId) -> Made<States> {
             to,
             fade: Float::new(0.2).ok_or("not finite")?,
             priority: 0,
-            condition: condition.ok_or("not finite")?,
+            when: vec![condition.ok_or("not finite")?],
         };
         made(fixture, id, AnimationEdit::AddTransition(draft))?;
     }

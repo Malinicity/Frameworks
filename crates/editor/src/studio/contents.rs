@@ -3,6 +3,7 @@
 //! timeline, so each is one step of history.
 
 mod animation;
+mod project;
 mod query;
 mod rows;
 mod sheet;
@@ -16,9 +17,10 @@ mod widget;
 pub use animation::{
     Chosen as MachineChosen, Msg as MachineMsg, Pick as MachinePick, Preview as MachinePreview,
     State as Machine, Try as MachineTry, Typed as MachineTyped, clips as machine_clips,
-    flags as machine_flags, issues as machine_issues, part_label as machine_part,
-    state_name as machine_state, when_label as machine_when,
+    flags as machine_flags, issues as machine_issues, offered as machine_offered,
+    part_label as machine_part, state_name as machine_state, when_label as machine_when,
 };
+pub use project::lost_row;
 pub use query::{
     Msg as QueryMsg, State as Queried, runs_as as query_runs_as, title as query_title,
 };
@@ -36,7 +38,7 @@ use super::{DockTab, Message, Studio};
 use iced::Task;
 use visual::authoring::Refactor;
 use visual::graph::{Float, SymbolId};
-use visual::semantic::{Content, Held};
+use visual::semantic::{Content, Held, Symbols};
 
 const NOT_A_NUMBER: &str = "Write a number";
 
@@ -62,6 +64,9 @@ pub struct State {
     pub query: Queried,
     pub widget: Shown,
     pub animation: Machine,
+    /// The declarations of the closed documents of the project, for the rows a dialogue
+    /// or a tree can name.
+    pub elsewhere: Vec<Symbols>,
 }
 
 impl State {
@@ -121,6 +126,13 @@ impl Studio {
             self.refuse(why);
             return false;
         }
+        // A row that the change gives by number, as a new part does, is named by the
+        // tables of the project.
+        if matches!(what, Held::Dialogue(_) | Held::StateTree(_))
+            && let Some(before) = self.content().map(|held| &held.what)
+        {
+            what.name_rows(&self.project_rows(), Some(before));
+        }
         let what = Box::new(what);
         let changed = self.refactor(&Refactor::SetContent { id, what }, status);
         changed.is_some()
@@ -146,6 +158,12 @@ impl Studio {
                 of,
                 ..State::default()
             };
+            if matches!(
+                panel,
+                Some(DockTab::Table | DockTab::Dialogue | DockTab::StateTree)
+            ) {
+                self.read_elsewhere();
+            }
             if let Some(panel) = panel
                 && self.dock != DockTab::References
             {

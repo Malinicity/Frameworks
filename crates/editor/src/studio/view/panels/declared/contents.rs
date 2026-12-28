@@ -8,10 +8,20 @@ use crate::studio::view::action;
 use crate::studio::{DockTab, Message, Studio};
 use crate::theme;
 use crate::uniform::uniform;
-use iced::widget::{checkbox, column, text, text_input};
+use iced::widget::{checkbox, column, pick_list, text, text_input};
 use iced::{Element, Fill};
 use visual::graph::{Kind, Literal, SymbolId};
 use visual::semantic::{Content, Held, Port, Row, Symbols, Table, Timeline};
+
+/// A cell that names a graph of the project, or nothing, and how nothing reads.
+#[derive(Clone, Eq, PartialEq)]
+struct Named(String, &'static str);
+
+impl std::fmt::Display for Named {
+    fn fmt(&self, shown: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        shown.write_str(if self.0.is_empty() { self.1 } else { &self.0 })
+    }
+}
 
 const NO_FIELDS: &str = "Its structure has no fields. Add them there first.";
 const DECLARED: &str =
@@ -151,10 +161,15 @@ impl Studio {
         if fields.is_empty() {
             form = form.push(muted(NO_FIELDS));
         }
+        let authoring = self.authoring();
+        if authoring.is_some_and(|held| held.lacks_fields(table.of)) {
+            let add = Some(say(RowMsg::Complete));
+            form = form.push(wide(action("+  Missing columns", add)));
+        }
         let state = &self.contents.rows;
         let open = state.open.and_then(|at| table.rows.get(at));
         form = match open {
-            Some(held) => form.push(self.row_form(symbols, fields, held)),
+            Some(held) => form.push(self.row_form(symbols, of, fields, held)),
             None => form
                 .push(muted("Choose a row in the Data Table panel."))
                 .push(wide(action(
@@ -168,6 +183,7 @@ impl Studio {
     fn row_form<'a>(
         &'a self,
         symbols: &'a Symbols,
+        of: &str,
         fields: &'a [Port],
         held: &'a Row,
     ) -> Element<'a, Message> {
@@ -188,8 +204,9 @@ impl Studio {
             let own = held.own(port.id).is_some();
             let value = held.cell(port);
             let id = port.id;
-            let control: Element<'a, Message> = match value {
-                Literal::Boolean(is) => {
+            let control: Element<'a, Message> = match (value, self.named_in(of, &port.name)) {
+                (Literal::Text(said), Some(offered)) => name_cell(&port.name, id, said, offered),
+                (Literal::Boolean(is), _) => {
                     let toggle = move |is| say(RowMsg::Flag(id, is));
                     let shown = checkbox(*is).on_toggle(toggle).size(14);
                     crate::access::check(&port.name, *is, Some(toggle(!*is)), shown)
@@ -222,4 +239,23 @@ impl Studio {
             .width(Fill)
             .into()
     }
+}
+
+/// The choice of the graph a cell names. What the cell says stays offered when no
+/// open document declares it.
+fn name_cell<'a>(
+    name: &'a str,
+    field: SymbolId,
+    said: &str,
+    (mut names, none): (Vec<String>, &'static str),
+) -> Element<'a, Message> {
+    if !said.is_empty() && !names.iter().any(|held| held == said) {
+        names.push(String::from(said));
+    }
+    let empty = std::iter::once(String::new());
+    let offered: Vec<Named> = empty.chain(names).map(|held| Named(held, none)).collect();
+    let current = Some(Named(String::from(said), none));
+    let pick = move |chosen: Named| say(RowMsg::Pick(field, chosen.0));
+    let list = pick_list(offered.clone(), current.clone(), pick);
+    crate::access::choice(name, offered, current, pick, list.text_size(12).width(Fill))
 }

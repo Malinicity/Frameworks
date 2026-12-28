@@ -2,7 +2,7 @@
 //! and what a document lacks given the ones it takes from.
 
 use super::super::access::Workspace;
-use super::super::check::judge;
+use super::super::check::{declares_named, judge};
 use super::super::contract::{DocumentStamp, Refusal, object, text};
 use super::super::params::Window;
 use super::super::project::{Listed, documents, read_document};
@@ -113,8 +113,14 @@ pub(in crate::api) fn opened(
     let mut wanted: BTreeSet<DocumentId> = sources(held.symbols()).collect();
     let mut read = Vec::new();
     let mut unread = Vec::new();
-    if !wanted.is_empty() {
+    let named = held.symbols().contents.iter();
+    let names_rows = { named }.any(|held| !held.what.rows_named().is_empty());
+    if !wanted.is_empty() || names_rows {
         unread = others(workspace, home, |stamp, data| {
+            // A dialogue names its rows; the documents of their tables are read with it.
+            if declares_named(held.symbols(), &data.symbols) {
+                wanted.insert(stamp.id);
+            }
             read.push((stamp, data));
             Ok(())
         })?;

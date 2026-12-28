@@ -38,14 +38,34 @@ fn quest(objectives: Vec<ObjectiveDef>) -> QuestDef {
 }
 
 fn book(quests: Vec<QuestDef>) -> Option<Rc<Book>> {
+    signed(quests, 6)
+}
+
+/// Names enough for the quests, the objectives of one and the levels of these tests.
+const NAMES: [&str; 16] = [
+    "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p",
+];
+
+/// A book under a signature, with a name for every quest, objective and level.
+fn signed(quests: Vec<QuestDef>, signature: u64) -> Option<Rc<Book>> {
     let mut builder = BookBuilder::new();
-    for def in quests {
-        builder.add(def).ok()?;
+    let mut names = Vec::new();
+    let mut steps = Vec::new();
+    for (def, name) in quests.into_iter().zip(NAMES) {
+        let held = NAMES.get(..def.objectives.len())?;
+        let id = builder.add(def).ok()?;
+        names.push((name, id));
+        steps.push((id, held));
     }
-    builder
-        .build()
-        .ok()
-        .map(|book| Rc::new(book.with_schema(6)))
+    let levels: Vec<(&str, LevelKey)> = NAMES
+        .iter()
+        .zip(0..)
+        .map(|(name, key)| (*name, LevelKey(key)))
+        .collect();
+    let book = builder.build().ok()?.with_schema(signature);
+    let book = book.with_quest_names(&names).ok()?;
+    let book = book.with_objective_names(&steps).ok()?;
+    Some(Rc::new(book.with_level_names(&levels).ok()?))
 }
 
 /// Runs a test body whose steps may find nothing, which fails the test.
@@ -485,27 +505,19 @@ fn warmed_events_do_not_allocate() {
     });
 }
 
-/// A log belongs to the book it was made for: another signature, or none, is refused.
+/// A log names its quests, so the signature of the content does not bind it.
 #[test]
-fn a_log_of_other_content_is_refused() {
-    let signed = |schema| {
-        let mut builder = BookBuilder::new();
-        builder
-            .add(quest(vec![objective(Goal::Event(KILL), 1)]))
-            .ok()?;
-        builder
-            .build()
-            .ok()
-            .map(|book| Rc::new(book.with_schema(schema)))
-    };
+fn a_log_is_bound_to_names_and_not_to_the_signature() {
+    let under = |schema| signed(vec![quest(vec![objective(Goal::Event(KILL), 1)])], schema);
     check(|| {
-        let shared = signed(6)?;
-        let bytes = QuestLog::new(Rc::clone(&shared)).to_bytes().ok()?;
-        assert!(QuestLog::from_bytes(Rc::clone(&shared), &bytes).is_ok());
-        assert!(QuestLog::from_bytes(signed(7)?, &bytes).is_err());
-        let unsigned = signed(0)?;
-        assert!(QuestLog::from_bytes(Rc::clone(&unsigned), &bytes).is_err());
-        assert!(QuestLog::new(unsigned).to_bytes().is_err());
+        let shared = under(6)?;
+        let mut log = QuestLog::new(Rc::clone(&shared));
+        log.accept(QuestId(0)).ok()?;
+        let bytes = log.to_bytes().ok()?;
+        for schema in [6, 7, 0] {
+            let back = QuestLog::from_bytes(under(schema)?, &bytes).ok()?;
+            assert_eq!(back.state(QuestId(0)), Some(QuestState::Active));
+        }
         Some(())
     });
 }

@@ -1,7 +1,7 @@
 //! The small words a dialogue is written with: names, text segments, links and checks.
 
 use crate::emit::quoted;
-use visual::semantic::{Act, Check, Then};
+use visual::semantic::{Act, Check, Dialogue, LineMark, Then};
 
 pub(crate) fn upper(name: &str) -> String {
     let mut out: String = name
@@ -36,30 +36,29 @@ pub(super) fn camel(name: &str) -> String {
 /// A line of text as segments. `{0}` is what the player typed into variable 0 and `{#0}` the
 /// first number the game keeps for good; `{pause 0.5}` waits that many seconds, `{speed 30}`
 /// sets the characters per second from there on, `{effect 2}` and `{glossary 5}` name an effect
-/// or an entry by the game's number. Anything else between braces stays as written.
+/// or an entry by the game's number, and `{key smith.hello}` is the name the line is translated
+/// by. Anything else between braces stays as written. The document says what a mark is.
 pub(super) fn segments(text: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut plain = String::new();
-    let mut rest = text;
-    while let Some(open) = rest.find('{') {
-        let (before, here) = rest.split_at(open);
-        plain.push_str(before);
-        let marked = here.find('}').and_then(|close| {
-            let body = here.get(1..close)?;
-            Some((marker(body)?, here.get(close + 1..)?))
-        });
-        if let Some((segment, tail)) = marked {
-            flush(&mut parts, &mut plain);
-            parts.push(segment);
-            rest = tail;
-        } else {
-            plain.push('{');
-            rest = here.split_at(1).1;
+    let mut name = None;
+    for (words, mark) in Dialogue::marked(text) {
+        plain.push_str(&words);
+        match mark {
+            Some(LineMark::Key(key)) => name = Some(key),
+            Some(mark) => {
+                flush(&mut parts, &mut plain);
+                parts.push(segment(mark));
+            }
+            None => {}
         }
     }
-    plain.push_str(rest);
     if !plain.is_empty() || parts.is_empty() {
         flush(&mut parts, &mut plain);
+    }
+    // A name comes first, so that the line is found without reading it whole.
+    if let Some(name) = name {
+        parts.insert(0, segment(LineMark::Key(name)));
     }
     parts
 }
@@ -71,52 +70,20 @@ fn flush(parts: &mut Vec<String>, plain: &mut String) {
     }
 }
 
-fn digit(text: &str) -> Option<char> {
-    let mut chars = text.chars();
-    let found = chars.next().filter(char::is_ascii_digit)?;
-    chars.next().is_none().then_some(found)
-}
-
-fn variable(scope: &str, digit: char) -> String {
-    [
-        "Segment::Variable(VarId::",
-        scope,
-        "(",
-        &digit.to_string(),
-        "))",
-    ]
-    .concat()
-}
-
-/// The segment a word between braces stands for, when it stands for one.
-fn marker(body: &str) -> Option<String> {
-    if let Some(kept) = body.strip_prefix('#') {
-        return digit(kept).map(|found| variable("Persistent", found));
-    }
-    if let Some(found) = digit(body) {
-        return Some(variable("Session", found));
-    }
-    let (word, value) = body.split_once(' ')?;
-    let value = value.trim();
-    match word {
-        "pause" | "speed" => {
-            let seconds: f32 = value.parse().ok()?;
-            if !seconds.is_finite() || seconds < 0.0 {
-                return None;
-            }
-            let kind = if word == "pause" { "Pause" } else { "Speed" };
-            Some(["Segment::", kind, "(", &seconds.to_string(), "_f32)"].concat())
-        }
-        "effect" | "glossary" => {
-            let number: u16 = value.parse().ok()?;
-            let kind = if word == "effect" {
-                "Effect"
-            } else {
-                "Glossary"
-            };
-            Some(["Segment::", kind, "(", &number.to_string(), ")"].concat())
-        }
-        _ => None,
+/// The segment of a mark, as it is written in the game.
+fn segment(mark: LineMark<'_>) -> String {
+    let variable =
+        |scope, value: &str| ["Segment::Variable(VarId::", scope, "(", value, "))"].concat();
+    let number = |held, value: &str| ["Segment::", held, "(", value, ")"].concat();
+    let seconds = |held, value: f32| ["Segment::", held, "(", &value.to_string(), "_f32)"].concat();
+    match mark {
+        LineMark::Key(name) => ["Segment::Key(", &quoted(name), ")"].concat(),
+        LineMark::Session(held) => variable("Session", &held.to_string()),
+        LineMark::Kept(held) => variable("Persistent", &held.to_string()),
+        LineMark::Pause(held) => seconds("Pause", held),
+        LineMark::Speed(held) => seconds("Speed", held),
+        LineMark::Effect(held) => number("Effect", &held.to_string()),
+        LineMark::Glossary(held) => number("Glossary", &held.to_string()),
     }
 }
 
@@ -128,7 +95,7 @@ pub(super) fn state(then: Then, beats: usize) -> String {
 }
 
 /// The condition as Rust that asks `reader`.
-pub(crate) fn read(reader: &str, check: Check) -> String {
+pub(crate) fn read(reader: &str, check: &Check) -> String {
     match check {
         Check::Always => String::from("true"),
         Check::Item { key, at_least } => [
@@ -139,6 +106,10 @@ pub(crate) fn read(reader: &str, check: Check) -> String {
             &at_least.to_string(),
         ]
         .concat(),
+        Check::Quest {
+            key,
+            state: Check::READY,
+        } => [reader, ".quest_ready(", &key.to_string(), ")"].concat(),
         Check::Quest { key, state } => [
             reader,
             ".quest_state(",
@@ -169,7 +140,7 @@ pub(crate) fn read(reader: &str, check: Check) -> String {
     }
 }
 
-pub(crate) fn action(act: Act) -> String {
+pub(crate) fn action(act: &Act) -> String {
     let (key, count) = (act.key().to_string(), act.count().map(|n| n.to_string()));
     if let (Act::Trade { .. }, Some(count), Some((give, units))) = (act, &count, act.handed()) {
         return [

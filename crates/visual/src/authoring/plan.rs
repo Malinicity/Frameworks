@@ -168,7 +168,14 @@ impl Authoring {
             Refactor::CreateQuests => self.create_quests()?,
             Refactor::CreateRules => self.create_rules()?,
             Refactor::CreateHost => self.create_host()?,
+            Refactor::CompleteFields { id } => self.complete_fields(*id)?,
             Refactor::SetContent { id, what } => self.set_content(*id, what)?,
+            Refactor::RenameRow {
+                table,
+                row,
+                name,
+                calculations,
+            } => self.rename_row((*table, *row), name, calculations)?,
             Refactor::CreateSignal { owner } => self.create_signal(*owner)?,
             Refactor::CreateClass => self.create_class()?,
             Refactor::CreateInterface => self.create_interface()?,
@@ -197,6 +204,7 @@ impl Authoring {
             Refactor::SetAbstract { class, is_abstract } => {
                 self.set_abstract(*class, *is_abstract)?
             }
+            Refactor::SetAbility { class, ability } => self.set_ability(*class, *ability)?,
             Refactor::SetStart {
                 class,
                 member,

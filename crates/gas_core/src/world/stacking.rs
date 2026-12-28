@@ -222,7 +222,7 @@ impl World {
         let mut moved = self.recompose(target);
         match purge {
             Some(mut purge) => {
-                merge(&std::mem::take(&mut purge.moved), &mut moved);
+                self.merge_purged(&mut purge, &mut moved);
                 self.commit_purge(target, purge);
             }
             None => merge(&[], &mut moved),

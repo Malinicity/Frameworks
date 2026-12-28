@@ -9,7 +9,11 @@ use crate::readable::{Label, Readable, Scalar, Value};
 use crate::states::{Mark, Marked, Read};
 use crate::written::Install;
 use std::collections::BTreeMap;
+use visual::document::DocumentId;
 use visual::graph::SymbolId;
+
+mod limits;
+pub use limits::{WorldLimit, WorldLimits};
 
 /// Where the content of the document is written.
 const CONTENT: &str = "src/content.rs";
@@ -53,7 +57,7 @@ pub fn install() {
         return fault(\"the tags of the game could not be built\");
     };
     let config = gas_core::world::WorldConfig {
-        limits: gas_core::world::Limits::default(),
+        limits: limits::world(),
         table,
         random: Box::new(gas_godot::GodotRandom),
     };
@@ -74,6 +78,13 @@ pub fn install() {
 const INSPECTOR: &str = "
 #[cfg(debug_assertions)]
 pub static INSPECTED: gas_godot::Inspection = gas_godot::Inspection::new();
+";
+
+/// The content takes the room of the world from the source beside it, which is
+/// written again when the project chooses another.
+const ROOM: &str = "
+#[path = \"limits.rs\"]
+mod limits;
 ";
 
 const FAULT: &str = "
@@ -136,9 +147,10 @@ fn replaced(generated: &mut Generated, path: &str, edit: impl Fn(&str) -> String
 
 /// Add the content, what installs it and the cores to a compiled game.
 pub(crate) fn apply(generated: &mut Generated, content: &str, install: Install, trees: bool) {
+    generated.files.push(limits::file(&WorldLimits::default()));
     generated.files.push(SourceFile {
         path: String::from(CONTENT),
-        text: [content, &template(install, trees), INSPECTOR].concat(),
+        text: [content, &template(install, trees), ROOM, INSPECTOR].concat(),
     });
     replaced(generated, "Cargo.toml", |text| {
         text.replacen(
@@ -187,7 +199,11 @@ fn readable(file: u32, (start, end): (u32, u32), site: SiteId, reads: &[Read]) -
 /// Map the lines of the content where states are entered, so that a debugger
 /// stops there, and those of rules, tasks and query tests, so that one there
 /// names them. Must follow [`apply`], whose last file is the content.
-pub(crate) fn mark(generated: &mut Generated, document: u128, marks: Vec<Mark>) {
+pub(crate) fn mark(
+    generated: &mut Generated,
+    place: impl Fn(SymbolId) -> (DocumentId, SymbolId),
+    marks: Vec<Mark>,
+) {
     let content = generated
         .files
         .iter()
@@ -197,7 +213,8 @@ pub(crate) fn mark(generated: &mut Generated, document: u128, marks: Vec<Mark>) 
         return;
     };
     for (occurrence, held) in (0u32..).zip(marks) {
-        let symbol = held.tree;
+        let (document, symbol) = place(held.tree);
+        let document = document.number();
         let (start, end) = (
             crate::origin::number(held.at.start),
             crate::origin::number(held.at.end),

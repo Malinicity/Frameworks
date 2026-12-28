@@ -35,7 +35,9 @@ impl From<InventoryError> for BundleStatus {
     fn from(error: InventoryError) -> Self {
         match error {
             InventoryError::NoSuchItem => Self::NoSuchItem,
-            InventoryError::NoSuchPrototype => Self::UnknownPrototype,
+            InventoryError::NoSuchPrototype | InventoryError::NoSuchDefinition => {
+                Self::UnknownPrototype
+            }
             InventoryError::BadCount => Self::InvalidCount,
             InventoryError::Incompatible => Self::Incompatible,
             InventoryError::NoRoom => Self::NoRoom,
@@ -44,7 +46,7 @@ impl From<InventoryError> for BundleStatus {
             InventoryError::Full => Self::Full,
             InventoryError::NoGrid => Self::NoGrid,
             InventoryError::NotEnough => Self::NotEnough,
-            InventoryError::BadRecord => Self::BadRecord,
+            InventoryError::BadRecord | InventoryError::Unnamed => Self::BadRecord,
         }
     }
 }

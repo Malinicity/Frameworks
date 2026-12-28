@@ -247,6 +247,7 @@ impl World {
             return false;
         }
         event.target = event.target.or(Some(target));
+        let room = self.event_room(event.tag);
         if event.instigator_tags.is_none() {
             event.instigator_tags = event.instigator.and_then(|id| self.owned_tags(id));
         }
@@ -254,24 +255,27 @@ impl World {
             event.target_tags = event.target.and_then(|id| self.owned_tags(id));
         }
         let tag = event.tag;
-        let event = Rc::new(event);
+        let event = self.fill_event(room, event);
         // The tasks already waiting hear it before anything new starts.
         self.tell_local_event(target, &event);
-        let Some(held) = self.accepting(target) else {
+        if self.accepting(target).is_none() {
             return true;
-        };
-        let selected: Vec<AbilityHandle> = held
-            .abilities
-            .grants
-            .iter()
-            .filter(|grant| {
-                grant.definition.activation_policy == ActivationPolicy::OnGameplayEvent
-                    && self.has_trigger(grant, TriggerSource::GameplayEvent, tag)
-            })
-            .map(|grant| grant.handle)
-            .collect();
+        }
+        let mut selected = lend(&mut self.scratch.abilities);
+        if let Some(held) = self.accepting(target) {
+            selected.extend(
+                held.abilities
+                    .grants
+                    .iter()
+                    .filter(|grant| {
+                        grant.definition.activation_policy == ActivationPolicy::OnGameplayEvent
+                            && self.has_trigger(grant, TriggerSource::GameplayEvent, tag)
+                    })
+                    .map(|grant| grant.handle),
+            );
+        }
         self.emit(target, Notice::GameplayEvent(Rc::clone(&event)));
-        for handle in selected {
+        for &handle in &selected {
             let Some(grant) = self.grant_ref(handle) else {
                 continue;
             };
@@ -287,11 +291,52 @@ impl World {
                 let _refused = self.try_activate(handle, context);
             }
         }
+        self.recycle_abilities(selected);
         true
     }
 
-    fn owned_tags(&self, entity: EntityId) -> Option<Vec<TagId>> {
-        self.entity(entity)
-            .map(|held| held.tags.tags().map(|entry| entry.0).collect())
+    /// [`ActivationContext::from_event`] in the room of an event the world has kept and nobody
+    /// reads any more, so that a warmed one asks the allocator for nothing.
+    pub fn context_from_event(&mut self, event: EventData) -> ActivationContext {
+        let room = self.event_room(event.tag);
+        ActivationContext::from_shared(self.fill_event(room, event))
+    }
+
+    /// The room of an event nobody reads any more, or a new one. Its tag lists are given back
+    /// first, so that those of the event about to be written may be filled in them.
+    fn event_room(&mut self, tag: TagId) -> Rc<EventData> {
+        let mut room = self.scratch.events.take(|| EventData::new(tag));
+        let held = Rc::make_mut(&mut room);
+        self.recycle_tags(held.instigator_tags.take());
+        self.recycle_tags(held.target_tags.take());
+        room
+    }
+
+    /// Write `event` into a room taken for it and keep the room, to be written again once
+    /// nobody else reads it.
+    fn fill_event(&mut self, mut room: Rc<EventData>, event: EventData) -> Rc<EventData> {
+        *Rc::make_mut(&mut room) = event;
+        self.scratch.events.keep(&room);
+        room
+    }
+
+    fn owned_tags(&mut self, entity: EntityId) -> Option<Vec<TagId>> {
+        self.entity(entity)?;
+        let mut list = lend(&mut self.scratch.tags);
+        if let Some(held) = self.entity(entity) {
+            list.extend(held.tags.tags().map(|entry| entry.0));
+        }
+        Some(list)
+    }
+
+    /// Keep the tag list of an event that is written over. A sender that brings its own lists
+    /// adds to those kept, so only so many are.
+    fn recycle_tags(&mut self, list: Option<Vec<TagId>>) {
+        if let Some(mut list) = list.filter(|list| list.capacity() > 0)
+            && self.scratch.tags.len() < MAX_PASSES
+        {
+            list.clear();
+            self.scratch.tags.push(list);
+        }
     }
 }

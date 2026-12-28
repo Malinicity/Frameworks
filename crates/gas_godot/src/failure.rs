@@ -1,6 +1,8 @@
 //! The words a UI reads for a refused activation. A project may rename each in
-//! its settings, under `gas_core/failure_tags/<number>`.
+//! its settings, under `gas_core/failure_tags/<number>`. A setting is read when its error is
+//! first said and kept until the world is dropped.
 
+use crate::facade::failure_name;
 use gas_core::world::ActivationError;
 use godot::classes::ProjectSettings;
 use godot::prelude::*;
@@ -34,6 +36,11 @@ fn listed(error: ActivationError) -> Option<(&'static str, &'static str)> {
 }
 
 pub fn failure_tag(error: ActivationError) -> StringName {
+    failure_name(error, || read(error))
+}
+
+/// The setting of the error, as the project has it now.
+fn read(error: ActivationError) -> StringName {
     let Some((setting, default)) = listed(error) else {
         return StringName::from(UNKNOWN);
     };

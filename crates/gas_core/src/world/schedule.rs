@@ -23,7 +23,8 @@ impl World {
     fn open_frame(&mut self, frame: u64) {
         self.budget.frame = Some(frame);
         self.budget.available = TICKS_PER_FRAME;
-        let mut debtors = Vec::new();
+        // Nothing a frame opens with opens another: one list serves every frame.
+        let mut debtors = std::mem::take(&mut self.scratch.debtors);
         for (slot, held) in self.entities.iter_mut().enumerate() {
             let Some(held) = held else {
                 continue;
@@ -40,6 +41,7 @@ impl World {
         }
         let count = debtors.len();
         if count == 0 {
+            self.scratch.debtors = debtors;
             return;
         }
         let start = self.budget.rotation % count;
@@ -60,6 +62,8 @@ impl World {
                 break;
             }
         }
+        debtors.clear();
+        self.scratch.debtors = debtors;
         let step = (TICKS_PER_FRAME as usize % count).max(1);
         self.budget.rotation = (start + step) % count;
     }

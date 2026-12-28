@@ -10,6 +10,11 @@ use visual::semantic::{
     ThemeFile, ValueRange, WidgetClass, WidgetEdit, WidgetProperty, WidgetSide, WidgetSignal,
 };
 
+#[path = "widget_controls.rs"]
+mod controls;
+#[path = "item_grid.rs"]
+mod grid;
+
 fn owner(name: &str, holding: Holding, lineage: &[&str]) -> Owner {
     Owner {
         name: name.into(),

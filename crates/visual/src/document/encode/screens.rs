@@ -2,7 +2,9 @@
 //! not the one it starts with. Those of a state machine are in `animation`.
 
 use super::Writer;
-use crate::semantic::{Edges, Extent, SizeFlags, ValueRange, Widget, WidgetNode, WidgetSide};
+use crate::semantic::{
+    ClassSettings, Edges, Extent, SizeFlags, ValueRange, Widget, WidgetNode, WidgetSide,
+};
 
 impl Writer {
     pub(super) fn widget(&mut self, held: &Widget) {
@@ -71,6 +73,7 @@ impl Writer {
         if let Some(widget) = node.widget {
             self.word("instance ").number(widget.number()).line();
         }
+        self.settings(&node.settings);
         for side in WidgetSide::ALL {
             if let Some(to) = node.focus.get(side) {
                 self.word("focus ").word(side.word());
@@ -80,6 +83,52 @@ impl Writer {
         for (signal, function) in &node.handlers {
             self.word("on ").word(signal.word());
             self.word(" ").number(function.number()).line();
+        }
+    }
+
+    fn settings(&mut self, held: &ClassSettings) {
+        let start = ClassSettings::default();
+        if held.columns != start.columns {
+            self.word("columns ").number(held.columns).line();
+        }
+        if held.bars != start.bars {
+            let (across, down) = held.bars;
+            self.word("bars ").word(across.word());
+            self.word(" ").word(down.word()).line();
+        }
+        if held.follow_focus {
+            self.word("follow_focus").line();
+        }
+        if let Some(step) = held.step {
+            self.word("step ").number(step.get()).line();
+        }
+        if held.margins != start.margins {
+            self.word("margins");
+            for side in WidgetSide::ALL {
+                self.word(" ").number(held.margins.get(side));
+            }
+            self.line();
+        }
+        for item in &held.items {
+            self.word("item ").text(item).line();
+        }
+        if !held.title.is_empty() {
+            self.word("title ").text(&held.title).line();
+        }
+        if !held.placeholder.is_empty() {
+            self.word("placeholder ").text(&held.placeholder).line();
+        }
+        if let Some(cell) = held.cell {
+            self.word("cell ").number(cell).line();
+        }
+        if held.pressed {
+            self.word("pressed").line();
+        }
+        if held.selected != start.selected {
+            self.word("selected ").number(held.selected).line();
+        }
+        if let Some(page) = held.tab {
+            self.word("tab ").number(page.0).line();
         }
     }
 

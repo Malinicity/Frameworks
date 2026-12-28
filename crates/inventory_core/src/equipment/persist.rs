@@ -1,45 +1,198 @@
 //! The bag and what is worn, saved and restored together: a worn item is not in the bag, so a
-//! record of the bag alone would lose it.
+//! record of the bag alone would lose it. Items and slots are named.
 
 use super::grants::Grants;
 use super::kit::Kits;
 use super::wear::{EquipError, Equipment, Worn};
-use crate::catalog::MAX_STATE;
+use crate::catalog::{Catalog, MAX_STATE};
 use crate::error::InventoryError;
 use crate::ids::{ItemProtoId, SlotId, SlotSet};
-use crate::inventory::{Inventory, Item};
+use crate::inventory::{Inventory, Item, SIGNED};
+use crate::record::LoadError;
 use gas_core::tags::TagId;
 use gas_core::world::World;
-use snapshot::{Reader, SnapshotError, Writer};
+use snapshot::{MAX_NAME, Reader, Resolved, SnapshotError, Writer};
+use std::fmt;
 
 const KIND: u32 = u32::from_le_bytes(*b"BAG2");
-const VERSION: u16 = 2;
+const VERSION: u16 = 3;
+/// Items and slots by number, inside the signed form of the inventory.
+const NUMBERED: u16 = 2;
 
-fn refused(_: SnapshotError) -> InventoryError {
-    InventoryError::BadRecord
+/// Why a saved bag was not put back. Nothing has changed.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum BagError {
+    /// The record cannot be read as a bag of this content.
+    Record(LoadError),
+    /// The world did not let what was worn be worn again.
+    Equip(EquipError),
+}
+
+impl From<LoadError> for BagError {
+    fn from(error: LoadError) -> Self {
+        Self::Record(error)
+    }
+}
+
+impl From<SnapshotError> for BagError {
+    fn from(error: SnapshotError) -> Self {
+        Self::Record(error.into())
+    }
+}
+
+impl From<EquipError> for BagError {
+    fn from(error: EquipError) -> Self {
+        Self::Equip(error)
+    }
+}
+
+impl fmt::Display for BagError {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Record(error) => error.fmt(out),
+            Self::Equip(error) => {
+                out.write_str("what was worn cannot be worn again (")?;
+                fmt::Debug::fmt(error, out)?;
+                out.write_str(")")
+            }
+        }
+    }
 }
 
 fn limit(inventory: &Inventory) -> usize {
-    64 + Inventory::snapshot_limit(inventory.rules())
-        + usize::from(SlotId::COUNT) * (8 + 4 + 1 + 8 * MAX_STATE)
+    let slots = usize::from(SlotId::COUNT);
+    64 + inventory.record_limit()
+        + slots * (1 + 4 + MAX_NAME + 1 + 8 * MAX_STATE + slots * (4 + MAX_NAME))
+}
+
+/// The slots of a worn entry and the item in them.
+type Entry = (SlotSet, Item);
+
+/// One worn item of a current record, matched to today's content. `None` when it was removed.
+fn read_named(
+    reader: &mut Reader<'_>,
+    catalog: &Catalog,
+    unknown: &mut Vec<String>,
+) -> Result<Option<Entry>, LoadError> {
+    let mut slots = SlotSet::default();
+    let mut lost = Vec::new();
+    let mut removed = false;
+    let named = reader.u8()?;
+    if named > SlotId::COUNT {
+        return Err(SnapshotError::Invalid.into());
+    }
+    for _ in 0..named {
+        let slot = reader.name()?;
+        match catalog.slots.resolve(slot) {
+            Resolved::Found(slot) => slots = slots.union(SlotSet::of(&[slot])),
+            Resolved::Removed => removed = true,
+            Resolved::Unknown => lost.push(["slot ", slot].concat()),
+        }
+    }
+    let name = reader.name()?;
+    let len = usize::from(reader.u8()?);
+    if len > MAX_STATE {
+        return Err(SnapshotError::Invalid.into());
+    }
+    let mut saved = [0; MAX_STATE];
+    for value in saved.iter_mut().take(len) {
+        *value = reader.i64()?;
+    }
+    let mut note = |listed: String| {
+        if !unknown.contains(&listed) {
+            unknown.push(listed);
+        }
+    };
+    let proto = match catalog.items.resolve(name) {
+        Resolved::Found(proto) => proto,
+        // What was removed is gone, wherever it was worn.
+        Resolved::Removed => return Ok(None),
+        Resolved::Unknown => {
+            note(["item ", name].concat());
+            lost.into_iter().for_each(note);
+            return Ok(None);
+        }
+    };
+    if !lost.is_empty() {
+        lost.into_iter().for_each(note);
+        return Ok(None);
+    }
+    let held = catalog.get(proto).ok_or(SnapshotError::Invalid)?;
+    if len > held.state.len() {
+        return Err(LoadError::State(name.to_owned()));
+    }
+    let fits = !removed
+        && !held.slots.is_empty()
+        && slots.bits() & !held.slots.bits() == 0
+        && slots.bits().count_ones() == u32::from(held.fills);
+    if !fits {
+        return Err(LoadError::Slots(name.to_owned()));
+    }
+    let mut state = held.state.defaults();
+    for (value, kept) in state.iter_mut().zip(saved).take(len) {
+        *value = kept;
+    }
+    Ok(Some((slots, worn_item(proto, state))))
+}
+
+/// One worn item of the signed form, whose content is this one.
+fn read_numbered(reader: &mut Reader<'_>, catalog: &Catalog) -> Result<Entry, LoadError> {
+    let slots = SlotSet::from_bits(reader.u64()?);
+    let proto = ItemProtoId(reader.u32()?);
+    let len = reader.u8()?;
+    let held = catalog.get(proto).ok_or(SnapshotError::Invalid)?;
+    let (allowed, fills) = (held.slots, u32::from(held.fills));
+    if len != held.state.len
+        || allowed.is_empty()
+        || slots.bits() & !allowed.bits() != 0
+        || slots.bits().count_ones() != fills
+    {
+        return Err(SnapshotError::Invalid.into());
+    }
+    let mut state = held.state.defaults();
+    for value in state.iter_mut().take(usize::from(len)) {
+        *value = reader.i64()?;
+    }
+    Ok((slots, worn_item(proto, state)))
+}
+
+fn worn_item(proto: ItemProtoId, state: [i64; MAX_STATE]) -> Item {
+    Item {
+        proto,
+        count: 1,
+        state,
+        at: None,
+    }
 }
 
 impl Equipment {
-    /// The bag and what is worn, as one record. Where an item is worn is kept by its slots; what
-    /// it brought is not kept, it is brought again when the record is restored.
+    /// The bag and what is worn, as one record. Where an item is worn is kept by the names of
+    /// its slots; what it brought is not kept, it is brought again when the record is restored.
     pub fn save_bag(&self, inventory: &Inventory) -> Result<Vec<u8>, InventoryError> {
+        let refused = |_: SnapshotError| InventoryError::BadRecord;
         let mut writer = Writer::new(KIND, VERSION);
         writer.bytes(&inventory.to_bytes()?).map_err(refused)?;
         writer.u8(u8::try_from(self.worn.len()).map_err(|_| InventoryError::BadRecord)?);
+        let catalog = inventory.catalog();
         for worn in &self.worn {
-            let len = inventory
-                .catalog()
+            let len = catalog
                 .get(worn.item.proto)
                 .ok_or(InventoryError::NoSuchPrototype)?
                 .state
                 .len;
-            writer.u64(worn.slots.bits());
-            writer.u32(worn.item.proto.0);
+            let slots = (0..SlotId::COUNT)
+                .filter_map(SlotId::new)
+                .filter(|slot| worn.slots.contains(*slot));
+            writer.u8(u8::try_from(worn.slots.bits().count_ones())
+                .map_err(|_| InventoryError::BadRecord)?);
+            for slot in slots {
+                let name = catalog.slots.name(slot).ok_or(InventoryError::Unnamed)?;
+                writer.name(name).map_err(refused)?;
+            }
+            let name = catalog
+                .item_name(worn.item.proto)
+                .ok_or(InventoryError::Unnamed)?;
+            writer.name(name).map_err(refused)?;
             writer.u8(len);
             for value in worn.item.state.iter().take(usize::from(len)) {
                 writer.i64(*value);
@@ -57,7 +210,7 @@ impl Equipment {
         inventory: &mut Inventory,
         kits: &Kits,
         bytes: &[u8],
-    ) -> Result<(), EquipError> {
+    ) -> Result<(), BagError> {
         world.room(self.owner).ok_or(EquipError::NoOwner)?;
         let (bag, entries) = self.decode(inventory, bytes)?;
         // What is worn again is found among what is worn now, once each. What lost part of what
@@ -82,11 +235,11 @@ impl Equipment {
             }
             match self.prepare(world, kits, item) {
                 Ok(receipt) => made.push(Err(receipt)),
-                Err(error) => return Err(self.give_up(world, made, error)),
+                Err(error) => return Err(self.give_up(world, made, error).into()),
             }
         }
         if let Err(error) = self.confirm(world, kits, &entries, &made) {
-            return Err(self.give_up(world, made, error));
+            return Err(self.give_up(world, made, error).into());
         }
         // Everything stands: what is worn again keeps its receipt, the rest of the old goes.
         let mut old: Vec<Option<Worn>> = std::mem::take(&mut self.worn)
@@ -114,7 +267,7 @@ impl Equipment {
         self.worn = fresh;
         *inventory = bag;
         if stuck {
-            return Err(EquipError::RollbackFailed);
+            return Err(EquipError::RollbackFailed.into());
         }
         Ok(())
     }
@@ -218,60 +371,75 @@ impl Equipment {
         Ok(())
     }
 
-    /// What the record says, whole and valid, before anything is touched.
+    /// What the record says, whole and valid, before anything is touched. Every name the
+    /// content lost, in the bag or worn, is listed at once.
     fn decode(
         &self,
         inventory: &Inventory,
         bytes: &[u8],
-    ) -> Result<(Inventory, Vec<(SlotSet, Item)>), EquipError> {
-        let bad = |_| EquipError::Inventory(InventoryError::BadRecord);
-        let mut reader = Reader::open(bytes, KIND, VERSION, limit(inventory)).map_err(bad)?;
-        if reader.version() != VERSION {
-            return Err(bad(SnapshotError::Version));
+    ) -> Result<(Inventory, Vec<Entry>), LoadError> {
+        let mut reader = Reader::open(bytes, KIND, VERSION, limit(inventory))?;
+        let version = reader.version();
+        if version != VERSION && version != NUMBERED {
+            return Err(SnapshotError::Version.into());
         }
-        let inner = reader
-            .bytes(Inventory::snapshot_limit(inventory.rules()))
-            .map_err(bad)?;
-        let count = reader.u8().map_err(bad)?;
+        let inner = reader.bytes(inventory.record_limit())?;
+        // The signed form signs the inventory inside it, and only that one may hold numbers.
+        let header = Reader::open(
+            inner,
+            u32::from_le_bytes(*b"INV1"),
+            crate::inventory::VERSION,
+            inner.len(),
+        )?;
+        if (version == NUMBERED) != (header.version() == SIGNED) {
+            return Err(SnapshotError::Version.into());
+        }
+        let count = reader.u8()?;
         if count > SlotId::COUNT {
-            return Err(bad(SnapshotError::Invalid));
+            return Err(SnapshotError::Invalid.into());
         }
         let catalog = inventory.catalog();
+        let read = || inventory.load(inner);
+        // A signed record is not read by number before its signature was found to be ours.
+        let signed = if version == NUMBERED {
+            Some(read()?)
+        } else {
+            None
+        };
         let mut entries = Vec::with_capacity(usize::from(count));
+        let mut unknown = Vec::new();
         let mut taken = SlotSet::default();
         for _ in 0..count {
-            let slots = SlotSet::from_bits(reader.u64().map_err(bad)?);
-            let proto = ItemProtoId(reader.u32().map_err(bad)?);
-            let len = reader.u8().map_err(bad)?;
-            let held = catalog
-                .get(proto)
-                .ok_or(EquipError::Inventory(InventoryError::NoSuchPrototype))?;
-            let (allowed, fills) = (held.slots, u32::from(held.fills));
-            if len != held.state.len
-                || allowed.is_empty()
-                || slots.bits() & !allowed.bits() != 0
-                || slots.bits().count_ones() != fills
-                || taken.overlaps(slots)
-            {
-                return Err(bad(SnapshotError::Invalid));
+            let entry = if version == NUMBERED {
+                Some(read_numbered(&mut reader, catalog)?)
+            } else {
+                read_named(&mut reader, catalog, &mut unknown)?
+            };
+            if let Some((slots, item)) = entry {
+                if taken.overlaps(slots) {
+                    return Err(SnapshotError::Invalid.into());
+                }
+                taken = taken.union(slots);
+                entries.push((slots, item));
             }
-            let mut state = held.state.defaults();
-            for value in state.iter_mut().take(usize::from(len)) {
-                *value = reader.i64().map_err(bad)?;
-            }
-            taken = taken.union(slots);
-            entries.push((
-                slots,
-                Item {
-                    proto,
-                    count: 1,
-                    state,
-                    at: None,
-                },
-            ));
         }
-        reader.end().map_err(bad)?;
-        let bag = Inventory::from_bytes(catalog.clone(), *inventory.rules(), inner)?;
-        Ok((bag, entries))
+        reader.end()?;
+        if let Some(bag) = signed {
+            return Ok((bag, entries));
+        }
+        match read() {
+            Ok(bag) if unknown.is_empty() => Ok((bag, entries)),
+            Ok(_) => Err(LoadError::Unknown(unknown)),
+            Err(LoadError::Unknown(mut listed)) => {
+                listed.extend(
+                    unknown
+                        .into_iter()
+                        .filter(|name| !listed.contains(name))
+                        .collect::<Vec<_>>(),
+                );
+                Err(LoadError::Unknown(listed))
+            }
+            Err(error) => Err(error),
+        }
     }
 }

@@ -29,7 +29,7 @@ impl Held {
     }
 }
 
-/// The document a request starts at and every open one it imports.
+/// The document a request starts at and every open one it borrows from.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Source {
     root: u64,
@@ -164,11 +164,9 @@ impl Workspace {
             }
             let document = self.get(key)?;
             documents.push(Held::of(document));
-            for import in &document.authoring().symbols().imports {
-                let mut open = self
-                    .documents()
-                    .iter()
-                    .filter(|other| other.id() == import.document);
+            // Every document it takes a class, a type, a macro or a table of.
+            for lender in document.authoring().symbols().documents() {
+                let mut open = self.documents().iter().filter(|other| other.id() == lender);
                 let found = open.next();
                 if open.next().is_some() {
                     return None;

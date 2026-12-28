@@ -1,8 +1,9 @@
 //! The commands on a widget: each leaves it whole, or changes nothing.
 
 use super::{
-    Edges, Extent, FocusMode, MAX_WIDGET_NODES, MouseFilter, SizeFlags, TextureFile, ThemeFile,
-    ValueRange, Widget, WidgetClass, WidgetError, WidgetNode, WidgetSide, WidgetSignal,
+    Edges, Extent, FocusMode, MAX_WIDGET_NODES, Margins, MouseFilter, ScrollBar, SizeFlags,
+    TextureFile, ThemeFile, ValueRange, Widget, WidgetClass, WidgetError, WidgetNode, WidgetSide,
+    WidgetSignal,
 };
 use crate::graph::{Float, SymbolId};
 use crate::semantic::content::{ContentError, PartId};
@@ -96,6 +97,24 @@ pub enum WidgetProperty {
     /// How the focus is taken, or as the class does.
     FocusMode(Option<FocusMode>),
     Focus(WidgetSide, Option<PartId>),
+    Columns(u32),
+    /// The horizontal and the vertical bar of a scroll.
+    Bars(ScrollBar, ScrollBar),
+    FollowFocus(bool),
+    Step(Option<Float>),
+    Margins(Margins),
+    Items(Vec<Box<str>>),
+    /// The title of a page of tabs, empty for its name.
+    Title(Box<str>),
+    Placeholder(Box<str>),
+    /// The side of a cell of an item grid, in pixels.
+    CellSize(Option<u32>),
+    /// Whether what stays down when pressed starts down.
+    Pressed(bool),
+    /// The place of the option an `OptionButton` starts with.
+    Selected(u32),
+    /// The page a `TabContainer` starts on, or its first.
+    CurrentTab(Option<PartId>),
     /// The function a signal calls, or none.
     Handler(WidgetSignal, Option<SymbolId>),
 }
@@ -118,6 +137,7 @@ impl Widget {
             WidgetEdit::Remove { node } => {
                 let run = self.below_root(*node)?;
                 self.nodes.drain(run);
+                self.drop_gone_pages();
             }
             WidgetEdit::Reparent { node, parent, at } => self.put(*node, *parent, *at)?,
             WidgetEdit::Reorder { node, to } => {
@@ -222,13 +242,32 @@ impl Widget {
         if run.contains(&target) {
             return Err(WidgetError::Cycle);
         }
+        let tabbed = self.node(parent).map(|held| held.class) == Some(WidgetClass::Tab);
         let mut moved: Vec<WidgetNode> = self.nodes.drain(run).collect();
         if let Some(first) = moved.first_mut() {
             first.parent = Some(parent);
+            // A title is of a page of tabs: it stays behind when the page leaves them.
+            if !tabbed {
+                first.settings.title = "".into();
+            }
         }
         let place = self.place(parent, at)?;
         self.nodes.splice(place..place, moved);
+        self.drop_gone_pages();
         Ok(())
+    }
+
+    /// A page that left its tabs is no longer the one they start on.
+    fn drop_gone_pages(&mut self) {
+        let parents: BTreeMap<PartId, Option<PartId>> = self
+            .nodes
+            .iter()
+            .map(|node| (node.id, node.parent))
+            .collect();
+        for node in &mut self.nodes {
+            let holds = |page: &PartId| parents.get(page) == Some(&Some(node.id));
+            node.settings.tab = node.settings.tab.filter(holds);
+        }
     }
 
     fn issue(&mut self) -> Result<PartId, WidgetError> {
@@ -291,6 +330,7 @@ impl Widget {
                 let slot = node.focus.slot(side);
                 *slot = slot.map(new);
             }
+            node.settings.tab = node.settings.tab.map(new);
         }
         let first = copies.first_mut().ok_or(WidgetError::MissingNode)?;
         let made = first.id;
@@ -321,7 +361,11 @@ impl Widget {
             }
             WidgetProperty::Text(text) => node.text = text.clone(),
             WidgetProperty::Visible(visible) => node.visible = *visible,
-            WidgetProperty::Toggle(toggle) => node.toggle = *toggle,
+            WidgetProperty::Toggle(toggle) => {
+                node.toggle = *toggle;
+                // A button that no longer stays down starts up.
+                node.settings.pressed &= node.stays_down();
+            }
             WidgetProperty::Texture(texture) => node.texture = texture.clone(),
             WidgetProperty::Values(values) => node.values = *values,
             WidgetProperty::Theme(theme) => node.theme = theme.clone(),
@@ -331,6 +375,22 @@ impl Widget {
             WidgetProperty::Mouse(mouse) => node.mouse = *mouse,
             WidgetProperty::FocusMode(mode) => node.focus_mode = *mode,
             WidgetProperty::Focus(side, to) => *node.focus.slot(*side) = *to,
+            WidgetProperty::Columns(columns) => node.settings.columns = *columns,
+            WidgetProperty::Bars(across, down) => node.settings.bars = (*across, *down),
+            WidgetProperty::FollowFocus(follow) => node.settings.follow_focus = *follow,
+            WidgetProperty::Step(step) => node.settings.step = *step,
+            WidgetProperty::Margins(margins) => node.settings.margins = *margins,
+            WidgetProperty::Items(items) => {
+                let held = &mut node.settings;
+                held.selected = reselected(&held.items, items, held.selected);
+                held.items = items.clone();
+            }
+            WidgetProperty::Title(title) => node.settings.title = title.clone(),
+            WidgetProperty::Placeholder(text) => node.settings.placeholder = text.clone(),
+            WidgetProperty::CellSize(cell) => node.settings.cell = *cell,
+            WidgetProperty::Pressed(pressed) => node.settings.pressed = *pressed,
+            WidgetProperty::Selected(selected) => node.settings.selected = *selected,
+            WidgetProperty::CurrentTab(page) => node.settings.tab = *page,
             WidgetProperty::Handler(signal, function) => {
                 if !node.class.emits(*signal) {
                     return Err(WidgetError::Signal);
@@ -342,5 +402,27 @@ impl Widget {
             }
         }
         Ok(())
+    }
+}
+
+/// The place of the selected option once `new` are the options: it follows its
+/// option when one before it is taken away, and is the first when its own is
+/// taken away or its place is gone.
+fn reselected(old: &[Box<str>], new: &[Box<str>], selected: u32) -> u32 {
+    let Ok(at) = usize::try_from(selected) else {
+        return 0;
+    };
+    // How many stay where they were, from the start.
+    let taken = old
+        .iter()
+        .zip(new)
+        .take_while(|(old, new)| old == new)
+        .count();
+    let one_taken = old.len() == new.len() + 1 && old.get(taken + 1..) == new.get(taken..);
+    match one_taken {
+        true if taken < at => selected.saturating_sub(1),
+        true if taken == at => 0,
+        _ if at < new.len() => selected,
+        _ => 0,
     }
 }

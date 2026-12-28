@@ -108,7 +108,7 @@ fn a_round_that_every_fallback_keeps_going_is_refused() {
 fn chosen(pick: TreePick, score: TreeScore) -> StateTree {
     use RulePriority::Normal;
     let child = |name| TreeState {
-        score,
+        score: score.clone(),
         rules: vec![rule(TreeWhen::Now, 1, Normal)],
         ..state(name, Some(2))
     };
@@ -152,8 +152,8 @@ fn an_attribute_the_actor_may_lack_can_stop_a_round_at_once() -> Outcome {
     symbols.contents.push(Content {
         id: SymbolId::new(held.next_symbol),
         name: "Round".into(),
-        what: Held::StateTree(chosen(TreePick::Highest, TreeScore::Attribute(1))),
+        what: Held::StateTree(chosen(TreePick::Highest, TreeScore::Attribute(1.into()))),
     });
-    compiler::content(&symbols)?;
+    compiler::content(&super::named(symbols))?;
     Ok(())
 }

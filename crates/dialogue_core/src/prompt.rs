@@ -2,9 +2,13 @@
 
 use crate::ids::SpeakerId;
 
-/// A piece of text. The compiler writes the segments; the core never parses a string.
+/// A piece of text. The compiler writes the segments of the document; the core parses a
+/// string only for the words of a translation (see `markup`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Segment {
+    /// The name a translation is asked by, in place of the line's own template. First of its
+    /// line, and no part of what is shown.
+    Key(&'static str),
     Plain(&'static str),
     /// The value of a variable, formatted by presentation.
     Variable(crate::ids::VarId),

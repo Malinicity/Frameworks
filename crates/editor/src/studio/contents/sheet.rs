@@ -98,7 +98,12 @@ impl Studio {
         };
         let sheet = match symbols.read_rows(now, text) {
             Ok(rows) => {
-                let then = Table { of: now.of, rows };
+                let source = now.source.clone();
+                let then = Table {
+                    of: now.of,
+                    rows,
+                    source,
+                };
                 let mut sheet = Sheet::compare(key, &content.name, now, &then);
                 let what = Box::new(Held::Table(then));
                 match document.plan(&Refactor::SetContent { id: table, what }) {

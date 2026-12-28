@@ -26,6 +26,8 @@ use record::hash;
 struct Named<'a> {
     talks: BTreeMap<SymbolId, &'a str>,
     queries: BTreeMap<SymbolId, (&'a str, &'a Query)>,
+    /// The identity in its own document of what has another one here.
+    authored: &'a BTreeMap<SymbolId, SymbolId>,
 }
 
 /// A line of the section and what it was written for.
@@ -76,7 +78,10 @@ pub(crate) struct Section {
 
 /// The section of every state tree and query the symbols hold, or `None` when
 /// they hold none.
-pub(crate) fn states(symbols: &Symbols) -> Result<Option<Section>, &'static str> {
+pub(crate) fn states(
+    symbols: &Symbols,
+    authored: &BTreeMap<SymbolId, SymbolId>,
+) -> Result<Option<Section>, &'static str> {
     let trees: Vec<(SymbolId, &str, &StateTree)> = symbols
         .contents
         .iter()
@@ -86,6 +91,7 @@ pub(crate) fn states(symbols: &Symbols) -> Result<Option<Section>, &'static str>
         trees.iter().map(|(id, _, tree)| (*id, *tree)).collect();
     let contents = symbols.contents.iter();
     let named = Named {
+        authored,
         talks: contents
             .clone()
             .filter_map(|held| held.dialogue().map(|_| (held.id, &*held.name)))
@@ -190,7 +196,7 @@ pub(crate) struct Duty {
 
 /// A quest event of an installed game that names a row of its table, counted from
 /// `Act::FIRST_EVENT`, is the key the journal hears, as a dialogue says it.
-fn done(act: Act, local: Option<&[bool]>) -> Result<String, &'static str> {
+fn done(act: &Act, local: Option<&[bool]>) -> Result<String, &'static str> {
     let (Act::QuestEvent(raw), Some(local)) = (act, local) else {
         if matches!(act, Act::Count(_)) {
             return Err("A state cannot count a number of a dialogue.");
@@ -201,7 +207,8 @@ fn done(act: Act, local: Option<&[bool]>) -> Result<String, &'static str> {
         return Ok(["Some(Duty::Act(", &action(act), "))"].concat());
     };
     let row = raw
-        .checked_sub(Act::FIRST_EVENT)
+        .number()
+        .and_then(|raw| raw.checked_sub(Act::FIRST_EVENT))
         .and_then(|row| usize::try_from(row).ok())
         .filter(|row| local.get(*row) == Some(&true))
         .ok_or("A state can make an event happen only if its row has no tag; send the tag of one that has it.")?;
@@ -222,7 +229,7 @@ fn duties(
     for (state, held) in tree.states.iter().enumerate() {
         for (slot, task) in held.tasks.iter().enumerate() {
             let said = match task {
-                TreeTask::Do(act) => done(*act, local)?,
+                TreeTask::Do(act) => done(act, local)?,
                 TreeTask::Talk(id) => {
                     let id = id.ok_or("A state runs a dialogue that is not chosen.")?;
                     let name = named

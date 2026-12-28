@@ -1,8 +1,10 @@
 # Frameworks
 
 **Technical canon, engineering constitution, product specification, and execution roadmap**  
-Canon version: 5.20 · December 26, 2026\
+Canon version: 5.21 · December 27, 2026\
 **Status.** Normative product design. Implementation authorization remains separate.
+
+**Revision 5.21.** The product owner replaced Orchestrator with Unity as a modeling reference: Unreal Engine and Unity are the only references studied and compared (§2.2, §2.5). Requirements learned from the earlier study remain requirements. Historical records that name Orchestrator stay as history.
 
 **Revision 5.20.** The product owner made this tree the Linux version of Frameworks. It supports Linux x86_64 only, and no Windows code, test or configuration is kept in it; the Windows version is a separate product line outside this tree. Every guarantee a Windows test held is held by a Linux test. §1.1, §4.1, §5.3 and §5.3.2 carry the change, and platform wording elsewhere follows it. Historical receipts and incident records that name Windows stay as history.
 
@@ -118,28 +120,22 @@ Frozen source reference: Unreal Engine 5.9.0, released 10 December 2026; public 
 - [Connecting Nodes](https://dev.epicgames.com/documentation/en-us/unreal-engine/connecting-nodes-in-unreal-engine)
 - [UI Reference](https://dev.epicgames.com/documentation/en-us/unreal-engine/user-interface-reference-for-the-blueprints-visual-scripting-editor-in-unreal-engine)
 
-### 2.2 Orchestrator: modeling reference, not codebase
+### 2.2 Unity: modeling reference, not codebase
 
-Mandatory reference repository: **https://github.com/CraterCrash/godot-orchestrator**. As the previously established Godot 4.7.2 reference, study [branch 2.5](https://github.com/CraterCrash/godot-orchestrator/tree/2.5), pinned at [`92d72754989e5367a470b29718b46c2d6ed12033`](https://github.com/CraterCrash/godot-orchestrator/tree/92d72754989e5367a470b29718b46c2d6ed12033), and the [inspected main revision](https://github.com/CraterCrash/godot-orchestrator/tree/311b31080523172f09e7e12b0a2957a994cfe9a0) for further research. The inspected main branch targeted 2.6 in development, not the compatible production release. The upstream compatibility table assigns Godot 4.8 to 2.6 main in active development; latest stable v2.5 is the historical Godot 4.7 reference. Use the pinned 2.6 revision for source investigation and confirm the installed compatible build for interactive comparison; historical reference pins remain unchanged. Observed inventory: 839 blobs in 2.5 and 951 in main; source code is Apache 2.0. Its OScript compiler and native VM will not be incorporated.
+Second mandatory reference, with Unreal (§2.1): **Unity 6000.0 LTS**. Study the official [Manual](https://docs.unity3d.com/6000.0/Documentation/Manual/index.html) and [Scripting API](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/index.html), the [Visual Scripting package](https://docs.unity3d.com/Packages/com.unity.visualscripting@1.9/manual/index.html) for graph authoring, and [UnityCsReference](https://github.com/Unity-Technologies/UnityCsReference/tree/148f752d2b400d2bb2ac9d90bdcfa4e40c9c7b57), pinned at `148f752d2b40` (Unity 6000.0.87f1). Its license allows reading for reference only. Record the exact version and path of whatever is cited.
 
 **Provenance rule:** model upstream semantics, operations, edge cases, functional design, and lessons; write an original Rust implementation within our boundaries. No fork, vendoring, upstream submodule, line-by-line translation, copying AST, code, substantial snippets, fixtures, tests, assets, logos, serializer, VM, or private structures as implementation. Do not adopt its class names as product contracts. Record evidence links and an independently written behavioral description. Any future literal reuse would require independent authorization and license review; this canon provides no implicit exception.
 
-| Area to model | Reference paths at pinned SHA | Learn / do not inherit |
+| Area to model | Unity reference | Learn / do not inherit |
 |---|---|---|
-| Canvas | `src/editor/graph/graph_panel.cpp`, `graph_node.cpp`, `graph_pin.cpp` | Menus, gestures, pin resolution, selection, alignment, zoom; do not import a panel thousands of LOC long or direct graph mutation during gestures. |
-| Wires and frames | `src/editor/graph/graph_connection_line_style.cpp`, `nodes/comment_graph_frame.cpp`, `nodes/reroute_graph_node.cpp` | Routing, layers, frames, labels, actions; do not sacrifice transactions or assume scalability. |
-| Clipboard | `src/editor/graph/graph_clipboard.cpp` | Dependency copying, versioning, ID remapping, symbol conflicts; require all-or-nothing and rollback. |
-| Model | `src/orchestration/graph.cpp`, `node.cpp`, `node_pin.cpp`, `orchestration.cpp` | Identity, pins, signatures, nodes, edges, declarations; pure Rust data, no Godot Ref/Variant in domain. |
-| Catalog | `src/orchestration/nodes/`, `src/editor/actions/` | Discovery, events, native calls, math nodes, construction, coercion; implement from specification and official API. |
-| Types and compilation | `src/script/parser/`, `src/script/compiler/` | Symbol resolution, control flow, errors, types, dependencies; original Rust source backend, no OScript bytecode/VM. |
-| Runtime | `src/script/script_vm.cpp`, `script.cpp`, `script_instance.cpp`, `language.cpp` | Study lifecycle, cancellation and coroutine boundaries. Use native Rust and existing Godot services for equivalent behavior. |
-| Serialization | `src/orchestration/serialization/`, `src/script/serialization/` | Migration, validation, resources, export; original deterministic format, no copying `.torch`/`.os`. |
-| Debug | `src/editor/debugger/`, `src/script/language.cpp` | Breakpoints, navigation, stack, profiling; test adapter and real Godot capabilities. |
-| Negative cases | `tests/scenes/`, `tests/run_integration_tests.py` | Design original tests from observed failures; never copy code or fixtures. |
+| Graph authoring | Visual Scripting package | Nodes, ports, variables, events, grouping; compile ahead of time, no runtime reflection or graph interpreter. |
+| Animation | Animator Controller, Animation window | States, speed multipliers, transition conditions, events, update mode. |
+| Interface | uGUI and UI Toolkit | Layout groups, scrolling, input, focus and navigation. |
+| Data and content | ScriptableObject and its inspectors | Typed assets referenced by identity, not by position. |
+| Input | Input System package | Action assets, bindings, rebinding. |
+| Editor extension and automation | AssetDatabase, PrefabUtility, editor scripting | Changes to scenes and assets that are previewed and undoable. |
 
-Prior audit findings: `graph_panel.cpp` in 2.5 had approximately 4,268 physical lines; `script_vm.cpp` 4,093, `parser.cpp` 3,995, and `compiler.cpp` 3,417. Drag detection could disconnect control flow at gesture start rather than completion. Clipboard handled conflicts and avoided cutting uncopied nodes, but a comprehensive transaction was not demonstrated. OScript maintained its own script hierarchy; calling GDScript does not imply inheriting it. These observations are not allegations of universal defects. Translate them into Frameworks requirements: cancellation without mutation, prior snapshot, explicit compatibility, no proprietary VM, safe ownership.
-
-Initial upstream incident register for original scenarios (historical status; do not claim issues remain unresolved): [#1864 Windows shutdown](https://github.com/CraterCrash/godot-orchestrator/issues/1864), [#1867 inheritance](https://github.com/CraterCrash/godot-orchestrator/issues/1867), [#1935 GDScript construction](https://github.com/CraterCrash/godot-orchestrator/issues/1935), [#1944 symbol resolution](https://github.com/CraterCrash/godot-orchestrator/issues/1944), [#1900 VM](https://github.com/CraterCrash/godot-orchestrator/issues/1900), [#1934 nested frames](https://github.com/CraterCrash/godot-orchestrator/issues/1934), [#1933 selection detach](https://github.com/CraterCrash/godot-orchestrator/issues/1933), [#1932 snap](https://github.com/CraterCrash/godot-orchestrator/issues/1932), [#1931 high-contrast dark theme](https://github.com/CraterCrash/godot-orchestrator/issues/1931), [#1713 reroutes](https://github.com/CraterCrash/godot-orchestrator/issues/1713). Observed [upstream CI](https://github.com/CraterCrash/godot-orchestrator/actions/runs/49283026256) passed its jobs, not those of Frameworks. No failure is considered reproduced in our implementation before execution. A permissive license is not an excuse to copy when the mandate is to model.
+Requirements carried from earlier source study: cancellation without mutation, prior snapshot, explicit compatibility, no proprietary VM, safe ownership; a drag never disconnects control flow before it completes; the clipboard resolves conflicts and pastes all or nothing; no editor file grows to thousands of lines. Keep original scenarios for clean shutdown, inheritance, construction across languages, symbol resolution, nested comment frames, selection detach, snapping, the high-contrast dark theme and reroutes. No failure is considered reproduced in our implementation before execution. A permissive license is not an excuse to copy when the mandate is to model.
 
 ### 2.3 GAS_Engine: our own code to port, not merely inspiration
 
@@ -155,7 +151,7 @@ Before porting, obtain an exact file and symbol inventory of the chosen revision
 
 ### 2.5 Mandatory reference-first remediation rule
 
-For every defect, regression, missing capability, gap or architecture/performance problem, inspect how both Orchestrator and Unreal Engine Blueprint/Slate address the corresponding problem before designing the Rust implementation. Record version or source revision, relevant source/API paths, observed behavior, applicable contracts, differences from Frameworks and the resulting decision. If no equivalent exists or evidence is inaccessible, state that explicitly; for Iced/wgpu-specific faults additionally inspect the actual dependency implementation and reproduce on the affected backend. Model proven behavior and principles in original idiomatic Rust, preserving the hexagonal boundary, Iced 0.14, approved UX, semantic types, ownership and existing correctness guarantees. Do not copy third-party implementation, import a second renderer, weaken validation or treat reference similarity as verification. Reproduce, correct and test against acceptance criteria; do not claim closure without evidence.
+For every defect, regression, missing capability, gap or architecture/performance problem, inspect how both Unreal Engine (Blueprint/Slate and the system concerned) and Unity address the corresponding problem before designing the Rust implementation. Record version or source revision, relevant source/API paths, observed behavior, applicable contracts, differences from Frameworks and the resulting decision. If no equivalent exists or evidence is inaccessible, state that explicitly; for Iced/wgpu-specific faults additionally inspect the actual dependency implementation and reproduce on the affected backend. Model proven behavior and principles in original idiomatic Rust, preserving the hexagonal boundary, Iced 0.14, approved UX, semantic types, ownership and existing correctness guarantees. Do not copy third-party implementation, import a second renderer, weaken validation or treat reference similarity as verification. Reproduce, correct and test against acceptance criteria; do not claim closure without evidence.
 
 ## 3. Engineering constitution
 
@@ -178,7 +174,7 @@ These policies cover all production crates, adapters, integration, editor, CLI, 
 | NO-UNSAFE-CORE | `#![forbid(unsafe_code)]` in production domain, semantics, pure compiler, and other internal crates. Retain prohibition; tests needing disallowed code live in independent test targets. Unsafe is not required in tests; do not disable production lint to accommodate them. Do not build an AST analyzer to simulate the compiler. FFI adapter: minimize own unsafe, explicit justification and safety contract, review and test; do not propagate it. Safe Rust does not guarantee safety of external libraries or engine. |
 | NO-PANIC-CORE | Predictable errors return Result/Option; no `unwrap`, `expect`, `panic!`, unchecked indexing, or accidental overflow on production paths. Internal debugging is not error handling. No unwinding across FFI; document and test failure strategy. Do not hide panic with a general catch_unwind as normal logic. |
 | NO-ENGINE-DOMAIN | Domain and pure use cases do not import `godot`, `Gd`, `Variant`, `Node`, `Resource`, SceneTree, native ObjectID, signals, or editor code. Adapters convert semantic values and resolve handles. Core tests compile without Godot installed. |
-| NO-RUNTIME-VM | Ahead-of-time compilation to native Rust code; no graph interpreter, OScript, bytecode, or additional VM. IR is a compilation representation, not a program evaluated during gameplay. Static constant evaluation is not a VM. Do not add a runtime backend without expressly changing the canon. |
+| NO-RUNTIME-VM | Ahead-of-time compilation to native Rust code; no graph interpreter, bytecode, or additional VM. IR is a compilation representation, not a program evaluated during gameplay. Static constant evaluation is not a VM. Do not add a runtime backend without expressly changing the canon. |
 | NO-SILENT-FAILURE | Typed diagnostics, context and identity, propagated errors, refusal receipts. No `let _ = result` to ignore failed mutations, misleading defaults, or logs replacing control flow. An event does not equal success. |
 | NO-REGRESSION | Never remove guarantees, tests, coverage, valid behavior, restrictions, or criteria to turn CI green. GAS equivalence against oracle; intentional contract changes require independent justification and approval. Do not substitute stubs for real tests or certify using evidence from another SHA. |
 | UI-PREMIUM | Professional editor, faithful interaction, accessibility, density, fluidity, feedback, recovery, and real comparison against Blueprint. Mockups or isolated screenshots do not establish approval. |
@@ -396,7 +392,7 @@ Library lifecycle: register classes, start services, open workspace, accept oper
 
 ### 6.1 Mandatory method
 
-Existing GDScript code is the source implementation, including integration decisions and explicit guarantee limits. Neither Unreal GAS, Orchestrator, nor a new interpretation of abilities is authoritative for this port. Preserve what works. Read each entire module before porting, including collaborators, failure paths, extensions, tests, call sites. Preserve algorithms and operation sequences, including audited performance decisions (indexes, retirement, recomposition, caches, contribution order, reentry control). Do not retry algorithms discarded in original GAS for known problems.
+Existing GDScript code is the source implementation, including integration decisions and explicit guarantee limits. Neither Unreal GAS, Unity, nor a new interpretation of abilities is authoritative for this port. Preserve what works. Read each entire module before porting, including collaborators, failure paths, extensions, tests, call sites. Preserve algorithms and operation sequences, including audited performance decisions (indexes, retirement, recomposition, caches, contribution order, reentry control). Do not retry algorithms discarded in original GAS for known problems.
 
 Procedure per cohesive unit:
 
@@ -1401,7 +1397,7 @@ Visual priority dictates product sequence, not inversion of technical dependenci
 
 **Entry:** approved canon and repository authorization. **Authority:** chapters 1–6.
 
-- Fix repository/license, GAS snapshot, Rust/gdext/Godot/Linux x86_64 ABI. Preserve Blueprint and Orchestrator references without copying upstream. Do not reinvent inventory of thousands of GAS contracts before UI; reuse existing inventory and complete mapping during port.
+- Fix repository/license, GAS snapshot, Rust/gdext/Godot/Linux x86_64 ABI. Preserve Blueprint and Unity references without copying upstream. Do not reinvent inventory of thousands of GAS contracts before UI; reuse existing inventory and complete mapping during port.
 - Create only workspace/minimum adapter needed to load Rust extension in Godot, show actual surface and test native call. Initial xtask runs check/test; basic production gates via Cargo/simple rules. No empty crates, receipt system, test framework, empty catalogs, full differential harness or premature multiplatform pipeline. Verify other capabilities when they exist.
 - Resolve design-critical boundary blockers with small native Rust examples covering Control, class registration, callbacks, clean exit, loading AOT code in Godot, source mapping and export. Verify limitations before depending on them. Experiments alone do not close production contracts.
 
@@ -1411,7 +1407,7 @@ Visual priority dictates product sequence, not inversion of technical dependenci
 
 **Entry:** minimum boundary demonstrated. **Authority:** chapters 2, 7–10 and 14.1.
 
-- Observe exact Blueprint 5.9 build and compatible Orchestrator; record original captures/gestures, error scenarios, menus, nodes, wires, keyboard, clipboard, refactor, debugging, specialized graphs, accessibility. Build granular parity inventory and resolve scope of related editors before final criteria. Design screenshots are not functional evidence.
+- Observe exact Blueprint 5.9 and Unity 6000.0 builds; record original captures/gestures, error scenarios, menus, nodes, wires, keyboard, clipboard, refactor, debugging, specialized graphs, accessibility. Build granular parity inventory and resolve scope of related editors before final criteria. Design screenshots are not functional evidence.
 - Define design system, visual grammar, panels, workspace, states, typography, colors, original icons, hit targets, navigation, accessibility, keymap, feedback, gesture criteria. Include 9.6 edge cases.
 - Test selected Iced workspace/canvas and Godot integration with representative corpus, gestures, focus and density. Optimize within Iced for measured deficiencies. No GraphEdit production candidate or second renderer. Canvas does not own semantics. Set initial budgets/methodology (20.4) before implementation evaluation.
 - Design document/identity/edit/history/symbol/minimal type/catalog/persistence/source mapping contracts alongside UX. Choose format using roundtrip/merge and chapter 12 requirements before production data. Document unavailable compile/runtime states, no fabricated PASS.
@@ -1553,7 +1549,7 @@ These are evidence rows within the existing roadmap. They introduce no new phase
 | FFI/native inheritance | Test hook, override, signals, reentry and lifecycle with pinned gdext; Rust language alone not guarantee. |
 | Open-ended visual scope | Freeze reference and complete inventory; no convenience parity reduction. |
 | Visual priority without model | Minimum command/ID/transaction with UI, not disposable prototype requiring rewrite. |
-| Copying Orchestrator | Provenance separation, change review, original behavior specs, no vendoring. |
+| Copying Unreal or Unity | Provenance separation, change review, original behavior specs, no vendoring. |
 | Rewriting GAS instead of porting | Source→Rust mapping, exact source revision, original algorithms and test guarantees; deviation blocks. |
 | Rust not always faster | Paired benchmarks, separate FFI/core, tails/teardown, raw data. |
 | Graph semantics do not map one to one onto Rust or Godot | Specific analysis/lowering, type/contract adapters, no interpreter/VM. |
@@ -1567,7 +1563,7 @@ These are evidence rows within the existing roadmap. They introduce no new phase
 | Toolchain setup defeats visual authoring | Guided setup (5.3.2). System packages differ between distributions: name what is missing and verify it by use, not by package name. |
 | Rust build time makes iteration slow | Record stage times early (13.1.3, 20.3) and act on the slowest measured stage through build structure and caching; never through a second backend or a VM (1.1). |
 | Spatial queries diverge on replay | Apply §6.8. Freeze work and ordered external inputs, vary render cadence and compare decisions, candidate IDs, outcomes and completion ticks. Include a changed-input control. |
-| Licenses | Preserve applicable own GAS/third-party licenses; no Orchestrator code copying or Epic marks/art; dependency/notice inventory with existing tools and distribution review. |
+| Licenses | Preserve applicable own GAS/third-party licenses; no copying of Unreal or Unity code, and no Epic or Unity marks or art; dependency/notice inventory with existing tools and distribution review. |
 
 The selected Rust, gdext and Godot baseline is in §1.1. New targets, revised toolchains, runtime packaging, UI lifecycle, catalog completeness, debugger transport, format compatibility, public facade details and final workload budgets require evidence for the affected scope. The repository is Malinicity/Frameworks. The owner selected Mozilla Public License 2.0 for Frameworks on 2026-12-18. See the root LICENSE. That decision does not relicense third-party material or GAS_Engine. Open questions never waive Rust exclusivity, the direct port, no-copy reference modeling, visual priority, the no-VM rule, engineering policies, naming, GAS equivalence or Blueprint parity.
 
@@ -1587,7 +1583,7 @@ Product not closed because a window appears, many nodes exist, Rust compiles, an
 
 ## 25. Reference sources
 
-Visual research sources retained from previous plan. Section 2 includes Orchestrator/GAS_Engine commits, Rust/gdext sources and evidence limits. Mutable pages must be checked against pinned version before implementation.
+Visual research sources retained from previous plan. Section 2 includes the Unreal and Unity pins, the GAS_Engine commits, Rust/gdext sources and evidence limits. Mutable pages must be checked against pinned version before implementation.
 
 | ID | Reference |
 |---|---|
@@ -1617,10 +1613,12 @@ Visual research sources retained from previous plan. Section 2 includes Orchestr
 | G4 | Godot, [EditorDebuggerPlugin](https://docs.godotengine.org/en/stable/classes/class_editordebuggerplugin.html). |
 | GAS1 | [GAS_Engine repository](https://github.com/Malinicity/Godot_GAS_Engine), [AI contract](https://github.com/Malinicity/Godot_GAS_Engine/blob/main/llms.md) and [verification status](https://github.com/Malinicity/Godot_GAS_Engine/blob/main/documentation/docs/verification-status.md). |
 | GAS2 | [OpenRPG consumer](https://github.com/Malinicity/Godot_GAS_Engine/tree/godot-open-rpg_GAS_Engine) and [automated receipt](https://github.com/Malinicity/Godot_GAS_Engine/actions/runs/49363645930). |
-| O1 | [Orchestrator, modeling source without copying](https://github.com/CraterCrash/godot-orchestrator/tree/92d72754989e5367a470b29718b46c2d6ed12033). |
+| U1 | Unity, [Manual 6000.0](https://docs.unity3d.com/6000.0/Documentation/Manual/index.html) and [Scripting API 6000.0](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/index.html). |
+| U2 | Unity, [UnityCsReference at `148f752d2b40`](https://github.com/Unity-Technologies/UnityCsReference/tree/148f752d2b400d2bb2ac9d90bdcfa4e40c9c7b57) (reference only). |
+| U3 | Unity, [Visual Scripting package](https://docs.unity3d.com/Packages/com.unity.visualscripting@1.9/manual/index.html). |
 | RUST | [gdext](https://github.com/godot-rust/gdext), [book](https://godot-rust.github.io/book/), [Rust Reference](https://doc.rust-lang.org/reference/). |
 | XT | [cargo-xtask](https://github.com/matklad/cargo-xtask), [Cargo aliases](https://doc.rust-lang.org/cargo/reference/config.html#alias). |
 
 ---
 
-**Scope of this revision.** Canon 5.19 defines the product contract. Its publication certifies no build, port, benchmark or interactive review. Historical observations apply to the cited revisions. Performance targets require the evidence in chapter 20. All unresolved obligations in chapters 21–24 remain in force.
+**Scope of this revision.** Canon 5.21 defines the product contract. Its publication certifies no build, port, benchmark or interactive review. Historical observations apply to the cited revisions. Performance targets require the evidence in chapter 20. All unresolved obligations in chapters 21–24 remain in force.

@@ -2,6 +2,7 @@
 //! with the properties that say how it looks and where it goes.
 
 use super::super::dict;
+use super::controls;
 use super::refusal::Refusal;
 use super::say;
 use godot::classes::class_db::ApiType;
@@ -20,7 +21,7 @@ const TRANSFORM_2D: [&str; 5] = [
 ];
 /// Where a control goes is its anchors and offsets, set in this order: a position or a size
 /// would be read against a parent the copy does not have yet.
-const CONTROL: [&str; 25] = [
+pub(super) const CONTROL: [&str; 25] = [
     "layout_direction",
     "custom_minimum_size",
     "clip_contents",
@@ -65,7 +66,7 @@ const LABEL: [&str; 16] = [
     "text_direction",
     "language",
 ];
-const BUTTON: [&str; 16] = [
+pub(super) const BUTTON: [&str; 16] = [
     "text",
     "icon",
     "flat",
@@ -141,7 +142,7 @@ fn properties(kind: &str) -> Option<Vec<&'static str>> {
         ),
         "ProgressBar" => more(&CONTROL, &PROGRESS),
         "ColorRect" => more(&CONTROL, &["color"]),
-        _ => return None,
+        _ => return controls::properties(kind),
     })
 }
 
@@ -246,7 +247,7 @@ fn fill(
     // What is inside a node that is left out is its own.
     for child in node
         .get_children_ex()
-        .include_internal(!left_out)
+        .include_internal(!left_out && !controls::composed(copy))
         .done()
         .iter_shared()
     {
@@ -261,6 +262,14 @@ fn fill(
         .concat());
         let inner = display_only(&child, depth + 1, left)?;
         copy.add_child(&inner);
+    }
+    controls::parts(node, copy);
+    // A class replaced by another loses the room it asks for on its own.
+    if left_out
+        && let Ok(source) = node.clone().try_cast::<Control>()
+        && let Ok(mut target) = copy.clone().try_cast::<Control>()
+    {
+        target.set_custom_minimum_size(source.get_combined_minimum_size());
     }
     Ok(())
 }

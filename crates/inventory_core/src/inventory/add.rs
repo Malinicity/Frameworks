@@ -99,7 +99,7 @@ impl Inventory {
         if at.turned && !grid.may_turn {
             return Err(InventoryError::BadPlace);
         }
-        if !self.cells.is_free(grid, at, shape.size) {
+        if !self.cells.is_free(grid, at, shape.size, None) {
             return Err(InventoryError::NoRoom);
         }
         self.insert(shape, offer, Some(at))

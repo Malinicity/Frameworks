@@ -51,7 +51,10 @@ impl File {
                 if offer.shown == Check::Always && offer.usable == Check::Always {
                     return None;
                 }
-                let (shown, usable) = (read("cx.view", offer.shown), read("cx.view", offer.usable));
+                let (shown, usable) = (
+                    read("cx.view", &offer.shown),
+                    read("cx.view", &offer.usable),
+                );
                 Some(
                     [
                         "                    set.set(",
@@ -67,8 +70,8 @@ impl File {
             })
             .collect();
         for offer in options {
-            self.needs(offer.shown);
-            self.needs(offer.usable);
+            self.needs(&offer.shown);
+            self.needs(&offer.usable);
         }
         let mutable = if sets.is_empty() { "" } else { "mut " };
         self.shown |= !sets.is_empty();

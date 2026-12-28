@@ -64,6 +64,9 @@ pub struct Class {
     /// A declared, imported or native class this one inherits from.
     pub base: Option<SymbolId>,
     pub sort: ClassSort,
+    /// Whether it is the graph of an ability: it extends nothing and the
+    /// ability system makes and runs its instances.
+    pub ability: bool,
     /// The interfaces it has, declared or imported, in ascending order.
     pub implements: Vec<SymbolId>,
     /// The variables it inherits that start with another value in it, in
@@ -78,6 +81,7 @@ impl Class {
             name,
             base: None,
             sort: ClassSort::Concrete,
+            ability: false,
             implements: Vec::new(),
             defaults: Vec::new(),
         }

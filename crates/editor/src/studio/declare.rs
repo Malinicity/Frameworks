@@ -8,6 +8,8 @@ mod borrow;
 mod carry;
 mod classes;
 mod exported;
+mod refresh;
+pub(in crate::studio) use refresh::not_taken;
 mod shape;
 mod state;
 #[cfg(test)]
@@ -199,7 +201,7 @@ impl Studio {
             Act::Tool(tool) => self.configure(|settings| settings.tool = tool),
             Act::Exclude(excluded) => self.configure(|settings| settings.excluded = excluded),
             Act::Export(change) => self.export(change),
-            Act::Class(change) => self.change_class(change),
+            Act::Class(change) => return self.change_class(change),
             Act::Function(change) => {
                 self.refactor(&change, "Function changed");
             }

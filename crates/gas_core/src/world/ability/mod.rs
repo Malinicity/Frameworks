@@ -30,7 +30,7 @@ pub use behaviour::{Ability, AbilityCx, ActivationContext, CancelReason, Flow, R
 pub use check::CostCheck;
 pub(crate) use commit::Prepared;
 pub use commit::{CommitResult, CommitStatus};
-pub use cooldown::CooldownState;
+pub use cooldown::{CooldownCut, CooldownState};
 pub use cost::{
     CommitOutcome, Cost, CostEntry, CostMode, CostStatus, CustomCheck, CustomCost, PreparedCost,
     ResolvedCost,
@@ -51,3 +51,4 @@ pub use task::{
     Comparison, Condition, Direction, Edge, GroupMode, InputKey, Outcome, Payload, Removal,
     SyncNeeds, SyncSide, Task, TaskCx, TaskError, TaskStep, Wait, Wake, Which,
 };
+pub(crate) use tasks::{Member, Waiting};

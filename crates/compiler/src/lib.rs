@@ -10,15 +10,19 @@
 #![deny(clippy::panic, clippy::indexing_slicing)]
 
 mod abilities;
+mod ability_names;
+mod ability_rules;
 mod aid;
 mod attributes;
 mod browse;
+mod calculations;
 mod construct;
 mod cores;
 mod dialogue;
 mod emit;
 mod fnv;
 mod gas;
+mod gather;
 mod host;
 mod identity;
 mod input;
@@ -33,6 +37,7 @@ mod origin;
 mod quests;
 mod readable;
 mod refusal;
+mod relations;
 mod rows;
 mod states;
 mod structure;
@@ -54,6 +59,7 @@ pub use emit::{
 pub use fnv::Fnv;
 pub use identity::{CATALOG, SCHEMA, VERSION};
 pub use input::Input;
+pub use link::{WorldLimit, WorldLimits};
 pub use origin::{Continued, Map, Origin, Part, PartKind, ReceiverRole, Site, SiteId, Span, Use};
 pub use readable::{Instanced, Label, Readable, Scalar, Value};
 pub use written::content;
@@ -80,6 +86,12 @@ pub use refusal::{Reason, Refusal, Refusals, Warning};
 /// thread of a program may have 1 MiB. The memory is reserved, not used.
 const STACK: usize = 64 * 1024 * 1024;
 
+/// What of a program runs only where the game has its rules.
+struct Ruled {
+    graphs: bool,
+    calculations: bool,
+}
+
 /// Compile the closure of documents in `input` to Rust source.
 /// Refused with everything that was found wrong, not only the first of it.
 pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
@@ -88,17 +100,26 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
             .name(String::from("compiler"))
             .stack_size(STACK)
             .spawn_scoped(scope, || {
-                let program = lower::program(input)?;
+                let mut program = lower::program(input)?;
                 let mut found = refusal::Gathered::default();
                 tools::check(&program, &mut found)?;
                 construct::check(&program, &mut found);
+                ability_rules::check(input, &program, &mut found)?;
+                let named = ability_names::resolve(input, &program, &mut found);
+                program.calculations = calculations::resolve(input, &program, &mut found)?;
                 found.finish()?;
                 verify::program(&program)?;
+                // What was verified names its rows; what is written counts them.
+                ability_names::apply(named, &mut program);
+                let ruled = Ruled {
+                    graphs: !program.abilities.is_empty(),
+                    calculations: !program.calculations.is_empty(),
+                };
                 let mut generated = emit::program(&program).map_err(Refusals::from)?;
                 if program.tools {
                     (generated.offered, generated.left_out) = emit::offered(input, &program);
                 }
-                Ok::<_, Refusals>(generated)
+                Ok::<_, Refusals>((generated, ruled))
             });
         match worker {
             Ok(running) => match running.join() {
@@ -110,60 +131,67 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
     });
     let told = input.warnings();
     match done {
-        Ok(mut generated) => {
+        Ok((mut generated, needs)) => {
             generated.warnings.splice(0..0, told.iter().cloned());
-            let mut provider: Option<(
-                visual::document::DocumentId,
-                String,
-                written::Install,
-                bool,
-            )> = None;
+            let documents = input.documents().map(|held| (held.id(), held.symbols()));
+            let mut provider = None;
             let mut marks = Vec::new();
-            for document in input.documents() {
-                let wrote = written::sections(document.symbols())
+            let gathered = gather::gather(documents)?;
+            if let Some(held) = &gathered {
+                let wrote = written::sections_of(&held.symbols, &held.authored)
                     .and_then(|sections| Ok((sections.install()?, sections)));
-                let (installs, sections) = match wrote {
-                    Ok(done) => done,
-                    Err(wrong) => {
-                        let why = wrong.why;
-                        let refused = match wrong.at {
-                            Some(written::At::Beat(dialogue, beat)) => Refusal::at(
-                                Reason::BeatContent { why, beat },
-                                Origin::declaration(document.id(), dialogue),
-                            ),
-                            Some(written::At::State(tree, state)) => Refusal::at(
-                                Reason::StateContent { why, state },
-                                Origin::declaration(document.id(), tree),
-                            ),
-                            Some(written::At::Tree(tree)) => Refusal::at(
-                                Reason::GameContent(why),
-                                Origin::declaration(document.id(), tree),
-                            ),
-                            None => Refusal::at(
-                                Reason::GameContent(why),
-                                Origin::glue(document.id(), "game content"),
-                            ),
-                        };
-                        return Err(refused.into());
+                let (installs, sections) = wrote.map_err(|wrong| {
+                    let why = wrong.why;
+                    let at = |id| {
+                        let (document, symbol) = held.place(id);
+                        Origin::declaration(document, symbol)
+                    };
+                    match wrong.at {
+                        Some(written::At::Beat(dialogue, beat)) => {
+                            Refusal::at(Reason::BeatContent { why, beat }, at(dialogue))
+                        }
+                        Some(written::At::State(tree, state)) => {
+                            Refusal::at(Reason::StateContent { why, state }, at(tree))
+                        }
+                        Some(written::At::Tree(tree)) => {
+                            Refusal::at(Reason::GameContent(why), at(tree))
+                        }
+                        None => Refusal::at(
+                            Reason::GameContent(why),
+                            Origin::glue(held.first, "game content"),
+                        ),
                     }
-                };
-                let (Some(install), Some(text)) = (installs, sections.render()) else {
-                    continue;
-                };
-                if let Some((first, ..)) = &provider {
-                    let second = Refusal::at(
-                        Reason::GameContent("Only one game content provider is supported"),
-                        Origin::glue(document.id(), "game content"),
-                    )
-                    .and([Origin::glue(*first, "other provider")]);
-                    return Err(second.into());
+                })?;
+                if let (Some(install), Some(text)) = (installs, sections.render()) {
+                    marks = sections.marks(&text).collect();
+                    provider = Some((text, install, sections.trees()));
                 }
-                marks = sections.marks(&text).collect();
-                provider = Some((document.id(), text, install, sections.trees()));
             }
-            if let Some((document, text, install, trees)) = provider {
+            let ruled = matches!(
+                provider,
+                Some((
+                    _,
+                    written::Install::Gas { rules: true } | written::Install::Rpg { gas: true },
+                    _
+                ))
+            );
+            if needs.graphs && !ruled {
+                return Err(Refusal::new(Reason::Ability(
+                    "An ability graph runs in the gameplay world, which needs the rules of the game: a table of attributes, tags or effects.",
+                ))
+                .into());
+            }
+            if needs.calculations && !ruled {
+                return Err(Refusal::new(Reason::GameContent(
+                    "A Calculation or an Execution needs the rules of the game: a table of attributes, tags or effects.",
+                ))
+                .into());
+            }
+            if let Some(held) = &gathered
+                && let Some((text, install, trees)) = provider
+            {
                 link::apply(&mut generated, &text, install, trees);
-                link::mark(&mut generated, document.number(), marks);
+                link::mark(&mut generated, |symbol| held.place(symbol), marks);
             }
             Ok(generated)
         }

@@ -362,6 +362,11 @@ impl Node {
         }
     }
 
+    /// The values written in its inputs, whether or not each still means something.
+    pub(crate) const fn given_values(&self) -> &Given {
+        &self.given
+    }
+
     /// The values of its inputs after `conform`, and how many that changes.
     pub(crate) fn conformed(&self, conform: impl Fn(&Literal) -> Literal) -> (Given, usize) {
         let after = self.given.changed(conform);

@@ -64,11 +64,13 @@ impl Inventory {
             return Err(InventoryError::BadPlace);
         }
         let from = item.at.ok_or(InventoryError::NoGrid)?;
-        self.cells.mark(from, shape.size, false);
-        if !self.cells.is_free(grid, to, shape.size) {
-            self.cells.mark(from, shape.size, true);
+        if !self
+            .cells
+            .is_free(grid, to, shape.size, Some((from, shape.size)))
+        {
             return Err(InventoryError::NoRoom);
         }
+        self.cells.mark(from, shape.size, false);
         self.cells.mark(to, shape.size, true);
         if let Some(held) = self.item_mut(id) {
             held.at = Some(to);
@@ -121,9 +123,9 @@ impl Inventory {
         self.insert(shape, part, at).ok_or(InventoryError::Full)
     }
 
-    /// Moves units of `from` into `into` up to the stack limit; `from` goes if
-    /// it is emptied.
-    pub fn merge(&mut self, from: ItemId, into: ItemId) -> Result<(), InventoryError> {
+    /// The stack `from`, its shape and how many of its units `into` takes, or why it takes
+    /// none. This is the one rule of merging.
+    fn merging(&self, from: ItemId, into: ItemId) -> Result<(Item, Shape, u32), InventoryError> {
         let (source, shape) = self.live(from)?;
         let (target, _) = self.live(into)?;
         if from == into
@@ -139,6 +141,19 @@ impl Inventory {
         if moved == 0 {
             return Err(InventoryError::NoRoom);
         }
+        Ok((source, shape, moved))
+    }
+
+    /// Whether `merge` would move units of `from` into `into`. Allocates nothing.
+    #[must_use]
+    pub fn can_merge(&self, from: ItemId, into: ItemId) -> bool {
+        self.merging(from, into).is_ok()
+    }
+
+    /// Moves units of `from` into `into` up to the stack limit; `from` goes if
+    /// it is emptied.
+    pub fn merge(&mut self, from: ItemId, into: ItemId) -> Result<(), InventoryError> {
+        let (source, shape, moved) = self.merging(from, into)?;
         if let Some(held) = self.item_mut(into) {
             held.count += moved;
         }

@@ -247,7 +247,7 @@ pub enum Payload {
     /// The first member of an `Any` group to succeed, and what it saw.
     Winner {
         index: usize,
-        payload: Box<Payload>,
+        payload: Rc<Payload>,
     },
 }
 

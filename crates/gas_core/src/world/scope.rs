@@ -148,7 +148,7 @@ impl World {
         }
         changes.clear();
         self.scratch.deltas.push(changes);
-        self.scratch.specs.append(&mut specs);
+        specs.clear();
         self.scratch.spec_lists.push(specs);
         change
     }
@@ -175,10 +175,7 @@ impl World {
                     },
                 );
             }
-            self.recycle_granted(active.granted_tags);
-            if Rc::strong_count(&active.spec) == 1 {
-                self.scratch.specs.push(active.spec);
-            }
+            self.recycle_lists(active);
         }
         self.scratch.actives.push(left);
         for handle in entered.drain(..) {
@@ -234,8 +231,8 @@ impl World {
         Ok(Some(held.epoch))
     }
 
-    /// The specs of the entering effects, parent first, in the room of ones that
-    /// left. Refused when the entity is immune to one.
+    /// The specs of the entering effects, parent first, in the room of ones nobody
+    /// reads any more. Refused when the entity is immune to one.
     fn scope_specs(
         &mut self,
         owner: EntityId,
@@ -244,30 +241,20 @@ impl World {
         let mut specs = lend(&mut self.scratch.spec_lists);
         for definition in entering.iter().flatten().flat_map(|set| &set.effects) {
             let mut made = self.make_spec(Some(owner), definition, 1.0);
-            let mut room = self.scratch.specs.pop();
-            let mut tags = Vec::new();
-            if let Some(spare) = room.as_mut().and_then(Rc::get_mut)
-                && let Some(kept) = spare.source_tags.take()
-            {
-                tags = kept;
-            }
+            let mut list = self.scratch.source_tags.take(Vec::new);
+            let tags = Rc::make_mut(&mut list);
             tags.clear();
             if let Some(held) = self.entity(owner) {
                 tags.extend(held.tags.tags().map(|(tag, _)| tag));
             }
-            made.source_tags = Some(tags);
-            let spec = match room.and_then(|mut room| {
-                let spare = Rc::get_mut(&mut room)?;
-                std::mem::swap(spare, &mut made);
-                Some(room)
-            }) {
-                Some(reused) => reused,
-                None => Rc::new(made),
-            };
+            self.scratch.source_tags.keep(&list);
+            made.source_tags = Some(list);
+            let spec = self.copied_spec(&made);
+            self.scratch.specs.keep(&spec);
             let immune = self.immune(owner, &spec);
             specs.push(spec);
             if immune {
-                self.scratch.specs.append(&mut specs);
+                specs.clear();
                 self.scratch.spec_lists.push(specs);
                 return Err(ScopeRefusal::Immune);
             }

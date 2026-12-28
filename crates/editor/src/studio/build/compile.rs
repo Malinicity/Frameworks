@@ -6,6 +6,7 @@ use super::project::{Closed, Folder};
 use super::target::target_of;
 use super::worker::{Finished, Native};
 use super::{Level, Line};
+use crate::studio::declare::not_taken;
 use crate::studio::reference::Shared;
 use builder::Store;
 use compiler::{Generated, Input, Reason, Refusals, Warning, compile};
@@ -42,6 +43,30 @@ pub(super) struct Part {
     key: Option<u64>,
     pub(super) name: String,
     pub(super) authoring: Authoring,
+}
+
+/// Each document with what it holds of the others as they declare it now. No
+/// file is written: a document that is not open takes it when it is opened.
+/// What a document could not take stays stale, and is told.
+fn refreshed(parts: &mut [Part]) -> Vec<Line> {
+    let mut told = Vec::new();
+    for at in 0..parts.len() {
+        let Some(part) = parts.get(at) else {
+            continue;
+        };
+        let open = |id: DocumentId| {
+            let found = parts.iter().find(|part| part.authoring.id() == id);
+            found.map(|part| &part.authoring)
+        };
+        let loans = part.authoring.stale_loans(open);
+        let Some(part) = parts.get_mut(at) else {
+            continue;
+        };
+        if let Err(error) = part.authoring.take_again(loans) {
+            told.push(not_taken(&part.name, error));
+        }
+    }
+    told
 }
 
 /// The documents a build was made from, as it read them, open or not: what
@@ -225,6 +250,23 @@ impl Asked {
         }
     }
 
+    /// Brings the translation table of the project up to date with the lines of its
+    /// dialogues and the words of its quests, and says why when it could not.
+    pub(super) fn translated(&self, parts: &[Part], done: &mut Finished) {
+        let Some(folder) = self.folder.as_ref().filter(|_| !done.elsewhere) else {
+            return;
+        };
+        let symbols = parts.iter().map(|part| part.authoring.symbols());
+        if let Err(error) = builder::write_dialogue_lines(folder.path(), symbols) {
+            let why = error.to_string();
+            done.lines.push(Line {
+                level: Level::Warning,
+                text: ["The translation table was not updated: ", &why].concat(),
+                target: None,
+            });
+        }
+    }
+
     /// Whether it was asked from a document of tools.
     pub(super) fn is_tool(&self) -> bool {
         let root = self.open.iter().find(|open| open.key == self.root);
@@ -265,6 +307,7 @@ impl Asked {
                 closed.push(held);
             }
         }
+        let told = refreshed(&mut parts);
         let input = if self.whole {
             Input::project(parts.iter().map(|part| &part.authoring))
         } else {
@@ -309,7 +352,9 @@ impl Asked {
             Ok((generated, tools)) => {
                 let documents = parts.iter().map(|part| &part.authoring);
                 let folder = self.folder.as_ref().filter(|_| self.whole);
-                let notes = folder.map_or_else(Vec::new, |folder| notes(folder, documents, cancel));
+                let mut notes =
+                    folder.map_or_else(Vec::new, |folder| notes(folder, documents, cancel));
+                notes.extend(told);
                 Ok(Compiled {
                     generated,
                     tools,
@@ -320,6 +365,7 @@ impl Asked {
             }
             Err(refusals) => {
                 let mut refused = refused(&parts, &refusals);
+                refused.lines.extend(told);
                 refused.closed = closed;
                 Err(refused)
             }

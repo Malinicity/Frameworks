@@ -15,6 +15,7 @@ mod rows;
 pub use aside::{Aside, set_aside, unrecognised};
 pub use batch::Batch;
 pub use legacy::remove_legacy;
+pub use rows::changed;
 
 use super::journal::{self, Claim};
 use super::{Base, Disk, StoreError, classify, manifest, nonce};

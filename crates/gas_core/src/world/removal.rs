@@ -1,10 +1,13 @@
 //! Taking effects off: one at a time, by condition, all of them, and the
 //! staged removal another effect asks for before it applies.
 
+use super::commit::merge;
 use super::publish::Receipts;
-use super::{CuePhase, Notice, World};
+use super::{CuePhase, Notice, World, lend};
 use crate::attributes::Mutation;
-use crate::effects::{ActiveEffect, CueKind, EffectQuery, RemovalReason, Subject};
+use crate::effects::{
+    ActiveEffect, CueKind, EffectDefinition, EffectQuery, RemovalReason, Subject,
+};
 use crate::identity::{EffectHandle, EntityId};
 use crate::tags::TagId;
 use std::rc::Rc;
@@ -42,15 +45,25 @@ impl World {
         self.recompose_and_publish(entity, None);
         self.fire_on_removal(entity, &active, reason);
         self.publish_removed(entity, &active, reason);
-        self.recycle_granted(active.granted_tags);
+        self.recycle_lists(active);
         true
     }
 
-    /// Keep the list of an effect that left for one to come.
-    pub(super) fn recycle_granted(&mut self, mut granted: Vec<TagId>) {
+    /// Keep the lists of an effect that left for one to come.
+    pub(super) fn recycle_lists(&mut self, active: ActiveEffect) {
+        let (mut granted, mut contributions) = (active.granted_tags, active.contributions);
+        let mut given = active.granted_abilities;
+        if given.capacity() > 0 {
+            given.clear();
+            self.scratch.given.push(given);
+        }
         if granted.capacity() > 0 {
             granted.clear();
             self.scratch.granted.push(granted);
+        }
+        if contributions.capacity() > 0 {
+            contributions.clear();
+            self.scratch.contributions.push(contributions);
         }
     }
 
@@ -159,6 +172,29 @@ impl World {
         self.remove_listed(entity, list, RemovalReason::Explicit)
     }
 
+    /// Remove every effect made from `definition`, oldest first and each as
+    /// `remove_effect` would, without building a new list; the answer is how many left.
+    pub fn remove_effects_of(
+        &mut self,
+        entity: EntityId,
+        definition: &Rc<EffectDefinition>,
+    ) -> usize {
+        let mut list = self.newest_first(entity, |active| {
+            Rc::ptr_eq(&active.spec.definition, definition)
+        });
+        list.reverse();
+        let mut removed = 0;
+        for index in 0..list.len() {
+            if let Some(handle) = list.get(index).copied()
+                && self.remove_effect(handle, None).is_ok()
+            {
+                removed += 1;
+            }
+        }
+        self.recycle(list);
+        removed
+    }
+
     pub fn remove_effects_from_source(
         &mut self,
         entity: EntityId,
@@ -228,7 +264,7 @@ impl World {
         self.end_mutation(entity);
         for active in removed {
             self.publish_removed(entity, &active, RemovalReason::Cleanup);
-            self.recycle_granted(active.granted_tags);
+            self.recycle_lists(active);
         }
         if let Some(held) = self.entity_mut(entity) {
             held.cleaning = false;
@@ -241,7 +277,7 @@ impl World {
             return None;
         }
         let picked = self.matching(entity, query);
-        let mut removed = Vec::new();
+        let mut removed = lend(&mut self.scratch.purged);
         let mut receipts = self.receipts();
         for index in (0..picked.len()).rev() {
             let Some(handle) = picked.get(index).copied() else {
@@ -267,6 +303,7 @@ impl World {
         }
         self.recycle(picked);
         if removed.is_empty() {
+            self.scratch.purged.push(removed);
             self.publish_tags(entity, receipts);
             return None;
         }
@@ -304,11 +341,20 @@ impl World {
                 held.index_added(at);
             }
         }
+        self.scratch.purged.push(purge.removed);
         self.publish_nothing(purge.receipts);
         let mut moved = self.recompose(entity);
         moved.clear();
         self.scratch.mutations.push(moved);
         restored
+    }
+
+    /// Make one change per attribute of what a purge moved and what moved after it.
+    pub(super) fn merge_purged(&mut self, purge: &mut Purge, moved: &mut Vec<Mutation>) {
+        let mut before = std::mem::take(&mut purge.moved);
+        merge(&before, moved);
+        before.clear();
+        self.scratch.mutations.push(before);
     }
 
     /// Tell what a purge took off, once the effect that asked for it holds.
@@ -319,7 +365,8 @@ impl World {
                 self.publish_attribute(entity, mutation, None);
             }
         }
-        for (_, active) in purge.removed {
+        let mut removed = purge.removed;
+        for (_, active) in removed.drain(..) {
             if let Some(handle) = active.handle {
                 self.drop_bindings(handle);
             }
@@ -335,7 +382,8 @@ impl World {
             self.component_removed(entity, &active);
             self.fire_on_removal(entity, &active, RemovalReason::Cleanse);
             self.publish_removed(entity, &active, RemovalReason::Cleanse);
-            self.recycle_granted(active.granted_tags);
+            self.recycle_lists(active);
         }
+        self.scratch.purged.push(removed);
     }
 }

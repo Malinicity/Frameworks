@@ -190,6 +190,10 @@ impl World {
             if !instance.is_free() {
                 continue;
             }
+            // One that keeps nothing has nothing to renew, and is shared.
+            if instance.ability.is_stateless() {
+                return Ok(index);
+            }
             // An instance still on the stack is not free to be renewed.
             let Some(ability) = Rc::get_mut(&mut instance.ability) else {
                 continue;

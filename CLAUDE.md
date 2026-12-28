@@ -1,6 +1,6 @@
 # Frameworks · Engineering instructions
 
-**Aligned with Frameworks Canon 5.20.** This tree is the Linux version of Frameworks: no Windows code, test, configuration or instruction is added or kept here. The Windows version lives outside it. Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
+**Aligned with Frameworks Canon 5.21.** This tree is the Linux version of Frameworks: no Windows code, test, configuration or instruction is added or kept here. The Windows version lives outside it. Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
 
 ## 1. Authority and starting point.
 
@@ -60,7 +60,7 @@ Apply all 15 policies in canon chapter 3, including `PARITY`. Use chapters 3–4
 
 ## 7. Reference-first corrections
 
-Apply canon §2.5 to every defect, gap, regression and architecture or performance issue before designing a fix. Check Orchestrator and Unreal Blueprint/Slate at the pins in §§2.1–2.2. Reuse matching evidence. Record revision, path, behavior, difference and decision once. Report unavailable evidence or missing equivalents. Never invent parity or copy third-party code.
+Apply canon §2.5 to every defect, gap, regression and architecture or performance issue before designing a fix. Check Unreal (Blueprint/Slate and the system concerned) and Unity at the pins in §§2.1–2.2. Reuse matching evidence. Record revision, path, behavior, difference and decision once. Report unavailable evidence or missing equivalents. Never invent parity or copy third-party code.
 
 For renderer faults inspect locked Iced/wgpu sources and reproduce on the affected backend. Preserve the original GAS_Engine guarantees under §§2.3 and 6.4. Keep the frozen product and its harness outside Frameworks.
 

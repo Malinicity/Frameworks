@@ -3,7 +3,10 @@
 //! `tests/engine.rs` runs it in Godot and reads what it prints.
 
 mod at_work;
+mod counted;
+mod cued;
 mod dash;
+mod noticed;
 mod save;
 mod setup;
 
@@ -100,6 +103,8 @@ struct GasProbe {
     frames: u32,
     /// The entity an expiry heard during `_process` still found on its node.
     expired: Rc<Cell<bool>>,
+    /// The frames counted while a cue lasts.
+    frames_of_a_cue: cued::Frames,
 }
 
 impl GasProbe {
@@ -276,6 +281,32 @@ impl GasProbe {
         held
     }
 
+    /// A cooldown is read, shortened and cleared by the name of its ability.
+    fn cooldowns(&self) -> bool {
+        let hero = self.component("Hero/AbilitySystemComponent");
+        let name = || StringName::from("Charge");
+        let granted = hero.bind().grant_ability(name());
+        apply(&hero, "Cooling");
+        let asc = hero.bind();
+        let read = asc.cooldown_remaining(name()) == 8.0
+            && asc.cooldown_duration(name()) == 8.0
+            && asc.cooldown_turns(name()) == 0;
+        let free = check("named_reads_allocate_nothing", counted::reading(&asc) == 0);
+        let cut = asc.reduce_cooldown(name(), 4.0)
+            && !asc.reduce_cooldown_turns(name(), 1)
+            && asc.cooldown_remaining(name()) == 4.0
+            && asc.cooldown_duration(name()) == 8.0;
+        let cleared = asc.reset_cooldown(name())
+            && !asc.reset_cooldown(name())
+            && asc.cooldown_remaining(name()) == 0.0;
+        drop(asc);
+        let left = hero.bind().remove_ability(name());
+        check(
+            "a_cooldown_is_read_cut_and_cleared",
+            granted && read && free && cut && cleared && left,
+        )
+    }
+
     /// Turns pass only when the component is told, one when no count is given.
     fn turns(&self) -> bool {
         let mut hero = self.component("Hero/AbilitySystemComponent");
@@ -369,9 +400,12 @@ impl INode for GasProbe {
         held &= self.abilities();
         held &= self.turns();
         held &= self.questions();
+        held &= self.cooldowns();
         held &= self.records();
         held &= self.own_signal();
         held &= self.at_work();
+        held &= self.noticed();
+        held &= self.cued();
         self.expiry();
         self.held = held;
     }
@@ -382,7 +416,10 @@ impl INode for GasProbe {
         if !expired && self.frames < 600 {
             return;
         }
-        let mut held = self.held && check("an_effect_expires_as_frames_pass", expired);
+        let Some(counted) = self.cue_frames() else {
+            return;
+        };
+        let mut held = self.held && check("an_effect_expires_as_frames_pass", expired) && counted;
         let gone = self
             .freed
             .iter()

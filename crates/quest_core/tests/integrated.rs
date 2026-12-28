@@ -68,7 +68,9 @@ fn catalog() -> Option<Rc<Catalog>> {
     };
     builder.add(item(10)).ok()?;
     builder.add(item(1)).ok()?;
-    Some(Rc::new(builder.build().with_schema(5)))
+    let catalog = builder.build().with_schema(5);
+    let catalog = catalog.with_item_names(&[("Herb", HERB), ("Sword", SWORD)]);
+    Some(Rc::new(catalog.ok()?))
 }
 
 fn scene(bag_cells: u8) -> Option<Scene> {
@@ -167,9 +169,13 @@ fn scene(bag_cells: u8) -> Option<Scene> {
         reward: Some(quest_core::RewardId(0)),
     })
     .ok()?;
-    let log = Rc::new(RefCell::new(QuestLog::new(Rc::new(
-        book.build().ok()?.with_schema(6),
-    ))));
+    let book = book.build().ok()?.with_schema(6);
+    let book = book.with_quest_names(&[("Hunt", QuestId(0))]).ok()?;
+    let book = book.with_objective_names(&[(QuestId(0), &["Wolves", "Herbs"])]);
+    let book = book
+        .ok()?
+        .with_level_names(&[("Herbs", HERBS), ("Fame", FAME)]);
+    let log = Rc::new(RefCell::new(QuestLog::new(Rc::new(book.ok()?))));
     let mut bridge = Bridge::new(ORIGIN);
     bridge.watch_attribute(HEALTH, FAME);
     world.listen(

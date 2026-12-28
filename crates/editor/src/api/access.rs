@@ -3,10 +3,10 @@
 
 use super::contract::{Code, Refusal};
 use crate::storage::{self, StoreError, manifest};
-use crate::studio::Folder;
+use crate::studio::{Applied, Folder};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// Each is given on its own: none includes another.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -91,6 +91,8 @@ pub(crate) struct Workspace {
     permissions: Permissions,
     limits: Limits,
     toolchain: Toolchain,
+    /// What this session applied to scenes, over all its requests.
+    applied: Arc<Mutex<Applied>>,
 }
 
 fn outside(relative: &str) -> Refusal {
@@ -112,6 +114,7 @@ impl Workspace {
             permissions,
             limits: Limits::default(),
             toolchain: Toolchain::default(),
+            applied: Arc::default(),
         })
     }
 
@@ -133,7 +136,17 @@ impl Workspace {
         Self {
             folder: self.folder.clone(),
             toolchain,
+            applied: Arc::clone(&self.applied),
             ..*self
+        }
+    }
+
+    /// The history of this session. A request that ended badly leaves it as it was
+    /// last written, which is still what undo checks the files against.
+    pub(super) fn history(&self) -> MutexGuard<'_, Applied> {
+        match self.applied.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
         }
     }
 

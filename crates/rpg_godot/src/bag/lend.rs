@@ -7,7 +7,7 @@
 
 use super::ItemBag;
 use crate::content::{Content, current, fail};
-use gas_godot::with_world;
+use gas_godot::{Tell, with_world};
 use godot::prelude::*;
 use inventory_core::equipment::Equipment;
 use inventory_core::{Inventory, SlotSet};
@@ -81,7 +81,9 @@ impl ItemBag {
     /// `queue_free` it, or free its body. A bag already freed tells nothing.
     pub(crate) fn tell_changed(this: &mut Gd<Self>) {
         if this.is_instance_valid() {
-            this.bind_mut().signals().items_changed().emit();
+            let mut held = this.bind_mut();
+            let name = held.signals_named.items_changed.clone();
+            held.tell(name, |_| []);
         }
     }
 

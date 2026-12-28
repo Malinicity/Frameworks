@@ -104,6 +104,8 @@ pub enum StructureError {
     TimelineNeedsNode,
     /// A row that a dialogue or a state tree names was to be taken out.
     RowNamed,
+    /// A graph reads a name from where a rename cannot rewrite it.
+    RenameUnfollowed,
     Unavailable,
     SeveralResults,
     Selection(SelectionError),
@@ -152,6 +154,9 @@ impl StructureError {
             }
             Self::RowNamed => {
                 "A dialogue or a state tree names a row that would be taken out. Change it there first."
+            }
+            Self::RenameUnfollowed => {
+                "A graph takes the old name from a node or a variable that other things read too, so it was not renamed. Write the name on the ability node first."
             }
             Self::InvalidImport => "That class is declared here or is already imported.",
             Self::Unavailable => {

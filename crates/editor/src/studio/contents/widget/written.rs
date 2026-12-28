@@ -9,6 +9,8 @@ use visual::semantic::{
     Edges, TextureFile, ThemeFile, ValueRange, WidgetEdit, WidgetNode, WidgetProperty, WidgetSide,
 };
 
+const NOT_A_COUNT: &str = "Type a whole number from zero";
+
 pub(super) const fn side(edges: Edges, side: WidgetSide) -> Float {
     match side {
         WidgetSide::Left => edges.left,
@@ -26,6 +28,10 @@ const fn with_side(mut edges: Edges, side: WidgetSide, value: Float) -> Edges {
         WidgetSide::Bottom => edges.bottom = value,
     }
     edges
+}
+
+fn count(text: &str) -> Result<u32, &'static str> {
+    text.trim().parse().map_err(|_| NOT_A_COUNT)
 }
 
 /// `values` with its value kept between the limits, as the engine keeps it.
@@ -95,6 +101,30 @@ pub(super) fn written(
             value: number(text)?,
             ..values
         }),
+        Typed::Step => {
+            let typed = !text.trim().is_empty();
+            WidgetProperty::Step(typed.then(|| number(text)).transpose()?)
+        }
+        Typed::Columns => WidgetProperty::Columns(count(text)?),
+        Typed::Margin(at) => {
+            let mut margins = node.settings.margins;
+            *margins.slot(at) = count(text)?;
+            WidgetProperty::Margins(margins)
+        }
+        Typed::Item(at) => {
+            let mut items = node.settings.items.clone();
+            let item = items
+                .get_mut(usize::from(at))
+                .ok_or("That option is gone")?;
+            *item = text.into();
+            WidgetProperty::Items(items)
+        }
+        Typed::Title => WidgetProperty::Title(text.into()),
+        Typed::Placeholder => WidgetProperty::Placeholder(text.into()),
+        Typed::CellSize => {
+            let cell = (!text.trim().is_empty()).then(|| count(text)).transpose()?;
+            WidgetProperty::CellSize(cell)
+        }
     };
     Ok(WidgetEdit::Set { node: id, property })
 }

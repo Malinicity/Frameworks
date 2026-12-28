@@ -3,8 +3,10 @@
 use super::fixture::{Script, Step, ability, small};
 use crate::world::fixture::{Fail, Outcome};
 use gas_core::world::{
-    AbilityDefinition, ActivationPolicy, GrantError, GrantOptions, InstancingPolicy, RemovalPolicy,
+    Ability, AbilityCx, AbilityDefinition, ActivationPolicy, Flow, GrantError, GrantOptions,
+    InstancingPolicy, RemovalPolicy,
 };
+use std::cell::Cell;
 use std::rc::Rc;
 
 #[test]
@@ -138,5 +140,70 @@ fn a_handle_of_another_world_is_stale_here() -> Outcome {
     assert!(b.granted(from_b) && b.active(from_b) == 0);
     assert_eq!(script_b.steps.borrow().as_slice(), [Step::Granted]);
     assert!(a.granted(from_a));
+    Ok(())
+}
+
+/// Counts how many instances it was asked to build.
+fn counted(stateless: bool) -> (AbilityDefinition, Rc<Cell<u32>>) {
+    let built = Rc::new(Cell::new(0));
+    let count = Rc::clone(&built);
+    let mut made = AbilityDefinition::new(Rc::new(move || {
+        count.set(count.get() + 1);
+        Some(Box::new(Counted { stateless }) as Box<dyn Ability>)
+    }));
+    made.instancing_policy = InstancingPolicy::PerExecution;
+    (made, built)
+}
+
+struct Counted {
+    stateless: bool,
+}
+
+impl Ability for Counted {
+    fn is_stateless(&self) -> bool {
+        self.stateless
+    }
+
+    fn activate(&self, _: &mut AbilityCx<'_>) -> Flow {
+        Flow::Returned
+    }
+}
+
+#[test]
+fn an_ability_that_keeps_nothing_is_built_once_and_shared_by_its_grants() -> Outcome {
+    let mut rig = small()?;
+    let (definition, built) = counted(true);
+    let definition = Rc::new(definition);
+    for _ in 0..3 {
+        let handle = rig
+            .world
+            .grant(rig.actor, &definition, GrantOptions::default())
+            .map_err(|_| Fail::Missing)?;
+        // Every instance has run before: a shared one has nothing to renew.
+        for _ in 0..20 {
+            rig.start(handle)?;
+        }
+        assert_eq!(
+            rig.world
+                .remove_ability(handle, RemovalPolicy::CancelImmediately),
+            Ok(())
+        );
+    }
+    assert_eq!(built.get(), 1);
+    Ok(())
+}
+
+#[test]
+fn an_ability_that_keeps_state_is_built_for_each_grant() -> Outcome {
+    let mut rig = small()?;
+    let (mut definition, built) = counted(false);
+    definition.instancing_policy = InstancingPolicy::PerActor;
+    let definition = Rc::new(definition);
+    for _ in 0..3 {
+        rig.world
+            .grant(rig.actor, &definition, GrantOptions::default())
+            .map_err(|_| Fail::Missing)?;
+    }
+    assert_eq!(built.get(), 3);
     Ok(())
 }

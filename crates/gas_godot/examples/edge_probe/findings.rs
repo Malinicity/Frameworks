@@ -3,7 +3,9 @@
 
 use crate::{EVENT, EdgeProbe};
 use gas_core::net::{Role, Session};
-use gas_godot::{CueArgs, CueNotify, GasOverlay, close_net, library, open_net, recent_net_traffic};
+use gas_godot::{
+    CueArgs, CueLibrary, CueNotify, GasOverlay, close_net, library, open_net, recent_net_traffic,
+};
 use godot::classes::notify::ControlNotification;
 use godot::classes::{ENetMultiplayerPeer, OfflineMultiplayerPeer, SceneMultiplayer};
 use godot::global::Error;
@@ -109,6 +111,27 @@ impl EdgeProbe {
         let said = overlay.get_text().to_string();
         overlay.free();
         said.contains("no page is named 'atributes'") && said.contains("attributes, effects")
+    }
+
+    /// Arguments made by hand hold what the core gives a cue on a target, and
+    /// none are made for a tag that is not declared.
+    pub(crate) fn cue_arguments(&mut self) -> bool {
+        let Some((component, _)) = self.component() else {
+            return false;
+        };
+        let target: Gd<Node> = component.upcast();
+        let undeclared = StringName::from("Cue.Undeclared");
+        let refused = CueLibrary::make_args(undeclared, Some(target.clone()), 2.0).is_none();
+        let tag = StringName::from(EVENT);
+        let Some(args) = CueLibrary::make_args(tag.clone(), Some(target.clone()), 2.0) else {
+            return false;
+        };
+        let held = args.bind();
+        let told = held.cue_tag == tag && held.matched_cue_tag == tag;
+        let on = held.instigator.as_ref() == Some(&target) && held.target.as_ref() == Some(&target);
+        let sized =
+            held.magnitude == 2.0 && held.raw_magnitude == 2.0 && held.normalized_magnitude == 1.0;
+        refused && told && on && sized && held.stack_count == 1 && !held.has_location
     }
 
     /// A cue with no delay ends by itself; one freed first is left alone.

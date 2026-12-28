@@ -37,6 +37,15 @@ fn sample(kind: Kind) -> Option<Json> {
         Kind::Target => r#"{"path":"a.fwdoc"}"#,
         Kind::Breakpoints => r#"[{"path":"a.fwdoc","graph":0,"node":0}]"#,
         Kind::Steps => r#"["over"]"#,
+        Kind::Actions => r#"[{"name":"a"}]"#,
+        Kind::Capacities => r#"{"entities":512}"#,
+        Kind::Events => r#"[{"type":"key","key":"A"}]"#,
+        Kind::Decimal => "0.5",
+        Kind::Vector(2) => "[0,0]",
+        Kind::Vector(_) => "[0,0,0]",
+        Kind::SceneValue => r#"{"type":"bool","value":true}"#,
+        Kind::Any => "true",
+        Kind::SceneEdits => r#"[{"op":"remove_node","node":"A"}]"#,
         Kind::Documents => {
             r#"[{"path":"a.fwdoc","revision":{"length":0,"hash":"0000000000000000"},"edits":[{"op":"create_graph","name":"x"}]}]"#
         }

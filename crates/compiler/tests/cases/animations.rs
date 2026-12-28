@@ -11,6 +11,11 @@ use visual::semantic::{
     TransitionDraft,
 };
 
+#[path = "animation_clock.rs"]
+mod clock;
+#[path = "animation_speed.rs"]
+mod speed;
+
 fn engine() -> Made<Catalog> {
     let owners = Vec::from([Owner {
         name: "Node".into(),
@@ -71,7 +76,7 @@ fn join(
         to,
         fade: Float::new(0.25).ok_or("not finite")?,
         priority,
-        condition,
+        when: vec![condition],
     };
     made(fixture, id, AnimationEdit::AddTransition(draft))
 }
@@ -413,7 +418,12 @@ fn a_notify_is_a_signal_and_a_curve_a_float_variable_of_the_class() -> Outcome {
     let generated = compiled(&fixture)?;
     let mut files = generated.files.iter();
     let classes = files.find(|file| file.path == "src/classes.rs");
-    position(&classes.ok_or("no classes.rs")?.text, "emit_signal")?;
+    let classes = &classes.ok_or("no classes.rs")?.text;
+    let asks = position(
+        classes,
+        "let heard = object.has_connections(&support::name(name));",
+    )?;
+    assert!(asks < position(classes, "emit_signal")?, "{classes}");
 
     let what = AnimationEdit::AddCurve {
         part: held.run,

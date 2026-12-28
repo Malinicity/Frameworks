@@ -97,10 +97,18 @@ impl World {
         } = staged;
         let commits_base = spec.period <= 0.0;
         let instant = spec.definition.policy == DurationPolicy::Instant;
-        // A list that another effect left, for one that grants tags.
+        // Lists that other effects left, for one that grants tags or modifies.
         let mut tags = Vec::new();
         if !instant && spec.definition.granted_tags().next().is_some() {
             tags = super::lend(&mut self.scratch.granted);
+        }
+        let mut contributions = Vec::new();
+        if !instant && !evaluation.contributions.is_empty() {
+            contributions = super::lend(&mut self.scratch.contributions);
+        }
+        let mut given = Vec::new();
+        if !instant && !grants.is_empty() {
+            given = super::lend(&mut self.scratch.given);
         }
         let Some(held) = self.entity_mut(target) else {
             return ApplicationResult::refused(ApplicationStatus::InvalidSpec);
@@ -121,9 +129,11 @@ impl World {
         let handle = if instant { None } else { held.handles.effect() };
         if let Some(handle) = handle {
             let mut active = ActiveEffect::new(Rc::clone(&spec), order, Some(handle));
-            active.contributions.clone_from(&evaluation.contributions);
+            contributions.extend_from_slice(&evaluation.contributions);
+            active.contributions = contributions;
             active.granted_tags = tags;
             active.granted_tags.extend(spec.definition.granted_tags());
+            active.granted_abilities = given;
             held.effects.push(active);
             held.index_added(held.effects.len() - 1);
         }
@@ -187,7 +197,7 @@ impl World {
         let mut moved = self.recompose(target);
         match purge {
             Some(mut purge) => {
-                merge(&std::mem::take(&mut purge.moved), &mut moved);
+                self.merge_purged(&mut purge, &mut moved);
                 self.commit_purge(target, purge);
             }
             None => merge(&[], &mut moved),
@@ -247,7 +257,9 @@ impl World {
     ) {
         for executed in &evaluation.executed {
             let attribute = executed.write.attribute();
-            let mut writes = Vec::new();
+            let mut writes = super::lend(&mut self.scratch.totals);
+            // Lists of totals come back as their last use left them.
+            writes.clear();
             if let Some(held) = self.entity(target) {
                 let set = held.attributes.set_of(attribute);
                 if let Some((_, rules)) = held.rules.iter().find(|entry| Some(entry.0) == set) {
@@ -263,7 +275,7 @@ impl World {
                     rules.post_execute(&data, &held.attributes, &mut writes);
                 }
             }
-            for (written, value) in writes {
+            for (written, value) in writes.drain(..) {
                 let done = match journal.as_deref_mut() {
                     Some(journal) => self.write_owned(target, written, value, journal),
                     None => self.set_base(target, written, value),
@@ -273,6 +285,7 @@ impl World {
                     self.emit(target, Notice::Refused(Refusal::new(status, written)));
                 }
             }
+            self.scratch.totals.push(writes);
             if let Some(held) = self.entity_mut(target) {
                 held.attributes.clear_meta(attribute);
             }

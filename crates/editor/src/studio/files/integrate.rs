@@ -68,6 +68,8 @@ impl Studio {
         tasks.push(self.note_recent(&loaded.path));
         tasks.push(self.shown(status));
         if opened {
+            let folder = project.cloned().or_else(|| self.project_folder());
+            self.refresh_borrowed(folder.as_ref());
             tasks.push(self.awaited());
         }
         Ok(Task::batch(tasks))

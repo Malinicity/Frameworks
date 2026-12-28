@@ -3,11 +3,13 @@
 mod ancestry;
 mod declare;
 mod document;
+mod linked;
 mod sample;
 #[cfg(test)]
 mod tests;
 
 pub use document::{Binding, Document};
+pub use linked::Linked;
 pub use visual::authoring::{Editing, StructureError, Version};
 
 use visual::document::GraphId;
@@ -57,6 +59,8 @@ pub struct Workspace {
     /// The document nobody asked for, as it was made: the example at the
     /// start, or what stands for the last one closed.
     placeholder: Option<(u64, Version)>,
+    /// The changes that reached several documents.
+    linked: Vec<Vec<Linked>>,
 }
 
 impl Workspace {
@@ -69,6 +73,7 @@ impl Workspace {
             next_key: 0,
             untitled: 0,
             placeholder: None,
+            linked: Vec::new(),
         };
         let key = workspace.allocate()?;
         workspace.insert(Document::sample(key)?);
@@ -258,8 +263,11 @@ impl Workspace {
         }
         let before = self.active;
         let document = self.get_mut(before.document);
-        let touched = step(document.ok_or(GraphError::StaleRevision)?)?;
+        let document = document.ok_or(GraphError::StaleRevision)?;
+        let from = document.version();
+        let touched = step(document)?;
         self.settle_tabs(before.document);
+        self.follow_linked(before.document, &from);
         if let Some(graph) = touched {
             self.open(GraphTab {
                 document: before.document,

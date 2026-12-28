@@ -34,7 +34,7 @@ fn smith() -> Dialogue {
                         "Trade two herbs for a potion.",
                         Some("You need two herbs."),
                         Check::Item {
-                            key: 0,
+                            key: 0.into(),
                             at_least: 2,
                         },
                         Then::Beat(2),
@@ -45,16 +45,16 @@ fn smith() -> Dialogue {
             },
             Beat::Do {
                 act: Act::Trade {
-                    key: 0,
+                    key: 0.into(),
                     count: 2,
-                    give: 2,
+                    give: 2.into(),
                     units: 1,
                 },
                 then: Then::Beat(3),
             },
             say(1, "A fair trade.", Then::Beat(1)),
             Beat::Do {
-                act: Act::QuestEvent(101),
+                act: Act::QuestEvent(101.into()),
                 then: Then::Beat(5),
             },
             say(1, "Wolves hunt at night.", Then::Beat(1)),
@@ -370,7 +370,10 @@ fn calls_then(target: u32, then: u32) -> Beat {
 
 /// Every kind of prompt, with actions, a counter and calls two deep.
 fn turns() -> Symbols {
-    let carried = |key| Check::Item { key, at_least: 1 };
+    let carried = |key: u32| Check::Item {
+        key: key.into(),
+        at_least: 1,
+    };
     let hidden = Offer {
         shown: carried(0),
         ..offer("Show the map.", None, Check::Always, Then::End)
@@ -378,7 +381,7 @@ fn turns() -> Symbols {
     let gray = offer("Pay.", Some("No coin."), carried(1), Then::End);
     let outer = vec![
         say(1, "Start.", Then::Beat(1)),
-        does(Act::AddTag(3), 2),
+        does(Act::AddTag(3.into()), 2),
         say(1, "After.", Then::Beat(3)),
         Beat::Ask {
             into: 0,
@@ -399,18 +402,18 @@ fn turns() -> Symbols {
                 offer("Go in.", None, Check::Always, Then::Beat(7)),
             ],
         },
-        does(Act::PlayCue(1), 8),
+        does(Act::PlayCue(1.into()), 8),
         calls_then(2, 9),
         say(1, "Back, {0}. Visit {#0}.", Then::End),
     ];
     let inner = vec![
         does(Act::Count(0), 1),
-        does(Act::SendEvent(2), 2),
+        does(Act::SendEvent(2.into()), 2),
         calls_then(3, 3),
         say(2, "Inside.", Then::End),
     ];
     let deep = vec![Beat::Do {
-        act: Act::SendEvent(5),
+        act: Act::SendEvent(5.into()),
         then: Then::End,
     }];
     let named = |beats| Dialogue { beats };

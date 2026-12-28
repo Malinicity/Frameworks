@@ -74,8 +74,9 @@ impl Stage<'_> {
         let mut data = EventData::new(self.tag(event)?);
         data.instigator = Some(self.owner);
         data.target = Some(target);
+        let context = self.world.context_from_event(data);
         self.world
-            .try_activate(handle, ActivationContext::from_event(data))
+            .try_activate(handle, context)
             .map(drop)
             .map_err(|_| Refusal::Refused)
     }
@@ -249,5 +250,20 @@ impl ReadView for Reads<'_> {
     #[cfg(not(feature = "quest"))]
     fn quest_state(&self, _: u32) -> u8 {
         0
+    }
+
+    #[cfg(feature = "quest")]
+    fn quest_ready(&self, key: u32) -> bool {
+        let Some(log) = self.quests else {
+            return false;
+        };
+        let quest = quest_core::QuestId(key);
+        // A quest turned in keeps its objectives done, and is not ready again.
+        log.state(quest) == Some(quest_core::QuestState::Active) && log.ready(quest)
+    }
+
+    #[cfg(not(feature = "quest"))]
+    fn quest_ready(&self, _: u32) -> bool {
+        false
     }
 }

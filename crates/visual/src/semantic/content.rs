@@ -1,12 +1,14 @@
 //! What a document holds as data: tables of rows, timelines of keys,
 //! dialogues, state trees, queries, widget trees and animation state machines.
 //!
-//! None is taken from another document: what one of them gives crosses as
+//! Only a table can be taken from another document: it keeps no rows here and
+//! reads those of the document that declares it. What the others give crosses as
 //! the result of a function.
 
 mod animation;
 mod dialogue;
 mod query;
+mod rows;
 mod sheet;
 mod timeline;
 mod tree;
@@ -23,20 +25,23 @@ pub use animation::{
 };
 pub use animation::{BlendAxis, BlendSync, Comparison, StateAlias, transition_sources};
 pub use widget::{
-    Area, Areas, Edges, Extent, Focus, FocusMode, Grip, MAX_WIDGET_DEPTH, MAX_WIDGET_NODES,
-    MouseFilter, SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange, Widget, WidgetClass,
-    WidgetEdit, WidgetError, WidgetFault, WidgetGesture, WidgetNode, WidgetProperty, WidgetSide,
-    WidgetSignal,
+    Area, Areas, ClassSettings, Edges, Extent, Focus, FocusMode, Grip, MAX_GRID_COLUMNS,
+    MAX_WIDGET_DEPTH, MAX_WIDGET_ITEMS, MAX_WIDGET_NODES, Margins, MouseFilter, ScrollBar,
+    SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange, Widget, WidgetClass, WidgetEdit,
+    WidgetError, WidgetFault, WidgetGesture, WidgetNode, WidgetProperty, WidgetSide, WidgetSignal,
 };
+pub use widget::{ITEM_CELL, ITEM_CELL_HINT};
 
 pub use dialogue::{
-    ACTS, Act, Answer, Beat, CHECKS, Check, Dialogue, Field, MAX_ASKED, MAX_BEATS, MAX_LINE,
-    MAX_OFFERS, MAX_QUEUED_ACTIONS, Offer, Part, STATES, Then,
+    ACTS, Act, Answer, Beat, CHECKS, Check, Dialogue, Field, LineMark, MAX_ASKED, MAX_BEATS,
+    MAX_LINE, MAX_OFFERS, MAX_QUEUED_ACTIONS, Offer, Part, STATES, Then,
 };
 pub use query::{
     CURVES, FROM, GENERATORS, MAX_QUERY_POINTS, MAX_QUERY_TESTS, MEASURES, Measure, PICKS, Query,
     QueryCurve, QueryField, QueryGenerator, QueryPick, QueryTest, SPACES, TestPart,
 };
+pub(crate) use rows::carried;
+pub use rows::{RowFault, RowIndex, RowKind, RowPlace, RowRef, RowWrong};
 pub use sheet::{CellError, CellFault};
 pub use timeline::{
     Clock, Curve, Key, Lanes, MAX_KEYS, MAX_LANES, MAX_TRACKS, Timeline, Track, TrackSort,
@@ -49,6 +54,7 @@ pub use tree::{
     VariablePart, WHENS, Weight,
 };
 
+use super::Source;
 use crate::graph::{DataType, Literal, SymbolId};
 use std::collections::BTreeSet;
 
@@ -82,6 +88,9 @@ pub struct PartId(pub u32);
 pub struct Table {
     pub of: SymbolId,
     pub rows: Vec<Row>,
+    /// `Elsewhere` for a table of another document: it holds no rows, and
+    /// names no parts.
+    pub source: Source,
 }
 
 /// The value lists only what differs from the fields of the structure, so a
@@ -98,6 +107,8 @@ pub enum ContentError {
     /// Empty, too long, or with characters that cannot be written.
     RowName,
     RepeatedRow,
+    /// A table of another document holds rows of its own.
+    BorrowedRows,
     /// A row is not a value of the structure of its table.
     RowType,
     TooManyTracks,
@@ -148,6 +159,7 @@ impl ContentError {
     pub const fn message(self) -> &'static str {
         match self {
             Self::TooManyRows => "A table holds at most 4096 rows.",
+            Self::BorrowedRows => "A table of another document holds no rows of its own.",
             Self::RowName => "A row name has 1–64 characters, without control characters.",
             Self::RepeatedRow => "Another row of the table already has that name.",
             Self::RowType => "A row does not hold a value of the structure of its table.",
@@ -219,6 +231,10 @@ impl Table {
     }
 
     pub fn admit(&self) -> Result<(), ContentError> {
+        let borrowed = !self.source.is_here();
+        if self.source.is_engine() || (borrowed && !self.rows.is_empty()) {
+            return Err(ContentError::BorrowedRows);
+        }
         if self.rows.len() > MAX_ROWS {
             return Err(ContentError::TooManyRows);
         }

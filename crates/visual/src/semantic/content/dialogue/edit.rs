@@ -1,14 +1,16 @@
 //! What an editor shows of a beat as fields, and how a field that was typed
 //! changes it. The rules live here so every surface edits alike.
 
+use super::markup::unkeyed;
 use super::{
-    Act, Beat, Check, Dialogue, MAX_ASKED, MAX_BEATS, MAX_NUMBERS, MAX_OFFERS, MAX_WAIT, Offer,
-    Then,
+    Act, Beat, Check, Dialogue, MAX_ASKED, MAX_BEATS, MAX_NUMBERS, MAX_OFFERS, MAX_WAIT,
+    MAX_WEIGHT, Offer, RowRef, Then,
 };
 use crate::graph::SymbolId;
 
 mod check;
 mod offer;
+mod shape;
 mod trade;
 
 pub(in crate::semantic::content) use check::{Slot, change};
@@ -37,12 +39,18 @@ pub enum Part {
     IfValue,
     /// Where a branch leads when its condition does not hold.
     Else,
+    /// The name a line is asked by in a translation; empty for none.
+    LineKey,
+    /// The weight of the way at this place of a random point, and where it leads.
+    Weight(u8),
+    Way(u8),
     /// A part of the answer at this place of an offer.
     Answer(u8, Answer),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Answer {
+    LineKey,
     Text,
     Disabled,
     Shown,
@@ -84,6 +92,14 @@ pub const STATES: [&str; 6] = [
 ];
 const NUMBER: &str = "Write a whole number, zero or more";
 const WHERE: &str = "Write the number of a beat, or end";
+const NAMED: &str = "A line's name is up to 64 letters, digits, '_', '.' or '-'";
+/// What a dialogue asks of a quest: a state, or that it is ready to be turned in.
+const QUEST_ASKS: [&str; 7] = {
+    let [locked, available, active, completed, failed, abandoned] = STATES;
+    [
+        locked, available, active, completed, failed, abandoned, "ready",
+    ]
+};
 
 fn field(part: Part, label: &'static str, value: impl ToString) -> Field {
     Field {
@@ -145,7 +161,8 @@ impl Beat {
                 then,
             } => vec![
                 field(Part::Speaker, "Speaker", speaker),
-                field(Part::Text, "Text", text),
+                field(Part::Text, "Text", unkeyed(text).0),
+                field(Part::LineKey, "Key", unkeyed(text).1),
                 field(Part::Then, "Then", then.said()),
             ],
             Self::Ask { into, then } => vec![
@@ -198,6 +215,15 @@ impl Beat {
                 fields.push(field(Part::Else, "False", otherwise.said()));
                 fields
             }
+            Self::Random { ways } => (0..)
+                .zip(ways)
+                .flat_map(|(at, (weight, then))| {
+                    [
+                        field(Part::Weight(at), "Weight", weight),
+                        field(Part::Way(at), "Then", then.said()),
+                    ]
+                })
+                .collect(),
         }
     }
 
@@ -205,7 +231,8 @@ impl Beat {
     pub fn set(&mut self, part: Part, text: &str) -> Result<(), &'static str> {
         match (self, part) {
             (Self::Say { speaker, .. }, Part::Speaker) => *speaker = whole(text)?,
-            (Self::Say { text: held, .. }, Part::Text) => *held = text.into(),
+            (Self::Say { text: held, .. }, Part::Text) => *held = reworded(held, text),
+            (Self::Say { text: held, .. }, Part::LineKey) => *held = renamed(held, text)?,
             (Self::Ask { into, .. }, Part::Into) => {
                 let held = whole(text)?;
                 if held >= MAX_ASKED {
@@ -230,20 +257,20 @@ impl Beat {
             }
             (Self::Do { act, .. }, Part::Act) => {
                 // A number that was set to zero moves at least one as another kind.
-                let made = Act::make(text, act.key(), act.amount().max(1));
-                let made = made.ok_or("Choose one of the actions")?;
+                let made = act.rekind(text).ok_or("Choose one of the actions")?;
                 *act = slotted(made)?;
             }
             (Self::Do { act, .. }, Part::Key) => {
-                let key = whole(text)?;
-                *act = slotted(act.with(key, act.amount()))?;
+                let key = RowRef::Number(whole(text)?);
+                let made = act.with(key, act.amount()).ok_or(NUMBER)?;
+                *act = slotted(made)?;
             }
             (Self::Do { act, .. }, Part::Count) => {
                 let count: u32 = whole(text)?;
                 if count == 0 && !matches!(act, Act::SetNumber { .. }) {
                     return Err("Move or add at least one");
                 }
-                *act = act.with(act.key(), count);
+                *act = act.with(act.key(), count).ok_or(NUMBER)?;
             }
             (Self::Do { act, .. }, part @ (Part::GiveKey | Part::GiveUnits)) => {
                 *act = act.set_handed(part, text)?;
@@ -252,12 +279,23 @@ impl Beat {
                 let offer = options.get_mut(usize::from(at)).ok_or("No such answer")?;
                 return offer.set(part, text);
             }
-            (Self::Branch { check, .. }, Part::If) => *check = change(*check, Slot::Word, text)?,
-            (Self::Branch { check, .. }, Part::IfKey) => *check = change(*check, Slot::Key, text)?,
+            (Self::Branch { check, .. }, Part::If) => *check = change(check, Slot::Word, text)?,
+            (Self::Branch { check, .. }, Part::IfKey) => *check = change(check, Slot::Key, text)?,
             (Self::Branch { check, .. }, Part::IfValue) => {
-                *check = change(*check, Slot::Value, text)?;
+                *check = change(check, Slot::Value, text)?;
             }
             (Self::Branch { otherwise, .. }, Part::Else) => *otherwise = Then::typed(text)?,
+            (Self::Random { ways }, Part::Weight(at)) => {
+                let weight = whole(text)?;
+                if !(1..=MAX_WEIGHT).contains(&weight) {
+                    return Err("A way weighs from 1 to 1000");
+                }
+                ways.get_mut(usize::from(at)).ok_or("No such way")?.0 = weight;
+            }
+            (Self::Random { ways }, Part::Way(at)) => {
+                let then = Then::typed(text)?;
+                ways.get_mut(usize::from(at)).ok_or("No such way")?.1 = then;
+            }
             (beat, Part::Then) => match beat {
                 Self::Say { then, .. }
                 | Self::Ask { then, .. }
@@ -269,139 +307,32 @@ impl Beat {
                     *then = Then::typed(text)?;
                 }
                 Self::Offer { .. } => return Err("An offer leads on by its answers"),
+                Self::Random { .. } => return Err("A random point leads on by its ways"),
             },
             _ => return Err("That does not belong to this beat"),
         }
         Ok(())
     }
+}
 
-    /// One more answer, when there is room.
-    pub fn add_answer(&mut self) -> bool {
-        let Self::Offer { options } = self else {
-            return false;
-        };
-        if options.len() >= MAX_OFFERS {
-            return false;
-        }
-        options.push(Offer {
-            text: "...".into(),
-            disabled: None,
-            shown: Check::Always,
-            usable: Check::Always,
-            then: Then::End,
-        });
-        true
-    }
-
-    /// Take an answer away, as long as one remains.
-    pub fn remove_answer(&mut self, at: usize) -> bool {
-        let Self::Offer { options } = self else {
-            return false;
-        };
-        if options.len() < 2 || at >= options.len() {
-            return false;
-        }
-        options.remove(at);
-        true
-    }
-
-    fn goes_to(&mut self, mut each: impl FnMut(&mut Then)) {
-        match self {
-            Self::Say { then, .. }
-            | Self::Ask { then, .. }
-            | Self::Wait { then, .. }
-            | Self::Call { then, .. }
-            | Self::Event { then, .. }
-            | Self::Do { then, .. } => each(then),
-            Self::Offer { options } => options.iter_mut().for_each(|offer| each(&mut offer.then)),
-            Self::Branch {
-                then, otherwise, ..
-            } => {
-                each(then);
-                each(otherwise);
-            }
-        }
+/// The new words of a line with the name it had, unless the new words name it.
+fn reworded(held: &str, typed: &str) -> Box<str> {
+    match (unkeyed(typed).1, unkeyed(held).1) {
+        (named, name) if named.is_empty() && !name.is_empty() => keyed(typed, &name),
+        _ => typed.into(),
     }
 }
 
-impl Dialogue {
-    /// A new beat of the kind, at the end. `None` when there is no room or no such kind.
-    pub fn add(&mut self, kind: &str) -> Option<usize> {
-        if self.beats.len() >= MAX_BEATS {
-            return None;
-        }
-        let beat = match kind {
-            "say" => Beat::Say {
-                speaker: 0,
-                text: "...".into(),
-                then: Then::End,
-            },
-            "ask" => Beat::Ask {
-                into: 0,
-                then: Then::End,
-            },
-            "event" => Beat::Event {
-                key: 0,
-                then: Then::End,
-            },
-            "call" => Beat::Call {
-                dialogue: None,
-                then: Then::End,
-            },
-            "wait" => Beat::Wait {
-                millis: 1000,
-                then: Then::End,
-            },
-            "do" => Beat::Do {
-                act: Act::StartQuest(0),
-                then: Then::End,
-            },
-            "branch" => Beat::Branch {
-                check: Check::Tag { key: 0 },
-                then: Then::End,
-                otherwise: Then::End,
-            },
-            "offer" => {
-                let mut beat = Beat::Offer {
-                    options: Vec::new(),
-                };
-                beat.add_answer();
-                beat
-            }
-            _ => return None,
-        };
-        let added = self.beats.len();
-        // What is written in order is said in order: the beat that ended the
-        // conversation now leads to the new one. An offer and a branch name their
-        // ways out themselves.
-        if let Some(last) = self.beats.last_mut()
-            && !matches!(last, Beat::Offer { .. } | Beat::Branch { .. })
-            && let Ok(added) = u32::try_from(added)
-        {
-            last.goes_to(|then| {
-                if *then == Then::End {
-                    *then = Then::Beat(added);
-                }
-            });
-        }
-        self.beats.push(beat);
-        Some(added)
+/// The line under another name; an empty name takes it away.
+fn renamed(held: &str, name: &str) -> Result<Box<str>, &'static str> {
+    let words = unkeyed(held).0;
+    match name.trim() {
+        "" => Ok(words.into()),
+        name if Dialogue::is_line_key(name) => Ok(keyed(&words, name)),
+        _ => Err(NAMED),
     }
+}
 
-    /// Take a beat away. What led to it now ends; the beats after it move up.
-    pub fn remove(&mut self, at: usize) {
-        if at >= self.beats.len() {
-            return;
-        }
-        self.beats.remove(at);
-        for beat in &mut self.beats {
-            beat.goes_to(|then| {
-                *then = match *then {
-                    Then::Beat(to) if to as usize == at => Then::End,
-                    Then::Beat(to) if to as usize > at => Then::Beat(to - 1),
-                    other => other,
-                };
-            });
-        }
-    }
+fn keyed(words: &str, name: &str) -> Box<str> {
+    [words, "{key ", name, "}"].concat().into()
 }

@@ -60,6 +60,7 @@ impl DocumentData {
         });
         let classes = symbols.classes.iter().map(|held| match held.sort {
             ClassSort::Interface => ("interface", &*held.name),
+            ClassSort::Concrete | ClassSort::Abstract if held.ability => ("ability", &*held.name),
             ClassSort::Concrete | ClassSort::Abstract => ("class", &*held.name),
         });
         let contents = symbols.contents.iter().map(|held| match held.what {

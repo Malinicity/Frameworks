@@ -135,6 +135,7 @@ impl Studio {
             (None, None)
         };
         let folder = self.project_folder();
+        self.refresh_borrowed(folder.as_ref());
         let Some(source) = self.workspace.source(folder.as_ref()) else {
             let why = "Two open documents have the identity of one that is imported";
             self.refuse_request(String::from(why));

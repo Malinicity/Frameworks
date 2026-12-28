@@ -3,6 +3,7 @@ use super::tasks::rows_of;
 use super::variables::{offered, variable_now};
 use super::{Named, outline_name, target_now};
 use visual::graph::SymbolId;
+use visual::semantic::RowIndex;
 use visual::semantic::{REMOVED, StateTree, TreeState};
 
 fn shown(held: Option<Named>) -> Option<String> {
@@ -129,7 +130,9 @@ fn a_row_is_chosen_by_its_name_whatever_its_table_counts_from() {
     let symbols = visual::document::decode(text).ok().map(|held| held.symbols);
     assert!(symbols.is_some(), "the sample decodes");
     for reads in [("Attribute", 1), ("Item", 0)] {
-        let rows = symbols.as_ref().map(|held| rows_of(held, reads));
+        let rows = symbols
+            .as_ref()
+            .map(|held| rows_of(&RowIndex::of([held]), reads));
         let first = rows.as_ref().and_then(|rows| rows.first());
         assert_eq!(first.map(|row| row.number), Some(reads.1));
         let name = symbols

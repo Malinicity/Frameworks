@@ -257,3 +257,20 @@ fn an_undo_reports_only_what_it_takes_away() -> Outcome {
     assert_eq!(removed(&back)?, Vec::from(lost));
     Ok(())
 }
+
+#[test]
+fn a_class_is_marked_as_the_graph_of_an_ability_and_back() -> Outcome {
+    let desk = desk()?;
+    let written = || fs::read_to_string(desk.scratch.file("a.fwdoc"));
+    let before = written()?;
+    let edits = r#"{"op":"add_symbol","sort":"class","name":"Strike","as":"strike"},
+        {"op":"set_symbol","symbol":"@strike","ability":true}"#;
+    desk.done("edit_document", &desk.batch(r#","upgrade":true"#, edits)?)?;
+    let marked = written()?;
+    assert_ne!(before, marked);
+    let held = visual::document::decode(&marked).map_err(|error| error.problem.message())?;
+    let classes = &held.symbols.classes;
+    let strike = classes.iter().find(|class| &*class.name == "Strike");
+    assert!(strike.is_some_and(|class| class.ability), "{marked}");
+    Ok(())
+}

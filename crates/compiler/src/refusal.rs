@@ -114,6 +114,8 @@ pub enum Reason {
         why: &'static str,
         part: u32,
     },
+    /// What a graph of an ability, or a use of one, cannot do.
+    Ability(&'static str),
     /// The compiler's own invariants failed. This is a defect of the
     /// compiler, never of the document.
     Internal(&'static str),
@@ -160,6 +162,7 @@ impl Reason {
             Self::Widget { .. } => "FC0035",
             Self::Animation { .. } => "FC0036",
             Self::Unsupported(Unsupported::TimelineOutsideNode) => "FC0037",
+            Self::Ability(_) => "FC0038",
             Self::Internal(_) => "FC0099",
         }
     }
@@ -264,6 +267,7 @@ impl Reason {
             }
             Self::Widget { .. } => "A widget cannot be built as it is.",
             Self::Animation { .. } => "An animation state machine cannot be built as it is.",
+            Self::Ability(_) => "An ability graph cannot be built as it is.",
             Self::Internal(_) => {
                 "The compiler failed an internal check. This is a compiler defect."
             }
@@ -326,6 +330,7 @@ impl std::fmt::Display for Refusal {
         formatter.write_str(": ")?;
         formatter.write_str(self.reason.message())?;
         if let Reason::Internal(what)
+        | Reason::Ability(what)
         | Reason::GameContent(what)
         | Reason::BeatContent { why: what, .. }
         | Reason::StateContent { why: what, .. }

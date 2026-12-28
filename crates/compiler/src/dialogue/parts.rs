@@ -8,12 +8,13 @@ use visual::semantic::{Act, Dialogue, Symbols};
 impl File {
     /// The action as the game runs it: a quest event of a game that is installed names a row
     /// of its table, counted from `Act::FIRST_EVENT`, and is the key the journal hears.
-    pub(super) fn said(&mut self, act: Act) -> Result<String, &'static str> {
+    pub(super) fn said(&mut self, act: &Act) -> Result<String, &'static str> {
         let (Act::QuestEvent(raw), Some(local)) = (act, self.events.as_ref()) else {
             return Ok(action(act));
         };
         let row = raw
-            .checked_sub(Act::FIRST_EVENT)
+            .number()
+            .and_then(|raw| raw.checked_sub(Act::FIRST_EVENT))
             .and_then(|row| usize::try_from(row).ok())
             .filter(|row| local.get(*row) == Some(&true))
             .ok_or(UNKNOWN_EVENT)?;

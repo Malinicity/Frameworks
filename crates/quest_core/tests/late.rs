@@ -158,8 +158,10 @@ fn scene() -> Option<Scene> {
             })
             .ok()?;
     }
+    let catalog = catalog.build().with_schema(5);
+    let catalog = catalog.with_item_names(&[("Herb", HERB), ("Sword", SWORD)]);
     let mut bag = Inventory::new(
-        Rc::new(catalog.build().with_schema(5)),
+        Rc::new(catalog.ok()?),
         Rules {
             grid: Some(Grid {
                 width: 4,
@@ -193,7 +195,11 @@ fn scene() -> Option<Scene> {
         reward: Some(quest_core::RewardId(0)),
     })
     .ok()?;
-    let mut log = QuestLog::new(Rc::new(book.build().ok()?.with_schema(6)));
+    let book = book.build().ok()?.with_schema(6);
+    let book = book.with_quest_names(&[("Gather", QUEST)]).ok()?;
+    let book = book.with_objective_names(&[(QUEST, &["Herbs"])]).ok()?;
+    let book = book.with_level_names(&[("Herbs", HERBS)]).ok()?;
+    let mut log = QuestLog::new(Rc::new(book));
     log.accept(QUEST).ok()?;
     log.set_level(HERBS, 3);
     Some(Scene {

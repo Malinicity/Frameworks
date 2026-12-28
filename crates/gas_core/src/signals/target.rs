@@ -106,14 +106,16 @@ impl TargetData {
 
     /// The aim as one target is told it: its own hits and nobody else's.
     pub fn only(&self, collider: Actor) -> Self {
-        Self {
-            hits: self
-                .hits
-                .iter()
-                .filter(|hit| hit.collider == Some(collider))
-                .copied()
-                .collect(),
-        }
+        let mut told = Self::default();
+        told.keep_only(self, collider);
+        told
+    }
+
+    /// Hold [`TargetData::only`] of `aim`, in the room this one has.
+    pub(crate) fn keep_only(&mut self, aim: &Self, collider: Actor) {
+        let own = aim.hits.iter().filter(|hit| hit.collider == Some(collider));
+        self.hits.clear();
+        self.hits.extend(own.copied());
     }
 
     pub fn has_targets(&self) -> bool {

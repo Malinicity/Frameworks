@@ -23,7 +23,7 @@ mod start;
 
 use std::collections::{BTreeMap, BTreeSet};
 use visual::document::GraphId;
-use visual::graph::{Kind, Node, NodeId, Pin};
+use visual::graph::{Kind, Node, NodeId, Pin, Service};
 use visual::semantic::{Function as Declared, Holding, Purity, Symbols};
 
 /// The inputs of `node` that can be to blame for a fault of it: the object it
@@ -353,6 +353,7 @@ impl<'a, 'i> Builder<'a, 'i> {
         let waits = match kind {
             Kind::Delay | Kind::Await(_) | Kind::Timeline(_) => true,
             Kind::Call(callee) => self.doc.symbols().waits(callee),
+            Kind::Service(service @ Service::Ability(_), _) => service.waits(),
             _ => false,
         };
         let Some(out) = out.filter(|_| !waits) else {

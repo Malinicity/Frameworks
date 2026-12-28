@@ -2,9 +2,10 @@
 
 use allocation_counter::measure;
 use inventory_core::{
-    CatalogBuilder, Grid, Inventory, InventoryError, ItemProtoId, ItemPrototype, Mass, Need, Offer,
-    Placement, Rules, SlotSet, StateSchema,
+    CatalogBuilder, Grid, Inventory, InventoryError, ItemProtoId, ItemPrototype, LoadError, Mass,
+    Need, Offer, Placement, Rules, SlotSet, StateSchema,
 };
+use snapshot::SnapshotError;
 use std::rc::Rc;
 
 const SWORD: ItemProtoId = ItemProtoId(0);
@@ -33,7 +34,14 @@ fn catalog() -> Option<Rc<inventory_core::Catalog>> {
     builder.add(proto((1, 1), 250, 5, &[])?).ok()?;
     builder.add(proto((1, 1), 10, 1, &[])?).ok()?;
     builder.add(proto((4, 1), 1_000, 1, &[])?).ok()?;
-    Some(Rc::new(builder.build().with_schema(5)))
+    let names = [
+        ("Potion", POTION),
+        ("Sword", SWORD),
+        ("Bow", BOW),
+        ("Ring", RING),
+    ];
+    let catalog = builder.build().with_schema(5);
+    Some(Rc::new(catalog.with_item_names(&names).ok()?))
 }
 
 fn grid(width: u8, height: u8, capacity: Option<u32>, max_items: u16) -> Option<Inventory> {
@@ -256,7 +264,7 @@ fn snapshot_round_trip_and_rejects_damage() {
         }
         assert_eq!(
             Inventory::from_bytes(bag.catalog().clone(), rules, &damaged).err(),
-            Some(InventoryError::BadRecord)
+            Some(LoadError::Record(SnapshotError::Damaged))
         );
         let smaller = Rules {
             capacity: Some(Mass(100)),
@@ -264,7 +272,7 @@ fn snapshot_round_trip_and_rejects_damage() {
         };
         assert_eq!(
             Inventory::from_bytes(bag.catalog().clone(), smaller, &bytes).err(),
-            Some(InventoryError::BadRecord)
+            Some(LoadError::TooHeavy)
         );
         Some(())
     });
@@ -399,9 +407,9 @@ fn the_room_of_large_stacks_stops_at_the_largest_number() {
 }
 
 /// A save belongs to the content it was made for: the same shape under another signature, or
-/// under none, is refused, and a bag of content with no signature cannot be saved.
+/// A record names its items, so the signature of the content does not bind it: the names do.
 #[test]
-fn a_save_of_other_content_is_refused() {
+fn a_save_is_bound_to_names_and_not_to_the_signature() {
     check(|| {
         let rules = Rules {
             grid: None,
@@ -412,12 +420,14 @@ fn a_save_of_other_content_is_refused() {
         let mut bag = Inventory::new(Rc::clone(&catalog), rules)?;
         bag.add_units(bag.offer(ItemProtoId(1), 2)?).ok()?;
         let bytes = bag.to_bytes().ok()?;
-        assert!(Inventory::from_bytes(Rc::clone(&catalog), rules, &bytes).is_ok());
         let other = Rc::new((*catalog).clone().with_schema(6));
-        assert!(Inventory::from_bytes(other, rules, &bytes).is_err());
-        let unsigned = Rc::new((*catalog).clone().with_schema(0));
-        assert!(Inventory::from_bytes(Rc::clone(&unsigned), rules, &bytes).is_err());
-        assert!(Inventory::new(unsigned, rules)?.to_bytes().is_err());
+        assert!(Inventory::from_bytes(other, rules, &bytes).is_ok());
+        let renamed = (*catalog).clone().with_item_names(&[("Elixir", POTION)]);
+        let refused = Inventory::from_bytes(Rc::new(renamed.ok()?), rules, &bytes).err()?;
+        assert_eq!(
+            refused,
+            LoadError::Unknown(vec![String::from("item Potion")])
+        );
         Some(())
     });
 }

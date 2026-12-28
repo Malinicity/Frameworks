@@ -1,0 +1,408 @@
+//! What the ability graphs of the game share: what their nodes do to the
+//! world, how the waits of a run are kept and written down, and the one type
+//! that makes a graph an ability of the core.
+
+#[path = "ability_acts.rs"]
+mod acts;
+#[path = "ability_record.rs"]
+mod record;
+
+pub use acts::*;
+pub use record::*;
+
+use record::{put_length, take_length};
+
+use crate::support::{self, Outcome};
+use gas_core::identity::{EntityId, TaskId};
+use gas_core::world::{AbilityCx, Flow, Payload, TaskError, WaitProgress, Wake, World};
+use godot::classes::RefCounted;
+use godot::obj::{Bounds, Gd, GodotClass, bounds};
+use std::rc::Rc;
+
+/// A wait of the current run and where it goes on.
+pub struct Pending<S> {
+    pub task: TaskId,
+    pub spec: Spec,
+    pub step: S,
+    /// Whether an event asked for what it waits for.
+    pub asked: bool,
+}
+
+/// What every graph keeps beside its variables.
+pub struct Run<S> {
+    pub env: Rc<Env>,
+    pub pending: Vec<Pending<S>>,
+    /// Waits read from a record, to be armed again.
+    pub restoring: Vec<(Spec, S, WaitProgress)>,
+    /// Who the event that activated, or woke, the run was about.
+    pub target: Option<EntityId>,
+    /// Whose run it is, once one began.
+    owner: Option<EntityId>,
+    /// Whether the record read had the owner as its target.
+    own_target: bool,
+}
+
+impl<S> Run<S> {
+    pub fn new(env: Rc<Env>) -> Self {
+        Self {
+            env,
+            pending: Vec::new(),
+            restoring: Vec::new(),
+            target: None,
+            owner: None,
+            own_target: false,
+        }
+    }
+}
+
+/// Wait for `spec` and go on at `step`. Nothing waits when the run is over.
+pub fn wait<G: Graph>(
+    cx: &mut AbilityCx<'_>,
+    own: &Gd<G>,
+    spec: Spec,
+    step: G::Step,
+    site: u32,
+) -> Outcome<()> {
+    let env = Rc::clone(&own.bind().held().env);
+    let wait = spec.wait(&env, site)?;
+    match cx.wait(wait) {
+        Ok(task) => {
+            let asked = false;
+            let pending = Pending { task, spec, step, asked };
+            own.clone().bind_mut().held_mut().pending.push(pending);
+            Ok(())
+        }
+        Err(TaskError::Ended) => Ok(()),
+        Err(_) => Err(support::failed(
+            "The actor holds as many waits as its world allows.",
+            site,
+        )),
+    }
+}
+
+/// Send the owner the event that asks for what the wait just armed waits for,
+/// so that an answer given at once is heard. Nothing is asked when the run is
+/// over.
+pub fn ask<G: Graph>(cx: &mut AbilityCx<'_>, own: &Gd<G>, tag: usize, site: u32) -> Outcome<()> {
+    if !cx.is_current() {
+        return Ok(());
+    }
+    let tag = Rc::clone(&own.bind().held().env).tag(tag, site)?;
+    if let Some(pending) = own.clone().bind_mut().held_mut().pending.last_mut() {
+        // The question is not part of a saved run, so a run is not saved while
+        // it has no answer.
+        pending.asked = true;
+    }
+    let owner = cx.entity();
+    let mut event = gas_core::signals::EventData::new(tag);
+    event.instigator = Some(owner);
+    cx.world.send_event(owner, event);
+    Ok(())
+}
+
+/// What makes the instances of one graph.
+pub type Factory = dyn Fn() -> Option<Box<dyn gas_core::world::Ability>>;
+
+pub fn factory<G: Graph>(env: Rc<Env>) -> Rc<Factory> {
+    Rc::new(move || {
+        let instance: Box<dyn gas_core::world::Ability> =
+            Box::new(Adapter::<G>::new(Rc::clone(&env)));
+        Some(instance)
+    })
+}
+
+/// What the events of the core tell the graph.
+#[derive(Clone, Copy, Default)]
+pub struct Told {
+    pub level: f64,
+    pub magnitude: f64,
+    pub from_event: bool,
+    pub has_target: bool,
+    pub cancelled: bool,
+}
+
+#[derive(Clone, Copy)]
+pub enum Event {
+    Activated,
+    InputPressed,
+    InputReleased,
+    Ended,
+    Granted,
+    Removed,
+}
+
+/// What a wait saw, for the part of the graph that goes on.
+#[derive(Clone, Copy, Default)]
+pub struct Woken {
+    pub index: i64,
+    /// Whether a repetition was the last and the wait is over.
+    pub done: bool,
+    pub magnitude: f64,
+    pub confirmed: bool,
+}
+
+/// What a generated graph is to the core.
+pub trait Graph:
+    GodotClass<Base = RefCounted> + Bounds<Declarer = bounds::DeclUser> + Sized + 'static
+{
+    /// Where a run that waits goes on.
+    type Step: Clone;
+    /// Whether the graph listens to its input, and so stays active until it ends.
+    const LISTENS: bool;
+    /// What a saved run was written for.
+    const LAYOUT: u64;
+
+    fn fresh(env: Rc<Env>) -> Gd<Self>;
+    fn held(&self) -> &Run<Self::Step>;
+    fn held_mut(&mut self) -> &mut Run<Self::Step>;
+    fn event(cx: &mut AbilityCx<'_>, this: &Gd<Self>, event: Event, told: Told) -> Outcome<()>;
+    fn step(
+        cx: &mut AbilityCx<'_>,
+        this: &Gd<Self>,
+        step: Self::Step,
+        woken: Woken,
+    ) -> Outcome<()>;
+    fn write(&self, out: &mut Vec<u8>);
+    fn read(&mut self, from: &mut Reader<'_>) -> Option<()>;
+    fn write_step(step: &Self::Step, out: &mut Vec<u8>);
+    fn read_step(from: &mut Reader<'_>) -> Option<Self::Step>;
+}
+
+/// One instance of a graph.
+pub struct Adapter<G: Graph> {
+    graph: Gd<G>,
+}
+
+const RECORD: u8 = 1;
+
+impl<G: Graph> Adapter<G> {
+    pub fn new(env: Rc<Env>) -> Self {
+        Self { graph: G::fresh(env) }
+    }
+
+    fn graph(&self) -> Gd<G> {
+        self.graph.clone()
+    }
+
+    fn told(&self, cx: &AbilityCx<'_>) -> Told {
+        let event = cx.event();
+        Told {
+            level: cx.level(),
+            magnitude: event.map_or(0.0, |event| event.magnitude),
+            from_event: event.is_some(),
+            has_target: event.is_some_and(|event| event.target.is_some()),
+            cancelled: false,
+        }
+    }
+
+    /// A fault of the graph is told and ends the run.
+    fn settle(&self, cx: &mut AbilityCx<'_>, ran: Outcome<()>) {
+        if let Err(fault) = ran {
+            support::report(fault);
+            cx.end(true);
+        }
+    }
+
+    fn call(&self, cx: &mut AbilityCx<'_>, event: Event, told: Told) {
+        let ran = G::event(cx, &self.graph(), event, told);
+        self.settle(cx, ran);
+    }
+
+    fn flow(&self) -> Flow {
+        let graph = self.graph();
+        let graph = graph.bind();
+        let run = graph.held();
+        if !G::LISTENS && run.pending.is_empty() && run.restoring.is_empty() {
+            Flow::Returned
+        } else {
+            Flow::Waiting
+        }
+    }
+
+    fn clear(&self) {
+        let mut graph = self.graph();
+        let mut graph = graph.bind_mut();
+        let run = graph.held_mut();
+        run.pending.clear();
+        run.restoring.clear();
+    }
+}
+
+impl<G: Graph> gas_core::world::Ability for Adapter<G> {
+    fn activate(&self, cx: &mut AbilityCx<'_>) -> Flow {
+        self.clear();
+        let target = cx.event().and_then(|event| event.target);
+        {
+            let mut graph = self.graph();
+            let mut graph = graph.bind_mut();
+            let run = graph.held_mut();
+            run.target = target;
+            run.owner = Some(cx.entity());
+        }
+        let told = self.told(cx);
+        self.call(cx, Event::Activated, told);
+        self.flow()
+    }
+
+    fn resume(&self, cx: &mut AbilityCx<'_>, wake: Wake) -> Flow {
+        let mut graph = self.graph();
+        let step = {
+            let mut held = graph.bind_mut();
+            let pending = &mut held.held_mut().pending;
+            let Some(at) = pending.iter().position(|held| held.task == wake.task) else {
+                drop(held);
+                return self.flow();
+            };
+            match wake.outcome {
+                gas_core::world::Outcome::Progress => pending.get(at).map(|held| held.step.clone()),
+                gas_core::world::Outcome::Succeeded => Some(pending.remove(at).step),
+                gas_core::world::Outcome::Cancelled(_) => {
+                    pending.remove(at);
+                    None
+                }
+            }
+        };
+        if let Some(step) = step {
+            let mut woken = Woken::default();
+            match &wake.payload {
+                Payload::Repeated(index) => woken.index = i64::from(*index),
+                Payload::Event(event) => {
+                    woken.magnitude = event.magnitude;
+                    self.graph().bind_mut().held_mut().target = event.target;
+                }
+                Payload::Confirmed(confirmed) => woken.confirmed = *confirmed,
+                Payload::Attribute { new, .. } => woken.magnitude = *new,
+                Payload::Value(value) => woken.magnitude = *value,
+                _ => {}
+            }
+            woken.done = wake.outcome == gas_core::world::Outcome::Succeeded;
+            let ran = G::step(cx, &graph, step, woken);
+            self.settle(cx, ran);
+        }
+        self.flow()
+    }
+
+    fn active_input_pressed(&self, cx: &mut AbilityCx<'_>) {
+        let told = self.told(cx);
+        self.call(cx, Event::InputPressed, told);
+    }
+
+    fn active_input_released(&self, cx: &mut AbilityCx<'_>) {
+        let told = self.told(cx);
+        self.call(cx, Event::InputReleased, told);
+    }
+
+    fn ended(&self, cx: &mut AbilityCx<'_>, cancelled: bool) {
+        self.clear();
+        let mut told = self.told(cx);
+        told.cancelled = cancelled;
+        self.call(cx, Event::Ended, told);
+    }
+
+    fn granted(&self, cx: &mut AbilityCx<'_>) {
+        let told = self.told(cx);
+        self.call(cx, Event::Granted, told);
+    }
+
+    fn removed(&self, cx: &mut AbilityCx<'_>) {
+        let told = self.told(cx);
+        self.call(cx, Event::Removed, told);
+    }
+
+    fn renew(&mut self) {
+        let env = Rc::clone(&self.graph.bind().held().env);
+        self.graph = G::fresh(env);
+    }
+
+    fn save_run(&self, world: &World) -> Option<Vec<u8>> {
+        let graph = self.graph();
+        let graph = graph.bind();
+        let run = graph.held();
+        // Who the event was about does not survive a load, but the owner does.
+        if run.target.is_some() && run.target != run.owner {
+            return None;
+        }
+        // An event still to be answered would not be asked again after a load.
+        if run.pending.iter().any(|held| held.asked) {
+            return None;
+        }
+        let own = run.target.is_some();
+        let mut out = Vec::new();
+        RECORD.put(&mut out);
+        G::LAYOUT.put(&mut out);
+        own.put(&mut out);
+        graph.write(&mut out);
+        put_length(&mut out, run.pending.len() + run.restoring.len());
+        for held in &run.pending {
+            let progress = world.wait_progress(held.task)?;
+            held.spec.put(&mut out)?;
+            G::write_step(&held.step, &mut out);
+            progress.elapsed.put(&mut out);
+            progress.count.put(&mut out);
+        }
+        for (spec, step, progress) in &run.restoring {
+            spec.put(&mut out)?;
+            G::write_step(step, &mut out);
+            progress.elapsed.put(&mut out);
+            progress.count.put(&mut out);
+        }
+        Some(out)
+    }
+
+    fn load_run(&self, state: &[u8]) -> bool {
+        let mut graph = self.graph();
+        let mut graph = graph.bind_mut();
+        let mut from = Reader(state);
+        let mut read = || {
+            if u8::take(&mut from)? != RECORD || u64::take(&mut from)? != G::LAYOUT {
+                return None;
+            }
+            let own = bool::take(&mut from)?;
+            graph.read(&mut from)?;
+            let count = take_length(&mut from)?;
+            let mut waits = Vec::new();
+            for _ in 0..count {
+                let spec = Spec::take(&mut from)?;
+                let step = G::read_step(&mut from)?;
+                let elapsed = f64::take(&mut from)?;
+                let count = u32::take(&mut from)?;
+                waits.push((spec, step, WaitProgress { elapsed, count }));
+            }
+            from.0.is_empty().then_some((own, waits))
+        };
+        let Some((own, waits)) = read() else {
+            return false;
+        };
+        let run = graph.held_mut();
+        run.own_target = own;
+        run.restoring = waits;
+        true
+    }
+
+    fn restored(&self, cx: &mut AbilityCx<'_>) {
+        let mut graph = self.graph();
+        let (waits, env) = {
+            let mut held = graph.bind_mut();
+            let run = held.held_mut();
+            run.owner = Some(cx.entity());
+            run.target = run.own_target.then(|| cx.entity());
+            (std::mem::take(&mut run.restoring), Rc::clone(&run.env))
+        };
+        let mut ran = Ok(());
+        for (spec, step, progress) in waits {
+            let armed = spec.wait(&env, 0).and_then(|wait| {
+                cx.resume_wait(wait, progress)
+                    .map_err(|_| support::failed("A wait of a saved run could not start again.", 0))
+            });
+            match armed {
+                Ok(task) => {
+                    let asked = false;
+                    let pending = Pending { task, spec, step, asked };
+                    graph.bind_mut().held_mut().pending.push(pending);
+                }
+                Err(fault) => ran = Err(fault),
+            }
+        }
+        self.settle(cx, ran);
+    }
+}

@@ -60,7 +60,7 @@ pub(super) fn leaf(function: &Function) -> bool {
 /// The name a parameter is given: one nobody reads says so.
 pub(super) fn param_name(cx: &Cx<'_>, plan: &Plan, id: LocalId) -> String {
     let function = cx.function;
-    let name = cx.local(id);
+    let name = cx.name(id);
     // The receiver keeps its name for the debugger.
     let first = function.owner.is_some() && function.params.first() == Some(&id);
     if first || plan.mutable.contains(&id) || plan.read.contains(&id) {
@@ -92,17 +92,24 @@ pub(super) fn function(
         texts,
         needs,
         lent: &plan.lent,
+        borrowed: super::ability_shared::borrowed(program, function),
     };
     let own = function.owner.map(|class| {
         let held = ["own: &godot::obj::Gd<", &names.own_path(class), ">"];
         held.concat()
     });
-    let params: Vec<String> = own
+    let params: Vec<String> = super::ability::world(program, function)
         .into_iter()
+        .chain(own)
         .chain(function.params.iter().map(|id| {
             let held = function
                 .local(*id)
                 .map_or_else(String::new, |local| ty::ty(names, &local.ty));
+            let held = if cx.borrowed.contains(id) {
+                ["&", &super::ability_shared::shared(&held)].concat()
+            } else {
+                held
+            };
             let name = param_name(&cx, &plan, *id);
             let name = if plan.mutable.contains(id) {
                 ["mut ", &name].concat()
@@ -136,7 +143,9 @@ pub(super) fn function(
     if function.owner.is_some()
         && let Some(first) = function.params.first()
     {
-        w.line(&["let _ = (&", &cx.local(*first), ", &own);"].concat());
+        let world = super::ability::runs_in_world(program, function);
+        let held = if world { ", &cx" } else { "" };
+        w.line(&["let _ = (&", &cx.local(*first), ", &own", held, ");"].concat());
     }
     timed(w, &cx, number);
     let shown = super::shown::plan(&cx, &plan);
@@ -338,6 +347,14 @@ fn emit_tree(
             part,
             captured,
             site,
+        } if super::ability::runs_in_world(cx.program, cx.function) => {
+            super::ability_nodes::arm(w, cx, (awaited, *part), (captured, *site))?;
+        }
+        Tree::Wait {
+            awaited,
+            part,
+            captured,
+            site,
         } => {
             let class = cx
                 .function
@@ -382,6 +399,9 @@ fn emit_tree(
                 }
                 Awaited::End { what, args } => {
                     super::serve::arm(cx, (class, &field, &tuple), (*what, args), *site)?
+                }
+                Awaited::Ability { .. } => {
+                    return Err(Refusal::internal("a wait of an ability outside an ability"));
                 }
             };
             w.site_line(

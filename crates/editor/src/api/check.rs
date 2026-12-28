@@ -3,7 +3,7 @@
 //! no catalog of an engine is asked.
 
 use super::access::Workspace;
-use super::contract::{DocumentStamp, Refusal, identity, number, object, text};
+use super::contract::{Code, DocumentStamp, Refusal, identity, number, object, text};
 use super::params::Params;
 use super::project::{Listed, read_document};
 use super::query::{count, finding, graph_json, opened, pin_json, restore, symbol_json};
@@ -11,6 +11,7 @@ use builder::Json;
 use compiler::{Generated, Input, Origin, Reason, Refusals, Warning, compile};
 use visual::authoring::Authoring;
 use visual::document::DocumentId;
+use visual::semantic::{RowIndex, Symbols};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Validated {
@@ -166,6 +167,25 @@ fn only_compiled<'a>(
     ]))
 }
 
+/// Whether `other` declares a table whose rows a dialogue or a tree of `held` names, and
+/// that `held` does not declare itself.
+pub(super) fn declares_named(held: &Symbols, other: &Symbols) -> bool {
+    let (own, rows) = (RowIndex::of([held]), RowIndex::of([other]));
+    let mut named = held.contents.iter().flat_map(|held| held.what.rows_named());
+    named.any(|(kind, row)| row.name().is_some() && !own.holds(kind) && rows.holds(kind))
+}
+
+/// The documents one judgement compiles: `held` and what it takes from, and with them
+/// those of `others` that declare the rows it names, as the build of the project reads them.
+fn input<'a>(held: &'a Authoring, others: &'a [Authoring]) -> Result<Input<'a>, Refusals> {
+    let settings = &held.symbols().settings;
+    let declared = |other: &Authoring| declares_named(held.symbols(), other.symbols());
+    if !settings.tool && !settings.excluded && others.iter().any(declared) {
+        return Input::project(std::iter::once(held).chain(others));
+    }
+    Input::capture(held, among(held, others))
+}
+
 /// What `held` is told to lack, given the documents it takes from. Every answer
 /// about diagnostics comes from here, so that all of them agree.
 pub(super) fn judge(held: &Authoring, others: &[Authoring]) -> Judged {
@@ -175,7 +195,7 @@ pub(super) fn judge(held: &Authoring, others: &[Authoring]) -> Judged {
         .iter()
         .map(|held_finding| finding(held_finding, held.symbols()));
     let mut found: Vec<Json> = analysed.collect();
-    let made = Input::capture(held, &documents).and_then(|input| compile(&input));
+    let made = input(held, others).and_then(|input| compile(&input));
     if let Err(refused) = &made {
         let all = refused.all().iter();
         found.extend(all.filter_map(|refusal| only_compiled(refusal, held, &documents)));
@@ -191,8 +211,11 @@ pub(crate) fn validate(workspace: &Workspace, mut params: Params) -> Result<Vali
     if let Some(expected) = expected {
         document.expect(expected)?;
     }
-    let held = restore(&document.path, &data)?;
+    let mut held = restore(&document.path, &data)?;
     let (others, unread) = opened(workspace, &document, &held)?;
+    let loans = held.stale_loans(|id| others.iter().find(|one| one.id() == id));
+    let taken = held.take_again(loans);
+    taken.map_err(|error| Refusal::new(Code::EditRefused, error.message()))?;
     let Judged { mut found, made } = judge(&held, &others);
     let most = workspace.limits().items;
     found.truncate(most);

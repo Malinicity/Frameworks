@@ -20,6 +20,8 @@ use visual::semantic::{
     WidgetProperty, WidgetSide, WidgetSignal,
 };
 
+#[path = "widget_controls.rs"]
+mod controls;
 #[path = "widget_theme.rs"]
 mod theme;
 

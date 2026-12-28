@@ -5,8 +5,10 @@
 //!
 //! The tree is made once, when the instance is ready and after its
 //! `Construction`. At each step the parameters are given the values of the
-//! variables of their names and the root motion is taken. A comparison of a
-//! number is a condition of the tree of its own, given its answer at each step.
+//! variables of their names and the root motion is taken; what a transition
+//! waits for is in `waits` and how fast each thing plays in `pace`. A machine
+//! of the physics step has a tree that the engine does not advance: the
+//! instance advances it at each physics step.
 //!
 //! The engine takes, of the transitions that could be, the one with the lowest
 //! priority number and, of those with the same, the one added last: they are
@@ -16,22 +18,24 @@
 //! `precedence` is the number given here. An alias is one transition from each
 //! state it stands for.
 //!
-//! The notifies and curves of its clips are in `marks`.
+//! The notifies and curves of its clips are in `marks`, and when a machine of
+//! the idle step reads them in `applied`.
 
 use super::imports::Need;
 use super::names::Names;
 use super::ty;
 use super::writer::Writer;
 use crate::ir::{Class, Machine};
-use visual::semantic::{
-    AnimationCondition, AnimationState, AnimationTransition, PartId, transition_sources,
-};
+use visual::semantic::{AnimationState, AnimationTransition, Clock, PartId, transition_sources};
 
+mod applied;
 mod feed;
 mod marks;
 mod motion;
+mod pace;
+mod waits;
 
-pub(super) use feed::{feed, is_fed};
+pub(super) use feed::{fed_at, feed};
 pub(super) use marks::fields;
 
 /// The field that keeps the tree once it is made.
@@ -41,6 +45,7 @@ const NEW: &str = "godot::classes::AnimationNodeStateMachine";
 const CLIP: &str = "godot::classes::AnimationNodeAnimation";
 const JOIN: &str = "godot::classes::AnimationNodeStateMachineTransition";
 const MODES: &str = "godot::classes::animation_node_state_machine_transition::";
+const MANUAL: &str = "godot::classes::animation_mixer::AnimationCallbackModeProcess::MANUAL";
 
 /// The line that makes the tree of `class` under `this`.
 pub(super) fn call(names: &Names<'_>, class: &Class) -> String {
@@ -99,9 +104,13 @@ fn report(w: &mut Writer, told: &str, site: &str) {
 
 fn state(w: &mut Writer, held: &AnimationState, marks: &[marks::Marked<'_>]) {
     let local = ["s", &held.id.0.to_string()].concat();
-    motion::node(w, &local, &held.motion, &|point, clip| {
+    let played = (&held.motion, held.is_reversed());
+    motion::node(w, &local, played, &|point, clip| {
         marks::played(marks, held.id, point, clip)
     });
+    if held.is_paced() {
+        pace::wrap(w, &local);
+    }
     let name = ty::quoted(&held.name);
     w.line(&["machine.add_node(", &name, ", &", &local, ");"].concat());
 }
@@ -125,42 +134,28 @@ fn name_of(machine: &Machine, id: PartId) -> Option<&str> {
     found.map(|held| &*held.name)
 }
 
-/// The condition of the tree that is true while the comparison of `held` holds.
-/// No variable can have this name.
-fn compared(held: PartId) -> String {
-    ["compare-", &held.0.to_string()].concat()
-}
-
 fn transition(w: &mut Writer, machine: &Machine, held: &AnimationTransition) {
     let Some(to) = name_of(machine, held.to) else {
         return;
     };
+    let Some(waited) = waits::condition(machine, held) else {
+        return;
+    };
     let fade = ty::float(held.fade.get());
     let mut set = Vec::from([["held.set_xfade_time(", &fade, " as f32);"].concat()]);
-    let waits = match held.condition {
-        AnimationCondition::Parameter(id) => {
-            let flag = machine.parameters.iter().find(|flag| flag.id == id);
-            let Some(flag) = flag else {
-                return;
-            };
-            Some(flag.name.clone())
-        }
-        AnimationCondition::Compare { .. } => Some(compared(held.id)),
-        AnimationCondition::AtEnd => {
-            let mode = ["held.set_switch_mode(", MODES, "SwitchMode::AT_END);"];
-            set.push(mode.concat());
-            // A clip that loops has no end for the engine without this.
-            set.push(String::from("held.set_break_loop_at_end(true);"));
-            None
-        }
-    };
-    if let Some(name) = waits {
+    if held.waits_for_end() {
+        let mode = ["held.set_switch_mode(", MODES, "SwitchMode::AT_END);"];
+        set.push(mode.concat());
+        // A clip that loops has no end for the engine without this.
+        set.push(String::from("held.set_break_loop_at_end(true);"));
+    }
+    if let Some(name) = waited {
         let name = ty::quoted(&name);
         set.push(["held.set_advance_condition(", &name, ");"].concat());
     }
     let (priority, _) = held.precedence();
     set.push(["held.set_priority(", &priority.to_string(), ");"].concat());
-    for from in transition_sources(&machine.states, *held) {
+    for from in transition_sources(&machine.states, held) {
         join(w, (&from.name, to), &set);
     }
 }
@@ -201,20 +196,27 @@ pub(super) fn write(w: &mut Writer, names: &Names<'_>, class: &Class) {
     }
     w.line("let mut tree = godot::classes::AnimationTree::new_alloc();");
     w.line("tree.set_name(\"AnimationTree\");");
-    if machine.layers.is_empty() {
-        w.line("tree.set_tree_root(&machine);");
-    } else {
+    if pace::in_tree(machine) {
         motion::layers(w, machine, &marks);
         w.line("tree.set_tree_root(&root);");
+    } else {
+        w.line("tree.set_tree_root(&machine);");
     }
     if let Some(root) = &machine.root {
         let track = ty::quoted(&root.track);
         w.line(&["tree.set_root_motion_track(", &track, ");"].concat());
     }
+    if machine.clock == Clock::Physics {
+        w.line(&["tree.set_callback_mode_process(", MANUAL, ");"].concat());
+    }
     w.line("this.clone().add_child(&tree);");
     marks::libraries(w, &marks, &machine.site.number().to_string());
     w.line("tree.set_active(true);");
     motion::weights(w, machine);
+    pace::start(w, machine);
+    if machine.clock == Clock::Idle && feed::reads(machine) {
+        applied::hear(w, machine);
+    }
     feed::start(w, names, class, machine);
     w.line(&["this.clone().bind_mut().", TREE, " = Some(tree);"].concat());
     marks::keep(w, &marks);

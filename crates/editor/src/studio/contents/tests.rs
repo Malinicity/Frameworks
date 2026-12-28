@@ -3,7 +3,9 @@
 mod animations;
 mod branches;
 mod chosen;
+mod documents;
 mod parameters;
+mod queries;
 mod trees;
 mod typed;
 mod widgets;
@@ -204,6 +206,41 @@ fn a_dialogue_is_made_in_its_panel_and_each_gesture_is_one_step() -> Result<(), 
     assert_eq!(options.get(1).map(|offer| offer.then), Some(Then::Beat(1)));
     drop(studio.update(Message::Undo));
     assert_eq!(beats(&studio)?.len(), 3);
+    Ok(())
+}
+
+#[test]
+fn a_random_point_and_a_line_key_are_made_in_the_panel() -> Result<(), GraphError> {
+    use super::TalkMsg;
+    use visual::semantic::{Beat, Part, Then};
+    let mut studio = Studio::new()?;
+    studio.workspace.create()?;
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Dialogue))));
+    drop(studio.update(Message::Search(String::new())));
+    talk(&mut studio, TalkMsg::Add("random"));
+    talk(&mut studio, TalkMsg::Add("say"));
+    talk(&mut studio, TalkMsg::AddAnswer(0));
+    talk(&mut studio, TalkMsg::RemoveAnswer(0, 0));
+    talk(&mut studio, TalkMsg::Type(0, Part::Weight(0), "4".into()));
+    talk(&mut studio, TalkMsg::Commit(0, Part::Weight(0)));
+    talk(&mut studio, TalkMsg::Type(0, Part::Way(1), "1".into()));
+    talk(&mut studio, TalkMsg::Commit(0, Part::Way(1)));
+    talk(
+        &mut studio,
+        TalkMsg::Type(1, Part::LineKey, "npc.hello".into()),
+    );
+    talk(&mut studio, TalkMsg::Commit(1, Part::LineKey));
+    talk(&mut studio, TalkMsg::Type(1, Part::Text, "Hello.".into()));
+    talk(&mut studio, TalkMsg::Commit(1, Part::Text));
+    let held = beats(&studio)?;
+    let ways = vec![(4, Then::End), (1, Then::Beat(1))];
+    assert_eq!(held.first(), Some(&Beat::Random { ways }));
+    let said = Beat::Say {
+        speaker: 0,
+        text: "Hello.{key npc.hello}".into(),
+        then: Then::End,
+    };
+    assert_eq!(held.get(1), Some(&said));
     Ok(())
 }
 

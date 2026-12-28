@@ -13,7 +13,7 @@ fn refusal(message: &str) -> Refusal {
     Refusal::new(Code::EditRefused, message)
 }
 
-/// What the editor offers of `source`: a class, a type or a macro of its own
+/// What the editor offers of `source`: a class, a type, a macro or a table of its own
 /// by identity, or without one the functions that belong to no class.
 fn offered(source: &Authoring, symbol: Option<SymbolId>) -> Result<Refactor, Refusal> {
     let symbols = source.symbols();
@@ -40,7 +40,11 @@ fn offered(source: &Authoring, symbol: Option<SymbolId>) -> Result<Refactor, Ref
     let expansion = symbols.expansion(symbol);
     let own = structure.is_some_and(|held| held.source.is_here())
         || enumeration.is_some_and(|held| held.source.is_here())
-        || expansion.is_some_and(|held| held.source.is_here() && held.parent.is_none());
+        || expansion.is_some_and(|held| held.source.is_here() && held.parent.is_none())
+        || symbols
+            .content(symbol)
+            .and_then(|held| held.table())
+            .is_some_and(|held| held.source.is_here());
     if !own {
         return Err(refusal("That is not something a document offers"));
     }

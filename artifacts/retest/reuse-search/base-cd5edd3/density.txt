@@ -1,0 +1,12 @@
+stack_miss crowd=16 observations=300 operations_per_sample=1 p50=357ns p95=383ns p99=406ns limit=100000ns ok
+stack_hit_at_end crowd=16 observations=300 operations_per_sample=1 p50=253ns p95=288ns p99=322ns limit=100000ns ok
+apply_without_stacking crowd=16 observations=300 operations_per_sample=1 p50=346ns p95=369ns p99=389ns limit=100000ns ok
+remove_stacking crowd=16 observations=300 operations_per_sample=1 p50=101ns p95=125ns p99=146ns limit=100000ns ok
+stack_miss crowd=128 observations=300 operations_per_sample=1 p50=431ns p95=456ns p99=529ns limit=100000ns ok
+stack_hit_at_end crowd=128 observations=300 operations_per_sample=1 p50=291ns p95=323ns p99=360ns limit=100000ns ok
+apply_without_stacking crowd=128 observations=300 operations_per_sample=1 p50=426ns p95=457ns p99=504ns limit=100000ns ok
+remove_stacking crowd=128 observations=300 operations_per_sample=1 p50=148ns p95=160ns p99=184ns limit=100000ns ok
+stack_miss crowd=1000 observations=300 operations_per_sample=1 p50=609ns p95=637ns p99=684ns limit=100000ns ok
+stack_hit_at_end crowd=1000 observations=300 operations_per_sample=1 p50=327ns p95=369ns p99=398ns limit=100000ns ok
+apply_without_stacking crowd=1000 observations=300 operations_per_sample=1 p50=605ns p95=638ns p99=688ns limit=100000ns ok
+remove_stacking crowd=1000 observations=300 operations_per_sample=1 p50=385ns p95=402ns p99=423ns limit=100000ns ok

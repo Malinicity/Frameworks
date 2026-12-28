@@ -201,9 +201,8 @@ impl Work {
         done
     }
 
-    /// What the engine itself states, for a build asked for before anything was
-    /// kept of it: what is only of the editor is refused all the same. It is asked
-    /// once; later builds read what that kept.
+    /// What the engine itself states, for a build asked for before anything was kept of it:
+    /// what is only of the editor is refused all the same. Asked once, later builds read it.
     fn engine_alone(&self) -> Result<Option<Catalog>, String> {
         match (&self.asked.reference, &self.native) {
             (None, Some(native)) => {
@@ -336,6 +335,7 @@ impl Work {
                         }
                     }
                 };
+                self.asked.translated(&parts, &mut done);
                 done.candidate = Some(candidate);
             }
             Err(error) => {

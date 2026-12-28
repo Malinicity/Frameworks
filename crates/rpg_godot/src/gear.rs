@@ -1,9 +1,8 @@
 //! What an item bag does with equipment, and saving.
 
 use crate::bag::ItemBag;
-use crate::content::{current, warn};
+use crate::content::{current, fail, warn};
 use godot::prelude::*;
-use inventory_core::equipment::EquipError;
 use inventory_core::{InventoryError, SlotSet};
 
 #[godot_api(secondary)]
@@ -65,32 +64,41 @@ impl ItemBag {
         if self.at_work() {
             return PackedByteArray::new();
         }
-        let bytes = match (self.gear.as_ref(), self.inventory.as_ref()) {
-            (Some(gear), Some(bag)) => gear
-                .try_borrow()
-                .ok()
-                .and_then(|gear| gear.save_bag(bag).ok()),
+        let saved = match (self.gear.as_ref(), self.inventory.as_ref()) {
+            (Some(gear), Some(bag)) => gear.try_borrow().ok().map(|gear| gear.save_bag(bag)),
             _ => None,
         };
-        bytes.map_or_else(PackedByteArray::new, PackedByteArray::from)
+        match saved {
+            Some(Ok(bytes)) => PackedByteArray::from(bytes),
+            Some(Err(InventoryError::Unnamed)) => {
+                fail(&["RPG: the bag was not saved: an item or a slot has no name."]);
+                PackedByteArray::new()
+            }
+            Some(Err(_)) => {
+                fail(&["RPG: the bag was not saved: it cannot be written as a record."]);
+                PackedByteArray::new()
+            }
+            None => PackedByteArray::new(),
+        }
     }
 
-    /// Replaces the bag and what is worn with a saved record; nothing changes if it is refused.
-    /// A record of the bag alone, from before what is worn was kept, is not taken.
+    /// Replaces the bag and what is worn with a saved record; nothing changes if it is refused,
+    /// and a warning says why. A record of the bag alone, from before what is worn was kept, is
+    /// not taken.
     #[func(gd_self)]
     pub fn load_bytes(mut this: Gd<Self>, bytes: PackedByteArray) -> bool {
         let bytes = bytes.to_vec();
         Self::wear(&mut this, |gear, world, bag, content| {
             match gear.restore_bag(world, bag, &content.kits, &bytes) {
                 Ok(()) => true,
-                Err(EquipError::Inventory(InventoryError::BadRecord)) => {
+                Err(refused) => {
                     warn(&[
-                        "RPG: the record is not one of a bag with what it wears, of this content; ",
-                        "it was not loaded.",
+                        "RPG: the saved bag was not loaded: ",
+                        &refused.to_string(),
+                        ".",
                     ]);
                     false
                 }
-                Err(_) => false,
             }
         })
     }

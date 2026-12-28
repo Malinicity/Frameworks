@@ -18,7 +18,7 @@ const ADDED: &str = "it stops from the next Run";
 /// The type of what a tree holds in a variable that starts as `start`. Only a
 /// flag and the two kinds of number can be read: a place, an actor and what is
 /// read from the game are none of them.
-pub(super) const fn held_type(start: TreeValue) -> DataType {
+pub(super) const fn held_type(start: &TreeValue) -> DataType {
     match start {
         TreeValue::Flag(_) => DataType::Boolean,
         TreeValue::Whole(_) => DataType::Integer,
@@ -45,7 +45,7 @@ pub(in crate::studio) fn readable_variables(
     tree: &StateTree,
 ) -> impl Iterator<Item = (SymbolId, &str)> {
     let held = tree.variables.iter();
-    let held = held.filter(|held| can_be_read(held_type(held.start)));
+    let held = held.filter(|held| can_be_read(held_type(&held.start)));
     held.map(|held| (SymbolId::new(held.id), &*held.name))
 }
 

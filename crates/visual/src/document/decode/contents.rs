@@ -3,12 +3,13 @@
 use super::super::names::{CLOCKS, TRACKS, value};
 use super::super::values::read_typed;
 use super::super::{Dialect, FormatError, Problem};
+use super::interfaces;
 use super::lines::{Line, Lines};
 use super::symbols::identity;
 use super::{admit, reserve};
 use crate::graph::{Float, SymbolId};
 use crate::semantic::{
-    Content, Curve, Held, Key, Lanes, MAX_KEYS, MAX_ROWS, MAX_TRACKS, Row, Symbols, Table,
+    Content, Curve, Held, Key, Lanes, MAX_KEYS, MAX_ROWS, MAX_TRACKS, Row, Source, Symbols, Table,
     Timeline, Track,
 };
 
@@ -26,6 +27,14 @@ pub(super) fn table(
     let id = identity(&mut head)?;
     let name = head.text()?.into_boxed_str();
     let of = SymbolId::new(head.assignment("of=")?);
+    let source = if head.is_done() {
+        Source::Here
+    } else {
+        Source::Elsewhere {
+            origin: interfaces::origin(&mut head)?,
+            parts: Vec::new(),
+        }
+    };
     head.finish()?;
     let mut rows = Vec::new();
     loop {
@@ -34,7 +43,7 @@ pub(super) fn table(
             line.keyword("table")?;
             line.finish()?;
             reserve(&mut symbols.contents, line.number())?;
-            let what = Held::Table(Table { of, rows });
+            let what = Held::Table(Table { of, rows, source });
             symbols.contents.push(Content { id, name, what });
             return Ok(());
         }

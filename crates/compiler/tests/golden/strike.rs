@@ -25,6 +25,10 @@ struct Applies {
 }
 
 impl gas_core::world::Ability for Applies {
+    fn is_stateless(&self) -> bool {
+        true
+    }
+
     fn activate(&self, cx: &mut gas_core::world::AbilityCx<'_>) -> gas_core::world::Flow {
         let Some(needs_target) = cx
             .world

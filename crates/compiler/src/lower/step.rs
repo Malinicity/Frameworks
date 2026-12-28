@@ -20,6 +20,7 @@ impl Builder<'_, '_> {
         }
         match node.kind() {
             Kind::Entry(_) | Kind::Handler(_) => self.begin(at, Pin::Next, site),
+            kind @ Kind::Service(..) if kind.begins() => self.begin(at, Pin::Next, site),
             Kind::Return(_) if frame != Frames::ROOT => self.hand_back(at, site),
             Kind::Return(_) if self.handler => Ok(Term::Return(Vec::new())),
             Kind::Return(_) => {
@@ -134,10 +135,12 @@ impl Builder<'_, '_> {
         }
     }
 
-    /// Whether instances of the class this body belongs to see time pass: only
-    /// a node has a step of its own.
+    /// Whether what this body belongs to sees time pass: a node has a step of
+    /// its own, and an ability is updated by the world it runs in.
     fn steps(&self) -> bool {
+        let symbols = self.doc.symbols();
+        let ability = |class| symbols.class(class).is_some_and(|held| held.ability);
         let owner = self.declared.runs_for();
-        owner.is_some_and(|class| self.doc.symbols().engine_lineage(class).contains(&"Node"))
+        owner.is_some_and(|class| ability(class) || symbols.engine_lineage(class).contains(&"Node"))
     }
 }

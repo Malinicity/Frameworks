@@ -14,8 +14,10 @@ mod with_engine {
     const PROJECT: &str = "config_version=5\n\n[application]\nconfig/name=\"EdgeProbe\"\nrun/main_scene=\"res://main.tscn\"\n";
     const EXTENSION: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = 4.8\n\n[libraries]\nlinux.x86_64 = \"res://libedge_probe.so\"\n";
     const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Probe\" type=\"EdgeProbe\"]\n";
-    /// What a refused activation says: the one error the probe provokes.
+    /// What a refused activation says, and arguments for an undeclared cue: the
+    /// errors the probe provokes.
     const REFUSED: &str = "GAS_Core: the activation was not asked.";
+    const UNDECLARED: &str = "GAS_Core: the cue tag 'Cue.Undeclared' is not declared.";
 
     fn built() -> Result<PathBuf, Box<dyn Error>> {
         let status = Command::new(env!("CARGO"))
@@ -67,7 +69,8 @@ mod with_engine {
         assert!(said.contains("ok probe_passed"), "{said}");
         assert!(!said.contains("FAIL "), "{said}");
         let refused = said.matches(REFUSED).count();
-        assert_eq!(said.matches("ERROR:").count(), refused, "{said}");
+        assert_eq!(said.matches(UNDECLARED).count(), 1, "{said}");
+        assert_eq!(said.matches("ERROR:").count(), refused + 1, "{said}");
         assert!(output.status.success(), "{said}");
         Ok(())
     }

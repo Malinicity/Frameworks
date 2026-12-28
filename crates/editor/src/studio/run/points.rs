@@ -143,7 +143,7 @@ impl Studio {
                 return None;
             };
             let variable = self.tree_variable(target, id)?;
-            return Some(states::held_type(variable.start));
+            return Some(states::held_type(&variable.start));
         }
         let mut documents = self.workspace.documents().iter();
         let document = documents.find(|held| held.id().number() == target.document())?;

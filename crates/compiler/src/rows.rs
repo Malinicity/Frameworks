@@ -14,7 +14,8 @@ pub(crate) fn table<'a>(
         .contents
         .iter()
         .filter_map(|held| match &held.what {
-            Held::Table(table) => Some(table),
+            // A table of another document is content there, not here.
+            Held::Table(table) if table.source.is_here() => Some(table),
             _ => None,
         })
         .filter_map(|table| {
@@ -37,12 +38,7 @@ pub(crate) fn said<'a>(
     let Some(port) = structure.fields.iter().find(|port| *port.name == *field) else {
         return Err("A structure the compiler reads lacks one of its fields.");
     };
-    if let Literal::Record { fields, .. } = row
-        && let Some((_, value)) = fields.iter().find(|(at, _)| *at == port.id)
-    {
-        return Ok(value);
-    }
-    Ok(&port.default)
+    Ok(port.in_row(row))
 }
 
 pub(crate) fn whole(

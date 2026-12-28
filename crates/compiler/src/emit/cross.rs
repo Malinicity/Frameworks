@@ -208,6 +208,16 @@ impl Cross<'_> {
     }
 
     /// `place` as a value of any type.
+    /// The lookup of an object handed over, for a caller that makes the engine's value
+    /// only later: a dead object is a fault whether or not anybody takes it. None for a
+    /// value that is no object itself.
+    pub fn looked_up(&self, ty: &Ty, place: &str) -> Option<String> {
+        match ty {
+            Ty::Object(class, _) => Some(self.object("optional", *class, place)),
+            _ => None,
+        }
+    }
+
     fn loose(&self, ty: &Ty, place: &str) -> String {
         let held = match ty {
             Ty::Enum(_) => ["support::Numbered::number(", place, ")"].concat(),

@@ -213,7 +213,11 @@ fn an_unknown_action_and_a_reference_to_two_files_are_warned_of() -> Result<(), 
         },
     };
     let rows = Vec::from([row]);
-    let what = Box::new(Held::Table(Table { of: item, rows }));
+    let what = Box::new(Held::Table(Table {
+        of: item,
+        rows,
+        source: Default::default(),
+    }));
     studio.refactor(&Refactor::SetContent { id, what }, "");
     let now = told(&studio);
     assert_eq!(now.len(), before + 1, "{now:?}");

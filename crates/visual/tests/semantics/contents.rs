@@ -45,7 +45,11 @@ fn table(fixture: &mut Fixture) -> Made<(SymbolId, SymbolId)> {
         (label.id, Literal::Text("Sword".into())),
     ];
     let rows = vec![row("sword", sword), row("plain", Vec::new())];
-    let what = Box::new(Held::Table(Table { of: item, rows }));
+    let what = Box::new(Held::Table(Table {
+        of: item,
+        rows,
+        source: Default::default(),
+    }));
     fixture.plan_commit(&Refactor::SetContent { id: table, what })?;
     Ok((item, table))
 }
@@ -284,7 +288,11 @@ fn rows_are_read_from_a_spreadsheet_or_refused_cell_by_cell() -> Outcome {
     assert_eq!(faults("").len(), 1);
 
     // What was read is applied whole, and one step back undoes it.
-    let what = Box::new(Held::Table(Table { of: item, rows }));
+    let what = Box::new(Held::Table(Table {
+        of: item,
+        rows,
+        source: Default::default(),
+    }));
     fixture.plan_commit(&Refactor::SetContent { id: table, what })?;
     let count = |fixture: &Fixture| {
         let held = fixture.authoring.symbols().content(table);

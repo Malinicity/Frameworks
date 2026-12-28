@@ -187,6 +187,8 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     needed("revision", Kind::Revision),
                     optional("name", Kind::Text),
                     optional("main_scene", Kind::TextOrNull),
+                    optional("actions", Kind::Actions),
+                    optional("limits", Kind::Capacities),
                     DRY_RUN,
                 ]
             }
@@ -200,6 +202,29 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
             }
         }
         Verb::ListAssets => &[OFFSET, LIMIT],
+        Verb::InspectScene => {
+            &const {
+                [
+                    needed("scene", Kind::Text),
+                    optional("node", Kind::Text),
+                    OFFSET,
+                    LIMIT,
+                ]
+            }
+        }
+        Verb::ComposeScene => {
+            &const {
+                [
+                    needed("scene", Kind::Text),
+                    needed("revision", Kind::Revision),
+                    needed("edits", Kind::SceneEdits),
+                    optional("apply", Kind::Flag),
+                    optional("proposal", Kind::Text),
+                    CONFIRM,
+                ]
+            }
+        }
+        Verb::UndoScene => &const { [optional("redo", Kind::Flag)] },
         Verb::RunGame => {
             &const {
                 [
@@ -286,14 +311,25 @@ const fn about(verb: Verb) -> &'static str {
         Verb::WriteSource => {
             "Write a handwritten .rs file under rust_modules/. Replacing one takes the revision it was read at and confirm. Nothing is compiled or run."
         }
-        Verb::ReadSettings => "The name and main scene of project.godot, with their revision.",
+        Verb::ReadSettings => {
+            "The name, main scene and input actions of project.godot, with their revision."
+        }
         Verb::ChangeSettings => {
-            "Change the name or main scene, as Project Settings does, from the revision they were read at."
+            "Change the name, main scene, input actions or world capacity (limits: a number, or null for the default), as Project Settings does, from the revision they were read at. An action or limit not listed stays; new events take --allow-execute and --godot."
         }
         Verb::CreateProject => {
             "Write a new project in a new folder beside this one. Nothing is opened, run or trusted."
         }
         Verb::ListAssets => "The scenes, resources and imported files of the project.",
+        Verb::InspectScene => {
+            "The nodes of a scene with its revision. With node, what its properties hold; that asks the engine, which takes --allow-execute, --godot and the trust of the project."
+        }
+        Verb::ComposeScene => {
+            "Say what edits would change of a scene, on a copy, from the revision inspect_scene answered. Nothing is written unless apply is true, which takes --allow-edit, the proposal of that answer and confirm when a node is removed."
+        }
+        Verb::UndoScene => {
+            "Take back the scene edits this session applied last, or with redo make them again. A scene that changed since is left as it is."
+        }
         Verb::ReadDrafts => {
             "What editors have not saved of this project's documents. Read only: no draft is claimed or removed."
         }

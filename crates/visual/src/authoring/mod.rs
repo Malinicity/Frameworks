@@ -33,6 +33,7 @@ mod place;
 mod plan;
 mod promises;
 mod references;
+mod refresh;
 mod removal;
 mod replacing;
 mod retarget;
@@ -49,6 +50,7 @@ pub use history::{HISTORY_STEPS, STRUCTURE_STEPS};
 pub use imports::{ImportedClass, MAX_DOCUMENTS, Member, MemberKind};
 pub use interfaces::Interface;
 pub use lending::Loans;
+pub use named::Renaming;
 pub use natives::{Drift, Usage, Use};
 pub use overrides::Inherited;
 pub use place::{Asset, Placing, Whose};
@@ -56,6 +58,7 @@ pub use plan::{
     CaseDraft, Cell, Extraction, Impact, Outcome, Plan, PortDraft, Refactor, TunnelDraft,
 };
 pub use references::{Reference, Referent, Role};
+pub use refresh::Retake;
 pub use replacing::replacements;
 
 use crate::document::{DocumentData, DocumentId, GraphId, MAX_GRAPHS, NamedGraph};

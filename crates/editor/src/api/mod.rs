@@ -14,6 +14,7 @@ mod edit;
 mod export;
 mod files;
 mod graph;
+mod input;
 mod making;
 mod manifests;
 mod params;
@@ -22,6 +23,8 @@ mod project;
 mod query;
 mod recover;
 mod refusal;
+mod scene;
+mod scene_edits;
 mod source;
 mod sync;
 #[cfg(test)]
@@ -110,6 +113,9 @@ fn done(workspace: &Workspace, request: &Request) -> Result<Receipt, Refusal> {
         Verb::Export => return export::export(workspace, params).map(Receipt::Compiled),
         Verb::ListTools => return tools::list(workspace, params).map(Receipt::Compiled),
         Verb::RunTool => return tools::run(workspace, params).map(Receipt::Compiled),
+        Verb::InspectScene => return scene::inspect(workspace, params).map(Receipt::Compiled),
+        Verb::ComposeScene => return scene::compose(workspace, params).map(Receipt::Compiled),
+        Verb::UndoScene => return scene::undo(workspace, params).map(Receipt::Compiled),
     };
     let path = params.text("path")?;
     let expected = params.revision()?;

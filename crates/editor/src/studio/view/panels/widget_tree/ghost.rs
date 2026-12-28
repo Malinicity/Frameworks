@@ -100,7 +100,10 @@ impl Picture<'_> {
         let others: Vec<&Area> = others
             .filter_map(|held| self.places.areas.get(&held.id))
             .collect();
-        let row = class == visual::semantic::WidgetClass::HBox;
+        let row = matches!(
+            class,
+            visual::semantic::WidgetClass::HBox | visual::semantic::WidgetClass::Grid
+        );
         let column = class == visual::semantic::WidgetClass::VBox;
         // Before the one now there, or after the last.
         let (held, after) = match others.get(at) {

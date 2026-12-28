@@ -220,6 +220,7 @@ pub fn changed(
     chosen: Chosen<'_>,
 ) -> Option<(&'static str, AnimationEdit)> {
     let edit = match *message {
+        Msg::Clock(clock) => return Some(("Step changed", AnimationEdit::SetClock(clock))),
         Msg::Plays(count) => {
             let (part, motion) = played(chosen)?;
             set(part, reshaped(machine, motion, count))
@@ -351,7 +352,8 @@ pub fn written(
         | Typed::Priority
         | Typed::ParameterName
         | Typed::ParameterStart
-        | Typed::Against
+        | Typed::Speed
+        | Typed::Against(_)
         | Typed::TryValue(_) => None,
     })
 }

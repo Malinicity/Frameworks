@@ -4,8 +4,8 @@
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
     Act, Beat, Check, Content, Dialogue, Held, Measure, Query, QueryField, QueryGenerator,
-    QueryPick, QueryTest, REMOVED, RulePriority, StateTree, Symbols, TagAsk, TestPart, Then,
-    TreeNeed, TreeRule, TreeState, TreeTask, TreeValue, TreeVariable, TreeWhen,
+    QueryPick, QueryTest, REMOVED, RowRef, RulePriority, StateTree, Symbols, TagAsk, TestPart,
+    Then, TreeNeed, TreeRule, TreeState, TreeTask, TreeValue, TreeVariable, TreeWhen,
 };
 
 #[path = "cases/choices.rs"]
@@ -22,6 +22,15 @@ mod scoped;
 mod variables;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
+
+/// The rows named as the editor names them, by the tables of the document.
+fn named(mut symbols: Symbols) -> Symbols {
+    let rows = visual::semantic::RowIndex::of([&symbols]);
+    for content in &mut symbols.contents {
+        content.what.name_rows(&rows, None);
+    }
+    symbols
+}
 
 /// What the check library of `states_godot` includes: a dialogue and the tree
 /// that runs it, as the compiler writes them.
@@ -116,11 +125,17 @@ fn stall(smith: SymbolId) -> StateTree {
         greet.rules.push(rule(TreeWhen::Failed, 3, Normal));
     }
     if let Some(pay) = tree.states.get_mut(2) {
-        let give = Act::GiveItem { key: 0, count: 2 };
+        let give = Act::GiveItem {
+            key: 0.into(),
+            count: 2,
+        };
         pay.tasks.push(TreeTask::Do(give));
-        pay.tasks.push(TreeTask::Do(Act::StartQuest(0)));
+        pay.tasks.push(TreeTask::Do(Act::StartQuest(0.into())));
         // Nobody has that many keys: it fails, and the state does not.
-        let greedy = Act::TakeItem { key: 0, count: 99 };
+        let greedy = Act::TakeItem {
+            key: 0.into(),
+            count: 99,
+        };
         pay.tasks.push(TreeTask::Do(greedy));
         pay.toggle_optional(2);
         pay.rules.push(rule(TreeWhen::Succeeded, 3, Normal));
@@ -132,7 +147,7 @@ fn stall(smith: SymbolId) -> StateTree {
     tree.variables = vec![TreeVariable {
         id: 0,
         name: "keys".into(),
-        start: TreeValue::Items(0),
+        start: TreeValue::Items(0.into()),
     }];
     tree
 }
@@ -153,13 +168,16 @@ fn chest() -> StateTree {
     }
     if let Some(opened) = tree.states.get_mut(2) {
         opened.asks = Check::Item {
-            key: 0,
+            key: 0.into(),
             at_least: 1,
         };
         opened.tags.push("State.Open".into());
-        let take = Act::TakeItem { key: 0, count: 1 };
+        let take = Act::TakeItem {
+            key: 0.into(),
+            count: 1,
+        };
         opened.tasks.push(TreeTask::Do(take));
-        opened.tasks.push(TreeTask::Do(Act::StartQuest(0)));
+        opened.tasks.push(TreeTask::Do(Act::StartQuest(0.into())));
     }
     tree
 }
@@ -266,17 +284,17 @@ fn triage() -> Result<StateTree, &'static str> {
         TreeVariable {
             id: 0,
             name: "health".into(),
-            start: TreeValue::Ratio(0, 1),
+            start: TreeValue::Ratio(0.into(), 1.into()),
         },
         TreeVariable {
             id: 0,
             name: "rage".into(),
-            start: TreeValue::Attribute(2),
+            start: TreeValue::Attribute(2.into()),
         },
         TreeVariable {
             id: 0,
             name: "keys".into(),
-            start: TreeValue::Items(0),
+            start: TreeValue::Items(0.into()),
         },
     ];
     if let Some(fight) = tree.states.get_mut(1) {
@@ -310,8 +328,8 @@ fn hunt() -> Result<StateTree, &'static str> {
             at_least: one,
         });
         strike.tasks.push(TreeTask::Aim {
-            ability: 0,
-            event: 0,
+            ability: 0.into(),
+            event: 0.into(),
             target: 0,
         });
     }
@@ -428,7 +446,7 @@ fn stalled() -> Symbols {
 }
 
 fn written(symbols: &Symbols) -> Result<String, &'static str> {
-    compiler::content(symbols)?.ok_or("nothing was written")
+    compiler::content(&named(symbols.clone()))?.ok_or("nothing was written")
 }
 
 #[test]
@@ -521,11 +539,14 @@ fn a_state_names_rows_the_tables_of_the_game_hold() -> Outcome {
             name: "Stall".into(),
             what: Held::StateTree(tree),
         });
-        compiler::content(&symbols)
+        compiler::content(&named(symbols))
     };
     let takes = |key| {
         let mut root = state("Root", None);
-        let act = Act::TakeItem { key, count: 1 };
+        let act = Act::TakeItem {
+            key: RowRef::Number(key),
+            count: 1,
+        };
         root.tasks.push(TreeTask::Do(act));
         root
     };
@@ -536,7 +557,7 @@ fn a_state_names_rows_the_tables_of_the_game_hold() -> Outcome {
         let mut root = state("Root", None);
         root.pick = visual::semantic::TreePick::Highest;
         let mut child = state("A", Some(0));
-        child.score = visual::semantic::TreeScore::Attribute(row);
+        child.score = visual::semantic::TreeScore::Attribute(RowRef::Number(row));
         let tree = StateTree {
             states: vec![root, child],
             ..StateTree::default()
@@ -547,7 +568,7 @@ fn a_state_names_rows_the_tables_of_the_game_hold() -> Outcome {
             name: "Stall".into(),
             what: Held::StateTree(tree),
         });
-        compiler::content(&symbols)
+        compiler::content(&named(symbols))
     };
     assert!(scored(1)?.is_some());
     assert_eq!(
@@ -558,7 +579,10 @@ fn a_state_names_rows_the_tables_of_the_game_hold() -> Outcome {
     );
     let asks = |key| {
         let mut root = state("Root", None);
-        root.asks = Check::Attribute { key, at_least: 1 };
+        root.asks = Check::Attribute {
+            key: RowRef::Number(key),
+            at_least: 1,
+        };
         root
     };
     let none = Err(
@@ -643,23 +667,23 @@ fn a_variable_read_from_the_game_names_a_row_the_tables_hold() -> Outcome {
             name: "Stall".into(),
             what: Held::StateTree(tree),
         });
-        compiler::content(&symbols)
+        compiler::content(&named(symbols))
     };
-    let written = with(TreeValue::Ready(0))?.ok_or("nothing written")?;
+    let written = with(TreeValue::Ready(0.into()))?.ok_or("nothing written")?;
     assert!(written.contains("(0, Derived::Ready(0))"), "{written}");
     assert_eq!(
-        with(TreeValue::Ready(999)),
+        with(TreeValue::Ready(999.into())),
         Err("A state names an ability that is not in the table of abilities.")
     );
     assert_eq!(
-        with(TreeValue::Items(999)),
+        with(TreeValue::Items(999.into())),
         Err("A state names an item that is not in the table of items.")
     );
     let none = Err(
         "A state asks for an attribute that is not in the table of attributes. Attributes count from 1.",
     );
-    assert_eq!(with(TreeValue::Attribute(0)), none);
-    assert_eq!(with(TreeValue::Ratio(1, 999)), none);
+    assert_eq!(with(TreeValue::Attribute(0.into())), none);
+    assert_eq!(with(TreeValue::Ratio(1.into(), 999.into())), none);
     Ok(())
 }
 

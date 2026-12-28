@@ -52,7 +52,11 @@ impl World {
         }
     }
 
-    fn prepare_restore(&self, entity: EntityId, saved: &mut Saved) -> Result<Built, RestoreError> {
+    fn prepare_restore(
+        &mut self,
+        entity: EntityId,
+        saved: &mut Saved,
+    ) -> Result<Built, RestoreError> {
         let held = self.accepting(entity).ok_or(RestoreError::Gone)?;
         if let Some(queue) = &saved.queue {
             let fits = queue.commands.len() <= usize::from(self.limits.commands)

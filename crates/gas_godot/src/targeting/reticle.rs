@@ -1,9 +1,14 @@
 //! The mark that shows where an aim falls. A game gives it a look by adding
 //! children and listening to `redrawn`.
 
+use crate::Tell;
 use gas_core::signals::{Place, TargetData};
 use godot::classes::{INode2D, INode3D, Node2D, Node3D};
 use godot::prelude::*;
+
+crate::signal_names! {
+    struct Signals { redrawn }
+}
 
 #[derive(GodotClass)]
 #[class(init, base=Node3D)]
@@ -16,6 +21,7 @@ pub struct TargetReticle3D {
     faces_source: bool,
     #[var(set = set_radius)]
     radius: f32,
+    signals_named: Signals,
 }
 
 #[godot_api]
@@ -26,23 +32,27 @@ impl TargetReticle3D {
     #[func]
     fn set_valid(&mut self, value: bool) {
         self.valid = value;
-        self.signals().redrawn().emit();
+        self.redraw();
     }
 
     #[func]
     fn face_source(&mut self, value: bool) {
         self.faces_source = value;
-        self.signals().redrawn().emit();
+        self.redraw();
     }
 
     #[func]
     fn set_radius(&mut self, value: f32) {
         self.radius = value;
-        self.signals().redrawn().emit();
+        self.redraw();
     }
 }
 
 impl TargetReticle3D {
+    fn redraw(&mut self) {
+        self.tell(self.signals_named.redrawn.clone(), |_| []);
+    }
+
     /// Move to the first place the aim holds in space.
     pub fn follow(&mut self, data: &TargetData) {
         let spot = data.hits().iter().find_map(|hit| match hit.place {
@@ -54,7 +64,7 @@ impl TargetReticle3D {
         if let (Some(spot), true) = (spot, self.base().is_inside_tree()) {
             self.base_mut().set_global_position(spot);
         }
-        self.signals().redrawn().emit();
+        self.redraw();
     }
 }
 
@@ -72,6 +82,7 @@ pub struct TargetReticle2D {
     faces_source: bool,
     #[var(set = set_radius)]
     radius: f32,
+    signals_named: Signals,
 }
 
 #[godot_api]
@@ -82,23 +93,27 @@ impl TargetReticle2D {
     #[func]
     fn set_valid(&mut self, value: bool) {
         self.valid = value;
-        self.signals().redrawn().emit();
+        self.redraw();
     }
 
     #[func]
     fn face_source(&mut self, value: bool) {
         self.faces_source = value;
-        self.signals().redrawn().emit();
+        self.redraw();
     }
 
     #[func]
     fn set_radius(&mut self, value: f32) {
         self.radius = value;
-        self.signals().redrawn().emit();
+        self.redraw();
     }
 }
 
 impl TargetReticle2D {
+    fn redraw(&mut self) {
+        self.tell(self.signals_named.redrawn.clone(), |_| []);
+    }
+
     /// Move to the first place the aim holds on the plane.
     pub fn follow(&mut self, data: &TargetData) {
         let spot = data.hits().iter().find_map(|hit| match hit.place {
@@ -108,7 +123,7 @@ impl TargetReticle2D {
         if let (Some(spot), true) = (spot, self.base().is_inside_tree()) {
             self.base_mut().set_global_position(spot);
         }
-        self.signals().redrawn().emit();
+        self.redraw();
     }
 }
 

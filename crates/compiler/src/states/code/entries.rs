@@ -70,7 +70,7 @@ impl Tree<'_> {
         let read = self.read_below(at);
         let starts = fresh.iter().filter(|variable| read.contains(variable));
         let starts = starts.filter_map(|variable| {
-            let start = self.tree.variables.get(usize::from(*variable))?.start;
+            let start = &self.tree.variables.get(usize::from(*variable))?.start;
             let (place, start) = (variable.to_string(), super::literal(start));
             Some(text(&["(", &place, ", ", &start, ")"]))
         });
@@ -141,7 +141,7 @@ impl Tree<'_> {
         if state.asks != Check::Always {
             body.push_str(&text(&[
                 "    let held = ",
-                &read("facts", state.asks),
+                &read("facts", &state.asks),
                 ";\n    if !held {\n        return None;\n    }\n",
             ]));
         }
@@ -176,7 +176,7 @@ impl Tree<'_> {
         let calls: Vec<String> = calls.collect();
         let paths = text(&["    let paths = [", &calls.join(", "), "];\n"]);
         let chosen = if state.pick == TreePick::Highest {
-            let scores = slice(children.iter().map(|(_, child)| score(child.score)));
+            let scores = slice(children.iter().map(|(_, child)| score(&child.score)));
             text(&["    states_core::best(&paths, ", &scores, ")\n"])
         } else {
             let weights = slice(children.iter().map(|(_, child)| child.weight.0.to_string()));
@@ -187,7 +187,7 @@ impl Tree<'_> {
 }
 
 /// What a child is worth, as the facts read it.
-fn score(score: TreeScore) -> String {
+fn score(score: &TreeScore) -> String {
     match score {
         TreeScore::None => String::from("0.0_f64"),
         TreeScore::Variable(variable) => text(&["facts.value(", &variable.to_string(), ")"]),

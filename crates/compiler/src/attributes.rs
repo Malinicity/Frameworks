@@ -55,17 +55,12 @@ fn bound<'a>(structure: &'a Structure, row: &'a Row) -> Result<Option<Bound<'a>>
     }))
 }
 
-/// Every limit names an attribute of the table, and none leads back to itself.
+/// No limit leads back to the attribute it limits.
 fn limits(bounds: &[Bound<'_>], rows: &[Row]) -> Result<(), &'static str> {
     for held in bounds {
         let mut at = held.ceiling;
         let mut hops = 0;
         while !at.is_empty() {
-            if !rows.iter().any(|row| &*row.name == at) {
-                return Err(
-                    "MaxAttribute names an attribute that is not in the table of attributes.",
-                );
-            }
             hops += 1;
             if at == held.name || hops > rows.len() {
                 return Err("MaxAttribute of an attribute may not lead back to it.");

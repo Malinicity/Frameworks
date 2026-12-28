@@ -161,7 +161,23 @@ pub(super) fn whole(workspace: &Workspace) -> Result<Vec<Authoring>, Refusal> {
         held.push(document);
         paths.push(stamp.path);
     }
+    refresh(&mut held)?;
     Ok(held)
+}
+
+/// Take again, in memory, the types, macros and tables that each document
+/// borrows from another and that changed there, as the editor does when it
+/// opens one. The files are left as they are.
+fn refresh(held: &mut [Authoring]) -> Result<(), Refusal> {
+    let loans = held
+        .iter()
+        .map(|document| document.stale_loans(|id| held.iter().find(|one| one.id() == id)));
+    let loans: Vec<_> = loans.collect();
+    for (document, loans) in held.iter_mut().zip(loans) {
+        let taken = document.take_again(loans);
+        taken.map_err(|error| Refusal::new(Code::EditRefused, error.message()))?;
+    }
+    Ok(())
 }
 
 /// The documents that were read, and those that could not be.

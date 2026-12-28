@@ -3,8 +3,9 @@
 
 use crate::fail;
 use crate::runner::StateTreeRunner;
+use gas_godot::Tell;
 use godot::prelude::*;
-use states_core::{EventId, Finished, MAX_TASKS, PostError, Report, StateId, TreeCode};
+use states_core::{EventId, Finished, MAX_TASKS, PostError, Report, StateId};
 
 impl StateTreeRunner {
     /// Give the tree what arrived while it was lent out.
@@ -51,22 +52,22 @@ impl StateTreeRunner {
             }
         }
         self.lent = false;
+        // Named before anybody hears, as a listener may bind another tree.
+        let started = news.map(|held| held.and_then(|(_, _, task)| self.texts.task(task?)));
         let after = self.leaf();
         if after.is_some() && after != before {
-            let name = self.name_of(after);
-            self.signals().state_changed().emit(&name);
+            self.tell(self.signals_named.state_changed.clone(), |this| {
+                [this.name_of(after).to_variant()]
+            });
         }
-        let code = self.code;
-        for (_, _, task) in news.into_iter().flatten() {
+        for name in started.into_iter().flatten() {
             // A listener stopped or replaced the run these were collected for.
             if self.turn != turn {
                 break;
             }
-            let names = code.map(TreeCode::task_names);
-            let name = task.and_then(|task| names?.get(usize::from(task)));
-            if let Some(name) = name {
-                self.signals().task_started().emit(&GString::from(*name));
-            }
+            self.tell(self.signals_named.task_started.clone(), |_| {
+                [name.to_variant()]
+            });
         }
         if let Some(report) = report
             && self.turn == turn
@@ -87,8 +88,9 @@ impl StateTreeRunner {
             if self.turn != turn {
                 break;
             }
-            let name = self.name_of(Some(state));
-            self.signals().task_ended().emit(&name, ok);
+            self.tell(self.signals_named.task_ended.clone(), |this| {
+                [this.name_of(Some(state)).to_variant(), ok.to_variant()]
+            });
         }
         // Keep the room for the next ones.
         if self.ended.is_empty() {
@@ -103,13 +105,12 @@ impl StateTreeRunner {
         let turn = self.turn;
         let finished = report.finished;
         let left = finished.and_then(|_| self.run.as_mut().map(|run| run.cancel_events()));
-        if let Some(event) = report.unhandled {
-            let name = self
-                .code
-                .and_then(|code| code.event_names().get(usize::from(event.0)));
-            if let Some(name) = name {
-                self.signals().event_unhandled().emit(&GString::from(*name));
-            }
+        if let Some(event) = report.unhandled
+            && let Some(name) = self.texts.event(event.0)
+        {
+            self.tell(self.signals_named.event_unhandled.clone(), |_| {
+                [name.to_variant()]
+            });
         }
         let Some(finished) = finished else {
             return;
@@ -123,13 +124,18 @@ impl StateTreeRunner {
         if let Finished::Failed(cause) = finished
             && self.turn == turn
         {
-            let state = self.name_of(Some(cause.state));
-            let task = i64::from(cause.task);
-            self.signals().failed().emit(&state, task);
+            self.tell(self.signals_named.failed.clone(), |this| {
+                [
+                    this.name_of(Some(cause.state)).to_variant(),
+                    i64::from(cause.task).to_variant(),
+                ]
+            });
         }
         if self.turn == turn {
             let succeeded = finished == Finished::Succeeded;
-            self.signals().finished().emit(succeeded);
+            self.tell(self.signals_named.finished.clone(), |_| {
+                [succeeded.to_variant()]
+            });
         }
     }
 }

@@ -8,11 +8,11 @@
 
 use super::consts::constant;
 use super::frames::FrameId;
-use super::function::Builder;
+use super::function::{At, Builder};
 use crate::ir::{Arithmetic, Atom, Rounding, Rvalue, Stmt, Ty};
 use crate::origin::Origin;
 use crate::refusal::{Reason, Refusal, Unsupported};
-use visual::graph::{DataType, Kind, Literal, NodeId, Operation, Pin, ValueType};
+use visual::graph::{DataType, Kind, Literal, NodeId, Operation, Pin, Service, ValueType};
 use visual::semantic::{Access, Scope};
 
 /// How many pure nodes may feed one another in a chain. Each level takes
@@ -162,6 +162,15 @@ impl Builder<'_, '_> {
             Kind::Several(several) => self.several((frame, from), several, site),
             Kind::Reference(function) => self.callable((frame, from), function, site),
             Kind::Row(table) => self.row((frame, from), table, out, site),
+            Kind::Service(Service::Ability(node), _) => {
+                let at = At {
+                    frame,
+                    node: from,
+                    entry: None,
+                    rest: self.rest,
+                };
+                self.ability_read(at, node, site)
+            }
             Kind::Rows(table) => self.rows(table, site),
             Kind::Timeline(timeline) => self.sample(timeline, out, site),
             Kind::Refer(refer) => self.refer((frame, from), refer, site),

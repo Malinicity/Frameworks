@@ -140,7 +140,13 @@ impl Authoring {
             }
             let (given, changed) = node.conformed(|value| draft.symbols.conform(value));
             if changed > 0 {
-                rewrite.given.push((node.id(), given));
+                let mut held = rewrite.given.iter_mut();
+                match held.find(|(id, _)| *id == node.id()) {
+                    Some((_, pending)) => {
+                        *pending = pending.changed(|value| draft.symbols.conform(value));
+                    }
+                    None => rewrite.given.push((node.id(), given)),
+                }
                 impact.values += changed;
             }
             let Some(held) = node.literal() else {

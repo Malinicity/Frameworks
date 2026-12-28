@@ -31,7 +31,7 @@ fn smith() -> Dialogue {
                         "Trade.",
                         Check::Always,
                         Check::Item {
-                            key: 0,
+                            key: 0.into(),
                             at_least: 2,
                         },
                         Then::Beat(2),
@@ -41,9 +41,9 @@ fn smith() -> Dialogue {
             },
             Beat::Do {
                 act: Act::Trade {
-                    key: 0,
+                    key: 0.into(),
                     count: 2,
-                    give: 2,
+                    give: 2.into(),
                     units: 1,
                 },
                 then: Then::Beat(3),
@@ -119,7 +119,10 @@ fn a_dialogue_that_cannot_be_run_is_refused_and_changes_nothing() -> Outcome {
     wrong.push(spare);
     let mut huge = smith();
     huge.beats[3] = Beat::Do {
-        act: Act::GiveItem { key: 2, count: 0 },
+        act: Act::GiveItem {
+            key: 2.into(),
+            count: 0,
+        },
         then: Then::End,
     };
     wrong.push(huge);
@@ -204,6 +207,7 @@ fn a_beat_says_its_fields_and_takes_them_back_typed() -> Outcome {
         [
             ("Speaker", "1".into()),
             ("Text", "Welcome to the forge.".into()),
+            ("Key", String::new()),
             ("Then", "1".into())
         ]
     );
@@ -225,7 +229,10 @@ fn a_beat_says_its_fields_and_takes_them_back_typed() -> Outcome {
     assert_eq!(
         *act,
         Beat::Do {
-            act: Act::GiveItem { key: 0, count: 3 },
+            act: Act::GiveItem {
+                key: 0.into(),
+                count: 3
+            },
             then: Then::Beat(3)
         }
     );
@@ -233,7 +240,7 @@ fn a_beat_says_its_fields_and_takes_them_back_typed() -> Outcome {
     assert_eq!(
         *act,
         Beat::Do {
-            act: Act::StartQuest(0),
+            act: Act::StartQuest(0.into()),
             then: Then::Beat(3)
         }
     );
@@ -244,8 +251,11 @@ fn a_beat_says_its_fields_and_takes_them_back_typed() -> Outcome {
         return Err("no offer".into());
     };
     assert_eq!(
-        options.first().map(|o| o.usable),
-        Some(Check::Quest { key: 0, state: 2 })
+        options.first().map(|o| o.usable.clone()),
+        Some(Check::Quest {
+            key: 0.into(),
+            state: 2
+        })
     );
     Ok(())
 }
@@ -260,8 +270,11 @@ fn a_quest_condition_is_named_by_the_state_it_waits_for() -> Outcome {
         return Err("no offer".into());
     };
     assert_eq!(
-        options.first().map(|o| o.usable),
-        Some(Check::Quest { key: 0, state: 2 })
+        options.first().map(|o| o.usable.clone()),
+        Some(Check::Quest {
+            key: 0.into(),
+            state: 2
+        })
     );
     let fields = offer.fields();
     let state = fields
@@ -379,7 +392,10 @@ fn say_then(then: Then) -> Beat {
 
 fn act(then: Then) -> Beat {
     Beat::Do {
-        act: Act::GiveItem { key: 2, count: 1 },
+        act: Act::GiveItem {
+            key: 2.into(),
+            count: 1,
+        },
         then,
     }
 }
@@ -442,9 +458,9 @@ fn a_run_of_actions_is_held_to_what_the_game_takes_at_once() -> Outcome {
 fn trade(then: Then) -> Beat {
     Beat::Do {
         act: Act::Trade {
-            key: 0,
+            key: 0.into(),
             count: 2,
-            give: 2,
+            give: 2.into(),
             units: 1,
         },
         then,
@@ -479,9 +495,9 @@ fn a_trade_says_both_of_its_sides_and_refuses_zero() -> Outcome {
         beat,
         Beat::Do {
             act: Act::Trade {
-                key: 0,
+                key: 0.into(),
                 count: 2,
-                give: 1,
+                give: 1.into(),
                 units: 3
             },
             then: Then::Beat(1)
@@ -572,9 +588,9 @@ fn a_trade_is_alone_in_its_run_and_a_line_or_the_end_follows_it() -> Outcome {
     // Nothing of it is a trade of nothing.
     let nothing = Beat::Do {
         act: Act::Trade {
-            key: 0,
+            key: 0.into(),
             count: 0,
-            give: 2,
+            give: 2.into(),
             units: 1,
         },
         then: Then::End,

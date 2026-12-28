@@ -52,7 +52,7 @@ fn draft(
         to,
         fade: Float::new(0.25).ok_or("not finite")?,
         priority,
-        condition,
+        when: vec![condition],
     })
 }
 
@@ -741,6 +741,87 @@ fn a_space_is_gridded_smoothed_and_synced_and_a_layer_names_branches() -> Outcom
             refused(&fixture, id, set(&space)),
             Some(AnimationError::Space.message())
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn speeds_and_several_conditions_are_kept_under_the_newest_schema() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let (held, speed, _) = ruled(&mut fixture)?;
+    let id = held.id;
+    let half = Float::new(0.5).ok_or("not finite")?;
+    let paced = |state, speed, parameter| AnimationEdit::SetSpeed {
+        state,
+        speed,
+        parameter,
+    };
+    edit(&mut fixture, id, paced(held.walk, half, None))?;
+    edit(&mut fixture, id, paced(held.run, Float::ONE, Some(speed)))?;
+    edit(
+        &mut fixture,
+        id,
+        AnimationEdit::SetSpeedParameter(Some(speed)),
+    )?;
+    let mut waits = draft(held.idle, held.walk, 0, AnimationCondition::AtEnd)?;
+    waits.when.push(AnimationCondition::Not(held.moving));
+    let joined = made(
+        &mut fixture,
+        id,
+        AnimationEdit::AddTransition(waits.clone()),
+    )?;
+    let text = written(&fixture)?;
+    assert!(text.starts_with("frameworks-document 20\n"), "{text}");
+    for record in ["\npace ", "\nspeed ", " at-end unless="] {
+        assert!(text.contains(record), "{record}: {text}");
+    }
+    // A state is given its speed once.
+    let line = text.lines().find(|line| line.starts_with("speed "));
+    let line = [line.ok_or("no speed")?, "\n"].concat();
+    let twice = text.replacen(&line, &line.repeat(2), 1);
+    assert!(decode(&twice).is_err(), "a speed said twice");
+
+    // A speed below zero plays backwards and is kept, a parameter of one is a
+    // number, and a transition waits for one thing at least, each once.
+    let below = Float::new(-1.0).ok_or("not finite")?;
+    edit(&mut fixture, id, paced(held.walk, below, None))?;
+    let text = written(&fixture)?;
+    assert!(text.starts_with("frameworks-document 20\n"), "{text}");
+    let kept = machine(&fixture, id)?;
+    let walk = kept.state(held.walk).ok_or("no state")?;
+    assert_eq!((walk.speed, walk.is_reversed()), (below, true));
+    let flag = paced(held.walk, half, Some(held.moving));
+    let told = refused(&fixture, id, flag);
+    assert_eq!(told, Some(AnimationError::Missing.message()));
+    for when in [
+        Vec::new(),
+        vec![AnimationCondition::AtEnd, AnimationCondition::AtEnd],
+    ] {
+        let draft = TransitionDraft {
+            when,
+            ..waits.clone()
+        };
+        let what = AnimationEdit::SetTransition {
+            transition: joined,
+            draft,
+        };
+        let told = refused(&fixture, id, what);
+        assert_eq!(told, Some(AnimationError::Transition.message()));
+    }
+
+    // All it waits for has to hold.
+    let model = machine(&fixture, id)?;
+    let still = |_| Some(ParameterValue::Flag(false));
+    let taken = model.winner(held.idle, still, true).map(|held| held.id);
+    assert_eq!(taken, Some(joined));
+    assert!(model.winner(held.idle, still, false).is_none());
+
+    // What is removed stays named and is said at the part that names it.
+    edit(&mut fixture, id, AnimationEdit::RemoveParameter(speed))?;
+    let faults = machine(&fixture, id)?.faults();
+    // The state's at its part, the whole machine's by itself.
+    for fault in [AnimationFault::Parameter(held.run), AnimationFault::Pace] {
+        assert!(faults.contains(&fault), "{faults:?}");
     }
     Ok(())
 }

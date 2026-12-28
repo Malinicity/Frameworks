@@ -214,6 +214,8 @@ impl Source<'_> {
         let parameters = parameters.map(|held| self.fed(class, held));
         let machine = Machine {
             player: String::from(&*self.held.player),
+            clock: self.held.clock,
+            speed_parameter: self.held.speed_parameter,
             states: self.held.states.clone(),
             entry: self.held.entry,
             transitions: self.held.transitions.clone(),

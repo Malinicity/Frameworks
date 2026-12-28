@@ -209,21 +209,28 @@ pub(super) fn preflight(project: &Path, batch: &Batch) -> Result<(), String> {
             ));
         }
     }
-    for held in &batch.files {
-        let path = builder::contained(project, &held.path).map_err(|error| error.to_string())?;
-        let now = bounded(&path, LIMIT).map_err(|error| error.to_string())?;
-        if now != held.before {
-            return Err([
-                &held.path,
-                " changed since the tool looked at it. Run it again",
-            ]
-            .concat());
-        }
+    if let Some(path) = changed(project, batch)? {
+        return Err([path, " changed since the tool looked at it. Run it again"].concat());
     }
     for row in &batch.moves {
         builder::ready(project, row)?;
     }
     Ok(())
+}
+
+/// The first file of the batch that no longer holds what it was looked at with; one
+/// that was taken away is changed too.
+pub fn changed<'a>(project: &Path, batch: &'a Batch) -> Result<Option<&'a str>, String> {
+    for held in &batch.files {
+        let path = builder::contained(project, &held.path).map_err(|error| error.to_string())?;
+        match bounded(&path, LIMIT) {
+            Ok(now) if now == held.before => {}
+            Ok(_) => return Ok(Some(&held.path)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Some(&held.path)),
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Ok(None)
 }
 
 /// Do the row at `index`: the files first, then the moves.

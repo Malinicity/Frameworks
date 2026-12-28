@@ -22,7 +22,7 @@ fn a_branch_is_made_in_the_panel_and_reads_a_tag() -> Result<(), GraphError> {
     }
     assert!(studio.declarations.error.is_none());
     let made = Beat::Branch {
-        check: Check::Tag { key: 2 },
+        check: Check::Tag { key: 2.into() },
         then: Then::End,
         otherwise: Then::Beat(1),
     };
@@ -39,7 +39,7 @@ fn a_branch_is_made_in_the_panel_and_reads_a_tag() -> Result<(), GraphError> {
     assert_eq!(
         *check,
         Check::Item {
-            key: 2,
+            key: 2.into(),
             at_least: 0
         }
     );

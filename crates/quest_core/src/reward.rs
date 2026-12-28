@@ -12,6 +12,9 @@ use gas_core::world::{AbilityDefinition, World};
 use inventory_core::equipment::{Bundle, GrantRefusal, Grants, Kind};
 use inventory_core::{Inventory, InventoryError, ItemProtoId, Need, Offer};
 use std::rc::Rc;
+use stock::Moved;
+
+mod stock;
 
 /// What one quest pays.
 #[derive(Clone)]
@@ -140,6 +143,21 @@ impl Rewards {
         owner: EntityId,
         inventory: Option<&mut Inventory>,
     ) -> Result<Paid, RewardRefusal> {
+        self.pay_from(id, origin, world, owner, inventory, &mut [])
+    }
+
+    /// As `pay`, with `others` to take from: what is asked comes out of `inventory`
+    /// first, then out of each of the others in order. What is given goes into
+    /// `inventory`. A refusal leaves every one of them as it was.
+    pub fn pay_from(
+        &self,
+        id: RewardId,
+        origin: Origin,
+        world: &mut World,
+        owner: EntityId,
+        inventory: Option<&mut Inventory>,
+        others: &mut [Inventory],
+    ) -> Result<Paid, RewardRefusal> {
         let reward = self.get(id).ok_or(RewardRefusal::Unknown)?;
         let bundle = Bundle {
             kind: Kind::Reward,
@@ -166,23 +184,17 @@ impl Rewards {
         let items = match inventory {
             _ if !reward.moves_items() => None,
             None => return Err(RewardRefusal::NoInventory),
-            Some(inventory) => {
-                inventory
-                    .can_exchange(&reward.take, &reward.give)
-                    .map_err(RewardRefusal::Inventory)?;
-                let backup = inventory.clone();
-                inventory
-                    .exchange(&reward.take, &reward.give)
-                    .map_err(RewardRefusal::Inventory)?;
-                Some((inventory, backup))
-            }
+            Some(inventory) => Some(
+                Moved::items(inventory, others, &reward.take, &reward.give)
+                    .map_err(RewardRefusal::Inventory)?,
+            ),
         };
         // Paid for good: the receipt is spent here and nothing can undo it later.
         match Grants::bring(world, owner, &bundle) {
             Ok(receipt) => receipt.commit_permanent(),
             Err(failed) => {
-                if let Some((inventory, backup)) = items {
-                    *inventory = backup;
+                if let Some(moved) = items {
+                    moved.undo();
                 }
                 return Err(refusal(failed));
             }

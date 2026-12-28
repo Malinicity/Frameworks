@@ -124,13 +124,19 @@ pub(super) fn write(
     (what, class, dsts): (Aid, Option<Qual>, &[Option<LocalId>]),
     (atoms, live, site): (&[Atom], &Set, SiteId),
 ) -> Result<(), Refusal> {
+    if let Aid::Ability(node) = what {
+        let dst = dsts.first().copied().flatten();
+        super::ability_nodes::serve(w, cx, (node, dst), (atoms, live, site));
+        return Ok(());
+    }
     // What a tool warns of is a row of its report: printed, the warning would be lost, and the
     // error would refuse the whole preview.
     let told = matches!(what, Aid::Warn | Aid::Complain);
     let planned = what.is_tool() || (cx.program.tools && told);
     // A tool is called by its full path: it names the game support only where it
     // checks the class of an object, below.
-    if !planned {
+    // Reading a table names the module of the tables and nothing of the support.
+    if !planned && !matches!(what, Aid::Row | Aid::Rows) {
         w.require(Need::Support);
     }
     if what == Aid::Make {

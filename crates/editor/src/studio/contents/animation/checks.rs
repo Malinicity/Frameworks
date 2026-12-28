@@ -147,11 +147,17 @@ fn unfed(machine: &Animation, part: PartId) -> &'static str {
     let Some(held) = machine.transition(part) else {
         return "It needs a number parameter that is not chosen, is gone or is a flag.";
     };
-    match held.condition {
-        AnimationCondition::Parameter(id) if machine.parameter(id).is_some() => {
+    let number = |id| {
+        let held = machine.parameter(id);
+        held.map(|held| matches!(held.start, ParameterValue::Number(_)))
+    };
+    let mut named = held.when.iter().filter_map(|term| term.parameter());
+    let broken = named.find(|(id, wanted)| number(*id) != Some(*wanted));
+    match broken {
+        Some((id, false)) if machine.parameter(id).is_some() => {
             "It waits for a parameter that is a number, not a flag."
         }
-        AnimationCondition::Compare { parameter, .. } if machine.parameter(parameter).is_some() => {
+        Some((id, true)) if machine.parameter(id).is_some() => {
             "It compares a parameter that is a flag, not a number."
         }
         _ => "It waits for a parameter that is gone.",
@@ -163,15 +169,23 @@ pub fn issues(symbols: &Symbols, machine: &Animation) -> Vec<Issue> {
     let mut found = Vec::new();
     bound(symbols, machine, &mut found);
     rooted(symbols, machine, &mut found);
-    let mut say = |part, why| {
-        let part = Some(part);
-        found.push(Issue { part, why });
+    let faults = machine.faults();
+    if faults.contains(&AnimationFault::Pace) {
+        let why = "The speed parameter of the machine is gone or is a flag.";
+        found.push(Issue { part: None, why });
+    }
+    let mut say = |part: PartId, why| {
+        found.push(Issue {
+            part: Some(part),
+            why,
+        });
     };
-    for fault in machine.faults() {
+    for fault in faults {
         match fault {
             AnimationFault::Clip(part) => say(part, silent(machine, part)),
             AnimationFault::Source(held) => say(held, "It leads from a state that is gone."),
             AnimationFault::Target(held) => say(held, "It leads to a state that is gone."),
+            AnimationFault::Pace => {}
             AnimationFault::Parameter(part) => say(part, unfed(machine, part)),
             AnimationFault::Mark(part) => say(
                 part,
@@ -269,8 +283,13 @@ pub fn state_name(machine: &Animation, id: PartId) -> &str {
         .map_or("removed state", |state| &*state.name)
 }
 
-/// What a transition with `condition` waits for.
-pub fn when_label(machine: &Animation, condition: AnimationCondition) -> String {
+/// What a transition waiting for all of `when` waits for.
+pub fn when_label(machine: &Animation, when: &[AnimationCondition]) -> String {
+    let each: Vec<String> = when.iter().map(|term| term_label(machine, *term)).collect();
+    each.join(" and ")
+}
+
+fn term_label(machine: &Animation, condition: AnimationCondition) -> String {
     let name = |id| {
         let held = machine.parameter(id);
         held.map_or("removed parameter", |held| &*held.name)
@@ -278,6 +297,7 @@ pub fn when_label(machine: &Animation, condition: AnimationCondition) -> String 
     match condition {
         AnimationCondition::AtEnd => String::from("clip end"),
         AnimationCondition::Parameter(id) => String::from(name(id)),
+        AnimationCondition::Not(id) => ["not ", name(id)].concat(),
         AnimationCondition::Compare {
             parameter,
             comparison,

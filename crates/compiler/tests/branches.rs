@@ -26,23 +26,26 @@ fn answer(text: &str, shown: Check) -> Offer {
 fn gift() -> Symbols {
     let beats = vec![
         Beat::Branch {
-            check: Check::Tag { key: 0 },
+            check: Check::Tag { key: 0.into() },
             then: Then::Beat(4),
             otherwise: Then::Beat(1),
         },
         say("Take this.", Then::Beat(2)),
         Beat::Do {
-            act: Act::AddTag(0),
+            act: Act::AddTag(0.into()),
             then: Then::Beat(3),
         },
         Beat::Do {
-            act: Act::GiveItem { key: 1, count: 1 },
+            act: Act::GiveItem {
+                key: 1.into(),
+                count: 1,
+            },
             then: Then::End,
         },
         say("You have it already.", Then::Beat(5)),
         Beat::Branch {
             check: Check::Item {
-                key: 1,
+                key: 1.into(),
                 at_least: 1,
             },
             then: Then::Beat(6),
@@ -50,7 +53,7 @@ fn gift() -> Symbols {
         },
         Beat::Offer {
             options: vec![
-                answer("The secret.", Check::Tag { key: 2 }),
+                answer("The secret.", Check::Tag { key: 2.into() }),
                 answer("Goodbye.", Check::Always),
             ],
         },
@@ -97,7 +100,7 @@ fn a_branch_to_one_place_asks_nothing() -> Result<(), &'static str> {
     };
     let first = dialogue.beats.first_mut().ok_or("no beat")?;
     *first = Beat::Branch {
-        check: Check::Tag { key: 0 },
+        check: Check::Tag { key: 0.into() },
         then: Then::Beat(1),
         otherwise: Then::Beat(1),
     };

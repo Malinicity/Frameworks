@@ -119,7 +119,7 @@ pub(crate) fn term_atoms(term: &Term) -> Vec<Atom> {
         Term::Wait { awaited, .. } => match awaited {
             Awaited::Time(seconds) | Awaited::Restart(seconds) => vec![*seconds],
             Awaited::Signal { source, limit, .. } => vec![*source, *limit],
-            Awaited::End { args, .. } => args.clone(),
+            Awaited::End { args, .. } | Awaited::Ability { args, .. } => args.clone(),
         },
     }
 }

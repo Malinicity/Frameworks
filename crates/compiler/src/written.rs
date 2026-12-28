@@ -2,12 +2,14 @@
 
 use crate::dialogue::{WRITTEN, dialogues};
 use crate::gas::gas;
+use crate::gather::{GAME, HOSTED, QUESTED, RULED, TABLED, Takes, numbered, taken_in};
 use crate::host::{Parts, admit_trees, host};
 use crate::items::items;
 use crate::quests::quests;
 use crate::states::{Mark, broken, states, tied};
+use std::collections::BTreeMap;
 use visual::graph::SymbolId;
-use visual::semantic::{Held, Symbols};
+use visual::semantic::{Held, RowIndex, Symbols};
 
 /// Why a document cannot become content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,27 +83,16 @@ pub(crate) struct Sections {
     undeclared: Option<&'static str>,
 }
 
-/// The tables whose rows declare something of the game, by what takes them in.
-const RULED: [&str; 2] = ["Ability", "Change"];
-const HOSTED: [&str; 5] = ["Bag", "Kit", "Reward", "Event", "Level"];
-const QUESTED: [&str; 4] = ["Objective", "Requirement", "Failure", "Reward"];
-/// The tables without which a document is source: its numbers may name rows that the
-/// game brings itself.
-pub(crate) const GAME: [&str; 3] = ["Item", "Bag", "Quest"];
-const TABLED: [&str; 8] = [
-    "Item", "Bag", "Quest", "Slot", "Kit", "Reward", "Event", "Level",
-];
-
 /// Rows that a build would leave out without a word.
-const DROPPED: &str = "Incomplete game content. Ability and Change rows need the attributes, tags or effects of the rules; Bag, Kit, Reward, Event and Level rows need the table Item or Quest with rows, or a dialogue. Use Write Content for source only.";
-const QUESTLESS: &str = "Incomplete game content. Objective, Requirement, Failure and Reward rows need the table Quest with rows. Use Write Content for source only.";
+const DROPPED: &str = "Incomplete game content. Ability and Change rows need the attributes, tags or effects of the rules; Bag, Kit, Reward, RewardItem, Event, Level and Moved rows need the table Item or Quest with rows, or a dialogue. Use Write Content for source only.";
+const QUESTLESS: &str = "Incomplete game content. Objective, Requirement, Failure, Reward and RewardItem rows need the table Quest with rows. Use Write Content for source only.";
 const NO_BAG: &str = "Incomplete game content. Item rows need the table Bag with a row. Use Write Content for source only.";
 
-/// Whether a table of one of these kinds holds rows.
-pub(crate) fn declares(symbols: &Symbols, kinds: &[&str]) -> bool {
+/// Whether a table whose rows `takes` takes in holds any.
+pub(crate) fn declares(symbols: &Symbols, takes: Takes) -> bool {
     symbols.contents.iter().any(|held| {
         matches!(&held.what, Held::Table(table) if !table.rows.is_empty()
-            && symbols.structure(table.of).is_some_and(|of| kinds.contains(&&*of.name)))
+            && symbols.structure(table.of).is_some_and(|of| taken_in(&of.name, takes)))
     })
 }
 
@@ -115,7 +106,24 @@ pub(crate) enum Install {
 }
 
 /// The sections of `symbols`. A table that cannot be held is refused with what is wrong.
+#[cfg(test)]
 pub(crate) fn sections(symbols: &Symbols) -> Result<Sections, Wrong> {
+    sections_of(symbols, &BTreeMap::new())
+}
+
+/// The same of content gathered from several documents: `authored` says the identity in
+/// its own document of each content that has another one here, which a save is signed with.
+pub(crate) fn sections_of(
+    symbols: &Symbols,
+    authored: &BTreeMap<SymbolId, SymbolId>,
+) -> Result<Sections, Wrong> {
+    let rows = RowIndex::of([symbols]);
+    let numbered = numbered(symbols, &rows)?;
+    written(&numbered, authored)
+}
+
+/// The sections of symbols whose dialogues and trees name every row by its number.
+fn written(symbols: &Symbols, authored: &BTreeMap<SymbolId, SymbolId>) -> Result<Sections, Wrong> {
     broken(symbols)?;
     let (dialogues, items, quests) = (dialogues(symbols)?, items(symbols)?, quests(symbols)?);
     let parts = Parts {
@@ -133,14 +141,14 @@ pub(crate) fn sections(symbols: &Symbols) -> Result<Sections, Wrong> {
     let (host, lacking) = match installed {
         Ok(host) => (host, None),
         // With no table of its game it is source: a build says what its rows lack.
-        Err(wrong) if !declares(symbols, &GAME) => (None, Some(wrong)),
+        Err(wrong) if !declares(symbols, GAME) => (None, Some(wrong)),
         Err(wrong) => return Err(wrong),
     };
     // A tree that reaches the cores without a host is told what a host lacks instead.
     if !tied {
         admit_trees(symbols)?;
     }
-    let (states, marks) = match states(symbols)? {
+    let (states, marks) = match states(symbols, authored)? {
         Some(section) => (Some(section.text), section.marks),
         None => (None, Vec::new()),
     };
@@ -154,13 +162,13 @@ pub(crate) fn sections(symbols: &Symbols) -> Result<Sections, Wrong> {
         states,
         marks,
         tied,
-        questless: quests.is_none() && declares(symbols, &QUESTED),
+        questless: quests.is_none() && declares(symbols, QUESTED),
         items,
         quests,
         host,
-        ruled: declares(symbols, &RULED),
-        hosted: declares(symbols, &HOSTED),
-        bare: !declares(symbols, &TABLED),
+        ruled: declares(symbols, RULED),
+        hosted: declares(symbols, HOSTED),
+        bare: !declares(symbols, TABLED),
         lacking,
         undeclared,
     })
@@ -235,11 +243,57 @@ impl Sections {
     }
 }
 
+/// What [`content`] writes: the declarations of a document, with the rows of the project
+/// when other documents declare tables its dialogues and trees name.
+#[derive(Clone, Copy)]
+pub struct Written<'a> {
+    symbols: &'a Symbols,
+    rows: Option<&'a RowIndex>,
+}
+
+impl<'a> From<&'a Symbols> for Written<'a> {
+    fn from(symbols: &'a Symbols) -> Self {
+        Self {
+            symbols,
+            rows: None,
+        }
+    }
+}
+
+impl<'a> From<(&'a Symbols, &'a RowIndex)> for Written<'a> {
+    fn from((symbols, rows): (&'a Symbols, &'a RowIndex)) -> Self {
+        Self {
+            symbols,
+            rows: Some(rows),
+        }
+    }
+}
+
 /// The dialogues and the items of the symbols as the Rust that the game's own
 /// library includes, or `None` when there is nothing to write. A table of items
 /// that cannot be held is refused with what is wrong.
-pub fn content(symbols: &Symbols) -> Result<Option<String>, &'static str> {
-    let mut held = sections(symbols).map_err(|wrong| wrong.why)?;
+pub fn content<'a>(source: impl Into<Written<'a>>) -> Result<Option<String>, &'static str> {
+    let Written { symbols, rows } = source.into();
+    if !crate::calculations::named(symbols)?.is_empty() {
+        return Err(
+            "A Calculation or an Execution names a function that exists only in the built game: the content cannot be written beside it.",
+        );
+    }
+    if !crate::abilities::graphs(symbols)?.is_empty() {
+        return Err(
+            "An ability with a Graph exists only in the built game: the content cannot be written beside it.",
+        );
+    }
+    let own;
+    let rows = match rows {
+        Some(rows) => rows,
+        None => {
+            own = RowIndex::of([symbols]);
+            &own
+        }
+    };
+    let numbered = numbered(symbols, rows).map_err(|wrong| wrong.why)?;
+    let mut held = written(&numbered, &BTreeMap::new()).map_err(|wrong| wrong.why)?;
     if held.bare {
         held.host = None;
     }

@@ -313,6 +313,9 @@ impl NativeMember {
 /// What a class that names no base inherits from, nearest first.
 const ROOTS: [&str; 2] = ["Node", "Object"];
 
+/// What the instances of an ability graph are, whatever the graph says.
+const ABILITY_ROOTS: [&str; 2] = ["RefCounted", "Object"];
+
 impl Symbols {
     pub fn native(&self, id: SymbolId) -> Option<&Native> {
         self.natives.iter().find(|native| native.id == id)
@@ -356,6 +359,12 @@ impl Symbols {
             return native.names();
         }
         let last = self.lineage(class).last();
+        if last
+            .and_then(|last| self.class(last))
+            .is_some_and(|found| found.ability)
+        {
+            return Vec::from(ABILITY_ROOTS);
+        }
         let base = match last.and_then(|last| self.class(last)) {
             Some(found) => found.base,
             None => Some(class),

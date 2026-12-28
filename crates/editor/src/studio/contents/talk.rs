@@ -17,8 +17,8 @@ pub enum Msg {
     Pick(usize, Part, &'static str),
     /// The dialogue a call runs, by the number of its identity.
     Call(usize, u32),
-    /// The row an action stands for, chosen by its name, as the number the beat keeps.
-    Row(usize, u32),
+    /// The row an action or a condition stands for, chosen by its name.
+    Row(usize, Part, String),
     AddAnswer(usize),
     RemoveAnswer(usize, usize),
 }
@@ -167,11 +167,9 @@ impl Studio {
                     beat.set(Part::Target, &id.to_string())
                 });
             }
-            Msg::Row(at, number) => {
+            Msg::Row(at, part, name) => {
                 self.contents.talk.typed = None;
-                self.alter_beat("Beat changed", at, |beat| {
-                    beat.set(Part::Key, &number.to_string())
-                });
+                self.alter_beat("Beat changed", at, |beat| beat.pick_row(part, &name));
             }
             Msg::AddAnswer(at) => {
                 self.alter_beat("Answer added", at, |beat| {

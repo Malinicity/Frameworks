@@ -5,6 +5,10 @@
 //! a single field, so a damaged or hostile record is refused, never half read.
 #![forbid(unsafe_code)]
 
+mod names;
+
+pub use names::{MAX_NAME, Moved, NameError, Names, Resolved};
+
 const MAGIC: [u8; 4] = *b"FWSN";
 /// Bytes before the body of a record.
 pub const HEADER: usize = 4 + 4 + 2 + 4 + 4;

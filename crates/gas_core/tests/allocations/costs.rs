@@ -244,6 +244,13 @@ fn cooling(lines: &mut Vec<String>) -> Result<(), Unbuilt> {
         first = first.or(committed);
         scene.world.end_ability(scene.handle, true);
         scene.receipts.take();
+        // What a cooldown bar asks every frame.
+        let used = measure(|| {
+            let clock = scene.world.cooldown_clock(scene.handle);
+            assert!(clock.active && clock.seconds_remaining > 0.0 && clock.duration > 0.0);
+        });
+        assert_eq!(used.count_total, 0);
+        record.note("clock_read", used);
         let mut refused = None;
         let used = measure(|| {
             refused = Some(scene.world.try_activate(scene.handle, Default::default()));

@@ -1,13 +1,15 @@
 //! Drafts of the changes that concern what a document holds as data.
 
-use super::named::follow_cells;
+use super::named::{Renaming, renamed};
 use super::plan::Draft;
 use super::retarget::Moved;
 use super::{Authoring, StructureError};
 use crate::graph::{GraphError, SymbolId};
+use crate::semantic::relations::{Calculations, Subject};
 use crate::semantic::{
     Animation, AnimationEdit, Content, ContentError, Dialogue, Held, Import, Origin, PartId, Query,
-    StateTree, SymbolError, Table, Timeline, Widget, WidgetEdit, WidgetError, WidgetProperty,
+    RowIndex, Source, StateTree, SymbolError, Table, Timeline, Widget, WidgetEdit, WidgetError,
+    WidgetProperty,
 };
 
 impl Authoring {
@@ -15,7 +17,8 @@ impl Authoring {
         let held = self.symbols.structure(of);
         held.ok_or(StructureError::MissingSymbol)?;
         let rows = Vec::new();
-        self.create_content("Table", Held::Table(Table { of, rows }))
+        let source = Source::Here;
+        self.create_content("Table", Held::Table(Table { of, rows, source }))
     }
 
     pub(super) fn create_timeline(&self, owner: SymbolId) -> Result<Draft, StructureError> {
@@ -172,8 +175,36 @@ impl Authoring {
     /// Give a table other rows, or a timeline other keys, all at once. What
     /// it is about and whose it is stay.
     pub(super) fn set_content(&self, id: SymbolId, what: &Held) -> Result<Draft, StructureError> {
+        self.set_content_across(id, what, &Calculations::new())
+    }
+
+    /// Give the row at `row` of the table `id` another name. `calculations` are the
+    /// functions that tables of other documents of the project name.
+    pub(super) fn rename_row(
+        &self,
+        (id, row): (SymbolId, usize),
+        name: &str,
+        calculations: &Calculations,
+    ) -> Result<Draft, StructureError> {
+        let content = self.symbols.content(id);
+        let mut what = content.ok_or(StructureError::MissingSymbol)?.what.clone();
+        let Held::Table(table) = &mut what else {
+            return Err(SymbolError::WrongKind.into());
+        };
+        let held = table.rows.get_mut(row);
+        held.ok_or(StructureError::MissingSymbol)?.name = name.into();
+        self.set_content_across(id, &what, calculations)
+    }
+
+    fn set_content_across(
+        &self,
+        id: SymbolId,
+        what: &Held,
+        calculations: &Calculations,
+    ) -> Result<Draft, StructureError> {
         let current = self.symbols.content(id);
         let current = current.ok_or(StructureError::MissingSymbol)?;
+        self.own(id)?;
         let alike = match (&current.what, what) {
             (Held::Table(now), Held::Table(then)) => now.of == then.of,
             (Held::Timeline(now), Held::Timeline(then)) => {
@@ -191,7 +222,10 @@ impl Authoring {
         if !alike {
             return Err(SymbolError::WrongKind.into());
         }
-        let what = numbered(what.clone(), Some(&current.what))?;
+        let mut what = numbered(what.clone(), Some(&current.what))?;
+        // A number that a table of this document has a row for names that row. A row of
+        // another document is named by whoever gives the content.
+        what.name_rows(&RowIndex::of([&self.symbols]), Some(&current.what));
         if current.what == what {
             return Err(GraphError::NoChange.into());
         }
@@ -203,33 +237,42 @@ impl Authoring {
             }
         }
         if let (Held::Table(now), Held::Table(then)) = (&current.what, &what) {
-            self.follow_rows(id, (now, then), &mut draft.symbols.contents)?;
+            self.follow_rows((id, calculations), (now, then), &mut draft)?;
         }
         draft.outcome.symbol = Some(id);
         Ok(draft)
     }
 
-    /// What names a row of the table `id` by its place goes on naming it. Only the
-    /// first table of a structure is named that way.
+    /// What names a row of the table `id` goes on naming it. Only the first table of a
+    /// structure is named.
     fn follow_rows(
         &self,
-        id: SymbolId,
+        (id, calculations): (SymbolId, &Calculations),
         (now, then): (&Table, &Table),
-        contents: &mut [Content],
+        draft: &mut Draft,
     ) -> Result<(), StructureError> {
         let mut tables = self.symbols.contents.iter();
-        let first =
-            tables.find(|held| matches!(&held.what, Held::Table(table) if table.of == now.of));
+        let first = tables.find(|held| {
+            matches!(&held.what, Held::Table(table)
+                if table.of == now.of && table.source.is_here())
+        });
         let structure = self.symbols.structure(now.of);
         let Some(structure) = structure.filter(|_| first.is_some_and(|held| held.id == id)) else {
             return Ok(());
         };
         let moved = Moved::new(&structure.name, now, then);
-        contents
-            .iter_mut()
-            .try_for_each(|held| moved.follow(&mut held.what))?;
-        follow_cells(&self.symbols, &structure.name, (now, then), contents);
-        Ok(())
+        let mut contents = draft.symbols.contents.iter_mut();
+        contents.try_for_each(|held| moved.follow(&mut held.what))?;
+        let Some((old, new)) = renamed(now, then) else {
+            return Ok(());
+        };
+        let renaming = Renaming {
+            subject: Subject::Row(&structure.name),
+            old,
+            new,
+            calculations,
+        };
+        self.follow_renamed(draft, &renaming)
     }
 }
 

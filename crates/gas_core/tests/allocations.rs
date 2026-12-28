@@ -2,8 +2,18 @@
 
 #[path = "allocations/costs.rs"]
 mod costs;
+#[path = "allocations/dispatch.rs"]
+mod dispatch;
+#[path = "allocations/effects.rs"]
+mod effects;
+#[path = "allocations/footprint.rs"]
+mod footprint;
+#[path = "allocations/kept.rs"]
+mod kept;
 #[path = "allocations/nested.rs"]
 mod nested;
+#[path = "allocations/paths.rs"]
+mod paths;
 #[path = "allocations/scope.rs"]
 mod scope;
 
@@ -138,31 +148,36 @@ impl Listener for Counted {
 
 const MARK: &str = "State.Marked";
 
+fn health() -> SetDefinition {
+    SetDefinition {
+        name: SetId::new(0),
+        attributes: vec![AttributeDeclaration {
+            id: AttributeId::new(0),
+            base: 1_000.0,
+            meta: false,
+        }],
+        rules: Rc::new(Plain(&[])),
+    }
+}
+
 fn ticking() -> Result<(World, EntityId), Unbuilt> {
-    const HEALTH: AttributeId = AttributeId::new(0);
     let mut table = TagTable::build(&TagDeclarations::default()).map_err(|_| Unbuilt::Tags)?;
-    table.intern(MARK).map_err(|_| Unbuilt::Tags)?;
+    for name in [MARK, "Event.Strike", "Event.Heard", "Cue.Guard"] {
+        table.intern(name).map_err(|_| Unbuilt::Tags)?;
+    }
     let mut world = World::new(WorldConfig {
         limits: Limits::default(),
         table,
         random: Box::new(Still),
     })
     .map_err(|_| Unbuilt::World)?;
-    let set = SetDefinition {
-        name: SetId::new(0),
-        attributes: vec![AttributeDeclaration {
-            id: HEALTH,
-            base: 1_000.0,
-            meta: false,
-        }],
-        rules: Rc::new(Plain(&[])),
-    };
     let actor = world
         .spawn(&EntitySetup {
-            sets: vec![set.into()],
+            sets: vec![health().into()],
             ..EntitySetup::default()
         })
         .map_err(|_| Unbuilt::World)?;
+    const HEALTH: AttributeId = AttributeId::new(0);
     let mut drain = EffectDefinition::new(DurationPolicy::Infinite);
     drain.period = 0.5;
     drain.modifiers = vec![Modifier {
@@ -407,7 +422,7 @@ fn what_an_ability_with_a_cost_allocates_is_recorded() -> Result<(), Unbuilt> {
             line.contains(" allocations=1 ")
         } else {
             line.ends_with(" allocations=0 bytes=0")
-        }) && warm.count() == 23,
+        }) && warm.count() == 24,
         "{lines:?}"
     );
     Ok(())

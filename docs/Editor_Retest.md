@@ -7136,3 +7136,101 @@ Risks: the requirement downloads have run only in a temporary home folder, never
 on a machine without them; uninstalling removes `~/.cargo` and `~/.rustup` whole
 when the install created them. Committed as `803f71f` and released as
 `v0.1.0-linux`.
+
+
+## Gaps for 2D action games (2026-12-27)
+
+Base `cd5edd3` (canon 5.21 change of the owner uncommitted), uncommitted. The
+owner asked to implement everything recorded in the consumer's ledger, with
+subagents, and to run the full gates at the end. 22 records; the sound and world
+one stays deferred. One record per gap, with its exact diff, is in that ledger.
+
+Reference comparison (canon 2.5): per gap from documentation, then five audits
+against Unreal and Unity at the pinned revisions of canon 2.1-2.2; each entry says
+what was read.
+
+- Widgets and animation: 12 more controls, clip speed and time conditions,
+  physics-rate animation, cues bound to scenes from tables.
+- Gameplay tables: cooldown readers and changes, stacking, tags, grants and cues
+  of effects, world capacity, several bags, item icons and an inventory grid,
+  consume-by-ability, kits reading item state, multi-item rewards, quest names
+  and texts, counting across bags, renames that keep saves (`Moved`).
+- Dialogue: ready-to-turn-in condition, random ways, line keys and a CSV, named
+  values before the first line, calls between dialogues.
+- Editor and tools: input map editing, MCP scene tools, content and imported
+  tables across documents, ability graphs with their debugger, graph equivalence
+  with Rust, and pure graph functions as calculations and executions of effects.
+- The document schema is 20.
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all -- --check`, `cargo lint` | `PASS` |
+| `cargo xtask export --templates ...` (check, workspace tests with all features, mandatory, native verify, export), on the delivered state | `PASS`: 3368 passed, 0 failed, 33 ignored; `FRAMEWORKS_EXPORT_PASS` |
+| `cargo test --locked -p editor unattended -- --ignored` | `PASS`: 2 |
+| `cargo test --locked --release -p gas_core -- --ignored` | `PASS`: 5 |
+| `cargo test --locked -p builder --test perf -- --ignored` | `PASS`: 1 |
+| `cargo test --locked -p editor --test docs_examples -- --ignored` (the engine session of `docs/llms.md`) | `PASS` |
+| Trials in the desktop application (every gap) | `NOT_RUN`: no tool here sends clicks or keys on COSMIC Wayland |
+| `editor api` and `editor mcp` on a disposable project | `PASS` (headless): a project made by `create_project` was compiled, published and run for 6 s on Vulkan, RTX 4080 SUPER; `editor mcp` listed its 25 tools and described the project |
+
+The sample's `generated/content.rs` was written by the compiler function that
+*Write Game Content* calls, from a temporary ignored test that was removed, not
+through the menu.
+
+Audits looked for parallel truths, second runtimes, silent refusals and warmed
+allocations. What they returned was fixed at its source: one reader of game
+input, one list of columns per table, one judgement of a calculation, one reader
+of the marks in a line, rows kept by name and numbered once, renames followed
+across the documents of a project, one undo publication with its trust check,
+and no warmed allocation beyond the owner's signal exception. The owner left the
+last two to the session: the winner of an `Any` group now reuses its room, and
+an ability that keeps nothing shares one instance (`Ability::is_stateless`); no
+exception was added to the canon.
+
+Timing. The strong run showed that refusing an immune effect had grown with the
+number of effects held (142, 481 and 1230 ns at 16, 128 and 1000): the pool of
+reused values searched past the values in use. `world/reuse.rs` now searches from
+both ends. Against `cd5edd3` built on this PC and pinned to one core, the medians
+are within 0.97 to 1.07 for stacking, report, immunity and requirements; an immune
+refusal costs about 15 ns more than the base (81 ns against 66 ns) and
+`modifiers_held` went from 0.29 to 0.38 ns. Samples:
+`artifacts/retest/reuse-search/`. The committed `gas-perf/` reports had been
+measured on another system and are not comparable.
+
+Limits left:
+
+- Dialogue calls and state-tree talk and query stay inside their document.
+- A rename made through `editor api` stays inside the document it names.
+- Deleting a row used elsewhere is only refused at build.
+- A dialogue restored through the API may write a row number, which the build
+  refuses.
+- A line without a key loses its translation and seen mark when edited.
+- Server-initiated abilities are not exercised over a network.
+- Effects written as graph functions only add.
+- A conversation under way is refused when any dialogue changed.
+- The function pickers see the functions of open documents.
+- An ability that keeps state is built at each grant, as an instanced ability
+  is in Unreal; one that says `is_stateless` builds nothing.
+- A negative speed parameter entering a state that does not loop holds frame 0.
+- A level that follows an attribute that is not there is now refused.
+- A freed object inside a list or map handed to a signal nobody hears does not
+  fault.
+- Renames that keep saves change what a save may hold; that is intended.
+
+## Installer of the 2D action gaps (2026-12-27)
+
+`cargo xtask installer` on the state of the entry above: `FrameworksSetup-0.1.0`,
+68022359 bytes, SHA-256
+`588e286a2b3d6730f537661c474bb43d91834d2884553f16d577b08e4a4f9bbb`, GLIBC 2.44.
+It replaces the published `v0.1.0-linux` asset
+(`0d0c5ab99503a1ce1c8d819a55e4444be08d807190d77a5bbc532b11b9bbb7ec`), same
+version and name.
+
+| Check, in a temporary home folder on this PC | Result |
+|---|---|
+| Silent install of the published installer, then of the new one over it; sums of the installed files | `PASS` |
+| Installed editor: requirements report, `sync_catalog`, `create_project`, `publish`, `run_game` for 6 s | `PASS` |
+| Installed editor window opened and was still open after 8 s, no error printed | `PASS` (nothing looked at) |
+| Silent uninstall with `--keep-requirements` | `PASS` |
+| Installer and uninstaller windows, looked at and clicked | `NOT_RUN` |
+| Downloading missing requirements | `NOT_RUN`: none were missing |

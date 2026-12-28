@@ -3,9 +3,9 @@
 
 use crate::fail;
 use crate::runner::StateTreeRunner;
-use gas_godot::with_world_or_later;
+use gas_godot::{Tell, with_world_or_later};
 use godot::prelude::*;
-use states_core::{Actor, CompiledTree, EventId, ScopeError, TreeCode};
+use states_core::{Actor, CompiledTree, EventId, ScopeError};
 use std::rc::Rc;
 
 /// A stopped run whose release was refused, with the receipts it still has.
@@ -18,18 +18,19 @@ pub(crate) struct Kept {
 impl StateTreeRunner {
     pub(crate) fn say_cancelled(&mut self, events: impl IntoIterator<Item = EventId>) {
         for event in events {
-            let names = self.code.map(TreeCode::event_names);
-            let name = names.and_then(|names| names.get(usize::from(event.0)));
-            if let Some(name) = name {
-                self.signals().event_cancelled().emit(&GString::from(*name));
+            if let Some(name) = self.texts.event(event.0) {
+                self.tell(self.signals_named.event_cancelled.clone(), |_| {
+                    [name.to_variant()]
+                });
             }
         }
     }
 
     pub(crate) fn say_release_refused(&mut self, why: ScopeError) {
         fail("STATES: what a state holds could not be given up; it is kept.");
-        let why = GString::from(&why.to_string());
-        self.signals().release_refused().emit(&why);
+        self.tell(self.signals_named.release_refused.clone(), |_| {
+            [GString::from(why.reason()).to_variant()]
+        });
     }
 
     /// Say a release that was refused, once.

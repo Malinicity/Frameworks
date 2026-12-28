@@ -4,8 +4,8 @@ use super::support::{Fixture, Outcome};
 use visual::authoring::Refactor;
 use visual::graph::{DataType, Literal};
 
-const FIELDS: [&str; 7] = [
-    "Width", "Height", "Mass", "MaxStack", "Slots", "Fills", "State",
+const FIELDS: [&str; 8] = [
+    "Width", "Height", "Mass", "MaxStack", "Slots", "Fills", "State", "Icon",
 ];
 
 #[test]
@@ -27,8 +27,9 @@ fn the_table_of_items_comes_with_its_structure_and_is_one_step() -> Outcome {
         .map(|port| port.default.clone())
         .collect();
     assert_eq!(starts.first(), Some(&Literal::Integer(1)));
+    let state = item.fields.iter().find(|port| &*port.name == "State");
     assert!(matches!(
-        item.fields.last().map(|port| port.ty()),
+        state.map(|port| port.ty()),
         Some(DataType::List(_))
     ));
     fixture.undo()?;
@@ -62,11 +63,21 @@ fn the_tables_of_quests_come_with_their_structures_and_are_one_step() -> Outcome
     let want = [
         (
             "Quest",
-            vec!["Mode", "Abandon", "TimeLimit", "RepeatAfter", "Reward"],
+            vec![
+                "Mode",
+                "Abandon",
+                "TimeLimit",
+                "RepeatAfter",
+                "Reward",
+                "Title",
+                "Description",
+            ],
         ),
         (
             "Objective",
-            vec!["Quest", "Goal", "Name", "Target", "Optional", "Hidden"],
+            vec![
+                "Quest", "Goal", "Name", "Target", "Optional", "Hidden", "Text",
+            ],
         ),
         ("Requirement", vec!["Quest", "Kind", "Name", "AtLeast"]),
         ("Failure", vec!["Quest", "Kind", "Name", "AtLeast"]),
@@ -101,8 +112,29 @@ fn the_tables_of_gas_rules_come_with_their_structures_and_are_one_step() -> Outc
         ("Tag", vec!["Note"]),
         (
             "Effect",
-            vec!["Policy", "Duration", "Turns", "Period", "Grants"],
+            vec![
+                "Policy",
+                "Duration",
+                "Turns",
+                "Period",
+                "Grants",
+                "Stacking",
+                "StackLimit",
+                "StackMagnitude",
+                "RefreshDuration",
+                "ResetPeriod",
+                "Expiration",
+                "DenyOverflow",
+                "ClearOnOverflow",
+                "Overflow",
+                "Chance",
+                "Execution",
+            ],
         ),
+        ("EffectTag", vec!["Effect", "Role", "Tag"]),
+        ("EffectGrant", vec!["Effect", "Ability"]),
+        ("EffectCue", vec!["Effect", "Tag"]),
+        ("Cue", vec!["Tag", "Scene"]),
         (
             "Change",
             vec![
@@ -112,6 +144,8 @@ fn the_tables_of_gas_rules_come_with_their_structures_and_are_one_step() -> Outc
                 "Amount",
                 "SourceAttribute",
                 "Coefficient",
+                "Caller",
+                "Calculation",
             ],
         ),
     ];
@@ -152,12 +186,25 @@ fn the_tables_of_game_rules_come_with_their_structures_and_are_one_step() -> Out
                 "CooldownTurns",
                 "CooldownTag",
                 "Cue",
+                "Tags",
+                "Graph",
+                "Triggers",
+                "Activation",
+                "NetExecution",
             ],
         ),
         (
             "Kit",
             vec![
-                "Item", "Source", "Requires", "Tag", "Ability", "Effect", "Consume",
+                "Item",
+                "Source",
+                "Requires",
+                "Tag",
+                "Ability",
+                "Effect",
+                "Consume",
+                "ConsumeAbility",
+                "StateTags",
             ],
         ),
         (
@@ -173,8 +220,10 @@ fn the_tables_of_game_rules_come_with_their_structures_and_are_one_step() -> Out
                 "Source",
             ],
         ),
+        ("RewardItem", vec!["Reward", "Side", "Item", "Count"]),
         ("Event", vec!["Tag"]),
         ("Level", vec!["Source", "Name"]),
+        ("Moved", vec!["Class", "Old", "New"]),
     ];
     assert_eq!(found, want);
     assert!(fixture.declare(&Refactor::CreateHost).is_err());

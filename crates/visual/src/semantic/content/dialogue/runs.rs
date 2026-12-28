@@ -1,4 +1,4 @@
-//! The runs of beats that ask nothing of the player: actions and branches.
+//! The runs of beats that ask nothing of the player: actions, branches and random points.
 //! None leads back to itself, since what a branch reads stays the same within
 //! a turn, and none queues more than the game takes.
 
@@ -38,12 +38,13 @@ impl Dialogue {
     /// The runs from `at`; the recursion is no deeper than the beats are many.
     fn run(&self, at: usize, marks: &mut [Mark]) -> Result<Run, ContentError> {
         let (beat, ways) = match self.beats.get(at) {
-            Some(beat @ Beat::Do { then, .. }) => (beat, [Some(*then), None]),
+            Some(beat @ Beat::Do { then, .. }) => (beat, vec![*then]),
             Some(
                 beat @ Beat::Branch {
                     then, otherwise, ..
                 },
-            ) => (beat, [Some(*then), Some(*otherwise)]),
+            ) => (beat, vec![*then, *otherwise]),
+            Some(beat @ Beat::Random { ways }) => (beat, ways.iter().map(|way| way.1).collect()),
             _ => return Ok(Run::default()),
         };
         let mark = marks.get_mut(at).ok_or(ContentError::Beat)?;
@@ -53,7 +54,7 @@ impl Dialogue {
             Mark::New => *mark = Mark::Open,
         }
         let mut run = Run::default();
-        for way in ways.into_iter().flatten() {
+        for way in ways {
             let Then::Beat(next) = way else { continue };
             let next = usize::try_from(next).map_err(|_| ContentError::Beat)?;
             let after = self.run(next, marks)?;

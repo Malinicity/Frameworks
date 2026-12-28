@@ -21,6 +21,7 @@ mod picture;
 mod pixels;
 mod preview;
 mod properties;
+mod settings;
 
 const INDENT: f32 = 16.0;
 
@@ -59,6 +60,12 @@ fn carried<'a>() -> Element<'a, Message> {
         .into()
 }
 
+/// Whether another control can go under `node`: an instance of a widget takes
+/// none, and a full container no more.
+fn has_room(widget: &Widget, node: &WidgetNode) -> bool {
+    node.widget.is_none() && !widget.is_full(node, None)
+}
+
 /// The controls `node` can be moved under: all but itself, what it holds, an
 /// instance of a widget, and the one it is under already.
 fn parents<'a>(widget: &'a Widget, node: &WidgetNode) -> Vec<&'a WidgetNode> {
@@ -75,6 +82,7 @@ fn parents<'a>(widget: &'a Widget, node: &WidgetNode) -> Vec<&'a WidgetNode> {
     let others = others.filter(|other| !held.contains(&other.id));
     others
         .filter(|other| other.widget.is_none() && Some(other.id) != node.parent)
+        .filter(|other| has_room(widget, other))
         .collect()
 }
 
@@ -196,7 +204,7 @@ impl Studio {
         let tools = uniform([
             action(
                 "+  Child control…",
-                when(node.widget.is_none(), WidgetMsg::Pick(WidgetPick::Class)),
+                when(has_room(widget, node), WidgetMsg::Pick(WidgetPick::Class)),
             ),
             action("Duplicate", when(below.is_some(), WidgetMsg::Duplicate)),
             action("Delete control", when(below.is_some(), WidgetMsg::Remove)),

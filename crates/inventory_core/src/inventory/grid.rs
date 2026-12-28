@@ -27,6 +27,16 @@ impl Grid {
     }
 }
 
+/// The cells a stack takes: its corner and its size, not turned.
+pub(crate) type Taken = (Placement, (u8, u8));
+
+/// Whether a stack that takes `taken` covers the cell `x`, `y`.
+pub(crate) fn covers((at, size): Taken, x: u8, y: u8) -> bool {
+    let (width, height) = footprint(size, at.turned);
+    x.checked_sub(at.x).is_some_and(|across| across < width)
+        && y.checked_sub(at.y).is_some_and(|down| down < height)
+}
+
 /// The occupied cells of a grid.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub(crate) struct Cells {
@@ -50,6 +60,13 @@ fn mask(x: u8, width: u8) -> u64 {
     (u64::MAX >> (64 - u32::from(width))) << u32::from(x)
 }
 
+/// The cells a stack that takes `taken` has in the row `row`.
+fn bits((at, size): Taken, row: u8) -> u64 {
+    let (width, height) = footprint(size, at.turned);
+    let inside = row.checked_sub(at.y).is_some_and(|down| down < height);
+    if inside { mask(at.x, width) } else { 0 }
+}
+
 /// The size an item of `size` takes when it is `turned`.
 pub(crate) fn footprint(size: (u8, u8), turned: bool) -> (u8, u8) {
     if turned { (size.1, size.0) } else { size }
@@ -71,7 +88,16 @@ impl Cells {
         self.rows.iter().map(|row| row.count_ones()).sum()
     }
 
-    pub(crate) fn is_free(&self, grid: Grid, at: Placement, size: (u8, u8)) -> bool {
+    /// Whether a stack of `size` can stand at `at`: inside the grid, turned only where the
+    /// grid lets it, on free cells. The cells of `moving`, the stack that would leave them,
+    /// count as free. This is the one rule of placement.
+    pub(crate) fn is_free(
+        &self,
+        grid: Grid,
+        at: Placement,
+        size: (u8, u8),
+        moving: Option<Taken>,
+    ) -> bool {
         let (width, height) = footprint(size, at.turned);
         if at.turned && !grid.may_turn
             || width == 0
@@ -82,9 +108,10 @@ impl Cells {
         }
         let wanted = mask(at.x, width);
         (at.y..at.y + height).all(|row| {
+            let own = moving.map_or(0, |taken| bits(taken, row));
             self.rows
                 .get(usize::from(row))
-                .is_some_and(|held| held & wanted == 0)
+                .is_some_and(|held| held & !own & wanted == 0)
         })
     }
 
@@ -117,7 +144,7 @@ impl Cells {
                         y,
                         turned: *turned,
                     };
-                    self.is_free(grid, at, size).then_some(at)
+                    self.is_free(grid, at, size, None).then_some(at)
                 })
             })
         })

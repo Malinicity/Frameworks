@@ -17,6 +17,8 @@ pub mod reward;
 
 pub use book::{
     Abandon, Book, BookBuilder, BookError, Condition, Failure, Goal, Mode, ObjectiveDef, QuestDef,
+    QuestText,
 };
 pub use ids::{EventKey, LevelKey, MAX_OBJECTIVES, ObjectiveId, QuestId, RewardId};
-pub use log::{FlowError, Notice, QuestLog, QuestState, TurnInError};
+pub use log::{FlowError, LoadError, Notice, QuestLog, QuestState, TurnInError};
+pub use snapshot::{MAX_NAME, NameError};

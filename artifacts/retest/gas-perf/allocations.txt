@@ -1,4 +1,4 @@
-grant_cold allocations=1029 bytes=256672
+grant_cold allocations=1157 bytes=257696
 validate_cold allocations=2 bytes=160
 preview_cold allocations=0 bytes=0
 can_activate_cold allocations=5 bytes=1432
@@ -18,12 +18,14 @@ commit_without_retention_warm allocations=0 bytes=0
 cooldown_check_cold allocations=0 bytes=0
 cooldown_activate_accepted_cold allocations=11 bytes=1944
 cooldown_commit_with_receipt_kept_cold allocations=10 bytes=3904
+cooldown_clock_read_cold allocations=0 bytes=0
 cooldown_activate_refused_cold allocations=0 bytes=0
 cooldown_expiry_cold allocations=1 bytes=96
 cooldown_commit_refused_cold allocations=0 bytes=0
 cooldown_check_warm allocations=0 bytes=0
 cooldown_activate_accepted_warm allocations=0 bytes=0
 cooldown_commit_with_receipt_kept_warm allocations=0 bytes=0
+cooldown_clock_read_warm allocations=0 bytes=0
 cooldown_activate_refused_warm allocations=0 bytes=0
 cooldown_expiry_warm allocations=0 bytes=0
 cooldown_commit_refused_warm allocations=0 bytes=0

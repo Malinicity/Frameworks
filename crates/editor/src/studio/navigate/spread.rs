@@ -11,15 +11,18 @@ use crate::studio::workspace::Binding;
 use crate::studio::{Message, Studio};
 use iced::Task;
 use std::path::PathBuf;
-use visual::authoring::{Authoring, Refactor, StructureError};
+use visual::authoring::{Authoring, Refactor, Renaming, StructureError};
 use visual::document::{DocumentData, DocumentId, GraphId};
 use visual::graph::{GraphError, SymbolId};
+use visual::semantic::relations::Subject;
 
 #[derive(Clone, Debug)]
 enum Step {
     Declaration(Box<Refactor>),
     /// Functions and macros are called what their graph is called.
     Graph(GraphId, String),
+    /// Cells of tables that call it by name.
+    Cells(Subject<'static>, String, String),
 }
 
 /// A document that is not open, to open it with what it will change.
@@ -64,6 +67,16 @@ fn copy(authoring: &Authoring) -> Result<Authoring, &'static str> {
 fn tried(authoring: &mut Authoring, step: &Step) -> Result<bool, &'static str> {
     let done = match step {
         Step::Graph(graph, name) => authoring.rename_graph(*graph, name),
+        Step::Cells(subject, old, new) => {
+            let renaming = Renaming {
+                subject: *subject,
+                old,
+                new,
+                calculations: &Default::default(),
+            };
+            let planned = authoring.plan_renamed(&renaming);
+            planned.and_then(|plan| authoring.commit(plan).map(|_| ()))
+        }
         Step::Declaration(refactor) => match authoring.plan(refactor) {
             Ok(plan) if plan.impact().is_destructive() => {
                 return Err("it uses something that is no longer there; update it first");
@@ -169,17 +182,32 @@ impl Studio {
         }]);
         let others = self.sources().map(|(_, name, held)| (name, held));
         let others: Vec<_> = others.filter(|(_, held)| held.id() != front.id()).collect();
+        // Cells call it by name; where another document declares that name too they
+        // may mean that one, and stay.
+        let called = authoring.called(symbol);
+        let called = called.filter(|(subject, old)| {
+            let mut all = others.iter();
+            !all.any(|(_, held)| held.declares_called(*subject, old))
+        });
         for (name, held) in &others {
             let takes = |id: DocumentId| id == front.id();
             let lineage = held.symbols().imports.iter().flat_map(|held| &held.lineage);
             let mut lineage = lineage.map(|origin| origin.document);
-            if !held.symbols().documents().any(takes) && !lineage.any(takes) {
-                continue;
-            }
+            let takes = held.symbols().documents().any(takes) || lineage.any(takes);
             let failed = |why: &str| [*name, ": ", why].concat();
-            let mut tried = copy(held).map_err(failed)?;
-            let steps = following(&mut tried, &source, (symbol, &old, new), &others);
-            let steps = steps.map_err(failed)?;
+            let mut done = copy(held).map_err(failed)?;
+            let steps = if takes {
+                following(&mut done, &source, (symbol, &old, new), &others)
+            } else {
+                Ok(Vec::new())
+            };
+            let mut steps = steps.map_err(failed)?;
+            if let Some((subject, old)) = called {
+                let cells = Step::Cells(subject, old.to_owned(), new.to_owned());
+                if tried(&mut done, &cells).map_err(failed)? {
+                    steps.push(cells);
+                }
+            }
             if steps.is_empty() {
                 continue;
             }
@@ -256,6 +284,20 @@ impl Studio {
                     Step::Graph(graph, name) => {
                         let tab = self.workspace.tab(key, graph.number());
                         self.workspace.rename_graph(tab, name)
+                    }
+                    Step::Cells(subject, old, new) => {
+                        let renaming = Renaming {
+                            subject: *subject,
+                            old,
+                            new,
+                            calculations: &Default::default(),
+                        };
+                        let held = self.workspace.get(key);
+                        match held.map(|held| held.authoring().plan_renamed(&renaming)) {
+                            Some(Ok(plan)) => self.workspace.commit(key, plan).map(|_| ()),
+                            Some(Err(error)) => Err(error),
+                            None => Ok(()),
+                        }
                     }
                     Step::Declaration(refactor) => {
                         let planned = self.workspace.get(key).map(|held| held.plan(refactor));

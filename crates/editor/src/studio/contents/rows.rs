@@ -1,7 +1,9 @@
 //! The rows of a table, one of them chosen at a time.
 
 use crate::studio::Studio;
+use visual::authoring::Refactor;
 use visual::graph::{Literal, SymbolId};
+use visual::semantic::relations::Subject;
 use visual::semantic::{Held, Row, Symbols, Table};
 
 /// A part of the open row that is typed.
@@ -24,6 +26,10 @@ pub enum Msg {
     Type(Part, String),
     Commit(Part),
     Flag(SymbolId, bool),
+    /// Write a value that was chosen from a list into a cell.
+    Pick(SymbolId, String),
+    /// Give the structure of a table of the game the columns it lacks.
+    Complete,
     /// Leave a field as its structure declares it.
     Reset(SymbolId),
     /// Choose a spreadsheet whose rows take the place of these.
@@ -74,9 +80,10 @@ impl Studio {
     }
 
     /// Change the open row.
-    fn alter_row(&mut self, status: &'static str, change: impl FnOnce(&mut Row)) {
+    /// Change the open row. Returns whether the document has the change.
+    fn alter_row(&mut self, status: &'static str, change: impl FnOnce(&mut Row)) -> bool {
         let Some(open) = self.contents.rows.open else {
-            return;
+            return false;
         };
         self.alter(status, |held| {
             if let Held::Table(table) = held
@@ -85,7 +92,7 @@ impl Studio {
                 change(row);
             }
             Ok(())
-        });
+        })
     }
 
     /// Put a row in the table, and open it.
@@ -161,6 +168,14 @@ impl Studio {
                     row.set(field, Some(Literal::Boolean(value)));
                 });
             }
+            Msg::Pick(field, chosen) => {
+                self.alter_row("Value changed", |row| {
+                    row.set(field, Some(Literal::Text(chosen.into())));
+                });
+            }
+            Msg::Complete => {
+                self.refactor(&Refactor::CompleteFields { id: of }, "Columns added");
+            }
             Msg::Reset(field) => {
                 self.contents.rows.typed = None;
                 self.alter_row("Value left as declared", |row| row.set(field, None));
@@ -183,6 +198,40 @@ impl Studio {
         }
     }
 
+    /// Give the open row another name, here and wherever a document of the project
+    /// names it.
+    fn rename_row(&mut self, name: Box<str>) {
+        let content = self.content();
+        let open = self.contents.rows.open;
+        let found = content.zip(open).and_then(|(content, row)| {
+            let table = content.table()?;
+            let symbols = self.workspace.document()?.authoring().symbols();
+            let structure = symbols.structure(table.of)?.name.clone();
+            Some((
+                content.id,
+                row,
+                structure,
+                table.rows.get(row)?.name.clone(),
+            ))
+        });
+        let Some((table, row, structure, old)) = found.filter(|held| held.3 != name) else {
+            return;
+        };
+        let new = name.clone();
+        let from = self.workspace.active.document();
+        let renamed = (Subject::Row(&structure), &*old, &*new);
+        self.rename_across(from, renamed, |studio, calculations| {
+            let calculations = calculations.clone();
+            let refactor = Refactor::RenameRow {
+                table,
+                row,
+                name,
+                calculations,
+            };
+            studio.refactored(&refactor, "Row renamed").is_some()
+        });
+    }
+
     fn commit_part(&mut self, of: SymbolId, part: Part) {
         let typed = self.contents.rows.typed.as_ref();
         let Some((_, text)) = typed.filter(|(held, _)| *held == part) else {
@@ -190,8 +239,8 @@ impl Studio {
         };
         match part {
             Part::Name => {
-                let name = Box::from(text.trim());
-                self.alter_row("Row renamed", |row| row.name = name);
+                let name: Box<str> = Box::from(text.trim());
+                self.rename_row(name);
             }
             Part::Cell(field) => {
                 let Some(document) = self.workspace.document() else {

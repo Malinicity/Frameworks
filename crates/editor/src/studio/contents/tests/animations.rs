@@ -7,8 +7,8 @@ use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::{DockTab, Message, Studio};
 use visual::graph::{Float, GraphError, SymbolId};
 use visual::semantic::{
-    Animation, AnimationCondition, AnimationMotion, BlendAxes, BlendSync, Comparison, LayerWeight,
-    ParameterValue, PartId, StateAlias,
+    Animation, AnimationCondition, AnimationMotion, BlendAxes, BlendSync, Clock, Comparison,
+    LayerWeight, ParameterValue, PartId, StateAlias,
 };
 
 pub(super) fn say(studio: &mut Studio, message: MachineMsg) {
@@ -45,7 +45,7 @@ pub(super) fn created(studio: &mut Studio, kind: NewSymbol) -> Result<SymbolId, 
     made.ok_or(GraphError::Unresolved)
 }
 
-fn made() -> Result<Studio, GraphError> {
+pub(super) fn made() -> Result<Studio, GraphError> {
     let mut studio = Studio::new()?;
     studio.workspace.create()?;
     created(&mut studio, NewSymbol::Animation)?;
@@ -81,17 +81,17 @@ fn states_and_transitions_are_made_in_the_panel_and_each_gesture_is_one_step()
     say(&mut studio, MachineMsg::Open(Some(idle)));
     say(&mut studio, MachineMsg::AddTransition);
     let go = chosen(&studio)?;
-    let first = held(&studio)?.transition(go).copied();
+    let first = held(&studio)?.transition(go).cloned();
     let first = first.ok_or(GraphError::Unresolved)?;
     assert_eq!((first.from, first.to), (idle, run));
-    assert_eq!(first.condition, AnimationCondition::AtEnd);
+    assert_eq!(first.when, [AnimationCondition::AtEnd]);
     write(&mut studio, MachineTyped::Fade, "0.5");
     write(&mut studio, MachineTyped::Priority, "3");
     say(&mut studio, MachineMsg::From(run));
     say(&mut studio, MachineMsg::To(idle));
     // The two ends cannot be the same state.
     assert!(studio.declarations.error.is_some());
-    let now = held(&studio)?.transition(go).copied();
+    let now = held(&studio)?.transition(go).cloned();
     let now = now.ok_or(GraphError::Unresolved)?;
     assert_eq!((now.from, now.to), (idle, run));
     assert_eq!((now.fade.get(), now.priority), (0.5, 3));
@@ -123,6 +123,17 @@ fn states_and_transitions_are_made_in_the_panel_and_each_gesture_is_one_step()
     assert!(held(&studio)?.transitions.is_empty());
     drop(studio.update(Message::Undo));
     assert_eq!(held(&studio)?.transitions.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn the_step_that_moves_a_machine_is_chosen_in_the_panel() -> Result<(), GraphError> {
+    let mut studio = made()?;
+    assert_eq!(held(&studio)?.clock, Clock::Idle);
+    say(&mut studio, MachineMsg::Clock(Clock::Physics));
+    assert_eq!(held(&studio)?.clock, Clock::Physics);
+    drop(studio.update(Message::Undo));
+    assert_eq!(held(&studio)?.clock, Clock::Idle);
     Ok(())
 }
 
@@ -335,12 +346,12 @@ fn an_alias_and_a_comparison_are_authored_and_the_preview_steps_by_them() -> Res
     };
     say(
         &mut studio,
-        MachineMsg::Condition(compare(Comparison::Less)),
+        MachineMsg::Condition(0, compare(Comparison::Less)),
     );
-    say(&mut studio, MachineMsg::Comparison(Comparison::Greater));
-    write(&mut studio, MachineTyped::Against, "0.5");
+    say(&mut studio, MachineMsg::Comparison(0, Comparison::Greater));
+    write(&mut studio, MachineTyped::Against(0), "0.5");
     let machine = held(&studio)?;
-    let waits = machine.transition(go).map(|held| held.condition);
+    let waits = machine.transition(go).map(|held| held.when.as_slice());
     let said_of = waits.map(|held| super::super::machine_when(machine, held));
     assert_eq!(said_of, Some(String::from("number > 0.5")));
     say(&mut studio, MachineMsg::Open(Some(alias)));
@@ -352,7 +363,7 @@ fn an_alias_and_a_comparison_are_authored_and_the_preview_steps_by_them() -> Res
     assert_eq!(ends, Some((alias, idle)), "the state it does not stand for");
     say(
         &mut studio,
-        MachineMsg::Condition(compare(Comparison::AtMost)),
+        MachineMsg::Condition(0, compare(Comparison::AtMost)),
     );
     assert!(said(&studio, Some(back))?.is_empty());
 
@@ -375,8 +386,8 @@ fn an_alias_and_a_comparison_are_authored_and_the_preview_steps_by_them() -> Res
     // The panel is built with the preview open over each kind of part.
     for (part, list) in [
         (alias, MachinePick::From),
-        (go, MachinePick::Condition),
-        (back, MachinePick::Comparison),
+        (go, MachinePick::Condition(0)),
+        (back, MachinePick::Comparison(0)),
     ] {
         say(&mut studio, MachineMsg::Open(Some(part)));
         say(&mut studio, MachineMsg::Pick(list));

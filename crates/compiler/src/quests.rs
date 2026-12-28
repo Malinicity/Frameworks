@@ -3,13 +3,20 @@
 //! rows; `Objective`, `Requirement` and `Failure` hold what each quest asks,
 //! naming it by the row of the quest, in the order of their own rows. The
 //! events, levels and rewards they name are the game's: the book takes them
-//! by name when it is built.
+//! by name when it is built. The words a player reads are optional columns,
+//! written apart from the book.
 
 use crate::dialogue::words::upper;
 use crate::emit::quoted;
+use crate::relations::{self, lacks};
 use crate::rows::{float, table, text, whole, yes};
 use visual::graph::Literal;
-use visual::semantic::{Structure, Symbols, Table};
+use visual::semantic::relations::Target;
+use visual::semantic::{Row, Structure, Symbols, Table};
+
+mod texts;
+
+pub(crate) use texts::texts;
 
 const NAMES: &str = "A quest, objective, requirement or failure needs a name.";
 const TARGET: &str = "Target of an objective is a whole number from 1.";
@@ -18,7 +25,7 @@ const MAX_OBJECTIVES: usize = 16;
 
 struct Rows<'a> {
     structure: &'a Structure,
-    rows: &'a [visual::semantic::Row],
+    rows: &'a [Row],
 }
 
 fn rows<'a>(symbols: &'a Symbols, name: &str) -> Result<Option<Rows<'a>>, &'static str> {
@@ -37,7 +44,7 @@ fn quest_of(quests: &[&str], name: &str) -> Result<usize, &'static str> {
     quests
         .iter()
         .position(|known| *known == name)
-        .ok_or("A row names a quest that is not in the table of quests.")
+        .ok_or_else(|| lacks("Objective", "Quest"))
 }
 
 fn small(value: i64, wrong: &'static str) -> Result<i32, &'static str> {
@@ -197,6 +204,12 @@ pub fn quests(symbols: &Symbols) -> Result<Option<String>, &'static str> {
     if names.is_empty() {
         return Ok(None);
     }
+    // The quest each row belongs to, and the one it requires, is a row of the table.
+    for held in [&goals, &needs, &fails].into_iter().flatten() {
+        relations::admit(symbols, held.structure, held.rows, |link| {
+            link.to == Target::Row("Quest")
+        })?;
+    }
     let mut out = String::new();
     for (at, name) in names.iter().enumerate() {
         named(name)?;
@@ -246,6 +259,7 @@ fn required(needs: &Option<Rows<'_>>, names: &[&str]) -> Result<Vec<Vec<usize>>,
     let mut required = vec![Vec::new(); names.len()];
     for (at, name) in names.iter().enumerate() {
         for (structure, row) in of(needs, names, name)? {
+            let row = &row.value;
             if whole(structure, row, "Kind", wrong)? == 0
                 && let Some(list) = required.get_mut(at)
             {
@@ -292,12 +306,12 @@ pub fn book(names: &Names<'_>) -> Option<quest_core::Book> {
     let mut book = quest_core::BookBuilder::new();
 ";
 
-/// The rows of one of the tables that belong to the quest of this name.
+/// The rows of one of the tables that belong to the quest of this name, in their order.
 fn of<'a>(
     held: &Option<Rows<'a>>,
     names: &[&str],
     quest: &str,
-) -> Result<Vec<(&'a Structure, &'a Literal)>, &'static str> {
+) -> Result<Vec<(&'a Structure, &'a Row)>, &'static str> {
     let mut found = Vec::new();
     if let Some(held) = held {
         for row in held.rows {
@@ -309,11 +323,30 @@ fn of<'a>(
             )?;
             quest_of(names, owner)?;
             if owner == quest {
-                found.push((held.structure, &row.value));
+                found.push((held.structure, row));
             }
         }
     }
     Ok(found)
+}
+
+/// A quest and the names of its objectives.
+pub(crate) type Named<'a> = (&'a str, Vec<&'a str>);
+
+/// The name of every objective of each quest, both in the order the book keeps them: what a
+/// journal saves an objective's progress under. Nothing without both tables.
+pub(crate) fn objective_names(symbols: &Symbols) -> Result<Vec<Named<'_>>, &'static str> {
+    let (quests, goals) = (rows(symbols, "Quest")?, rows(symbols, "Objective")?);
+    let (Some(quests), Some(_)) = (quests, &goals) else {
+        return Ok(Vec::new());
+    };
+    let names: Vec<&str> = quests.rows.iter().map(|row| &*row.name).collect();
+    let mut all = Vec::with_capacity(names.len());
+    for quest in &names {
+        let found = of(&goals, &names, quest)?;
+        all.push((*quest, found.iter().map(|(_, row)| &*row.name).collect()));
+    }
+    Ok(all)
 }
 
 fn definition(
@@ -330,7 +363,7 @@ fn definition(
     );
     let objectives = of(goals, names, own)?
         .into_iter()
-        .map(|(structure, row)| objective(structure, row))
+        .map(|(structure, row)| objective(structure, &row.value))
         .collect::<Result<Vec<_>, _>>()?;
     if objectives.is_empty() {
         return Err("Every quest needs an objective.");
@@ -340,18 +373,18 @@ fn definition(
     }
     let mut required = false;
     for (structure, row) in of(goals, names, own)? {
-        required |= !yes(structure, row, "Optional", wrong)?;
+        required |= !yes(structure, &row.value, "Optional", wrong)?;
     }
     if !required {
         return Err("Every quest needs an objective that is not optional.");
     }
     let requires = of(needs, names, own)?
         .into_iter()
-        .map(|(structure, row)| asked(structure, row, names, true))
+        .map(|(structure, row)| asked(structure, &row.value, names, true))
         .collect::<Result<Vec<_>, _>>()?;
     let fail_when = of(fails, names, own)?
         .into_iter()
-        .map(|(structure, row)| asked(structure, row, names, false))
+        .map(|(structure, row)| asked(structure, &row.value, names, false))
         .collect::<Result<Vec<_>, _>>()?;
     let mode = match whole(structure, row, "Mode", wrong)? {
         0 => "All",

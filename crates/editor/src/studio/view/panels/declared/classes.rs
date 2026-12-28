@@ -55,6 +55,19 @@ fn had<'a>(authoring: &'a Authoring, class: &'a Class) -> Element<'a, Message> {
     rows.into()
 }
 
+const RUNS: &str = "A row of the Ability table runs it when its Graph column names this class. Its event and ability nodes go in its functions.";
+
+/// The mark that makes a class an ability graph.
+fn ability_mark(is: bool) -> Element<'static, Message> {
+    let turned = |ability| changed(ClassChange::Ability(ability));
+    let shown = checkbox(is)
+        .label("Ability graph: run by the Ability table")
+        .on_toggle(turned)
+        .size(14)
+        .text_size(12);
+    crate::access::check("", is, Some(turned(!is)), shown)
+}
+
 /// Ask which scenes have an instance of the class.
 pub(super) fn scenes_of(class: &str) -> Message {
     Message::Assets(Assets::Using(String::from(class)))
@@ -80,7 +93,9 @@ impl Studio {
         let mut bases = classes(symbols, "No base class", Some(id));
         bases.retain(|held| {
             let based = held.id.is_none_or(|held| !symbols.is_interface(held));
-            based && (held.id.is_none() || !interface)
+            let ability = held.id.and_then(|held| symbols.class(held));
+            let ability = ability.is_some_and(|held| held.ability);
+            based && !ability && (held.id.is_none() || !interface)
         });
         let imports = symbols.imports.iter().filter(|_| !interface);
         let imports = imports.filter(|import| import.symbol.is_some());
@@ -141,6 +156,25 @@ impl Studio {
             let label = ["Its base asks for ", name].concat();
             required = required.push(super::flat_owned(label, find, false, None));
         }
+        if class.ability {
+            let form = column![
+                section("Ability graph"),
+                self.name_field(),
+                ability_mark(true),
+                muted(RUNS),
+                section("Members"),
+                members,
+                uniform([
+                    action(
+                        "+  Member variable",
+                        Some(act(Act::Create(NewSymbol::ClassMember(id))))
+                    ),
+                    action("+  Ability function", Some(changed(ClassChange::Method))),
+                ])
+                .fill(),
+            ];
+            return self.finish(form, id);
+        }
         if interface {
             let form = column![
                 section("Interface"),
@@ -172,6 +206,7 @@ impl Studio {
                     .size(14)
                     .text_size(12)
             ),
+            ability_mark(false),
             required,
             had(authoring, class),
             self.starts(symbols, class),

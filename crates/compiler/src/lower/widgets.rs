@@ -22,9 +22,22 @@ use visual::semantic::{Content, Holding, PartId, Purity, WidgetSignal};
 const ROUND: &str = "A widget cannot hold itself, directly or through the widgets it holds.";
 const ABSENT: &str = "The widget this control is an instance of is not in the documents.";
 const UNMADE: &str = "No one class makes the widget this control is an instance of: connect its signals to functions of one class that can be built.";
+const NO_BAG: &str = "An ItemGrid shows the items of a bag: the game needs a table of Item and a table of Bag, each with rows.";
 
 /// What every control is besides its own class.
 const CONTROL: [&str; 4] = ["Control", "CanvasItem", "Node", "Object"];
+
+/// Whether the documents have the items and the bag that make the game link the classes of its
+/// cores: without them no class of theirs can be named. The game is made of the tables of
+/// every document, so each of the two may be in another.
+fn carries_items(input: &Input<'_>) -> bool {
+    ["Item", "Bag"].into_iter().all(|table| {
+        input.documents().any(|authoring| {
+            let held = crate::rows::rows(authoring.symbols(), table, "");
+            matches!(held, Ok(Some(held)) if !held.rows.is_empty())
+        })
+    })
+}
 
 /// Give each widget of the documents to the classes that make it.
 pub(super) fn gather(
@@ -34,6 +47,7 @@ pub(super) fn gather(
     program: &mut Program,
     found: &mut Gathered,
 ) -> Result<(), Refusals> {
+    let carries = carries_items(input);
     let mut declared = BTreeSet::new();
     let mut trees = Vec::new();
     for authoring in input.documents() {
@@ -48,6 +62,11 @@ pub(super) fn gather(
                 held,
                 origin: Origin::declaration(authoring.id(), content.id),
             };
+            let grid = held.nodes.iter().find(|node| node.class.of_cores());
+            if let Some(grid) = grid.filter(|_| !carries) {
+                found.add(tree.refuse(grid.id, NO_BAG));
+                continue;
+            }
             declared.insert(doc.qual(content.id));
             trees.extend(found.keep(tree.plan(input, family, program))?);
         }
@@ -168,6 +187,13 @@ struct Heard {
 fn hears(program: &Program, signal: WidgetSignal, params: &[Ty]) -> bool {
     match signal {
         WidgetSignal::Toggled => matches!(params, [Ty::Bool]),
+        WidgetSignal::ItemSelected
+        | WidgetSignal::TabChanged
+        | WidgetSignal::ItemFocused
+        | WidgetSignal::ItemActivated
+        | WidgetSignal::ItemMoved
+        | WidgetSignal::MoveRefused => matches!(params, [Ty::Int]),
+        WidgetSignal::TextChanged | WidgetSignal::TextSubmitted => matches!(params, [Ty::Text]),
         WidgetSignal::ValueChanged => matches!(params, [Ty::Float]),
         WidgetSignal::GuiInput => matches!(params, [Ty::Object(of, _)]
             if program.native(*of).is_some_and(|held| held.name == "InputEvent")),
@@ -183,6 +209,24 @@ const fn wanted(signal: WidgetSignal) -> &'static str {
         }
         WidgetSignal::ValueChanged => {
             "The function of value_changed takes one float and gives back nothing."
+        }
+        WidgetSignal::ItemSelected => {
+            "The function of item_selected takes one integer and gives back nothing."
+        }
+        WidgetSignal::TabChanged => {
+            "The function of tab_changed takes one integer and gives back nothing."
+        }
+        WidgetSignal::TextChanged => {
+            "The function of text_changed takes one text and gives back nothing."
+        }
+        WidgetSignal::TextSubmitted => {
+            "The function of text_submitted takes one text and gives back nothing."
+        }
+        WidgetSignal::ItemFocused
+        | WidgetSignal::ItemActivated
+        | WidgetSignal::ItemMoved
+        | WidgetSignal::MoveRefused => {
+            "The function of a signal of an item grid takes one integer and gives back nothing."
         }
         WidgetSignal::GuiInput => {
             "The function of gui_input takes one InputEvent and gives back nothing."

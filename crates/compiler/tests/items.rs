@@ -73,6 +73,7 @@ fn symbols(structure_name: &str, rows: Vec<Row>) -> Symbols {
         what: Held::Table(Table {
             of: SymbolId::new(1),
             rows,
+            source: Source::Here,
         }),
     });
     symbols

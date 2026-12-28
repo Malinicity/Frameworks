@@ -11,7 +11,7 @@ const BOTH: &str =
     "A conversation uses one slot as typed text and as a number; give the number another slot";
 
 /// Whether the act changes a number, which the dialogue does itself instead of asking the game.
-pub(super) const fn on_number(act: Act) -> bool {
+pub(super) const fn on_number(act: &Act) -> bool {
     matches!(
         act,
         Act::Count(_) | Act::SetNumber { .. } | Act::AddNumber { .. }
@@ -20,8 +20,8 @@ pub(super) const fn on_number(act: Act) -> bool {
 
 /// The slots a dialogue sets, adds to or asks.
 fn numbered(held: &Dialogue) -> impl Iterator<Item = u32> {
-    let slot = |check| match check {
-        Check::Number { key, .. } => Some(key),
+    let slot = |check: &Check| match check {
+        Check::Number { key, .. } => Some(*key),
         _ => None,
     };
     held.beats.iter().flat_map(move |beat| match beat {
@@ -29,10 +29,10 @@ fn numbered(held: &Dialogue) -> impl Iterator<Item = u32> {
             act: Act::SetNumber { key, .. } | Act::AddNumber { key, .. },
             ..
         } => vec![*key],
-        Beat::Branch { check, .. } => slot(*check).into_iter().collect(),
+        Beat::Branch { check, .. } => slot(check).into_iter().collect(),
         Beat::Offer { options } => options
             .iter()
-            .flat_map(|offer| [offer.shown, offer.usable])
+            .flat_map(|offer| [&offer.shown, &offer.usable])
             .filter_map(slot)
             .collect(),
         _ => Vec::new(),
@@ -108,14 +108,14 @@ impl File {
     }
 
     /// Notes what a condition that is written needs in scope.
-    pub(super) fn needs(&mut self, check: Check) {
+    pub(super) fn needs(&mut self, check: &Check) {
         if matches!(check, Check::Number { .. }) {
             self.uses.extend(["Value", "VarId"]);
         }
     }
 
     /// The arm of an act on a number, which leads to the state `next`.
-    pub(super) fn number(&mut self, arms: &mut String, act: Act, next: &str) {
+    pub(super) fn number(&mut self, arms: &mut String, act: &Act, next: &str) {
         let n = act.key().to_string();
         let count = act
             .count()

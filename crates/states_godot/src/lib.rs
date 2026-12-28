@@ -15,6 +15,7 @@ mod runner;
 mod save;
 mod seek;
 mod show;
+mod signals;
 mod variables;
 
 use godot::prelude::*;

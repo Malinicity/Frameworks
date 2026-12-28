@@ -8,9 +8,12 @@ use crate::fnv::Fnv;
 use crate::written::Wrong;
 use std::collections::BTreeSet;
 
+mod lines;
 mod numbers;
 mod offer;
 mod parts;
+pub(crate) mod points;
+mod random;
 pub(crate) mod words;
 use visual::graph::SymbolId;
 use visual::semantic::{Beat, Dialogue, MAX_QUEUED_ACTIONS, Symbols};
@@ -38,6 +41,7 @@ pub(crate) fn dialogues(symbols: &Symbols) -> Result<Option<String>, Wrong> {
     if found.is_empty() {
         return Ok(None);
     }
+    lines::keys(&found)?;
     let ids: Vec<SymbolId> = found.iter().map(|(id, ..)| *id).collect();
     let mut file = File {
         ids,
@@ -172,12 +176,12 @@ impl File {
                     );
                     self.uses.extend(["SpeakerId", "Prompt", "StateId", "Step"]);
                 }
-                Beat::Do { act, then } if numbers::on_number(*act) => {
-                    self.number(&mut arms, *act, &state(*then, beats));
+                Beat::Do { act, then } if numbers::on_number(act) => {
+                    self.number(&mut arms, act, &state(*then, beats));
                 }
                 Beat::Do { act, then } => {
                     let id = self.ids.get(index).copied();
-                    let said = self.said(*act).map_err(|why| match id {
+                    let said = self.said(act).map_err(|why| match id {
                         Some(id) => Wrong::beat(why, id, at),
                         None => Wrong::from(why),
                     })?;
@@ -203,8 +207,8 @@ impl File {
                     let next = if holds == fails {
                         holds
                     } else {
-                        self.needs(*check);
-                        let held = read("cx.view", *check);
+                        self.needs(check);
+                        let held = read("cx.view", check);
                         ["if ", &held, " { ", &holds, " } else { ", &fails, " }"].concat()
                     };
                     put(
@@ -326,6 +330,7 @@ impl File {
                     self.uses
                         .extend(["VarId", "Prompt", "StateId", "Step", "Input"]);
                 }
+                Beat::Random { ways } => self.random(&mut arms, ways, own, beats),
                 Beat::Offer { options } => {
                     self.offer(&place, options, own, beats, (&mut arms, &mut restores));
                 }

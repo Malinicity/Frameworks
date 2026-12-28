@@ -59,7 +59,7 @@ fn literal_number(number: visual::graph::Float) -> String {
 }
 
 /// A variable's value as the runtime writes it.
-fn literal(value: TreeValue) -> String {
+fn literal(value: &TreeValue) -> String {
     match value {
         TreeValue::Flag(value) => text(&["Value::Flag(", &value.to_string(), ")"]),
         TreeValue::Whole(value) => text(&["Value::Whole(", &value.to_string(), "_i64)"]),
@@ -154,11 +154,10 @@ impl Tree<'_> {
             out.push_str(&method(&text(&[method_name, LIST]), &quote(list)));
         }
         if !self.tree.variables.is_empty() {
-            let declared = self
-                .tree
-                .variables
-                .iter()
-                .map(|held| text(&["(", &quoted(&held.name), ", ", &literal(held.start), ")"]));
+            let declared =
+                self.tree.variables.iter().map(|held| {
+                    text(&["(", &quoted(&held.name), ", ", &literal(&held.start), ")"])
+                });
             out.push_str(&method(
                 "variables(&self) -> &'static [(&'static str, Value)]",
                 &text(&["        ", &slice(declared), "\n"]),
@@ -211,7 +210,7 @@ pub(super) fn tree(
     } = tree.rules();
     let entries = tree.entries();
     let (count, enter, tick) = tree.work();
-    let mut body = tree.names(name, hash(held, &expanded.identities, &named.queries));
+    let mut body = tree.names(name, hash(held, &expanded.identities, named));
     let listed = (0..held.states.len()).filter(|at| tree.leaf(*at));
     let listed = listed.map(|at| (at.to_string(), text(&["Some(P", &at.to_string(), ")"])));
     body.push_str(&method(

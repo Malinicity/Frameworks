@@ -8,4 +8,5 @@ mod wear;
 
 pub use grants::{Bundle, GrantRefusal, Grants, Kind, UndoError};
 pub use kit::{Consume, Kit, Kits};
+pub use persist::BagError;
 pub use wear::{EquipError, Equipment, Worn};

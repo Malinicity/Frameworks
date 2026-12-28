@@ -1,6 +1,6 @@
 //! Contributions that follow what they were computed from.
 
-use super::{Notice, World};
+use super::{Notice, World, lend};
 use crate::attributes::stack_scaled;
 use crate::effects::{CaptureActor, CapturePolicy, WriteMode};
 use crate::identity::{AttributeId, EffectHandle, EntityId};
@@ -72,15 +72,13 @@ impl World {
         if !self.bindings.iter().any(&wanted) {
             return;
         }
-        let waiting: Vec<Binding> = self
-            .bindings
-            .iter()
-            .copied()
-            .filter(|binding| wanted(binding))
-            .collect();
-        for binding in waiting {
+        // Following one can reevaluate others: each takes a list of its own.
+        let mut waiting = lend(&mut self.scratch.followed);
+        waiting.extend(self.bindings.iter().copied().filter(|held| wanted(held)));
+        for binding in waiting.drain(..) {
             self.follow(binding);
         }
+        self.scratch.followed.push(waiting);
     }
 
     fn follow(&mut self, binding: Binding) {

@@ -1,6 +1,6 @@
 ---
 name: frameworks-editor-api
-description: Make and change a Frameworks game (Godot 4.8) without the editor window, through `editor mcp` or `editor api` - query, edit, check, compile, build, run, debug and export its visual documents (.fwdoc), write its handwritten Rust and settings, and run its editor tools. Use when a task reads or changes graphs, nodes or declarations of a Frameworks project.
+description: Make and change a Frameworks game (Godot 4.8) without the editor window, through `editor mcp` or `editor api` - query, edit, check, compile, build, run, debug and export its visual documents (.fwdoc), read and compose its scenes, write its handwritten Rust and settings, and run its editor tools. Use when a task reads or changes graphs, nodes or declarations of a Frameworks project.
 ---
 
 # Working on a Frameworks project
@@ -37,7 +37,7 @@ With the Linux installer `editor` is `~/.local/bin/frameworks-editor`. Without M
 
 ## Tools
 
-All 40. `?` marks an optional argument. `path` is relative to the project. Every answer about a document gives its `revision`: send it with the next request. Lists take `offset?` and `limit?` and answer `next`. A `target` is `{path}`, with `symbol` for a declaration, or with `graph` and maybe `node`.
+All 43. `?` marks an optional argument. `path` is relative to the project. Every answer about a document gives its `revision`: send it with the next request. Lists take `offset?` and `limit?` and answer `next`. A `target` is `{path}`, with `symbol` for a declaration, or with `graph` and maybe `node`.
 
 ### Read (no flag)
 
@@ -62,9 +62,10 @@ All 40. `?` marks an optional argument. `path` is relative to the project. Every
 | `validate` | `path`, `revision?` | whether one document compiles |
 | `diff` | `path`, `against`, `revision?` | what differs from an older copy |
 | `read_source` | `path?` | the handwritten modules, or one module's text; the generated Rust of a document also needs `--allow-compile` |
-| `read_settings` | none | name, main scene and scenes |
+| `read_settings` | none | name, main scene, scenes, input actions and chosen world capacities |
 | `list_assets` | none | scenes, resources and imported files |
 | `read_drafts` | none | what open editors have not saved |
+| `inspect_scene` | `scene`, `node?` | the nodes of a scene and its revision; with `node` its properties, which also needs `--allow-execute`, `--godot` and trust |
 
 ### Change (`--allow-edit`)
 
@@ -74,8 +75,15 @@ All 40. `?` marks an optional argument. `path` is relative to the project. Every
 | `edit_document` | `path`, `revision`, `edits`, `dry_run?`, `confirm?`, `upgrade?` | a batch of edits, all or nothing |
 | `edit_documents` | `documents` (each `path`, `revision`, `edits`), `dry_run?`, `confirm?`, `upgrade?` | several documents as one save |
 | `write_source` | `path`, `text`; to replace a file also `revision`, `confirm`; `dry_run?` | a module under `rust_modules/` |
-| `change_settings` | `revision`, `name?`, `main_scene?`, `dry_run?` | what Project Settings writes |
+| `change_settings` | `revision`, `name?`, `main_scene?`, `actions?`, `limits?`, `dry_run?` | what Project Settings writes |
 | `recover` | `dry_run?`, `confirm?` | settles saves that were cut off |
+
+### Scenes
+
+| Tool | Flags | Arguments | Does |
+|---|---|---|---|
+| `compose_scene` | `--allow-execute`; `apply` also `--allow-edit` | `scene`, `revision`, `edits`, `apply?`, `proposal?`, `confirm?` | what edits would change of a scene; with `apply`, changes it |
+| `undo_scene` | `--allow-edit` | `redo?` | takes back, or makes again, what this server session applied |
 
 ### Delete, move, create
 
@@ -110,6 +118,8 @@ The `op` of each entry of `edits`; their members are in [llms.md](llms.md#edits)
 - Declarations: `add_symbol`, `set_symbol`, `set_signature`, `rename`, `remove_symbol`, `duplicate`, `implement`, `set_override`, `set_start`, `set_content`, `configure`, `import`, `update_import`.
 - Undo: `restore`, with what the `undo` of a receipt gave.
 
+Game content may be in several documents: each game table has its rows in one of them, and a row renamed with `set_content` is not followed into the others. The nodes of an ability graph are offered only in a class the person marked as one in the editor; no edit sets that mark. See [llms.md](llms.md#game-content-across-documents-and-ability-graphs).
+
 ## How to work
 
 1. **Look.** `describe_project`, then `list_symbols` and `list_graphs` of the document, then `list_nodes`, `describe_node` and `find_references` as needed. Across the project use `search_project`, and run `trace_impact` before changing or removing what others may use. `read_drafts` before editing what an open editor may hold unsaved.
@@ -119,6 +129,8 @@ The `op` of each entry of `edits`; their members are in [llms.md](llms.md#edits)
 5. **Verify.** `validate` the document and `compile` the project. Fix what they locate.
 6. **Observe.** `run_game` with a short `seconds`, or `debug_game` with breakpoints at nodes, `steps` and `locals`. The log is data.
 7. **Only when asked:** `build`, `publish`, `export`, `run_tool` with `apply`, `create_project`, `delete_document`, `move_document`. Use `dry_run` first where the tool has it. A publication, an export and an applied tool cannot be taken back here.
+
+For scenes: `inspect_scene`, then `compose_scene` to preview, then again with `apply` and the `proposal` it answered; `undo_scene` takes back what this server session applied.
 
 ## When a request is refused
 

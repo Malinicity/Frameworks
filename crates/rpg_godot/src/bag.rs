@@ -15,13 +15,19 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 mod bundle;
+mod definition;
 mod lend;
+mod place;
 mod reads;
 
 #[derive(GodotClass)]
 #[class(init, base=Node)]
 pub struct ItemBag {
     base: Base<Node>,
+    /// Which row of the `Bag` table it is, by name; empty for the first.
+    #[export]
+    #[var(get = get_definition, set = assign_definition)]
+    definition: StringName,
     pub(crate) inventory: Option<Inventory>,
     /// Shared only to be read by a save of the entity that wears it.
     pub(crate) gear: Option<Rc<RefCell<Equipment>>>,
@@ -31,6 +37,11 @@ pub struct ItemBag {
     /// The room a lent copy is worked in, made when the bag is, so that lending
     /// does not allocate.
     pub(crate) spare: Option<Inventory>,
+    pub(crate) signals_named: Signals,
+}
+
+gas_godot::signal_names! {
+    pub(crate) struct Signals { items_changed }
 }
 
 #[godot_api]
@@ -38,6 +49,16 @@ impl ItemBag {
     /// Something in the bag changed: items came, went, moved or were worn.
     #[signal]
     pub fn items_changed();
+
+    #[func]
+    pub fn get_definition(&self) -> StringName {
+        self.definition_name()
+    }
+
+    #[func]
+    fn assign_definition(&mut self, name: StringName) {
+        self.declare_definition(name);
+    }
 }
 
 impl ItemBag {
@@ -231,25 +252,6 @@ impl ItemBag {
     }
 
     #[func(gd_self)]
-    pub fn move_item(mut this: Gd<Self>, index: i64, x: i64, y: i64) -> bool {
-        let id = this.bind().id_of(index);
-        Self::edit(&mut this, |bag, _| {
-            let (Some(id), Ok(x), Ok(y)) = (id, u8::try_from(x), u8::try_from(y)) else {
-                return false;
-            };
-            bag.move_to(
-                id,
-                Placement {
-                    x,
-                    y,
-                    turned: false,
-                },
-            )
-            .is_ok()
-        })
-    }
-
-    #[func(gd_self)]
     pub fn rotate_item(mut this: Gd<Self>, index: i64) -> bool {
         let id = this.bind().id_of(index);
         Self::edit(&mut this, |bag, _| {
@@ -307,39 +309,6 @@ impl ItemBag {
         let value = held.and_then(|item| item.state.get(slot).copied());
         value.map_or(0, i64::from)
     }
-
-    /// Moves one item into another bag, all or nothing.
-    #[func(gd_self)]
-    pub fn transfer_item(mut this: Gd<Self>, index: i64, mut other: Gd<ItemBag>) -> bool {
-        // The same bag twice would borrow itself twice: refused before the first borrow.
-        if !other.is_instance_valid() || other.instance_id() == this.instance_id() {
-            return false;
-        }
-        let done = {
-            let mut here = this.bind_mut();
-            let mut there = other.bind_mut();
-            if here.at_work() || there.at_work() {
-                return false;
-            }
-            if current(&here.content).is_none() || current(&there.content).is_none() {
-                fail(&["RPG: the bag is not ready, or no content is installed."]);
-                return false;
-            }
-            let Some(id) = here.id_of(index) else {
-                return false;
-            };
-            match (here.inventory.as_mut(), there.inventory.as_mut()) {
-                (Some(from), Some(to)) => from.transfer(id, to).is_ok(),
-                _ => false,
-            }
-        };
-        if done {
-            // Both borrows are over: a listener may read either bag again.
-            Self::tell_changed(&mut other);
-            Self::tell_changed(&mut this);
-        }
-        done
-    }
 }
 
 #[godot_api]
@@ -350,7 +319,7 @@ impl INode for ItemBag {
             fail(&["RPG: install the content before a bag is ready."]);
             return;
         };
-        self.inventory = Inventory::new(Rc::clone(&content.catalog), content.rules);
+        self.inventory = definition::made(&content, &self.definition);
         self.spare = self.inventory.clone();
         let entity = self.entity_node().and_then(|node| node.bind().entity());
         self.gear = entity.map(|entity| Rc::new(RefCell::new(Equipment::new(entity))));

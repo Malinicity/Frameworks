@@ -4,8 +4,7 @@
 //! the game declared. What the entity's tags and attributes do reaches the log
 //! through the bridge of `quest_core::gas`, as levels the game named.
 
-use crate::bag::ItemBag;
-use crate::content::{Content, content, current, fail, warn, whole};
+use crate::content::{Content, content, current, fail, whole};
 use gas_core::signals::Origin;
 use gas_godot::freeing;
 use gas_godot::with_world;
@@ -13,12 +12,16 @@ use godot::classes::notify::NodeNotification;
 use godot::classes::{INode, Node};
 use godot::prelude::*;
 use quest_core::gas::Bridge;
-use quest_core::{Notice, QuestId, QuestLog, QuestState};
+use quest_core::{QuestId, QuestLog, QuestState};
 use std::cell::RefCell;
 use std::rc::Rc;
 use watch::Link;
 
+mod announce;
+mod bags;
 mod pay;
+mod save;
+mod texts;
 mod watch;
 
 /// The marker the quests put on the events their rewards raise.
@@ -32,11 +35,17 @@ pub struct QuestJournal {
     /// neither ask for items nor pay in them need none.
     #[export]
     bag: NodePath,
+    /// More bags whose items the quests count and a hand-in may take from, after `bag`: a
+    /// stash, say. What rewards give still goes into `bag`, without which none is counted.
+    #[export]
+    extra_bags: Array<NodePath>,
     log: Option<Rc<RefCell<QuestLog>>>,
     content: Option<Rc<Content>>,
     bridge: Option<Bridge>,
     owner: Option<gas_core::identity::EntityId>,
     link: Link,
+    said: announce::Said,
+    signals_named: announce::Signals,
 }
 
 #[godot_api]
@@ -65,14 +74,21 @@ fn times(amount: i64) -> Option<i32> {
     i32::try_from(amount).ok().filter(|amount| *amount > 0)
 }
 
-impl QuestJournal {
-    fn bag_node(&self) -> Option<Gd<ItemBag>> {
-        self.base()
-            .get_node_or_null(&self.bag)?
-            .try_cast::<ItemBag>()
-            .ok()
-    }
+/// The state a number stands for, as `number` gives it.
+fn state_of(number_of: i64) -> Option<QuestState> {
+    [
+        QuestState::Locked,
+        QuestState::Available,
+        QuestState::Active,
+        QuestState::Completed,
+        QuestState::Failed,
+        QuestState::Abandoned,
+    ]
+    .into_iter()
+    .find(|state| number(*state) == number_of)
+}
 
+impl QuestJournal {
     /// Runs `work` on the log, then tells listeners what it did.
     fn edit<R>(&mut self, work: impl FnOnce(&mut QuestLog, &Content) -> R) -> Option<R> {
         let (Some(log), Some(content)) = (self.log.clone(), current(&self.content)) else {
@@ -86,43 +102,6 @@ impl QuestJournal {
         let result = work(&mut log.borrow_mut(), &content);
         self.announce();
         Some(result)
-    }
-
-    /// Tells listeners what happened in the log since last asked.
-    pub(crate) fn announce(&mut self) {
-        let (Some(log), Some(content)) = (self.log.clone(), current(&self.content)) else {
-            return;
-        };
-        let mut notices = Vec::new();
-        log.borrow_mut().take_notices(&mut notices);
-        for notice in notices {
-            match notice {
-                Notice::State(id, state) => {
-                    let name = StringName::from(content.quest_name(id));
-                    self.signals()
-                        .quest_state_changed()
-                        .emit(&name, number(state));
-                }
-                Notice::Progress(id, objective, count) => {
-                    let name = StringName::from(content.quest_name(id));
-                    self.signals().objective_progressed().emit(
-                        &name,
-                        i64::from(objective.0),
-                        i64::from(count),
-                    );
-                }
-                Notice::ObjectiveDone(id, objective) => {
-                    let name = StringName::from(content.quest_name(id));
-                    self.signals()
-                        .objective_completed()
-                        .emit(&name, i64::from(objective.0));
-                }
-                Notice::Ready(id) => {
-                    let name = StringName::from(content.quest_name(id));
-                    self.signals().quest_ready().emit(&name);
-                }
-            }
-        }
     }
 
     /// A dialogue or a game asks to take a quest by number.
@@ -181,17 +160,7 @@ impl QuestJournal {
         let Some(log) = self.fresh_log() else {
             return 0;
         };
-        let wanted = [
-            QuestState::Locked,
-            QuestState::Available,
-            QuestState::Active,
-            QuestState::Completed,
-            QuestState::Failed,
-            QuestState::Abandoned,
-        ]
-        .into_iter()
-        .find(|held| number(*held) == state);
-        wanted.map_or(0, |wanted| whole(log.borrow().count(wanted)))
+        state_of(state).map_or(0, |wanted| whole(log.borrow().count(wanted)))
     }
 
     #[func]
@@ -290,62 +259,12 @@ impl QuestJournal {
             .map_or(0, |key| i64::from(log.borrow().level(key)))
     }
 
-    /// Reads how many of each item the bag holds into the levels that follow items.
+    /// Reads how many of each item the bags hold into the levels that follow items.
     #[func]
     pub fn sync_items(&mut self) -> bool {
         // Marked first: with no bag ready it stays to be read when there is one.
         self.link.items_dirty.set(true);
         self.edit(|_, _| ()).is_some() && !self.link.items_dirty.get()
-    }
-
-    #[func]
-    pub fn save_bytes(&self) -> PackedByteArray {
-        // A quest paid half way is not a state to keep.
-        let bytes = self
-            .fresh_log()
-            .filter(|log| !Self::at_work(log))
-            .and_then(|log| log.borrow().to_bytes().ok());
-        bytes.map_or_else(PackedByteArray::new, PackedByteArray::from)
-    }
-
-    #[func]
-    pub fn load_bytes(&mut self, bytes: PackedByteArray) -> bool {
-        let Some(content) = current(&self.content) else {
-            return false;
-        };
-        let Some(log) = self.log.as_ref() else {
-            return false;
-        };
-        let log = Rc::clone(log);
-        if Self::at_work(&log) {
-            return false;
-        }
-        let Ok(mut loaded) = QuestLog::from_bytes(Rc::clone(&content.book), bytes.as_slice())
-        else {
-            return false;
-        };
-        if log.borrow().would_repay(&loaded) {
-            warn(&[
-                "RPG: the saved journal is from before a reward was paid; load the whole game.",
-            ]);
-            return false;
-        }
-        // What was saved is not what the owner is now: the levels that follow it are read again
-        // before the record is taken, and a source that cannot be read refuses the record.
-        let bag = self.follow_bag();
-        let (Some(owner), Some(bridge)) = (self.owner, self.bridge.as_ref()) else {
-            return false;
-        };
-        if !Self::read_world(bridge, &mut loaded, owner) {
-            warn(&["RPG: the saved journal could not be checked against its owner."]);
-            return false;
-        }
-        if !watch::restore_items(bag.as_ref(), &mut loaded, &content) {
-            return false;
-        }
-        *log.borrow_mut() = loaded;
-        self.announce();
-        true
     }
 }
 
@@ -375,6 +294,7 @@ impl INode for QuestJournal {
         }
         self.bridge = Some(bridge);
         self.log = Some(log);
+        self.said = announce::Said::of(&content);
         self.content = Some(content);
         self.attach();
         self.read_items_if_dirty();
@@ -402,7 +322,7 @@ impl INode for QuestJournal {
     }
 
     fn process(&mut self, delta: f64) {
-        // The bag at the path is followed, and what changed in it is read before anything is
+        // The bags at the paths are followed, and what changed in them is read before anything is
         // announced or asked.
         self.read_items_if_dirty();
         if let Some(log) = self.log.as_ref() {

@@ -165,6 +165,10 @@ impl Studio {
             self.write_value(asked.revision, asked.slot, Some(value));
             return Task::none();
         }
+        let pin = match asked.slot {
+            Slot::Input(input) => Some(input.pin),
+            Slot::Literal(_) => None,
+        };
         let offered = match ty {
             DataType::Enum(of) => {
                 let cases = symbols.enumeration(of).map(|held| &held.cases);
@@ -177,7 +181,10 @@ impl Studio {
                 let actions = actions.into_iter().flatten();
                 actions.map(|name| Box::from(name.as_str())).collect()
             }
-            _ => Vec::new(),
+            _ => {
+                let rows = pin.and_then(|pin| self.ability_rows(node.kind(), pin));
+                rows.into_iter().flatten().collect()
+            }
         };
         let text = held.map_or(String::new(), |value| symbols.value_text(&value));
         self.given = Some(Open {

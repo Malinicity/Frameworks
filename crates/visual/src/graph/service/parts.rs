@@ -145,6 +145,7 @@ impl Service {
             Self::Selected => &[],
             Self::Rename => &[("From", Carried::Text), ("To", Carried::Text)],
             Self::Report(_) => &[("Asset", Carried::Text), ("Message", Carried::Text)],
+            Self::Ability(node) => node.takes(),
         }
     }
 
@@ -177,6 +178,7 @@ impl Service {
             Self::Sender | Self::Peer => &[("Peer", Carried::Integer)],
             Self::Rules => &[("Decides", Carried::Boolean)],
             Self::Selected => &[("Nodes", Carried::Objects)],
+            Self::Ability(node) => node.gives(),
             _ => &[],
         }
     }

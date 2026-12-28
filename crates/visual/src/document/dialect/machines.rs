@@ -2,15 +2,17 @@
 
 use crate::document::DocumentData;
 use crate::semantic::{
-    Animation, AnimationCondition, AnimationMotion, AnimationTransition, BlendAxis, BlendSync,
-    Content,
+    Animation, AnimationCondition, AnimationMotion, AnimationState, AnimationTransition, BlendAxis,
+    BlendSync, Clock, Content,
 };
 
 impl DocumentData {
     /// Whether a state machine has an alias or compares a number.
     pub(super) fn uses_rules(&self) -> bool {
         let compares = |held: &AnimationTransition| {
-            matches!(held.condition, AnimationCondition::Compare { .. })
+            let compared =
+                |term: &AnimationCondition| matches!(term, AnimationCondition::Compare { .. });
+            held.when.iter().any(compared)
         };
         let mut held = self.symbols.contents.iter().filter_map(Content::animation);
         held.any(|held| {
@@ -43,6 +45,23 @@ impl DocumentData {
                     .layers
                     .iter()
                     .any(|layer| layer.sync || !layer.branches.is_empty() || tuned(&layer.motion))
+        })
+    }
+
+    /// Whether a state machine says when it moves or how fast: it is moved by
+    /// the physics step, it or a state of it has a speed, or a transition waits
+    /// for more than one thing or for a flag to be false.
+    pub(super) fn clocks_machines(&self) -> bool {
+        let termed = |held: &AnimationTransition| {
+            let unset = |term: &AnimationCondition| matches!(term, AnimationCondition::Not(_));
+            held.when.len() > 1 || held.when.iter().any(unset)
+        };
+        let mut held = self.symbols.contents.iter().filter_map(Content::animation);
+        held.any(|held| {
+            held.clock != Clock::Idle
+                || held.speed_parameter.is_some()
+                || held.states.iter().any(AnimationState::is_paced)
+                || held.transitions.iter().any(termed)
         })
     }
 

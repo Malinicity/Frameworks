@@ -47,19 +47,32 @@ impl CellFault {
     }
 }
 
+/// The value a row states itself for a field.
+fn stated(row: &Literal, field: SymbolId) -> Option<&Literal> {
+    let Literal::Record { fields, .. } = row else {
+        return None;
+    };
+    let mut fields = fields.iter();
+    fields.find(|(id, _)| *id == field).map(|(_, held)| held)
+}
+
+impl Port {
+    /// What the value of a row gives for this field: its own, or the one declared. Every
+    /// reader of a cell asks here.
+    pub fn in_row<'a>(&'a self, row: &'a Literal) -> &'a Literal {
+        stated(row, self.id).map_or(&self.default, |held| held)
+    }
+}
+
 impl Row {
     /// What it gives for `field`: its own value, or the one declared.
     pub fn cell<'a>(&'a self, field: &'a Port) -> &'a Literal {
-        self.own(field.id).map_or(&field.default, |held| held)
+        field.in_row(&self.value)
     }
 
     /// The value it states itself for a field.
     pub fn own(&self, field: SymbolId) -> Option<&Literal> {
-        let Literal::Record { fields, .. } = &self.value else {
-            return None;
-        };
-        let mut fields = fields.iter();
-        fields.find(|(id, _)| *id == field).map(|(_, held)| held)
+        stated(&self.value, field)
     }
 
     /// State the value of a field, or leave it to its declaration.

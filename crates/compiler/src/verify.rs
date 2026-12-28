@@ -7,6 +7,7 @@
 //! carries the values its target expects, and every operation is applied to
 //! operands of the types it is defined for.
 
+use crate::aid;
 use crate::ir::{
     Arithmetic, Atom, Awaited, Function, LocalId, Program, Qual, Rvalue, Stmt, Term, Ty,
 };
@@ -383,6 +384,21 @@ fn terminator(program: &Program, function: &Function, term: &Term) -> Result<(),
                 }
                 Awaited::End { what, args } => serve::started(function, *what, args)?,
                 Awaited::Signal { .. } => {}
+                Awaited::Ability { node, args } => {
+                    let takes = node.takes().iter().filter_map(|part| aid::plain(part.1));
+                    let takes: Vec<Ty> = takes.collect();
+                    // A condition is asked by the graph itself, not by the wait.
+                    let given = match node {
+                        visual::graph::AbilityNode::Condition => 0,
+                        _ => takes.len(),
+                    };
+                    if args.len() != given {
+                        return Err(bad("a wait with the wrong number of values"));
+                    }
+                    for (atom, ty) in args.iter().zip(&takes) {
+                        expect(function, *atom, ty)?;
+                    }
+                }
             }
             for local in captured {
                 local_ty(function, *local)?;

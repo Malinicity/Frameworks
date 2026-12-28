@@ -5,6 +5,7 @@
 //! canvas are written for the builder, and the run ends. With `--dependencies` and names of
 //! files, what those files use is written instead.
 
+mod controls;
 mod copy;
 mod depends;
 mod fonts;

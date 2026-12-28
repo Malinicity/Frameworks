@@ -172,22 +172,11 @@ impl Studio {
             self.status = NEEDS_ENGINE;
             return Task::none();
         };
-        let history = &self.resources;
-        if history.project.as_ref() != Some(&project) || self.build.publishing() {
+        if self.resources.project.as_ref() != Some(&project) || self.build.publishing() {
             return Task::none();
         }
-        let wanted = if forward {
-            history.can_redo().then_some(history.at)
-        } else {
-            history.can_undo().then(|| history.at - 1)
-        };
-        let Some(change) = wanted.and_then(|at| history.done.get(at)).cloned() else {
+        let Some((change, run, direction)) = self.resources.step(forward) else {
             return Task::none();
-        };
-        let (run, direction) = if forward {
-            (change.batch.clone(), Direction::Redo)
-        } else {
-            (change.batch.inverse(), Direction::Undo)
         };
         let operation = self.begin_write(project.clone(), Some((change, direction)));
         spawn(
@@ -296,7 +285,7 @@ impl Studio {
             if let Some((change, direction)) = batch
                 && self.resources.project.as_ref() == Some(&project)
             {
-                self.record(change, direction);
+                self.resources.record(change, direction);
             }
         }
         let failed = published.is_err() || imported.is_err();
@@ -317,19 +306,6 @@ impl Studio {
         match self.resource_form() {
             Some(form) if shown => Task::batch([composed, Self::read_scenes(form.open, project)]),
             _ => composed,
-        }
-    }
-
-    fn record(&mut self, change: Change, direction: Direction) {
-        let history = &mut self.resources;
-        match direction {
-            Direction::Forward => {
-                history.done.truncate(history.at);
-                history.done.push(change);
-                history.at = history.done.len();
-            }
-            Direction::Undo => history.at = history.at.saturating_sub(1),
-            Direction::Redo => history.at = (history.at + 1).min(history.done.len()),
         }
     }
 }

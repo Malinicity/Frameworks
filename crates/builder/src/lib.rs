@@ -56,11 +56,18 @@ pub use layout::{
 pub use legacy::{Leftover, Legacy, admit, find, remove, scan};
 pub use modules::{MODULES, RustModule, rust_modules};
 pub use paths::{contained, identity as file_identity};
+pub use project::DIALOGUE_LINES;
 pub use project::{
-    AdoptError, AdoptionReport, Asset, Autoload, DeclaredVersion, Edit, Held, IGNORED, Layer,
-    Migration, Origin, Preset, Problem, SceneNode, Scenes, ScriptLink, ScriptUse, Use, actions,
-    import, import_due, import_mark, imported, is_scene, is_skipped, migration, never_imported,
-    presets, project_files, summary,
+    AdoptError, AdoptionReport, Asset, Autoload, Binding, DEADZONE, DeclaredVersion, Edit, Held,
+    IGNORED, InputAction, InputEvent, Layer, Migration, Modifiers, Origin, Preset, Problem,
+    SceneNode, Scenes, ScriptLink, ScriptUse, Setting, Use, Writer, action_name, actions, import,
+    import_due, import_mark, imported, input_actions, is_scene, is_skipped, joy_axes, joy_buttons,
+    key_code, key_name, migration, mouse_buttons, never_imported, presets, project_files, quoted,
+    setting, summary, with_input, write_dialogue_lines, write_settings,
+};
+pub use project::{
+    WORLD_LIMITS_SECTION, with_world_limits, world_limit_key, world_limit_value, world_limits,
+    world_memory,
 };
 pub use report::{Diagnostic, Level, Located, Place, Report};
 pub use resource_tools::{

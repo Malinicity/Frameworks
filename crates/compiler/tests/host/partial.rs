@@ -1,8 +1,10 @@
 //! A document installs the cores it has content for, with no rows that only fill a table.
 
-use super::{sample, written};
+use super::tables::{add, seconds, text};
+use super::{sample, whole, written};
 use compiler::{Input, compile};
 use visual::authoring::Authoring;
+use visual::graph::Literal;
 use visual::semantic::{Act, Beat, Held, Symbols, Then};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
@@ -84,6 +86,11 @@ fn built(beat: Beat, kept: &[&str]) -> Result<String, Box<dyn std::error::Error>
             Held::Table(table) => of.contains(&table.of),
             _ => false,
         });
+    // The beat names its row as the editor names it, by the tables that stay.
+    let rows = visual::semantic::RowIndex::of([&data.symbols]);
+    for content in &mut data.symbols.contents {
+        content.what.name_rows(&rows, None);
+    }
     let authoring = Authoring::restore(&data).map_err(|_| "the sample does not restore")?;
     match compile(&Input::capture(&authoring, |_| None)?) {
         Ok(generated) => {
@@ -110,7 +117,7 @@ fn a_dialogue_is_a_game_on_its_own() -> Outcome {
         &built(said, &[])?,
         &[
             "rpg_godot::install_game",
-            "scripts: Box::new(Dialogues),",
+            "scripts: Box::new(RememberedDialogues),",
             "quests: Vec::new(),",
             "items: Vec::new(),",
         ],
@@ -122,7 +129,10 @@ fn a_dialogue_is_a_game_on_its_own() -> Outcome {
 #[test]
 fn a_build_names_the_table_that_rows_lack() {
     let give = Beat::Do {
-        act: Act::GiveItem { key: 0, count: 1 },
+        act: Act::GiveItem {
+            key: 0.into(),
+            count: 1,
+        },
         then: Then::End,
     };
     for (kept, lack) in [(&[][..], "table of items"), (&["Item"][..], "table Bag")] {
@@ -167,6 +177,34 @@ fn a_game_whose_quests_name_an_absent_row_is_refused() {
     assert!(
         matches!(&refused, Err(why) if why.contains("table of levels")
             || why.contains("table of rewards")),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_level_that_follows_an_attribute_that_is_not_there_is_refused() {
+    let mut bad = sample();
+    add(
+        &mut bad,
+        10,
+        "Attribute",
+        &[("Base", seconds(0.0)), ("Meta", Literal::Boolean(false))],
+        &[("health", vec![])],
+    );
+    for held in &mut bad.contents {
+        if held.name.as_ref() == "Level"
+            && let visual::semantic::Held::Table(table) = &mut held.what
+            && let Some(row) = table.rows.first_mut()
+            && let Literal::Record { fields, .. } = &mut row.value
+        {
+            let source = (visual::graph::SymbolId::new(901), whole(2));
+            let name = (visual::graph::SymbolId::new(902), text("mana"));
+            *fields = vec![source, name].into();
+        }
+    }
+    let refused = compiler::content(&bad);
+    assert!(
+        matches!(&refused, Err(why) if why.contains("table of attributes")),
         "{refused:?}"
     );
 }

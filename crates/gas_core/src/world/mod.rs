@@ -19,22 +19,25 @@ mod predicted;
 mod publish;
 mod removal;
 mod replicated;
+mod reuse;
 mod room;
 mod schedule;
 mod scope;
 mod stack_index;
 mod stacking;
+pub mod standard;
 mod targeting;
 
 pub use ability::{
     Ability, AbilityCx, AbilityDefinition, AbilityFactory, AbilityReading, AbilitySet,
     AbilitySetEntry, AbilitySetHandles, ActivationContext, ActivationError, ActivationPolicy,
     ActivationResult, CancelReason, CommitOutcome, CommitResult, CommitStatus, Comparison,
-    Condition, CooldownState, Cost, CostCheck, CostEntry, CostMode, CostStatus, CustomCheck,
-    CustomCost, Direction, Edge, EventTrigger, Flow, GrantError, GrantOptions, GrantSource,
-    GroupMode, InputKey, InstancingPolicy, NetExecutionPolicy, NetSecurityPolicy, Outcome, Payload,
-    PreparedCost, Removal, RemovalPolicy, ResolvedCost, SyncNeeds, SyncSide, TagRelationship, Task,
-    TaskCx, TaskError, TaskStep, TriggerSource, Wait, WaitProgress, Wake, Which,
+    Condition, CooldownCut, CooldownState, Cost, CostCheck, CostEntry, CostMode, CostStatus,
+    CustomCheck, CustomCost, Direction, Edge, EventTrigger, Flow, GrantError, GrantOptions,
+    GrantSource, GroupMode, InputKey, InstancingPolicy, NetExecutionPolicy, NetSecurityPolicy,
+    Outcome, Payload, PreparedCost, Removal, RemovalPolicy, ResolvedCost, SyncNeeds, SyncSide,
+    TagRelationship, Task, TaskCx, TaskError, TaskStep, TriggerSource, Wait, WaitProgress, Wake,
+    Which,
 };
 pub use actor::{ActorInfo, EntityReading, Stale};
 pub use command::{Command, CommandKind, CommandRecord, CommandStatus, DeliveryOrder, QueueError};
@@ -46,17 +49,21 @@ pub use room::Room;
 pub use scope::{ScopeChange, ScopeHold, ScopeRefusal, ScopeSet, holdable};
 
 use crate::attributes::{AttributeError, Attributes, Mutation};
-use crate::effects::{ActiveEffect, EffectDefinition, EffectQuery, EffectSpec, Evaluation, HookId};
+use crate::effects::{
+    ActiveEffect, CaptureEntry, EffectDefinition, EffectQuery, EffectSpec, Evaluation,
+    GrantRemoval, HookId,
+};
 use crate::identity::{
     AbilityHandle, ActivationId, DefinitionId, EffectHandle, EntityId, EntitySlots, Sequence,
     TaskId,
 };
+use crate::signals::{CueParams, EventData, TargetData};
 use crate::tags::{TagCounts, TagId, TagTable};
 use crate::values::RandomSource;
 use entity::Entity;
 use publish::Receipts;
 use removal::Purge;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 pub struct WorldConfig {
     pub limits: Limits,
@@ -94,9 +101,33 @@ struct Scratch {
     prepared: Vec<Vec<ability::Prepared>>,
     /// The lists of granted tags of effects that left, for effects to come.
     granted: Vec<Vec<TagId>>,
+    /// The lists of modifications of effects that left, for effects to come.
+    contributions: Vec<Vec<crate::attributes::Contribution>>,
+    followed: Vec<Vec<live::Binding>>,
+    debtors: Vec<usize>,
     tags: Vec<Vec<TagId>>,
-    /// The specs of scoped effects that left, for the ones to come.
-    specs: Vec<Rc<EffectSpec>>,
+    /// The specs effects were applied with, for the applications to come.
+    specs: reuse::Shared<EffectSpec>,
+    /// The tags of a source and the captures a spec is prepared with.
+    source_tags: reuse::Shared<Vec<TagId>>,
+    captures: reuse::Shared<Vec<CaptureEntry>>,
+    events: reuse::Shared<EventData>,
+    cue_params: reuse::Shared<CueParams>,
+    /// What each target of an aim is told of it.
+    aims: reuse::Shared<TargetData>,
+    /// What the winner of a group saw.
+    winners: reuse::Shared<Payload>,
+    /// The members of groups that are over.
+    members: Vec<Vec<ability::Member>>,
+    /// What applications make ready to grant, and the lists of their instances.
+    grants: Vec<Vec<ability::PreparedGrant>>,
+    instances: Vec<Vec<ability::Instance>>,
+    /// The lists of what effects that left had granted.
+    given: Vec<Vec<(AbilityHandle, GrantRemoval)>>,
+    /// The lists of the tasks of a run that ends.
+    stopped: Vec<Vec<ability::Waiting>>,
+    /// The lists of the effects an application takes off.
+    purged: Vec<Vec<(usize, ActiveEffect)>>,
     spec_lists: Vec<Vec<Rc<EffectSpec>>>,
     actives: Vec<Vec<ActiveEffect>>,
     deltas: Vec<Vec<(TagId, i64)>>,
@@ -127,6 +158,8 @@ pub struct World {
     entities: Vec<Option<Box<Entity>>>,
     definitions: Vec<Rc<EffectDefinition>>,
     ability_definitions: Vec<Rc<AbilityDefinition>>,
+    /// The one instance of each definition whose ability keeps nothing.
+    stateless: Vec<(Weak<AbilityDefinition>, Rc<dyn Ability>)>,
     hooks: Vec<(HookId, Rc<dyn EffectHooks>)>,
     bindings: Vec<live::Binding>,
     budget: schedule::FrameBudget,
@@ -153,6 +186,7 @@ impl World {
             random: config.random,
             definitions: Vec::new(),
             ability_definitions: Vec::new(),
+            stateless: Vec::new(),
             hooks: Vec::new(),
             bindings: Vec::new(),
             budget: schedule::FrameBudget::default(),

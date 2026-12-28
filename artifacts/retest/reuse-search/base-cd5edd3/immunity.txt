@@ -1,0 +1,6 @@
+apply_immune crowd=16 observations=300 operations_per_sample=1 p50=65ns p95=67ns p99=84ns limit=100000ns ok
+apply_past_a_ward crowd=16 observations=300 operations_per_sample=1 p50=368ns p95=391ns p99=419ns limit=100000ns ok
+apply_immune crowd=128 observations=300 operations_per_sample=1 p50=66ns p95=68ns p99=86ns limit=100000ns ok
+apply_past_a_ward crowd=128 observations=300 operations_per_sample=1 p50=450ns p95=475ns p99=525ns limit=100000ns ok
+apply_immune crowd=1000 observations=300 operations_per_sample=1 p50=66ns p95=68ns p99=90ns limit=100000ns ok
+apply_past_a_ward crowd=1000 observations=300 operations_per_sample=1 p50=629ns p95=658ns p99=701ns limit=100000ns ok

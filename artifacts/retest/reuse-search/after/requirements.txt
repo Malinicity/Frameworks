@@ -1,0 +1,12 @@
+tag_flips_one_dependent crowd=16 observations=300 operations_per_sample=1 p50=435ns p95=477ns p99=526ns limit=100000ns ok
+tag_nobody_names crowd=16 observations=300 operations_per_sample=1 p50=117ns p95=130ns p99=140ns limit=100000ns ok
+apply_requiring crowd=16 observations=300 operations_per_sample=1 p50=332ns p95=343ns p99=368ns limit=100000ns ok
+remove_requiring crowd=16 observations=300 operations_per_sample=1 p50=74ns p95=82ns p99=89ns limit=100000ns ok
+tag_flips_one_dependent crowd=128 observations=300 operations_per_sample=1 p50=1654ns p95=1726ns p99=1777ns limit=100000ns ok
+tag_nobody_names crowd=128 observations=300 operations_per_sample=1 p50=136ns p95=153ns p99=176ns limit=100000ns ok
+apply_requiring crowd=128 observations=300 operations_per_sample=1 p50=438ns p95=454ns p99=477ns limit=100000ns ok
+remove_requiring crowd=128 observations=300 operations_per_sample=1 p50=152ns p95=155ns p99=175ns limit=100000ns ok
+tag_flips_one_dependent crowd=1000 observations=300 operations_per_sample=1 p50=10514ns p95=10767ns p99=11899ns limit=100000ns ok
+tag_nobody_names crowd=1000 observations=300 operations_per_sample=1 p50=154ns p95=170ns p99=198ns limit=100000ns ok
+apply_requiring crowd=1000 observations=300 operations_per_sample=1 p50=746ns p95=791ns p99=832ns limit=100000ns ok
+remove_requiring crowd=1000 observations=300 operations_per_sample=1 p50=616ns p95=623ns p99=659ns limit=100000ns ok

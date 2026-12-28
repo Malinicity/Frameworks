@@ -1,7 +1,7 @@
 //! The words of the nodes that do a frequent job of a game.
 
 use super::canonical;
-use crate::graph::{Carrier, Kind, Moved, Service, Severity, Space, SymbolId, Until};
+use crate::graph::{AbilityNode, Carrier, Kind, Moved, Service, Severity, Space, SymbolId, Until};
 
 const SERVICE: &str = "do:";
 
@@ -80,14 +80,22 @@ pub(super) fn read(word: &str) -> Option<Kind> {
         Some((word, digits)) => (word, Some(SymbolId::new(canonical(digits)?))),
         None => (rest, None),
     };
-    let service = super::value(&WORDS, word)?;
+    let ability = || {
+        AbilityNode::ALL
+            .into_iter()
+            .find(|held| held.word() == word)
+    };
+    let service = super::value(&WORDS, word).or_else(|| ability().map(Service::Ability))?;
     service.takes_class(of.is_some()).then_some(())?;
     Some(Kind::Service(service, of))
 }
 
 pub(super) fn write(service: Service, of: Option<SymbolId>, out: &mut String) {
     out.push_str(SERVICE);
-    out.push_str(super::name(&WORDS, service).map_or("", |word| word));
+    match service {
+        Service::Ability(node) => out.push_str(node.word()),
+        _ => out.push_str(super::name(&WORDS, service).map_or("", |word| word)),
+    }
     if let Some(of) = of {
         out.push(':');
         out.push_str(&of.number().to_string());

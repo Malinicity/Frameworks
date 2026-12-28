@@ -13,11 +13,17 @@ impl Writer {
         for variable in &held.variables {
             self.word("variable ").text(&variable.name).word(" ");
             self.word(variable.start.word());
-            if !matches!(variable.start, TreeValue::Place | TreeValue::Actor) {
-                self.word(" ").word(&variable.start.shown());
-            }
-            if let Some(over) = variable.start.over_shown() {
-                self.word(" ").word(&over);
+            match &variable.start {
+                TreeValue::Attribute(row) | TreeValue::Items(row) | TreeValue::Ready(row) => {
+                    self.word(" ").row(row);
+                }
+                TreeValue::Ratio(of, over) => {
+                    self.word(" ").row(of).word(" ").row(over);
+                }
+                TreeValue::Flag(_) | TreeValue::Whole(_) | TreeValue::Number(_) => {
+                    self.word(" ").word(&variable.start.shown());
+                }
+                TreeValue::Place | TreeValue::Actor => {}
             }
             self.line();
         }
@@ -38,7 +44,7 @@ impl Writer {
                 self.word("match ").word(state.matching.word()).line();
             }
             if state.asks != Check::Always {
-                self.word("asks ").check(state.asks).line();
+                self.word("asks ").check(&state.asks).line();
             }
             if let Some(need) = state.needs {
                 self.word("needs ").place(need.variable).word(" ");
@@ -56,13 +62,13 @@ impl Writer {
             if state.weight != Weight::default() {
                 self.word("weight ").number(state.weight.0).line();
             }
-            match state.score {
+            match &state.score {
                 TreeScore::None => {}
                 TreeScore::Variable(variable) => {
-                    self.word("score variable ").place(variable).line();
+                    self.word("score variable ").place(*variable).line();
                 }
                 TreeScore::Attribute(row) => {
-                    self.word("score attribute ").number(row).line();
+                    self.word("score attribute ").row(row).line();
                 }
             }
             if state.breakpoint {
@@ -91,7 +97,7 @@ impl Writer {
                 match task {
                     TreeTask::Wait(seconds) => self.word("wait ").number(seconds.get()),
                     TreeTask::Game(name) => self.word("game ").text(name),
-                    TreeTask::Do(act) => self.word("do ").act(*act),
+                    TreeTask::Do(act) => self.word("do ").act(act),
                     TreeTask::Talk(Some(id)) => self.word("talk ").number(id.number()),
                     TreeTask::Talk(None) => self.word("talk none"),
                     TreeTask::Query(query, into) => {
@@ -109,7 +115,7 @@ impl Writer {
                         event,
                         target,
                     } => {
-                        self.word("aim ").number(ability).word(" ").number(event);
+                        self.word("aim ").row(ability).word(" ").row(event);
                         self.word(" ").place(*target)
                     }
                     TreeTask::Write {

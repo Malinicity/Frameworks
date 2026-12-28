@@ -1,3 +1,6 @@
+mod capacity;
+mod input_map;
+
 use super::{Choice, Form, Msg, UNNAMED};
 use crate::storage::tests::Scratch;
 use crate::studio::files::{Action, Dialog, FileCommand};
@@ -123,9 +126,10 @@ fn the_main_scene_can_be_left_unset_and_set_again() -> Outcome {
     assert_eq!(form(&studio)?.scene(), &Choice::Unset);
     say(&mut studio, Msg::Scene(at("res://main.tscn")));
     send(&mut studio, Action::Submit);
+    // A key that was removed comes back after the last of its section.
     let set = unset.replacen(
-        "[application]\r\n\r\n",
-        "[application]\r\n\r\nrun/main_scene=\"res://main.tscn\"\r\n",
+        "(\"4.8\")\r\n",
+        "(\"4.8\")\r\nrun/main_scene=\"res://main.tscn\"\r\n",
         1,
     );
     assert_eq!(held(&dir)?, set);

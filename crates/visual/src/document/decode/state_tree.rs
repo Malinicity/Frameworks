@@ -1,7 +1,7 @@
 //! The record of a state tree.
 
 use super::super::{FormatError, Problem};
-use super::dialogue::{self, act, check};
+use super::dialogue::{self, act, check, row};
 use super::lines::{Line, Lines};
 use super::node::does;
 use super::symbols::identity;
@@ -118,21 +118,16 @@ fn variable(line: &mut Line<'_>) -> Result<TreeVariable, FormatError> {
     let start = TreeValue::of(line.word()?).ok_or(line.fail(Problem::Malformed))?;
     let start = match start {
         TreeValue::Place | TreeValue::Actor => start,
-        _ => {
+        TreeValue::Attribute(_) => TreeValue::Attribute(row(line)?),
+        TreeValue::Items(_) => TreeValue::Items(row(line)?),
+        TreeValue::Ready(_) => TreeValue::Ready(row(line)?),
+        TreeValue::Ratio(..) => TreeValue::Ratio(row(line)?, row(line)?),
+        TreeValue::Flag(_) | TreeValue::Whole(_) | TreeValue::Number(_) => {
             let text = line.word()?;
             start
                 .typed(text)
                 .map_err(|_| line.fail(Problem::Malformed))?
         }
-    };
-    let start = match start {
-        TreeValue::Ratio(..) => {
-            let over = line.word()?;
-            start
-                .typed_over(over)
-                .map_err(|_| line.fail(Problem::Malformed))?
-        }
-        _ => start,
     };
     Ok(TreeVariable { id: 0, name, start })
 }
@@ -200,7 +195,7 @@ fn part(word: &str, line: &mut Line<'_>, state: &mut TreeState) -> Result<(), Fo
         "score" if state.score == TreeScore::None => {
             state.score = match line.word()? {
                 "variable" => TreeScore::Variable(index(line)?),
-                "attribute" => TreeScore::Attribute(line.parse()?),
+                "attribute" => TreeScore::Attribute(row(line)?),
                 _ => return Err(line.fail(Problem::Malformed)),
             };
         }
@@ -245,8 +240,8 @@ fn part(word: &str, line: &mut Line<'_>, state: &mut TreeState) -> Result<(), Fo
                     TreeTask::Query(query, into)
                 }
                 "aim" => TreeTask::Aim {
-                    ability: line.parse()?,
-                    event: line.parse()?,
+                    ability: row(line)?,
+                    event: row(line)?,
                     target: index(line)?,
                 },
                 "write" => {

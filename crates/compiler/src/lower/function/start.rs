@@ -9,7 +9,7 @@ use crate::lower::rest::RestId;
 use crate::origin::{Origin, SiteId};
 use crate::readable::Shown;
 use crate::refusal::{Gathered, Reason, Refusal, Unsupported};
-use visual::graph::{Kind, Node, Pin, ValueType};
+use visual::graph::{AbilityNode, Kind, Node, Pin, Service, ValueType};
 
 /// Have a class remove what it made before it makes it again: returns the
 /// block it begins at.
@@ -71,13 +71,24 @@ impl Builder<'_, '_> {
                 (entry, Variant::Plain)
             }
             Start::Handler(node, index) => {
-                let Kind::Handler(signal) = self.node(root, node)?.kind() else {
-                    return Err(Refusal::internal("a handler start that is not a handler"));
-                };
                 self.handler = true;
-                let named = self.own_signal(signal);
-                let signal = named.ok_or(Refusal::internal("a handler of an unknown signal"))?;
-                (node, Variant::Handler { index, signal })
+                let variant = match self.node(root, node)?.kind() {
+                    Kind::Handler(signal) => {
+                        let named = self.own_signal(signal);
+                        let unknown = Refusal::internal("a handler of an unknown signal");
+                        Variant::Handler {
+                            index,
+                            signal: named.ok_or(unknown)?,
+                        }
+                    }
+                    Kind::Service(Service::Ability(AbilityNode::On(event)), _) => {
+                        Variant::Event { index, event }
+                    }
+                    _ => {
+                        return Err(Refusal::internal("a handler start that is not a handler"));
+                    }
+                };
+                (node, variant)
             }
             Start::Moment(node, _, moment, index) => {
                 let Kind::Timeline(timeline) = self.node(root, node)?.kind() else {
@@ -105,8 +116,12 @@ impl Builder<'_, '_> {
             self.receiver_local = Some(local);
             params.push(local);
         }
+        // The parameters of an event of an ability stand at places, not ports.
+        let event = matches!(variant, Variant::Event { .. });
         for spec in self.node(root, first)?.outputs() {
-            if let (Pin::Port(_), ValueType::Data(ty)) = (spec.pin, spec.ty) {
+            let given =
+                matches!(spec.pin, Pin::Port(_)) || event && matches!(spec.pin, Pin::Slot(_));
+            if let (true, ValueType::Data(ty)) = (given, spec.ty) {
                 let local = self.new_local(self.doc.ty(ty), Role::Param)?;
                 self.bound
                     .insert((root, first, spec.pin), Atom::Local(local));
@@ -194,7 +209,9 @@ impl Builder<'_, '_> {
             site,
         };
         let index = match variant {
-            Variant::Handler { index, .. } | Variant::Moment { index, .. } => index,
+            Variant::Handler { index, .. }
+            | Variant::Event { index, .. }
+            | Variant::Moment { index, .. } => index,
             _ => 0,
         };
         let origin = Origin::declaration(self.doc.authoring.id(), self.declared.id);

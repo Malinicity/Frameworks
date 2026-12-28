@@ -386,7 +386,9 @@ impl Names<'_> {
                 Reach::Read => "_any_read",
                 Reach::Write => "_any_write",
             }),
-            Variant::Handler { index, .. } | Variant::Moment { index, .. } => {
+            Variant::Handler { index, .. }
+            | Variant::Event { index, .. }
+            | Variant::Moment { index, .. } => {
                 out.push_str("_h");
                 out.push_str(&index.to_string());
             }
@@ -405,7 +407,9 @@ impl Names<'_> {
     pub fn waits(&self, function: &crate::ir::Function, part: u32) -> String {
         use crate::ir::Variant;
         let handler = match function.variant {
-            Variant::Handler { index, .. } | Variant::Moment { index, .. } => index,
+            Variant::Handler { index, .. }
+            | Variant::Event { index, .. }
+            | Variant::Moment { index, .. } => index,
             Variant::Resume { handler, .. } => handler,
             Variant::Plain | Variant::Any(_) => 0,
         };

@@ -3,35 +3,12 @@
 
 use super::marks::renamed;
 use super::{
-    Animation, AnimationCondition, AnimationCurve, AnimationError, AnimationLayer, AnimationMotion,
-    AnimationNotify, AnimationParameter, AnimationState, AnimationTransition, CurveKey,
-    LayerWeight, ParameterValue, RootMotion, StateAlias,
+    Animation, AnimationCurve, AnimationError, AnimationLayer, AnimationMotion, AnimationNotify,
+    AnimationParameter, AnimationState, CurveKey, LayerWeight, ParameterValue, RootMotion,
+    StateAlias, TransitionDraft,
 };
 use crate::graph::{Float, SymbolId};
-use crate::semantic::content::{ContentError, PartId};
-
-/// What a transition is to be.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct TransitionDraft {
-    pub from: PartId,
-    pub to: PartId,
-    pub fade: Float,
-    pub priority: u8,
-    pub condition: AnimationCondition,
-}
-
-impl TransitionDraft {
-    const fn as_part(self, id: PartId) -> AnimationTransition {
-        AnimationTransition {
-            id,
-            from: self.from,
-            to: self.to,
-            fade: self.fade,
-            priority: self.priority,
-            condition: self.condition,
-        }
-    }
-}
+use crate::semantic::content::{Clock, ContentError, PartId};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AnimationEdit {
@@ -48,6 +25,14 @@ pub enum AnimationEdit {
         state: PartId,
         clip: Box<str>,
     },
+    /// How fast a state plays, and the number parameter that multiplies it.
+    SetSpeed {
+        state: PartId,
+        speed: Float,
+        parameter: Option<PartId>,
+    },
+    /// The number parameter that says how fast the whole machine plays.
+    SetSpeedParameter(Option<PartId>),
     /// What a state or a layer plays.
     SetMotion {
         part: PartId,
@@ -107,6 +92,8 @@ pub enum AnimationEdit {
     },
     RemoveLayer(PartId),
     SetRootMotion(RootMotion),
+    /// Which step of the engine moves the machine.
+    SetClock(Clock),
     /// A notify at the start of a clip that a state or layer plays.
     AddNotify {
         part: PartId,
@@ -160,11 +147,9 @@ impl Animation {
         match edit {
             AnimationEdit::AddState { name, clip } => {
                 let id = self.issue()?;
-                self.states.push(AnimationState {
-                    id,
-                    name: name.clone(),
-                    motion: AnimationMotion::Clip(clip.clone()),
-                });
+                let motion = AnimationMotion::Clip(clip.clone());
+                let state = AnimationState::new(id, name.clone(), motion);
+                self.states.push(state);
                 return Ok(Some(id));
             }
             AnimationEdit::RenameState { state, name } => {
@@ -173,6 +158,21 @@ impl Animation {
             AnimationEdit::SetClip { state, clip } => {
                 self.state_mut(*state)?;
                 self.set_motion(*state, &AnimationMotion::Clip(clip.clone()))?;
+            }
+            AnimationEdit::SetSpeed {
+                state,
+                speed,
+                parameter,
+            } => {
+                let kept = self.state(*state).ok_or(AnimationError::Missing)?;
+                self.check_speed(*parameter, kept.speed_parameter)?;
+                let held = self.state_mut(*state)?;
+                held.speed = *speed;
+                held.speed_parameter = *parameter;
+            }
+            AnimationEdit::SetSpeedParameter(parameter) => {
+                self.check_speed(*parameter, self.speed_parameter)?;
+                self.speed_parameter = *parameter;
             }
             AnimationEdit::SetMotion { part, motion } => self.set_motion(*part, motion)?,
             AnimationEdit::DeleteState(state) => {
@@ -189,11 +189,9 @@ impl Animation {
             }
             AnimationEdit::AddAlias { name } => {
                 let id = self.issue()?;
-                self.states.push(AnimationState {
-                    id,
-                    name: name.clone(),
-                    motion: AnimationMotion::Alias(StateAlias::Of(Vec::new())),
-                });
+                let motion = AnimationMotion::Alias(StateAlias::Of(Vec::new()));
+                let state = AnimationState::new(id, name.clone(), motion);
+                self.states.push(state);
                 return Ok(Some(id));
             }
             AnimationEdit::SetAlias { state, alias } => {
@@ -212,15 +210,15 @@ impl Animation {
                 self.player = player.clone();
             }
             AnimationEdit::AddTransition(draft) => {
-                self.check(*draft, None)?;
+                self.check(draft, None)?;
                 let id = self.issue()?;
                 self.transitions.push(draft.as_part(id));
                 return Ok(Some(id));
             }
             AnimationEdit::SetTransition { transition, draft } => {
-                let kept = self.transition(*transition).copied();
+                let kept = self.transition(*transition);
                 let kept = kept.ok_or(AnimationError::Missing)?;
-                self.check(*draft, Some(kept))?;
+                self.check(draft, Some(kept))?;
                 let mut held = self.transitions.iter_mut();
                 let held = held.find(|held| held.id == *transition);
                 *held.ok_or(AnimationError::Missing)? = draft.as_part(*transition);
@@ -302,6 +300,7 @@ impl Animation {
                 self.unmark(*layer);
             }
             AnimationEdit::SetRootMotion(root) => self.root = root.clone(),
+            AnimationEdit::SetClock(clock) => self.clock = *clock,
             AnimationEdit::AddNotify { part, clip, name } => {
                 self.check_clip(*part, None, clip)?;
                 let id = self.issue()?;
@@ -387,6 +386,16 @@ impl Animation {
         Ok(PartId(self.issued))
     }
 
+    /// A speed may keep a parameter that is gone, but not be given one.
+    fn check_speed(
+        &self,
+        given: Option<PartId>,
+        kept: Option<PartId>,
+    ) -> Result<(), AnimationError> {
+        let known = given == kept || given.is_none_or(|id| self.is_parameter(id, true));
+        known.then_some(()).ok_or(AnimationError::Missing)
+    }
+
     fn state_mut(&mut self, id: PartId) -> Result<&mut AnimationState, AnimationError> {
         let found = self.states.iter_mut().find(|held| held.id == id);
         found.ok_or(AnimationError::Missing)
@@ -420,22 +429,5 @@ impl Animation {
             self.follow(part, moved);
         }
         Ok(())
-    }
-
-    /// What `draft` names is there, or is what the transition already named.
-    fn check(
-        &self,
-        draft: TransitionDraft,
-        kept: Option<AnimationTransition>,
-    ) -> Result<(), AnimationError> {
-        let from = self.state(draft.from).is_some() || kept.is_some_and(|k| k.from == draft.from);
-        let to = self.state(draft.to).is_some() || kept.is_some_and(|k| k.to == draft.to);
-        let waits = draft.condition.parameter().is_none_or(|(id, number)| {
-            let same = |k: AnimationTransition| k.condition.parameter() == Some((id, number));
-            self.is_parameter(id, number) || kept.is_some_and(same)
-        });
-        (from && to && waits)
-            .then_some(())
-            .ok_or(AnimationError::Missing)
     }
 }

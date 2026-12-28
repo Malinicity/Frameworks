@@ -37,6 +37,7 @@ pub(super) fn cut(
                 Awaited::Time(_) | Awaited::Restart(_) => continue,
                 Awaited::Signal { signal, .. } => Woken::Signal(*signal),
                 Awaited::End { .. } => Woken::End,
+                Awaited::Ability { node, .. } => Woken::Ability(*node),
             };
             woken.insert(*part, (by, carries.clone()));
         }

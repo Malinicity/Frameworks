@@ -2,11 +2,13 @@
 //! what the wait hands over.
 
 use super::{bad, local_ty};
+use crate::aid::plain;
 use crate::ir::{
     Awaited, Function, LocalId, Program, Qual, Signal, SignalId, Term, Ty, Variant, Woken,
 };
 use crate::refusal::Refusal;
 use std::collections::{BTreeMap, BTreeSet};
+use visual::graph::{AbilityEvent, AbilityNode};
 
 /// A handler or one of its parts: the function it belongs to, the class it
 /// runs as, the handler and the part, 0 being the handler itself.
@@ -16,7 +18,9 @@ type Key = (Qual, Qual, u32, u32);
 fn key(function: &Function) -> Result<Option<Key>, Refusal> {
     let (handler, part) = match function.variant {
         Variant::Plain | Variant::Any(_) => return Ok(None),
-        Variant::Handler { index, .. } | Variant::Moment { index, .. } => (index, 0),
+        Variant::Handler { index, .. }
+        | Variant::Event { index, .. }
+        | Variant::Moment { index, .. } => (index, 0),
         Variant::Resume { handler, part, .. } => {
             if part == 0 || !function.results.is_empty() {
                 return Err(bad("a resume that is not a part"));
@@ -72,6 +76,9 @@ pub(super) fn program(program: &Program) -> Result<(), Refusal> {
         }
         if let Variant::Handler { signal, .. } = function.variant {
             signature(program, function, signal)?;
+        }
+        if let Variant::Event { event, .. } = function.variant {
+            told(function, event)?;
         }
         if let Variant::Moment { timeline, .. } = function.variant {
             let owner = function.owner.and_then(|owner| program.class(owner));
@@ -145,6 +152,11 @@ fn resumes(
                 return Err(bad("the end of a job resumed by something else"));
             }
         }
+        Awaited::Ability { node, .. } => {
+            if by != Woken::Ability(*node) {
+                return Err(bad("a wait of an ability resumed by something else"));
+            }
+        }
     }
     Ok(())
 }
@@ -163,6 +175,7 @@ fn carried(program: &Program, target: &Function, ids: &[LocalId]) -> Result<(), 
             signal.params.as_slice()
         }
         Woken::End => &[],
+        Woken::Ability(node) => return seen(target, node, ids),
     };
     let flags = [Ty::Bool, Ty::Bool].into_iter();
     let expected = flags.chain(params.iter().map(|(_, ty)| ty.clone()));
@@ -174,6 +187,37 @@ fn carried(program: &Program, target: &Function, ids: &[LocalId]) -> Result<(), 
         Ok(())
     } else {
         Err(bad("a resume that does not take what its signal carries"))
+    }
+}
+
+/// After what was captured, the resume takes what the wait of the ability saw,
+/// and for one that repeats whether it was the last time.
+fn seen(target: &Function, node: AbilityNode, ids: &[LocalId]) -> Result<(), Refusal> {
+    let given = node.gives().iter().filter_map(|part| plain(part.1));
+    let last = (node == AbilityNode::Repeat).then_some(Ty::Bool);
+    let mut held = Vec::with_capacity(ids.len());
+    for id in ids {
+        held.push(local_ty(target, *id)?);
+    }
+    if target.params.ends_with(ids) && given.chain(last).eq(held) {
+        Ok(())
+    } else {
+        Err(bad("a resume that does not take what its wait saw"))
+    }
+}
+
+/// An event of an ability takes its instance and then what the node gives.
+fn told(function: &Function, event: AbilityEvent) -> Result<(), Refusal> {
+    let node = AbilityNode::On(event);
+    let given = node.gives().iter().filter_map(|part| plain(part.1));
+    let mut held = Vec::with_capacity(function.params.len());
+    for id in function.params.iter().skip(1) {
+        held.push(local_ty(function, *id)?);
+    }
+    if given.eq(held) {
+        Ok(())
+    } else {
+        Err(bad("an event that does not take what its node gives"))
     }
 }
 

@@ -2,53 +2,38 @@
 
 use super::super::super::choices::{Offer, muted, offers};
 use super::{NARROW, say, section};
-use crate::studio::contents::{MachineMsg, MachinePick, MachineTyped, machine_when};
+use crate::studio::contents::{
+    MachineMsg, MachinePick, MachineTyped, machine_offered, machine_when,
+};
+use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use iced::Element;
 use iced::widget::column;
 use visual::graph::Float;
 use visual::semantic::{
-    Animation, AnimationCondition, AnimationTransition, Comparison, ParameterValue, StateAlias,
+    Animation, AnimationCondition, AnimationTransition, Comparison, StateAlias,
 };
 
+const TERMS: &str = "It is taken when all of its conditions hold.";
 const ALIAS: &str = "An alias plays nothing. A transition from it leaves every state it stands for, each with the same condition, crossfade and priority, except the state it leads to.";
 
-/// The clip's end, each flag and each number to compare.
-fn waits(machine: &Animation, held: &AnimationTransition) -> Vec<Offer> {
-    let (comparison, against) = match held.condition {
-        AnimationCondition::Compare {
+/// What the thing at `at` of `held` could be: what another does not say yet.
+fn waits(machine: &Animation, held: &AnimationTransition, at: u8) -> Vec<Offer> {
+    let now = held.when.get(usize::from(at)).copied();
+    let kept = match now {
+        Some(AnimationCondition::Compare {
             comparison,
             against,
             ..
-        } => (comparison, against),
-        AnimationCondition::AtEnd | AnimationCondition::Parameter(_) => {
-            (Comparison::Greater, Float::ZERO)
-        }
+        }) => (comparison, against),
+        _ => (Comparison::Greater, Float::ZERO),
     };
-    let end = (AnimationCondition::AtEnd, String::from("clip end"));
-    let parameters = machine.parameters.iter().map(|parameter| {
-        let id = parameter.id;
-        match parameter.start {
-            ParameterValue::Flag(_) => {
-                let name = [&parameter.name, " is true"].concat();
-                (AnimationCondition::Parameter(id), name)
-            }
-            ParameterValue::Number(_) => {
-                let condition = AnimationCondition::Compare {
-                    parameter: id,
-                    comparison,
-                    against,
-                };
-                let name = [&parameter.name, " compared"].concat();
-                (condition, name)
-            }
-        }
-    });
-    let offered = std::iter::once(end).chain(parameters);
-    let offered = offered.map(|(condition, name)| Offer {
-        name,
-        chosen: held.condition == condition,
-        take: say(MachineMsg::Condition(condition)),
+    let free = machine_offered(machine, kept)
+        .filter(|condition| now == Some(*condition) || !held.when.contains(condition));
+    let offered = free.map(|condition| Offer {
+        name: machine_when(machine, &[condition]),
+        chosen: now == Some(condition),
+        take: say(MachineMsg::Condition(at, condition)),
     });
     offered.collect()
 }
@@ -78,37 +63,52 @@ impl Studio {
             .into()
     }
 
-    /// What the transition waits for, and how it compares a number.
+    /// Everything the transition waits for, each with how it compares a number.
     pub(super) fn condition_fields<'a>(
         &self,
         machine: &Animation,
         held: &AnimationTransition,
     ) -> Element<'a, Message> {
-        let now = match held.condition {
-            AnimationCondition::Compare { parameter, .. } => {
-                let held = machine.parameter(parameter);
-                let name = held.map_or("removed parameter", |held| &*held.name);
-                [name, " compared"].concat()
+        let several = held.when.len() > 1;
+        let mut fields = column![].spacing(8);
+        for (at, condition) in (0_u8..).zip(&held.when) {
+            fields = fields.push(self.one_condition(machine, held, (at, *condition)));
+            if several {
+                let removes = Some(say(MachineMsg::RemoveCondition(at)));
+                fields = fields.push(action("Remove this condition", removes));
             }
-            condition => machine_when(machine, condition),
-        };
-        let when = self.part_choice(MachinePick::Condition, ("When", &now), || {
-            waits(machine, held)
+        }
+        let adds = Some(say(MachineMsg::AddCondition));
+        fields
+            .push(action("+  Condition", adds))
+            .push(muted(TERMS))
+            .into()
+    }
+
+    fn one_condition<'a>(
+        &self,
+        machine: &Animation,
+        held: &AnimationTransition,
+        (at, condition): (u8, AnimationCondition),
+    ) -> Element<'a, Message> {
+        let now = machine_when(machine, &[condition]);
+        let when = self.part_choice(MachinePick::Condition(at), ("When", &now), || {
+            waits(machine, held, at)
         });
-        let AnimationCondition::Compare { comparison, .. } = held.condition else {
+        let AnimationCondition::Compare { comparison, .. } = condition else {
             return when;
         };
         let words = ("Is", comparison.operator());
-        let compares = self.part_choice(MachinePick::Comparison, words, || {
+        let compares = self.part_choice(MachinePick::Comparison(at), words, || {
             let offered = Comparison::ALL.into_iter().map(|offered| Offer {
                 name: String::from(offered.operator()),
                 chosen: offered == comparison,
-                take: say(MachineMsg::Comparison(offered)),
+                take: say(MachineMsg::Comparison(at, offered)),
             });
             offered.collect()
         });
         let words = ("Value", "Value the parameter is compared with");
-        let against = self.part_input(machine, words, MachineTyped::Against, NARROW);
+        let against = self.part_input(machine, words, MachineTyped::Against(at), NARROW);
         column![when, compares, against].spacing(8).into()
     }
 }

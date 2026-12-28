@@ -2,13 +2,29 @@
 
 use super::super::widget::{is_node_name, is_short};
 use super::{
-    Animation, AnimationError, AnimationMotion, AnimationTransition, BlendAxes, LayerWeight,
-    MAX_ANIMATION_LAYERS, MAX_ANIMATION_PARAMETERS, MAX_ANIMATION_STATES,
+    Animation, AnimationError, AnimationMotion, AnimationState, AnimationTransition, BlendAxes,
+    LayerWeight, MAX_ANIMATION_LAYERS, MAX_ANIMATION_PARAMETERS, MAX_ANIMATION_STATES,
     MAX_ANIMATION_TRANSITIONS, MAX_BLEND_POINTS, MAX_CROSSFADE, MAX_FILTER_TRACKS,
     MAX_GRID_DIVISIONS, MAX_PLAYER_PATH, ParameterValue, PartId, StateAlias,
 };
 use crate::semantic::valid_identifier;
 use std::collections::BTreeSet;
+
+/// The most things one transition waits for.
+const MAX_TERMS: usize = 8;
+
+/// Whether it waits for 1 to `MAX_TERMS` different things.
+fn waits(held: &AnimationTransition) -> bool {
+    let mut terms = held.when.iter().enumerate();
+    let once = terms.all(|(at, term)| !held.when.iter().take(at).any(|before| before == term));
+    !held.when.is_empty() && held.when.len() <= MAX_TERMS && once
+}
+
+/// An alias plays nothing, so it says no speed.
+fn admit_speed(state: &AnimationState) -> Result<(), AnimationError> {
+    let silent = state.motion.alias().is_none() || !state.is_paced();
+    silent.then_some(()).ok_or(AnimationError::Alias)
+}
 
 fn ascending(ids: impl Iterator<Item = PartId>) -> bool {
     let mut last = PartId(0);
@@ -72,7 +88,7 @@ impl Animation {
         self.admit_marks()?;
         self.admit_aliases()?;
         let joins = |held: &AnimationTransition| {
-            held.from != held.to && (0.0..=MAX_CROSSFADE).contains(&held.fade.get())
+            held.from != held.to && (0.0..=MAX_CROSSFADE).contains(&held.fade.get()) && waits(held)
         };
         if !self.transitions.iter().all(joins) {
             return Err(AnimationError::Transition);
@@ -90,6 +106,7 @@ impl Animation {
                 return Err(AnimationError::Name);
             }
             admit_motion(&state.motion)?;
+            admit_speed(state)?;
             if !names.insert(&*state.name) {
                 return Err(AnimationError::RepeatedName);
             }
@@ -198,9 +215,12 @@ impl Animation {
             .chain(curves());
         let own = own.all(|id| given(id) && seen.insert(id));
         let joined = self.transitions.iter().flat_map(|held| {
-            let waits = held.condition.parameter().map(|(id, _)| id);
-            [Some(held.from), Some(held.to), waits]
+            let waits = held.when.iter().filter_map(|term| term.parameter());
+            let waits = waits.map(|(id, _)| id);
+            [held.from, held.to].into_iter().chain(waits).map(Some)
         });
+        let paces = self.states.iter().map(|held| held.speed_parameter);
+        let paces = paces.chain([self.speed_parameter]);
         let stood = self.states.iter().filter_map(|held| held.motion.alias());
         let stood = stood.flat_map(|held| match held {
             StateAlias::Every => &[][..],
@@ -209,7 +229,7 @@ impl Animation {
         let spaces = self.states.iter().filter_map(|held| held.motion.space());
         let placed = spaces.flat_map(|space| space.axes.parameters());
         let layered = self.layers.iter().flat_map(|held| held.numbers());
-        let parts = joined.chain(placed).flatten().chain(layered);
+        let parts = joined.chain(placed).chain(paces).flatten().chain(layered);
         let mut named = parts.chain(stood.copied());
         let named = named.all(given);
         (ordered && own && named)

@@ -11,11 +11,12 @@ use gas_core::net::Catalog;
 use gas_core::tags::{TagDeclarations, TagId, TagQuery, TagTable};
 use gas_core::values::RandomSource;
 use gas_core::world::{Derived, EntitySetup, Limits, World, WorldConfig};
-use inventory_core::equipment::{Equipment, Kit, Kits};
+use inventory_core::equipment::{BagError, Equipment, Kit, Kits};
 use inventory_core::{
-    CatalogBuilder, Grid, Inventory, ItemProtoId, ItemPrototype, Mass, Rules, SlotId, SlotSet,
-    StateSchema,
+    CatalogBuilder, Grid, Inventory, ItemProtoId, ItemPrototype, LoadError, Mass, Rules, SlotId,
+    SlotSet, StateSchema,
 };
+use snapshot::Writer;
 use std::rc::Rc;
 
 const POWER: AttributeId = AttributeId::new(0);
@@ -115,7 +116,10 @@ fn scene() -> Option<Scene> {
         capacity: None,
         max_items: 4,
     };
-    let mut inventory = Inventory::new(Rc::new(items.build().with_schema(1)), rules)?;
+    let items = items.build().with_schema(1);
+    let items = items.with_item_names(&[("Ring", RING)]).ok()?;
+    let items = items.with_slot_names(&[("Finger", SlotId::new(0)?)]).ok()?;
+    let mut inventory = Inventory::new(Rc::new(items), rules)?;
     let offer = inventory.offer(RING, 1)?;
     let ring = inventory.add(offer).ok()?;
     let mut gear = Equipment::new(owner);
@@ -194,6 +198,100 @@ fn what_was_worn_before_a_reset_takes_nothing_away_after_it() {
         scene.world.add_tag(scene.owner, scene.shiny);
         scene.take_off()?;
         assert_eq!(scene.shiny_holds()?, 1);
+        Some(())
+    });
+}
+
+/// Content that changed since the save: a row before the ring in the items and in the slots.
+fn grown(rows: &[&str], signature: u64) -> Option<Inventory> {
+    let mut items = CatalogBuilder::new();
+    let mut names = Vec::new();
+    let finger = SlotId::new(1)?;
+    for name in rows {
+        let id = items
+            .add(ItemPrototype {
+                size: (1, 1),
+                mass: Mass(1),
+                max_stack: 1,
+                slots: SlotSet::of(&[finger]),
+                fills: 1,
+                state: StateSchema::none(),
+            })
+            .ok()?;
+        names.push((*name, id));
+    }
+    let items = items.build().with_schema(signature);
+    let items = items.with_item_names(&names).ok()?;
+    let items = items.with_slot_names(&[("Neck", SlotId::new(0)?), ("Finger", finger)]);
+    let rules = Rules {
+        grid: None,
+        capacity: None,
+        max_items: 4,
+    };
+    Inventory::new(Rc::new(items.ok()?), rules)
+}
+
+#[test]
+fn what_is_worn_is_found_by_the_names_of_its_item_and_slot() {
+    check(|| {
+        let mut scene = scene()?;
+        let bytes = scene.gear.save_bag(&scene.inventory).ok()?;
+        scene.gear.detach(&mut scene.world).ok()?;
+        let mut newer = grown(&["Gem", "Ring"], 2)?;
+        let worn = scene
+            .gear
+            .restore_bag(&mut scene.world, &mut newer, &Kits::new(), &bytes);
+        assert_eq!(worn, Ok(()));
+        assert_eq!(
+            scene.gear.worn_in(SlotId::new(1)?)?.item.proto,
+            ItemProtoId(1)
+        );
+        let mut without = grown(&["Gem"], 2)?;
+        let refused = scene
+            .gear
+            .restore_bag(&mut scene.world, &mut without, &Kits::new(), &bytes);
+        let lost = LoadError::Unknown(vec![String::from("item Ring")]);
+        assert_eq!(refused, Err(BagError::Record(lost)));
+        // The refusal took nothing off.
+        assert!(scene.gear.worn_in(SlotId::new(1)?).is_some());
+        Some(())
+    });
+}
+
+/// The form before names: the ring by row number, in slot number 0.
+fn signed_bag(signature: u64) -> Option<Vec<u8>> {
+    let mut bag = Writer::new(u32::from_le_bytes(*b"INV1"), 2);
+    bag.u64(signature);
+    bag.u64(3);
+    bag.u16(0);
+    let mut writer = Writer::new(u32::from_le_bytes(*b"BAG2"), 2);
+    writer.bytes(&bag.finish().ok()?).ok()?;
+    writer.u8(1);
+    writer.u64(1);
+    writer.u32(0);
+    writer.u8(0);
+    writer.finish().ok()
+}
+
+#[test]
+fn a_signed_bag_is_taken_under_its_signature_only_and_rewritten_by_name() {
+    check(|| {
+        let mut scene = scene()?;
+        let other = signed_bag(9)?;
+        let refused =
+            scene
+                .gear
+                .restore_bag(&mut scene.world, &mut scene.inventory, &scene.kits, &other);
+        assert_eq!(refused, Err(BagError::Record(LoadError::Signature)));
+        let old = signed_bag(1)?;
+        let worn =
+            scene
+                .gear
+                .restore_bag(&mut scene.world, &mut scene.inventory, &scene.kits, &old);
+        assert_eq!(worn, Ok(()));
+        assert_eq!((scene.power()?, scene.shiny_holds()?), (15.0, 1));
+        let rewritten = scene.gear.save_bag(&scene.inventory).ok()?;
+        assert_eq!(rewritten.get(8..10), Some(&[3_u8, 0][..]));
         Some(())
     });
 }

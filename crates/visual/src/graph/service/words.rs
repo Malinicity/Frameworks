@@ -19,6 +19,7 @@ impl Service {
             Self::Host(_) | Self::Join(_) | Self::Leave => "Network",
             Self::Sender | Self::Peer | Self::Rules | Self::Entrust => "Network",
             Self::Selected | Self::Rename | Self::Report(_) => "Editor",
+            Self::Ability(_) => "Ability",
         }
     }
 
@@ -75,6 +76,7 @@ impl Service {
             Self::Report(Severity::Info) => "Report Info",
             Self::Report(Severity::Warning) => "Report Warning",
             Self::Report(Severity::Error) => "Report Error",
+            Self::Ability(node) => node.title(),
         }
     }
 
@@ -177,6 +179,7 @@ impl Service {
             Self::Report(_) => {
                 "Adds a row to the report that Tools > Run Tool shows, about a file of the project written as res://. Left empty, the row is about the scene the tool looks at. A report changes nothing."
             }
+            Self::Ability(node) => node.description(),
         }
     }
 }

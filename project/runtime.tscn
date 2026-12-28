@@ -11,3 +11,5 @@
 [node name="Preview" type="FrameworksPreview" parent="."]
 
 [node name="Bridge" type="FrameworksBridge" parent="."]
+
+[node name="Input" type="FrameworksInput" parent="."]

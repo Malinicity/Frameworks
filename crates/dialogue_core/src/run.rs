@@ -13,6 +13,8 @@ pub trait ReadView {
     fn attribute(&self, key: u32) -> f64;
     /// The state number of a quest (see `quest_core::QuestState`).
     fn quest_state(&self, key: u32) -> u8;
+    /// Whether a quest is under way with every required objective done: it can be turned in.
+    fn quest_ready(&self, key: u32) -> bool;
 }
 
 /// A change a dialogue asks of another system. The game runs it through that
@@ -88,6 +90,15 @@ impl Cx<'_> {
     pub fn presenting(&mut self, at: StateId) {
         self.presented_at = at;
     }
+
+    /// The way the random point `at` takes, among ways of these `weights`, counted in the
+    /// player's memory (see `Memory::set_seed`).
+    pub fn pick(&mut self, at: StateId, weights: &[u32]) -> Result<usize, DialogueError> {
+        let dialogue = self.session.dialogue();
+        self.memory
+            .pick(dialogue, at, weights)
+            .ok_or(DialogueError::BadChoice)
+    }
 }
 
 /// What a script does at one step.
@@ -121,6 +132,24 @@ pub trait Script {
 /// The generated dispatcher over dialogue ids.
 pub trait Library {
     fn script(&self, id: DialogueId) -> Option<&dyn Script>;
+
+    /// The identity of each point of a dialogue that can present a prompt: what memory keeps a
+    /// mark under, so it must not depend on where the point stands among the others.
+    fn points(&self, _: DialogueId) -> &[(StateId, u64)] {
+        &[]
+    }
+
+    /// The dialogues a dialogue calls: they share the numbers and typed text of its
+    /// conversation.
+    fn calls(&self, _: DialogueId) -> &[DialogueId] {
+        &[]
+    }
+
+    /// Dialogues renamed or removed since memories were saved: old name and new name, where an
+    /// empty new name removes it.
+    fn moved(&self) -> &[(&str, &str)] {
+        &[]
+    }
 }
 
 /// Where a session stands after an input.

@@ -2,6 +2,7 @@
 
 use super::args::CueArgs;
 use super::effects::{CueEffectSet, CuePlacement, PlacementMode};
+use super::hooks::Names;
 use super::notify::CueNotify;
 use godot::classes::{
     AudioStream, AudioStreamPlayer, AudioStreamPlayer3D, Node3D, PackedScene, SceneTreeTimer,
@@ -27,7 +28,7 @@ impl Spawned {
 
     /// Hand the nodes held from `first` on over to the world beside the cue, to
     /// go after `seconds`.
-    pub(super) fn release(&mut self, first: usize, cue: &Gd<Node>, seconds: f64) {
+    pub(super) fn release(&mut self, first: usize, cue: &Gd<Node>, seconds: f64, names: &Names) {
         let tree = cue.is_inside_tree().then(|| cue.get_tree());
         let first = first.min(self.0.len());
         for mut node in self.0.drain(first..) {
@@ -45,8 +46,8 @@ impl Spawned {
             match timer {
                 Some(mut timer) => {
                     timer.connect(
-                        "timeout",
-                        &Callable::from_object_method(&node, "queue_free"),
+                        &names.timeout,
+                        &Callable::from_object_method(&node, &names.queue_free),
                     );
                 }
                 None => node.queue_free(),
@@ -90,14 +91,17 @@ impl CueNotify {
         {
             self.spawn_scene(&scene, &held, params);
         }
-        let mut base = self.base_mut();
-        if !held.camera_shake.is_empty() {
-            let shake = held.camera_shake.to_variant();
-            base.emit_signal("camera_shake_requested", &[shake, params.to_variant()]);
-        }
-        if !held.haptics.is_empty() {
-            let haptics = held.haptics.to_variant();
-            base.emit_signal("haptics_requested", &[haptics, params.to_variant()]);
+        let shake = self.hooks.names.camera_shake.clone();
+        self.request(&shake, &held.camera_shake, params);
+        let haptics = self.hooks.names.haptics.clone();
+        self.request(&haptics, &held.haptics, params);
+    }
+
+    /// Ask whoever listens for `what` by `signal`; nobody listening costs nothing.
+    fn request(&mut self, signal: &StringName, what: &StringName, params: &Gd<CueArgs>) {
+        if !what.is_empty() && self.base().has_connections(signal) {
+            let said = [what.to_variant(), params.to_variant()];
+            self.base_mut().emit_signal(signal, &said);
         }
     }
 

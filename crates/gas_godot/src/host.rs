@@ -6,6 +6,8 @@
 //! swapped out again. An empty world stands in its place meanwhile.
 
 use crate::AbilitySystemComponent;
+use crate::facade::Names;
+use crate::values::Told;
 use gas_core::identity::EntityId;
 use gas_core::library::Library;
 use gas_core::tags::{TagDeclarations, TagTable};
@@ -46,6 +48,10 @@ struct Host {
     /// Empty worlds to stand in while the real one is lent, one per depth.
     spares: Vec<World>,
     components: HashMap<EntityId, InstanceId>,
+    /// What the library and the world answered for the names the game asked by.
+    names: Names,
+    /// What signals have been told in, kept to be written again.
+    told: Told,
     /// Entities whose node went while the world was at work.
     retiring: Vec<EntityId>,
     /// Work left for when the world is back, in the order it was asked.
@@ -161,6 +167,16 @@ pub fn shutdown() {
 /// The definitions the game installed.
 pub fn library() -> Option<Rc<Library>> {
     HOST.with_borrow(|host| host.library.clone())
+}
+
+/// Read or keep an answer for a name. `shutdown` drops them with the library.
+pub(crate) fn with_names<R>(work: impl FnOnce(&mut Names) -> R) -> R {
+    HOST.with_borrow_mut(|host| work(&mut host.names))
+}
+
+/// Take or give back the values signals are told in. `shutdown` drops them with the world.
+pub(crate) fn with_told<R>(work: impl FnOnce(&mut Told) -> R) -> R {
+    HOST.with_borrow_mut(|host| work(&mut host.told))
 }
 
 /// Work on the world. Call it from game code, signal handlers included.

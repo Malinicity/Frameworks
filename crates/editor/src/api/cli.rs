@@ -181,14 +181,52 @@ These do what the dialogs of the editor do:
   write_source                path (a .rs under rust_modules/), text; revision
                               and confirm to replace; optional dry_run. Takes
                               --allow-edit
-  read_settings               name, main scene and their revision
+  read_settings               name, main scene, input actions and their revision
   change_settings             revision; optional name, main_scene (a scene or
-                              null), dry_run. Takes --allow-edit
+                              null), actions (each {name, optional remove,
+                              deadzone, events}; an action not listed stays),
+                              limits ({name: number or null}),
+                              dry_run. An event is {type key, key, physical},
+                              {type mouse or joy_button, button}, {type
+                              joy_axis, axis, direction 1 or -1}, or {type
+                              other, index} to keep one; key and mouse also
+                              take ctrl, alt, shift, meta. Takes --allow-edit,
+                              and for new events --allow-execute and --godot
   list_assets                 optional offset, limit
   read_drafts                 what editors have not saved of these documents
   create_project              name; optional template (2d, 3d). A new folder
                               beside the project, with no trust recorded; takes
                               --allow-create
+These compose scenes, as the Scene panel does. A node is named by its path from
+the root of the scene, "." for the root:
+  inspect_scene               scene (res://….tscn); optional offset, limit:
+                              its nodes and revision. With node, what its
+                              properties hold, which asks the engine and takes
+                              --allow-execute, --godot and the trust of the
+                              project
+  compose_scene               scene, revision, edits; optional apply, proposal,
+                              confirm. It only says what would change; apply
+                              writes it, takes --allow-edit, the proposal of
+                              that answer and confirm to remove a node. Takes
+                              --allow-execute, --godot and the trust of the
+                              project
+  undo_scene                  optional redo. Takes back what this session
+                              applied last, so it serves a server (editor mcp)
+                              and not one command; takes --allow-edit
+An edit of a scene is one of:
+  add_node                    parent, name, class
+  instance_scene              parent, name, scene
+  remove_node                 node
+  rename_node                 node, name
+  reparent_node               node, parent
+  reorder_node                node, index
+  transform_2d                node; position [x, y], rotation, scale, skew
+  transform_3d                node; position, rotation, scale, each [x, y, z].
+                              Angles are in radians
+  set_property                node, property, value {type, value}: bool, int,
+                              float, text, numbers, resource (res://), node or
+                              nothing (no value)
+  reset_property              node, property
 build, publish, export, run_tool, run_game and debug_game run code of the
 project: it has to be one that was allowed to run in the editor, or --trust has
 to say so, for this invocation alone. Ctrl+C stops the command and what it

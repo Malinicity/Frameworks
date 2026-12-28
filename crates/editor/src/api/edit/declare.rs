@@ -82,6 +82,7 @@ impl Batch<'_> {
         let purity = word(&mut params, "purity", &PURITIES)?;
         let receiver = word(&mut params, "receiver", &RECEIVERS)?;
         let is_abstract = params.flag("abstract")?;
+        let ability = params.flag("ability")?;
         let note = text_or_null(&mut params, "deprecated")?;
         params.end()?;
         let mut changes = Vec::new();
@@ -96,6 +97,7 @@ impl Batch<'_> {
             class: id,
             is_abstract,
         }));
+        changes.extend(ability.map(|ability| Refactor::SetAbility { class: id, ability }));
         changes.extend(note.map(|note| Refactor::SetDeprecated {
             id,
             note: note.map(String::into_boxed_str),
@@ -228,6 +230,11 @@ impl Batch<'_> {
         let current = current.ok_or_else(|| missing("content"))?;
         if content.id != id || content.name != current.name {
             let why = "The records are of another declaration; a rename has an edit of its own";
+            return Err(refusal(why));
+        }
+        // A number stored beside the tables would go on naming a row by where it stood.
+        if content.what.numbers_anew(&current.what) {
+            let why = "A dialogue or a state tree refers to a row by its name, not by a number";
             return Err(refusal(why));
         }
         let what = Box::new(content.what);

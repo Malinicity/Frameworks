@@ -5,8 +5,11 @@
 //! of the engine it needs. The contract, the compiler and the editor read it
 //! from here.
 
+mod ability;
 mod parts;
 mod words;
+
+pub use ability::{AbilityEvent, AbilityNode, AbilityPart, AbilityShape};
 
 use super::{Builtin, Pin};
 
@@ -123,6 +126,8 @@ pub enum Service {
     Rename,
     /// Adds a row to the report of a tool.
     Report(Severity),
+    /// A node of an ability graph.
+    Ability(AbilityNode),
 }
 
 /// What a value of one of these nodes is.
@@ -177,7 +182,8 @@ pub const DAMAGED: Pin = Pin::Slot(11);
 pub const NEWER: Pin = Pin::Slot(12);
 
 impl Service {
-    pub const ALL: [Self; 51] = [
+    /// The jobs that are not nodes of an ability.
+    const OTHERS: [Self; 51] = [
         Self::Find,
         Self::Spawn,
         Self::Load,
@@ -231,6 +237,39 @@ impl Service {
         Self::Report(Severity::Error),
     ];
 
+    /// Every job: the others, then each node of an ability in its own order.
+    pub const ALL: [Self; Self::OTHERS.len() + AbilityNode::ALL.len()] = {
+        let mut all = [Self::Find; Self::OTHERS.len() + AbilityNode::ALL.len()];
+        let mut free: &mut [Self] = &mut all;
+        let mut others: &[Self] = &Self::OTHERS;
+        while let [first, rest @ ..] = others {
+            // Moved out and back: a reborrow would outlive the turn.
+            let slots = free;
+            match slots {
+                [slot, after @ ..] => {
+                    *slot = *first;
+                    free = after;
+                }
+                full => free = full,
+            }
+            others = rest;
+        }
+        let mut nodes: &[AbilityNode] = &AbilityNode::ALL;
+        while let [first, rest @ ..] = nodes {
+            // Moved out and back: a reborrow would outlive the turn.
+            let slots = free;
+            match slots {
+                [slot, after @ ..] => {
+                    *slot = Self::Ability(*first);
+                    free = after;
+                }
+                full => free = full,
+            }
+            nodes = rest;
+        }
+        all
+    };
+
     pub const fn about(self) -> About {
         match self {
             Self::Find | Self::Spawn => About::Class("Node"),
@@ -263,6 +302,7 @@ impl Service {
                 Some("Node")
             }
             Self::Host(_) | Self::Join(_) | Self::Leave | Self::Sender | Self::Peer => Some("Node"),
+            Self::Ability(_) => None,
             _ if self.waits() => Some("Node"),
             _ => None,
         }
@@ -293,7 +333,7 @@ impl Service {
                 | Self::Sound(Until::Ended)
                 | Self::Change(_, Until::Ended)
                 | Self::Walk(_, Until::Ended)
-        )
+        ) || matches!(self, Self::Ability(node) if matches!(node.shape(), AbilityShape::Wait))
     }
 
     /// The way out when it did what it was asked for.
@@ -343,7 +383,7 @@ impl Service {
                 | Self::Peer
                 | Self::Rules
                 | Self::Selected
-        )
+        ) && !matches!(self, Self::Ability(node) if matches!(node.shape(), AbilityShape::Read))
     }
 
     /// Whether it works in the Godot editor and nowhere else.

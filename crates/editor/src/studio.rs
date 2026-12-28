@@ -1,3 +1,4 @@
+mod abilities;
 mod app;
 mod assets;
 mod assist;
@@ -47,8 +48,9 @@ pub(crate) use build::project::{Folder, class_name};
 pub(crate) use build::{Consent, Making, Target, listed_changes, told as exported};
 pub(crate) use files::Diff;
 pub(crate) use navigate::{matching, named};
-pub(crate) use project_settings::{Kept, change_settings, shown_settings};
+pub(crate) use project_settings::{Asked as AskedSettings, Kept, change_settings, shown_settings};
 pub(crate) use reference::{offers, sync_catalog};
+pub(crate) use resource_tools::{History as Applied, Replayed};
 pub(crate) use run::{Call, Ending, Failed, Plan, Played, Point, Reading, ready};
 pub(crate) use trust::granted;
 pub(crate) use welcome::new_project;

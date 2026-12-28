@@ -241,6 +241,60 @@ fn a_structure_a_macro_and_a_function_of_one_document_serve_another() -> Outcome
     Ok(())
 }
 
+#[test]
+fn a_game_reads_a_table_that_another_document_declares() -> Outcome {
+    let mut prices = library(1, "Prices")?;
+    let item = prices.declare(&Refactor::CreateStructure)?;
+    let fields = vec![port("price", Literal::Integer(0))];
+    prices.commit(&Refactor::SetFields { id: item, fields })?;
+    let table = prices.declare(&Refactor::CreateTable(item))?;
+    let held = prices.authoring.symbols().structure(item);
+    let price = held.and_then(|held| held.fields.first());
+    let price = price.ok_or("no field")?.id;
+    let row = visual::semantic::Row {
+        name: "axe".into(),
+        value: Literal::Record {
+            of: item,
+            fields: vec![(price, Literal::Integer(7))].into(),
+        },
+    };
+    let what = Box::new(visual::semantic::Held::Table(visual::semantic::Table {
+        of: item,
+        rows: vec![row],
+        source: Default::default(),
+    }));
+    prices.commit(&Refactor::SetContent { id: table, what })?;
+
+    let mut totals = library(2, "Totals")?;
+    let loans = prices.authoring.lend(&[table]);
+    let loans = Box::new(loans.map_err(|error| error.message())?);
+    let table = totals.declare(&Refactor::Borrow(loans))?;
+    let held = totals.authoring.symbols().content(table);
+    let of = held.and_then(|held| held.table()).map(|held| held.of);
+    let of = of.ok_or("no table was taken")?;
+    let held = totals.authoring.symbols().structure(of);
+    let price = held.and_then(|held| held.fields.first());
+    let price = Pin::Port(price.ok_or("no field was taken")?.id);
+    let answer = vec![port("answer", Literal::Integer(0))];
+    let mut total = totals.function("total", Vec::new(), answer)?;
+    let ret = totals.returns(&mut total)?;
+    let name = totals.literal_in(total.graph, Literal::Text("axe".into()))?;
+    let row = totals.place_in(total.graph, Kind::Row(table))?;
+    let apart = totals.place_in(total.graph, Kind::Break(of))?;
+    let answer = totals.port_of(total.id, false, 0)?;
+    totals.connect_in(total.graph, (name, Pin::Value), (row, Pin::Value))?;
+    totals.connect_in(total.graph, (row, Pin::Result), (apart, Pin::Value))?;
+    totals.connect_in(total.graph, (apart, price), (ret, answer))?;
+    totals.connect_in(total.graph, (total.entry, Pin::Next), (ret, Pin::Enter))?;
+
+    let documents = [&totals.authoring, &prices.authoring];
+    let project = built("target/game-project-tables", documents)?;
+    let printed = run(&project, "total")?;
+    expect(&printed, &["TOTAL 7"]);
+    assert!(!printed.contains("ERROR"), "{printed}");
+    Ok(())
+}
+
 const ALONE: &str = "timed_patrol";
 
 /// Whether some field of the row holds `text`.

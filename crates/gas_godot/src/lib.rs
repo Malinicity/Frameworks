@@ -14,11 +14,13 @@ pub mod freeing;
 mod host;
 #[cfg(debug_assertions)]
 mod inspect;
+mod kept;
 mod locator;
 mod net;
 mod relay;
 mod report;
 mod scene;
+mod signals;
 mod targeting;
 mod tasks;
 mod values;
@@ -26,9 +28,9 @@ mod values;
 pub use animation::{Claim, Surface};
 pub use component::{AbilitySystemComponent, Brought, CompatibilityProfile};
 pub use cues::{
-    CueArgs, CueEffectSet, CueHandler, CueNotify, CuePlacement, HOOKS_NODE, PlacementMode,
-    TARGET_METHOD, bind_cue, bind_handler, event as cue_event, fire_cue, is_cue_active,
-    pooled_count, preallocate_cues, stop_cues_at, unbind_cue,
+    CueArgs, CueEffectSet, CueHandler, CueLibrary, CueNotify, CuePlacement, HOOKS_NODE,
+    PlacementMode, TARGET_METHOD, bind_cue, bind_handler, declare_cues, event as cue_event,
+    fire_cue, is_cue_active, pooled_count, preallocate_cues, stop_cues_at, unbind_cue,
 };
 pub use debug::{GasOverlay, commands as debug_commands, run as run_debug_command};
 pub use facade::ability_handle;
@@ -47,6 +49,7 @@ pub use net::{
 };
 pub use relay::Signal;
 pub use scene::scene_ability;
+pub use signals::Tell;
 pub use targeting::{
     ALL_LAYERS, Aim, Aimer, Preset, Ray, Step, Sweep, TargetReticle2D, TargetReticle3D, overlap_2d,
     overlap_3d, raycast_2d, raycast_3d,

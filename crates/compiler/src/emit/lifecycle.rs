@@ -72,10 +72,11 @@ pub(super) fn write(
     let moves = !class.timelines.is_empty();
     let shown = class.widget.is_some();
     let (idle, physics) = (ticks(class, Clock::Idle), ticks(class, Clock::Physics));
-    let (animated, fed) = (class.machine.is_some(), animations::is_fed(class));
+    let (animated, fed) = (class.machine.is_some(), animations::fed_at(class));
     // What needs the instance to be ready, and what needs it at each step.
     let readied = shown || animated;
-    let stepped = steps || idle || fed;
+    let stepped = steps || idle || fed == Some(Clock::Idle);
+    let pressed = physics || fed == Some(Clock::Physics);
     if hooks.is_empty() && !moves && events.is_empty() && !steps && built.is_none() && !readied {
         return Ok(());
     }
@@ -91,7 +92,7 @@ pub(super) fn write(
         if shown {
             w.line(&widgets::call(names, class));
         }
-        ready(w, names, (events, [stepped, physics]));
+        ready(w, names, (events, [stepped, pressed]));
         if let Some(function) = built {
             w.open("{");
             run(w, given, function, (&[], &[]), [Edge::Own; 2])?;
@@ -130,14 +131,20 @@ pub(super) fn write(
         }
         advance(w, names, waiting);
         timelines::advance(w, given, class, Clock::Idle)?;
-        animations::feed(w, names, class);
+        if fed == Some(Clock::Idle) {
+            animations::feed(w, names, class);
+        }
         Ok(())
     };
     let press = |w: &mut Writer| {
-        if physics {
+        if pressed {
             checked(w, class);
         }
-        timelines::advance(w, given, class, Clock::Physics)
+        timelines::advance(w, given, class, Clock::Physics)?;
+        if fed == Some(Clock::Physics) {
+            animations::feed(w, names, class);
+        }
+        Ok(())
     };
     match of(PROCESS) {
         Some(function) => hook(w, given, function, PROCESS, advance)?,
@@ -153,7 +160,7 @@ pub(super) fn write(
     }
     match of(PHYSICS) {
         Some(function) => hook(w, given, function, PHYSICS, press)?,
-        None if physics => {
+        None if pressed => {
             w.block("#[func(gd_self)]");
             w.open("fn physics_process(this: Gd<Self>, p1: f64) {");
             press(w)?;

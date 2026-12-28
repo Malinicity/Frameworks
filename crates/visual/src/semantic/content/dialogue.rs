@@ -3,12 +3,15 @@
 
 mod act;
 mod edit;
+mod markup;
+mod pick;
 mod runs;
 
 pub use edit::{ACTS, Answer, CHECKS, Field, Part, STATES};
 pub(super) use edit::{Slot, change, whole};
+pub use markup::Mark as LineMark;
 
-use super::ContentError;
+use super::{ContentError, RowRef};
 use crate::graph::SymbolId;
 
 pub const MAX_BEATS: usize = 512;
@@ -25,6 +28,8 @@ pub const MAX_KEPT: u32 = 10;
 pub const MAX_NUMBERS: u32 = 10;
 /// Actions a run of beats may queue before the game takes them; the runtime holds the same number.
 pub const MAX_QUEUED_ACTIONS: usize = 64;
+/// The heaviest a way of a random point can weigh.
+pub const MAX_WEIGHT: u32 = 1000;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Dialogue {
@@ -63,6 +68,9 @@ pub enum Beat {
         then: Then,
         otherwise: Then,
     },
+    /// Takes one of its ways by chance, weighed, without asking the player: the same seed and
+    /// visits of the game give the same way. Each way is its weight and where it leads.
+    Random { ways: Vec<(u32, Then)> },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -83,27 +91,26 @@ pub struct Offer {
     pub then: Then,
 }
 
-/// What a condition reads. The numbers are the ones the game gives its items,
-/// quests and attributes.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+/// What a condition reads: an item, a quest, an attribute or a tag by its row.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub enum Check {
     #[default]
     Always,
     Item {
-        key: u32,
+        key: RowRef,
         at_least: u32,
     },
     Quest {
-        key: u32,
+        key: RowRef,
         state: u8,
     },
     Attribute {
-        key: u32,
+        key: RowRef,
         at_least: u32,
     },
-    /// The entity holds the tag, by the number the tag and untag acts use.
+    /// The entity holds the tag, by the row the tag and untag acts use.
     Tag {
-        key: u32,
+        key: RowRef,
     },
     /// A number of the conversation, by its slot.
     Number {
@@ -112,29 +119,29 @@ pub enum Check {
     },
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Act {
-    SendEvent(u32),
-    AddTag(u32),
-    RemoveTag(u32),
+    SendEvent(RowRef),
+    AddTag(RowRef),
+    RemoveTag(RowRef),
     GiveItem {
-        key: u32,
+        key: RowRef,
         count: u32,
     },
     TakeItem {
-        key: u32,
+        key: RowRef,
         count: u32,
     },
-    StartQuest(u32),
-    QuestEvent(u32),
-    PlayCue(u32),
-    ActivateAbility(u32),
+    StartQuest(RowRef),
+    QuestEvent(RowRef),
+    PlayCue(RowRef),
+    ActivateAbility(RowRef),
     /// Takes `count` of item `key` and gives `units` of item `give`, as one exchange that
     /// happens whole or not at all.
     Trade {
-        key: u32,
+        key: RowRef,
         count: u32,
-        give: u32,
+        give: RowRef,
         units: u32,
     },
     /// Adds one to a number the game keeps for good, which a line can show as `{#n}`.
@@ -203,6 +210,17 @@ impl Beat {
             Self::Ask { into, then } => (*into < MAX_ASKED, *then),
             Self::Wait { millis, then } => ((1..=MAX_WAIT).contains(millis), *then),
             Self::Call { then, .. } => (true, *then),
+            Self::Random { ways } => {
+                let drawn = |(weight, then): &(u32, Then)| {
+                    (1..=MAX_WEIGHT).contains(weight) && then.within(beats)
+                };
+                let some = !ways.is_empty() && ways.len() <= MAX_OFFERS;
+                return if some && ways.iter().all(drawn) {
+                    Ok(())
+                } else {
+                    Err(ContentError::Beat)
+                };
+            }
             Self::Event { then, .. } => (true, *then),
             Self::Do { act, then } => (act.admit(), *then),
             Self::Branch {
@@ -238,23 +256,30 @@ impl Beat {
 }
 
 impl Act {
-    pub(super) const fn admit(self) -> bool {
-        match self {
-            Self::GiveItem { count, .. } | Self::TakeItem { count, .. } => count > 0,
-            Self::Trade { count, units, .. } => count > 0 && units > 0,
-            Self::Count(number) => number < MAX_KEPT,
-            Self::SetNumber { key, .. } => key < MAX_NUMBERS,
-            Self::AddNumber { key, count } => key < MAX_NUMBERS && count > 0,
-            _ => true,
-        }
+    pub(super) fn admit(&self) -> bool {
+        let named = self.row().is_none_or(RowRef::admitted)
+            && self.handed().is_none_or(|(give, _)| give.admitted());
+        named
+            && match self {
+                Self::GiveItem { count, .. } | Self::TakeItem { count, .. } => *count > 0,
+                Self::Trade { count, units, .. } => *count > 0 && *units > 0,
+                Self::Count(number) => *number < MAX_KEPT,
+                Self::SetNumber { key, .. } => *key < MAX_NUMBERS,
+                Self::AddNumber { key, count } => *key < MAX_NUMBERS && *count > 0,
+                _ => true,
+            }
     }
 }
 
 impl Check {
-    const fn admit(self) -> bool {
+    /// The state of a quest that is under way with its objectives done, after the states the
+    /// quest log numbers: what a dialogue asks to offer turning it in.
+    pub const READY: u8 = 6;
+
+    fn admit(&self) -> bool {
         match self {
-            Self::Number { key, .. } => key < MAX_NUMBERS,
-            _ => true,
+            Self::Number { key, .. } => *key < MAX_NUMBERS,
+            _ => self.row().is_none_or(RowRef::admitted),
         }
     }
 }

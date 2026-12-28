@@ -3,8 +3,8 @@
 
 use crate::document::encode::Writer;
 use crate::semantic::{
-    Animation, AnimationCondition, AnimationMotion, BlendAxes, BlendAxis, BlendSync, LayerWeight,
-    ParameterValue, PartId, RootMotion, StateAlias,
+    Animation, AnimationCondition, AnimationMotion, BlendAxes, BlendAxis, BlendSync, Clock,
+    LayerWeight, ParameterValue, PartId, RootMotion, StateAlias,
 };
 
 impl Writer {
@@ -21,12 +21,24 @@ impl Writer {
             self.text(&held.root.position).word(" ");
             self.text(&held.root.rotation).line();
         }
+        if held.clock == Clock::Physics {
+            self.word("clock physics").line();
+        }
+        if let Some(id) = held.speed_parameter {
+            self.word("pace ").number(id.0).line();
+        }
         for state in &held.states {
             self.word("state ").number(state.id.0).word(" ");
             self.text(&state.name).word(" ");
             self.text(one_clip(&state.motion)).line();
             self.space(state.id, &state.motion);
             self.alias(state.id, &state.motion);
+            if state.is_paced() {
+                let by = state.speed_parameter.map_or(0, |id| id.0);
+                self.word("speed ").number(state.id.0);
+                self.word(" ").number(state.speed.get());
+                self.word(" ").number(by).line();
+            }
         }
         for layer in &held.layers {
             self.word("layer ").number(layer.id.0).word(" ");
@@ -69,19 +81,9 @@ impl Writer {
             self.word(" ").number(transition.to.0);
             self.word(" fade=").number(transition.fade.get());
             self.word(" priority=").number(transition.priority);
-            match transition.condition {
-                AnimationCondition::AtEnd => self.word(" at-end"),
-                AnimationCondition::Parameter(id) => self.word(" when=").number(id.0),
-                AnimationCondition::Compare {
-                    parameter,
-                    comparison,
-                    against,
-                } => {
-                    self.word(" compare=").number(parameter.0);
-                    self.word(" ").word(comparison.operator());
-                    self.word(" ").number(against.get())
-                }
-            };
+            for term in &transition.when {
+                self.term(*term);
+            }
             self.line();
         }
         for notify in &held.notifies {
@@ -104,6 +106,24 @@ impl Writer {
         }
         self.word("ids ").number(held.issued).line();
         self.word("end animation").line();
+    }
+
+    /// One thing a transition waits for.
+    fn term(&mut self, term: AnimationCondition) {
+        match term {
+            AnimationCondition::AtEnd => self.word(" at-end"),
+            AnimationCondition::Parameter(id) => self.word(" when=").number(id.0),
+            AnimationCondition::Not(id) => self.word(" unless=").number(id.0),
+            AnimationCondition::Compare {
+                parameter,
+                comparison,
+                against,
+            } => {
+                self.word(" compare=").number(parameter.0);
+                self.word(" ").word(comparison.operator());
+                self.word(" ").number(against.get())
+            }
+        };
     }
 
     /// What the alias `part` stands for, if it is one.

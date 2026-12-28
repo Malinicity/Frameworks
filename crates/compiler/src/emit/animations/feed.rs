@@ -1,17 +1,21 @@
 //! At each step: the parameters of the tree are given the values of the
 //! variables of their names, the root motion variables what the tree moved and
-//! turned when it last advanced, which is once per idle step, and then the
-//! curves and notifies of that advance. The place of a blend space with a
-//! smoothed axis is moved towards its variables from where the tree has it, so
-//! the tree is the only keeper of it.
+//! turned when it last advanced, and then the curves and notifies of that
+//! advance, or no movement and nothing told when there was none. A machine of
+//! the idle step is advanced by the engine, once per idle
+//! step, after its instance. One of the physics step is advanced here, between
+//! the parameters and what is read of it, so none of that is a step late. The
+//! place of a blend space with a smoothed axis is moved towards its variables
+//! from where the tree has it, so the tree is the only keeper of it.
 
 use super::super::names::Names;
 use super::super::ty;
 use super::super::writer::Writer;
-use super::{TREE, compared, marks, motion};
+use super::{TREE, applied, marks, motion, pace, waits};
 use crate::emit::imports::Need;
 use crate::ir::{Class, Fed, Machine, Qual};
-use visual::semantic::{AnimationCondition, AnimationMotion, BlendAxes, LayerWeight, PartId};
+use visual::graph::Float;
+use visual::semantic::{AnimationMotion, BlendAxes, Clock, LayerWeight, PartId};
 
 const VECTOR: &str = "godot::builtin::Vector2";
 
@@ -46,12 +50,12 @@ impl Placed {
     }
 }
 
-fn variable(machine: &Machine, id: PartId) -> Option<&Fed> {
+pub(super) fn variable(machine: &Machine, id: PartId) -> Option<&Fed> {
     machine.parameters.iter().find(|held| held.id == id)
 }
 
 /// The value of the variable of a parameter, a number always with a fraction.
-fn value_of(names: &Names<'_>, class: &Class, fed: &Fed) -> String {
+pub(super) fn value_of(names: &Names<'_>, class: &Class, fed: &Fed) -> String {
     let field = ["held.", &names.member(class.id, fed.member)].concat();
     if fed.whole {
         ["(", &field, " as f64)"].concat()
@@ -64,7 +68,7 @@ fn value_of(names: &Names<'_>, class: &Class, fed: &Fed) -> String {
 fn position(
     names: &Names<'_>,
     (class, machine): (&Class, &Machine),
-    path: &[&str],
+    path: &str,
     motion: &AnimationMotion,
 ) -> Option<Placed> {
     let space = motion.space()?;
@@ -80,38 +84,50 @@ fn position(
     let axes = axes.take(count);
     let axes = axes.map(|(id, axis)| Some((read(id)?, axis.smoothing.get())));
     Some(Placed {
-        path: [path.concat().as_str(), "/blend_position"].concat(),
+        path: [path, "/blend_position"].concat(),
         axes: axes.collect::<Option<_>>()?,
     })
 }
 
 /// Where every blend space of the tree is placed.
 fn placed(names: &Names<'_>, class: &Class, machine: &Machine) -> Vec<Placed> {
-    let states = states_path(machine);
     let mut found = Vec::new();
     for state in &machine.states {
-        let path = ["parameters/", &states, &state.name];
+        let path = pace::played_path(machine, state);
         found.extend(position(names, (class, machine), &path, &state.motion));
     }
     for layer in &machine.layers {
-        let path = ["parameters/layer", &layer.id.0.to_string()];
+        let path = ["parameters/layer", &layer.id.0.to_string()].concat();
         found.extend(position(names, (class, machine), &path, &layer.motion));
     }
     found
 }
 
-/// The way to the state machine: with layers it is a node of the tree.
-fn states_path(machine: &Machine) -> String {
-    if machine.layers.is_empty() {
-        String::new()
-    } else {
-        [motion::STATES, "/"].concat()
-    }
+/// The speeds that parameters move: of each state the size of what it says
+/// times its parameter, and that of the whole machine. Which way a state plays
+/// its clips at its own speed is in the play mode of its nodes.
+fn paces(names: &Names<'_>, class: &Class, machine: &Machine) -> Vec<Given> {
+    let speed = |id: Option<PartId>, times: Float| {
+        let value = value_of(names, class, variable(machine, id?)?);
+        let value = if times.get().abs() == 1.0 {
+            value
+        } else {
+            ["(", &value, " * ", &ty::float(times.get().abs()), ")"].concat()
+        };
+        Some([&value, ".to_variant()"].concat())
+    };
+    let states = machine.states.iter().filter_map(|state| {
+        let value = speed(state.speed_parameter, state.speed)?;
+        Some((pace::scale_path(machine, state), value))
+    });
+    let whole = speed(machine.speed_parameter, Float::ONE);
+    let whole = whole.map(|value| (String::from(pace::WHOLE), value));
+    states.chain(whole).collect()
 }
 
 /// Everything the tree of `class` is given as it is at each step.
 fn given(names: &Names<'_>, class: &Class, machine: &Machine) -> Vec<Given> {
-    let states = states_path(machine);
+    let states = pace::states_path(machine);
     let read = |fed: &Fed| value_of(names, class, fed);
     let mut found = Vec::new();
     for held in machine.parameters.iter().filter(|held| !held.number) {
@@ -120,29 +136,13 @@ fn given(names: &Names<'_>, class: &Class, machine: &Machine) -> Vec<Given> {
         found.push((path, value));
     }
     for held in &machine.transitions {
-        let AnimationCondition::Compare {
-            parameter,
-            comparison,
-            against,
-        } = held.condition
-        else {
-            continue;
-        };
-        let Some(number) = variable(machine, parameter) else {
-            continue;
-        };
-        let path = ["parameters/", &states, "conditions/", &compared(held.id)].concat();
-        let value = [
-            "(",
-            &read(number),
-            " ",
-            comparison.operator(),
-            " ",
-            &ty::float(against.get()),
-            ").to_variant()",
-        ];
-        found.push((path, value.concat()));
+        if let Some(value) = waits::answer(names, (class, machine), held) {
+            let name = waits::own(held.id);
+            let path = ["parameters/", &states, "conditions/", &name].concat();
+            found.push((path, value));
+        }
     }
+    found.extend(paces(names, class, machine));
     let spaces = placed(names, class, machine).into_iter();
     for held in spaces.filter(|held| !held.is_eased()) {
         let value = held.value(str::to_owned);
@@ -255,28 +255,69 @@ fn moved(machine: &Machine) -> impl Iterator<Item = (&'static str, Qual)> {
     })
 }
 
-/// Whether the tree of `class` has something to give or take at each step.
-pub(in crate::emit) fn is_fed(class: &Class) -> bool {
-    class.machine.as_ref().is_some_and(|held| {
+/// The step at which the tree of `class` has something to give or take, or is
+/// to be advanced.
+pub(in crate::emit) fn fed_at(class: &Class) -> Option<Clock> {
+    let fed = class.machine.as_ref().filter(|held| {
         let numbered = held.states.iter().map(|state| &state.motion);
         let numbered = numbered.chain(held.layers.iter().map(|layer| &layer.motion));
         let placed = { numbered }.any(|motion| motion.space().is_some());
         let weighed = held.layers.iter();
         let weighed = { weighed }.any(|layer| matches!(layer.weight, LayerWeight::Parameter(_)));
         let flags = held.parameters.iter().any(|held| !held.number);
-        let compares = held.transitions.iter();
-        let compares =
-            { compares }.any(|held| matches!(held.condition, AnimationCondition::Compare { .. }));
-        let marked = !held.notifies.is_empty() || !held.curves.is_empty();
-        flags || compares || placed || weighed || marked || moved(held).next().is_some()
-    })
+        let waits = held.transitions.iter().any(waits::computed);
+        let paced = held.speed_parameter.is_some();
+        let paced = paced
+            || held
+                .states
+                .iter()
+                .any(|state| state.speed_parameter.is_some());
+        let told = flags || waits || placed || weighed || paced;
+        told || held.clock == Clock::Physics || reads(held)
+    });
+    fed.map(|held| held.clock)
+}
+
+/// Whether the machine takes anything of its tree after an advance.
+pub(super) fn reads(machine: &Machine) -> bool {
+    let marked = !machine.notifies.is_empty() || !machine.curves.is_empty();
+    marked || moved(machine).next().is_some()
+}
+
+/// The lines that write the root motion of the last advance to its variables,
+/// or that nothing moved when `advanced` says there was none.
+fn take_motion(w: &mut Writer, names: &Names<'_>, class: &Class, machine: &Machine) {
+    if moved(machine).next().is_none() {
+        return;
+    }
+    w.open("if advanced {");
+    for (read, member) in moved(machine) {
+        let field = names.member(class.id, member);
+        w.line(&["let moved = tree.", read, "();"].concat());
+        w.line(&["this.clone().bind_mut().", &field, " = moved;"].concat());
+    }
+    w.close("}");
+    w.open("if !advanced {");
+    for (read, member) in moved(machine) {
+        let field = names.member(class.id, member);
+        let still = if read == "get_root_motion_position" {
+            "godot::builtin::Vector3::ZERO"
+        } else {
+            "godot::builtin::Quaternion::default()"
+        };
+        w.line(&["this.clone().bind_mut().", &field, " = ", still, ";"].concat());
+    }
+    w.close("}");
 }
 
 /// The lines of a step of the tree of `class`.
 pub(in crate::emit) fn feed(w: &mut Writer, names: &Names<'_>, class: &Class) {
-    let Some(machine) = class.machine.as_ref().filter(|_| is_fed(class)) else {
+    let fed = class.machine.as_ref().zip(fed_at(class));
+    let Some((machine, clock)) = fed else {
         return;
     };
+    let physics = clock == Clock::Physics;
+    let read_once = !physics && reads(machine);
     w.require(Need::Support);
     let given = given(names, class, machine);
     let eased = placed(names, class, machine).into_iter();
@@ -288,7 +329,12 @@ pub(in crate::emit) fn feed(w: &mut Writer, names: &Names<'_>, class: &Class) {
         .collect();
     if given.is_empty() && eased.is_empty() {
         w.line(&["let fed = this.bind().", TREE, ".clone();"].concat());
-        w.open("if let Some(tree) = fed {");
+        let bound = if physics || read_once {
+            "mut tree"
+        } else {
+            "tree"
+        };
+        w.open(&["if let Some(", bound, ") = fed {"].concat());
     } else {
         w.open("let fed = {");
         w.line("let held = this.bind();");
@@ -306,10 +352,9 @@ pub(in crate::emit) fn feed(w: &mut Writer, names: &Names<'_>, class: &Class) {
         w.close("};");
         w.open(&["if let Some((", &bound, ")) = fed {"].concat());
     }
-    for (read, member) in moved(machine) {
-        let field = names.member(class.id, member);
-        w.line(&["let moved = tree.", read, "();"].concat());
-        w.line(&["this.clone().bind_mut().", &field, " = moved;"].concat());
+    if read_once {
+        applied::taken(w);
+        take_motion(w, names, class, machine);
     }
     if !given.is_empty() {
         let paths = given.iter();
@@ -321,7 +366,12 @@ pub(in crate::emit) fn feed(w: &mut Writer, names: &Names<'_>, class: &Class) {
         w.close("}");
     }
     if !eased.is_empty() {
-        w.line("let delta = tree.get_process_delta_time();");
+        let delta = if physics {
+            "p1"
+        } else {
+            "tree.get_process_delta_time()"
+        };
+        w.line(&["let delta = ", delta, ";"].concat());
         w.line(&["let [", &locals.join(", "), "] = goals;"].concat());
         let mut rest = &locals[..];
         for held in &eased {
@@ -330,6 +380,20 @@ pub(in crate::emit) fn feed(w: &mut Writer, names: &Names<'_>, class: &Class) {
             ease(w, held, own);
         }
     }
-    marks::feed(w, names, class, machine);
+    if physics {
+        // The engine advances a manual tree even when it is not active.
+        w.line("let advanced = tree.is_active();");
+        w.open("if advanced {");
+        w.line("tree.advance(p1);");
+        // What heard the tree may have freed the instance.
+        w.line("if !this.is_instance_valid() { return; }");
+        w.close("}");
+        take_motion(w, names, class, machine);
+    }
+    if !machine.notifies.is_empty() || !machine.curves.is_empty() {
+        w.open("if advanced {");
+        marks::feed(w, names, class, machine);
+        w.close("}");
+    }
     w.close("}");
 }

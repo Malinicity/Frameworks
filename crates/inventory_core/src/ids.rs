@@ -1,5 +1,9 @@
 //! Typed identities and measures.
 
+/// A bag definition in the catalog: the row number of the bag table.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct BagId(pub u16);
+
 /// A prototype in the catalog: the row number of the item table.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ItemProtoId(pub u32);

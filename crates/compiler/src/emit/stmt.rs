@@ -29,10 +29,20 @@ pub(super) struct Cx<'p> {
     pub needs: &'p Needs,
     /// The temporaries that are borrowed where they are read (see `lend`).
     pub lent: &'p Lent,
+    /// The kept values the function is handed as the wait shares them.
+    pub borrowed: Set,
 }
 
 impl Cx<'_> {
+    /// The place that holds `id`: what a shared value refers to, not the borrow.
     pub fn local(&self, id: LocalId) -> String {
+        if self.borrowed.contains(&id) {
+            return ["(**", &self.name(id), ")"].concat();
+        }
+        self.name(id)
+    }
+
+    pub fn name(&self, id: LocalId) -> String {
         names::local(self.function, id)
     }
 
@@ -63,7 +73,9 @@ impl Cx<'_> {
                     .iter()
                     .skip(at + 1)
                     .any(|rest| *rest == Atom::Local(id));
-                if plain || (!live.contains(&id) && !later) {
+                // What is shared is never taken: it is only borrowed here.
+                let taken = !self.borrowed.contains(&id) && !live.contains(&id) && !later;
+                if plain || taken {
                     name
                 } else {
                     [&name, ".clone()"].concat()
@@ -86,7 +98,8 @@ impl Cx<'_> {
     /// An atom as one side of `==`: what a lent one refers to, not the borrow.
     pub fn compared(&self, atom: Atom) -> String {
         match atom {
-            Atom::Local(id) if self.lent.contains(id) => ["*", &self.local(id)].concat(),
+            Atom::Local(id) if self.lent.contains(id) => ["*", &self.name(id)].concat(),
+            Atom::Local(id) if self.borrowed.contains(&id) => ["**", &self.name(id)].concat(),
             _ => self.seen(atom),
         }
     }
@@ -164,6 +177,9 @@ impl Cx<'_> {
     pub fn borrow(&self, atoms: &[Atom], at: usize) -> String {
         match atoms.get(at) {
             Some(Atom::Local(id)) if self.lent.contains(*id) => self.local(*id),
+            Some(Atom::Local(id)) if self.borrowed.contains(id) => {
+                ["&**", &self.name(*id)].concat()
+            }
             Some(Atom::Local(id)) => ["&", &self.local(*id)].concat(),
             Some(Atom::Int(value)) => ["&", &ty::int(*value)].concat(),
             Some(Atom::Float(value)) => ["&", &ty::float(*value)].concat(),
@@ -248,12 +264,19 @@ pub(super) fn statement(
         }
         Stmt::SetMember { class, field, .. } => {
             let object = cx.object(*class, &atoms, site.number());
+            // A shared value is written into the room the variable already has.
+            let (between, value, end) = match atoms.get(1) {
+                Some(Atom::Local(id)) if cx.borrowed.contains(id) => {
+                    (".clone_from(", cx.borrow(&atoms, 1), ");")
+                }
+                _ => (" = ", cx.read(&atoms, 1, live), ";"),
+            };
             let write = [
                 "object.bind_mut().",
                 &cx.names.member(*class, *field),
-                " = ",
-                &cx.read(&atoms, 1, live),
-                ";",
+                between,
+                &value,
+                end,
             ]
             .concat();
             w.site_line(
@@ -322,6 +345,9 @@ pub(super) fn statement(
                     None => ["&", &cx.object(owner, &atoms, site.number())].concat(),
                 };
                 args.insert(0, own);
+            }
+            if super::ability::runs_in_world(cx.program, held) {
+                args.insert(0, String::from("cx"));
             }
             let targets: Vec<String> = dsts.iter().map(|dst| cx.target(*dst, live)).collect();
             let binding = match targets.len() {

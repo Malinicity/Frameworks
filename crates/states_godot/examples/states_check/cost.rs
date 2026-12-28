@@ -38,6 +38,11 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static COUNTER: Counting = Counting;
 
+/// The blocks asked for since the library was loaded.
+pub(crate) fn asked() -> u64 {
+    MADE.load(Ordering::Relaxed)
+}
+
 /// Calls made before counting, so that what is kept between calls exists.
 const WARMUP: usize = 100;
 const SAMPLES: usize = 1000;

@@ -6,6 +6,7 @@
 use crate::halt::Kept;
 use crate::save::Refusal;
 use crate::seek::{Answer, Seek};
+use crate::signals::{Signals, Texts};
 use crate::{fail, find};
 use gas_core::identity::EntityId;
 use gas_godot::{find_for_node, freeing, with_world};
@@ -79,7 +80,7 @@ pub struct StateTreeRunner {
     /// still to be said.
     pub(crate) seeking: Vec<Seek>,
     pub(crate) found: Vec<Answer>,
-    pub(crate) heard: Vec<(&'static str, bool)>,
+    pub(crate) heard: Vec<(GString, bool)>,
     /// The tasks that ended and are still to be said.
     pub(crate) ended: Vec<(StateId, bool)>,
     /// The seed the run was admitted with and the queries it has had accepted.
@@ -93,6 +94,8 @@ pub struct StateTreeRunner {
     physical: bool,
     pub(crate) posted: Vec<EventId>,
     pub(crate) answered: Vec<(u16, bool)>,
+    pub(crate) signals_named: Signals,
+    pub(crate) texts: Texts,
 }
 
 #[godot_api]
@@ -320,6 +323,7 @@ impl StateTreeRunner {
             return None;
         };
         self.code = Some(code);
+        self.texts = Texts::of(code);
         self.tree_id = bound.identity().0;
         self.physical = (0u16..).zip(code.state_names()).any(|(state, _)| {
             let tasks = 0..code.tasks(StateId(state));
@@ -342,12 +346,6 @@ impl StateTreeRunner {
 
     pub(crate) fn leaf(&self) -> Option<StateId> {
         self.run.as_ref()?.active().last().copied()
-    }
-
-    pub(crate) fn name_of(&self, state: Option<StateId>) -> GString {
-        let names = self.code.map(TreeCode::state_names);
-        let found = state.and_then(|state| names?.get(usize::from(state.0)));
-        found.map_or_else(GString::new, |name| GString::from(*name))
     }
 
     /// Keep for the saying the tasks of the last tick that no other system did:

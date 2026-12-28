@@ -208,7 +208,7 @@ impl World {
             spec.dynamic_tags = self.names(reader)?;
             spec.passed_in_tags = self.names(reader)?;
             if reader.bool()? {
-                spec.source_tags = Some(self.names(reader)?);
+                spec.source_tags = Some(Rc::new(self.names(reader)?));
             }
             spec.register_captures();
             let mut taken = Vec::new();

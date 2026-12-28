@@ -13,7 +13,7 @@ use gas_core::world::{
     Ability, AbilityCx, AbilityDefinition, EntitySetup, Flow, GrantSource, Limits, World,
     WorldConfig,
 };
-use inventory_core::equipment::{Consume, EquipError, Equipment, Kit, Kits};
+use inventory_core::equipment::{BagError, Consume, EquipError, Equipment, Kit, Kits};
 use inventory_core::{
     Catalog, CatalogBuilder, Grid, Inventory, ItemId, ItemProtoId, ItemPrototype, Mass, Rules,
     SlotId, SlotSet, StateSchema,
@@ -95,7 +95,20 @@ fn catalog() -> Option<Rc<Catalog>> {
     builder
         .add(wearable((1, 1), SlotSet::of(&[hand(2)?]), 1, &[])?)
         .ok()?;
-    Some(Rc::new(builder.build().with_schema(5)))
+    let items = [
+        ("Sword", SWORD),
+        ("Greataxe", GREATAXE),
+        ("Potion", POTION),
+        ("Amulet", AMULET),
+    ];
+    let slots = [
+        ("MainHand", hand(0)?),
+        ("OffHand", hand(1)?),
+        ("Neck", hand(2)?),
+    ];
+    let catalog = builder.build().with_schema(5);
+    let catalog = catalog.with_item_names(&items).ok()?;
+    Some(Rc::new(catalog.with_slot_names(&slots).ok()?))
 }
 
 fn bonus(attribute: AttributeId, magnitude: Magnitude) -> Rc<EffectDefinition> {
@@ -558,7 +571,7 @@ fn a_record_that_does_not_fit_changes_nothing() {
         } = &mut poor;
         assert_eq!(
             gear.restore_bag(world, inventory, kits, &saved),
-            Err(EquipError::RestoreConflict)
+            Err(BagError::Equip(EquipError::RestoreConflict))
         );
         assert_eq!(poor.inventory.to_bytes().ok()?, before);
         assert_eq!(strength(&poor)?, 10.0);
@@ -757,7 +770,7 @@ fn a_record_that_needs_what_it_takes_away_is_refused() {
         } = &mut scene;
         assert_eq!(
             gear.restore_bag(world, inventory, kits, &saved),
-            Err(EquipError::RestoreConflict)
+            Err(BagError::Equip(EquipError::RestoreConflict))
         );
         assert_eq!(look(&scene)?, before);
         assert_eq!(scene.world.tags(scene.owner)?.count(trained), 1);

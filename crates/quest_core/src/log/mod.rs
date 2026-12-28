@@ -6,6 +6,7 @@ mod input;
 mod persist;
 
 pub use flow::FlowError;
+pub use persist::LoadError;
 
 use crate::book::{Book, Condition};
 use crate::ids::{MAX_OBJECTIVES, ObjectiveId, QuestId};

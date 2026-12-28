@@ -214,6 +214,7 @@ impl Studio {
                 for item in &symbols.classes {
                     let sort = match item.sort {
                         ClassSort::Interface => "  · interface",
+                        ClassSort::Abstract | ClassSort::Concrete if item.ability => "  · ability",
                         ClassSort::Abstract | ClassSort::Concrete => "  · class",
                     };
                     declared.push((suffixed(&item.name, sort), item.id));

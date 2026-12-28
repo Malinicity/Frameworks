@@ -5,8 +5,8 @@ mod names;
 mod needs;
 
 use super::{
-    ContentError, MAX_CASES, MAX_DOMAIN, MAX_MARKS, MAX_NATIVE_NAME, MAX_PORTS, MAX_SYMBOLS, Macro,
-    Symbols,
+    ClassSort, ContentError, MAX_CASES, MAX_DOMAIN, MAX_MARKS, MAX_NATIVE_NAME, MAX_PORTS,
+    MAX_SYMBOLS, Macro, Symbols,
 };
 use crate::document::{GraphId, valid_graph_name};
 use crate::graph::{DataType, LiteralError, SymbolId};
@@ -55,6 +55,9 @@ pub enum SymbolError {
     SignalParameter,
     /// A signal is taken from its class, and the document cannot emit one.
     SignalOwner,
+    /// An ability graph that extends something, is extended, has an interface
+    /// or is only there to be inherited from.
+    AbilityClass,
     InvalidDefault(LiteralError),
     Content(ContentError),
 }
@@ -112,6 +115,9 @@ impl SymbolError {
             }
             Self::SignalParameter => {
                 "A signal cannot carry a structure or a weak reference, not even inside a list, set or map."
+            }
+            Self::AbilityClass => {
+                "An ability graph extends nothing, has no interfaces and is not abstract, and nothing extends it."
             }
             Self::SignalOwner => {
                 "A signal belongs to a class: the document has no instance to emit it."
@@ -288,6 +294,14 @@ impl Symbols {
                 && self.lineage(base).any(|step| step == class.id)
             {
                 return Err(SymbolError::InheritanceCycle);
+            }
+            let alone = class.base.is_none()
+                && class.sort == ClassSort::Concrete
+                && class.implements.is_empty()
+                && class.defaults.is_empty();
+            let base = class.base.and_then(|base| self.class(base));
+            if class.ability && !alone || base.is_some_and(|base| base.ability) {
+                return Err(SymbolError::AbilityClass);
             }
         }
         Ok(())

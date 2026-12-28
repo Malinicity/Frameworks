@@ -2,7 +2,7 @@
 //! name cannot say which one. Each function is one call of the world on the grant it is given,
 //! and a grant that belongs to another entity, or is leaving, is refused before anything runs.
 
-use super::{on_entity, tag_of};
+use super::{names, on_entity, tag_of};
 use crate::report::{refused, report};
 use crate::{AbilitySystemComponent, GasGrant};
 use gas_core::identity::{AbilityHandle, EntityId};
@@ -43,7 +43,7 @@ impl AbilitySystemComponent {
     pub(super) fn grant_handle(&self, name: &StringName) -> Option<AbilityHandle> {
         let mut made = None;
         on_entity(self, |world, library, entity| {
-            let Some(definition) = library.find_ability(&name.to_string()) else {
+            let Some(definition) = names::ability(library, name) else {
                 report(&["GAS_Core: no ability is named ", &name.to_string()]);
                 return false;
             };
@@ -51,7 +51,7 @@ impl AbilitySystemComponent {
                 source: Some(GrantSource::Named(Rc::from("graph"))),
                 ..GrantOptions::default()
             };
-            made = world.grant(entity, definition, options).ok();
+            made = world.grant(entity, &definition, options).ok();
             made.is_some()
         });
         made
@@ -87,11 +87,11 @@ impl AbilitySystemComponent {
     pub fn ability_grants(&self, name: StringName) -> Array<Gd<GasGrant>> {
         let mut found = Vec::new();
         on_entity(self, |world, library, entity| {
-            let Some(definition) = library.find_ability(&name.to_string()) else {
+            let Some(definition) = names::ability(library, &name) else {
                 report(&["GAS_Core: no ability is named ", &name.to_string()]);
                 return false;
             };
-            found = grants_of(world, entity, definition).collect();
+            found = grants_of(world, entity, &definition).collect();
             true
         });
         found.into_iter().map(GasGrant::wrap).collect()
@@ -147,9 +147,8 @@ impl AbilitySystemComponent {
             let mut data = EventData::new(tag);
             data.instigator = Some(entity);
             data.target = Some(to);
-            world
-                .try_activate(handle, ActivationContext::from_event(data))
-                .is_ok()
+            let context = world.context_from_event(data);
+            world.try_activate(handle, context).is_ok()
         })
     }
 
@@ -160,6 +159,31 @@ impl AbilitySystemComponent {
             world
                 .remove_ability(handle, RemovalPolicy::CancelImmediately)
                 .is_ok()
+        })
+    }
+
+    /// The input with this number went down: the grants bound to it hear it, and
+    /// so do the waits for it. False when it is no input or the entity is not ready.
+    #[func]
+    pub fn press_input(&self, input: i64) -> bool {
+        let Ok(input) = u32::try_from(input) else {
+            return false;
+        };
+        on_entity(self, |world, _, entity| {
+            world.press(entity, input);
+            true
+        })
+    }
+
+    /// The input with this number went up.
+    #[func]
+    pub fn release_input(&self, input: i64) -> bool {
+        let Ok(input) = u32::try_from(input) else {
+            return false;
+        };
+        on_entity(self, |world, _, entity| {
+            world.release(entity, input);
+            true
         })
     }
 

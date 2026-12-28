@@ -202,3 +202,51 @@ fn an_outline_follows_the_offsets_changed_since_the_picture() -> Result<(), &'st
     assert_eq!(placed.get(&button), Some(&area(7.0, 3.0, 40.0, 30.0)));
     Ok(())
 }
+
+#[test]
+fn a_grid_orders_by_cells_and_a_scroll_holds_one_control() -> Result<(), &'static str> {
+    let mut widget = Widget::default();
+    let grid = add(&mut widget, ROOT_ID, WidgetClass::Grid).ok_or("no grid")?;
+    let columns = WidgetEdit::Set {
+        node: grid,
+        property: crate::semantic::WidgetProperty::Columns(2),
+    };
+    widget.apply(&columns).map_err(|_| "no columns")?;
+    let mut cells = Vec::new();
+    for _ in 0..3 {
+        cells.push(add(&mut widget, grid, WidgetClass::Label).ok_or("no cell")?);
+    }
+    let [first, second, third] = cells[..] else {
+        return Err("three cells");
+    };
+    let scroll = add(&mut widget, ROOT_ID, WidgetClass::Scroll).ok_or("no scroll")?;
+    add(&mut widget, scroll, WidgetClass::Label).ok_or("no page")?;
+    let areas = Areas::from([
+        (ROOT_ID, CANVAS),
+        (grid, area(0.0, 0.0, 100.0, 40.0)),
+        (first, area(0.0, 0.0, 50.0, 20.0)),
+        (second, area(50.0, 0.0, 50.0, 20.0)),
+        (third, area(0.0, 20.0, 50.0, 20.0)),
+        (scroll, area(200.0, 0.0, 100.0, 100.0)),
+    ]);
+    // Down a row is as many places on as there are columns.
+    let down = WidgetGesture::Nudge {
+        node: first,
+        by: [0.0, 1.0],
+    };
+    let edit = widget.arrange(&areas, CANVAS, down, None)?;
+    assert_eq!(edit, Some(WidgetEdit::Reorder { node: first, to: 2 }));
+    let dragged = WidgetGesture::Move {
+        node: third,
+        by: [50.0, -20.0],
+        pointer: [40.0, 10.0],
+    };
+    let edit = widget.arrange(&areas, CANVAS, dragged, None)?;
+    assert_eq!(edit, Some(WidgetEdit::Reorder { node: third, to: 1 }));
+    let dropped = WidgetGesture::Add {
+        class: WidgetClass::Button,
+        pointer: [250.0, 50.0],
+    };
+    assert!(widget.arrange(&areas, CANVAS, dropped, None).is_err());
+    Ok(())
+}

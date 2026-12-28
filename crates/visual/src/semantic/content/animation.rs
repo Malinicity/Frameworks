@@ -1,5 +1,5 @@
 //! An animation state machine: states that each play a clip or a blend space,
-//! the aliases that stand for several of them, the one it starts in, the
+//! each at a speed of its own, as may the whole machine, the aliases that stand for several of them, the one it starts in, the
 //! transitions between them with what each waits for, the layers over it, the
 //! notifies and curves of their clips and the root motion taken out of it.
 //! Nothing here is run; `winner` states which transition a machine takes.
@@ -9,8 +9,9 @@ mod edit;
 mod marks;
 mod motion;
 mod rules;
+mod transition;
 
-pub use edit::{AnimationEdit, TransitionDraft};
+pub use edit::AnimationEdit;
 pub use marks::{
     AnimationCurve, AnimationNotify, CurveKey, MAX_ANIMATION_CURVES, MAX_ANIMATION_NOTIFIES,
     MAX_CURVE_KEYS, MAX_MARK_TIME,
@@ -20,8 +21,9 @@ pub use motion::{
     LayerWeight, MAX_GRID_DIVISIONS, ParameterValue, RootMotion, StateAlias,
 };
 pub use rules::{AnimationCondition, Comparison, transition_sources};
+pub use transition::TransitionDraft;
 
-use super::PartId;
+use super::{Clock, PartId};
 use crate::graph::{Float, SymbolId};
 use std::collections::BTreeSet;
 
@@ -50,6 +52,12 @@ pub struct Animation {
     pub notifies: Vec<AnimationNotify>,
     pub curves: Vec<AnimationCurve>,
     pub root: RootMotion,
+    /// The step of the engine that moves it: physics for notifies that must
+    /// arrive in the same step in every run.
+    pub clock: Clock,
+    /// The number parameter that says how fast the whole machine plays, layers
+    /// too; none for its clips' own speed.
+    pub speed_parameter: Option<PartId>,
     /// The state it starts in.
     pub entry: PartId,
     /// The class whose instances build it, and whose variables of the same
@@ -68,6 +76,35 @@ pub struct AnimationState {
     /// Different from those of the other states.
     pub name: Box<str>,
     pub motion: AnimationMotion,
+    /// How fast it plays what it plays: 1 as it is, 0 still, below 0 backwards,
+    /// from the end of its clip to the start; that of an alias is 1.
+    pub speed: Float,
+    /// The number parameter that multiplies `speed` at each step, if any. A
+    /// value below zero turns the way it plays around where it is.
+    pub speed_parameter: Option<PartId>,
+}
+
+impl AnimationState {
+    /// A state that plays `motion` at its own speed.
+    pub const fn new(id: PartId, name: Box<str>, motion: AnimationMotion) -> Self {
+        Self {
+            id,
+            name,
+            motion,
+            speed: Float::ONE,
+            speed_parameter: None,
+        }
+    }
+
+    /// Whether it says how fast it plays.
+    pub fn is_paced(&self) -> bool {
+        self.speed != Float::ONE || self.speed_parameter.is_some()
+    }
+
+    /// Whether its own speed plays its clips from their end to their start.
+    pub fn is_reversed(&self) -> bool {
+        self.speed.get() < 0.0
+    }
 }
 
 /// A value the game sets: a flag or a number.
@@ -78,7 +115,7 @@ pub struct AnimationParameter {
     pub start: ParameterValue,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AnimationTransition {
     pub id: PartId,
     pub from: PartId,
@@ -87,7 +124,8 @@ pub struct AnimationTransition {
     pub fade: Float,
     /// Of those that could be taken, the lowest number is.
     pub priority: u8,
-    pub condition: AnimationCondition,
+    /// What it waits for, all of it, each thing once and at least one.
+    pub when: Vec<AnimationCondition>,
 }
 
 /// What a machine lacks or names that is not there.
@@ -110,6 +148,8 @@ pub enum AnimationFault {
     /// The transition joins two states that one made before it joins: the
     /// engine keeps one.
     Repeated(PartId),
+    /// The speed parameter of the whole machine is gone or is a flag.
+    Pace,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -146,7 +186,7 @@ impl AnimationError {
                 "That part is not in the machine, or is a parameter of the other kind."
             }
             Self::Transition => {
-                "A transition joins two different states and crossfades for 0 to 60 seconds."
+                "A transition joins two different states, waits for 1 to 8 different things and crossfades for 0 to 60 seconds."
             }
             Self::Player => {
                 "The path to the AnimationPlayer has at most 256 characters, without control characters."
@@ -176,11 +216,8 @@ impl AnimationError {
 impl Default for Animation {
     /// A machine of one state, which it starts in.
     fn default() -> Self {
-        let idle = AnimationState {
-            id: PartId(1),
-            name: "Idle".into(),
-            motion: AnimationMotion::Clip("".into()),
-        };
+        let clip = AnimationMotion::Clip("".into());
+        let idle = AnimationState::new(PartId(1), "Idle".into(), clip);
         Self {
             entry: idle.id,
             class: None,
@@ -192,6 +229,8 @@ impl Default for Animation {
             notifies: Vec::new(),
             curves: Vec::new(),
             root: RootMotion::default(),
+            clock: Clock::Idle,
+            speed_parameter: None,
             issued: 1,
         }
     }
@@ -246,14 +285,13 @@ impl Animation {
             if !led {
                 found.push(AnimationFault::Target(held.id));
             }
-            if let Some((id, number)) = held.condition.parameter()
-                && !self.is_parameter(id, number)
-            {
+            let mut terms = held.when.iter().filter_map(|term| term.parameter());
+            if terms.any(|(id, number)| !self.is_parameter(id, number)) {
                 found.push(AnimationFault::Parameter(held.id));
             }
             let mut sources = 0_usize;
             let mut repeated = false;
-            for state in transition_sources(&self.states, *held).filter(|_| led) {
+            for state in transition_sources(&self.states, held).filter(|_| led) {
                 sources = sources.saturating_add(1);
                 repeated |= !joined.insert((state.id, held.to));
             }
@@ -266,9 +304,15 @@ impl Animation {
             }
         }
         for held in &self.states {
-            if self.is_unplaced(&held.motion) {
+            let paced = held.speed_parameter;
+            let unpaced = paced.is_some_and(|id| !self.is_parameter(id, true));
+            if self.is_unplaced(&held.motion) || unpaced {
                 found.push(AnimationFault::Parameter(held.id));
             }
+        }
+        let paced = self.speed_parameter;
+        if paced.is_some_and(|id| !self.is_parameter(id, true)) {
+            found.push(AnimationFault::Pace);
         }
         for held in &self.layers {
             if held.motion.is_silent() {

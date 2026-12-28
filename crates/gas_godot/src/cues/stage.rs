@@ -1,10 +1,12 @@
 //! What is bound to cue tags, what is playing, and the nodes kept for reuse.
 
-use super::CueHandler;
 use super::args::CueArgs;
 use super::notify::CueNotify;
+use super::{CueHandler, TARGET_METHOD};
+use crate::kept::Kept;
 use gas_core::cues::{CueCatalog, CueFlags, CuePlaybacks};
 use gas_core::identity::{CueHandle, EffectHandle};
+use gas_core::signals::CueParams;
 use gas_core::tags::TagId;
 use godot::classes::PackedScene;
 use godot::prelude::*;
@@ -40,8 +42,18 @@ pub(super) struct Stage {
     pub playbacks: CuePlaybacks<Running>,
     pub by_cue: HashMap<CueHandle, u64>,
     pub by_effect: HashMap<(EffectHandle, usize), u64>,
+    /// The tags and scene paths of the tables that are not loaded yet.
+    pub declared: Option<&'static [(&'static str, &'static str)]>,
     /// The frame whose handlers were last told they are still playing.
     pub ticked: u64,
+    /// Kept from one cue to the next, so that a warmed one makes nothing: the values cues
+    /// are told in, the value the world is asked to fill, the handlers of a frame, the
+    /// argument lists of the calls to targets and the name of the method called.
+    pub args: Kept<CueArgs>,
+    pub params: Option<CueParams>,
+    pub due: Vec<(Rc<dyn CueHandler>, Gd<CueArgs>)>,
+    pub lists: Vec<VarArray>,
+    method: Option<StringName>,
 }
 
 thread_local! {
@@ -67,6 +79,12 @@ pub(crate) fn clear() {
 }
 
 impl Stage {
+    /// The name of [`TARGET_METHOD`], made once.
+    pub fn method(&mut self) -> StringName {
+        let made = || StringName::from(TARGET_METHOD);
+        self.method.get_or_insert_with(made).clone()
+    }
+
     pub fn binding(&self, tag: TagId) -> Option<&Binding> {
         self.bindings.iter().find(|binding| binding.tag == tag)
     }

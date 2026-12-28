@@ -4,9 +4,28 @@
 //! written or saved until they are over.
 
 use super::DialogueRunner;
-use crate::content::{current, fail, warn, whole};
-use dialogue_core::{Flow, Session, StateId, Value, VarId};
+use crate::content::{Content, current, fail, warn, whole, why};
+use dialogue_core::{Flow, Memory, Session, StateId, Value, VarId};
 use godot::prelude::*;
+
+/// A new memory of the game's dialogues, with what a saved record calls each of them.
+pub(super) fn of(content: &Content) -> Memory {
+    let mut memory = Memory::new(content.memory_vars, &content.memory_shape)
+        .with_schema(content.memory_schema)
+        .with_moved(content.scripts.moved());
+    for talk in &content.talks {
+        let points = content.scripts.points(talk.id);
+        match memory.clone().with_dialogue(talk.id, talk.name, points) {
+            Ok(named) => memory = named,
+            Err(_) => fail(&[
+                "RPG: what is seen of ",
+                talk.name,
+                " cannot be saved: its name or its points are not usable.",
+            ]),
+        }
+    }
+    memory
+}
 
 #[godot_api(secondary)]
 impl DialogueRunner {
@@ -68,6 +87,28 @@ impl DialogueRunner {
         memory.declare(var, Value::Int(0)).is_ok() && memory.set(var, Value::Int(value)).is_ok()
     }
 
+    /// The seed the random ways of the dialogues are drawn from: the same seed and visits give
+    /// the same ways. The memory keeps it, so a game sets it once for a new game and not after
+    /// loading. False while the conversation waits for its actions.
+    #[func]
+    pub fn set_dialogue_seed(&mut self, seed: i64) -> bool {
+        if self.actions.is_lent() {
+            return false;
+        }
+        let Some(memory) = self.memory.as_mut() else {
+            return false;
+        };
+        memory.set_seed(seed.cast_unsigned());
+        true
+    }
+
+    #[func]
+    pub fn get_dialogue_seed(&self) -> i64 {
+        self.memory
+            .as_ref()
+            .map_or(0, |memory| memory.seed().cast_signed())
+    }
+
     /// Whether a beat of a dialogue, numbered as its editor shows it, has been presented.
     #[func]
     pub fn has_visited(&self, dialogue: StringName, beat: i64) -> bool {
@@ -105,15 +146,18 @@ impl DialogueRunner {
         if self.saving_refused() {
             return PackedByteArray::new();
         }
-        let bytes = self
-            .memory
-            .as_ref()
-            .and_then(|memory| memory.to_bytes().ok());
-        bytes.map_or_else(PackedByteArray::new, PackedByteArray::from)
+        match self.memory.as_ref().map(Memory::to_bytes) {
+            Some(Ok(bytes)) => PackedByteArray::from(bytes),
+            Some(Err(error)) => {
+                fail(&["RPG: the memory was not saved: ", why(error), "."]);
+                PackedByteArray::new()
+            }
+            None => PackedByteArray::new(),
+        }
     }
 
-    /// Takes a saved memory back. One of an earlier version keeps what still means the
-    /// same; a warning counts the marks of beats seen that could not be read.
+    /// Takes a saved memory back. What the dialogues no longer have is dropped, and a warning
+    /// counts it.
     #[func]
     pub fn load_memory(&mut self, bytes: PackedByteArray) -> bool {
         let lent = self.actions.is_lent();
@@ -123,18 +167,23 @@ impl DialogueRunner {
         if lent {
             return false;
         }
-        let Ok(dropped) = memory.restore(content.scripts.as_ref(), bytes.as_slice()) else {
-            return false;
-        };
-        if dropped > 0 {
-            warn(&[
-                "RPG: the saved memory is of an earlier version; marks of beats seen that ",
-                "could not be read and were dropped: ",
-                &dropped.to_string(),
-                ".",
-            ]);
+        match memory.restore(content.scripts.as_ref(), bytes.as_slice()) {
+            Ok(dropped) => {
+                if dropped > 0 {
+                    warn(&[
+                        "RPG: saved numbers and marks of beats seen that the dialogues no ",
+                        "longer have, or that could not be read, and were dropped: ",
+                        &dropped.to_string(),
+                        ".",
+                    ]);
+                }
+                true
+            }
+            Err(error) => {
+                warn(&["RPG: the saved memory was not loaded: ", why(error), "."]);
+                false
+            }
         }
-        true
     }
 
     /// The conversation under way, to resume it after loading.

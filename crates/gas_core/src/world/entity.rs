@@ -3,7 +3,7 @@
 use super::ability::Abilities;
 use super::command::Commands;
 use super::cues::ActiveCue;
-use super::{ActorInfo, Listener, TagRelationship};
+use super::{ActorInfo, Listener, TagRelationship, standard};
 use crate::attributes::{AttributeError, Attributes, Profile, SetDefinition, SetId};
 use crate::effects::{ActiveEffect, ExecuteRules};
 use crate::identity::{AttributeId, EffectHandle, EntityId, Handles};
@@ -41,16 +41,16 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            entities: 256,
-            tags: 128,
-            attributes: 64,
-            modifiers: 512,
-            effects: 256,
-            abilities: 128,
-            instances: 4,
-            tasks: 64,
-            commands: 1024,
-            receipts: 64,
+            entities: standard::ENTITIES,
+            tags: standard::TAGS,
+            attributes: standard::ATTRIBUTES,
+            modifiers: standard::MODIFIERS,
+            effects: standard::EFFECTS,
+            abilities: standard::ABILITIES,
+            instances: standard::INSTANCES,
+            tasks: standard::TASKS,
+            commands: standard::COMMANDS,
+            receipts: standard::RECEIPTS,
         }
     }
 }

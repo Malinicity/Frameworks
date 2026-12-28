@@ -198,7 +198,8 @@ impl Symbols {
     /// ancestors the document also imports.
     pub fn superclass(&self, id: SymbolId) -> Option<SymbolId> {
         if let Some(class) = self.class(id) {
-            return class.base.or_else(|| self.root());
+            let root = || self.root().filter(|_| !class.ability);
+            return class.base.or_else(root);
         }
         if let Some(native) = self.native(id) {
             return self.nearest(native.lineage.iter().map(|name| &**name));

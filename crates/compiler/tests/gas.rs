@@ -1,6 +1,10 @@
 //! The attributes, tags and effects of a game are rows of four tables, written
 //! as what the game hands to the GAS library.
 
+#[path = "gas/cues.rs"]
+mod cues;
+#[path = "gas/effects.rs"]
+mod effects;
 mod tables;
 
 use tables::{Said, add, seconds, text};
