@@ -10,7 +10,7 @@ your graphs  →  Rust source  →  native library  →  your Godot game
 
 At its heart are two things that work on their own or together: **visual programming** and **GAS_Core**, a gameplay ability system written in Rust. Items, quests, dialogues, state trees and spatial queries join in when a game needs them.
 
-> **Early development.** Native on Windows x86_64 and on Linux x86_64 (the `Frameworks-Linux` branch). [What works today, and what does not](docs/Status.md).
+> **Version 1.0.** Native on Windows x86_64 and on Linux x86_64 (the `Frameworks-Linux` branch). [What works today, and what does not](docs/Status.md).
 
 ## See it in a game
 

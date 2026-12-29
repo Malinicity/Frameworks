@@ -1,6 +1,6 @@
 # Status
 
-What Frameworks does today and what it does not do yet, as of 2026-12-29. Early development. `cargo xtask installer` builds the Windows installer.
+What Frameworks does today and what it does not do yet, as of 2026-12-29. Version 1.0. `cargo xtask installer` builds the Windows installer.
 
 ## Platforms
 
