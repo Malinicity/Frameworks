@@ -1,0 +1,255 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/levels/backdrop.tscn" id="2_w8uqo"]
+[ext_resource type="FontFile" uid="uid://itl5vj5u55pb" path="res://assets/fonts/NerkoOne-Regular.ttf" id="font"]
+[ext_resource type="PackedScene" path="res://scenes/levels/motes.tscn" id="motes"]
+
+[sub_resource type="StyleBoxEmpty" id="button_rest"]
+content_margin_left = 16.0
+content_margin_top = 3.0
+content_margin_right = 16.0
+content_margin_bottom = 3.0
+
+[sub_resource type="Gradient" id="Gradient_focus"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(1, 0.8, 0.4, 0, 1, 0.8, 0.4, 0.3, 1, 0.8, 0.4, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_focus"]
+gradient = SubResource("Gradient_focus")
+width = 320
+height = 8
+
+[sub_resource type="StyleBoxTexture" id="button_focus"]
+content_margin_left = 16.0
+content_margin_top = 3.0
+content_margin_right = 16.0
+content_margin_bottom = 3.0
+texture = SubResource("GradientTexture2D_focus")
+
+[sub_resource type="Gradient" id="Gradient_hover"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(1, 0.84, 0.48, 0, 1, 0.84, 0.48, 0.12, 1, 0.84, 0.48, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_hover"]
+gradient = SubResource("Gradient_hover")
+width = 320
+height = 8
+
+[sub_resource type="StyleBoxTexture" id="button_hover"]
+content_margin_left = 16.0
+content_margin_top = 3.0
+content_margin_right = 16.0
+content_margin_bottom = 3.0
+texture = SubResource("GradientTexture2D_hover")
+
+[sub_resource type="Theme" id="title_theme"]
+default_font = ExtResource("font")
+default_font_size = 24
+Button/colors/font_color = Color(0.84, 0.85, 0.9, 0.82)
+Button/colors/font_disabled_color = Color(0.5, 0.5, 0.56, 0.6)
+Button/colors/font_focus_color = Color(1, 0.9, 0.6, 1)
+Button/colors/font_hover_color = Color(1, 0.96, 0.82, 1)
+Button/colors/font_hover_pressed_color = Color(1, 1, 1, 1)
+Button/colors/font_outline_color = Color(0.02, 0.02, 0.05, 0.9)
+Button/colors/font_pressed_color = Color(1, 1, 1, 1)
+Button/constants/outline_size = 4
+Button/styles/disabled = SubResource("button_rest")
+Button/styles/focus = SubResource("button_focus")
+Button/styles/hover = SubResource("button_hover")
+Button/styles/normal = SubResource("button_rest")
+Button/styles/pressed = SubResource("button_focus")
+
+[sub_resource type="Gradient" id="Gradient_side"]
+offsets = PackedFloat32Array(0.4, 0.66, 1)
+colors = PackedColorArray(0.01, 0.015, 0.04, 0, 0.01, 0.015, 0.04, 0.6, 0.01, 0.015, 0.04, 0.82)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_side"]
+gradient = SubResource("Gradient_side")
+width = 240
+height = 8
+
+[sub_resource type="Gradient" id="Gradient_floor"]
+offsets = PackedFloat32Array(0.62, 1)
+colors = PackedColorArray(0, 0, 0.02, 0, 0, 0, 0.02, 0.7)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_floor"]
+gradient = SubResource("Gradient_floor")
+width = 8
+height = 135
+fill_to = Vector2(0, 1)
+
+[sub_resource type="Gradient" id="Gradient_line"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(1, 0.82, 0.45, 0, 1, 0.86, 0.55, 1, 1, 0.82, 0.45, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_line"]
+gradient = SubResource("Gradient_line")
+width = 320
+height = 2
+
+[sub_resource type="Animation" id="Animation_intro"]
+resource_name = "intro"
+length = 0.9
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Column:modulate")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.2, 0.9),
+"transitions": PackedFloat32Array(1, 0.5, 1),
+"update": 0,
+"values": [Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(1, 1, 1, 1)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_intro"]
+_data = {
+&"intro": SubResource("Animation_intro")
+}
+
+[sub_resource type="Animation" id="Animation_drift"]
+resource_name = "drift"
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Backdrop/City:ignore_camera_scroll")
+tracks/0/interp = 0
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [true]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Backdrop/City:autoscroll")
+tracks/1/interp = 0
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [Vector2(-7, 0)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Backdrop/Front:ignore_camera_scroll")
+tracks/2/interp = 0
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [true]
+}
+tracks/3/type = "value"
+tracks/3/imported = false
+tracks/3/enabled = true
+tracks/3/path = NodePath("Backdrop/Front:autoscroll")
+tracks/3/interp = 0
+tracks/3/loop_wrap = true
+tracks/3/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [Vector2(-16, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_drift"]
+_data = {
+&"drift": SubResource("Animation_drift")
+}
+
+[node name="TitleScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = SubResource("title_theme")
+
+[node name="Backdrop" parent="." instance=ExtResource("2_w8uqo")]
+z_index = 0
+
+[node name="Motes" parent="." instance=ExtResource("motes")]
+z_index = 0
+position = Vector2(480, 340)
+amount = 45
+emission_rect_extents = Vector2(500, 210)
+color = Color(1, 0.95, 0.65, 0.75)
+
+[node name="SideShade" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_side")
+expand_mode = 1
+
+[node name="FloorShade" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_floor")
+expand_mode = 1
+
+[node name="Column" type="VBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 556.0
+offset_top = 48.0
+offset_right = 916.0
+offset_bottom = 508.0
+mouse_filter = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="Title" type="Label" parent="Column"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 104
+theme_override_colors/font_color = Color(1, 0.86, 0.52, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.65)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 6
+theme_override_colors/font_outline_color = Color(0.07, 0.035, 0.09, 1)
+theme_override_constants/outline_size = 14
+text = "Bravery"
+horizontal_alignment = 1
+
+[node name="Line" type="TextureRect" parent="Column"]
+custom_minimum_size = Vector2(320, 2)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_line")
+
+[node name="Gap" type="Control" parent="Column"]
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Entries" type="VBoxContainer" parent="Column"]
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/separation = 2
+
+[node name="Intro" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("AnimationLibrary_intro")
+autoplay = &"intro"
+
+[node name="Drift" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("AnimationLibrary_drift")
+autoplay = &"drift"

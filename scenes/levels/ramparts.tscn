@@ -1,9 +1,7 @@
 [gd_scene format=4]
 
 [ext_resource type="PackedScene" path="res://scenes/levels/tile_layer.tscn" id="1_662n6"]
-[ext_resource type="Texture2D" uid="uid://bw25k62w7vhgb" path="res://assets/images/generated/background/layer_1.png" id="2_4woqy"]
-[ext_resource type="Texture2D" uid="uid://c4yeaas0nx7vq" path="res://assets/images/generated/background/layer_2.png" id="3_qerec"]
-[ext_resource type="Texture2D" uid="uid://bed0pwej4o631" path="res://assets/images/generated/background/layer_3.png" id="4_46v1m"]
+[ext_resource type="PackedScene" path="res://scenes/levels/backdrop.tscn" id="2_ro0cs"]
 [ext_resource type="Texture2D" uid="uid://cb5qeu8munedw" path="res://assets/images/generated/decorations/small_decorations/door.png" id="5_vg3tu"]
 [ext_resource type="Texture2D" uid="uid://vhw72tj2qrdo" path="res://assets/images/generated/decorations/small_decorations/weapon_rack.png" id="6_g2vgs"]
 [ext_resource type="Texture2D" uid="uid://cqcb5yu360cm2" path="res://assets/images/generated/decorations/small_decorations/sword_1.png" id="7_gcewg"]
@@ -28,6 +26,8 @@
 [ext_resource type="PackedScene" path="res://scenes/actors/reaper.tscn" id="actor_reaper"]
 [ext_resource type="PackedScene" path="res://scenes/actors/slime_big.tscn" id="actor_slime_big"]
 [ext_resource type="PackedScene" path="res://scenes/actors/arena_door.tscn" id="arena_door"]
+[ext_resource type="PackedScene" path="res://scenes/levels/embers.tscn" id="embers"]
+[ext_resource type="PackedScene" path="res://scenes/levels/motes.tscn" id="motes"]
 
 [node name="Ramparts" type="Level"]
 camera_limits = Rect2i(0, 0, 3936, 576)
@@ -46,43 +46,7 @@ z_index = 1
 position = Vector2(0, 10)
 tile_map_data = PackedByteArray("AAAZAAsAXQAAAAAAAAAaAAsAXgAAAAAAAAAbAAsAXwAAAAAAAAAqAAsAXwAAAAAAAAArAAsAYAAAAAAAAAAsAAsAYQAAAAAAAAAtAAsAXQAAAAAAAAAuAAsAXgAAAAAAAABAAAsAYQAAAAAAAABBAAsAXQAAAAAAAABCAAsAXgAAAAAAAABDAAsAXwAAAAAAAABEAAsAYAAAAAAAAAAXAAwAYAAAAAAAAAAYAAwAYQAAAAAAAAAcAAwAYAAAAAAAAAAoAAwAXQAAAAAAAAApAAwAXgAAAAAAAAAvAAwAXwAAAAAAAAAwAAwAYAAAAAAAAAA8AAwAXQAAAAAAAAA9AAwAXgAAAAAAAAA+AAwAXwAAAAAAAAA/AAwAYAAAAAAAAABFAAwAYQAAAAAAAABGAAwAXQAAAAAAAAAAAA0AXQAAAAAAAAABAA0AXgAAAAAAAAACAA0AXwAAAAAAAAADAA0AYAAAAAAAAAAEAA0AYQAAAAAAAAAFAA0AXQAAAAAAAAAGAA0AXgAAAAAAAAAHAA0AXwAAAAAAAAAIAA0AYAAAAAAAAAAJAA0AYQAAAAAAAAAKAA0AXQAAAAAAAAALAA0AXgAAAAAAAAAMAA0AXwAAAAAAAAANAA0AYAAAAAAAAAAOAA0AYQAAAAAAAAAPAA0AXQAAAAAAAAATAA0AYQAAAAAAAAAUAA0AXQAAAAAAAAAVAA0AXgAAAAAAAAAWAA0AXwAAAAAAAAAdAA0AYQAAAAAAAAAeAA0AXQAAAAAAAAAfAA0AXgAAAAAAAAAgAA0AXwAAAAAAAAAkAA0AXgAAAAAAAAAlAA0AXwAAAAAAAAAmAA0AYAAAAAAAAAAnAA0AYQAAAAAAAAAxAA0AYQAAAAAAAAAyAA0AXQAAAAAAAAAzAA0AXgAAAAAAAAA3AA0AXQAAAAAAAAA4AA0AXgAAAAAAAAA5AA0AXwAAAAAAAAA6AA0AYAAAAAAAAAA7AA0AYQAAAAAAAABHAA0AXgAAAAAAAABIAA0AXwAAAAAAAABJAA0AYAAAAAAAAABKAA0AYQAAAAAAAABLAA0AXQAAAAAAAABMAA0AXgAAAAAAAABNAA0AXwAAAAAAAABOAA0AYAAAAAAAAABPAA0AYQAAAAAAAABRAA0AXgAAAAAAAABSAA0AXwAAAAAAAABTAA0AYAAAAAAAAABUAA0AYQAAAAAAAABVAA0AXQAAAAAAAABWAA0AXgAAAAAAAABYAA0AYAAAAAAAAABZAA0AYQAAAAAAAABaAA0AXQAAAAAAAABbAA0AXgAAAAAAAABcAA0AXwAAAAAAAABdAA0AYAAAAAAAAABfAA0AXQAAAAAAAABgAA0AXgAAAAAAAABhAA0AXwAAAAAAAABiAA0AYAAAAAAAAABjAA0AYQAAAAAAAABkAA0AXQAAAAAAAABmAA0AXwAAAAAAAABnAA0AYAAAAAAAAABoAA0AYQAAAAAAAABpAA0AXQAAAAAAAABqAA0AXgAAAAAAAABrAA0AXwAAAAAAAABtAA0AYQAAAAAAAABuAA0AXQAAAAAAAABvAA0AXgAAAAAAAABwAA0AXwAAAAAAAABxAA0AYAAAAAAAAAByAA0AYQAAAAAAAAB0AA0AXgAAAAAAAAB1AA0AXwAAAAAAAAB2AA0AYAAAAAAAAAB3AA0AYQAAAAAAAAB4AA0AXQAAAAAAAAB5AA0AXgAAAAAAAAA=")
 
-[node name="Parallax" type="Node2D" parent="."]
-z_index = -10
-
-[node name="Sky" type="Parallax2D" parent="Parallax"]
-scroll_scale = Vector2(0, 0)
-repeat_size = Vector2(960, 0)
-repeat_times = 5
-
-[node name="Picture" type="Sprite2D" parent="Parallax/Sky"]
-light_mask = 0
-scale = Vector2(3, 3)
-texture = ExtResource("2_4woqy")
-centered = false
-
-[node name="City" type="Parallax2D" parent="Parallax"]
-scroll_scale = Vector2(0.15, 0)
-repeat_size = Vector2(960, 0)
-repeat_times = 5
-
-[node name="Picture" type="Sprite2D" parent="Parallax/City"]
-light_mask = 0
-position = Vector2(0, 147)
-scale = Vector2(3, 3)
-texture = ExtResource("3_qerec")
-centered = false
-
-[node name="Front" type="Parallax2D" parent="Parallax"]
-scroll_scale = Vector2(0.3, 0)
-repeat_size = Vector2(960, 0)
-repeat_times = 5
-
-[node name="Picture" type="Sprite2D" parent="Parallax/Front"]
-light_mask = 0
-position = Vector2(0, 450)
-scale = Vector2(3, 3)
-texture = ExtResource("4_46v1m")
-centered = false
+[node name="Backdrop" parent="." instance=ExtResource("2_ro0cs")]
 
 [node name="Decorations" type="Node2D" parent="."]
 z_index = 1
@@ -156,6 +120,8 @@ autoplay = &"torch_small"
 position = Vector2(0, -13)
 texture_scale = 0.85
 
+[node name="Embers" parent="Decorations/TorchSmall" instance=ExtResource("embers")]
+
 [node name="CandelabrumTall" type="Node2D" parent="Decorations"]
 position = Vector2(736, 379)
 
@@ -163,6 +129,8 @@ position = Vector2(736, 379)
 
 [node name="AnimationPlayer" parent="Decorations/CandelabrumTall" instance=ExtResource("17_662n6")]
 autoplay = &"candelabrum_tall"
+
+[node name="Embers" parent="Decorations/CandelabrumTall" instance=ExtResource("embers")]
 
 [node name="TorchBig" type="Node2D" parent="Decorations"]
 position = Vector2(1408, 304)
@@ -176,6 +144,8 @@ autoplay = &"torch_big"
 position = Vector2(0, -14)
 texture_scale = 1.1
 
+[node name="Embers" parent="Decorations/TorchBig" instance=ExtResource("embers")]
+
 [node name="TorchBig2" type="Node2D" parent="Decorations"]
 position = Vector2(2368, 368)
 
@@ -187,6 +157,8 @@ autoplay = &"torch_big"
 [node name="Light" parent="Decorations/TorchBig2" instance=ExtResource("18_ro0cs")]
 position = Vector2(0, -14)
 texture_scale = 1.1
+
+[node name="Embers" parent="Decorations/TorchBig2" instance=ExtResource("embers")]
 
 [node name="ArenaFlagRed" type="Sprite2D" parent="Decorations"]
 position = Vector2(2720, 390)
@@ -212,6 +184,8 @@ autoplay = &"torch_big"
 position = Vector2(0, -14)
 texture_scale = 1.1
 
+[node name="Embers" parent="Decorations/ArenaTorch1" instance=ExtResource("embers")]
+
 [node name="ArenaTorch2" type="Node2D" parent="Decorations"]
 position = Vector2(2976, 368)
 
@@ -223,6 +197,8 @@ autoplay = &"torch_big"
 [node name="Light" parent="Decorations/ArenaTorch2" instance=ExtResource("18_ro0cs")]
 position = Vector2(0, -14)
 texture_scale = 1.1
+
+[node name="Embers" parent="Decorations/ArenaTorch2" instance=ExtResource("embers")]
 
 [node name="ArenaTorch3" type="Node2D" parent="Decorations"]
 position = Vector2(3504, 368)
@@ -236,6 +212,8 @@ autoplay = &"torch_big"
 position = Vector2(0, -14)
 texture_scale = 1.1
 
+[node name="Embers" parent="Decorations/ArenaTorch3" instance=ExtResource("embers")]
+
 [node name="ArenaTorch4" type="Node2D" parent="Decorations"]
 position = Vector2(3856, 352)
 
@@ -247,6 +225,8 @@ autoplay = &"torch_big"
 [node name="Light" parent="Decorations/ArenaTorch4" instance=ExtResource("18_ro0cs")]
 position = Vector2(0, -14)
 texture_scale = 1.1
+
+[node name="Embers" parent="Decorations/ArenaTorch4" instance=ExtResource("embers")]
 
 [node name="Spawns" type="Node2D" parent="."]
 
@@ -326,3 +306,6 @@ emission_rect_extents = Vector2(1968, 90)
 position = Vector2(1968, 288)
 amount = 170
 emission_rect_extents = Vector2(1968, 288)
+
+[node name="Motes" parent="." instance=ExtResource("motes")]
+color = Color(2.6, 1.2, 0.5, 0.8)

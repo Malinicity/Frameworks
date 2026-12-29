@@ -353,7 +353,7 @@ row "t342" struct=0 { 1 string "Creator of the course game RPG New" 2 string "" 
 row "t343" struct=0 { 1 string "Interface frames: PIPOSCHPATZ (CC BY 4.0)" 2 string "" 3 string "Marcos de interfaz: PIPOSCHPATZ (CC BY 4.0)" }
 row "t344" struct=0 { 1 string "Icons: Matt Firth (shikashipx) and game-icons.net" 2 string "" 3 string "Iconos: Matt Firth (shikashipx) y game-icons.net" }
 row "t345" struct=0 { 1 string "Sound effects and music: Leohpaz (Minifantasy Dungeon Audio Pack, RPG Essentials SFX Free)" 2 string "" 3 string "Efectos y música: Leohpaz (Minifantasy Dungeon Audio Pack, RPG Essentials SFX Free)" }
-row "t346" struct=0 { 1 string "Music (CC0, OpenGameArt): The Fun Run, Insect Factory, Squashin' Bugs" 2 string "" 3 string "Música (CC0, OpenGameArt): The Fun Run, Insect Factory, Squashin' Bugs" }
+row "t346" struct=0 { 1 string "Music (CC0, OpenGameArt): idle chambers, Lonely Village, Castle Cellar, Sirens in Darkness (The Cynic Project / pixelsp)" 2 string "" 3 string "Música (CC0, OpenGameArt): idle chambers, Lonely Village, Castle Cellar, Sirens in Darkness (The Cynic Project / pixelsp)" }
 row "t347" struct=0 { 1 string "Ambience (CC0, OpenGameArt): Loopable Dungeon Ambience, Dark Cavern Ambient, Dungeon Ambience" 2 string "" 3 string "Ambientes (CC0, OpenGameArt): Loopable Dungeon Ambience, Dark Cavern Ambient, Dungeon Ambience" }
 row "t348" struct=0 { 1 string "Fonts: The Nerko One Project Authors and The Syne Project Authors (SIL OFL 1.1)" 2 string "" 3 string "Fuentes: The Nerko One Project Authors y The Syne Project Authors (SIL OFL 1.1)" }
 row "t349" struct=0 { 1 string "Made with Frameworks and Godot Engine" 2 string "" 3 string "Hecho con Frameworks y Godot Engine" }
@@ -365,7 +365,6 @@ row "t354" struct=0 { 1 string "Hurt? Dash to get out of an attack's reach." 2 s
 row "t355" struct=0 { 1 string "Spend skill points on new abilities. Points can be returned later." 2 string "" 3 string "Gasta puntos de habilidad en técnicas nuevas. Podrás devolverlos más adelante." }
 row "t356" struct=0 { 1 string "Choose a recipe to see its materials. Enemies and chests drop them." 2 string "" 3 string "Elige una receta para ver sus materiales. Los sueltan enemigos y cofres." }
 row "t357" struct=0 { 1 string "Map" 2 string "" 3 string "Mapa" }
-row "t358" struct=0 { 1 string "Yellow: checkpoints. Green: exits. Red: you." 2 string "" 3 string "Amarillo: puntos de control. Verde: salidas. Rojo: tú." }
 row "t359" struct=0 { 1 string "The Reaper has fallen" 2 string "" 3 string "El Segador ha caído" }
 row "t360" struct=0 { 1 string "Time" 2 string "" 3 string "Tiempo" }
 row "t361" struct=0 { 1 string "Deaths" 2 string "" 3 string "Muertes" }
@@ -373,6 +372,10 @@ row "t362" struct=0 { 1 string "Level" 2 string "" 3 string "Nivel" }
 row "t363" struct=0 { 1 string "Quests completed" 2 string "" 3 string "Misiones completadas" }
 row "t364" struct=0 { 1 string "Space/A: go on   Ctrl/LT: read again   1-6: answer" 2 string "" 3 string "Espacio/A: seguir   Ctrl/LT: releer   1-6: responder" }
 row "t365" struct=0 { 1 string "Accept or double click an item to use it, equip it or drop it. Y: pick it up to move it." 2 string "" 3 string "Acepta o haz doble clic en un objeto para usarlo, equiparlo o soltarlo. Y: cógelo para moverlo." }
+row "t366" struct=0 { 1 string "Character" 2 string "" 3 string "Personaje" }
+row "t367" struct=0 { 1 string "Checkpoint" 2 string "" 3 string "Punto de control" }
+row "t368" struct=0 { 1 string "Exit" 2 string "" 3 string "Salida" }
+row "t369" struct=0 { 1 string "You" 2 string "" 3 string "Tú" }
 end table
 graph 0 "Event Graph"
 counters nodes=0 edges=0 frames=0

@@ -1,8 +1,8 @@
 frameworks-document 20
 catalog core 1
 document 5b10d0166e7968e5ebc75ad525da66e9
-graphs next=57
-symbols next=1611
+graphs next=60
+symbols next=1694
 library "Save"
 variable 583 class=575 mutable "kind" string ""
 variable 584 class=575 mutable "cancellable" bool false
@@ -13,7 +13,7 @@ variable 598 class=582 mutable "action" enum=950 @958
 variable 599 class=582 mutable "index" i64 0
 variable 600 class=0 mutable "slot_prefix" string "user://slot_"
 variable 601 class=0 mutable "player_scene" string "res://scenes/actors/player.tscn"
-variable 602 class=0 mutable "title_art" string "res://assets/images/generated/background/layer_1.png"
+variable 602 class=0 mutable "title_art" string "res://scenes/ui/title_screen.tscn"
 variable 604 class=0 mutable "slot" i64 1
 variable 605 class=0 mutable "play_time" f64 0
 variable 606 class=0 mutable "started" bool false
@@ -57,10 +57,7 @@ variable 817 class=0 mutable "outcome" i64 0
 variable 818 class=0 mutable "chosen" struct=12 { }
 variable 819 class=0 mutable "label" string ""
 variable 820 class=0 mutable "status" i64 0
-variable 876 class=575 mutable "heading_label" object=30 null
 variable 877 class=575 mutable "art" string ""
-variable 878 class=575 mutable "picture" object=34 null
-variable 879 class=575 mutable "shade" object=33 null
 variable 880 class=575 mutable "center" object=32 null
 variable 893 class=575 mutable "line" object=30 null
 variable 894 class=575 mutable "made" object=582 null
@@ -78,6 +75,9 @@ variable 971 local=969 mutable "gathered" list:string [ ]
 variable 1080 class=0 mutable "audio" object=989 null
 variable 1112 class=0 mutable "epilogue_in" f64 0
 variable 1162 class=0 mutable private "victory_music" bool false
+variable 1617 class=0 mutable "played" bool false
+variable 1622 local=1621 mutable "request" string ""
+variable 1623 local=1621 mutable "index" i64 1
 function 3 graph=1 owner=0 overrides=2
 end function
 function 576 graph=2 owner=575
@@ -262,6 +262,14 @@ end function
 function 1113 graph=55 owner=0
 end function
 function 1114 graph=56 owner=0
+end function
+function 1611 graph=57 owner=0
+end function
+function 1618 graph=58 owner=0
+input 1619 "request" string ""
+output 1620 "restarted" bool false
+end function
+function 1621 graph=59 owner=0
 end function
 struct 7 "PersistState" document=65369ea0dc2fb1da697105d5dba04d94 symbol=78
 field 8 "done" bool false origin=79
@@ -721,6 +729,57 @@ case 1586 1 "Weapon" origin=7
 case 1587 2 "Armor" origin=8
 case 1588 3 "Trinket" origin=9
 case 1589 4 "Consumable" origin=10
+end enum
+enum 1633 "Error" next=0 native
+case 1634 0 "OK"
+case 1635 1 "FAILED"
+case 1636 2 "ERR_UNAVAILABLE"
+case 1637 3 "ERR_UNCONFIGURED"
+case 1638 4 "ERR_UNAUTHORIZED"
+case 1639 5 "ERR_PARAMETER_RANGE_ERROR"
+case 1640 6 "ERR_OUT_OF_MEMORY"
+case 1641 7 "ERR_FILE_NOT_FOUND"
+case 1642 8 "ERR_FILE_BAD_DRIVE"
+case 1643 9 "ERR_FILE_BAD_PATH"
+case 1644 10 "ERR_FILE_NO_PERMISSION"
+case 1645 11 "ERR_FILE_ALREADY_IN_USE"
+case 1646 12 "ERR_FILE_CANT_OPEN"
+case 1647 13 "ERR_FILE_CANT_WRITE"
+case 1648 14 "ERR_FILE_CANT_READ"
+case 1649 15 "ERR_FILE_UNRECOGNIZED"
+case 1650 16 "ERR_FILE_CORRUPT"
+case 1651 17 "ERR_FILE_MISSING_DEPENDENCIES"
+case 1652 18 "ERR_FILE_EOF"
+case 1653 19 "ERR_CANT_OPEN"
+case 1654 20 "ERR_CANT_CREATE"
+case 1655 21 "ERR_QUERY_FAILED"
+case 1656 22 "ERR_ALREADY_IN_USE"
+case 1657 23 "ERR_LOCKED"
+case 1658 24 "ERR_TIMEOUT"
+case 1659 25 "ERR_CANT_CONNECT"
+case 1660 26 "ERR_CANT_RESOLVE"
+case 1661 27 "ERR_CONNECTION_ERROR"
+case 1662 28 "ERR_CANT_ACQUIRE_RESOURCE"
+case 1663 29 "ERR_CANT_FORK"
+case 1664 30 "ERR_INVALID_DATA"
+case 1665 31 "ERR_INVALID_PARAMETER"
+case 1666 32 "ERR_ALREADY_EXISTS"
+case 1667 33 "ERR_DOES_NOT_EXIST"
+case 1668 34 "ERR_DATABASE_CANT_READ"
+case 1669 35 "ERR_DATABASE_CANT_WRITE"
+case 1670 36 "ERR_COMPILATION_FAILED"
+case 1671 37 "ERR_METHOD_NOT_FOUND"
+case 1672 38 "ERR_LINK_FAILED"
+case 1673 39 "ERR_SCRIPT_FAILED"
+case 1674 40 "ERR_CYCLIC_LINK"
+case 1675 41 "ERR_INVALID_DECLARATION"
+case 1676 42 "ERR_DUPLICATE_SYMBOL"
+case 1677 43 "ERR_PARSE_ERROR"
+case 1678 44 "ERR_BUSY"
+case 1679 45 "ERR_SKIP"
+case 1680 46 "ERR_HELP"
+case 1681 47 "ERR_BUG"
+case 1682 48 "ERR_PRINTER_ON_FIRE"
 end enum
 class 0 "SaveService" base=1
 implements 1091
@@ -1725,8 +1784,8 @@ input 10 1577 "layer" object=1574 none
 input 11 1578 "corner" vector2i ( 0 0 )
 input 12 1579 "scale" i64 0
 input 13 1580 "at" vector2 ( 0 0 )
-input 14 1581 "color" color ( 0 0 0 1 )
 input 15 1582 "side" f64 0
+input 165 1612 "icon" string ""
 end function
 function 1092 document=212bf1977a4b68f6ed8cc296d5decebf symbol=16 "level_map"
 input 17 1093 "level" object=1 none
@@ -1904,6 +1963,12 @@ input 912 912 "font" object=38 none required
 end function
 signal 1087 revision=6530006842023578389 "focus_entered"
 end signal
+function 1614 revision=13245528055681766510 "set_h_size_flags"
+input 1613 1613 "flags" i64 0 flags
+end function
+function 1616 revision=17052875531374689160 "set_custom_minimum_size"
+input 1615 1615 "size" vector2 ( 0 0 )
+end function
 end native
 native 29 class "Button"
 ancestor "BaseButton"
@@ -2065,6 +2130,22 @@ input 822 822 "message" name ""
 input 823 823 "context" name "" optional
 output 824 824 "result" string ""
 end function
+function 1628 revision=4821413039379307552 "set_meta"
+input 1626 1626 "name" name ""
+input 1627 1627 "value" string "" variant
+end function
+function 1687 revision=6995947172226417230 pure "has_meta"
+input 1685 1685 "name" name ""
+output 1686 1686 "result" bool false
+end function
+function 1691 revision=11634226497777837684 pure "get_meta"
+input 1688 1688 "name" name ""
+input 1689 1689 "default" string "" variant optional
+output 1690 1690 "result" string "" variant
+end function
+function 1693 revision=5157773030110131321 "remove_meta"
+input 1692 1692 "name" name ""
+end function
 end native
 native 826 builtin "String"
 function 828 revision=7466135589440552823 pure "get_file"
@@ -2101,6 +2182,13 @@ function 922 revision=4666731136141159414 "quit"
 input 921 921 "exit_code" i64 0 i32 optional
 end function
 variable 1163 revision=12170775171216983678 mutable "paused" "is_paused" "set_pause" bool false
+variable 1625 revision=2382978267493411994 readonly required "root" "get_root" "" object=1624 none
+function 1630 revision=1161318700853590858 "set_pause"
+input 1629 1629 "enable" bool false
+end function
+function 1684 revision=7928843002816667193 "reload_current_scene"
+output 1683 1683 "result" enum=1633 none
+end function
 end native
 native 840 utility "@GlobalScope"
 function 842 revision=7234393027164643320 static dynamic "push_error"
@@ -2192,6 +2280,15 @@ ancestor "Control"
 ancestor "CanvasItem"
 ancestor "Node"
 ancestor "Object"
+end native
+native 1624 class "Window"
+ancestor "Viewport"
+ancestor "Node"
+ancestor "Object"
+end native
+native 1631 singleton "Engine"
+ancestor "Object"
+variable 1632 revision=12621795626672782247 mutable "time_scale" "get_time_scale" "set_time_scale" f64 0
 end native
 graph 0 "Event Graph"
 counters nodes=0 edges=0 frames=0
@@ -2421,38 +2518,15 @@ place 0 80 120
 place 1 260 0
 end graph
 graph 6 "SaveMenu.setup"
-counters nodes=62 edges=70 frames=0
+counters nodes=80 edges=105 frames=0
 node 0 entry=588 character
 node 5 set=881 character with value  f64 1
 node 6 set=882 character with value  f64 1
 node 7 get=877 character
 node 8 same:string character with right  string ""
 node 9 branch character
-node 10 do:create:34 character
-node 11 set=878 character
 node 12 get=877 character
 node 13 call=776 character with p773  string ""
-node 14 cast:35:37 character
-node 15 get=878 character
-node 16 set=883 character
-node 17 get=878 character
-node 18 set=866 character with value  enum=859 @861
-node 19 get=878 character
-node 20 set=875 character with value  enum=867 @874
-node 21 get=878 character
-node 22 set=881 character with value  f64 1
-node 23 set=882 character with value  f64 1
-node 24 get=878 character
-node 25 call=792 character with p790  bool false
-node 26 do:create:33 character
-node 27 set=879 character
-node 28 get=879 character
-node 29 set=884 character with value  color ( 0.02 0.02 0.06 0.72 )
-node 30 get=879 character
-node 31 set=881 character with value  f64 1
-node 32 set=882 character with value  f64 1
-node 33 get=879 character
-node 34 call=792 character with p790  bool false
 node 35 do:create:32 character
 node 36 set=880 character
 node 37 get=880 character
@@ -2465,43 +2539,32 @@ node 43 set=585 character
 node 44 get=585 character
 node 45 set=885 character with value  vector2 ( 420 0 )
 node 46 get=585 character
-node 47 call=888 character with p886  name "separation" with p887  i64 6
+node 47 call=888 character with p886  name "separation" with p887  i64 2
 node 48 get=880 character
 node 49 get=585 character
 node 50 call=792 character with p790  bool false
-node 51 do:create:30 character
-node 52 set=876 character
-node 53 get=876 character
-node 54 set=889 character
-node 55 get=876 character
-node 56 set=852 character with value  enum=847 @849
-node 57 get=876 character
-node 58 call=892 character with p890  name "font_size" with p891  i64 40
 node 59 get=585 character
-node 60 get=876 character
-node 61 call=792 character with p790  bool false
+node 62 cast:35:36 character
+node 63 call=784 character
+node 64 this:575 character
+node 65 call=792 character
+node 66 call=734 character with p732  path "Column/Entries"
+node 67 cast:1:31 character
+node 68 set=585 character
+node 69 call=776 character with p772  string "res://scenes/ui/menu_backdrop.tscn"
+node 70 cast:35:36 character
+node 71 call=784 character
+node 72 call=792 character
+node 73 call=776 character with p772  string "res://scenes/ui/menu_heading.tscn"
+node 74 cast:35:36 character
+node 75 call=784 character
+node 76 call=792 character
+node 77 call=734 character with p732  path "Text"
+node 78 cast:1:30 character
+node 79 set=889 character
 edge 1 0.next -> 5.enter
 edge 2 5.next -> 6.enter
 edge 3 6.next -> 9.enter
-edge 4 9.false -> 10.enter
-edge 5 10.next -> 11.enter
-edge 6 11.next -> 13.enter
-edge 7 13.next -> 14.enter
-edge 8 14.next -> 16.enter
-edge 9 16.next -> 18.enter
-edge 10 14.false -> 18.enter
-edge 11 18.next -> 20.enter
-edge 12 20.next -> 22.enter
-edge 13 22.next -> 23.enter
-edge 14 23.next -> 25.enter
-edge 15 9.true -> 26.enter
-edge 16 25.next -> 26.enter
-edge 17 26.next -> 27.enter
-edge 18 27.next -> 29.enter
-edge 19 29.next -> 31.enter
-edge 20 31.next -> 32.enter
-edge 21 32.next -> 34.enter
-edge 22 34.next -> 35.enter
 edge 23 35.next -> 36.enter
 edge 24 36.next -> 38.enter
 edge 25 38.next -> 39.enter
@@ -2511,29 +2574,9 @@ edge 28 42.next -> 43.enter
 edge 29 43.next -> 45.enter
 edge 30 45.next -> 47.enter
 edge 31 47.next -> 50.enter
-edge 32 50.next -> 51.enter
-edge 33 51.next -> 52.enter
-edge 34 52.next -> 54.enter
-edge 35 54.next -> 56.enter
-edge 36 56.next -> 58.enter
-edge 37 58.next -> 61.enter
 edge 38 7.value -> 8.left
 edge 39 8.result -> 9.condition
-edge 40 10.#0 -> 11.value
 edge 41 12.value -> 13.p772
-edge 42 13.p775 -> 14.value
-edge 43 14.result -> 16.value
-edge 44 15.value -> 16.target
-edge 45 17.value -> 18.target
-edge 46 19.value -> 20.target
-edge 47 21.value -> 22.target
-edge 48 21.value -> 23.target
-edge 49 24.value -> 25.p789
-edge 50 26.#0 -> 27.value
-edge 51 28.value -> 29.target
-edge 52 30.value -> 31.target
-edge 53 30.value -> 32.target
-edge 54 33.value -> 34.p789
 edge 55 35.#0 -> 36.value
 edge 56 37.value -> 38.target
 edge 57 37.value -> 39.target
@@ -2543,13 +2586,41 @@ edge 60 44.value -> 45.target
 edge 61 46.value -> 47.target
 edge 62 49.value -> 50.p789
 edge 63 48.value -> 50.target
-edge 64 51.#0 -> 52.value
-edge 65 0.p589 -> 54.value
-edge 66 53.value -> 54.target
-edge 67 55.value -> 56.target
-edge 68 57.value -> 58.target
-edge 69 60.value -> 61.p789
-edge 70 59.value -> 61.target
+edge 71 9.false -> 13.enter
+edge 72 13.next -> 62.enter
+edge 73 13.p775 -> 62.value
+edge 74 62.next -> 63.enter
+edge 75 62.result -> 63.target
+edge 76 63.next -> 65.enter
+edge 77 64.value -> 65.target
+edge 78 63.p783 -> 65.p789
+edge 79 63.p783 -> 66.target
+edge 80 65.next -> 67.enter
+edge 81 66.p733 -> 67.value
+edge 82 67.next -> 68.enter
+edge 83 67.result -> 68.value
+edge 84 9.true -> 69.enter
+edge 85 69.next -> 70.enter
+edge 86 69.p775 -> 70.value
+edge 87 70.next -> 71.enter
+edge 88 70.result -> 71.target
+edge 89 71.next -> 72.enter
+edge 90 71.p783 -> 72.p789
+edge 91 72.next -> 35.enter
+edge 92 50.next -> 73.enter
+edge 93 73.next -> 74.enter
+edge 94 73.p775 -> 74.value
+edge 95 74.next -> 75.enter
+edge 96 74.result -> 75.target
+edge 97 75.next -> 76.enter
+edge 98 59.value -> 76.target
+edge 99 75.p783 -> 76.p789
+edge 100 75.p783 -> 77.target
+edge 101 76.next -> 78.enter
+edge 102 77.p733 -> 78.value
+edge 103 78.next -> 79.enter
+edge 104 78.result -> 79.target
+edge 105 0.p589 -> 79.value
 layout
 place 0 80 120
 place 5 260 0
@@ -2557,31 +2628,8 @@ place 6 520 0
 place 7 780 0
 place 8 1040 0
 place 9 1300 0
-place 10 1560 0
-place 11 1820 0
 place 12 260 180
 place 13 520 180
-place 14 780 180
-place 15 1040 180
-place 16 1300 180
-place 17 1560 180
-place 18 1820 180
-place 19 260 360
-place 20 520 360
-place 21 780 360
-place 22 1040 360
-place 23 1300 360
-place 24 1560 360
-place 25 1820 360
-place 26 260 540
-place 27 520 540
-place 28 780 540
-place 29 1040 540
-place 30 1300 540
-place 31 1560 540
-place 32 1820 540
-place 33 260 720
-place 34 520 720
 place 35 780 720
 place 36 1040 720
 place 37 1300 720
@@ -2598,17 +2646,25 @@ place 47 260 1080
 place 48 520 1080
 place 49 780 1080
 place 50 1040 1080
-place 51 1300 1080
-place 52 1560 1080
-place 53 1820 1080
-place 54 260 1260
-place 55 520 1260
-place 56 780 1260
-place 57 1040 1260
-place 58 1300 1260
 place 59 1560 1260
-place 60 1820 1260
-place 61 260 1440
+place 62 780 180
+place 63 1000 180
+place 64 1000 330
+place 65 1220 180
+place 66 1220 360
+place 67 1440 180
+place 68 1660 180
+place 69 780 520
+place 70 1000 520
+place 71 1220 520
+place 72 1440 520
+place 73 780 820
+place 74 1000 820
+place 75 1220 820
+place 76 1440 820
+place 77 1660 940
+place 78 1880 820
+place 79 2100 820
 end graph
 graph 7 "SaveMenu.add_text"
 counters nodes=12 edges=13 frames=0
@@ -2652,7 +2708,7 @@ place 10 780 180
 place 11 1040 180
 end graph
 graph 8 "SaveMenu.add_entry"
-counters nodes=26 edges=32 frames=0
+counters nodes=29 edges=37 frames=0
 node 0 entry=592 character
 node 1 do:create:582 character
 node 2 set=894 character
@@ -2679,9 +2735,11 @@ node 22 and character
 node 23 branch character
 node 24 get=894 character
 node 25 set=586 character
+node 26 call=1614 character with p1613  i64 4
+node 27 call=1616 character with p1615  vector2 ( 320 0 )
+node 28 get=894 character
 edge 1 0.next -> 1.enter
 edge 2 1.next -> 2.enter
-edge 3 2.next -> 4.enter
 edge 4 4.next -> 6.enter
 edge 5 6.next -> 8.enter
 edge 6 8.next -> 11.enter
@@ -2710,6 +2768,11 @@ edge 29 21.result -> 22.right
 edge 30 22.result -> 23.condition
 edge 31 24.value -> 25.value
 edge 32 0.p594 -> 6.value
+edge 33 28.value -> 26.target
+edge 34 28.value -> 27.target
+edge 35 2.next -> 26.enter
+edge 36 26.next -> 27.enter
+edge 37 27.next -> 4.enter
 layout
 place 0 80 120
 place 1 260 0
@@ -2737,6 +2800,9 @@ place 22 260 540
 place 23 520 540
 place 24 780 540
 place 25 1040 540
+place 26 500 400
+place 27 750 400
+place 28 500 560
 end graph
 graph 9 "SaveMenu.focus_first"
 counters nodes=9 edges=8 frames=0
@@ -3790,7 +3856,7 @@ place 45 0 900
 place 46 0 900
 end graph
 graph 24 "SaveService.apply"
-counters nodes=55 edges=81 frames=0
+counters nodes=56 edges=83 frames=0
 node 0 entry=673 character
 node 1 break=12 character
 node 2 call=653 character
@@ -3840,6 +3906,7 @@ node 49 for character with first  i64 0 with step  i64 1
 node 50 call=982 character
 node 53 element:list:string character
 node 54 set=1112 character with value  f64 0
+node 55 set=1617 character with value  bool true
 edge 1 0.next -> 3.enter
 edge 2 3.false -> 5.enter
 edge 3 3.true -> 8.enter
@@ -3905,8 +3972,9 @@ edge 76 1.p25 -> 53.value
 edge 77 49.index -> 53.index
 edge 78 53.item -> 27.p417
 edge 79 45.next -> 54.enter
-edge 80 54.next -> 43.enter
 edge 81 50.p983 -> 49.last
+edge 82 54.next -> 55.enter
+edge 83 55.next -> 43.enter
 layout
 place 0 80 120
 place 1 260 0
@@ -3957,6 +4025,7 @@ place 49 300 900
 place 50 300 900
 place 53 300 900
 place 54 2600 -200
+place 55 2000 900
 end graph
 graph 25 "SaveService.load_file"
 counters nodes=43 edges=51 frames=0
@@ -4099,25 +4168,42 @@ place 41 0 900
 place 42 0 900
 end graph
 graph 26 "SaveService.load_slot"
-counters nodes=4 edges=6 frames=0
+counters nodes=9 edges=14 frames=0
 node 0 entry=682 character
 node 1 call=657 character
 node 2 call=678 character
 node 3 return=682 character
-edge 1 0.next -> 2.enter
+node 4 concatenate:string character with left  string "l"
+node 5 show:i64 character
+node 6 call=1618 character
+node 7 branch character
+node 8 return=682 character with p684  bool true
 edge 2 2.next -> 3.enter
 edge 3 0.p683 -> 1.p658
 edge 4 1.p659 -> 2.p679
 edge 5 0.p683 -> 2.p680
 edge 6 2.p681 -> 3.p684
+edge 7 0.next -> 6.enter
+edge 8 0.p683 -> 5.value
+edge 9 5.result -> 4.right
+edge 10 4.result -> 6.p1619
+edge 11 6.next -> 7.enter
+edge 12 6.p1620 -> 7.condition
+edge 13 7.true -> 8.enter
+edge 14 7.false -> 2.enter
 layout
 place 0 80 120
 place 1 260 0
 place 2 520 0
 place 3 780 0
+place 4 0 300
+place 5 0 420
+place 6 260 200
+place 7 520 200
+place 8 780 200
 end graph
 graph 27 "SaveService.new_game"
-counters nodes=20 edges=35 frames=0
+counters nodes=25 edges=43 frames=0
 node 0 entry=685 character
 node 1 get=620 character
 node 2 get=120 character
@@ -4138,7 +4224,11 @@ node 16 set=604 character
 node 17 return=685 character with p687  bool true
 node 18 branch character
 node 19 call=693 character with p694  string "That save could not be restored and the game may be damaged. Load another save before going on."
-edge 1 0.next -> 3.enter
+node 20 concatenate:string character with left  string "n"
+node 21 show:i64 character
+node 22 call=1618 character
+node 23 branch character
+node 24 return=685 character with p687  bool true
 edge 2 3.true -> 4.enter
 edge 3 3.false -> 6.enter
 edge 4 6.next -> 12.enter
@@ -4172,6 +4262,14 @@ edge 32 12.p967 -> 18.condition
 edge 33 18.true -> 14.enter
 edge 34 18.false -> 19.enter
 edge 35 19.next -> 15.enter
+edge 36 0.next -> 22.enter
+edge 37 0.p686 -> 21.value
+edge 38 21.result -> 20.right
+edge 39 20.result -> 22.p1619
+edge 40 22.next -> 23.enter
+edge 41 22.p1620 -> 23.condition
+edge 42 23.true -> 24.enter
+edge 43 23.false -> 3.enter
 layout
 place 0 80 120
 place 1 260 0
@@ -4193,6 +4291,11 @@ place 16 520 360
 place 17 780 360
 place 18 0 900
 place 19 0 900
+place 20 0 1200
+place 21 0 1320
+place 22 260 1100
+place 23 520 1100
+place 24 780 1100
 end graph
 graph 28 "SaveService.latest_slot"
 counters nodes=28 edges=30 frames=0
@@ -4539,7 +4642,7 @@ place 7 0 0
 place 8 0 0
 end graph
 graph 33 "SaveService.arm"
-counters nodes=21 edges=20 frames=0
+counters nodes=22 edges=21 frames=0
 node 0 entry=698 character
 node 1 get=607 character
 node 2 branch character
@@ -4561,6 +4664,7 @@ node 17 and character
 node 18 branch character
 node 19 set=608 character with value  bool true
 node 20 call=699 character
+node 21 call=1621 character
 edge 1 0.next -> 2.enter
 edge 2 2.true -> 3.enter
 edge 3 2.false -> 4.enter
@@ -4581,6 +4685,7 @@ edge 17 15.value -> 16.value
 edge 18 13.result -> 17.left
 edge 19 16.result -> 17.right
 edge 20 17.result -> 18.condition
+edge 21 20.next -> 21.enter
 layout
 place 0 80 120
 place 1 260 0
@@ -4603,6 +4708,7 @@ place 17 780 360
 place 18 1040 360
 place 19 1300 360
 place 20 1560 360
+place 21 1300 600
 end graph
 graph 34 "SaveService.show_title"
 counters nodes=21 edges=35 frames=0
@@ -4755,57 +4861,41 @@ place 3 780 0
 place 4 1040 0
 end graph
 graph 37 "SaveService.show_pause"
-counters nodes=13 edges=26 frames=0
+counters nodes=13 edges=27 frames=0
 node 0 entry=704 character
 node 1 call=715 character with p716  string "pause" with p717  string "Paused" with p718  bool true
 node 2 call=592 character with p593  string "Resume" with p594  enum=950 @958 with p595  i64 0 with p596  bool true
-node 3 call=592 character with p593  string "Inventory" with p594  enum=950 @959 with p595  i64 0 with p596  bool true
-node 4 call=592 character with p593  string "Journal" with p594  enum=950 @960 with p595  i64 0 with p596  bool true
 node 5 call=592 character with p593  string "Save game" with p594  enum=950 @961 with p595  i64 0 with p596  bool true
 node 6 call=592 character with p593  string "Load game" with p594  enum=950 @953 with p595  i64 0 with p596  bool true
 node 7 call=592 character with p593  string "Main menu" with p594  enum=950 @962 with p595  i64 0 with p596  bool true
 node 8 call=592 character with p593  string "Quit" with p594  enum=950 @964 with p595  i64 0 with p596  bool true
 node 9 call=713 character
-node 10 call=592 character with p593  string "Skills" with p594  enum=950 @965 with p595  i64 0 with p596  bool true
 node 11 call=592 character with p593  string "Options" with p594  enum=950 @992 with p595  i64 0 with p596  bool true
-node 12 call=592 character with p593  string "Map" with p594  enum=950 @1088 with p596  bool true
 edge 1 0.next -> 1.enter
 edge 2 1.next -> 2.enter
-edge 3 2.next -> 3.enter
-edge 5 4.next -> 5.enter
 edge 6 5.next -> 6.enter
 edge 8 7.next -> 8.enter
 edge 9 8.next -> 9.enter
 edge 10 1.p719 -> 2.target
-edge 11 1.p719 -> 3.target
-edge 12 1.p719 -> 4.target
 edge 13 1.p719 -> 5.target
 edge 14 1.p719 -> 6.target
 edge 15 1.p719 -> 7.target
 edge 16 1.p719 -> 8.target
 edge 17 1.p719 -> 9.p714
-edge 19 10.next -> 4.enter
-edge 20 1.p719 -> 10.target
 edge 21 1.p719 -> 11.target
 edge 22 6.next -> 11.enter
 edge 23 11.next -> 7.enter
-edge 24 3.next -> 12.enter
-edge 25 12.next -> 10.enter
-edge 26 1.p719 -> 12.target
+edge 27 2.next -> 5.enter
 layout
 place 0 80 120
 place 1 260 0
 place 2 520 0
-place 3 780 0
-place 4 1040 0
 place 5 1300 0
 place 6 1560 0
 place 7 1820 0
 place 8 260 180
 place 9 520 180
-place 10 960 300
 place 11 0 0
-place 12 0 0
 end graph
 graph 38 "SaveService.show_death"
 counters nodes=15 edges=19 frames=0
@@ -5220,7 +5310,7 @@ place 88 0 0
 place 89 0 0
 end graph
 graph 44 "SaveService.on_travel_finished"
-counters nodes=31 edges=36 frames=0
+counters nodes=32 edges=37 frames=0
 node 0 entry=723 character
 node 1 get=613 character
 node 2 and character
@@ -5252,6 +5342,7 @@ node 27 and character
 node 28 branch character
 node 29 set=608 character with value  bool true
 node 30 call=699 character
+node 31 call=1621 character
 edge 1 0.next -> 3.enter
 edge 2 3.true -> 6.enter
 edge 3 6.next -> 8.enter
@@ -5288,6 +5379,7 @@ edge 33 25.value -> 26.value
 edge 34 24.result -> 27.left
 edge 35 26.result -> 27.right
 edge 36 27.result -> 28.condition
+edge 37 30.next -> 31.enter
 layout
 place 0 80 120
 place 1 260 0
@@ -5320,6 +5412,7 @@ place 27 1560 540
 place 28 1820 540
 place 29 260 720
 place 30 520 720
+place 31 1800 600
 end graph
 graph 45 "SaveService.on_death_end"
 counters nodes=11 edges=11 frames=0
@@ -5382,7 +5475,7 @@ place 5 0 0
 place 7 1400 240
 end graph
 graph 47 "SaveService._process"
-counters nodes=45 edges=60 frames=0
+counters nodes=56 edges=73 frames=0
 node 0 entry=731 character
 node 1 get=606 character
 node 2 branch character
@@ -5428,6 +5521,17 @@ node 41 get=620 character
 node 42 get=118 character
 node 43 call=1038 character
 node 44 set=1162 character with value  bool false
+node 45 branch character
+node 46 call=1086 character with p1083  name "menu"
+node 47 get=620 character
+node 48 get=120 character
+node 49 get=623 character
+node 50 call=157 character
+node 51 not character
+node 52 not character
+node 53 and character
+node 54 and character
+node 55 call=1611 character
 edge 2 2.false -> 3.enter
 edge 3 3.next -> 5.enter
 edge 4 5.next -> 6.enter
@@ -5473,7 +5577,6 @@ edge 44 29.next -> 32.enter
 edge 45 30.value -> 31.left
 edge 46 31.result -> 32.condition
 edge 47 32.true -> 33.enter
-edge 48 0.next -> 39.enter
 edge 49 35.p835 -> 36.target
 edge 50 36.value -> 37.value
 edge 51 34.value -> 38.left
@@ -5486,6 +5589,19 @@ edge 57 42.value -> 43.p1039
 edge 58 40.value -> 43.target
 edge 59 43.next -> 44.enter
 edge 60 44.next -> 2.enter
+edge 61 47.value -> 48.target
+edge 62 48.value -> 51.value
+edge 63 49.value -> 50.target
+edge 64 50.p158 -> 52.value
+edge 65 51.result -> 53.left
+edge 66 52.result -> 53.right
+edge 67 46.p1085 -> 54.left
+edge 68 53.result -> 54.right
+edge 69 54.result -> 45.condition
+edge 70 0.next -> 45.enter
+edge 71 45.true -> 55.enter
+edge 72 55.next -> 39.enter
+edge 73 45.false -> 39.enter
 layout
 place 0 80 120
 place 1 260 0
@@ -5532,6 +5648,17 @@ place 41 0 -350
 place 42 200 -350
 place 43 400 -600
 place 44 600 -600
+place 45 -600 -300
+place 46 -1600 -200
+place 47 -1600 -80
+place 48 -1400 -80
+place 49 -1600 40
+place 50 -1400 40
+place 51 -1200 -80
+place 52 -1200 40
+place 53 -1000 -40
+place 54 -800 -120
+place 55 -380 -340
 end graph
 graph 48 "SaveMenu.events"
 counters nodes=3 edges=1 frames=0
@@ -5662,7 +5789,7 @@ layout
 place 0 80 120
 end graph
 graph 55 "SaveService.show_map"
-counters nodes=11 edges=15 frames=0
+counters nodes=11 edges=16 frames=0
 node 0 entry=1113 character
 node 1 call=715 character with p716  string "map" with p717  string "Map" with p718  bool true
 node 2 get=620 character
@@ -5671,7 +5798,6 @@ node 4 get=624 character
 node 5 call=1092 character
 node 6 get=585 character
 node 7 call=792 character with p790  bool false
-node 8 call=590 character with p591  string "Yellow: checkpoints. Green: exits. Red: you."
 node 9 call=592 character with p593  string "Back" with p594  enum=950 @958 with p596  bool true
 node 10 call=713 character
 edge 1 2.value -> 3.target
@@ -5680,15 +5806,13 @@ edge 3 4.value -> 5.p1094
 edge 4 1.p719 -> 6.target
 edge 5 6.value -> 7.target
 edge 6 5.p1095 -> 7.p789
-edge 7 1.p719 -> 8.target
 edge 8 1.p719 -> 9.target
 edge 9 1.p719 -> 10.p714
 edge 10 0.next -> 1.enter
 edge 11 1.next -> 5.enter
 edge 12 5.next -> 7.enter
-edge 13 7.next -> 8.enter
-edge 14 8.next -> 9.enter
 edge 15 9.next -> 10.enter
+edge 16 7.next -> 9.enter
 layout
 place 0 80 120
 place 1 0 0
@@ -5698,7 +5822,6 @@ place 4 0 0
 place 5 0 0
 place 6 0 0
 place 7 0 0
-place 8 0 0
 place 9 0 0
 place 10 0 0
 end graph
@@ -5863,5 +5986,165 @@ place 45 0 0
 place 46 200 -300
 place 47 0 -300
 place 48 400 -300
+end graph
+graph 57 "SaveService.show_character"
+counters nodes=8 edges=13 frames=0
+node 0 entry=1611 character
+node 1 call=715 character with p716  string "character" with p717  string "Character" with p718  bool true
+node 2 call=592 character with p593  string "Inventory" with p594  enum=950 @959 with p595  i64 0 with p596  bool true
+node 3 call=592 character with p593  string "Skills" with p594  enum=950 @965 with p595  i64 0 with p596  bool true
+node 4 call=592 character with p593  string "Map" with p594  enum=950 @1088 with p595  i64 0 with p596  bool true
+node 5 call=592 character with p593  string "Journal" with p594  enum=950 @960 with p595  i64 0 with p596  bool true
+node 6 call=592 character with p593  string "Back" with p594  enum=950 @958 with p595  i64 0 with p596  bool true
+node 7 call=713 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 3 1.p719 -> 2.target
+edge 4 2.next -> 3.enter
+edge 5 1.p719 -> 3.target
+edge 6 3.next -> 4.enter
+edge 7 1.p719 -> 4.target
+edge 8 4.next -> 5.enter
+edge 9 1.p719 -> 5.target
+edge 10 5.next -> 6.enter
+edge 11 1.p719 -> 6.target
+edge 12 6.next -> 7.enter
+edge 13 1.p719 -> 7.p714
+layout
+place 0 80 120
+place 1 220 0
+place 2 440 0
+place 3 660 0
+place 4 880 0
+place 5 1100 0
+place 6 1320 0
+place 7 1540 0
+end graph
+graph 58 "SaveService.restart"
+counters nodes=11 edges=13 frames=0
+node 0 entry=1618 character
+node 1 get=1617 character
+node 2 branch character
+node 3 return=1618 character with p1620  bool false
+node 4 call=836 character
+node 5 get=1625 character
+node 6 call=1628 character with p1626  name "bravery_request"
+node 7 call=1630 character with p1629  bool false
+node 8 set=1632 character with value  f64 1
+node 9 call=1684 character
+node 10 return=1618 character with p1620  bool true
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.condition
+edge 3 2.false -> 3.enter
+edge 4 2.true -> 6.enter
+edge 5 4.p835 -> 5.target
+edge 6 5.value -> 6.target
+edge 7 0.p1619 -> 6.p1627
+edge 8 6.next -> 7.enter
+edge 9 4.p835 -> 7.target
+edge 10 7.next -> 8.enter
+edge 11 8.next -> 9.enter
+edge 12 4.p835 -> 9.target
+edge 13 9.next -> 10.enter
+layout
+place 0 80 120
+place 1 0 200
+place 2 260 0
+place 3 520 240
+place 4 0 480
+place 5 260 480
+place 6 520 0
+place 7 780 0
+place 8 1040 0
+place 9 1300 0
+place 10 1560 0
+end graph
+graph 59 "SaveService.resume"
+counters nodes=25 edges=34 frames=0
+node 0 entry=1621 character
+node 1 call=836 character
+node 2 get=1625 character
+node 3 call=1687 character with p1685  name "bravery_request"
+node 4 branch character
+node 5 call=1691 character with p1688  name "bravery_request" with p1689  string ""
+node 6 set=1622 character
+node 7 call=1693 character with p1692  name "bravery_request"
+node 8 set=1623 character with value  i64 1
+node 9 while character
+node 10 get=1623 character
+node 11 call=663 character
+node 12 relate:less-equal:i64 character
+node 13 get=1622 character
+node 14 show:i64 character
+node 15 concatenate:string character with left  string "n"
+node 16 concatenate:string character with left  string "l"
+node 17 same:string character
+node 18 same:string character
+node 19 branch character
+node 20 call=685 character
+node 21 branch character
+node 22 call=682 character
+node 23 add-i64 character with right  i64 1
+node 24 set=1623 character
+edge 1 1.p835 -> 2.target
+edge 2 2.value -> 3.target
+edge 3 2.value -> 5.target
+edge 4 2.value -> 7.target
+edge 5 0.next -> 4.enter
+edge 6 3.p1686 -> 4.condition
+edge 7 4.true -> 6.enter
+edge 8 5.p1690 -> 6.value
+edge 9 6.next -> 7.enter
+edge 10 7.next -> 8.enter
+edge 11 8.next -> 9.enter
+edge 12 10.value -> 12.left
+edge 13 11.p664 -> 12.right
+edge 14 12.result -> 9.condition
+edge 15 9.body -> 19.enter
+edge 16 10.value -> 14.value
+edge 17 14.result -> 15.right
+edge 18 14.result -> 16.right
+edge 19 13.value -> 17.left
+edge 20 15.result -> 17.right
+edge 21 17.result -> 19.condition
+edge 22 13.value -> 18.left
+edge 23 16.result -> 18.right
+edge 24 18.result -> 21.condition
+edge 25 19.true -> 20.enter
+edge 26 19.false -> 21.enter
+edge 27 10.value -> 20.p686
+edge 28 10.value -> 22.p683
+edge 29 21.true -> 22.enter
+edge 30 20.next -> 24.enter
+edge 31 22.next -> 24.enter
+edge 32 21.false -> 24.enter
+edge 33 10.value -> 23.left
+edge 34 23.result -> 24.value
+layout
+place 0 80 120
+place 1 0 480
+place 2 260 480
+place 3 260 240
+place 4 520 0
+place 5 520 240
+place 6 780 0
+place 7 1040 0
+place 8 1300 0
+place 9 1560 0
+place 10 1300 240
+place 11 1300 360
+place 12 1560 240
+place 13 1560 480
+place 14 1560 600
+place 15 1820 600
+place 16 1820 720
+place 17 2080 480
+place 18 2080 720
+place 19 1820 0
+place 20 2080 0
+place 21 2080 240
+place 22 2340 240
+place 23 2340 480
+place 24 2600 0
 end graph
 end document

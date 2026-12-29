@@ -509,6 +509,7 @@ offsets 30 16 930 524
 mouse ignore
 node 4 under=1 NinePatchRect "Frame"
 offsets 26 12 934 528
+hidden
 texture "" "res://scenes/ui/frame.png"
 mouse ignore
 margins 56 56 56 56

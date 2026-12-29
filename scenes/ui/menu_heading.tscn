@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[sub_resource type="Gradient" id="Gradient_5vpad"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(1, 0.82, 0.45, 0, 1, 0.86, 0.55, 1, 1, 0.82, 0.45, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_5hf2s"]
+gradient = SubResource("Gradient_5vpad")
+width = 320
+height = 2
+
+[node name="Heading" type="VBoxContainer"]
+
+[node name="Text" type="Label" parent="."]
+layout_mode = 2
+theme_override_font_sizes/font_size = 48
+theme_override_colors/font_color = Color(1, 0.86, 0.52, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.65)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_colors/font_outline_color = Color(0.07, 0.035, 0.09, 1)
+theme_override_constants/outline_size = 10
+horizontal_alignment = 1
+
+[node name="Rule" type="TextureRect" parent="."]
+custom_minimum_size = Vector2(320, 2)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_5hf2s")
+
+[node name="Gap" type="Control" parent="."]
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2
+mouse_filter = 2

@@ -1,0 +1,170 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" uid="uid://bw25k62w7vhgb" path="res://assets/images/generated/background/layer_1.png" id="1_gspr2"]
+[ext_resource type="Texture2D" uid="uid://c4yeaas0nx7vq" path="res://assets/images/generated/background/layer_2.png" id="2_1vdsm"]
+[ext_resource type="Texture2D" uid="uid://bed0pwej4o631" path="res://assets/images/generated/background/layer_3.png" id="3_c5owv"]
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_eidvh"]
+blend_mode = 1
+
+[sub_resource type="Gradient" id="Gradient_crwi6"]
+offsets = PackedFloat32Array(0, 0.26, 0.34, 0.56, 1)
+colors = PackedColorArray(0.55, 0.78, 1, 0.012, 0.55, 0.78, 1, 0.022, 0.55, 0.78, 1, 0.06, 0.45, 0.68, 1, 0.02, 0.4, 0.6, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_shlgq"]
+gradient = SubResource("Gradient_crwi6")
+width = 384
+height = 384
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="Gradient" id="Gradient_4fam6"]
+offsets = PackedFloat32Array(0, 0.65, 1)
+colors = PackedColorArray(0.24, 0.4, 0.72, 0, 0.24, 0.4, 0.72, 0.07, 0.24, 0.4, 0.72, 0.1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_kmplp"]
+gradient = SubResource("Gradient_4fam6")
+width = 960
+height = 240
+fill_to = Vector2(0, 1)
+
+[sub_resource type="Shader" id="Shader_soft_layer"]
+code = "shader_type canvas_item;
+
+// Depth of field for a background layer. Wraps sideways so tiles join, clamps up and down.
+uniform float radius : hint_range(0.0, 4.0) = 1.0;
+
+varying vec4 tint;
+
+void vertex() {
+	tint = COLOR;
+}
+
+void fragment() {
+	vec2 reach = TEXTURE_PIXEL_SIZE * radius * 0.5;
+	float edge = TEXTURE_PIXEL_SIZE.y * 0.5;
+	vec4 sum = vec4(0.0);
+	float total = 0.0;
+	for (int x = -2; x <= 2; x++) {
+		for (int y = -2; y <= 2; y++) {
+			float weight = exp(-0.35 * float(x * x + y * y));
+			vec2 at = UV + vec2(float(x), float(y)) * reach;
+			at.y = clamp(at.y, edge, 1.0 - edge);
+			vec4 texel = texture(TEXTURE, at);
+			sum += vec4(texel.rgb * texel.a, texel.a) * weight;
+			total += weight;
+		}
+	}
+	sum /= total;
+	COLOR = vec4(sum.rgb / max(sum.a, 0.001), sum.a) * tint;
+}
+"
+
+[sub_resource type="Shader" id="Shader_moon_rays"]
+code = "shader_type canvas_item;
+render_mode blend_add;
+
+// Slow shafts of moonlight fanning down from the moon.
+uniform vec4 ray_color : source_color = vec4(0.55, 0.72, 1.0, 1.0);
+uniform vec2 origin = vec2(0.3375, 0.228);
+uniform float strength : hint_range(0.0, 1.0) = 0.07;
+
+void fragment() {
+	vec2 away = (UV - origin) * vec2(960.0 / 540.0, 1.0);
+	float distance_out = length(away);
+	float angle = atan(away.x, away.y);
+	float wide = 0.5 + 0.5 * sin(angle * 13.0 + TIME * 0.21);
+	float fine = 0.5 + 0.5 * sin(angle * 29.0 - TIME * 0.13);
+	float shafts = pow(wide, 3.0) * (0.55 + 0.45 * fine);
+	float reach = smoothstep(0.1, 0.24, distance_out) * (1.0 - smoothstep(0.35, 1.05, distance_out));
+	float downward = smoothstep(0.1, 0.85, away.y / max(distance_out, 0.001));
+	COLOR = vec4(ray_color.rgb, shafts * reach * downward * strength);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
+shader = SubResource("Shader_soft_layer")
+shader_parameter/radius = 0.8
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_city"]
+shader = SubResource("Shader_soft_layer")
+shader_parameter/radius = 1.1
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_front"]
+shader = SubResource("Shader_soft_layer")
+shader_parameter/radius = 1.6
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_rays"]
+shader = SubResource("Shader_moon_rays")
+
+[node name="Backdrop" type="Node2D"]
+z_index = -10
+
+[node name="Sky" type="Parallax2D" parent="."]
+texture_filter = 2
+scroll_scale = Vector2(0, 0)
+repeat_size = Vector2(960, 0)
+repeat_times = 5
+
+[node name="Picture" type="Sprite2D" parent="Sky"]
+light_mask = 0
+texture_repeat = 2
+scale = Vector2(3, 3)
+material = SubResource("ShaderMaterial_sky")
+texture = ExtResource("1_gspr2")
+centered = false
+
+[node name="MoonHalo" type="Sprite2D" parent="Sky"]
+light_mask = 0
+material = SubResource("CanvasItemMaterial_eidvh")
+position = Vector2(324, 123)
+texture = SubResource("GradientTexture2D_shlgq")
+
+[node name="City" type="Parallax2D" parent="."]
+modulate = Color(0.85, 0.89, 1, 1)
+texture_filter = 2
+scroll_scale = Vector2(0.15, 0)
+repeat_size = Vector2(960, 0)
+repeat_times = 5
+
+[node name="Picture" type="Sprite2D" parent="City"]
+light_mask = 0
+texture_repeat = 2
+position = Vector2(0, 147)
+scale = Vector2(3, 3)
+material = SubResource("ShaderMaterial_city")
+texture = ExtResource("2_1vdsm")
+centered = false
+
+[node name="Haze" type="Sprite2D" parent="City"]
+light_mask = 0
+position = Vector2(0, 300)
+texture = SubResource("GradientTexture2D_kmplp")
+centered = false
+
+[node name="Front" type="Parallax2D" parent="."]
+modulate = Color(0.94, 0.95, 1, 1)
+texture_filter = 2
+scroll_scale = Vector2(0.3, 0)
+repeat_size = Vector2(960, 0)
+repeat_times = 5
+
+[node name="Picture" type="Sprite2D" parent="Front"]
+light_mask = 0
+texture_repeat = 2
+position = Vector2(0, 450)
+scale = Vector2(3, 3)
+material = SubResource("ShaderMaterial_front")
+texture = ExtResource("3_c5owv")
+centered = false
+
+[node name="Shafts" type="Parallax2D" parent="."]
+scroll_scale = Vector2(0, 0)
+
+[node name="Rays" type="ColorRect" parent="Shafts"]
+material = SubResource("ShaderMaterial_rays")
+light_mask = 0
+offset_right = 960.0
+offset_bottom = 540.0
+mouse_filter = 2

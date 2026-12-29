@@ -967,7 +967,7 @@ place 11 900 0
 place 12 1100 0
 end graph
 graph 5 "GameSettings.apply_text"
-counters nodes=15 edges=22 frames=0
+counters nodes=17 edges=26 frames=0
 node 0 entry=39 character
 node 1 call=133 character
 node 2 call=148 character with p146  name "screen_stack"
@@ -983,6 +983,8 @@ node 11 set=153 character
 node 12 call=157 character with p154  name "font_size" with p155  name "Title"
 node 13 call=157 character with p154  name "normal_font_size" with p155  name "RichTextLabel"
 node 14 do:error character with #0  string "Settings: the screen stack has no theme; the text size was not applied."
+node 15 element:list:i64 character with value  list:i64 [ 18 20 25 ]
+node 16 call=157 character with p154  name "font_size" with p155  name "Button"
 edge 1 0.next -> 2.enter
 edge 2 1.p132 -> 2.target
 edge 3 2.next -> 3.enter
@@ -1005,6 +1007,10 @@ edge 19 9.item -> 12.p156
 edge 20 12.next -> 13.enter
 edge 21 4.value -> 13.target
 edge 22 10.item -> 13.p156
+edge 23 7.p42 -> 15.index
+edge 24 13.next -> 16.enter
+edge 25 4.value -> 16.target
+edge 26 15.item -> 16.p156
 layout
 place 0 80 120
 place 1 0 150
@@ -1021,6 +1027,8 @@ place 11 1200 0
 place 12 1500 0
 place 13 1800 0
 place 14 900 -200
+place 15 1600 420
+place 16 1900 300
 end graph
 graph 6 "GameSettings.value"
 counters nodes=4 edges=4 frames=0

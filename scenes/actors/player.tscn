@@ -692,6 +692,18 @@ radius = 32.0
 [sub_resource type="CircleShape2D" id="CircleShape2D_7wueq"]
 radius = 28.0
 
+[sub_resource type="Gradient" id="Gradient_lantern"]
+offsets = PackedFloat32Array(0, 0.45, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0.35, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_lantern"]
+gradient = SubResource("Gradient_lantern")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
 [node name="Player" type="PlayerCharacter"]
 z_index = 4
 collision_layer = 2
@@ -796,3 +808,9 @@ shape = SubResource("CircleShape2D_7wueq")
 [node name="Echoes" type="EchoKit" parent="."]
 
 [node name="Domain" type="DomainKit" parent="."]
+
+[node name="Lantern" type="PointLight2D" parent="."]
+position = Vector2(0, -12)
+color = Color(1, 0.86, 0.68, 1)
+energy = 0.3
+texture = SubResource("GradientTexture2D_lantern")

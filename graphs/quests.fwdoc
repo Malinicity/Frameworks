@@ -655,17 +655,22 @@ widget 211 "JournalLayout"
 node 1 root Control "Root"
 anchors 0 0 1 1
 mouse ignore
+node 10 under=1 Panel "Dim"
+anchors 0 0 1 1
+variation "Dim"
 node 2 under=1 Panel "Box"
 offsets 110 30 850 510
 mouse ignore
 node 3 under=1 NinePatchRect "Frame"
 offsets 110 30 850 510
+hidden
 texture "" "res://assets/images/generated/ui/artdecoui_pipo_wb.png"
 mouse ignore
 margins 64 64 64 64
 node 4 under=1 Label "Title"
 offsets 180 52 700 92
 text "Quest Journal"
+variation "Title"
 mouse ignore
 node 5 under=1 Label "ActiveTitle"
 offsets 150 104 500 128
@@ -684,7 +689,7 @@ offsets 700 56 800 88
 text "Close"
 focus_mode all
 on pressed 209
-ids 9
+ids 10
 end widget
 widget 212 "DialogueLayout"
 node 1 root Control "Root"
@@ -695,6 +700,7 @@ offsets 60 330 900 532
 mouse ignore
 node 3 under=1 NinePatchRect "Frame"
 offsets 60 330 900 532
+hidden
 texture "" "res://assets/images/generated/ui/artdecoui_pipo_wb.png"
 mouse ignore
 margins 64 64 64 64

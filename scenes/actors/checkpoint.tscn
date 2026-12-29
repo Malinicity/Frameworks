@@ -1,4 +1,5 @@
 [gd_scene format=3]
+[ext_resource type="PackedScene" path="res://scenes/levels/soft_light.tscn" id="soft_light"]
 
 [ext_resource type="Texture2D" uid="uid://cnqkc5gt1td2v" path="res://assets/images/generated/decorations/animated_decorations/candelabrum_tall/candelabrum_tall_nofire.png" id="1_wirnx"]
 [ext_resource type="Texture2D" uid="uid://dlwhn4drw54m" path="res://assets/images/generated/decorations/animated_decorations/candelabrum_tall/candelabrum_tall_1.png" id="2_cnl7k"]
@@ -126,3 +127,9 @@ collision_mask = 0
 [node name="Shape" type="CollisionShape2D" parent="Reach"]
 position = Vector2(0, 10)
 shape = SubResource("RectangleShape2D_tbcme")
+
+[node name="Glow" parent="." instance=ExtResource("soft_light")]
+position = Vector2(0, -22)
+color = Color(1, 0.72, 0.4, 1)
+energy = 0.45
+texture_scale = 0.6

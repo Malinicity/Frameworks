@@ -2,7 +2,7 @@ frameworks-document 8
 catalog core 1
 document 212bf1977a4b68f6ed8cc296d5decebf
 graphs next=3
-symbols next=165
+symbols next=191
 library "Map"
 variable 20 local=16 mutable "area" rect2i ( 0 0 0 0 )
 variable 21 local=16 mutable "found" bool false
@@ -14,8 +14,8 @@ input 10 "layer" object=2 none
 input 11 "corner" vector2i ( 0 0 )
 input 12 "scale" i64 0
 input 13 "at" vector2 ( 0 0 )
-input 14 "color" color ( 0 0 0 1 )
 input 15 "side" f64 0
+input 165 "icon" string ""
 end function
 function 16 graph=2
 input 17 "level" object=0 none
@@ -106,6 +106,19 @@ case 142 5 "TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC"
 case 143 6 "TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC"
 case 144 7 "TEXTURE_FILTER_MAX"
 end enum
+enum 168 "ResourceLoader.CacheMode" next=0 native
+case 169 0 "CACHE_MODE_IGNORE"
+case 170 1 "CACHE_MODE_REUSE"
+case 171 2 "CACHE_MODE_REPLACE"
+case 172 3 "CACHE_MODE_IGNORE_DEEP"
+case 173 4 "CACHE_MODE_REPLACE_DEEP"
+end enum
+enum 180 "PackedScene.GenEditState" next=0 native
+case 181 0 "GEN_EDIT_STATE_DISABLED"
+case 182 1 "GEN_EDIT_STATE_INSTANCE"
+case 183 2 "GEN_EDIT_STATE_MAIN"
+case 184 3 "GEN_EDIT_STATE_MAIN_INHERITED"
+end enum
 native 0 class "Node"
 ancestor "Object"
 function 40 revision=5540005163254110405 "add_child"
@@ -132,6 +145,10 @@ input 160 160 "owned" bool true optional
 output 161 161 "result" list:object=0 [ ]
 end function
 variable 164 revision=1255351278643960773 mutable "name" "get_name" "set_name" name ""
+function 190 revision=16982952530072454995 pure "get_node_or_null"
+input 188 188 "path" path ""
+output 189 189 "result" object=0 none
+end function
 end native
 native 1 class "Node2D"
 ancestor "CanvasItem"
@@ -241,19 +258,39 @@ input 151 151 "group" name ""
 output 152 152 "result" list:object=0 [ ]
 end function
 end native
+native 166 singleton "ResourceLoader"
+ancestor "Object"
+function 178 revision=16506022907175941136 "load"
+input 174 174 "path" string ""
+input 175 175 "type_hint" string "" optional
+input 176 176 "cache_mode" enum=168 @170 optional
+output 177 177 "result" object=167 none
+end function
+end native
+native 167 class counted "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 179 class counted "PackedScene"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+function 187 revision=10570345039749454118 "instantiate"
+input 185 185 "edit_state" enum=180 @181 optional
+output 186 186 "result" object=0 none
+end function
+end native
 graph 0 "Event Graph"
 counters nodes=0 edges=0 frames=0
 layout
 end graph
 graph 1 "mark"
-counters nodes=21 edges=38 frames=0
+counters nodes=26 edges=52 frames=0
 node 0 entry=8 character
 node 1 call=26 character
 node 2 call=29 character
-node 3 do:create:5 character
 node 4 set=30 character
 node 5 set=31 character
-node 6 set=32 character
 node 7 call=40 character
 node 8 operate:subtract:vector2i character
 node 9 decompose:vector2i character
@@ -268,6 +305,11 @@ node 17 add character
 node 18 add character
 node 19 compose:vector2 character
 node 20 compose:vector2 character
+node 21 call=178 character
+node 22 cast:167:146 character
+node 23 do:create:4 character
+node 24 set=147 character
+node 25 set=125 character with value  enum=118 @120
 edge 1 0.p13 -> 1.p24
 edge 2 0.p10 -> 1.target
 edge 3 1.p25 -> 2.p27
@@ -293,27 +335,31 @@ edge 22 17.result -> 19.#0
 edge 23 18.result -> 19.#1
 edge 24 0.p15 -> 20.#0
 edge 25 0.p15 -> 20.#1
-edge 26 3.#0 -> 6.target
-edge 27 0.p14 -> 6.value
-edge 28 3.#0 -> 5.target
 edge 29 20.value -> 5.value
-edge 30 3.#0 -> 4.target
 edge 31 19.value -> 4.value
 edge 32 0.p9 -> 7.target
-edge 33 3.#0 -> 7.p37
-edge 34 0.next -> 3.enter
-edge 35 3.next -> 6.enter
-edge 36 6.next -> 5.enter
 edge 37 5.next -> 4.enter
 edge 38 4.next -> 7.enter
+edge 39 0.next -> 21.enter
+edge 40 0.p165 -> 21.p174
+edge 41 21.next -> 22.enter
+edge 42 21.p177 -> 22.value
+edge 43 22.next -> 23.enter
+edge 44 23.next -> 24.enter
+edge 45 22.result -> 24.value
+edge 46 23.#0 -> 24.target
+edge 47 24.next -> 25.enter
+edge 48 23.#0 -> 25.target
+edge 49 25.next -> 5.enter
+edge 50 23.#0 -> 5.target
+edge 51 23.#0 -> 4.target
+edge 52 23.#0 -> 7.p37
 layout
 place 0 80 120
 place 1 0 0
 place 2 0 0
-place 3 0 0
 place 4 0 0
 place 5 0 0
-place 6 0 0
 place 7 0 0
 place 8 0 0
 place 9 0 0
@@ -328,9 +374,14 @@ place 17 0 0
 place 18 0 0
 place 19 0 0
 place 20 0 0
+place 21 100 300
+place 22 300 300
+place 23 500 300
+place 24 700 300
+place 25 900 300
 end graph
 graph 2 "level_map"
-counters nodes=74 edges=138 frames=0
+counters nodes=84 edges=171 frames=0
 node 0 entry=16 character
 node 1 call=43 character
 node 2 call=45 character
@@ -339,20 +390,13 @@ node 4 call=51 character
 node 5 call=108 character with p105  bool false with p106  enum=52 @58
 node 6 call=112 character
 node 7 call=115 character
-node 8 do:create:3 character
 node 9 set=116 character
 node 10 set=117 character with value  i64 4
-node 11 do:create:5 character
-node 12 set=32 character with value  color ( 0.05 0.05 0.09 1 )
-node 13 set=31 character
-node 14 call=40 character
-node 15 do:create:4 character
 node 16 set=125 character with value  enum=118 @120
 node 17 set=134 character with value  enum=126 @127
 node 18 set=145 character with value  enum=136 @138
 node 19 set=147 character
 node 20 set=31 character
-node 21 call=40 character
 node 22 call=150 character
 node 23 call=153 character with p151  name "checkpoint"
 node 24 call=156 character
@@ -398,18 +442,26 @@ node 63 decompose:vector2i character
 node 64 for-each:list:object=0 character
 node 65 cast:0:1 character
 node 66 branch character
-node 67 call=8 character with p14  color ( 1 0.85 0.2 1 ) with p15  f64 10
+node 67 call=8 character with p15  f64 18 with p165  string "res://assets/images/glyphs/map_checkpoint.svg"
 node 68 for-each:list:object=0 character
 node 69 cast:0:1 character
-node 70 call=8 character with p14  color ( 0.3 1 0.4 1 ) with p15  f64 10
-node 71 call=8 character with p14  color ( 1 0.25 0.25 1 ) with p15  f64 12
+node 70 call=8 character with p15  f64 18 with p165  string "res://assets/images/glyphs/map_exit.svg"
+node 71 call=8 character with p15  f64 20 with p165  string "res://assets/images/glyphs/map_you.svg"
 node 72 return=16 character
 node 73 get=22 character
+node 74 call=178 character with p174  string "res://scenes/ui/map_view.tscn"
+node 75 call=187 character
+node 76 call=190 character with p188  path "Picture"
+node 77 operate:add:vector2 character with right  vector2 ( 0 34 )
+node 78 cast:167:179 character
+node 79 cast:0:3 character
+node 80 cast:0:4 character
+node 81 do:error character with #0  string "Map: the map view scene could not be built."
+node 82 return=16 character
+node 83 do:create:3 character
 edge 1 0.p17 -> 1.target
 edge 2 1.p42 -> 30.in
 edge 3 30.item -> 31.value
-edge 4 0.next -> 8.enter
-edge 5 8.next -> 30.enter
 edge 6 30.body -> 31.enter
 edge 7 31.next -> 32.enter
 edge 8 31.result -> 32.value
@@ -426,7 +478,6 @@ edge 18 30.completed -> 38.enter
 edge 19 36.value -> 38.condition
 edge 20 38.false -> 39.enter
 edge 21 39.next -> 40.enter
-edge 22 8.#0 -> 40.p19
 edge 23 35.value -> 41.value
 edge 24 41.#0 -> 42.#0
 edge 25 41.#1 -> 42.#1
@@ -474,37 +525,14 @@ edge 66 60.result -> 6.p111
 edge 67 55.value -> 6.target
 edge 68 56.completed -> 7.enter
 edge 69 55.value -> 7.p113
-edge 70 8.#0 -> 9.target
-edge 71 53.value -> 9.value
-edge 72 8.#0 -> 10.target
-edge 73 11.#0 -> 12.target
-edge 74 11.#0 -> 13.target
-edge 75 53.value -> 13.value
-edge 76 8.#0 -> 14.target
-edge 77 11.#0 -> 14.p37
-edge 78 15.#0 -> 16.target
-edge 79 15.#0 -> 17.target
-edge 80 15.#0 -> 18.target
-edge 81 15.#0 -> 19.target
 edge 82 7.p114 -> 19.value
-edge 83 15.#0 -> 20.target
 edge 84 53.value -> 20.value
-edge 85 8.#0 -> 21.target
-edge 86 15.#0 -> 21.p37
 edge 87 7.next -> 9.enter
 edge 88 9.next -> 10.enter
-edge 89 10.next -> 11.enter
-edge 90 11.next -> 12.enter
-edge 91 12.next -> 13.enter
-edge 92 13.next -> 14.enter
-edge 93 14.next -> 15.enter
-edge 94 15.next -> 16.enter
 edge 95 16.next -> 17.enter
 edge 96 17.next -> 18.enter
 edge 97 18.next -> 19.enter
 edge 98 19.next -> 20.enter
-edge 99 20.next -> 21.enter
-edge 100 21.next -> 23.enter
 edge 101 0.p17 -> 22.target
 edge 102 22.p149 -> 23.target
 edge 103 23.next -> 64.enter
@@ -516,7 +544,6 @@ edge 108 0.p17 -> 24.target
 edge 109 65.result -> 24.p154
 edge 110 24.p155 -> 66.condition
 edge 111 66.true -> 67.enter
-edge 112 8.#0 -> 67.p9
 edge 113 65.result -> 26.target
 edge 114 26.value -> 67.p13
 edge 115 64.completed -> 68.enter
@@ -525,15 +552,12 @@ edge 117 25.p161 -> 68.in
 edge 118 68.item -> 69.value
 edge 119 68.body -> 69.enter
 edge 120 69.next -> 70.enter
-edge 121 8.#0 -> 70.p9
 edge 122 69.result -> 27.target
 edge 123 27.value -> 70.p13
 edge 124 68.completed -> 71.enter
-edge 125 8.#0 -> 71.p9
 edge 126 0.p18 -> 28.target
 edge 127 28.value -> 71.p13
 edge 128 71.next -> 72.enter
-edge 129 8.#0 -> 72.p19
 edge 130 73.value -> 67.p10
 edge 131 73.value -> 70.p10
 edge 132 73.value -> 71.p10
@@ -543,6 +567,39 @@ edge 135 42.value -> 71.p11
 edge 136 48.result -> 67.p12
 edge 137 48.result -> 70.p12
 edge 138 48.result -> 71.p12
+edge 139 0.next -> 74.enter
+edge 140 74.next -> 78.enter
+edge 141 74.p177 -> 78.value
+edge 142 78.next -> 75.enter
+edge 143 78.result -> 75.target
+edge 144 75.next -> 79.enter
+edge 145 75.p186 -> 79.value
+edge 146 79.result -> 76.target
+edge 147 76.p189 -> 80.value
+edge 148 79.next -> 80.enter
+edge 149 80.next -> 30.enter
+edge 150 79.result -> 40.p19
+edge 151 79.result -> 9.target
+edge 152 79.result -> 10.target
+edge 153 79.result -> 67.p9
+edge 154 79.result -> 70.p9
+edge 155 79.result -> 71.p9
+edge 156 80.result -> 16.target
+edge 157 80.result -> 17.target
+edge 158 80.result -> 18.target
+edge 159 80.result -> 19.target
+edge 160 80.result -> 20.target
+edge 161 10.next -> 16.enter
+edge 162 20.next -> 23.enter
+edge 163 53.value -> 77.left
+edge 164 77.result -> 9.value
+edge 165 79.result -> 72.p19
+edge 166 83.#0 -> 82.p19
+edge 167 78.false -> 81.enter
+edge 168 79.false -> 81.enter
+edge 169 80.false -> 81.enter
+edge 170 81.next -> 83.enter
+edge 171 83.next -> 82.enter
 layout
 place 0 80 120
 place 1 0 0
@@ -552,20 +609,13 @@ place 4 0 0
 place 5 0 0
 place 6 0 0
 place 7 0 0
-place 8 0 0
 place 9 0 0
 place 10 0 0
-place 11 0 0
-place 12 0 0
-place 13 0 0
-place 14 0 0
-place 15 0 0
 place 16 0 0
 place 17 0 0
 place 18 0 0
 place 19 0 0
 place 20 0 0
-place 21 0 0
 place 22 0 0
 place 23 0 0
 place 24 0 0
@@ -618,5 +668,15 @@ place 70 0 0
 place 71 0 0
 place 72 0 0
 place 73 0 0
+place 74 100 900
+place 75 400 900
+place 76 700 900
+place 77 400 1100
+place 78 250 900
+place 79 550 900
+place 80 850 900
+place 81 300 1300
+place 82 600 1300
+place 83 450 1300
 end graph
 end document

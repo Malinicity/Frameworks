@@ -4,125 +4,194 @@
 [ext_resource type="FontFile" uid="uid://itl5vj5u55pb" path="res://assets/fonts/NerkoOne-Regular.ttf" id="3_lnu2h"]
 [ext_resource type="PackedScene" path="res://scenes/actors/player.tscn" id="player"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_lbhrr"]
+[sub_resource type="StyleBoxEmpty" id="menu_rest"]
+content_margin_left = 16.0
+content_margin_top = 3.0
+content_margin_right = 16.0
+content_margin_bottom = 3.0
+
+[sub_resource type="Gradient" id="Gradient_menu_focus"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(1, 0.8, 0.4, 0, 1, 0.8, 0.4, 0.3, 1, 0.8, 0.4, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_menu_focus"]
+gradient = SubResource("Gradient_menu_focus")
+width = 320
+height = 8
+
+[sub_resource type="StyleBoxTexture" id="menu_focus"]
+content_margin_left = 16.0
+content_margin_top = 3.0
+content_margin_right = 16.0
+content_margin_bottom = 3.0
+texture = SubResource("GradientTexture2D_menu_focus")
+
+[sub_resource type="Gradient" id="Gradient_menu_hover"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(1, 0.84, 0.48, 0, 1, 0.84, 0.48, 0.12, 1, 0.84, 0.48, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_menu_hover"]
+gradient = SubResource("Gradient_menu_hover")
+width = 320
+height = 8
+
+[sub_resource type="StyleBoxTexture" id="menu_hover"]
+content_margin_left = 16.0
+content_margin_top = 3.0
+content_margin_right = 16.0
+content_margin_bottom = 3.0
+texture = SubResource("GradientTexture2D_menu_hover")
+
+[sub_resource type="StyleBoxFlat" id="menu_dim"]
+bg_color = Color(0.015, 0.022, 0.065, 0.82)
+
+[sub_resource type="StyleBoxFlat" id="menu_window"]
 content_margin_left = 6.0
 content_margin_top = 2.0
 content_margin_right = 6.0
 content_margin_bottom = 2.0
-bg_color = Color(0.1, 0.1, 0.12, 1)
+bg_color = Color(0.035, 0.045, 0.095, 0.96)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.25, 0.25, 0.25, 1)
+border_color = Color(1, 0.82, 0.45, 0.45)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 12
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_iywne"]
+[sub_resource type="StyleBoxFlat" id="menu_tip"]
 content_margin_left = 6.0
 content_margin_top = 2.0
 content_margin_right = 6.0
 content_margin_bottom = 2.0
-bg_color = Color(0, 0, 0, 0)
+bg_color = Color(0.025, 0.03, 0.07, 0.98)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.82, 0.45, 0.75)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxEmpty" id="skill_rest"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+
+[sub_resource type="StyleBoxFlat" id="skill_ring"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+draw_center = false
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(1, 0.85, 0.35, 1)
+border_color = Color(1, 0.86, 0.52, 1)
+corner_radius_top_left = 27
+corner_radius_top_right = 27
+corner_radius_bottom_right = 27
+corner_radius_bottom_left = 27
+expand_margin_left = 4.0
+expand_margin_top = 4.0
+expand_margin_right = 4.0
+expand_margin_bottom = 4.0
+shadow_color = Color(1, 0.75, 0.3, 0.45)
+shadow_size = 7
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_p57ef"]
-content_margin_left = 6.0
-content_margin_top = 2.0
-content_margin_right = 6.0
-content_margin_bottom = 2.0
-bg_color = Color(0.22, 0.21, 0.27, 1)
+[sub_resource type="StyleBoxFlat" id="skill_learned"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+draw_center = false
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.8, 0.72, 0.5, 1)
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_u5sy4"]
-content_margin_left = 6.0
-content_margin_top = 2.0
-content_margin_right = 6.0
-content_margin_bottom = 2.0
-bg_color = Color(0.14, 0.14, 0.19, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.45, 0.43, 0.36, 1)
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_gee14"]
-content_margin_left = 6.0
-content_margin_top = 2.0
-content_margin_right = 6.0
-content_margin_bottom = 2.0
-bg_color = Color(0.3, 0.26, 0.18, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.95, 0.85, 0.55, 1)
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_0tnpc"]
-content_margin_left = 6.0
-content_margin_top = 2.0
-content_margin_right = 6.0
-content_margin_bottom = 2.0
-bg_color = Color(0.02, 0.02, 0.04, 0.72)
-border_color = Color(0, 0, 0, 0)
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_vtaks"]
-content_margin_left = 6.0
-content_margin_top = 2.0
-content_margin_right = 6.0
-content_margin_bottom = 2.0
-bg_color = Color(0.07, 0.07, 0.1, 0.97)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.55, 0.5, 0.38, 1)
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_kvpfn"]
-content_margin_left = 6.0
-content_margin_top = 2.0
-content_margin_right = 6.0
-content_margin_bottom = 2.0
-bg_color = Color(0.04, 0.04, 0.06, 1)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.8, 0.72, 0.5, 1)
+border_color = Color(1, 0.84, 0.46, 0.55)
+corner_radius_top_left = 26
+corner_radius_top_right = 26
+corner_radius_bottom_right = 26
+corner_radius_bottom_left = 26
+expand_margin_left = 3.0
+expand_margin_top = 3.0
+expand_margin_right = 3.0
+expand_margin_bottom = 3.0
 
 [sub_resource type="Theme" id="Theme_dinhu"]
 default_font = ExtResource("3_lnu2h")
 default_font_size = 18
-Button/colors/font_color = Color(0.92, 0.9, 0.84, 1)
-Button/colors/font_disabled_color = Color(0.5, 0.5, 0.5, 1)
-Button/colors/font_focus_color = Color(1, 0.92, 0.6, 1)
-Button/styles/disabled = SubResource("StyleBoxFlat_lbhrr")
-Button/styles/focus = SubResource("StyleBoxFlat_iywne")
-Button/styles/hover = SubResource("StyleBoxFlat_p57ef")
-Button/styles/normal = SubResource("StyleBoxFlat_u5sy4")
-Button/styles/pressed = SubResource("StyleBoxFlat_gee14")
+Button/colors/font_color = Color(0.84, 0.85, 0.9, 0.86)
+Button/colors/font_disabled_color = Color(0.5, 0.5, 0.56, 0.6)
+Button/colors/font_focus_color = Color(1, 0.9, 0.6, 1)
+Button/colors/font_hover_color = Color(1, 0.96, 0.82, 1)
+Button/colors/font_hover_pressed_color = Color(1, 1, 1, 1)
+Button/colors/font_outline_color = Color(0.02, 0.02, 0.05, 0.9)
+Button/colors/font_pressed_color = Color(1, 1, 1, 1)
+Button/constants/outline_size = 4
+Button/font_sizes/font_size = 20
+Button/styles/disabled = SubResource("menu_rest")
+Button/styles/focus = SubResource("menu_focus")
+Button/styles/hover = SubResource("menu_hover")
+Button/styles/normal = SubResource("menu_rest")
+Button/styles/pressed = SubResource("menu_focus")
 Dim/base_type = &"Panel"
-Dim/styles/panel = SubResource("StyleBoxFlat_0tnpc")
-ItemGrid/colors/border_color = Color(0.3, 0.29, 0.24, 1)
-ItemGrid/colors/cell_color = Color(0.1, 0.1, 0.14, 1)
-ItemGrid/colors/cursor_color = Color(1, 0.85, 0.35, 1)
-ItemGrid/colors/item_border_color = Color(0.55, 0.5, 0.38, 1)
-ItemGrid/colors/item_color = Color(0.19, 0.18, 0.24, 1)
+Dim/styles/panel = SubResource("menu_dim")
+ItemGrid/colors/border_color = Color(0.42, 0.37, 0.27, 1)
+ItemGrid/colors/cell_color = Color(0.07, 0.085, 0.15, 0.9)
+ItemGrid/colors/cursor_color = Color(1, 0.86, 0.52, 1)
+ItemGrid/colors/item_border_color = Color(0.8, 0.68, 0.44, 0.8)
+ItemGrid/colors/item_color = Color(0.14, 0.16, 0.28, 1)
 Label/colors/font_color = Color(0.92, 0.9, 0.84, 1)
-Panel/styles/panel = SubResource("StyleBoxFlat_vtaks")
+Panel/styles/panel = SubResource("menu_window")
 RichTextLabel/colors/default_color = Color(0.92, 0.9, 0.84, 1)
 RichTextLabel/font_sizes/normal_font_size = 17
+SkillNode/base_type = &"Button"
+SkillNode/styles/disabled = SubResource("skill_rest")
+SkillNode/styles/focus = SubResource("skill_ring")
+SkillNode/styles/hover = SubResource("skill_ring")
+SkillNode/styles/hover_pressed = SubResource("skill_ring")
+SkillNode/styles/normal = SubResource("skill_rest")
+SkillNode/styles/pressed = SubResource("skill_learned")
 TipPanel2/base_type = &"Panel"
-TipPanel2/styles/panel = SubResource("StyleBoxFlat_kvpfn")
+TipPanel2/styles/panel = SubResource("menu_tip")
 Title/base_type = &"Label"
-Title/colors/font_color = Color(1, 0.87, 0.5, 1)
+Title/colors/font_color = Color(1, 0.86, 0.52, 1)
+Title/colors/font_outline_color = Color(0.07, 0.035, 0.09, 1)
+Title/colors/font_shadow_color = Color(0, 0, 0, 0.6)
+Title/constants/outline_size = 8
+Title/constants/shadow_offset_x = 0
+Title/constants/shadow_offset_y = 3
 Title/font_sizes/font_size = 30
+
+[sub_resource type="Shader" id="Shader_soften"]
+code = "shader_type canvas_item;
+render_mode unshaded;
+
+uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear;
+uniform float amount : hint_range(0.0, 1.0) = 0.5;
+
+void fragment() {
+	vec2 near = SCREEN_PIXEL_SIZE * 0.5;
+	vec2 across = vec2(near.x, -near.y);
+	vec3 soft = texture(screen, SCREEN_UV + near).rgb + texture(screen, SCREEN_UV - near).rgb
+			+ texture(screen, SCREEN_UV + across).rgb + texture(screen, SCREEN_UV - across).rgb;
+	COLOR = vec4(mix(textureLod(screen, SCREEN_UV, 0.0).rgb, soft * 0.25, amount), 1.0);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_soften"]
+shader = SubResource("Shader_soften")
+shader_parameter/amount = 0.5
 
 [sub_resource type="StyleBoxFlat" id="boss_back"]
 bg_color = Color(0.07, 0.05, 0.07, 0.9)
@@ -135,7 +204,33 @@ border_color = Color(0.55, 0.45, 0.3, 1)
 [sub_resource type="StyleBoxFlat" id="boss_fill"]
 bg_color = Color(0.72, 0.08, 0.1, 1)
 
+[sub_resource type="Environment" id="Environment_look"]
+background_mode = 3
+glow_enabled = true
+glow_intensity = 0.85
+glow_bloom = 0.09
+glow_blend_mode = 1
+glow_hdr_threshold = 0.85
+adjustment_enabled = true
+adjustment_contrast = 1.06
+adjustment_saturation = 1.12
+
+[sub_resource type="Gradient" id="Gradient_vignette"]
+offsets = PackedFloat32Array(0, 0.55, 1)
+colors = PackedColorArray(0, 0, 0, 0, 0, 0, 0, 0, 0.01, 0.01, 0.04, 0.55)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_vignette"]
+gradient = SubResource("Gradient_vignette")
+width = 480
+height = 270
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1.04, 0.5)
+
 [node name="Game" type="GameRoot"]
+
+[node name="Look" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_look")
 
 [node name="LevelHost" type="Node2D" parent="."]
 
@@ -150,6 +245,21 @@ bg_color = Color(0.72, 0.08, 0.1, 1)
 [node name="Audio" type="AudioDirector" parent="." groups=["audio"]]
 
 [node name="UI" type="CanvasLayer" parent="."]
+
+[node name="Soften" type="ColorRect" parent="UI"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+material = SubResource("ShaderMaterial_soften")
+
+[node name="Vignette" type="TextureRect" parent="UI"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_vignette")
+expand_mode = 1
 
 [node name="Hud" parent="UI" instance=ExtResource("2_yqjtg")]
 anchors_preset = 15

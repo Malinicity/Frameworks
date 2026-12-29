@@ -656,7 +656,7 @@ row "echo_split" struct=378 { 379 string "echo.damage_scale" 380 string "" }
 row "echo_host" struct=378 { 379 string "echo.damage_scale" 380 string "" }
 end table
 table 401 "SkillScreen" of=382
-row "screen" struct=382 { 383 f64 46 384 f64 56 385 f64 104 386 f64 40 387 f64 76 388 f64 3 391 color ( 1 1 1 1 ) 392 color ( 0.95 0.95 0.75 1 ) 393 color ( 0.4 0.4 0.45 1 ) 394 color ( 0.6 0.2 0.2 1 ) 395 color ( 0.55 0.5 0.38 0.9 ) 396 string "res://scenes/ui/skills.tscn" 397 string "skills" 398 string "skill_unlock" 399 string "skill_refund" 400 string "skill_denied" }
+row "screen" struct=382 { 383 f64 50 384 f64 64 385 f64 100 386 f64 46 387 f64 76 388 f64 3 391 color ( 1 0.84 0.46 1 ) 392 color ( 0.9 0.93 1 1 ) 393 color ( 0.38 0.42 0.54 1 ) 394 color ( 0.55 0.22 0.27 1 ) 395 color ( 0.66 0.57 0.36 0.7 ) 396 string "res://scenes/ui/skills.tscn" 397 string "skills" 398 string "skill_unlock" 399 string "skill_refund" 400 string "skill_denied" }
 end table
 widget 460 "SkillTreeLayout"
 node 1 root Control "Root"
@@ -669,6 +669,7 @@ offsets 30 16 930 524
 mouse ignore
 node 4 under=1 NinePatchRect "Frame"
 offsets 26 12 934 528
+hidden
 texture "" "res://scenes/ui/frame.png"
 mouse ignore
 margins 56 56 56 56
@@ -701,76 +702,100 @@ node 13 under=1 Label "Domain"
 offsets 0 76 150 100
 mouse ignore
 node 14 under=1 Button "rush"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 15 under=1 Button "trailing_step"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 16 under=1 Button "twin_step"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 17 under=1 Button "shard_wake"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 18 under=1 Button "twin_wake"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 19 under=1 Button "shard"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 20 under=1 Button "seeking_shard"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 21 under=1 Button "prism_shards"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 22 under=1 Button "shard_step"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 23 under=1 Button "life_anchor"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 24 under=1 Button "blade_throw"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 25 under=1 Button "piercing_blade"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 26 under=1 Button "whirling_blade"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 27 under=1 Button "ricochet_blade"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 28 under=1 Button "echo"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 29 under=1 Button "mending_wisp"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 30 under=1 Button "purging_wisp"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 31 under=1 Button "quickening_wisp"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 32 under=1 Button "echo_strike"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 33 under=1 Button "echo_flurry"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 34 under=1 Button "echo_split"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 35 under=1 Button "stillness"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 36 under=1 Button "shard_storm"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 37 under=1 Button "echo_host"
-offsets 0 0 40 40
+offsets 0 0 46 46
+variation "SkillNode"
 on pressed 452
 node 38 under=1 Label "Name"
 offsets 60 278 600 310

@@ -1,4 +1,5 @@
 [gd_scene format=3]
+[ext_resource type="PackedScene" path="res://scenes/levels/soft_light.tscn" id="soft_light"]
 
 [ext_resource type="Texture2D" uid="uid://j0r51ixfaur4" path="res://assets/images/generated/decorations/animated_decorations/chest/chest_1.png" id="1_4xu71"]
 [ext_resource type="Texture2D" uid="uid://b0l066plnlwo5" path="res://assets/images/generated/decorations/animated_decorations/chest/chest_2.png" id="2_7efg1"]
@@ -118,3 +119,9 @@ collision_mask = 0
 [node name="Shape" type="CollisionShape2D" parent="Area"]
 position = Vector2(0, -16)
 shape = SubResource("CircleShape2D_2ku5w")
+
+[node name="Glow" parent="." instance=ExtResource("soft_light")]
+position = Vector2(0, -16)
+color = Color(1, 0.84, 0.45, 1)
+energy = 0.35
+texture_scale = 0.45

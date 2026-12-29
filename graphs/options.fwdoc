@@ -2,7 +2,7 @@ frameworks-document 20
 catalog core 1
 document 9f09d4161225607d4b3f488febab720c
 graphs next=21
-symbols next=654
+symbols next=679
 library "Options"
 variable 148 class=137 mutable "page" enum=559 @560
 variable 149 class=137 mutable "rows" object=98 null
@@ -416,6 +416,19 @@ case 617 2 "Armor" origin=8
 case 618 3 "Trinket" origin=9
 case 619 4 "Consumable" origin=10
 end enum
+enum 656 "ResourceLoader.CacheMode" next=0 native
+case 657 0 "CACHE_MODE_IGNORE"
+case 658 1 "CACHE_MODE_REUSE"
+case 659 2 "CACHE_MODE_REPLACE"
+case 660 3 "CACHE_MODE_IGNORE_DEEP"
+case 661 4 "CACHE_MODE_REPLACE_DEEP"
+end enum
+enum 668 "PackedScene.GenEditState" next=0 native
+case 669 0 "GEN_EDIT_STATE_DISABLED"
+case 670 1 "GEN_EDIT_STATE_INSTANCE"
+case 671 2 "GEN_EDIT_STATE_MAIN"
+case 672 3 "GEN_EDIT_STATE_MAIN_INHERITED"
+end enum
 class 137 "OptionsMenu" base=95
 implements 1
 class 144 "OptionEntry" base=97
@@ -648,7 +661,7 @@ row "c2" struct=145 { 146 string "Creator of the course game RPG New" }
 row "c3" struct=145 { 146 string "Interface frames: PIPOSCHPATZ (CC BY 4.0)" }
 row "c4" struct=145 { 146 string "Icons: Matt Firth (shikashipx) and game-icons.net" }
 row "c5" struct=145 { 146 string "Sound effects and music: Leohpaz (Minifantasy Dungeon Audio Pack, RPG Essentials SFX Free)" }
-row "c6" struct=145 { 146 string "Music (CC0, OpenGameArt): The Fun Run, Insect Factory, Squashin' Bugs" }
+row "c6" struct=145 { 146 string "Music (CC0, OpenGameArt): idle chambers, Lonely Village, Castle Cellar, Sirens in Darkness (The Cynic Project / pixelsp)" }
 row "c7" struct=145 { 146 string "Ambience (CC0, OpenGameArt): Loopable Dungeon Ambience, Dark Cavern Ambient, Dungeon Ambience" }
 row "c8" struct=145 { 146 string "Fonts: The Nerko One Project Authors and The Syne Project Authors (SIL OFL 1.1)" }
 row "c9" struct=145 { 146 string "Made with Frameworks and Godot Engine" }
@@ -793,6 +806,10 @@ end function
 function 516 revision=8994761394394881562 pure "get_viewport"
 output 515 515 "result" object=108 none
 end function
+function 678 revision=16982952530072454995 pure "get_node_or_null"
+input 676 676 "path" path ""
+output 677 677 "result" object=106 none
+end function
 end native
 native 107 class "SceneTree"
 ancestor "MainLoop"
@@ -859,6 +876,28 @@ end native
 native 613 script "AbilitySystemComponent" "" "" "Node"
 ancestor "Node"
 ancestor "Object"
+end native
+native 654 singleton "ResourceLoader"
+ancestor "Object"
+function 666 revision=16506022907175941136 "load"
+input 662 662 "path" string ""
+input 663 663 "type_hint" string "" optional
+input 664 664 "cache_mode" enum=656 @658 optional
+output 665 665 "result" object=655 none
+end function
+end native
+native 655 class counted "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 667 class counted "PackedScene"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+function 675 revision=10570345039749454118 "instantiate"
+input 673 673 "edit_state" enum=668 @669 optional
+output 674 674 "result" object=106 none
+end function
 end native
 graph 0 "Event Graph"
 counters nodes=35 edges=0 frames=0
@@ -937,7 +976,7 @@ place 0 80 120
 place 1 0 0
 end graph
 graph 6 "OptionsMenu.build"
-counters nodes=69 edges=123 frames=0
+counters nodes=80 edges=146 frames=0
 node 0 entry=165 character
 node 1 set=148 character
 node 2 call=210 character
@@ -946,10 +985,6 @@ node 4 cast:106:0 character
 node 5 set=150 character
 node 6 do:error character with #0  string "Menus: there is no GameSettings in group settings."
 node 7 call=239 character with p236  enum=214 @230
-node 8 do:create:101 character
-node 9 call=208 character
-node 10 set=253 character with value  color ( 0.02 0.02 0.06 0.92 )
-node 11 call=239 character with p236  enum=214 @230
 node 12 do:create:98 character
 node 13 call=208 character
 node 14 call=239 character with p236  enum=214 @230
@@ -957,8 +992,6 @@ node 15 set=240 character with value  f64 140
 node 16 set=241 character with value  f64 -140
 node 17 set=242 character with value  f64 10
 node 18 set=243 character with value  f64 -10
-node 20 call=173 character
-node 21 set=244 character with value  name "Title"
 node 22 do:create:100 character
 node 23 set=247 character with value  i64 3
 node 24 set=269 character with value  bool true
@@ -1003,6 +1036,17 @@ node 65 set=254 character with value  string "Select a binding to change it."
 node 66 same:enum=559 character with right  enum=559 @561
 node 67 same:enum=559 character with right  enum=559 @560
 node 68 switch=559 character
+node 69 call=666 character with p662  string "res://scenes/ui/menu_backdrop.tscn"
+node 70 call=675 character
+node 71 call=666 character with p662  string "res://scenes/ui/menu_heading.tscn"
+node 72 call=675 character
+node 73 call=678 character with p676  path "Text"
+node 74 cast:655:667 character
+node 75 call=208 character
+node 76 cast:655:667 character
+node 77 call=208 character
+node 78 cast:106:96 character
+node 79 set=254 character
 edge 1 0.next -> 1.enter
 edge 3 2.p209 -> 3.target
 edge 4 1.next -> 3.enter
@@ -1012,14 +1056,6 @@ edge 7 4.next -> 5.enter
 edge 8 4.result -> 5.value
 edge 9 4.false -> 6.enter
 edge 10 5.next -> 7.enter
-edge 11 7.next -> 8.enter
-edge 12 8.next -> 9.enter
-edge 13 8.#0 -> 9.p205
-edge 14 9.next -> 10.enter
-edge 15 8.#0 -> 10.target
-edge 16 10.next -> 11.enter
-edge 17 8.#0 -> 11.target
-edge 18 11.next -> 12.enter
 edge 19 12.next -> 13.enter
 edge 20 12.#0 -> 13.p205
 edge 21 13.next -> 14.enter
@@ -1033,12 +1069,6 @@ edge 28 12.#0 -> 17.target
 edge 29 17.next -> 18.enter
 edge 30 12.#0 -> 18.target
 edge 35 33.result -> 32.false
-edge 36 18.next -> 20.enter
-edge 37 12.#0 -> 20.p174
-edge 38 32.result -> 20.p175
-edge 39 20.next -> 21.enter
-edge 40 20.p176 -> 21.target
-edge 41 21.next -> 22.enter
 edge 42 22.next -> 23.enter
 edge 43 22.#0 -> 23.target
 edge 44 23.next -> 24.enter
@@ -1115,6 +1145,29 @@ edge 120 68.p560 -> 38.enter
 edge 121 68.p561 -> 41.enter
 edge 122 68.p562 -> 57.enter
 edge 123 0.p166 -> 1.value
+edge 124 7.next -> 69.enter
+edge 125 69.next -> 74.enter
+edge 126 69.p665 -> 74.value
+edge 127 74.next -> 70.enter
+edge 128 74.result -> 70.target
+edge 129 70.next -> 75.enter
+edge 130 70.p674 -> 75.p205
+edge 131 75.next -> 12.enter
+edge 132 18.next -> 71.enter
+edge 133 71.next -> 76.enter
+edge 134 71.p665 -> 76.value
+edge 135 76.next -> 72.enter
+edge 136 76.result -> 72.target
+edge 137 72.next -> 77.enter
+edge 138 12.#0 -> 77.target
+edge 139 72.p674 -> 77.p205
+edge 140 72.p674 -> 73.target
+edge 141 77.next -> 78.enter
+edge 142 73.p677 -> 78.value
+edge 143 78.next -> 79.enter
+edge 144 78.result -> 79.target
+edge 145 32.result -> 79.value
+edge 146 79.next -> 22.enter
 layout
 place 0 80 120
 place 1 0 0
@@ -1124,10 +1177,6 @@ place 4 0 0
 place 5 0 0
 place 6 0 0
 place 7 0 0
-place 8 0 0
-place 9 0 0
-place 10 0 0
-place 11 0 0
 place 12 0 0
 place 13 0 0
 place 14 0 0
@@ -1135,8 +1184,6 @@ place 15 0 0
 place 16 0 0
 place 17 0 0
 place 18 0 0
-place 20 0 0
-place 21 0 0
 place 22 0 0
 place 23 0 0
 place 24 0 0
@@ -1181,6 +1228,17 @@ place 65 0 0
 place 66 1000 1000
 place 67 1000 1100
 place 68 1400 1000
+place 69 400 900
+place 70 700 900
+place 71 400 1200
+place 72 700 1200
+place 73 1000 1300
+place 74 550 900
+place 75 850 900
+place 76 550 1200
+place 77 850 1200
+place 78 1150 1200
+place 79 1400 1200
 end graph
 graph 7 "OptionsMenu.add_entry"
 counters nodes=23 edges=51 frames=0

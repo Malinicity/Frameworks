@@ -1,4 +1,5 @@
 [gd_scene format=3]
+[ext_resource type="PackedScene" path="res://scenes/levels/soft_light.tscn" id="soft_light"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hgamy"]
 radius = 6.0
@@ -26,3 +27,9 @@ monitorable = false
 
 [node name="Shape" type="CollisionShape2D" parent="Reach"]
 shape = SubResource("CircleShape2D_hlrmm")
+
+[node name="Glow" parent="." instance=ExtResource("soft_light")]
+position = Vector2(0, -10)
+color = Color(0.8, 0.9, 1, 1)
+energy = 0.4
+texture_scale = 0.25

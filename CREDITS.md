@@ -12,6 +12,7 @@ authors, and no licence of this repository covers them.
 | Graphics, animations, tiles and icons of the course | Alex Dev, the Udemy course "RPG New" and its game (unityalexdev.com) | Attribution |
 | Interface frames | PIPOSCHPATZ | CC BY 4.0 |
 | Icons | Matt Firth (shikashipx) and game-icons.net | Attribution |
+| Skill and map glyphs (`assets/images/glyphs`) | Drawn for Bravery | Original to this game |
 
 ## Fonts
 
@@ -32,3 +33,7 @@ authors, and no licence of this repository covers them.
 | `dungeon_loop` | https://opengameart.org/content/loopable-dungeon-ambience | CC0 |
 | `dark_cavern` | https://opengameart.org/content/dark-cavern-ambient | CC0 |
 | `dungeon` | https://opengameart.org/content/dungeon-ambience | CC0 |
+| `idle_chambers` (main theme) | The Cynic Project / pixelsp, https://opengameart.org/content/idle-chambers | CC0 |
+| `lonely_village` | https://opengameart.org/content/sad-rpg-theme-lonely-village | CC0 |
+| `castle_cellar` | https://opengameart.org/content/castle-cellar | CC0 |
+| `sirens_in_darkness` | https://opengameart.org/content/sirens-in-darkness | CC0 |
