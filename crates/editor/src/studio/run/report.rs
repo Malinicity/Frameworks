@@ -82,9 +82,12 @@ impl Studio {
             lines = self.faults(&log).into_iter().chain(lines).collect();
             let all: Vec<&str> = log.lines().collect();
             let from = all.len().saturating_sub(200);
-            lines.extend(all.iter().skip(from).map(|held| Line {
-                target: self.written_at(held),
-                ..note((*held).to_owned())
+            lines.extend(all.iter().skip(from).map(|held| {
+                let (text, target) = self.told_at(held);
+                Line {
+                    target,
+                    ..note(text)
+                }
             }));
         }
         lines

@@ -30,7 +30,7 @@ pub use flow::{Flow, OUTPUTS};
 pub use fragment::Fragment;
 pub(crate) use fragment::FramePaste;
 pub use frame::{CommentFrame, FrameId, FrameRect, MembershipEdit};
-pub use gather::{Gather, MAX_SEVERAL, Several};
+pub use gather::{Gather, MAX_SEVERAL, Several, lacks_text};
 pub use given::Given;
 pub use kind::Kind;
 pub use listen::{Listen, Tie};

@@ -209,11 +209,12 @@ fn chosen_engine(value: &str) -> Result<Option<PathBuf>, String> {
         return Err(String::from("The engine must be the Godot executable file"));
     }
     let said = version(&path)?;
-    if said.starts_with(VERSION) {
-        Ok(Some(path))
-    } else {
-        Err(["This is not Godot ", VERSION, " · it says `", &said, "`"].concat())
+    // The same rule a build applies, so what is saved here can compile.
+    if builder::supported_engine(&said) {
+        return Ok(Some(path));
     }
+    let needed = ["Godot ", VERSION, " stable is required"].concat();
+    Err([&needed, " · it says `", &said, "`"].concat())
 }
 
 fn chosen_project(value: &str) -> Result<Option<PathBuf>, String> {

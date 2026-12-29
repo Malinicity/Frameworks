@@ -31,6 +31,13 @@ impl Studio {
         if self.files.dialog.is_some() {
             return Task::none();
         }
+        // A document of Frameworks is opened, as File > Open Document does.
+        if file
+            .extension()
+            .is_some_and(|held| held.eq_ignore_ascii_case("fwdoc"))
+        {
+            return self.open_path(file);
+        }
         let Some(folder) = self.project_folder() else {
             self.status = NO_PROJECT;
             return Task::none();

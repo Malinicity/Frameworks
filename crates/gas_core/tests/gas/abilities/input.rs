@@ -69,6 +69,24 @@ fn a_press_starts_one_more_execution_and_reaches_the_running_ones() -> Outcome {
     Ok(())
 }
 
+/// As Unreal does, and as GAS_Engine's guide says: a press on an idle ability
+/// tries to start it, whatever its instancing.
+#[test]
+fn a_press_starts_an_idle_non_instanced_ability_and_reaches_it_while_it_runs() -> Outcome {
+    let mut rig = small()?;
+    let script = Script::waiting();
+    let mut definition = ability(&script);
+    definition.instancing_policy = InstancingPolicy::NonInstanced;
+    let handle = rig.give_with(definition, slot(2))?;
+    rig.world.press(rig.actor, 2);
+    assert_eq!(rig.active(handle), 1);
+    assert_eq!(script.told(Step::ActivePressed), 0);
+    rig.world.press(rig.actor, 2);
+    assert_eq!(rig.active(handle), 1);
+    assert_eq!(script.told(Step::ActivePressed), 1);
+    Ok(())
+}
+
 #[test]
 fn a_slot_is_rebound_and_cleared() -> Outcome {
     let mut rig = small()?;

@@ -61,21 +61,17 @@ fn typed(
     [name, "_ex(", &sent, ")", &chosen, ".done()"].concat()
 }
 
-/// Whether the binding has the methods of this value type as they are.
-const fn is_vector(of: Builtin) -> bool {
-    matches!(
-        of,
-        Builtin::Vector2
-            | Builtin::Vector2i
-            | Builtin::Vector3
-            | Builtin::Vector3i
-            | Builtin::Vector4
-            | Builtin::Vector4i
-    )
-}
-
-fn of_vector(owner: &NativeClass) -> bool {
-    Builtin::of_label(&owner.name).is_some_and(is_vector)
+/// Whether the binding's inner type has every method of this value type, over
+/// what the program holds as it is. It lacks some of a name and of a path, a
+/// text is held as one of Rust's own and a callable takes any number of
+/// values: all these are called by name.
+fn is_typed(owner: &NativeClass) -> bool {
+    Builtin::of_label(&owner.name).is_some_and(|of| {
+        !matches!(
+            of,
+            Builtin::StringName | Builtin::NodePath | Builtin::Callable
+        )
+    })
 }
 
 /// What the binding calls the functions of a value type of the engine.
@@ -95,7 +91,7 @@ fn is_exposed(owner: &NativeClass, name: &str) -> bool {
             name,
             "chr" | "humanize_size" | "num" | "num_int64" | "num_scientific" | "num_uint64"
         ),
-        "Basis" => name == "looking_at",
+        "Basis" | "Transform3D" => name == "looking_at",
         _ => owner.sort != NativeSort::Builtin,
     }
 }
@@ -241,11 +237,23 @@ fn text(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>, site: &str) -> (String
             let chooses = is_exposed(owner, &what.name);
             if let (NativeSort::Builtin, Some(atom)) = (&owner.sort, held.receiver) {
                 let place = cx.seen(atom);
-                if of_vector(owner) {
+                if is_typed(owner) {
                     let call = typed((owner, &what.name), &what.args, given, chooses);
-                    let inner = inner(&owner.name);
-                    let path = ["godot::builtin::inner::Inner", inner, "::from_outer(&"].concat();
-                    return ([&path, &place, ").", &call].concat(), None);
+                    // What the binding has on the type itself, its inner one lacks.
+                    let on = if chooses {
+                        [&place, "."].concat()
+                    } else {
+                        let inner = inner(&owner.name);
+                        [
+                            "godot::builtin::inner::Inner",
+                            inner,
+                            "::from_outer(&",
+                            &place,
+                            ").",
+                        ]
+                        .concat()
+                    };
+                    return ([on, call].concat(), None);
                 }
                 let args = ["&[", &loose().join(", "), "]"].concat();
                 let held = [&place, ".to_variant().call(", &name, ", ", &args, ")"].concat();
@@ -331,7 +339,7 @@ fn needs_traits(tools: bool, owner: &NativeClass, held: &Use<'_>) -> bool {
     loose |= matches!(owner.sort, NativeSort::Script { .. });
     let called = match owner.sort {
         NativeSort::Singleton => !free,
-        NativeSort::Builtin => !free && !of_vector(owner),
+        NativeSort::Builtin => !free && !is_typed(owner),
         _ => false,
     };
     let given = what.args.iter().zip(held.args);

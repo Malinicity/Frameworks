@@ -151,12 +151,16 @@ impl World {
             return;
         };
         let instancing = grant.definition.instancing_policy;
+        // Asked before the running ones hear the press, so one that ends on it
+        // does not start again.
+        let idle = grant.instances.iter().all(|held| held.run.is_none());
         if instancing == InstancingPolicy::PerActor {
             self.call_instance(handle, 0, |ability, cx| ability.input_pressed(cx));
             return;
         }
         self.each_run(handle, |ability, cx| ability.active_input_pressed(cx));
-        if instancing == InstancingPolicy::PerExecution {
+        // A per-execution grant starts one more however many run already.
+        if instancing == InstancingPolicy::PerExecution || idle {
             // The refusal is announced to the listeners.
             let _refused = self.try_activate(handle, ActivationContext::default());
         }

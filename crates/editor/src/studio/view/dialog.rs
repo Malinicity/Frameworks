@@ -144,7 +144,7 @@ impl Studio {
             } => confirm(
                 path,
                 matches!(expect, Expect::Matches(_)),
-                *outside,
+                outside.then(|| self.project_folder().is_some()),
                 buttons,
             ),
             Dialog::About => about::about(buttons),
@@ -280,7 +280,7 @@ impl Studio {
 fn confirm(
     path: &std::path::Path,
     replace: bool,
-    outside: bool,
+    outside: Option<bool>,
     buttons: Buttons,
 ) -> Element<'_, Message> {
     let mut body = column![
@@ -295,10 +295,12 @@ fn confirm(
             "A file with this name already exists. Saving here replaces its content.",
         ));
     }
-    if outside {
-        body = body.push(message_text(
-            "This location is outside the folder Frameworks was started in.",
-        ));
+    if let Some(project) = outside {
+        body = body.push(message_text(if project {
+            "This location is outside the folder of the project."
+        } else {
+            "This location is outside the folder Frameworks was started in."
+        }));
     }
     let accept = if replace { "Replace" } else { "Save here" };
     card(

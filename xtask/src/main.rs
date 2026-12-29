@@ -270,7 +270,7 @@ fn run(runner: &mut Runner) -> io::Result<()> {
             Ok(())
         }
         _ => Err(failure(
-            "usage: cargo xtask visual|lint|check|test|verify|export [--godot PATH] [--templates PATH] | editor [--godot PATH] [--open] | package [--godot PATH] | installer [--godot PATH]",
+            "usage: cargo xtask visual | lint|check|test|verify [--godot PATH] | export [--godot PATH] [--templates PATH] | editor [--godot PATH] [--open] | package [--godot PATH] | installer [--godot PATH]",
         )),
     }
 }

@@ -38,6 +38,8 @@ The ability returns `Flow::Waiting`; when the wait ends the world calls `Ability
 - Components and node methods are `World` methods; there is one world per process, so nothing is
   parked between frames (`World::park` of the original is the host swap).
 - An effect with `ExecuteImmediatelyOnUninhibit` also ticks on first application, as the original did.
+- A press on a `NonInstanced` ability with no run going tries to activate it, as in Unreal and as
+  GAS_Engine's guide says; GAS_Engine's code did not. While it runs, a press only reaches the run.
 - A replicated current value stands until a local write.
 - `share_attributes`, the editor plugins, the debugger channel and every GDScript tool are not
   ported: the Frameworks editor reads the same readings.

@@ -47,7 +47,7 @@ fn a_run_is_activated_installed_and_only_then_launched() -> Outcome {
         studio.status
     );
     assert_eq!(studio.workspace.source(None), Some(revision));
-    assert_eq!(studio.build.profile_label(), "Debug  ▾");
+    assert_eq!(studio.build.profile_label(), "Debug");
 
     let activated = committal.run();
     let Next::Install(installation) = studio.committed(token, activated) else {

@@ -117,9 +117,9 @@ fn the_demonstration_is_a_document_the_compiler_accepts() -> Outcome {
 #[test]
 fn the_profile_is_chosen_and_a_build_that_is_not_running_cannot_be_canceled() -> Outcome {
     let mut studio = sample()?;
-    assert_eq!(studio.build.profile_label(), "Debug  ▾");
+    assert_eq!(studio.build.profile_label(), "Debug");
     drop(studio.update(Message::Build(Msg::Profile)));
-    assert_eq!(studio.build.profile_label(), "Release  ▾");
+    assert_eq!(studio.build.profile_label(), "Release");
     drop(studio.update(Message::Build(Msg::Cancel)));
     assert!(!studio.build.building());
     Ok(())

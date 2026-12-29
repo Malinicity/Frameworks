@@ -132,6 +132,18 @@ impl State {
         matches!(self.phase, Phase::Installing(..))
     }
 
+    /// What the last check of the environment answered; none until one ran.
+    pub(in crate::studio) const fn ready(&self) -> Option<bool> {
+        if self.blocked.is_some() {
+            return Some(false);
+        }
+        match self.phase {
+            Phase::Ready(_) => Some(true),
+            Phase::NeedsAction(_) | Phase::Failed(_) => Some(false),
+            _ => None,
+        }
+    }
+
     /// Whether a setup or its verification is using the build folder.
     pub(in crate::studio) const fn holds_builds(&self) -> bool {
         matches!(self.phase, Phase::Installing(..) | Phase::Verifying(_))

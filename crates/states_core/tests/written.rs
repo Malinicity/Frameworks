@@ -690,3 +690,88 @@ fn a_written_tree_says_what_it_reads_of_its_actor() -> Outcome {
     assert!(quests.count() > 0);
     Ok(())
 }
+
+/// As Unreal does: a rule that jumps into a group asks for what the group
+/// asks, whether the group is entered by it or holds the actor already.
+#[test]
+fn a_rule_into_a_group_asks_for_what_the_group_asks() -> Outcome {
+    let mut world = World::new(WorldConfig {
+        limits: Limits::default(),
+        table: table()?,
+        random: Box::new(Quiet),
+    })
+    .map_err(|_| "the world")?;
+    let owner = world.spawn(&EntitySetup::default()).map_err(|_| "spawn")?;
+    let invited = table()?.find("Is.Invited").ok_or("no tag")?;
+    let code = written::TREES.iter().find(|code| code.name() == "Gate");
+    let bound = Compiled::bind(*code.ok_or("no gate")?, &table()?)?;
+    let mut gate: CompiledTree =
+        Instance::with_scope(bound, Board::default(), 0, GasScope::default());
+    let leaf = |gate: &CompiledTree| gate.active().last().copied();
+    let (step, knock) = (EventId(0), EventId(1));
+    let (outside, porch, hall) = (Some(StateId(1)), Some(StateId(3)), Some(StateId(4)));
+    gate.start(&mut actor(&mut world, owner))?;
+    assert_eq!(leaf(&gate), outside);
+
+    gate.post(step)?;
+    let report = gate.tick(0.1, &mut actor(&mut world, owner))?;
+    assert_eq!(report.unhandled, Some(step), "not invited");
+    assert_eq!(leaf(&gate), outside);
+
+    world.add_tag(owner, invited);
+    gate.post(knock)?;
+    gate.tick(0.1, &mut actor(&mut world, owner))?;
+    assert_eq!(leaf(&gate), porch);
+
+    world.remove_tag(owner, invited);
+    gate.post(step)?;
+    let report = gate.tick(0.1, &mut actor(&mut world, owner))?;
+    assert_eq!(report.unhandled, Some(step), "no longer invited");
+    assert_eq!(leaf(&gate), porch, "nobody is put out");
+
+    world.add_tag(owner, invited);
+    gate.post(step)?;
+    gate.tick(0.1, &mut actor(&mut world, owner))?;
+    assert_eq!(leaf(&gate), hall);
+    Ok(())
+}
+
+/// A tree run by a state asks its own states only: the caller holds the actor
+/// already.
+#[test]
+fn a_rule_of_a_tree_that_is_run_does_not_ask_the_caller_again() -> Outcome {
+    let mut world = World::new(WorldConfig {
+        limits: Limits::default(),
+        table: table()?,
+        random: Box::new(Quiet),
+    })
+    .map_err(|_| "the world")?;
+    let owner = world.spawn(&EntitySetup::default()).map_err(|_| "spawn")?;
+    let tag = |name: &str| table()?.find(name).ok_or("no tag");
+    let (dressed, invited) = (tag("Is.Dressed")?, tag("Is.Invited")?);
+    let code = written::TREES.iter().find(|code| code.name() == "Party");
+    let bound = Compiled::bind(*code.ok_or("no party")?, &table()?)?;
+    let mut party: CompiledTree =
+        Instance::with_scope(bound, Board::default(), 0, GasScope::default());
+    let leaf = |party: &CompiledTree| party.active().last().copied();
+    let (step, knock) = (EventId(0), EventId(1));
+    world.add_tag(owner, dressed);
+    party.start(&mut actor(&mut world, owner))?;
+    assert_eq!(leaf(&party), Some(StateId(3)), "outside");
+
+    world.add_tag(owner, invited);
+    party.post(knock)?;
+    party.tick(0.1, &mut actor(&mut world, owner))?;
+    assert_eq!(leaf(&party), Some(StateId(5)), "porch");
+
+    world.remove_tag(owner, dressed);
+    party.post(step)?;
+    party.tick(0.1, &mut actor(&mut world, owner))?;
+    assert_eq!(leaf(&party), Some(StateId(6)), "hall");
+
+    // Its root is entered again without asking the state that runs it.
+    party.post(EventId(2))?;
+    party.tick(0.1, &mut actor(&mut world, owner))?;
+    assert_eq!(leaf(&party), Some(StateId(3)), "outside again");
+    Ok(())
+}

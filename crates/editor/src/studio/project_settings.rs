@@ -139,7 +139,13 @@ fn unread(why: &str) -> String {
 }
 
 fn unsaved(error: StoreError) -> String {
-    ["Cannot save project.godot: ", error.message()].concat()
+    // A game that runs from Frameworks keeps project.godot from being written until it stops.
+    let held = match error {
+        // The message before it already ends its own sentence.
+        StoreError::Denied => " Stop the game if it is running: its run holds the file",
+        _ => "",
+    };
+    ["Cannot save project.godot: ", error.message(), held].concat()
 }
 
 /// The settings file of the project in `root`, unless a link leads elsewhere.

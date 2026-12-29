@@ -96,7 +96,12 @@ impl Tree<'_> {
             &target,
             ")) {\n",
         ]);
-        let guard = condition.map_or_else(String::new, |condition| text(&[&condition, " && "]));
+        // Asked before the path is chosen, so a refused rule draws nothing.
+        let guard: String = condition
+            .into_iter()
+            .chain(self.call_above(to))
+            .map(|asked| text(&[&asked, " && "]))
+            .collect();
         text(&[
             "    if ",
             &guard,

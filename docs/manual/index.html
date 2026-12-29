@@ -875,7 +875,7 @@ cargo run --locked -p editor</code></pre>
 <tr><td><span class="ui">Empty keeps the open project · Close Project closes it</span></td><td>Clearing the field does not close the project.</td></tr>
 <tr><td><span class="ui">Cannot read project.godot: …</span></td><td>The folder is not a readable Godot project.</td></tr>
 </tbody></table></div>
-<p>When you press <span class="ui">Save</span>, the chosen file is run with <code>--version</code> (8 seconds at most). It is refused with <span class="ui">The engine must be the Godot executable file</span>, <span class="ui">The file could not be started</span>, <span class="ui">The file did not answer to --version</span> or <span class="ui">This is not Godot 4.8 · it says `…`</span>. After saving you see <span class="ui">Preferences saved · they apply to the next Build and Run</span> or <span class="ui">Preferences unchanged</span>. Changing the engine discards the earlier environment check and catalog in use.</p>
+<p>When you press <span class="ui">Save</span>, the chosen file is run with <code>--version</code> (8 seconds at most). It is refused with <span class="ui">The engine must be the Godot executable file</span>, <span class="ui">The file could not be started</span>, <span class="ui">The file did not answer to --version</span> or <span class="ui">Godot 4.8 stable is required · it says `…`</span>. After saving you see <span class="ui">Preferences saved · they apply to the next Build and Run</span> or <span class="ui">Preferences unchanged</span>. Changing the engine discards the earlier environment check and catalog in use.</p>
 <p>Choose a stable release (<code>4.8.stable</code> or a 4.8 patch release): building requires one. When no usable engine is chosen, Build and Run say <span class="ui">Choose the Godot 4.8 executable in File &gt; Preferences to build and run the game</span> or <span class="ui">The engine chosen in Settings is not a file · open File &gt; Preferences</span>. A chosen engine that is not a file is not replaced by the environment variable.</p>
 <h3 id="p-first-launch--pref-errors">When preferences cannot be saved<a class="anchor" href="#p-first-launch--pref-errors">¶</a></h3>
 <p>Frameworks never overwrites a preferences file that changed behind its back. You may see <span class="ui">Preferences changed on disk and were not written · reload them in File &gt; Preferences</span>, <span class="ui">The preferences file is of another version · it is kept until preferences are reloaded</span>, <span class="ui">Another program is using the preferences file · reload preferences to save them</span> or <span class="ui">The preferences file could not be read · reload preferences to save them</span>. Press <span class="ui">Reload</span> (the open project is kept).</p>
@@ -1138,7 +1138,7 @@ entry graphs/main.fwdoc</code></pre>
 
 <h2 id="p-projects--settings">Project Settings<a class="anchor" href="#p-projects--settings">¶</a></h2>
 <p><span class="ui">File › Project Settings…</span> sets the name, the main scene, the <a href="#p-projects--input-map">input actions</a> and the <a href="#p-gas-graphs--link-capacity">world capacity</a> of the open project, as <code>project.godot</code> keeps them. The main scene is a <code>.tscn</code> or <code>.scn</code> file of the project, or <span class="ui">Not set</span>. <span class="ui">Save</span> or <kbd>Enter</kbd> writes only what you changed and leaves every other line as it was; <span class="ui">Cancel</span> writes nothing. <kbd>Esc</kbd> also cancels: while the name field has the keyboard, the first press leaves the field and the second closes the dialog.</p>
-<p>Nothing is written, and the dialog says why, for an empty name, for a file that cannot be read or written, for one that changed outside the editor since the dialog opened, and while a build or a write in the project is in progress.</p>
+<p>Nothing is written, and the dialog says why, for an empty name, for a file that cannot be read or written, for one that changed outside the editor since the dialog opened, and while a build or a write in the project is in progress. On Windows, a game running from Frameworks holds <code>project.godot</code>, so stop it first: the dialog says <span class="ui">Cannot save project.godot: …</span> and <span class="ui">Stop the game if it is running: its run holds the file</span>.</p>
 
 <h3 id="p-projects--input-map">Input Map<a class="anchor" href="#p-projects--input-map">¶</a></h3>
 <p>The <span class="ui">Input Map</span> section lists the input actions of <code>project.godot</code>. Built-in <code>ui_</code> actions appear only if the file declares them.</p>
@@ -1201,7 +1201,7 @@ entry graphs/main.fwdoc</code></pre>
 <tr><td><span class="ui">Save</span> (with the hint <span class="ui">Ctrl+S</span>)</td><td>Saves the document in front.</td><td><span class="ui">File › Save</span></td></tr>
 <tr><td>Undo and Redo arrows</td><td>Dimmed when there is nothing to undo or redo.</td><td><span class="ui">Edit › Undo</span>, <span class="ui">Redo</span></td></tr>
 <tr><td><span class="ui">Validate</span></td><td>Says in the status line whether the document has findings. The findings are listed in the <span class="ui">Diagnostics</span> panel.</td><td><span class="ui">Graph › Validate Graph</span></td></tr>
-<tr><td><span class="ui">Build:</span> <span class="ui">Debug ▾</span> / <span class="ui">Release ▾</span></td><td>Each click switches the build profile between Debug and Release. See<a href="#p-build-run">Compile, build and run</a>.</td><td>—</td></tr>
+<tr><td><span class="ui">Build:</span> <span class="ui">Debug</span> / <span class="ui">Release</span></td><td>Each click switches the build profile between Debug and Release. See<a href="#p-build-run">Compile, build and run</a>.</td><td>—</td></tr>
 <tr><td><span class="ui">Run</span></td><td>Builds if needed and starts the game in Godot. Highlighted and disabled while the game runs.</td><td><span class="ui">Debug › Run</span></td></tr>
 <tr><td><span class="ui">Stop</span></td><td>Stops a run. Enabled only while a run is active.</td><td><span class="ui">Debug › Stop</span></td></tr>
 <tr><td>Build state text</td><td>One of <span class="ui">Not compiled</span>, <span class="ui">Compiling…</span>, <span class="ui">Building…</span>, <span class="ui">Activating…</span>, <span class="ui">Installing…</span>, <span class="ui">Exporting…</span>, <span class="ui">Compiled</span>, <span class="ui">Compiled with warnings</span>, <span class="ui">Built</span>, <span class="ui">Built with warnings</span>, <span class="ui">Built · not installed</span>, <span class="ui">Built · installation failed</span>, <span class="ui">Build failed</span>, <span class="ui">Build canceled</span>, <span class="ui">Refused</span>, <span class="ui">Superseded</span>, <span class="ui">Stale</span> (the document changed since it was compiled).</td><td>—</td></tr>
@@ -1216,7 +1216,7 @@ entry graphs/main.fwdoc</code></pre>
 <h2 id="p-interface--center">Tabs, navigation bar and canvas<a class="anchor" href="#p-interface--center">¶</a></h2>
 <h3 id="p-interface--tabs">Graph tabs<a class="anchor" href="#p-interface--tabs">¶</a></h3>
 <p>A <dfn>tab</dfn> shows one graph. The strip holds graphs of every open document; the document name appears on each tab when more than one document is open, and a dot marks a document with unsaved changes. Click a tab to bring it forward, <span class="ui">×</span> to close it. Closing a tab never deletes a graph. Closing the last tab of a document closes the document, asking first if it has unsaved changes. The strip scrolls sideways when it is full.</p>
-<div class="admonition limit"><p class="title">Not available</p><p>The <span class="ui">+</span> button after the last tab is disabled. To open a graph, click it in the Explorer. To create one, use <span class="ui">Graph › Graphs › New Graph…</span>.</p></div>
+<p>The <span class="ui">+</span> button after the last tab creates a graph, as <span class="ui">Graph › Graphs › New Graph…</span> does. To open an existing graph, click it in the Explorer.</p>
 <h3 id="p-interface--crumbs">Navigation bar<a class="anchor" href="#p-interface--crumbs">¶</a></h3>
 <p>Under the tabs: <span class="ui">‹</span> and <span class="ui">›</span> go back and forward through the places you visited, then the document name and graph name. At the right: focus on the graph (hides the side panels and the dock), frame all nodes, snap to grid (highlighted when on), zoom out, the zoom percentage (click it to return to 100%) and zoom in.</p>
 <h3 id="p-interface--canvas">Canvas<a class="anchor" href="#p-interface--canvas">¶</a></h3>
@@ -1246,7 +1246,7 @@ entry graphs/main.fwdoc</code></pre>
 <p>The <span class="ui">Dialogue</span>, <span class="ui">State Tree</span>, <span class="ui">Query</span>, <span class="ui">Widget</span>, <span class="ui">State Machine</span> and <span class="ui">Scene</span> panels, and the <span class="ui">Debugger</span> on any view other than execution, open taller (380) than the others (250), until you drag the separator yourself.</p>
 
 <h2 id="p-interface--footer">Status line<a class="anchor" href="#p-interface--footer">¶</a></h2>
-<p>The line at the bottom of the window shows, from left to right: a dot, <span class="ui">Project:</span> and its name, <span class="ui">Profile: Debug</span> or <span class="ui">Profile: Release</span>, the build state, the document name with its state (<span class="ui">Saved</span>, <span class="ui">Modified</span>, <span class="ui">Saving…</span> or <span class="ui">Not saved to a file</span>), <span class="ui">Rev</span> and the revision number, the <strong>status message</strong>, the number of selected items and the zoom percentage (click to reset).</p>
+<p>The line at the bottom of the window shows, from left to right: a dot for the <a href="#p-first-launch--environment">authoring environment</a> (green when the last check answered it is ready, red when something is missing, grey otherwise), <span class="ui">Project:</span> and its name, <span class="ui">Profile: Debug</span> or <span class="ui">Profile: Release</span>, the build state, the document name with its state (<span class="ui">Saved</span>, <span class="ui">Modified</span>, <span class="ui">Saving…</span> or <span class="ui">Not saved to a file</span>), <span class="ui">Rev</span> and the revision number, the <strong>status message</strong>, the number of selected items and the zoom percentage (click to reset).</p>
 <div class="admonition tip"><p class="title">Tip</p><p>The status message tells you the result of a command. Refusals are explained there, for example <span class="ui">Select exactly two nodes to connect them</span>.</p></div>
 
 <h2 id="p-interface--popups">Menus, popups and dialogs<a class="anchor" href="#p-interface--popups">¶</a></h2>
@@ -2253,6 +2253,7 @@ cd Frameworks</code></pre>
 </ol>
 <p>What happens next depends on the file:</p>
 <ul>
+<li>Dropping a <code>.fwdoc</code> file from a file manager onto the window opens it the same way (not while a dialog is open).</li>
 <li>Opening never writes to the file.</li>
 <li>If that file is already open, its tab comes forward and the status bar says <span class="ui">That file is already open</span>. This also works when you reach the same file through a different path or link.</li>
 <li>If the file is not a valid document, the dialog stays open and shows why, with the line number when there is one. See <a href="#p-ref-formats--errors">refused documents</a>.</li>
@@ -2288,9 +2289,8 @@ cd Frameworks</code></pre>
 <p><span class="ui">Confirm location</span> appears when you choose a new destination that:</p>
 <ul>
 <li>already exists: <span class="ui">A file with this name already exists. Saving here replaces its content.</span></li>
-<li>lies outside the folder Frameworks was started in: <span class="ui">This location is outside the folder Frameworks was started in.</span></li>
+<li>lies outside the folder of the project: <span class="ui">This location is outside the folder of the project.</span> With no project open, the folder is the one Frameworks was started in: <span class="ui">This location is outside the folder Frameworks was started in.</span></li>
 </ul>
-<div class="admonition note"><p class="title">Note</p><p>The second check uses the folder the program was started from, not the folder of your project. Saving a new document inside your project can therefore still ask for confirmation.</p></div>
 <p>When you save a new document inside the open project for the first time, Frameworks also gives it a library class name taken from the file name, if it has none. If that name is already a class of the engine or of the document, <code>Library</code> is added to it. See <a href="#p-structs-classes">Structures, enumerations and classes</a>.</p>
 <p>How a save protects the old file is explained in <a href="#p-recovery--safe-save">How a save is written</a>. If another program changed the file, see <a href="#p-recovery--external">External changes</a>.</p>
 
@@ -2328,7 +2328,7 @@ cd Frameworks</code></pre>
 <tr><td>Close a tab</td><td>Its <span class="ui">×</span> button, <kbd>Ctrl</kbd>+<kbd>W</kbd> or <span class="ui">File › Close Tab</span></td></tr>
 </tbody></table></div>
 <p>Closing a tab hides that graph; the document stays open while another of its graphs has a tab. Closing the <strong>last</strong> tab of a document closes the document. To open a hidden graph again, use the <a href="#p-organizing">explorer and graph lists</a>.</p>
-<div class="admonition limit"><p class="title">Limit</p><p>The <span class="ui">+</span> button at the end of the tab strip is shown disabled. Use <span class="ui">File › New Document</span> or the graph commands instead.</p></div>
+<p>The <span class="ui">+</span> button at the end of the tab strip creates a graph in the document in front, not a document. For a document, use <span class="ui">File › New Document</span>.</p>
 
 <h2 id="p-files--recent">Recent documents<a class="anchor" href="#p-files--recent">¶</a></h2>
 <p><span class="ui">File › Open Recent…</span> lists the last 12 documents you opened or saved, newest first. This list is separate from the recent projects of the start screen.</p>
@@ -2524,7 +2524,8 @@ cd Frameworks</code></pre>
 
 <h2 id="p-recovery--external">External changes<a class="anchor" href="#p-recovery--external">¶</a></h2>
 <p>An <em>external change</em> is any change to your <code>.fwdoc</code> file made by something other than this document: a version control tool, a text editor, a sync service or a second editor window.</p>
-<div class="admonition limit"><p class="title">Limit</p><p>Frameworks does not watch your files. It notices a change when you save, revert, merge or compare. Returning to the window does not reload open documents.</p></div>
+<div class="admonition limit"><p class="title">Limit</p><p>Frameworks does not watch your files. It looks at them when you return to the window, and when you save, revert, merge or compare. It never reloads an open document by itself.</p></div>
+<p>When you return to the window and the file of an open document differs, the status line names the document, for example <span class="ui">&lt;name&gt; changed on disk · File &gt; Merge External Changes, or save to be asked</span>, or <span class="ui">&lt;name&gt; is gone from disk · save to be asked</span>. Nothing is read into the document and no file is written.</p>
 <p>When you save and the file has changed or disappeared, the dialog <span class="ui">The file changed on disk</span> appears:</p>
 <ul>
 <li><span class="ui">Save As…</span>: keep the other version and write yours to a new file.</li>
@@ -2541,7 +2542,7 @@ cd Frameworks</code></pre>
 <li>Click an entry, or use <span class="ui">Previous</span> and <span class="ui">Next</span>. Both views centre on it, and a table shows the values that differ (type, default, inputs, connections, breakpoint and so on).</li>
 <li>Press <span class="ui">Go to it</span> to close and jump to it in your document (not available for something that was removed), or <span class="ui">Close</span>.</li>
 </ol>
-<p>The first side, labelled <span class="ui">Saved file</span>, is the file you are comparing with; the second is the open document, including unsaved changes. Entries start with <code>Added</code>, <code>Removed</code> or <code>Changed</code>. Identical versions show <span class="ui">Nothing is different</span>.</p>
+<p>The first side is the file you are comparing with, labelled <span class="ui">Saved file</span> when it is the document's own file and with its file name otherwise; the second is the open document, including unsaved changes. Entries start with <code>Added</code>, <code>Removed</code> or <code>Changed</code>. Identical versions show <span class="ui">Nothing is different</span>.</p>
 <p>The other file must be a version of the <strong>same</strong> document (same <a href="#p-files--identity">identity</a>), for example a copy, a backup or another revision from version control. Otherwise: <span class="ui">That file holds a different document, not another version of this one</span>. A document that was never saved cannot be compared with a saved file.</p>
 
 <h2 id="p-recovery--merge">Merging external changes<a class="anchor" href="#p-recovery--merge">¶</a></h2>
@@ -2626,7 +2627,8 @@ cd Frameworks</code></pre>
 <h2 id="p-canvas--focus">Keyboard focus<a class="anchor" href="#p-canvas--focus">¶</a></h2>
 <p>Keys act on whatever has the keyboard. Click the canvas once to give it the keyboard. While you type in a text field, the keys belong to the text.</p>
 <ul>
-<li>These keys need the canvas to have the keyboard: <kbd>Space</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, <kbd>F</kbd>, <kbd>C</kbd>, <kbd>Q</kbd>, <kbd>Home</kbd>, <kbd>F2</kbd>, arrow keys, <kbd>Page Up</kbd>/<kbd>Page Down</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd>/<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd>/<kbd>D</kbd>, <kbd>Ctrl</kbd>+<kbd>F</kbd>, <kbd>Ctrl</kbd>+<kbd>W</kbd>, <kbd>Ctrl</kbd>+<kbd>Tab</kbd>, the zoom keys and the <a href="#p-nodes-wires--letters">letter-and-click shortcuts</a>.</li>
+<li>These keys need the canvas to have the keyboard: <kbd>Space</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, <kbd>F</kbd>, <kbd>C</kbd>, <kbd>Q</kbd>, <kbd>Home</kbd>, <kbd>F2</kbd> (for a node or frame), arrow keys, <kbd>Page Up</kbd>/<kbd>Page Down</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd>/<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd>/<kbd>D</kbd>, <kbd>Ctrl</kbd>+<kbd>F</kbd>, <kbd>Ctrl</kbd>+<kbd>W</kbd>, <kbd>Ctrl</kbd>+<kbd>Tab</kbd>, the zoom keys and the <a href="#p-nodes-wires--letters">letter-and-click shortcuts</a>.</li>
+<li>With a declaration picked in the Explorer, <kbd>F2</kbd> and <kbd>Delete</kbd> act on it from there.</li>
 <li>Some commands also work when the canvas does not have the keyboard, for example <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>, <kbd>Ctrl</kbd>+<kbd>L</kbd>, <kbd>Alt</kbd>+<kbd>Left</kbd>/<kbd>Right</kbd> and the file commands.</li>
 <li><kbd>Ctrl</kbd>+<kbd>M</kbd> opens the menu bar for keyboard use. See <a href="#p-ref-shortcuts">Keyboard and mouse shortcuts</a>.</li>
 </ul>
@@ -2807,7 +2809,7 @@ cd Frameworks</code></pre>
 <p>A read-only variable offers no <code>Set</code>; trying it shows <em>This value is only read</em>. Releasing away from the canvas does nothing.</p>
 
 <h3 id="p-nodes-wires--drag-files">Drop a project file on the window<a class="anchor" href="#p-nodes-wires--drag-files">¶</a></h3>
-<p>Drag a scene or a resource of your Godot project from a file manager onto the editor window. The current graph gets a node that refers to it, and nothing in the project is changed. The project folder must be chosen first, the file must be inside it, and the file's class must be known to the document or the synced catalog. Otherwise a message says which of these is missing. <span class="ui">Tools › Godot Scene Picker…</span> and <span class="ui">Tools › Resource Picker…</span> do the same from inside the editor; see <a href="#p-engine">Using the Godot engine from a graph</a>.</p>
+<p>Drag a scene or a resource of your Godot project from a file manager onto the editor window. The current graph gets a node that refers to it, and nothing in the project is changed. The project folder must be chosen first, the file must be inside it, and the file's class must be known to the document or the synced catalog. Otherwise a message says which of these is missing. <span class="ui">Tools › Godot Scene Picker…</span> and <span class="ui">Tools › Resource Picker…</span> do the same from inside the editor; see <a href="#p-engine">Using the Godot engine from a graph</a>. A <code>.fwdoc</code> file dropped on the window is <a href="#p-files--open">opened</a> instead; it needs no project folder.</p>
 
 <h3 id="p-nodes-wires--formula">Math expression<a class="anchor" href="#p-nodes-wires--formula">¶</a></h3>
 <p>Type a formula and get the ordinary operator nodes that compute it.</p>
@@ -3034,7 +3036,7 @@ cd Frameworks</code></pre>
 <h3 id="p-organizing--history">Back and forward<a class="anchor" href="#p-organizing--history">¶</a></h3>
 <p>The editor remembers the graphs you left and what was selected. Press <kbd>Alt</kbd>+<kbd>Left</kbd> or <kbd>Alt</kbd>+<kbd>Right</kbd>, use the arrows in the location row, or <span class="ui">Refactor › Go Back</span> / <span class="ui">Go Forward</span>. Up to 128 places are kept.</p>
 <h3 id="p-organizing--tabs">Tabs<a class="anchor" href="#p-organizing--tabs">¶</a></h3>
-<p><kbd>Ctrl</kbd>+<kbd>Tab</kbd> (with <kbd>Shift</kbd> to go back) cycles open tabs. <kbd>Ctrl</kbd>+<kbd>Page Down</kbd>/<kbd>Page Up</kbd> cycles all graphs of the current document. <kbd>Ctrl</kbd>+<kbd>W</kbd> or <span class="ui">×</span> closes a tab; closing the last tab of a document closes the document. The <span class="ui">+</span> button after the tabs is disabled.</p>
+<p><kbd>Ctrl</kbd>+<kbd>Tab</kbd> (with <kbd>Shift</kbd> to go back) cycles open tabs. <kbd>Ctrl</kbd>+<kbd>Page Down</kbd>/<kbd>Page Up</kbd> cycles all graphs of the current document. <kbd>Ctrl</kbd>+<kbd>W</kbd> or <span class="ui">×</span> closes a tab; closing the last tab of a document closes the document. The <span class="ui">+</span> button after the tabs creates a graph.</p>
 
 <h2 id="p-organizing--search">Searching<a class="anchor" href="#p-organizing--search">¶</a></h2>
 <p><strong>Explorer filter.</strong> <span class="ui">Edit › Find…</span> (<kbd>Ctrl</kbd>+<kbd>F</kbd> or <kbd>Ctrl</kbd>+<kbd>K</kbd>) puts the cursor in <span class="ui">Search symbols…</span> at the top of the explorer, which filters graphs and declarations by name. It does not search inside graphs.</p>
@@ -3129,7 +3131,7 @@ cd Frameworks</code></pre>
 </tbody></table></div>
 
 <h2 id="p-inspector--node">One node<a class="anchor" href="#p-inspector--node">¶</a></h2>
-<p>The header shows the node title and its category.</p>
+<p>The header shows the node title and its category, and an <span class="ui">↗</span> button, <span class="ui">Go to definition</span> (<a href="#p-refactoring--definition">the same as <kbd>F12</kbd></a>).</p>
 <h3 id="p-inspector--general">General<a class="anchor" href="#p-inspector--general">¶</a></h3>
 <div class="table-wrap"><table><thead><tr><th>Field or button</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><span class="ui">Type</span></td><td>The category of the node (read only).</td></tr>
@@ -3158,6 +3160,7 @@ cd Frameworks</code></pre>
 <h3 id="p-inspector--rest">Documentation, State and Metadata<a class="anchor" href="#p-inspector--rest">¶</a></h3>
 <div class="table-wrap"><table><thead><tr><th>Item</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><span class="ui">Documentation</span></td><td>One sentence about what the node does. <span class="ui">Help › Selected Node Help</span> gives a longer description with every pin.</td></tr>
+<tr><td><span class="ui">Validation</span></td><td><span class="ui">Review</span> when there is a finding about this node (see the <span class="ui">Diagnostics</span> panel), otherwise <span class="ui">Editable</span>.</td></tr>
 <tr><td><span class="ui">References</span></td><td>The number of wires connected to the node.</td></tr>
 <tr><td><span class="ui">Breakpoint</span></td><td>Sets or removes a breakpoint (also <kbd>F9</kbd>). See <a href="#p-debugging">Debugging</a>.</td></tr>
 <tr><td><span class="ui">Stable ID</span></td><td>The node's number inside the graph, such as <code>n3</code>.</td></tr>
@@ -3230,7 +3233,6 @@ cd Frameworks</code></pre>
 <h2 id="p-inspector--limits">Limits<a class="anchor" href="#p-inspector--limits">¶</a></h2>
 <div class="admonition limit"><p class="title">Not available</p><ul>
 <li>Several selected nodes cannot be edited together in the Inspector.</li>
-<li>Explorer, Inspector and dock buttons are not <kbd>Tab</kbd> stops; use them with the pointer, the menus and the shortcuts. See <a href="#p-accessibility">Accessibility and display</a>.</li>
 <li>Explorer groups and panel sizes are not remembered after you close the editor.</li>
 </ul></div>
 <div class="admonition seealso"><p class="title">See also</p><p><a href="#p-interface">The editor interface</a>, <a href="#p-variables">Variables, constants and collections</a>, <a href="#p-ref-nodes">Node reference</a>.</p></div>
@@ -3584,14 +3586,15 @@ cd Frameworks</code></pre>
 <tr><td><span class="ui">Upper case</span>, <span class="ui">Lower case</span>, <span class="ui">Trim</span></td><td>Changes letter case or removes surrounding space.</td></tr>
 <tr><td><span class="ui">Pad start</span>, <span class="ui">Pad end</span></td><td>Lengthens the text.</td></tr>
 <tr><td><span class="ui">Starts with</span>, <span class="ui">Ends with</span></td><td>Tests the beginning or end.</td></tr>
-<tr><td><span class="ui">Fill template</span></td><td><code>{0}</code>, <code>{1}</code>… are replaced by items of a list. One without an item stays as it is.</td></tr>
+<tr><td><span class="ui">Format Text</span></td><td><code>{0}</code>, <code>{1}</code>… in a template are replaced by the text inputs of the node, 1 to 32 of them. <code>{{</code> and <code>}}</code> give one brace each. The template can be connected, for example from a translated table row, so a translation can put the texts in another order. The result is the parts joined, with nothing added.</td></tr>
+<tr><td><span class="ui">Fill template</span></td><td>The same template, filled with the items of a list. One without an item stays as it is.</td></tr>
 <tr><td><span class="ui">To Integer</span>, <span class="ui">To Float</span>, <span class="ui">To StringName</span>, <span class="ui">To NodePath</span></td><td>See <a href="#p-types--text-conversions">Text conversions</a>.</td></tr>
 </tbody></table></div>
 
 <h2 id="p-variables--build">Build and transform lists<a class="anchor" href="#p-variables--build">¶</a></h2>
 <ul>
 <li><span class="ui">Make list</span> builds a list from 1 to 32 value inputs.</li>
-<li>A text template node fills <code>{0}</code>, <code>{1}</code>… from several text inputs.</li>
+<li><a href="#p-variables--text-ops">Format Text</a> builds one text from a template and up to 32 text inputs, in place of a chain of <span class="ui">Concatenate</span> nodes.</li>
 <li>These nodes apply one of your <a href="#p-functions--pure">pure functions</a> to every item:</li>
 </ul>
 <div class="table-wrap"><table><thead><tr><th>Node</th><th>Meaning</th></tr></thead><tbody>
@@ -3684,7 +3687,7 @@ cd Frameworks</code></pre>
 <tr><td><span class="ui">Visibility</span></td><td>For class methods: <span class="ui">Public</span>, <span class="ui">Protected</span>, <span class="ui">Private</span>.</td></tr>
 <tr><td><span class="ui">Pure: called for its result, without execution pins</span></td><td>See below.</td></tr>
 <tr><td><span class="ui">Static: called without an object, so it has no members of its own</span></td><td>Class methods only. It has no current object, so it cannot use instance members, waits or network calls. Turning it on releases any override.</td></tr>
-<tr><td><span class="ui">Waits: it may use Delay, and only handlers of this class call it</span></td><td>Methods that run on an object and override nothing. The class must inherit <code>Node</code>. The body is written into each handler that calls it, so it cannot call itself, and only the same class can call it.</td></tr>
+<tr><td><span class="ui">Waits: it may use Await Timer, and only handlers of this class call it</span></td><td>Methods that run on an object and override nothing. The class must inherit <code>Node</code>. The body is written into each handler that calls it, so it cannot call itself, and only the same class can call it.</td></tr>
 <tr><td><span class="ui">Overrides</span></td><td>See <a href="#p-functions--override">Overriding</a>.</td></tr>
 <tr><td>Remote call settings</td><td>See <a href="#p-network">Saving and multiplayer</a>.</td></tr>
 <tr><td><span class="ui">Overridable by scripts (retired): turn it off to compile</span></td><td>Appears only on old documents that have it set. Turn it off (<code>FC0024</code>).</td></tr>
@@ -3984,7 +3987,7 @@ cd Frameworks</code></pre>
 <div class="table-wrap"><table><thead><tr><th>Item</th><th>Keys</th><th>What it does</th></tr></thead><tbody>
 <tr><td><span class="ui">New Constant</span></td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Creates a <a href="#p-variables--create">constant</a>.</td></tr>
 <tr><td><span class="ui">New Function</span></td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd></td><td>Creates a <a href="#p-functions--create">function</a>.</td></tr>
-<tr><td><span class="ui">Rename…</span></td><td><kbd>F2</kbd></td><td>Puts the cursor in the name field of the selected node or comment frame.</td></tr>
+<tr><td><span class="ui">Rename…</span></td><td><kbd>F2</kbd></td><td>Puts the cursor in the name field of the selected node or comment frame; with none, of the declaration last clicked in the Explorer.</td></tr>
 <tr><td><span class="ui">Find References</span></td><td><kbd>Shift</kbd>+<kbd>F12</kbd></td><td>Opens the references tab.</td></tr>
 <tr><td><span class="ui">Go to Definition</span></td><td><kbd>F12</kbd></td><td>Shows the declaration behind the selected node.</td></tr>
 <tr><td><span class="ui">Go Back</span>, <span class="ui">Go Forward</span></td><td><kbd>Alt</kbd>+<kbd>←</kbd>, <kbd>Alt</kbd>+<kbd>→</kbd></td><td>Moves through the places you visited.</td></tr>
@@ -4013,7 +4016,7 @@ cd Frameworks</code></pre>
 <h3 id="p-refactoring--rename-document">In one document<a class="anchor" href="#p-refactoring--rename-document">¶</a></h3>
 <ol class="steps">
 <li>Select the declaration in the <span class="ui">Explorer</span>.</li>
-<li>Type the new name in the <span class="ui">Name</span> field and press <kbd>Enter</kbd>.</li>
+<li>Type the new name in the <span class="ui">Name</span> field (<kbd>F2</kbd> puts the cursor there when nothing is selected on the canvas) and press <kbd>Enter</kbd>.</li>
 </ol>
 <p>The status bar says <span class="ui">Declaration renamed</span>. Nodes follow the declaration by identity, so calls and uses keep working. Renaming a function renames its graph, keeping the <code>Class.</code> prefix. See <a href="#p-structs-classes--names">Naming rules</a>.</p>
 <h3 id="p-refactoring--rename-project">In the whole project<a class="anchor" href="#p-refactoring--rename-project">¶</a></h3>
@@ -4095,7 +4098,7 @@ cd Frameworks</code></pre>
 <p><span class="ui">Uses in the project</span> searches every document of the project, including closed ones, and shows <span class="ui">Uses of &lt;name&gt; in the project</span> in the search panel.</p>
 <div class="admonition limit"><p class="title">Limit</p><p>A project search lists at most 500 results.</p></div>
 <h3 id="p-refactoring--definition">Go to definition<a class="anchor" href="#p-refactoring--definition">¶</a></h3>
-<p>Press <kbd>F12</kbd>, double-click a node, or use the <span class="ui">Go to definition</span> button of the node. The declaration of the node (or, with nothing selected, of the function you are in) opens in the Inspector. A structure field opens its structure. Use <span class="ui">Open body</span> to see a function's or macro's graph, and <kbd>Alt</kbd>+<kbd>←</kbd> to come back. If the node uses no declaration you read <span class="ui">Select a node that uses a variable or a function</span>.</p>
+<p>Press <kbd>F12</kbd>, double-click a node, or use the <span class="ui">Go to definition</span> button of the node or the <span class="ui">↗</span> button in its Inspector header. The declaration of the node (or, with nothing selected, of the function you are in) opens in the Inspector. A structure field opens its structure. Use <span class="ui">Open body</span> to see a function's or macro's graph, and <kbd>Alt</kbd>+<kbd>←</kbd> to come back. If the node uses no declaration you read <span class="ui">Select a node that uses a variable or a function</span>.</p>
 
 <h2 id="p-refactoring--documents">Effects across documents<a class="anchor" href="#p-refactoring--documents">¶</a></h2>
 <p>A change in one document reaches the documents that <a href="#p-structs-classes--imports">import</a> from it. Their nodes follow members by identity, so a rename keeps them connected.</p>
@@ -4398,7 +4401,7 @@ cd Frameworks</code></pre>
 <div class="admonition warning"><p class="title">The old scene is freed</p><p>A node of the old scene is freed with it, and its waits are cancelled. Wait for the new scene from a node that survives the change, such as a class registered as an autoload in Godot's project settings.</p></div>
 
 <h2 id="p-time--functions">Functions that wait<a class="anchor" href="#p-time--functions">¶</a></h2>
-<p>To put waits inside a reusable function, mark the function in the Inspector with <span class="ui">Waits: it may use Delay, and only handlers of this class call it</span>.</p>
+<p>To put waits inside a reusable function, mark the function in the Inspector with <span class="ui">Waits: it may use Await Timer, and only handlers of this class call it</span>.</p>
 <ul>
 <li>You call it with <span class="ui">Wait for &lt;function&gt;</span>. The caller continues after the function returns, and it can give results.</li>
 <li>Its body is compiled into each place that calls it, so it uses that handler's waits and runs for the calling object only.</li>
@@ -4508,7 +4511,7 @@ cd Frameworks</code></pre>
 <tr><td><span class="ui">Load Resource</span></td><td>Resource</td><td>Exec, Failed, Resource</td><td>Loads the resource. The same resource is shared by everything that loads it.</td></tr>
 </tbody></table></div>
 <p>These nodes are typed: choose the class of the node, scene root or resource you expect. <span class="ui">Get Node</span> and <span class="ui">Spawn Scene</span> must run in a <code>Node</code>.</p>
-<div class="admonition tip"><p class="title">Failed outputs</p><p>When a service node's <code>Failed</code> output has no wire and it fails, the game prints <code>WARNING: &lt;node title&gt;: Failed, and nothing is connected to it (site N)</code> and continues.</p></div>
+<div class="admonition tip"><p class="title">Failed outputs</p><p>When a service node's <code>Failed</code> output has no wire and it fails, the game prints <code>WARNING: &lt;node title&gt;: Failed, and nothing is connected to it (site N)</code> and continues. The <span class="ui">Output</span> panel of Frameworks shows the node in place of that number.</p></div>
 <p>Changing the current scene is an ordinary scene tree call; see <a href="#p-time--scenes">Scene changes</a>.</p>
 
 <h2 id="p-engine--objects">Creating objects and freeing them<a class="anchor" href="#p-engine--objects">¶</a></h2>
@@ -4543,7 +4546,7 @@ cd Frameworks</code></pre>
 <h2 id="p-engine--debug">Printing, drawing and measuring<a class="anchor" href="#p-engine--debug">¶</a></h2>
 <div class="table-wrap"><table><thead><tr><th>Node</th><th>Effect</th></tr></thead><tbody>
 <tr><td><span class="ui">Print</span></td><td>Writes the <code>Message</code> to the game's output.</td></tr>
-<tr><td><span class="ui">Print Warning</span>, <span class="ui">Print Error</span></td><td>Writes a warning or error to Godot's debugger, ending in <code>(site N)</code>, and continues.</td></tr>
+<tr><td><span class="ui">Print Warning</span>, <span class="ui">Print Error</span></td><td>Writes a warning or error to Godot's debugger, ending in <code>(site N)</code>, and continues. The <span class="ui">Output</span> panel of Frameworks shows the node in place of that number.</td></tr>
 <tr><td><span class="ui">Draw Line 2D</span></td><td>From, To, Color, Width (1.0), Seconds (1.0). Shows a line in the world for that time. Debug builds only.</td></tr>
 <tr><td><span class="ui">Draw Line 3D</span></td><td>From, To, Color, Seconds (1.0). Debug builds only.</td></tr>
 <tr><td><span class="ui">Measure</span></td><td>Name, Body. Times what <code>Body</code> runs and shows it in Godot's debugger monitors as <code>Frameworks/&lt;name&gt;</code> in microseconds. Debug builds only; a release build just runs <code>Body</code>.</td></tr>
@@ -5718,7 +5721,7 @@ Potion,25,true
 
 <h2 id="p-build-run--build">Build<a class="anchor" href="#p-build-run--build">¶</a></h2>
 <h3 id="p-build-run--profile">Debug and Release profiles<a class="anchor" href="#p-build-run--profile">¶</a></h3>
-<p>The profile is chosen with the <span class="ui">Build:</span> button of the toolbar. It reads <span class="ui">Debug ▾</span> or <span class="ui">Release ▾</span>; a click switches between them. Debug is the profile when the editor starts.</p>
+<p>The profile is chosen with the <span class="ui">Build:</span> button of the toolbar. It reads <span class="ui">Debug</span> or <span class="ui">Release</span>; a click switches between them. Debug is the profile when the editor starts.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Profile</th><th>Use it for</th><th>Debugger</th></tr></thead>
 <tbody>
@@ -5889,7 +5892,7 @@ Potion,25,true
 <dt>Run-time fault</dt><dd>Something that went wrong while the game was running, such as a division by zero.</dd>
 <dt>Environment finding</dt><dd>Something your computer lacks to build at all, such as Rust or the C++ build tools (on Linux, the C compiler and linker). See <a href="#p-troubleshooting--environment">Troubleshooting</a>.</dd>
 </dl>
-<div class="admonition note"><p class="title">Note</p><p>An incomplete program is valid to edit and to save. Errors only matter when you compile: <strong>any finding of severity Error stops compilation.</strong> Warnings do not, but an out-of-date import (<code>FW0029</code>) must be updated before you compile. Borrowed types, macros and tables are <a href="#p-structs-classes--imports">taken again by themselves</a> unless that would remove work of yours.</p></div>
+<div class="admonition note"><p class="title">Note</p><p>An incomplete program is valid to edit and to save. Errors only matter when you compile: <strong>any finding of severity Error stops compilation.</strong> Warnings do not. Borrowed types, macros and tables are <a href="#p-structs-classes--imports">taken again by themselves</a> unless that would remove work of yours.</p></div>
 <div class="table-wrap"><table><thead><tr><th>Message</th><th>When it appears</th><th>Where</th></tr></thead><tbody>
 <tr><td>Findings (<code>FW</code>)</td><td>As you edit, without compiling</td><td><span class="ui">Diagnostics</span> panel</td></tr>
 <tr><td>Refusals and compiler warnings (<code>FC</code>, <code>FW</code>)</td><td><span class="ui">Compile</span>, <span class="ui">Build</span>, <span class="ui">Run</span></td><td><span class="ui">Output</span> panel and node marks</td></tr>
@@ -6043,7 +6046,7 @@ Potion,25,true
 </dl>
 
 <h3 id="p-debugging--profile">What needs a Debug build<a class="anchor" href="#p-debugging--profile">¶</a></h3>
-<p>Choose the profile with the toolbar button next to <span class="ui">Build:</span>. It shows <span class="ui">Debug ▾</span> or <span class="ui">Release ▾</span>; each press switches to the other one. Debug is the default.</p>
+<p>Choose the profile with the toolbar button next to <span class="ui">Build:</span>. It shows <span class="ui">Debug</span> or <span class="ui">Release</span>; each press switches to the other one. Debug is the default.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Feature</th><th>Debug</th><th>Release</th></tr></thead>
 <tbody>
@@ -6056,7 +6059,7 @@ Potion,25,true
 
 <h2 id="p-debugging--quick-start">Quick start<a class="anchor" href="#p-debugging--quick-start">¶</a></h2>
 <ol class="steps">
-<li>Check that the toolbar says <span class="ui">Debug ▾</span>.</li>
+<li>Check that the toolbar says <span class="ui">Debug</span>.</li>
 <li>Select a node that has an execution pin and press <kbd>F9</kbd>. A red dot appears at its upper left corner.</li>
 <li>Press <kbd>F5</kbd> (<span class="ui">Debug › Run</span>). The editor builds first if the last build is not current, then starts the game.</li>
 <li>Play until the node is reached. The game stops before the node acts, the bottom panel switches to the <span class="ui">Debugger</span> tab (open the panel if you hid it) and the canvas goes to the node.</li>
@@ -6081,7 +6084,7 @@ Potion,25,true
 <div class="table-wrap"><table>
 <thead><tr><th>Command</th><th>Shortcut</th><th>What it does</th><th>Available</th></tr></thead>
 <tbody>
-<tr><td><span class="ui">Run</span></td><td><kbd>F5</kbd></td><td>Builds if needed and starts the game; continues a stopped one.</td><td>Always</td></tr>
+<tr><td><span class="ui">Run</span></td><td><kbd>F5</kbd></td><td>Builds if needed and starts the game; continues a stopped one.</td><td>Not while the game is running</td></tr>
 <tr><td><span class="ui">Stop</span></td><td><kbd>Shift</kbd>+<kbd>F5</kbd></td><td>Ends every game.</td><td>While a game is active</td></tr>
 <tr><td><span class="ui">Stop, Build and Run</span></td><td>none</td><td>Ends the game, builds and starts it again. A construction preview shows the same class again.</td><td>While a game runs and nothing is being built or exported</td></tr>
 <tr><td><span class="ui">Pause</span></td><td><kbd>F6</kbd></td><td>Holds the running game.</td><td>While running</td></tr>
@@ -7191,7 +7194,7 @@ base 100, Add 20, Multiply 1.5, Divide 2  ->  ((100 + 20) * 1.5) / 2 = 90</code>
 <div class="table-wrap"><table><thead><tr><th>Instancing policy</th><th>Behavior</th></tr></thead><tbody>
 <tr><td><code>PerActor</code> (default)</td><td>One instance per grant. Activating while running is refused (<code>AlreadyActive</code>) unless <code>retrigger_while_active</code>.</td></tr>
 <tr><td><code>PerExecution</code></td><td>Each activation gets a free instance from a pool of <code>Limits::instances</code> (4); a press of its input while running also starts another. A passive ability cannot use it.</td></tr>
-<tr><td><code>NonInstanced</code></td><td>Uses the same pool. Its input events are delivered to the running activations; start it with an activation call, a gameplay event or a tag trigger.</td></tr>
+<tr><td><code>NonInstanced</code></td><td>Uses the same pool. A press of its input starts it when none is running, and is delivered to the running activations otherwise.</td></tr>
 </tbody></table></div>
 <p>Other definition flags: <code>auto_end_on_activate_return</code> (on by default: returning <code>Flow::Returned</code> ends the run), <code>requires_event_target</code> (the activation must name a target, or it is refused and nothing is paid), <code>replicated</code>, and the network policies described in <a href="#p-gas-cues-targeting--network">Networking</a>. Triggers can also react to <code>OwnedTagAdded</code> (a tag arrives) or <code>OwnedTagPresent</code> (a tag is held).</p>
 <p>A <strong>loadout</strong> (<code>AbilitySet</code>) gives attribute sets, effects and abilities together: <code>World::grant_set(entity, set, level_multiplier)</code> gives all of it or nothing.</p>
@@ -7521,7 +7524,7 @@ base 100, Add 20, Multiply 1.5, Divide 2  ->  ((100 + 20) * 1.5) / 2 = 90</code>
 <tr><td>Events</td><td><span class="ui">Activated</span> (gives Level, Magnitude, From Event, Has Target), <span class="ui">Input Pressed</span>, <span class="ui">Input Released</span>, <span class="ui">Ended</span> (gives Cancelled), <span class="ui">Granted</span>, <span class="ui">Removed</span></td></tr>
 <tr><td>Actions</td><td><span class="ui">Commit Ability</span> (with a Failed way), <span class="ui">End Ability</span>, <span class="ui">Apply Effect</span> (Effect, To Target, Caller Tag, Caller Value, Second Caller Tag, Second Caller Value; Failed), <span class="ui">Execute Cue</span>, <span class="ui">Add Cue</span>, <span class="ui">Remove Cue</span>, <span class="ui">Send Gameplay Event</span></td></tr>
 <tr><td>Reads</td><td><span class="ui">Ability Level</span>, <span class="ui">Get Attribute</span>, <span class="ui">Has Tag</span></td></tr>
-<tr><td>Waits</td><td><span class="ui">Delay</span>, <span class="ui">Repeat Every</span> (Each, Completed; 0 times repeats until the run ends, and a negative number goes to Completed at the next update without running Each), <span class="ui">Wait Condition</span>, <span class="ui">Wait Gameplay Event</span>, <span class="ui">Wait Input Press</span>, <span class="ui">Wait Input Release</span>, <span class="ui">Wait Confirm or Cancel</span>, <span class="ui">Wait Tag Added</span> / <span class="ui">Removed</span>, <span class="ui">Wait Attribute Change</span>, <span class="ui">Wait Attribute Threshold</span>, <span class="ui">Wait Effect Applied</span> / <span class="ui">Removed</span> (by asset tag; empty is any)</td></tr>
+<tr><td>Waits</td><td><span class="ui">Await Timer</span>, <span class="ui">Repeat Every</span> (Each, Completed; 0 times repeats until the run ends, and a negative number goes to Completed at the next update without running Each), <span class="ui">Wait Condition</span>, <span class="ui">Wait Gameplay Event</span>, <span class="ui">Wait Input Press</span>, <span class="ui">Wait Input Release</span>, <span class="ui">Wait Confirm or Cancel</span>, <span class="ui">Wait Tag Added</span> / <span class="ui">Removed</span>, <span class="ui">Wait Attribute Change</span>, <span class="ui">Wait Attribute Threshold</span>, <span class="ui">Wait Effect Applied</span> / <span class="ui">Removed</span> (by asset tag; empty is any)</td></tr>
 </tbody></table></div>
 <ul>
 <li>Waits are allowed only after <span class="ui">Activated</span>, <span class="ui">Input Pressed</span> or <span class="ui">Input Released</span>.</li>
@@ -7956,10 +7959,10 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <tr><td><span class="ui">Target of an ability is 0 (its owner) or 1 (the target of the event).</span></td><td>Use 0 or 1.</td></tr>
 <tr><td><span class="ui">An ability costs an attribute that is not in the table of attributes.</span> / <span class="ui">An ability plays a cue that is not in the table of tags.</span></td><td>Fix the name.</td></tr>
 <tr><td><span class="ui">The cooldown of an ability is zero or a number of seconds.</span> / <span class="ui">The cooldown of an ability in turns is zero or a whole number of turns.</span> / <span class="ui">An ability cools down in seconds (Cooldown) or in turns (CooldownTurns), not both.</span> / <span class="ui">The cooldown of an ability needs a tag that is in the table of tags.</span></td><td>Set one cooldown kind and a cooldown tag.</td></tr>
-<tr><td><span class="ui">Incomplete game content. Ability and Change rows need the attributes, tags or effects of the rules; Bag, Kit, Reward, RewardItem, Event, Level and Moved rows need the table Item or Quest with rows, or a dialogue. Use Write Content for source only.</span></td><td>Add the missing tables.</td></tr>
+<tr><td><span class="ui">Incomplete game content. Ability and Change rows need the attributes, tags or effects of the rules; Bag, Kit, Reward, RewardItem, Event, Level and Moved rows need the table Item or Quest with rows, or a dialogue. Use Write Game Content for source only.</span></td><td>Add the missing tables.</td></tr>
 <tr><td><span class="ui">A moved row needs the old name.</span> / <span class="ui">The Class of a moved row is Item, Slot, Quest, Objective, Level, Dialogue or Bag.</span> / <span class="ui">A moved row names an old name that the content still has, so it would do nothing.</span> / <span class="ui">A moved row leads to a name that the content does not have.</span> / <span class="ui">Two moved rows have one old name.</span> / <span class="ui">Two moved rows join two slots, quests or objectives into one, and a saved game that holds both could not be loaded.</span></td><td>Fix the <a href="#p-content--saves"><code>Moved</code></a> row.</td></tr>
-<tr><td><span class="ui">Incomplete game content. Objective, Requirement, Failure, Reward and RewardItem rows need the table Quest with rows. Use Write Content for source only.</span></td><td>Add the quests, or remove the rows.</td></tr>
-<tr><td><span class="ui">Incomplete game content. Item rows need the table Bag with a row. Use Write Content for source only.</span></td><td>Add a <code>Bag</code> row.</td></tr>
+<tr><td><span class="ui">Incomplete game content. Objective, Requirement, Failure, Reward and RewardItem rows need the table Quest with rows. Use Write Game Content for source only.</span></td><td>Add the quests, or remove the rows.</td></tr>
+<tr><td><span class="ui">Incomplete game content. Item rows need the table Bag with a row. Use Write Game Content for source only.</span></td><td>Add a <code>Bag</code> row.</td></tr>
 <tr><td><span class="ui">A quest names an event that is not in the table of events.</span> (also: a level, the table of levels; a reward, the table of rewards)</td><td>Add the row or fix the name. Write Game Content leaves the name to your code only when that table does not exist.</td></tr>
 </tbody></table></div>
 <p>If the library loads but the content cannot be installed, Godot shows an error such as <span class="ui">the content of the game could not be built from its rules</span>, <span class="ui">the tags of the game could not be declared</span> or <span class="ui">the game was already installed, or its world is at work</span>.</p>
@@ -8577,6 +8580,7 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 
 <h2 id="p-state-trees--conditions">Conditions for entering a state<a class="anchor" href="#p-state-trees--conditions">¶</a></h2>
 <p>A state is entered only if all of its conditions hold. A state without conditions can always be entered. Conditions are checked when the state is about to be chosen; they do not eject a state that is already active. To leave a state, use a rule.</p>
+<p>A rule that goes to a state inside a group also asks for the conditions of every group above it, from the root down, including the groups that are already active. If one fails, the rule is passed over and nothing changes. In a tree that another tree runs, the rule asks only the states of its own tree.</p>
 <div class="table-wrap"><table><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><span class="ui">Needs tags</span></td><td>Gameplay tags of the actor, separated by commas. Empty asks nothing. Tags can be grouped with <code>all( )</code>, <code>any( )</code> and <code>none( )</code>, also inside each other, as in <code>Is.Armed, any(Is.Hurt, none(Is.Scared))</code>. A state has at most 8 tags and 8 groups. A tag is made of words that start with a capital, joined by dots, such as <code>State.Stunned</code>. Matching is hierarchical: holding <code>State.Stunned.Hard</code> satisfies <code>State.Stunned</code>.</td></tr>
 <tr><td><span class="ui">Match</span></td><td><span class="ui">all</span> (default): the actor holds every listed tag. <span class="ui">any</span>: at least one. <span class="ui">none</span>: none of them. Applies to the top level of <span class="ui">Needs tags</span>; a group counts as one of its entries.</td></tr>
@@ -8650,7 +8654,7 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <tr><td><span class="ui">failed</span></td><td></td><td>When it failed.</td></tr>
 <tr><td><span class="ui">now</span></td><td></td><td>Immediately after a transition (or the start) arrives, before any task runs. It is <em>not</em> asked again on later ticks.</td></tr>
 </tbody></table></div>
-<p>A rule fires only if its target can actually be entered; otherwise the next rule is asked.</p>
+<p>A rule fires only if its target can actually be entered, with the <a href="#p-state-trees--conditions">conditions of the groups above it</a>; otherwise the next rule is asked.</p>
 <p>Under each rule a gray line says what following it changes, for example <span class="ui">Leaves Attack · enters Recover</span>, or <span class="ui">Skipped: Combat is active already</span>. Rules also have <span class="ui">Move up</span>, <span class="ui">Move down</span> and <span class="ui">Delete rule</span>.</p>
 
 <h2 id="p-state-trees--order">How a tick runs<a class="anchor" href="#p-state-trees--order">¶</a></h2>
@@ -9755,7 +9759,7 @@ echo $?</code></pre>
 <tr><td><code>compose_scene</code></td><td>Takes <code>scene</code>, <code>revision</code>, <code>edits</code>, <code>apply?</code>, <code>proposal?</code> and <code>confirm?</code>. By default it previews on a copy and answers <code>sets</code>, <code>files</code>, <code>proposal</code>, <code>applied</code> and <code>revision</code>. <code>apply</code> needs <code>--allow-edit</code> and that <code>proposal</code>, and <code>confirm</code> when an edit is <code>remove_node</code>. Refusals: <code>stale_revision</code>, <code>edit_refused</code>, <code>protected_path</code> (<code>addons/</code>, <code>frameworks/</code>, generated files), <code>confirmation_required</code>, <code>untrusted_project</code>, <code>tool_failed</code>, <code>recovery_required</code>.</td></tr>
 <tr><td><code>undo_scene</code></td><td>Takes back, or with <code>redo</code> makes again, what was applied. Needs <code>--allow-edit</code>. The history is that of one <code>editor mcp</code> session: a single <code>editor api</code> command has none, and it is not the history of an open editor window. As applying did, it needs <code>--godot</code> and a project that is still trusted. It refuses <code>stale_revision</code> when the scene changed since.</td></tr>
 </tbody></table></div>
-<p>Each entry of <code>edits</code> has an <code>op</code>: <code>add_node</code> (<code>parent</code>, <code>name</code>, <code>class</code>), <code>instance_scene</code> (<code>parent</code>, <code>name</code>, <code>scene</code>), <code>remove_node</code> (<code>node</code>), <code>rename_node</code> (<code>node</code>, <code>name</code>), <code>reparent_node</code> (<code>node</code>, <code>parent</code>), <code>reorder_node</code> (<code>node</code>, <code>index</code>), <code>transform_2d</code> (<code>node</code>, <code>position?</code>, <code>rotation?</code>, <code>scale?</code>, <code>skew?</code>), <code>transform_3d</code> (<code>node</code>, <code>position?</code>, <code>rotation?</code>, <code>scale?</code>; radians), <code>set_property</code> (<code>node</code>, <code>property</code>, <code>value</code> as <code>{type, value}</code>, the type one of <code>bool</code>, <code>int</code>, <code>float</code>, <code>text</code>, <code>texts</code> (a list of strings or names, such as <code>attribute_sets</code>), <code>numbers</code>, <code>resource</code>, <code>new</code> (a class: a new resource of it is kept in the scene), <code>node</code>, <code>nodes</code> or <code>nothing</code>), <code>reset_property</code> (<code>node</code>, <code>property</code>), <code>make_unique</code> (<code>node</code>, <code>property</code>: the scene keeps its own copy of the resource the property holds), <code>copy_property</code> (<code>from</code>, <code>node</code>, <code>property</code>: the value the property has on another node of the scene), <code>set_cells</code> (<code>node</code>: a <code>TileMapLayer</code> with a tile set; <code>cells</code>: each <code>[x, y, source, atlas_x, atlas_y]</code> or with the alternative after them, a <code>source</code> of -1 erasing the cell). Classes of your game work once its library is installed in the project (publish first).</p>
+<p>Each entry of <code>edits</code> has an <code>op</code>: <code>add_node</code> (<code>parent</code>, <code>name</code>, <code>class</code>), <code>instance_scene</code> (<code>parent</code>, <code>name</code>, <code>scene</code>), <code>remove_node</code> (<code>node</code>), <code>rename_node</code> (<code>node</code>, <code>name</code>), <code>reparent_node</code> (<code>node</code>, <code>parent</code>), <code>reorder_node</code> (<code>node</code>, <code>index</code>), <code>transform_2d</code> (<code>node</code>, <code>position?</code>, <code>rotation?</code>, <code>scale?</code>, <code>skew?</code>), <code>transform_3d</code> (<code>node</code>, <code>position?</code>, <code>rotation?</code>, <code>scale?</code>; radians), <code>set_property</code> (<code>node</code>, <code>property</code>, <code>value</code> as <code>{type, value}</code>, the type one of <code>bool</code>, <code>int</code>, <code>float</code>, <code>text</code>, <code>texts</code> (a list of strings or names, such as <code>attribute_sets</code>), <code>numbers</code>, <code>resource</code>, <code>new</code> (a class: a new resource of it is kept in the scene; a new <code>Shader</code> starts with its <code>shader_type</code> line: <code>particles</code> for a process material, <code>sky</code> for a sky material, <code>fog</code> on a <code>FogVolume</code>, <code>spatial</code> on another 3D node, else <code>canvas_item</code>, <code>node</code>, <code>nodes</code> or <code>nothing</code>; a <code>Theme</code> kept in the scene also takes an item it does not hold yet, such as <code>theme:Button/colors/font_color</code>), <code>reset_property</code> (<code>node</code>, <code>property</code>), <code>make_unique</code> (<code>node</code>, <code>property</code>: the scene keeps its own copy of the resource the property holds), <code>copy_property</code> (<code>from</code>, <code>node</code>, <code>property</code>: the value the property has on another node of the scene), <code>set_cells</code> (<code>node</code>: a <code>TileMapLayer</code> with a tile set; <code>cells</code>: each <code>[x, y, source, atlas_x, atlas_y]</code> or with the alternative after them, a <code>source</code> of -1 erasing the cell). Classes of your game work once its library is installed in the project (publish first).</p>
 
 <h2 id="p-machine--graph">The project as a graph<a class="anchor" href="#p-machine--graph">¶</a></h2>
 <p>These verbs read every document and follow what one takes from another by identity, not by text. They need no permission. A target is <code>{ "path": … }</code>, optionally with <code>symbol</code>, or with <code>graph</code> and <code>node</code>.</p>
@@ -10076,7 +10080,7 @@ args = ["mcp", "--project", 'C:\Games\Garden', "--allow-all", "--godot", 'C:\God
 <li>Each arrival at a wait node creates its own continuation; up to 16 per node per instance.</li>
 <li>A wait is registered before anything can complete it, and never resumes synchronously. Due continuations resume in the order they were created.</li>
 <li>Values needed after the wait are kept by value; references are checked again; member variables are read as they are then.</li>
-<li>A <code>Delay</code> measures the instance's own processing time, so pause and time scale apply to it.</li>
+<li>An <code>Await Timer</code> measures the instance's own processing time, so pause and time scale apply to it.</li>
 <li>Freeing the instance or <span class="ui">Cancel Waits</span> cancels them; a cancelled continuation never runs and reports nothing.</li>
 </ul>
 <p>How to use them: <a href="#p-time">Time, waiting and asynchronous work</a>.</p>
@@ -10579,14 +10583,7 @@ fn alive(entity: gas_core::identity::EntityId) -&gt; bool {
 <h3 id="p-accessibility--graph">The graph<a class="anchor" href="#p-accessibility--graph">¶</a></h3>
 <p>With the canvas focused: <kbd>Page Down</kbd>/<kbd>Page Up</kbd> select the next or previous node (with <kbd>Shift</kbd>, add it to the selection), arrows move the selection, <kbd>F</kbd> frames it, <kbd>Home</kbd> frames everything, <kbd>Ctrl</kbd>+<kbd>L</kbd> connects two selected nodes by choosing a pin pair from a list, <kbd>Del</kbd> deletes, and <kbd>Space</kbd> opens the palette, where <kbd>Enter</kbd> adds the first match. The full list is in <a href="#p-ref-shortcuts">Keyboard and mouse shortcuts</a>.</p>
 <h3 id="p-accessibility--tab">Tab order<a class="anchor" href="#p-accessibility--tab">¶</a></h3>
-<p><kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move forward and back. These are reached:</p>
-<ul>
-<li>Text fields and lists everywhere.</li>
-<li>Toolbar buttons.</li>
-<li>Buttons of dialogs and of the Welcome screen.</li>
-<li>The <span class="ui">Trust Project</span> button and the buttons of a project without documents.</li>
-<li>Buttons of the <span class="ui">Widget</span>, <span class="ui">State Machine</span> and <span class="ui">Scene</span> panels.</li>
-</ul>
+<p><kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move forward and back. They reach text fields and lists, and every button and checkbox that can be used: in the menu bar, toolbar, Explorer, graph tabs, Inspector, bottom panel, status line, dialogs and Welcome screen.</p>
 <p>A button that has the keyboard shows a light ring; <kbd>Enter</kbd> or <kbd>Space</kbd> presses it and <kbd>Esc</kbd> lets it go. Inside a dialog, <kbd>Tab</kbd> stays in the dialog and goes around its ends; <kbd>Enter</kbd> presses the ringed button. When a dialog or menu closes, the keyboard returns to the control that had it.</p>
 
 <h2 id="p-accessibility--focus">Where the keyboard is<a class="anchor" href="#p-accessibility--focus">¶</a></h2>
@@ -10606,7 +10603,6 @@ fn alive(entity: gas_core::identity::EntityId) -&gt; bool {
 <h2 id="p-accessibility--limits">Limits<a class="anchor" href="#p-accessibility--limits">¶</a></h2>
 <div class="admonition limit"><p class="title">Not available</p><ul>
 <li>Assistive technology can activate controls and focus fields, but cannot set a field's text directly: you type into it.</li>
-<li>The buttons of the menu bar, Explorer, graph tabs, Inspector, bottom dock and status line are not <kbd>Tab</kbd> stops. Use <kbd>Ctrl</kbd>+<kbd>M</kbd>, the command palette and the shortcuts.</li>
 <li>Long dock lists expose the rows on screen; scroll to reach the others.</li>
 <li>There is no option for reduced motion, color-blind palettes or larger text.</li>
 <li>Windows x86_64 and Linux x86_64 are the only supported systems.</li>
@@ -10852,7 +10848,7 @@ cargo build --locked -p editor</code></pre>
 <tr><td><span class="ui">Add Signal…</span></td><td></td><td>Declares a new signal of the class whose code is open.</td><td>In a graph of a class. Elsewhere the status line says <span class="ui">A signal belongs to a class: open the code of one, or use its + Member signal</span></td><td><a href="#p-functions">Signals</a></td></tr>
 <tr><td><span class="ui">Add Math Expression…</span></td><td></td><td>Opens <span class="ui">Math expression</span>: type a formula with numbers, variables, parameters, <code>+ - * / %</code> and parentheses; <span class="ui">Add nodes</span> builds it.</td><td>Always</td><td><a href="#p-nodes-wires">Nodes</a></td></tr>
 <tr><td><span class="ui">Add Comment Frame</span></td><td><kbd>C</kbd></td><td>Draws a frame around the selection, or an empty one.</td><td>Always</td><td><a href="#p-organizing">Frames</a></td></tr>
-<tr><td><span class="ui">Save Selection as Template…</span></td><td></td><td>Saves the selected nodes as a reusable template file. Select the nodes first.</td><td>Always</td><td><a href="#p-organizing">Templates</a></td></tr>
+<tr><td><span class="ui">Save Selection as Template…</span></td><td></td><td>Saves the selected nodes as a reusable template file. Select the nodes first.</td><td>Nodes selected</td><td><a href="#p-organizing">Templates</a></td></tr>
 <tr><td><span class="ui">Insert Template…</span></td><td></td><td>Places the nodes of a template in the graph.</td><td>Always</td><td><a href="#p-organizing">Templates</a></td></tr>
 <tr><td><span class="ui">Insert Reroute</span></td><td><kbd>R</kbd></td><td>Adds a reroute to the last wire the pointer rested on. <kbd>R</kbd> acts on the wire under the pointer, after a click on the canvas.</td><td>After the pointer rested on a wire</td><td><a href="#p-nodes-wires--reroutes">Wires</a></td></tr>
 <tr><td><span class="ui">Collapse to Function…</span></td><td></td><td>Moves the selection into a new function.</td><td>Nodes selected</td><td><a href="#p-refactoring">Refactoring</a></td></tr>
@@ -10896,7 +10892,7 @@ cargo build --locked -p editor</code></pre>
 <div class="table-wrap"><table><thead><tr><th>Command</th><th>Shortcut</th><th>What it does</th><th>Enabled</th><th>See</th></tr></thead><tbody>
 <tr><td><span class="ui">New Constant</span></td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Declares a new constant.</td><td>Always</td><td><a href="#p-variables">Variables</a></td></tr>
 <tr><td><span class="ui">New Function</span></td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd></td><td>Declares a new function.</td><td>Always</td><td><a href="#p-functions">Functions</a></td></tr>
-<tr><td><span class="ui">Rename…</span></td><td></td><td>Puts the cursor in the name field of the selected node or frame (also <kbd>F2</kbd>).</td><td>One node or a frame selected</td><td><a href="#p-refactoring">Refactoring</a></td></tr>
+<tr><td><span class="ui">Rename…</span></td><td></td><td>Puts the cursor in the name field of the selected node or frame; with none, of the declaration last clicked in the Explorer (also <kbd>F2</kbd>).</td><td>One node, a frame or a clicked declaration</td><td><a href="#p-refactoring">Refactoring</a></td></tr>
 <tr><td><span class="ui">Find References</span></td><td><kbd>Shift</kbd>+<kbd>F12</kbd></td><td>Opens the <span class="ui">Find References</span> panel.</td><td>Always</td><td><a href="#p-refactoring">References</a></td></tr>
 <tr><td><span class="ui">Go to Definition</span></td><td><kbd>F12</kbd></td><td>Goes to where the selected item is declared.</td><td>Always</td><td><a href="#p-organizing">Navigation</a></td></tr>
 <tr><td><span class="ui">Go Back</span></td><td><kbd>Alt</kbd>+<kbd>←</kbd></td><td>Returns to the previous place.</td><td>Always</td><td><a href="#p-organizing">Navigation</a></td></tr>
@@ -10924,7 +10920,7 @@ cargo build --locked -p editor</code></pre>
 <h2 id="p-ref-menus--debug">Debug<a class="anchor" href="#p-ref-menus--debug">¶</a></h2>
 <figure><a class="zoom" href="img/menu-debug.jpg" target="_blank" title="Open at full size"><img src="img/menu-debug.jpg" alt="The Debug menu" loading="lazy"></a><figcaption>Debug menu.</figcaption></figure>
 <div class="table-wrap"><table><thead><tr><th>Command</th><th>Shortcut</th><th>What it does</th><th>Enabled</th><th>See</th></tr></thead><tbody>
-<tr><td><span class="ui">Run</span></td><td><kbd>F5</kbd></td><td>Builds if needed and starts the game.</td><td>Always</td><td><a href="#p-build-run">Run</a></td></tr>
+<tr><td><span class="ui">Run</span></td><td><kbd>F5</kbd></td><td>Builds if needed and starts the game.</td><td>Not while the game is running</td><td><a href="#p-build-run">Run</a></td></tr>
 <tr><td><span class="ui">Stop</span></td><td><kbd>Shift</kbd>+<kbd>F5</kbd></td><td>Stops the run.</td><td>A run is active</td><td><a href="#p-build-run">Run</a></td></tr>
 <tr><td><span class="ui">Stop, Build and Run</span></td><td></td><td>Ends the game, builds and starts it again. A construction preview shows the same class again.</td><td>While a game runs and nothing is being built or exported</td><td><a href="#p-build-run">Run</a></td></tr>
 <tr><td><span class="ui">Pause</span></td><td><kbd>F6</kbd></td><td>Pauses the running game.</td><td>The game is running</td><td><a href="#p-debugging">Debugging</a></td></tr>
@@ -11118,7 +11114,7 @@ cargo build --locked -p editor</code></pre>
 <tr><td><kbd>C</kbd></td><td>Add a comment frame around the selection</td><td>C</td></tr>
 <tr><td><kbd>Q</kbd></td><td>Straighten connections</td><td>C</td></tr>
 <tr><td><kbd>R</kbd></td><td>Add a reroute to the wire under the pointer</td><td>C</td></tr>
-<tr><td><kbd>F2</kbd></td><td>Rename the selected node or frame</td><td>C</td></tr>
+<tr><td><kbd>F2</kbd></td><td>Rename the selected node or frame; with none, the declaration last clicked in the Explorer</td><td>A for declarations, C for nodes</td></tr>
 <tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>Connect the pins of two selected nodes</td><td>A</td></tr>
 <tr><td><kbd>Space</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd></td><td>Open the node palette with its search</td><td>C</td></tr>
 <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>New constant</td><td>A</td></tr>
@@ -11534,7 +11530,7 @@ cargo build --locked -p editor</code></pre>
 <h2 id="p-ref-nodes--text">Text<a class="anchor" href="#p-ref-nodes--text">¶</a></h2>
 <p>All pure; listed once you type in the search box. The input text is <code>Value</code>. Titles read <code>Operation (Text)</code>.</p>
 <div class="table-wrap"><table><thead><tr><th>Node</th><th>Inputs</th><th>Outputs</th><th>What it does</th></tr></thead><tbody>
-<tr><td><code>Format Text</code></td><td>Template; {0}, {1}, … (1 to 32 texts)</td><td>Result: String</td><td>Replaces <code>{0}</code>, <code>{1}</code>… in the template with the inputs.</td></tr>
+<tr><td><code>Format Text</code></td><td>Template; {0}, {1}, … (1 to 32 texts)</td><td>Result: String</td><td>Replaces <code>{0}</code>, <code>{1}</code>… in the template with the inputs; <code>{{</code> and <code>}}</code> give one brace each. A placeholder with no input stays as written when the template is only known while the game runs; a template written in the graph that has one is refused (<a href="#p-ref-diagnostics--fw0056"><code>FW0056</code></a>).</td></tr>
 <tr><td><code>Fill template (Text)</code></td><td>Value; Item: list&lt;String&gt;</td><td>Result</td><td>The same from a list; a placeholder with no item stays as it is.</td></tr>
 <tr><td><code>Length (Text)</code></td><td>Value</td><td>Result: i64</td><td>Number of characters.</td></tr>
 <tr><td><code>Contains (Text)</code>, <code>Starts with (Text)</code>, <code>Ends with (Text)</code></td><td>Value, Text</td><td>Result: bool</td><td>Tests for a part.</td></tr>
@@ -11595,7 +11591,7 @@ cargo build --locked -p editor</code></pre>
 <h2 id="p-ref-nodes--saving">Saving<a class="anchor" href="#p-ref-nodes--saving">¶</a></h2>
 <p>For each of your structures. A saved structure's fields (and those inside it) all need a starting value and cannot hold objects or functions.</p>
 <div class="table-wrap"><table><thead><tr><th>Node</th><th>Inputs</th><th>Outputs</th><th>What it does and limits</th></tr></thead><tbody>
-<tr><td><code>Save · St</code></td><td>Value: St; File: String</td><td>Exec, Failed</td><td>Writes the value to a file of <code>user://</code>; the replaced file is kept beside it with <code>.bak</code>. On Failed the previous file is intact.</td></tr>
+<tr><td><code>Save · St</code></td><td>Value: St; File: String</td><td>Exec, Failed</td><td>Writes the value to a file of <code>user://</code>; the replaced file is kept beside it, in the <code>.frameworks-save</code> folder. On Failed the previous file is intact.</td></tr>
 <tr><td><code>Load · St</code></td><td>File: String</td><td>Exec, Missing, Damaged, Other version; Value: St, Version: i64</td><td>Reads what Save wrote. Nothing changes when the file is missing, damaged or of a later version. Fields added since have their defaults; Version tells which version wrote it.</td></tr>
 </tbody></table></div>
 
@@ -11674,7 +11670,7 @@ cargo build --locked -p editor</code></pre>
 <p class="lead">Every code Frameworks reports about your documents and your game, with its severity, what it means and how to fix it.</p>
 <div class="toc-local"><p>On this page</p><ul>
 <li><a href="#p-ref-diagnostics--families">Code families</a></li>
-<li><a href="#p-ref-diagnostics--fw">Findings: FW0001 to FW0053</a></li>
+<li><a href="#p-ref-diagnostics--fw">Findings: FW0001 to FW0054, and FW0056</a></li>
 <li><a href="#p-ref-diagnostics--fc">Compiler refusals: FC codes</a></li>
 <li><a href="#p-ref-diagnostics--content">Details of content, widget and animation refusals</a></li>
 <li><a href="#p-ref-diagnostics--limits">Compiler size limits</a></li>
@@ -11685,14 +11681,14 @@ cargo build --locked -p editor</code></pre>
 
 <h2 id="p-ref-diagnostics--families">Code families<a class="anchor" href="#p-ref-diagnostics--families">¶</a></h2>
 <div class="table-wrap"><table><thead><tr><th>Family</th><th>Count</th><th>From</th></tr></thead><tbody>
-<tr><td><code>FW0001</code>–<code>FW0053</code></td><td>53 codes: 45 errors, 8 warnings</td><td>The analysis of a document, as you edit</td></tr>
+<tr><td><code>FW0001</code>–<code>FW0054</code>, <code>FW0056</code></td><td>55 codes: 47 errors, 8 warnings</td><td>The analysis of a document, as you edit</td></tr>
 <tr><td><code>FC0001</code>–<code>FC0038</code>, <code>FC0099</code></td><td>39 codes, all errors</td><td>The compiler, when it refuses a document</td></tr>
 <tr><td>Run-time fault kinds</td><td>19 reported</td><td>The running game</td></tr>
 <tr><td>GAS_Core library codes (names, no number)</td><td>5</td><td>The Rust API of <code>gas_core</code></td></tr>
 </tbody></table></div>
 <p>An error stops compilation: nothing is generated. A warning does not. See <a href="#p-diagnostics">Errors, warnings and diagnostics</a> for where each message appears.</p>
 
-<h2 id="p-ref-diagnostics--fw">Findings: FW0001 to FW0053<a class="anchor" href="#p-ref-diagnostics--fw">¶</a></h2>
+<h2 id="p-ref-diagnostics--fw">Findings: FW0001 to FW0054, and FW0056<a class="anchor" href="#p-ref-diagnostics--fw">¶</a></h2>
 <p>Numbers are identifiers, not an order of importance.</p>
 <div class="table-wrap"><table><thead><tr><th>Code</th><th>Severity</th><th>Message</th><th>Meaning and fix</th></tr></thead><tbody>
 <tr id="p-ref-diagnostics--fw0001"><td><code>FW0001</code></td><td>Error</td><td>This node refers to a declaration the document does not have.</td><td>The variable, function or other declaration was removed. Delete the node, use <span class="ui">Replace Node…</span>, or declare it again (or undo).</td></tr>
@@ -11721,9 +11717,9 @@ cargo build --locked -p editor</code></pre>
 <tr id="p-ref-diagnostics--fw0024"><td><code>FW0024</code></td><td>Error</td><td>The document this is imported from no longer declares it.</td><td>Declare it again in the source document, or remove the import.</td></tr>
 <tr id="p-ref-diagnostics--fw0025"><td><code>FW0025</code></td><td>Error</td><td>Execution does not start here. A function starts at its Entry and a macro at its Inputs.</td><td>Delete the node, or move it to a graph where it can start execution.</td></tr>
 <tr id="p-ref-diagnostics--fw0026"><td><code>FW0026</code></td><td>Error</td><td>This has no value yet. Give it a default, or connect the value it needs.</td><td>Complete the default of a variable, table row or node value, or wire the input. Objects and enumeration cases have no value of their own.</td></tr>
-<tr id="p-ref-diagnostics--fw0027"><td><code>FW0027</code></td><td>Error</td><td>A function runs to completion, and this step waits. Start the wait from an event of the class, such as On ready. A function that overrides nothing can also say in the Inspector that it waits.</td><td>Move the waiting step into an event handler, or select the function and turn on <span class="ui">Waits: it may use Delay, and only handlers of this class call it</span>.</td></tr>
+<tr id="p-ref-diagnostics--fw0027"><td><code>FW0027</code></td><td>Error</td><td>A function runs to completion, and this step waits. Start the wait from an event of the class, such as On ready. A function that overrides nothing can also say in the Inspector that it waits.</td><td>Move the waiting step into an event handler, or select the function and turn on <span class="ui">Waits: it may use Await Timer, and only handlers of this class call it</span>.</td></tr>
 <tr id="p-ref-diagnostics--fw0028"><td><code>FW0028</code></td><td>Error</td><td>This member does not start with a whole value and is not assigned on every path leading here, or it is read from another object whose state is not known.</td><td>Give the member a complete default, or set it before reading.</td></tr>
-<tr id="p-ref-diagnostics--fw0029"><td><code>FW0029</code></td><td>Warning</td><td>This has changed in its document since it was taken. Update the import to use it as it is now.</td><td>Select the imported class and press <span class="ui">Update members</span> (or <span class="ui">Use these members</span>) in the Inspector. Do this before you compile (see <a href="#p-ref-diagnostics--fc0002"><code>FC0002</code></a>).</td></tr>
+<tr id="p-ref-diagnostics--fw0029"><td><code>FW0029</code></td><td>Error</td><td>This has changed in its document since it was taken. Update the import to use it as it is now.</td><td>Select the imported class and press <span class="ui">Update members</span> (or <span class="ui">Use these members</span>) in the Inspector. Do this before you compile (see <a href="#p-ref-diagnostics--fc0002"><code>FC0002</code></a>).</td></tr>
 <tr id="p-ref-diagnostics--fw0030"><td><code>FW0030</code></td><td>Error</td><td>This function is declared pure, so it cannot change anything outside its own locals.</td><td>Remove the step that has an effect (printing, emitting a signal, waiting, sending, a node that remembers), or make the function not pure.</td></tr>
 <tr id="p-ref-diagnostics--fw0031"><td><code>FW0031</code></td><td>Error</td><td>This member belongs to an instance of its class, and the code here does not run as one. Connect the object it belongs to; a handler belongs in a function of the class.</td><td>Wire an object into the Target (or the value) input, or move the code into a function of the class.</td></tr>
 <tr id="p-ref-diagnostics--fw0032"><td><code>FW0032</code></td><td>Error</td><td>This document depends on more open documents than the analysis follows, so calls that lead back here through the others were not checked. Recursion is not ruled out.</td><td>The analysis follows at most 256 documents. Reduce the chain of imports or close documents.</td></tr>
@@ -11748,6 +11744,8 @@ cargo build --locked -p editor</code></pre>
 <tr id="p-ref-diagnostics--fw0051"><td><code>FW0051</code></td><td>Error</td><td>An animation state or layer lacks a clip, or points to mix.</td><td>Choose a clip for the state or layer, or give the blend space its points.</td></tr>
 <tr id="p-ref-diagnostics--fw0052"><td><code>FW0052</code></td><td>Error</td><td>A control is an instance of a widget the document no longer has.</td><td>Delete the control, or choose an existing widget.</td></tr>
 <tr id="p-ref-diagnostics--fw0053"><td><code>FW0053</code></td><td>Error</td><td>A widget holds itself, directly or through the widgets it holds.</td><td>Remove the instance that closes the circle.</td></tr>
+<tr id="p-ref-diagnostics--fw0054"><td><code>FW0054</code></td><td>Warning</td><td>Members of this import were left out, because this document lacks a type they use. Import that type and update the import, or update it with their types.</td><td>Import the missing type, then <span class="ui">Update members</span>, or update the import with its types.</td></tr>
+<tr id="p-ref-diagnostics--fw0056"><td><code>FW0056</code></td><td>Error</td><td>The template names a text this node has no input for. Add inputs in the Inspector or change the template. For a brace as text, write it twice.</td><td>Only for a template written on <span class="ui">Format Text</span> or coming from a literal node; one that is only known while the game runs is not checked.</td></tr>
 </tbody></table></div>
 
 <h2 id="p-ref-diagnostics--fc">Compiler refusals: FC codes<a class="anchor" href="#p-ref-diagnostics--fc">¶</a></h2>
@@ -11759,7 +11757,7 @@ cargo build --locked -p editor</code></pre>
 <tr id="p-ref-diagnostics--fc0004"><td><code>FC0004</code></td><td>This comparison does not state which operator it applies, so it cannot be compiled.</td><td>Replace the comparison node with one that has an operator.</td></tr>
 <tr id="p-ref-diagnostics--fc0005"><td><code>FC0005</code></td><td>This constant stores no value. Use a typed literal.</td><td>Type a value, or use a literal node of the right type.</td></tr>
 <tr id="p-ref-diagnostics--fc0006"><td><code>FC0006</code></td><td>A placeholder cannot be compiled. Replace it with a declared function or macro.</td><td>Replace the placeholder node.</td></tr>
-<tr id="p-ref-diagnostics--fc0007"><td><code>FC0007</code></td><td>This wait cannot be placed in compiled code.</td><td>Waits (Delay, awaits) need a handler of a class, and steps that run over time also need the class to be a node. Move the wait into an event handler of a node class.</td></tr>
+<tr id="p-ref-diagnostics--fc0007"><td><code>FC0007</code></td><td>This wait cannot be placed in compiled code.</td><td>Waits (<span class="ui">Await Timer</span> and the other awaits) need a handler of a class, and steps that run over time also need the class to be a node. Move the wait into an event handler of a node class.</td></tr>
 <tr id="p-ref-diagnostics--fc0008"><td><code>FC0008</code></td><td>A loop here can be entered at more than one node, and structured code cannot express that.</td><td>Make every wire that enters the cycle go to one node, or use a loop node.</td></tr>
 <tr id="p-ref-diagnostics--fc0009"><td><code>FC0009</code></td><td>The program exceeds a limit of the compiler.</td><td>See <a href="#p-ref-diagnostics--limits">Compiler size limits</a>. Split functions and documents.</td></tr>
 <tr id="p-ref-diagnostics--fc0010"><td><code>FC0010</code></td><td>This class inherits from itself through other documents. Change the base of one of them.</td><td>Break the inheritance cycle.</td></tr>
@@ -11796,7 +11794,7 @@ cargo build --locked -p editor</code></pre>
 
 <h3 id="p-ref-diagnostics--compile-warnings">A warning only the compiler gives<a class="anchor" href="#p-ref-diagnostics--compile-warnings">¶</a></h3>
 <div class="table-wrap"><table><thead><tr><th>Shown as</th><th>Message</th><th>Meaning and fix</th></tr></thead><tbody>
-<tr><td><code>FW0001</code>, warning</td><td>This operation always faults when it is evaluated: its operands are constants. It runs only if the choice that guards it takes that side.</td><td>For example a division by a constant zero on one side of a choice. Change the constant or the choice. An operation of this kind that is always evaluated is refused with <code>FC0016</code>.</td></tr>
+<tr><td><code>FW0055</code></td><td>This operation always faults when it is evaluated: its operands are constants. It runs only if the choice that guards it takes that side.</td><td>For example a division by a constant zero on one side of a choice. Change the constant or the choice. An operation of this kind that is always evaluated is refused with <code>FC0016</code>.</td></tr>
 </tbody></table></div>
 
 <h2 id="p-ref-diagnostics--content">Details of content, widget and animation refusals<a class="anchor" href="#p-ref-diagnostics--content">¶</a></h2>

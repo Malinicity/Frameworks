@@ -100,34 +100,46 @@ pub fn pad_end(text: &str, length: i64, fill: &str) -> String {
     padded
 }
 
-/// `template` with each `{place}` that an item has replaced by it. What an
-/// item says is not looked at again.
+/// The `{place}` that `from` begins with, as written, and what follows it.
+fn placed(from: &str) -> Option<(usize, &str, &str)> {
+    let (place, then) = from.strip_prefix('{')?.split_once('}')?;
+    let written = from.get(..from.len() - then.len())?;
+    Some((place.parse().ok()?, written, then))
+}
+
+/// `template` with each `{place}` that an item has replaced by it, and `{{` and
+/// `}}` by one brace. What an item says is not looked at again.
 pub fn fill(template: &str, items: &[String]) -> String {
     let mut out = String::with_capacity(template.len());
     let mut rest = template;
-    while let Some((before, after)) = rest.split_once('{') {
+    while let Some((before, from)) = rest
+        .find(['{', '}'])
+        .and_then(|at| rest.split_at_checked(at))
+    {
         out.push_str(before);
-        let named = after.split_once('}').and_then(|(place, then)| {
-            let place: usize = place.parse().ok()?;
-            Some((items.get(place)?, then))
-        });
-        rest = match named {
-            Some((item, then)) => {
-                out.push_str(item);
-                then
-            }
-            None => {
-                out.push('{');
-                after
-            }
-        };
+        if let Some(then) = from.strip_prefix("{{") {
+            out.push('{');
+            rest = then;
+        } else if let Some(then) = from.strip_prefix("}}") {
+            out.push('}');
+            rest = then;
+        } else if let Some((place, written, then)) = placed(from) {
+            out.push_str(items.get(place).map_or(written, String::as_str));
+            rest = then;
+        } else {
+            let mut kept = from.chars();
+            out.extend(kept.next());
+            rest = kept.as_str();
+        }
     }
     out.push_str(rest);
     out
 }
 
 pub fn to_integer(text: &str) -> (i64, bool) {
-    text.trim().parse().map_or((0, false), |value| (value, true))
+    text.trim()
+        .parse()
+        .map_or((0, false), |value| (value, true))
 }
 
 /// A number that is not finite is no number here.

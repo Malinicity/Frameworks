@@ -64,6 +64,35 @@ impl Gather {
 /// The most values a node of several takes.
 pub const MAX_SEVERAL: u8 = 32;
 
+/// Whether `template` names a place that `count` texts do not fill. It reads
+/// braces as the game does: `{{` and `}}` are one brace each and name none.
+pub fn lacks_text(template: &str, count: u8) -> bool {
+    let mut rest = template;
+    while let Some((_, from)) = rest
+        .find(['{', '}'])
+        .and_then(|at| rest.split_at_checked(at))
+    {
+        let doubled = from.strip_prefix("{{").or_else(|| from.strip_prefix("}}"));
+        if let Some(then) = doubled {
+            rest = then;
+            continue;
+        }
+        let place = from.strip_prefix('{').and_then(|held| held.split_once('}'));
+        let place = place.and_then(|(at, then)| Some((at.parse::<usize>().ok()?, then)));
+        if let Some((at, then)) = place {
+            if at >= usize::from(count) {
+                return true;
+            }
+            rest = then;
+        } else {
+            let mut kept = from.chars();
+            kept.next();
+            rest = kept.as_str();
+        }
+    }
+    false
+}
+
 /// What is put together from several values.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Several {
@@ -94,7 +123,7 @@ impl Several {
         match self {
             Self::List(..) => "A list with the values on the inputs, in order.",
             Self::Text(_) => {
-                "The template with {0}, {1} and so on replaced by the texts on the inputs."
+                "The template with {0}, {1} and so on replaced by the texts on the inputs. {{ and }} give one brace each."
             }
         }
     }

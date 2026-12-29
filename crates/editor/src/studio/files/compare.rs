@@ -68,8 +68,14 @@ impl Studio {
         };
         let place = storage::display(&loaded.path);
         let title = [document.name(), ", compared with ", &place].concat();
+        let saved = document.path() == Some(loaded.path.as_path());
+        let other = loaded.path.file_name().filter(|_| !saved);
+        let other = other.map(|name| name.to_string_lossy().into_owned());
         match Diff::new(title, *loaded.document, now) {
-            Ok(diff) => {
+            Ok(mut diff) => {
+                if let Some(name) = other {
+                    diff.before = name;
+                }
                 self.status = "Compared · nothing was changed";
                 self.files.ask(Dialog::Diff(Box::new(diff)));
             }

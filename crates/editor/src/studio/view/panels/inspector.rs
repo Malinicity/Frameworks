@@ -1,6 +1,7 @@
 use super::flow::shape;
 use super::listen::joined;
 use super::section;
+use crate::access::button;
 use crate::studio::resize::Edge;
 use crate::studio::view::{chip, icon_action, line};
 use crate::studio::{Message, RightTab, Studio};
@@ -179,7 +180,11 @@ impl Studio {
                 ]
                 .spacing(3)
                 .width(Fill),
-                text("↗").size(13).color(theme::colors().muted),
+                button(text("↗").size(13))
+                    .padding([3, 8])
+                    .style(theme::control)
+                    .name("Go to definition")
+                    .on_press(Message::Declare(crate::studio::declare::Act::Definition)),
             ]
             .spacing(10)
             .align_y(iced::alignment::Vertical::Center),
@@ -288,13 +293,20 @@ impl Studio {
             .edges()
             .filter(|link| link.from.node == node.id() || link.to.node == node.id())
             .count();
+        let graph = self.workspace.active.graph();
+        let findings = self.declarations.findings();
+        let reported = findings
+            .iter()
+            .any(|finding| finding.graph == graph && finding.node == Some(node.id()));
+        let (validation, color) = if reported {
+            ("Review", theme::colors().red)
+        } else {
+            ("Editable", theme::colors().green)
+        };
         fields
             .push(text(description).size(12).color(theme::colors().muted))
             .push(section("State"))
-            .push(field(
-                "Validation",
-                text("Editable").size(12).color(theme::colors().green),
-            ))
+            .push(field("Validation", text(validation).size(12).color(color)))
             .push(field("References", text(references).size(12)))
             .push(field(
                 "Breakpoint",

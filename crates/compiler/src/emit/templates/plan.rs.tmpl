@@ -143,12 +143,12 @@ pub fn report_error(asset: &str, message: &str, _site: u32) -> Outcome<()> {
 }
 
 /// What the graph warns of is a row of the report too.
-pub fn warn(text: &str, site: u32) -> Outcome<()> {
-    report("warning", "", &[text, " (site ", &site.to_string(), ")"].concat())
+pub fn warn(text: &str, _site: u32) -> Outcome<()> {
+    report("warning", "", text)
 }
 
-pub fn complain(text: &str, site: u32) -> Outcome<()> {
-    report("error", "", &[text, " (site ", &site.to_string(), ")"].concat())
+pub fn complain(text: &str, _site: u32) -> Outcome<()> {
+    report("error", "", text)
 }
 
 /// Everything planned since the last time: the selection or nothing, and the

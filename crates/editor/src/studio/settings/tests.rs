@@ -106,7 +106,7 @@ fn what_cannot_be_used_is_refused_in_words_and_changes_nothing() -> Outcome {
     assert!(
         form(&studio)?
             .error()
-            .is_some_and(|why| why.contains("not Godot 4.8"))
+            .is_some_and(|why| why.contains("Godot 4.8 stable is required"))
     );
 
     type_in(

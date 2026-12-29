@@ -11,14 +11,14 @@ mod unique;
 
 pub(super) use self::copy::paste;
 use self::kinds::{Kind, converted, creatable, declared, fitting, fresh, kind};
-use self::library::{new_library, write};
+use self::library::{new_library, new_theme_item, write};
 use self::nested::{WITHIN, own};
 use self::source::{Source, written_by};
 pub(super) use self::unique::make as make_unique;
 use super::super::super::dict::number;
 use super::act::{placeable, text};
 use super::{Scene, Stop, refuse_property};
-use godot::classes::{Node, Object, Resource};
+use godot::classes::{Node, Object, Resource, Shader};
 use godot::global::var_to_str;
 use godot::prelude::*;
 
@@ -31,6 +31,7 @@ fn named(holder: &Gd<Object>, at: &str, name: &str, said: &str) -> Result<VarDic
     let node = holder.clone().try_cast::<Node>().ok();
     found
         .map(|(_, item)| item)
+        .or_else(|| new_theme_item(holder, name))
         .or_else(|| node.and_then(|node| new_library(&node, name)))
         .ok_or_else(|| refuse_property("no_property", at, said))
 }
@@ -130,6 +131,9 @@ pub(super) fn set(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     let within = path.contains(WITHIN);
     let holding = (!within).then_some(&node);
     let wanted = converted(scene, holding, &kind, &value)?.ok_or_else(bad)?;
+    if text(&value, 0)? == "new" {
+        started(&wanted, &node, &path);
+    }
     scene
         .reset
         .retain(|(held, property)| *held != node || *property != path);
@@ -138,6 +142,29 @@ pub(super) fn set(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     } else {
         Err(bad())
     }
+}
+
+/// A new shader starts with the line of its kind, as the engine's own dialog writes it: one
+/// with no code has no parameters to list, and the engine reports that as an error.
+fn started(value: &Variant, node: &Gd<Node>, path: &str) {
+    let Ok(mut shader) = value.try_to::<Gd<Shader>>() else {
+        return;
+    };
+    if !shader.get_code().is_empty() {
+        return;
+    }
+    let kind = if path.contains("process_material") {
+        "particles"
+    } else if path.contains("sky_material") {
+        "sky"
+    } else if node.is_class("FogVolume") {
+        "fog"
+    } else if node.is_class("Node3D") {
+        "spatial"
+    } else {
+        "canvas_item"
+    };
+    shader.set_code(&["shader_type ", kind, ";\n"].concat());
 }
 
 /// `["reset", node, property]`. A property of a resource goes back to what its class starts

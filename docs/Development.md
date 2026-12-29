@@ -47,7 +47,7 @@ A Frameworks project is a Godot project with a `<Name>.fwks` manifest beside `pr
 
 ## Without a window
 
-The editor compiles a project and exports its game from a command line. Each error and warning is one line with its document, graph and node, followed by the count, and the exit code is not zero when something is refused.
+The editor compiles a project and exports its game from a command line. Each error and warning is one line with its document, graph and node, followed by the count, and the exit code is not zero when something is refused. `editor compile` builds the game library and installs it in the project, as Build does; the `compile` verb of `editor api` and `editor mcp` only checks the documents and writes nothing.
 
 ```powershell
 cargo run --locked -p editor -- compile --project C:\path\to\game --godot C:\path\to\Godot.exe --profile debug

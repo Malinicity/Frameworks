@@ -82,6 +82,8 @@ pub enum Code {
     RecursiveWidget,
     /// An import lacks members of its class, for lack of a type they use.
     WithheldMember,
+    /// The template of Format Text names a text it has no input for.
+    UnfilledPlaceholder,
 }
 
 impl Code {
@@ -90,7 +92,6 @@ impl Code {
             Self::RecursiveCall
             | Self::UnreachableNode
             | Self::UnavailableImport
-            | Self::StaleImport
             | Self::UnhandledValue
             | Self::LegacyPlaceholder
             | Self::CountedCycle
@@ -156,6 +157,7 @@ impl Code {
             Self::MissingWidget => "FW0052",
             Self::RecursiveWidget => "FW0053",
             Self::WithheldMember => "FW0054",
+            Self::UnfilledPlaceholder => "FW0056",
         }
     }
 
@@ -281,6 +283,9 @@ impl Code {
             }
             Self::WithheldMember => {
                 "Members of this import were left out, because this document lacks a type they use. Import that type and update the import, or update it with their types."
+            }
+            Self::UnfilledPlaceholder => {
+                "The template names a text this node has no input for. Add inputs in the Inspector or change the template. For a brace as text, write it twice."
             }
             Self::UnconnectedTunnel => "Connect a value to this output of the macro.",
             Self::MissingOutputs => "The macro declares outputs but has no Outputs node.",

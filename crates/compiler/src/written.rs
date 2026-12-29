@@ -84,9 +84,9 @@ pub(crate) struct Sections {
 }
 
 /// Rows that a build would leave out without a word.
-const DROPPED: &str = "Incomplete game content. Ability and Change rows need the attributes, tags or effects of the rules; Bag, Kit, Reward, RewardItem, Event, Level and Moved rows need the table Item or Quest with rows, or a dialogue. Use Write Content for source only.";
-const QUESTLESS: &str = "Incomplete game content. Objective, Requirement, Failure, Reward and RewardItem rows need the table Quest with rows. Use Write Content for source only.";
-const NO_BAG: &str = "Incomplete game content. Item rows need the table Bag with a row. Use Write Content for source only.";
+const DROPPED: &str = "Incomplete game content. Ability and Change rows need the attributes, tags or effects of the rules; Bag, Kit, Reward, RewardItem, Event, Level and Moved rows need the table Item or Quest with rows, or a dialogue. Use Write Game Content for source only.";
+const QUESTLESS: &str = "Incomplete game content. Objective, Requirement, Failure, Reward and RewardItem rows need the table Quest with rows. Use Write Game Content for source only.";
+const NO_BAG: &str = "Incomplete game content. Item rows need the table Bag with a row. Use Write Game Content for source only.";
 
 /// Whether a table whose rows `takes` takes in holds any.
 pub(crate) fn declares(symbols: &Symbols, takes: Takes) -> bool {

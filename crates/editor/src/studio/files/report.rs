@@ -38,6 +38,7 @@ impl Action {
             | Self::Verified(_)
             | Self::Reverted(_)
             | Self::Compared(..)
+            | Self::Looked(_)
             | Self::MergeRead(_)
             | Self::MergeCheck(_)
             | Self::Checked(..)

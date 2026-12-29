@@ -2,6 +2,8 @@
 
 use super::{Icon, chip, icon_action};
 use crate::access::button;
+use crate::studio::files::GraphCommand;
+use crate::studio::menu::Command;
 use crate::studio::{GraphTab, Message, Studio};
 use crate::theme;
 use crate::uniform::uniform;
@@ -16,7 +18,8 @@ impl Studio {
         let several = self.workspace.documents().len() > 1;
         let open = self.workspace.tabs().iter();
         let open = uniform(open.map(|tab| self.tab(*tab, several))).spacing(3.0);
-        let add = icon_action(Icon::Plus, "", None, false, false).name("New tab");
+        let new = Command::Graph(GraphCommand::New).message(self);
+        let add = icon_action(Icon::Plus, "", new, false, false).name("New graph");
         let tabs = row![open, add]
             .spacing(3)
             .align_y(iced::alignment::Vertical::Center);

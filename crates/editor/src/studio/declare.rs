@@ -119,6 +119,7 @@ pub enum Act {
     Function(Box<Refactor>),
     Delete(SymbolId),
     DeletePicked,
+    RenamePicked,
     Duplicate(SymbolId),
     Place(Kind),
     OpenBody(SymbolId),
@@ -217,6 +218,7 @@ impl Studio {
             }
             Act::Delete(id) => self.delete_symbol(id),
             Act::DeletePicked => self.delete_picked(),
+            Act::RenamePicked => return self.rename_picked(),
             Act::Duplicate(id) => return self.duplicate_symbol(id),
             Act::Carry(id) => self.declarations.carried = Some(id),
             Act::Land(landing) => self.land(landing),

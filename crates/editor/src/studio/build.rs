@@ -242,8 +242,8 @@ impl State {
 
     pub(in crate::studio) const fn profile_label(&self) -> &'static str {
         match self.profile {
-            Profile::Debug => "Debug  ▾",
-            Profile::Release => "Release  ▾",
+            Profile::Debug => "Debug",
+            Profile::Release => "Release",
         }
     }
 

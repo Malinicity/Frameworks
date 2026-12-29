@@ -83,7 +83,7 @@ impl Studio {
             icon_action(
                 Icon::Play,
                 "Run",
-                Command::Run.message(self).filter(|_| !self.run.running()),
+                Command::Run.message(self),
                 self.run.running(),
                 true
             )

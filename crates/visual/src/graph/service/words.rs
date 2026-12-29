@@ -143,7 +143,7 @@ impl Service {
             }
             Self::ShowText => "Shows a text in a control. It writes only when the text is another.",
             Self::Save => {
-                "Writes the value in a file of user://. The file it replaces is kept beside it, with .bak at the end. Failed runs when it could not be written, and then the previous one is intact."
+                "Writes the value in a file of user://. The file it replaces is kept beside it, in the .frameworks-save folder. Failed runs when it could not be written, and then the previous one is intact."
             }
             Self::Restore => {
                 "Reads a value that Save wrote. Nothing changes when the file is missing, is damaged or is of a later version. Fields added since it was written have their defaults, and Version tells which version wrote it."

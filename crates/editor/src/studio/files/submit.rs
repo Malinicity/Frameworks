@@ -178,10 +178,13 @@ impl Studio {
                     },
                 };
                 let replace = own.is_none() && expect != Expect::Absent;
-                let outside = match &self.files.root {
-                    Some(root) => !path.starts_with(root),
-                    None => true,
-                };
+                // The open project, else the folder the editor was started in.
+                let project = self
+                    .project_folder()
+                    .and_then(|folder| storage::resolve(folder.path()).ok());
+                let outside = project
+                    .or_else(|| self.files.root.clone())
+                    .is_none_or(|root| !path.starts_with(root));
                 if replace || (outside && own.is_none()) {
                     self.files.dialog = Some(Dialog::Confirm {
                         key,

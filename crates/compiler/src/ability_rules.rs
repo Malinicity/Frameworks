@@ -15,8 +15,8 @@ const HELD: &str = "A variable of an ability, and what it keeps across a wait, i
     a Boolean, a text, a list of those or a case of an enumeration: a saved game holds it.";
 const REACH: &str = "An ability runs inside the gameplay world and reaches no object: send a \
     gameplay event and let the graph of that actor answer it.";
-const WAITS: &str = "An ability waits in Activated, Input Pressed or Input Released, for a \
-    Delay or for one of the waits of the ability nodes.";
+const WAITS: &str = "An ability waits in Activated, Input Pressed or Input Released, with \
+    Await Timer or one of the waits of the ability nodes.";
 const OUTSIDE: &str = "Only the ability graph calls its own functions and holds itself: \
     activate it from the table of abilities.";
 const SAME_NAME: &str = "Two ability graphs of a project cannot have the same name.";

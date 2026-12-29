@@ -90,12 +90,21 @@ fn written(generated: &Generated, positions: &[Position<'_>], origin: &Origin) -
 }
 
 impl Studio {
-    /// The node whose message `line` is: a warning or an error of the author
-    /// ends with the number of its place.
-    pub(super) fn written_at(&self, line: &str) -> Option<Target> {
-        let (_, place) = line.rsplit_once("(site ")?;
-        let site = place.strip_suffix(')')?.parse().ok()?;
-        self.run.sites.origin(site).and_then(target_of)
+    /// A line of the game as it is shown, and the node it is about. A warning or
+    /// an error of the author ends with the number of its place, which is shown
+    /// as that place.
+    pub(super) fn told_at(&self, line: &str) -> (String, Option<Target>) {
+        let found = line.rsplit_once("(site ").and_then(|(said, place)| {
+            let site = place.strip_suffix(')')?.parse().ok()?;
+            self.run.sites.origin(site).map(|origin| (said, origin))
+        });
+        match found {
+            Some((said, origin)) => {
+                let text = [said.trim_end(), &self.named(origin)].concat();
+                (text, target_of(origin))
+            }
+            None => (line.to_owned(), None),
+        }
     }
 
     /// Where `origin` is, as the open documents name it, else as the running

@@ -50,6 +50,12 @@ impl Declarations {
         self.selected
     }
 
+    /// The declaration last picked in the Explorer, which `F2` and `Delete`
+    /// act on when nothing on the canvas is selected.
+    pub(in crate::studio) const fn picked(&self) -> Option<SymbolId> {
+        if self.explored { self.selected } else { None }
+    }
+
     /// Whether picking `next` drops edits that were typed and never applied.
     pub(in crate::studio) fn loses(&self, symbols: &Symbols, next: Option<SymbolId>) -> bool {
         let held = self.selected.zip(self.form.as_ref());

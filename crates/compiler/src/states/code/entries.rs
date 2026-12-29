@@ -1,8 +1,10 @@
-//! For each state, the path chosen when it is entered.
+//! For each state, the path chosen when it is entered, and what must hold
+//! above it when a rule goes straight there.
 
 use super::{Tree, first_of, literal_number, slice, text};
 use crate::dialogue::words::read;
 use crate::states::Words;
+use std::collections::BTreeSet;
 use visual::semantic::{Check, TagAsk, TreePick, TreeScore, TreeState};
 
 impl Tree<'_> {
@@ -158,6 +160,56 @@ impl Tree<'_> {
         body
     }
 
+    /// The states that hold `at` in the tree it belongs to and ask for
+    /// something, the outermost first. Those of a tree that runs this one are
+    /// active already and are not asked again.
+    fn asking_above(&self, at: usize) -> Vec<(usize, &TreeState)> {
+        let mut held = Vec::new();
+        for above in self.way(at).into_iter().rev() {
+            if above != at {
+                let state = self.states.get(above).filter(|state| asks_something(state));
+                held.extend(state.map(|state| (above, state)));
+            }
+            // The root of its own tree.
+            if self.origins.get(above).is_some_and(|held| held.state == 0) {
+                break;
+            }
+        }
+        held.reverse();
+        held
+    }
+
+    /// The call a rule into `to` makes first, when a state above it asks for
+    /// something.
+    pub(super) fn call_above(&self, to: usize) -> Option<String> {
+        let asked = !self.asking_above(to).is_empty();
+        asked.then(|| text(&["above_", &to.to_string(), "(facts).is_some()"]))
+    }
+
+    /// For each state a rule goes to, what the states that hold it ask for.
+    pub(super) fn above(&self) -> String {
+        let rules = self.states.iter().flat_map(|state| &state.rules);
+        let targets: BTreeSet<usize> = rules.map(|rule| usize::from(rule.to)).collect();
+        let mut out = String::new();
+        for to in targets {
+            let guards: String = self
+                .asking_above(to)
+                .into_iter()
+                .map(|(at, state)| self.guards(at, state))
+                .collect();
+            if !guards.is_empty() {
+                out.push_str(&text(&[
+                    "\nfn above_",
+                    &to.to_string(),
+                    "(facts: &Facts<'_>) -> Option<()> {\n",
+                    &guards,
+                    "    Some(())\n}\n",
+                ]));
+            }
+        }
+        out
+    }
+
     /// The path the state ends on: its own, or that of the child it picks.
     fn chosen(&self, at: usize, state: &TreeState) -> String {
         if self.leaf(at) {
@@ -193,4 +245,12 @@ fn score(score: &TreeScore) -> String {
         TreeScore::Variable(variable) => text(&["facts.value(", &variable.to_string(), ")"]),
         TreeScore::Attribute(row) => text(&["facts.attribute(", &row.to_string(), ")"]),
     }
+}
+
+/// Whether entering the state depends on anything.
+fn asks_something(state: &TreeState) -> bool {
+    !state.requires.is_empty()
+        || !state.groups.is_empty()
+        || state.asks != Check::Always
+        || state.needs.is_some()
 }

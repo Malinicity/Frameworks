@@ -119,8 +119,8 @@ impl Studio {
             let lost = [&printed.skipped.to_string(), " lines were not shown"].concat();
             self.run.live.push_back(note(lost, None));
         }
-        for text in printed.lines {
-            let target = self.written_at(&text);
+        for line in printed.lines {
+            let (text, target) = self.told_at(&line);
             self.run.live.push_back(note(text, target));
         }
         self.keep_newest_lines();

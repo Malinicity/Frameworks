@@ -22,4 +22,5 @@ mod shelves;
 mod support;
 mod terms;
 mod trace;
+mod values;
 mod widgets;

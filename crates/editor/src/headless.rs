@@ -16,6 +16,10 @@ editor mcp     --project DIR [the permission flags of editor api]
 
 editor [PROJECT.fwks]
 
+`editor compile` builds the game library and installs it in the project, as Build
+does. The `compile` verb of `editor api` and of `editor mcp` only checks the
+documents and writes nothing.
+
 Without arguments, or with the file of one project, the editor opens. Building
 runs the engine and code of the project, so it has to be a project that was
 allowed to run in the editor, or --trust has to say so. Scenes that use

@@ -147,7 +147,7 @@ impl Studio {
         let form = screen == Screen::Welcome(Step::New);
         // One slot each, so that what is out of sight keeps its state. An
         // empty slot is not `void`, or the stack would leave it out.
-        let window = parked::kept(self.editor_window(), !hub);
+        let window = parked::kept(reachable(|| self.editor_window()), !hub);
         let front = match hub {
             true if home || form => parked::kept(self.home_view(), home),
             true => parked::behind(self.home_view()),

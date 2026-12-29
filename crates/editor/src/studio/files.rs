@@ -19,6 +19,7 @@ mod graphs;
 mod integrate;
 mod issue;
 mod merge;
+mod outside;
 mod projects;
 mod recent;
 mod recovery;
@@ -107,6 +108,7 @@ pub enum Action {
     Reverted(revert::Request),
     /// The file that was asked to compare with.
     Compared(u64, Result<Loaded, StoreError>),
+    Looked(Vec<outside::Found>),
     Diff(diff::Msg),
     AskFormula,
     /// The formula in its dialog, as it is typed.
@@ -154,6 +156,8 @@ pub struct Files {
     merging: Option<u64>,
     /// The comparison whose file is still wanted, and its document.
     comparing: Option<(u64, u64)>,
+    /// Which open documents differ from their files, as the status says it.
+    outside: String,
     /// Background work waits here in tests, so a test decides when and in
     /// which order it runs, or that its worker is lost.
     #[cfg(test)]
@@ -199,6 +203,7 @@ impl Files {
             reverting: None,
             merging: None,
             comparing: None,
+            outside: String::new(),
             drafts: recovery::Drafts::new(drafts),
             #[cfg(test)]
             pending: std::collections::VecDeque::new(),
@@ -300,6 +305,7 @@ impl Studio {
             | Action::Listed(..)
             | Action::Checked(..)
             | Action::Pending(_)
+            | Action::Looked(_)
             | Action::Settled(..)
             | Action::Startup(_)
             | Action::Recent(recent::Event::Stored(_)) => None,
@@ -401,6 +407,7 @@ impl Studio {
             Action::RecentChoice(choice) => self.recent_choice(choice),
             Action::Reverted(request) => self.finish_revert(request),
             Action::Compared(operation, read) => self.finish_comparison(operation, read),
+            Action::Looked(found) => self.finish_look(found),
             Action::Diff(message) => self.diff(message),
             Action::Commands(query) => {
                 if let Some(Dialog::Commands(held)) = &mut self.files.dialog {

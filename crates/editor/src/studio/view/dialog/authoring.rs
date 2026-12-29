@@ -165,6 +165,7 @@ pub(in crate::studio) fn section(held: &State) -> Element<'_, Message> {
             space::horizontal(),
             text(title).size(12).color(tint),
         ]
+        .spacing(12)
         .align_y(iced::Alignment::Center)
     ]
     .spacing(8);

@@ -176,9 +176,16 @@ impl Studio {
     /// The `Delete` key where no widget took it: it is for what was picked in the Explorer,
     /// never for the nodes selected behind it.
     pub(super) fn delete_picked(&mut self) {
-        let picked = self.declarations.explored;
-        if let Some(id) = self.declarations.selected().filter(|_| picked) {
+        if let Some(id) = self.declarations.picked() {
             self.delete_symbol(id);
+        }
+    }
+
+    /// The `F2` key where no widget took it, for the same declaration.
+    pub(super) fn rename_picked(&mut self) -> Task<Message> {
+        match self.declarations.picked() {
+            Some(_) => self.begin_rename(),
+            None => Task::none(),
         }
     }
 

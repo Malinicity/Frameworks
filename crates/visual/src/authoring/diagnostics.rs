@@ -17,6 +17,7 @@ mod cycles;
 mod declarations;
 mod flow;
 mod screens;
+mod templates;
 
 use calls::Calls;
 pub use code::{Code, Severity};
@@ -309,6 +310,9 @@ impl Authoring {
             if missing && !content.is_fed(input) {
                 report(Code::MissingValue, Some(spec.pin));
             }
+        }
+        if templates::unfilled(content, node) {
+            report(Code::UnfilledPlaceholder, Some(Pin::Value));
         }
         match kind {
             Kind::Set(id) => {

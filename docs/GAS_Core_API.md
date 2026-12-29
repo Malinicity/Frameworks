@@ -24,6 +24,9 @@ resource file or a script.
   `try_activate`, `commit_ability`, `end_ability`, `advance(delta)` and `advance_turns` drive it.
   Frames never spend turns: the turn manager of the game calls `advance_turns`, or
   `AbilitySystemComponent::advance_turn(turns = 1)` on each component from a graph.
+- `press` (an input slot) and `press_action` (a named action) reach the grants bound to them. A grant
+  with no run going tries to activate (a `PerActor` one does it in the default `input_pressed`), and a
+  running one hears the press. A `PerExecution` grant also starts one more run on every press.
 - The rule tables write turns and source attributes. `Effect.Policy` is 0 instant, 1 duration,
   2 infinite or 3 turn-based; a turn-based effect takes `Turns` (1 or more) and a `Period` above 0
   makes it tick once per turn. A `Change` with a `SourceAttribute` is worth

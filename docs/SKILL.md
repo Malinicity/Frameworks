@@ -145,7 +145,7 @@ The `op` of each entry of `edits`; their members are in [llms.md](llms.md#edits)
 - Declarations: `add_symbol`, `set_symbol`, `set_signature`, `rename`, `remove_symbol`, `duplicate`, `implement`, `set_override`, `set_start`, `set_content`, `configure`, `import`, `update_import`.
 - Undo: `restore`, with what the `undo` of a receipt gave.
 
-Game content may be in several documents: each game table has its rows in one of them, and a row renamed with `set_content` is not followed into the others. The nodes of an ability graph are offered only in a class the person marked as one in the editor; no edit sets that mark. See [llms.md](llms.md#game-content-across-documents-and-ability-graphs).
+Game content may be in several documents: each game table has its rows in one of them, and a row renamed with `set_content` is followed into the others, which the request states in `follows` as a dry run lists them. The nodes of an ability graph are offered only in a class the person marked as one in the editor; no edit sets that mark. See [llms.md](llms.md#game-content-across-documents-and-ability-graphs).
 
 ## How to work
 

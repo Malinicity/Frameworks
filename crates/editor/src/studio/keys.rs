@@ -81,10 +81,15 @@ pub(super) fn unhandled(
                 _ => Message::Shortcut(command),
             });
         }
-        // The canvas takes this key while it has the keyboard, and so does a
-        // field.
-        if command == Command::Delete {
-            return Some(Message::Declare(super::declare::Act::DeletePicked));
+        // The canvas takes these keys while it has the keyboard, and so does a
+        // field. Elsewhere they are for what the Explorer picked.
+        let picked = match command {
+            Command::Delete => Some(super::declare::Act::DeletePicked),
+            Command::Rename => Some(super::declare::Act::RenamePicked),
+            _ => None,
+        };
+        if let Some(act) = picked {
+            return Some(Message::Declare(act));
         }
     }
     match event {
@@ -130,7 +135,7 @@ const fn menu_key(key: Named) -> Option<super::MenuKey> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::studio::declare::NewSymbol;
+    use crate::studio::declare::{Act, NewSymbol};
     use keyboard::key::{Code, Physical};
     use keyboard::{Key, Location, Modifiers};
 
@@ -176,6 +181,31 @@ mod tests {
         assert!(matches!(
             definition,
             Some(Message::Shortcut(Command::Definition))
+        ));
+    }
+
+    #[test]
+    fn delete_and_rename_reach_the_picked_declaration_while_the_canvas_is_not_focused() {
+        let outside = |named, code| {
+            let event = press(
+                Key::Named(named),
+                Physical::Code(code),
+                Modifiers::NONE,
+                false,
+            );
+            unhandled(
+                Event::Keyboard(event),
+                event::Status::Ignored,
+                window::Id::unique(),
+            )
+        };
+        assert!(matches!(
+            outside(Named::Delete, Code::Delete),
+            Some(Message::Declare(Act::DeletePicked))
+        ));
+        assert!(matches!(
+            outside(Named::F2, Code::F2),
+            Some(Message::Declare(Act::RenamePicked))
         ));
     }
 

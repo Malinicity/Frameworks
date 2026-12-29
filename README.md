@@ -26,7 +26,7 @@ Frameworks provides complete, playable reference projects designed to teach deve
 
 [Play it and read its graphs](https://github.com/Malinicity/Frameworks/tree/OpenRPG) on the `OpenRPG` branch.
 
-**Bravery** is a 2D action RPG made with Frameworks: side-view combat with a skill tree and bosses, quests and branching dialogue, a shop, crafting and storage, save slots, and English and Spanish. It has **16,465 nodes, no GDScript and no handwritten Rust.**
+**Bravery** is a 2D action RPG made with Frameworks: side-view combat with a skill tree and bosses, quests and branching dialogue, a shop, crafting and storage, save slots, and English and Spanish. It has **16,225 nodes, no GDScript and no handwritten Rust.**
 
 [Open it and read its graphs](https://github.com/Malinicity/Frameworks/tree/2D-RPG) on the `2D-RPG` branch.
 

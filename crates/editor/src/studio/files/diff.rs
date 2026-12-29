@@ -64,6 +64,8 @@ pub struct Diff {
     pub title: String,
     /// The file, then the open document.
     pub sides: [Side; 2],
+    /// What the first side is called: the saved file, or the name of another.
+    pub before: String,
     /// What means something first, then what only moved.
     pub changes: Vec<Change>,
     pub chosen: usize,
@@ -205,6 +207,7 @@ impl Diff {
         let mut made = Self {
             title,
             sides,
+            before: String::from("Saved file"),
             changes,
             chosen: 0,
             shown: Default::default(),

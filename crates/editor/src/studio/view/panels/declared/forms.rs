@@ -122,7 +122,7 @@ fn standing<'a>(id: SymbolId, receiver: Receiver) -> Element<'a, Message> {
 
 /// Whether a function may take more than a frame.
 fn waiting<'a>(id: SymbolId, purity: Purity) -> Element<'a, Message> {
-    let label = "Waits: it may use Delay, and only handlers of this class call it";
+    let label = "Waits: it may use Await Timer, and only handlers of this class call it";
     turned(purity == Purity::Waits, label, move |waits| {
         let purity = if waits { Purity::Waits } else { Purity::Impure };
         Refactor::SetPurity { id, purity }

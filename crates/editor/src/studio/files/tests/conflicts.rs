@@ -84,3 +84,44 @@ fn names_that_windows_would_not_create_as_typed_stay_in_the_form() -> Outcome {
     assert!(!editor.bound());
     Ok(())
 }
+
+/// Coming back to the window says which open files another program touched.
+#[test]
+fn a_file_changed_outside_is_said_when_the_window_comes_back() -> Outcome {
+    let mut editor = Editor::new()?;
+    editor.save_as("Shared");
+    editor.settle();
+    let file = editor.scratch.file("Shared.fwdoc");
+    let saved = fs::read_to_string(&file)?;
+    let back = |editor: &mut Editor| {
+        editor.send(Message::ReadModules);
+        editor.settle();
+        editor.studio.footer_status().to_owned()
+    };
+    assert!(!back(&mut editor).contains("Shared"));
+
+    let external = saved.replace("take_damage", "take_harm");
+    fs::write(&file, &external)?;
+    assert_eq!(
+        back(&mut editor),
+        "Shared changed on disk · File > Merge External Changes, or save to be asked"
+    );
+    assert_eq!(fs::read_to_string(&file)?, external);
+    assert!(!editor.dirty());
+
+    fs::write(&file, &saved)?;
+    assert_eq!(back(&mut editor), "");
+
+    fs::remove_file(&file)?;
+    assert_eq!(
+        back(&mut editor),
+        "Shared is gone from disk · save to be asked"
+    );
+    assert!(!file.exists());
+    editor.add();
+    editor.command(F::Save);
+    editor.settle();
+    assert!(matches!(editor.dialog(), Some(Dialog::Conflict { .. })));
+    assert!(!file.exists());
+    Ok(())
+}

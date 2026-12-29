@@ -1,6 +1,6 @@
 //! The module of one tree.
 
-use super::expand::Expanded;
+use super::expand::{Expanded, Source};
 use super::parts::{self, Line};
 use super::{Duty, Mark, Marked, Named, Words, hash};
 use crate::emit::quoted;
@@ -84,6 +84,8 @@ struct Tree<'a> {
     words: &'a Words<'a>,
     /// The variables that start over when the state at the index is entered.
     fresh: &'a [(usize, Vec<u16>)],
+    /// For each state, the tree it comes from and its place there.
+    origins: &'a [Source],
 }
 
 impl Tree<'_> {
@@ -201,6 +203,7 @@ pub(super) fn tree(
         tree: held,
         words,
         fresh: &expanded.fresh,
+        origins: &expanded.origins,
     };
     let paths = tree.paths();
     let rules::Rules {
@@ -208,7 +211,7 @@ pub(super) fn tree(
         transition,
         immediate,
     } = tree.rules();
-    let entries = tree.entries();
+    let entries = [tree.entries(), tree.above()].concat();
     let (count, enter, tick) = tree.work();
     let mut body = tree.names(name, hash(held, &expanded.identities, named));
     let listed = (0..held.states.len()).filter(|at| tree.leaf(*at));

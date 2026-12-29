@@ -37,7 +37,7 @@ pub use catalog::{
 pub use development::add_development;
 pub use environment::{
     CheckReport, Component, Finding, FindingKind, Purpose, Step, check, ignored_variables, prove,
-    set_up, tools_in_use,
+    set_up, supported as supported_engine, tools_in_use,
 };
 pub use export::{ExportError, Order, Receipt, export_checked};
 pub use install::{

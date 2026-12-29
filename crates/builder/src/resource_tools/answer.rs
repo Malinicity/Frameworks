@@ -83,17 +83,7 @@ pub(super) fn read(
         return Err(compose::refused(held));
     }
     if status != "ok" {
-        let why = bounded(held, "why")?;
-        let site = held
-            .get("site")
-            .and_then(Json::whole)
-            .map_or(-1, |held| held.max(-1));
-        let said = if site >= 0 {
-            [&why, " (site ", &site.to_string(), ")"].concat()
-        } else {
-            why
-        };
-        return Err(StoreError::Rejected(said));
+        return Err(StoreError::Rejected(bounded(held, "why")?));
     }
     let mut sets = sets_of(held)?;
     // The changes of nodes are shown with the properties, and account for the saved scene too.

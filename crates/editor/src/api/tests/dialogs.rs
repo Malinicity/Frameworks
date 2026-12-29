@@ -123,6 +123,31 @@ fn settings_change_from_their_revision_and_assets_are_listed() -> Outcome {
     Ok(())
 }
 
+/// A run keeps `project.godot` open so that nothing writes it until the game stops.
+#[cfg(windows)]
+#[test]
+fn a_settings_file_a_run_holds_says_what_to_do() -> Outcome {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const SHARE_READ: u32 = 1;
+    let scratch = project()?;
+    let writer = open(&scratch, Permissions::of(&[Permission::Edit]))?;
+    let first = revision(&done(&reader(&scratch)?, "read_settings", "{}")?)?;
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(SHARE_READ)
+        .open(scratch.file("project.godot"))?;
+    let asked = [r#"{"revision":"#, &first, r#","name":"Hall"}"#].concat();
+    let asked = request("change_settings", &asked);
+    let response = super::super::answer(&writer, asked.as_bytes());
+    let written = response.write(writer.limits().response).text;
+    drop(held);
+    assert!(
+        written.contains("Stop the game if it is running"),
+        "{written}"
+    );
+    Ok(())
+}
+
 #[test]
 fn a_draft_is_read_where_it_is_and_only_of_this_project() -> Outcome {
     let scratch = project()?;

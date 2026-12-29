@@ -10,6 +10,8 @@ use visual::semantic::{
 
 #[path = "cases/choices.rs"]
 mod choices;
+#[path = "cases/entry.rs"]
+mod entry;
 #[path = "cases/linked.rs"]
 mod linked;
 #[path = "cases/picks.rs"]
@@ -407,6 +409,16 @@ fn golden() -> Result<Symbols, &'static str> {
         id: SymbolId::new(26),
         name: "Warden".into(),
         what: Held::StateTree(scoped::warden()),
+    });
+    out.contents.push(Content {
+        id: SymbolId::new(27),
+        name: "Gate".into(),
+        what: Held::StateTree(entry::gate()),
+    });
+    out.contents.push(Content {
+        id: SymbolId::new(28),
+        name: "Party".into(),
+        what: Held::StateTree(entry::party(SymbolId::new(27))),
     });
     scoped::effects(&mut out);
     Ok(out)

@@ -107,10 +107,11 @@ impl Studio {
 
     /// Put the keyboard in the name of what is selected.
     pub(super) fn begin_rename(&mut self) -> Task<Message> {
-        if self.selected().is_none() && self.selected_frame.is_none() {
+        if self.selected().is_some() || self.selected_frame.is_some() {
+            self.refresh_selection();
+        } else if self.declarations.picked().is_none() {
             return Task::none();
         }
-        self.refresh_selection();
         self.inspector = true;
         self.right = RightTab::Inspector;
         operation::focus(keys::NAME_ID).chain(operation::select_all(keys::NAME_ID))

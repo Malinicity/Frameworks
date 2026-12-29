@@ -14,7 +14,7 @@ use iced::{Element, Fill};
 
 const LIST: f32 = 320.0;
 const NAME: f32 = 160.0;
-const SIDES: [&str; 2] = ["Saved file", "This document"];
+const NOW: &str = "This document";
 
 fn say(message: DiffMsg) -> Message {
     Message::File(Action::Diff(message))
@@ -94,7 +94,7 @@ fn side(diff: &Diff, index: usize, open: GraphTab) -> Element<'_, Message> {
         .into(),
     };
     column![
-        container(text(SIDES[index]).size(12)).padding([4, 8]),
+        container(text(if index == 0 { &diff.before } else { NOW }).size(12)).padding([4, 8]),
         line(),
         container(canvas).height(Fill).width(Fill).clip(true),
     ]
@@ -127,8 +127,8 @@ fn facts(diff: &Diff) -> Element<'_, Message> {
     let mut table = column![
         row![
             space::horizontal().width(NAME),
-            heading(SIDES[0]),
-            heading(SIDES[1]),
+            heading(diff.before.as_str()),
+            heading(NOW),
         ]
         .spacing(8)
     ]

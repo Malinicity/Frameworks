@@ -27,7 +27,7 @@ impl Warning {
     /// certain to run does evaluate it.
     pub(crate) fn may_always_fault(origin: Origin) -> Self {
         Self {
-            id: "FW0001",
+            id: "FW0055",
             message: "This operation always faults when it is evaluated: its operands are constants. It runs only if the choice that guards it takes that side.",
             origin,
             note: None,

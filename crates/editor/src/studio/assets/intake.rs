@@ -102,7 +102,7 @@ impl Studio {
     /// The window is looked at again: what changed outside it is read.
     pub(in crate::studio) fn regained(&mut self) -> Task<Message> {
         self.read_modules();
-        self.take_in()
+        Task::batch([self.take_in(), self.look_outside()])
     }
 
     /// Import what the project holds and the engine has not imported, when it

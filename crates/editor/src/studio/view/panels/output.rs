@@ -72,10 +72,7 @@ impl Studio {
             text("Generated Rust").size(13),
             property("Language", "Rust (GDExtension)"),
             property("Target", "Godot 4.8"),
-            property(
-                "Profile",
-                self.build.profile_label().trim_end_matches(" ▾").trim()
-            ),
+            property("Profile", self.build.profile_label()),
             row![
                 text("Files").size(12).color(theme::colors().muted),
                 space::horizontal(),

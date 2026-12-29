@@ -118,6 +118,9 @@ impl Command {
                 .generated
                 .is_some()
                 .then_some(Message::File(FileAction::Command(command))),
+            Self::File(command @ F::SaveTemplate) => {
+                selected.then_some(Message::File(FileAction::Command(command)))
+            }
             Self::File(command) => Some(Message::File(FileAction::Command(command))),
             Self::Graph(command) => Some(Message::File(FileAction::Graph(command))),
             Self::Contrast => Some(Message::Contrast),
@@ -234,12 +237,13 @@ impl Command {
             Self::Delete => (selected || studio.selected_frame.is_some())
                 .then_some(Message::Delete)
                 .or_else(|| {
-                    let picked = studio.declarations.explored;
-                    let id = studio.declarations.selected().filter(|_| picked)?;
+                    let id = studio.declarations.picked()?;
                     Some(Message::Declare(Act::Delete(id)))
                 }),
-            Self::Rename => (studio.selected().is_some() || studio.selected_frame.is_some())
-                .then_some(Message::BeginRename),
+            Self::Rename => (studio.selected().is_some()
+                || studio.selected_frame.is_some()
+                || studio.declarations.picked().is_some())
+            .then_some(Message::BeginRename),
             Self::Validate => Some(Message::Validate),
             Self::SyncReference => Some(Message::Reference(crate::studio::reference::Msg::Sync)),
             Self::UpdateMembers => Some(Message::Reference(crate::studio::reference::Msg::Update)),
@@ -256,7 +260,7 @@ impl Command {
                 .build
                 .building()
                 .then_some(Message::Build(Msg::Cancel)),
-            Self::Run => Some(Message::Run(run::Msg::Start)),
+            Self::Run => (!studio.run.running()).then_some(Message::Run(run::Msg::Start)),
             Self::StopRun => studio.run.active().then_some(Message::Run(run::Msg::Stop)),
             // A run that still waits for its build has nothing to stop, and
             // no game is ended while other work keeps it from starting again.

@@ -334,3 +334,63 @@ fn a_resource_to_make_unique_is_named_by_node_and_property() -> Outcome {
     assert_eq!(read.map_err(|_| "refused")?, [expected]);
     Ok(())
 }
+
+#[test]
+fn a_scene_takes_a_shader_of_its_own() -> Outcome {
+    let scratch = project()?;
+    let scene = game(&scratch).join("main.tscn");
+    let text = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"ColorRect\"]\n";
+    fs::write(&scene, text)?;
+    let both = [Permission::Edit, Permission::Execute];
+    let editing = session(&scratch, &both, true)?;
+    let held = done(&editing, "inspect_scene", r#"{"scene":"res://main.tscn"}"#)?;
+    let first = written(&held, "revision")?;
+    let edits = r#"[{"op":"set_property","node":".","property":"material","value":{"type":"new","value":"ShaderMaterial"}},
+        {"op":"set_property","node":".","property":"material:shader","value":{"type":"new","value":"Shader"}},
+        {"op":"set_property","node":".","property":"material:shader:code","value":{"type":"text","value":"shader_type canvas_item;"}}]"#
+        .replace('\n', " ");
+    let seen = done(&editing, "compose_scene", &composing(&first, &edits, ""))?;
+    let proposal = said(&seen, "proposal")?.to_owned();
+    let asked = [r#","apply":true,"proposal":""#, &proposal, "\""].concat();
+    done(
+        &editing,
+        "compose_scene",
+        &composing(&first, &edits, &asked),
+    )?;
+    let composed = fs::read_to_string(&scene)?;
+    assert!(composed.contains("shader_type canvas_item;"), "{composed}");
+    Ok(())
+}
+
+#[test]
+fn a_theme_of_the_scene_takes_an_item_it_does_not_hold() -> Outcome {
+    let scratch = project()?;
+    let scene = game(&scratch).join("main.tscn");
+    let text = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Control\"]\n";
+    fs::write(&scene, text)?;
+    let both = [Permission::Edit, Permission::Execute];
+    let editing = session(&scratch, &both, true)?;
+    let held = done(&editing, "inspect_scene", r#"{"scene":"res://main.tscn"}"#)?;
+    let first = written(&held, "revision")?;
+    let edits = r#"[{"op":"set_property","node":".","property":"theme","value":{"type":"new","value":"Theme"}},
+        {"op":"set_property","node":".","property":"theme:Button/font_sizes/font_size","value":{"type":"int","value":18}},
+        {"op":"set_property","node":".","property":"theme:Button/colors/font_color","value":{"type":"numbers","value":[1,0,0,1]}}]"#
+        .replace('\n', " ");
+    let seen = done(&editing, "compose_scene", &composing(&first, &edits, ""))?;
+    let proposal = said(&seen, "proposal")?.to_owned();
+    let asked = [r#","apply":true,"proposal":""#, &proposal, "\""].concat();
+    done(
+        &editing,
+        "compose_scene",
+        &composing(&first, &edits, &asked),
+    )?;
+    let composed = fs::read_to_string(&scene)?;
+    let wanted = [
+        "Button/font_sizes/font_size = 18",
+        "Button/colors/font_color = Color(1, 0, 0, 1)",
+    ];
+    for line in wanted {
+        assert!(composed.contains(line), "{composed}");
+    }
+    Ok(())
+}
