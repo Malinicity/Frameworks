@@ -83,7 +83,12 @@ mod with_engine {
             "--fixed-fps",
             "60",
             "--quit-after",
-            if measuring { "4000" } else { "100" },
+            match mode {
+                _ if measuring => "4000",
+                // Each round of the tree takes a frame a tick.
+                Some(("STATES_CHECK_SAID", _)) => "1000",
+                _ => "100",
+            },
             "--path",
         ]);
         command.arg(&project);
@@ -91,6 +96,7 @@ mod with_engine {
             .env_remove("STATES_CHECK_TRADE")
             .env_remove("STATES_CHECK_LOOK")
             .env_remove("STATES_CHECK_REENTRY")
+            .env_remove("STATES_CHECK_SAID")
             .env_remove(COST);
         if let Some((mode, value)) = mode {
             command.env(mode, value);
@@ -143,6 +149,17 @@ mod with_engine {
             "the tree reads quests and there is no QuestJournal",
         ];
         run("states_trade_project", TRADE, mode, &refused)?;
+        Ok(())
+    }
+
+    /// With nobody connected the signals of the cores' nodes build nothing; a receiver costs
+    /// the one block of the engine binding.
+    #[test]
+    fn a_signal_costs_nothing_with_nobody_connected() -> Made {
+        const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Bag\" type=\"ItemBag\" parent=\"Hero\"]\n\n[node name=\"Journal\" type=\"QuestJournal\" parent=\"Hero\"]\n\n[node name=\"Dialogue\" type=\"DialogueRunner\" parent=\"Hero\"]\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Guard\"\nauto_start = false\nauto_tick = false\n";
+        let mode = Some(("STATES_CHECK_SAID", "1"));
+        // The tree may refuse nothing, and a stopped run says so of its event.
+        run("states_said_project", SCENE, mode, &[])?;
         Ok(())
     }
 
@@ -296,6 +313,7 @@ mod with_engine {
         let kept =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../artifacts/retest/states/probes");
         let kept = std::path::absolute(kept)?;
+        fs::create_dir_all(&kept)?;
         let into = kept
             .to_str()
             .ok_or("the folder of the samples is not text")?;

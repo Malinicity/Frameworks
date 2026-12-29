@@ -14,6 +14,8 @@ mod converted;
 mod copies;
 #[cfg(windows)]
 mod held;
+mod moved;
+mod pruned;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 

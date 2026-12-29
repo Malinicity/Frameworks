@@ -9,8 +9,8 @@ use crate::studio::node_palette::plain;
 use builder::Json;
 use visual::authoring::replacements;
 use visual::document::{GraphId, kind_word, read_kind, read_pin};
-use visual::graph::{DisconnectScope, Edit, Endpoint, Kind, Node, NodeId, Position, Revision};
-use visual::semantic::Unknown;
+use visual::graph::{DisconnectScope, Edit, Endpoint, Kind, Node, NodeId, Pin, Position, Revision};
+use visual::semantic::{Passing, Shape, Unknown};
 
 /// Refuse a kind that the editor's Palette adds to no graph, saying why. What
 /// one graph does not admit of the others is refused by the document.
@@ -72,6 +72,47 @@ impl Batch<'_> {
         let revision = self.revision(graph)?;
         let done = self.held.edit(graph).apply(revision, edit);
         done.map(drop).map_err(refused_graph)
+    }
+
+    /// How to give a type to the pin at `end`, when it is one that the engine
+    /// leaves without a type and the document therefore states one for.
+    fn open_pin(&self, graph: GraphId, end: Endpoint) -> Option<String> {
+        let Kind::Call(id) = self.node_in(graph, end.node.number()).ok()?.kind() else {
+            return None;
+        };
+        let (native, member) = self.held.symbols().native_member(id)?;
+        let Shape::Function {
+            inputs, outputs, ..
+        } = &member.shape
+        else {
+            return None;
+        };
+        let held = inputs.iter().chain(outputs).find(|held| {
+            let loose = matches!(held.passing, Passing::Variant | Passing::Untyped);
+            loose && end.pin == Pin::Port(held.port.id)
+        })?;
+        let symbol = id.number().to_string();
+        let said = [
+            " (the engine gives `",
+            &held.port.name,
+            "` of ",
+            &native.name,
+            ".",
+            &member.name,
+            " no type, so this document states one: set_signature on symbol ",
+            &symbol,
+            ")",
+        ];
+        Some(said.concat())
+    }
+
+    /// [`Self::change`], whose refusal tells of a pin that has no type yet.
+    fn typed(&mut self, graph: GraphId, edit: Edit, ends: &[Endpoint]) -> Result<(), Refusal> {
+        self.change(graph, edit).map_err(|mut why| {
+            let hint = ends.iter().find_map(|end| self.open_pin(graph, *end));
+            why.message.extend(hint);
+            why
+        })
     }
 
     pub(super) fn add_node(&mut self, mut params: Params) -> Result<Made, Refusal> {
@@ -176,7 +217,8 @@ impl Batch<'_> {
             _ => return Err(wrong("value", "text or null")),
         };
         params.end()?;
-        self.change(graph, Edit::Give(Endpoint { node, pin }, value))?;
+        let end = Endpoint { node, pin };
+        self.typed(graph, Edit::Give(end, value), &[end])?;
         Ok(Made::default())
     }
 
@@ -196,7 +238,7 @@ impl Batch<'_> {
         let from = self.end_of(graph, "from", params.given("from")?)?;
         let to = self.end_of(graph, "to", params.given("to")?)?;
         params.end()?;
-        self.change(graph, Edit::Connect(from, to))?;
+        self.typed(graph, Edit::Connect(from, to), &[to, from])?;
         Ok(Made::default())
     }
 

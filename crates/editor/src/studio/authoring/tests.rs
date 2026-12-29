@@ -1,6 +1,7 @@
 //! The setup's state, driven by the answers its workers would give.
 
 use super::{Msg, Phase, diagnostics, message};
+use crate::studio::privacy::Identity;
 use crate::studio::{Message, Studio};
 use builder::{CheckReport, Component, Finding, FindingKind};
 use visual::graph::GraphError;
@@ -124,7 +125,7 @@ fn what_is_copied_hides_the_user_folder_and_keeps_the_findings() {
         kind: FindingKind::Unusable,
         detail: String::from("C:\\Users\\ada\\.cargo\\config.toml sets env.LIB"),
     });
-    let copied = diagnostics(&report, Some("C:\\Users\\ada"));
+    let copied = diagnostics(&report, &Identity::new("C:\\Users\\ada", "ada"));
     assert!(!copied.contains("ada"), "{copied}");
     assert!(
         copied.contains("%USERPROFILE%\\.cargo\\config.toml sets env.LIB"),
@@ -134,13 +135,24 @@ fn what_is_copied_hides_the_user_folder_and_keeps_the_findings() {
 }
 
 #[test]
+fn what_is_copied_hides_the_user_name_outside_their_folder() {
+    let mut report = lacking(Component::Cargo, FindingKind::Unusable);
+    report.findings[0].detail = String::from("D:\\work\\Ada\\config.toml belongs to ada");
+    let copied = diagnostics(&report, &Identity::new("C:\\Users\\ada", "ada"));
+    assert!(
+        copied.contains("D:\\work\\%USERNAME%\\config.toml belongs to %USERNAME%"),
+        "{copied}"
+    );
+}
+
+#[test]
 fn what_is_copied_carries_no_secret_however_the_tool_wrote_it() {
     let mut report = lacking(Component::Dependencies, FindingKind::Missing);
     report.findings[0].detail = String::from(concat!(
         "c:/users/ADA/.cargo/registry is locked; ",
         "failed to fetch `https://ada:s3cret@example.test/index`",
     ));
-    let copied = diagnostics(&report, Some("C:\\Users\\ada"));
+    let copied = diagnostics(&report, &Identity::new("C:\\Users\\ada", "ada"));
     assert!(!copied.to_lowercase().contains("ada"), "{copied}");
     assert!(!copied.contains("s3cret"), "{copied}");
     assert!(

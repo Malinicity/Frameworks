@@ -12,10 +12,24 @@ pub enum WidgetClass {
     HBox,
     VBox,
     Margin,
+    Grid,
+    Scroll,
+    HSlider,
+    VSlider,
+    CheckBox,
+    CheckButton,
+    Tab,
+    NinePatch,
+    RichText,
+    LineEdit,
+    Option,
+    /// Shows the items of a bag on its cells. It is a class of the cores of the game and not
+    /// of the engine, so it is the one control a game without items cannot have.
+    ItemGrid,
 }
 
 impl WidgetClass {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 21] = [
         Self::Control,
         Self::Panel,
         Self::Label,
@@ -25,9 +39,21 @@ impl WidgetClass {
         Self::HBox,
         Self::VBox,
         Self::Margin,
+        Self::Grid,
+        Self::Scroll,
+        Self::HSlider,
+        Self::VSlider,
+        Self::CheckBox,
+        Self::CheckButton,
+        Self::Tab,
+        Self::NinePatch,
+        Self::RichText,
+        Self::LineEdit,
+        Self::Option,
+        Self::ItemGrid,
     ];
 
-    /// The class of the engine it is, which is also how it is written.
+    /// The name of the class it is in a running game, which is also how it is written.
     pub const fn engine_class(self) -> &'static str {
         match self {
             Self::Control => "Control",
@@ -39,6 +65,18 @@ impl WidgetClass {
             Self::HBox => "HBoxContainer",
             Self::VBox => "VBoxContainer",
             Self::Margin => "MarginContainer",
+            Self::Grid => "GridContainer",
+            Self::Scroll => "ScrollContainer",
+            Self::HSlider => "HSlider",
+            Self::VSlider => "VSlider",
+            Self::CheckBox => "CheckBox",
+            Self::CheckButton => "CheckButton",
+            Self::Tab => "TabContainer",
+            Self::NinePatch => "NinePatchRect",
+            Self::RichText => "RichTextLabel",
+            Self::LineEdit => "LineEdit",
+            Self::Option => "OptionButton",
+            Self::ItemGrid => "ItemGrid",
         }
     }
 
@@ -48,8 +86,46 @@ impl WidgetClass {
             .find(|held| held.engine_class() == word)
     }
 
+    /// Whether its class is one of the cores of the game and not of the engine.
+    pub const fn of_cores(self) -> bool {
+        matches!(self, Self::ItemGrid)
+    }
+
     pub const fn holds_text(self) -> bool {
-        matches!(self, Self::Label | Self::Button)
+        matches!(
+            self,
+            Self::Label
+                | Self::Button
+                | Self::CheckBox
+                | Self::CheckButton
+                | Self::RichText
+                | Self::LineEdit
+        )
+    }
+
+    /// Whether it has a minimum, a maximum and a value.
+    pub const fn is_range(self) -> bool {
+        matches!(self, Self::ProgressBar | Self::HSlider | Self::VSlider)
+    }
+
+    pub const fn shows_texture(self) -> bool {
+        matches!(self, Self::TextureRect | Self::NinePatch)
+    }
+
+    /// Whether it came after the first form of a widget.
+    pub(super) const fn later(self) -> bool {
+        !matches!(
+            self,
+            Self::Control
+                | Self::Panel
+                | Self::Label
+                | Self::Button
+                | Self::TextureRect
+                | Self::ProgressBar
+                | Self::HBox
+                | Self::VBox
+                | Self::Margin
+        )
     }
 
     /// Whether an object of the class emits `signal`.
@@ -62,13 +138,23 @@ impl WidgetClass {
             | WidgetSignal::MouseExited
             | WidgetSignal::Resized
             | WidgetSignal::VisibilityChanged => true,
-            WidgetSignal::ButtonDown
-            | WidgetSignal::ButtonUp
-            | WidgetSignal::Pressed
-            | WidgetSignal::Toggled => matches!(self, Self::Button),
-            WidgetSignal::Changed | WidgetSignal::ValueChanged => {
-                matches!(self, Self::ProgressBar)
+            WidgetSignal::ButtonDown | WidgetSignal::ButtonUp | WidgetSignal::Pressed => matches!(
+                self,
+                Self::Button | Self::CheckBox | Self::CheckButton | Self::Option
+            ),
+            WidgetSignal::Toggled => {
+                matches!(self, Self::Button | Self::CheckBox | Self::CheckButton)
             }
+            WidgetSignal::Changed | WidgetSignal::ValueChanged => self.is_range(),
+            WidgetSignal::ItemSelected => matches!(self, Self::Option),
+            WidgetSignal::TextChanged | WidgetSignal::TextSubmitted => {
+                matches!(self, Self::LineEdit)
+            }
+            WidgetSignal::TabChanged => matches!(self, Self::Tab),
+            WidgetSignal::ItemFocused
+            | WidgetSignal::ItemActivated
+            | WidgetSignal::ItemMoved
+            | WidgetSignal::MoveRefused => matches!(self, Self::ItemGrid),
         }
     }
 }
@@ -89,10 +175,18 @@ pub enum WidgetSignal {
     Toggled,
     Changed,
     ValueChanged,
+    ItemSelected,
+    TextChanged,
+    TextSubmitted,
+    TabChanged,
+    ItemFocused,
+    ItemActivated,
+    ItemMoved,
+    MoveRefused,
 }
 
 impl WidgetSignal {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 21] = [
         Self::FocusEntered,
         Self::FocusExited,
         Self::GuiInput,
@@ -106,6 +200,14 @@ impl WidgetSignal {
         Self::Toggled,
         Self::Changed,
         Self::ValueChanged,
+        Self::ItemSelected,
+        Self::TextChanged,
+        Self::TextSubmitted,
+        Self::TabChanged,
+        Self::ItemFocused,
+        Self::ItemActivated,
+        Self::ItemMoved,
+        Self::MoveRefused,
     ];
 
     /// Its name in the engine.
@@ -124,6 +226,14 @@ impl WidgetSignal {
             Self::Toggled => "toggled",
             Self::Changed => "changed",
             Self::ValueChanged => "value_changed",
+            Self::ItemSelected => "item_selected",
+            Self::TextChanged => "text_changed",
+            Self::TextSubmitted => "text_submitted",
+            Self::TabChanged => "tab_changed",
+            Self::ItemFocused => "item_focused",
+            Self::ItemActivated => "item_activated",
+            Self::ItemMoved => "item_moved",
+            Self::MoveRefused => "move_refused",
         }
     }
 

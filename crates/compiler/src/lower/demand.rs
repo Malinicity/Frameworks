@@ -6,13 +6,14 @@
 //! node that execution passed has its outputs in locals instead, and nothing
 //! about them is evaluated again.
 
-use super::consts::constant;
+use super::consts::{constant, unfound};
 use super::frames::FrameId;
-use super::function::Builder;
+use super::function::{At, Builder};
 use crate::ir::{Arithmetic, Atom, Rounding, Rvalue, Stmt, Ty};
+use crate::limits::Bound;
 use crate::origin::Origin;
 use crate::refusal::{Reason, Refusal, Unsupported};
-use visual::graph::{DataType, Kind, Literal, NodeId, Operation, Pin, ValueType};
+use visual::graph::{DataType, Kind, Literal, NodeId, Operation, Pin, Service, ValueType};
 use visual::semantic::{Access, Scope};
 
 /// How many pure nodes may feed one another in a chain. Each level takes
@@ -68,7 +69,7 @@ impl Builder<'_, '_> {
             let graph = self.frames.get(frame)?.graph;
             let through = self.frames.through(frame)?;
             let origin = Origin::node(self.doc.authoring.id(), graph, from, &through);
-            return Err(Refusal::at(Reason::TooLarge, origin));
+            return Err(Refusal::at(Reason::TooLarge(Bound::Values), origin));
         }
         self.depth += 1;
         let evaluated = self.produce(frame, from, out);
@@ -102,7 +103,7 @@ impl Builder<'_, '_> {
         let outer = self.at.replace((frame, from));
         let paid = self.budget.visits.take(1);
         let answer = self
-            .paid(paid)
+            .paid(paid, Bound::Visits)
             .and_then(|()| self.node_value(frame, from, out));
         self.at = outer;
         answer
@@ -162,6 +163,15 @@ impl Builder<'_, '_> {
             Kind::Several(several) => self.several((frame, from), several, site),
             Kind::Reference(function) => self.callable((frame, from), function, site),
             Kind::Row(table) => self.row((frame, from), table, out, site),
+            Kind::Service(Service::Ability(node), _) => {
+                let at = At {
+                    frame,
+                    node: from,
+                    entry: None,
+                    rest: self.rest,
+                };
+                self.ability_read(at, node, site)
+            }
             Kind::Rows(table) => self.rows(table, site),
             Kind::Timeline(timeline) => self.sample(timeline, out, site),
             Kind::Refer(refer) => self.refer((frame, from), refer, site),
@@ -325,7 +335,7 @@ impl Builder<'_, '_> {
                 asked = Some(Atom::Local(local));
             }
         }
-        let missing = self.missing(operation, ty)?;
+        let missing = self.missing((frame, from), operation, ty)?;
         let ty = self.doc.ty(ty);
         self.emit(Stmt::Collect {
             dsts,
@@ -382,10 +392,11 @@ impl Builder<'_, '_> {
 
 impl Builder<'_, '_> {
     /// What a lookup that finds nothing hands out: the default of what the
-    /// collection holds. Only a lookup of a value can miss without changing
-    /// the collection.
+    /// collection holds, at any depth. Only a lookup of a value can miss
+    /// without changing the collection.
     fn missing(
-        &self,
+        &mut self,
+        (frame, from): (FrameId, NodeId),
         operation: Operation,
         ty: DataType,
     ) -> Result<Option<crate::ir::Const>, Refusal> {
@@ -396,16 +407,10 @@ impl Builder<'_, '_> {
         };
         // An object or a case has no default to make up, so a miss hands out
         // no object, or the first case.
-        let value = match held {
-            DataType::Object(class) => Literal::Null(class),
-            DataType::Enum(of) => {
-                let declared = self.doc.symbols().enumeration(of);
-                let first = declared.and_then(|declared| declared.cases.first());
-                let first = first.ok_or(Refusal::internal("an enumeration without cases"))?;
-                Literal::Case { of, case: first.id }
-            }
-            _ => Literal::default_of(held),
-        };
+        let value = unfound(&self.doc, &Literal::default_of(held));
+        if !self.doc.symbols().is_complete(&value) {
+            return Err(self.refuse(frame, from, Unsupported::ValuelessConstant));
+        }
         constant(&self.doc, &value).map(Some)
     }
 }

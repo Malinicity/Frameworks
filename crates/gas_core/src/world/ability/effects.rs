@@ -3,7 +3,7 @@
 use super::{AbilityDefinition, GrantOptions, GrantSource, RemovalPolicy, grant::Instance};
 use crate::effects::{AbilityGrant, ActiveEffect, Component, EffectSpec, GrantRemoval};
 use crate::identity::{EffectHandle, EntityId};
-use crate::world::World;
+use crate::world::{World, lend};
 use std::rc::Rc;
 
 /// A grant an application has made ready and not yet given. Dropping it gives
@@ -40,7 +40,7 @@ fn authored(spec: &EffectSpec) -> impl Iterator<Item = &AbilityGrant> {
 impl World {
     /// Build every ability a spec grants; `None` refuses the application.
     pub(crate) fn prepare_grants(
-        &self,
+        &mut self,
         target: EntityId,
         spec: &EffectSpec,
     ) -> Option<Vec<PreparedGrant>> {
@@ -54,12 +54,16 @@ impl World {
 
     /// The same, for a holder that will have `room` abilities left when it takes them.
     pub(crate) fn prepare_grants_within(
-        &self,
+        &mut self,
         spec: &EffectSpec,
         room: usize,
         suppressed: bool,
     ) -> Option<Vec<PreparedGrant>> {
-        let mut prepared = Vec::new();
+        // A list is taken only for a spec that grants: it comes back once it has been given.
+        if authored(spec).next().is_none() {
+            return Some(Vec::new());
+        }
+        let mut prepared = lend(&mut self.scratch.grants);
         for grant in authored(spec) {
             if suppressed || prepared.len() >= room {
                 return None;
@@ -90,10 +94,10 @@ impl World {
         target: EntityId,
         spec: &Rc<EffectSpec>,
         handle: Option<EffectHandle>,
-        prepared: Vec<PreparedGrant>,
+        mut ready: Vec<PreparedGrant>,
     ) {
         let definition = Rc::clone(&spec.definition);
-        let mut prepared = prepared.into_iter();
+        let mut prepared = ready.drain(..);
         for component in &definition.components {
             match component {
                 Component::CancelAbilities(query) => {
@@ -109,6 +113,10 @@ impl World {
                 Component::BlockAbilities(_) => self.request_reevaluation(target),
                 _ => {}
             }
+        }
+        drop(prepared);
+        if ready.capacity() > 0 {
+            self.scratch.grants.push(ready);
         }
     }
 

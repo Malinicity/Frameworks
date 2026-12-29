@@ -18,7 +18,9 @@ pub fn size(node: &Node) -> Size {
     } else if kind.symbol().is_some() || matches!(kind, Kind::Literal(_)) {
         title.max(rows_width(node)).min(MAX_WIDTH)
     } else {
-        title.max(facing_width(node))
+        // Wide enough too for the value each unconnected input shows.
+        let values = rows_width(node).min(MAX_WIDTH);
+        title.max(facing_width(node)).max(values)
     };
     Size::new(width, 48.0 + rows as f32 * 25.0)
 }

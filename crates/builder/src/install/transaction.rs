@@ -3,7 +3,7 @@
 //! is written after all of them.
 
 use super::formats::{Journal, Leaf, Record, Slot};
-use super::{TEXT, registered};
+use super::{TEXT, engine_made, registered};
 use crate::paths;
 use compiler::Fnv;
 use std::fs;
@@ -21,6 +21,16 @@ pub(crate) enum Step {
     Descriptor,
     List,
     Record,
+}
+
+/// What the version folder of a publication holds before it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Folder {
+    Absent,
+    /// Its library was removed and the folder could not be.
+    Empty,
+    /// The very library, with what the engine made of it.
+    Held,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -171,8 +181,9 @@ impl Target {
                 }
             }
             Some(old) => {
-                let expected = old.descriptor();
-                if held_descriptor.as_deref() != Some(expected.as_bytes()) {
+                let own = [old.descriptor(), old.linux_descriptor()];
+                let held = held_descriptor.as_deref();
+                if !own.iter().any(|text| held == Some(text.as_bytes())) {
                     return Err(io::Error::other("the extension file was changed"));
                 }
                 let slot = old.slot();
@@ -193,29 +204,34 @@ impl Target {
         let list = registered(super::listed(&held_list))?;
         let version = self.owned.join(&record.version);
         let installed = version.join(library);
-        let reused = if paths::present(&version)? {
+        let folder = if paths::present(&version)? {
             paths::ordinary(&version, true)?;
-            // The editor of Godot loads a library from a copy beside it, which
-            // stays while it runs and after it is ended.
-            let copy = ["~", library].concat();
-            let mut ours = true;
+            // What the editor of Godot made of the library stays while it runs
+            // and after it is ended.
+            let (mut empty, mut ours) = (true, true);
             for entry in fs::read_dir(&version)? {
                 let name = entry?.file_name();
-                ours &= name == *library || name == *copy;
+                empty = false;
+                ours &= name
+                    .to_str()
+                    .is_some_and(|name| name == library || engine_made(name, library));
             }
-            if !ours || !self.holds(&record.slot())? {
+            if empty {
+                Folder::Empty
+            } else if ours && self.holds(&record.slot())? {
+                Folder::Held
+            } else {
                 return Err(io::Error::other(
                     "the version directory holds something else",
                 ));
             }
-            true
         } else {
-            false
+            Folder::Absent
         };
         if previous.as_ref() == Some(record)
             && held_descriptor.as_deref() == Some(descriptor.as_slice())
             && held_list.as_deref() == Some(list.as_slice())
-            && reused
+            && folder == Folder::Held
         {
             return Ok(installed);
         }
@@ -225,7 +241,7 @@ impl Target {
             .owned
             .join("state")
             .join(["pending-", &record.version].concat());
-        if !reused {
+        if folder == Folder::Absent {
             let file = staged.join(library);
             if paths::present(&staged)? {
                 paths::ordinary(&staged, true)?;
@@ -276,9 +292,13 @@ impl Target {
         // process that stopped would not be.
         let cut = |step: Step| after(step);
         cut(Step::Journal)?;
-        if !reused {
+        if folder != Folder::Held {
             cut(Step::VersionReady)?;
-            let published = if paths::present(&version)? {
+            let published = if folder == Folder::Empty {
+                // Filled where it is: a program may sit in it. The library is
+                // linked under its name, which fails if something appeared.
+                paths::replace(&installed, &self.owned.join("state"), None, Some(bytes))
+            } else if paths::present(&version)? {
                 Err(io::Error::other("version appeared during install"))
             } else {
                 paths::rename(&staged, &version)

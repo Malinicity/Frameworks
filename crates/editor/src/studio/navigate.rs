@@ -1,6 +1,7 @@
 //! Moving between graphs: the trail of graphs that were left, and what is
 //! looked for in the documents of the project.
 
+mod left;
 mod marks;
 mod search;
 mod shelf;

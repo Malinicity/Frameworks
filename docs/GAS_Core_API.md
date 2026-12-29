@@ -3,8 +3,9 @@
 `gas_core` is the Rust port of GAS_Engine. It has no engine dependency: one `World` holds every
 entity, and a game talks to it through plain Rust values. `gas_godot` is the adapter that carries
 it into Godot; a game links both into its own native library (see `examples/action_sample`).
-Everything is written in Rust: abilities, effects, attributes, tags, cues and tasks are declared in
-code, never in a resource file or a script.
+Everything is Rust: abilities, effects, attributes, tags, cues and tasks are declared in code, or in
+the tables and ability graphs of the editor, which are compiled to Rust. Nothing is read from a
+resource file or a script.
 
 ## Declare
 
@@ -13,7 +14,7 @@ code, never in a resource file or a script.
 | Tags | `tags::{TagDeclarations, TagTable}` | Dotted names (`State.Stunned`); a tag is a `TagId`, its parents are its family. |
 | Attributes | `attributes::{SetDefinition, AttributeRules, ModifierOp}` | An `AttributeId` is a number the game gives; a set holds base values and the rules that clamp them. |
 | Effects | `effects::{EffectDefinition, DurationPolicy, Modifier, Component}` | Instant, duration, infinite or turn-based; periods, stacking, granted tags, executions, cues. |
-| Abilities | `world::{AbilityDefinition, Ability, AbilityCx}` | `Ability` is a trait with `activate`, `resume`, `ended`, input hooks. `Flow::Waiting` keeps it active. |
+| Abilities | `world::{AbilityDefinition, Ability, AbilityCx}` | `Ability` is a trait with `activate`, `resume`, `ended`, input hooks. `Flow::Waiting` keeps it active. One that keeps nothing says `is_stateless`: all grants of its definition share one instance. |
 | Library | `library::Library` | Names the declarations (`attribute`, `set`, `effect`, `ability`, `relationships`); a name gives the definition the identity the network and saved state speak. `Library::validate` reports every mistake at once. |
 | World | `world::{World, WorldConfig, Limits}` | Capacity is fixed by `Limits`; the hot paths allocate nothing. |
 
@@ -29,6 +30,21 @@ code, never in a resource file or a script.
   `Coefficient × source attribute + Amount`, the attribute read when the effect is made.
   `Ability.CooldownTurns` cools an ability down in turns instead of the seconds of `Cooldown`.
   Tables made without these columns read as before.
+- Optional `Effect` columns write stacking (`Stacking` 1 by source or 2 by target, `StackLimit`,
+  `StackMagnitude` on by default, `RefreshDuration`, `ResetPeriod`, `Expiration`, `DenyOverflow`,
+  `ClearOnOverflow`, `Overflow`) and `Chance`. The tables `EffectTag` (roles `Asset`, `Grant`,
+  `Require`, `Forbid`, `Immunity`, `Remove`, `BlockAbilities`, `CancelAbilities`), `EffectGrant` and
+  `EffectCue` write the tag components, granted abilities and cues of an effect; `Ability.Tags` gives
+  an ability the tags those roles match. A `Change.Caller` tag makes a `SetByCaller` magnitude
+  (`Coefficient` × the number, else `Amount`), and `Kit.StateTags` gives the state numbers of a worn
+  item under such tags. `Kit.ConsumeAbility` consumes an item through an ability. Executions are not
+  written in tables.
+- Optional `Ability` columns: `Graph` names the ability graph class the row runs (no `Effect` or
+  `Cue` then). `Triggers` (comma-separated tags) starts the ability on a gameplay event.
+  `Activation` is 0 on request, 1 `OnGranted` or 2 `Passive` (a graph only); 1 and 2 take no
+  `Target` and no `Triggers`. `NetExecution` is 0 `LocalOnly`, 1 `LocalPredicted`, 2
+  `ServerInitiated` or 3 `ServerOnly`. A table without them declares abilities that start on request
+  and run locally.
 - An `Attribute` with `Clamp` on stays at or above `Min`, at or below `Max` when it is not 0, and
   at or below the current value of the attribute `MaxAttribute` names; lowering that one lowers the
   pool. They become the set's `AttributeRules`.
@@ -39,6 +55,11 @@ code, never in a resource file or a script.
 - Cost and cooldown are priced at the activation gate and again at commit; the commit is all or
   nothing (`CommitStatus`). `World::set_debug(Debug { ignore_costs, ignore_cooldowns })` switches them
   off for a debugging session.
+- `World::reduce_cooldown(handle, CooldownCut::Seconds(s) | Turns(n))` shortens what is left of the
+  effects that hold an ability back and leaves their duration; one left with nothing ends at once.
+  `World::reset_cooldown(handle)` removes those effects. Both return the number of effects touched.
+  A cooldown is its tags, so every ability that shares one is affected; loose tags and effects a
+  scope holds are left alone.
 - `commit_ability`, `check_cost` and `preview_cost` answer with an `Rc` written in room the world
   keeps: `Limits::receipts` (64) of each, made when an ability is granted, so a warmed answer does
   not allocate. An answer, its charge or the spec a listener heard stays as it was while anyone
@@ -47,7 +68,7 @@ code, never in a resource file or a script.
   starts and the run can commit once one is let go. A game that keeps a history copies the values it
   needs, or declares more receipts.
 - Warmed activation, check, commit with its receipt kept, refusals, cooldown commits and custom
-  costs allocate nothing (`artifacts/retest/gas-perf/allocations.txt`). A `CustomCost` of the game's
+  costs allocate nothing (checked by `cargo test -p gas_core --test allocations`). A `CustomCost` of the game's
   own gets this by preparing in the `spare` offered to `CustomCost::prepare_in`, found by its type
   (`PreparedCost: Any`), and by answering `true` from `PreparedCost::settle`. One that boxes a new
   prepared cost each time allocates once per commit.
@@ -115,6 +136,7 @@ passes time and nonces.
 
 | Item | Purpose |
 | --- | --- |
+| Ability graphs | A class marked as an ability graph is compiled to a type that implements `world::Ability` through an adapter, with `save_run`, `load_run` and `restored`. See "Ability graphs" below. |
 | `install(world, library)` / `shutdown()` | The one world of the process. A game library calls it in the scene stage of its extension entry. |
 | `with_world(\|world\| ..)` | Work on the world from any handler; a nested call gets `WorldUnavailable::Busy`, never a second world. |
 | `AbilitySystemComponent` | Node. Exports `attribute_sets`; its signals mirror the notices. Granting is done on the world. |
@@ -125,6 +147,29 @@ passes time and nonces.
 | `GasOverlay`, `run_debug_command` | A label that shows one page of one entity; console lines `gas.list`, `gas.activate`, `gas.attributes`, `gas.effects`, `gas.abilities`, `gas.tags`, `gas.scopes`, `gas.ignore_costs`, `gas.ignore_cooldowns`. |
 
 A complete game: `examples/action_sample` (rules in `rules.rs`, the scenario in `lib.rs`).
+
+### Ability graphs
+
+A class marked as an ability graph holds the logic of one ability: events (activated, input pressed
+and released, ended, granted, removed), actions (commit, end, apply effect, execute, add and remove
+cue, send gameplay event), reads (level, attribute, tag) and waits (delay, repeat, condition,
+gameplay event, input, confirm or cancel, tag, attribute, effect). The row of the `Ability` table
+that names it in `Graph` runs it, and pays cost and cooldown only when the graph commits.
+
+It runs inside the world, so it reaches no engine object, signal, engine event, timeline, widget,
+state machine or remote call; it sends a gameplay event and the graph of that actor answers. The
+build refuses anything else (`FC0038`). A cue added by a run is removed by the end of it. A wait for
+a gameplay event may name a request tag: the wait is armed first and the owner is then sent that
+event, so an answer given at once is heard, and until it is answered the world refuses to save. A
+waiting run is saved with its variables and waits; a load ends the run that was there as cancelled
+and continues the saved one. A run that waits with another entity as its target makes the save
+refuse. Contracts: `crates/builder/tests/ability_graphs.rs` and `ability_equivalence.rs` (graph
+against Rust, same observations; the server-initiated policy runs over a network from
+a compiled graph in `crates/builder/tests/network_graph.rs`).
+
+Members of `AbilitySystemComponent` that go with them: `press_input(input)` and
+`release_input(input)` for grants bound with `bind_grant_input`, and
+`send_gameplay_event_about(tag, magnitude, target)`, `send_gameplay_event` about another entity.
 
 ### Freeing a node while code of the game runs
 
@@ -153,7 +198,7 @@ Every function is one call of the world on the grant it is given. A grant of ano
 
 | Class | Signature | Operation | Actor | Success | Refusal | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| `AbilitySystemComponent` | `grant_ability_ref(name) -> GasGrant?` | grant once | owner | the exact grant | `null` (unknown name, world full or suppressed) | Engine cases in `examples/action_sample/src/audit.rs`; editor graph recorded in `docs/Editor_Retest.md` under "8.12 graph in the real editor" (that graph has no input binding; `crates/builder/tests/routes.rs` binds, confirms and cancels from a graph, in the engine and exported) |
+| `AbilitySystemComponent` | `grant_ability_ref(name) -> GasGrant?` | grant once | owner | the exact grant | `null` (unknown name, world full or suppressed) | Engine cases in `examples/action_sample/src/audit.rs`; `crates/builder/tests/routes.rs` binds, confirms and cancels from a graph, in the engine and exported |
 | `AbilitySystemComponent` | `ability_grants(name) -> Array[GasGrant]` | query | owner | grants in order, none leaving | empty | as above |
 | `AbilitySystemComponent` | `bind_grant_input(grant, input, exclusive) -> bool` | bind | owner | bound | not this actor's grant, input out of range | as above |
 | `AbilitySystemComponent` | `try_activate_grant(grant) -> bool` | activate | owner | admitted | the core's activation error | as above |
@@ -178,4 +223,6 @@ The same session a Rust game opens with `open_net` and `bind_net`, one call each
 | `activation_requested(grant)` | the authority agreed to a replica's request: run it here | not emitted when the entity holds no grant of the ability |
 | `activation_answered(accepted)` | the replica hears the decision, on the component it asked about | a time-out is `false` |
 
-The Rust control of one such graph is `examples/action_sample/src/ask.rs`. Evidence: `crates/builder/tests/network_graph.rs`, a compiled graph on two engines: accepted and replicated; refused for an ability only the authority starts and for an entity of another owner; served again after the replica comes back. The Rust side of the same session calls is `crates/gas_core/tests/gas/net/session.rs`. State a replica predicted from a graph is not journaled: it is corrected when the authority next sends that state. The frame takes what the session noted, so a Rust game reads it with `take_net_notices`, which keeps the last 256, and not from the session.
+A signal raised while the network applies what arrived, such as `tag_added` or `attribute_changed` on a replica, cannot ask the authority: `request_activation` answers `refused` there. Connect that signal deferred. A replica sees an ability the authority started through the tags and attributes it changes; no signal says that it is running.
+
+The Rust control of one such graph is `examples/action_sample/src/ask.rs`. Evidence: `crates/builder/tests/network_graph.rs`, a compiled graph on two engines: accepted and replicated; refused for an ability only the authority starts and for an entity of another owner; served again after the replica comes back; and an ability the authority starts by itself, or runs when asked, seen by the replica without prediction. The Rust side of the same session calls is `crates/gas_core/tests/gas/net/session.rs`. State a replica predicted from a graph is not journaled: it is corrected when the authority next sends that state. The frame takes what the session noted, so a Rust game reads it with `take_net_notices`, which keeps the last 256, and not from the session.

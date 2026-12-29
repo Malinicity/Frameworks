@@ -2,10 +2,11 @@
 //! everything they need, kept apart from what the document declares itself,
 //! and taken again after they changed.
 
+use crate::engine::{catalog, offered};
 use crate::support::{Fixture, Made, Outcome, field, port};
 use visual::authoring::{CaseDraft, Code, Refactor, StructureError, TunnelDraft};
 use visual::graph::{DataType, GraphError, Kind, Literal, Pin, SymbolId};
-use visual::semantic::{Carries, Origin};
+use visual::semantic::{Carries, Origin, Shape};
 
 /// A document with `Team { Red }`, `Damage { amount, team }`, a macro that
 /// takes a `Damage` and gives its amount, and a function of no class.
@@ -270,7 +271,13 @@ fn a_change_where_it_is_declared_is_told_and_taken_keeping_identities() -> Outco
 
 #[test]
 fn the_functions_of_a_document_arrive_with_their_types_and_need_no_object() -> Outcome {
-    let lender = lender()?;
+    let mut lender = lender()?;
+    // One that needs no type, stated after the one that waits for one.
+    let rest = lender.fixture.declare(&Refactor::CreateFunction)?;
+    let held = lender.fixture.authoring.symbols().function(rest);
+    let graph = held.ok_or("no function")?.graph;
+    let renamed = lender.fixture.authoring.rename_graph(graph, "weakest");
+    renamed.map_err(|error| error.message())?;
     let mut fixture = Fixture::numbered(41)?;
     let document = lender.fixture.authoring.id();
     let name = "Combat".into();
@@ -284,13 +291,19 @@ fn the_functions_of_a_document_arrive_with_their_types_and_need_no_object() -> O
     let update = |interface| Refactor::UpdateImport { id, interface };
     fixture.plan_commit(&update(plain))?;
     let import = fixture.authoring.symbols().import(id).ok_or("no import")?;
-    assert!(import.members.is_empty());
+    assert_eq!(import.members.len(), 1);
     assert_eq!(import.withheld.as_slice(), [Box::from("strongest")]);
 
     let whole = fixture.authoring.interface_with_types(id, open);
     fixture.plan_commit(&update(whole.ok_or("no interface")?))?;
     let import = fixture.authoring.symbols().import(id).ok_or("no import")?;
     assert!(import.withheld.is_empty());
+    // What waited for its type stands where its document states it, so the
+    // same interface is held when it is asked for again.
+    let names: Vec<&str> = import.members.iter().map(|held| &*held.name).collect();
+    assert_eq!(names, ["strongest", "weakest"]);
+    let again = fixture.authoring.interface_of(id, open);
+    assert!(again.ok_or("no interface")?.matches(import));
     let member = import.members.first().ok_or("no member")?.id;
     assert_eq!(fixture.authoring.symbols().structures.len(), 1);
     let call = fixture.place(Kind::Call(member))?;
@@ -299,5 +312,67 @@ fn the_functions_of_a_document_arrive_with_their_types_and_need_no_object() -> O
     assert!(node.inputs().iter().all(|pin| pin.pin != Pin::Target));
     assert_eq!(fixture.reopened()?, fixture.snapshot()?);
     assert!(findings(&fixture, Some(&lender.fixture)).is_empty());
+    Ok(())
+}
+
+/// The class `fixture` calls a body of the engine, taken if it was not.
+fn body(fixture: &mut Fixture) -> Made<SymbolId> {
+    let catalog = catalog().ok_or("the engine is not well formed")?;
+    let offer = offered(&catalog, "CharacterBody2D", "move_and_slide")?;
+    fixture.declare(&Refactor::Take(Box::new(offer)))?;
+    let mut natives = fixture.authoring.symbols().natives.iter();
+    let body = natives.find(|held| &*held.name == "CharacterBody2D");
+    Ok(body.ok_or("the class was not taken")?.id)
+}
+
+/// A class of the engine is known by name alone, so what waits for a type has to
+/// bring along the ones this document already has.
+#[test]
+fn what_waits_for_a_type_may_start_from_a_class_of_the_engine_held_here() -> Outcome {
+    let mut lender = lender()?;
+    let theirs = body(&mut lender.fixture)?;
+    let mut functions = lender.fixture.authoring.symbols().functions.iter();
+    let free = functions.find(|held| held.owner.is_none());
+    let free = free.ok_or("no function")?.id;
+    let whole = zero(&lender.fixture, DataType::Struct(lender.damage));
+    let target = Literal::Absent(DataType::Object(theirs));
+    lender.fixture.plan_commit(&Refactor::SetSignature {
+        id: free,
+        inputs: vec![port(None, "hit", whole), port(None, "target", target)],
+        outputs: Vec::new(),
+    })?;
+    let mut fixture = Fixture::numbered(41)?;
+    body(&mut fixture)?;
+    let document = lender.fixture.authoring.id();
+    let name = "Combat".into();
+    let id = fixture.declare(&Refactor::ImportLibrary { document, name })?;
+    let open = |_| Some(&lender.fixture.authoring);
+    let whole = fixture.authoring.interface_with_types(id, open);
+    let interface = whole.ok_or("no interface")?;
+    fixture.plan_commit(&Refactor::UpdateImport { id, interface })?;
+    let import = fixture.authoring.symbols().import(id).ok_or("no import")?;
+    assert!(import.withheld.is_empty());
+    assert_eq!(fixture.authoring.symbols().natives.len(), 1);
+    assert!(findings(&fixture, Some(&lender.fixture)).is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_constant_taken_from_a_document_is_read_back() -> Outcome {
+    let mut lender = Fixture::numbered(7)?;
+    let limit = lender.declare(&Refactor::CreateConstant(DataType::Float))?;
+    let mut fixture = Fixture::numbered(41)?;
+    let document = lender.authoring.id();
+    let name = "Combat".into();
+    let id = fixture.declare(&Refactor::ImportLibrary { document, name })?;
+    let open = |_| Some(&lender.authoring);
+    let interface = fixture.authoring.interface_of(id, open);
+    let interface = interface.ok_or("no interface")?;
+    fixture.plan_commit(&Refactor::UpdateImport { id, interface })?;
+    let import = fixture.authoring.symbols().import(id).ok_or("no import")?;
+    let member = import.members.first().ok_or("no member")?;
+    assert_eq!(member.origin.symbol, limit);
+    assert!(matches!(member.shape, Shape::Constant(_)));
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
     Ok(())
 }

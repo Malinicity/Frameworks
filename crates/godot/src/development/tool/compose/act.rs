@@ -3,7 +3,7 @@
 use super::super::super::OURS;
 use super::super::refs;
 use super::super::{instance_as, load, place};
-use super::{Refused, Scene, Stop, property, refuse};
+use super::{Refused, Scene, Stop, cells, property, refuse};
 use godot::classes::packed_scene::GenEditState;
 use godot::classes::{ClassDb, Node, Node2D, Node3D, PackedScene, SceneState};
 use godot::global::var_to_str;
@@ -353,6 +353,9 @@ pub(super) fn make(scene: &mut Scene, edit: &VarArray) -> Result<Vec<Gd<Node>>, 
         "place_3d" => place_3d(scene, edit)?,
         "set" => property::set(scene, edit)?,
         "reset" => property::reset(scene, edit)?,
+        "make_unique" => property::make_unique(scene, edit)?,
+        "copy_property" => property::paste(scene, edit)?,
+        "cells" => cells::paint(scene, edit)?,
         _ => return Err(Stop::Failed(String::from("tool: an edit is not known"))),
     }
     Ok(Vec::new())

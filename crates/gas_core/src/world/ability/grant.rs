@@ -125,9 +125,9 @@ pub(crate) struct Instance {
 }
 
 impl Instance {
-    pub fn new(ability: Box<dyn Ability>) -> Self {
+    pub fn new(ability: Rc<dyn Ability>) -> Self {
         Self {
-            ability: Rc::from(ability),
+            ability,
             run: None,
             busy: 0,
             used: false,

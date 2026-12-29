@@ -1,5 +1,6 @@
 //! From documents to the typed program.
 
+mod ability;
 mod animations;
 mod classes;
 mod consts;
@@ -161,6 +162,9 @@ pub(crate) fn program_within(input: &Input<'_>, budget: &mut Budget) -> Result<P
                 let why = Reason::Unsupported(Unsupported::EngineName);
                 found.add(Refusal::at(why, origin));
             }
+            if declared.ability {
+                program.abilities.push(class.id);
+            }
             program.classes.push(class);
         }
         for declared in &symbols.functions {
@@ -186,7 +190,9 @@ pub(crate) fn program_within(input: &Input<'_>, budget: &mut Budget) -> Result<P
                 let mut handlers = Vec::new();
                 for node in roots {
                     match node.kind() {
-                        Kind::Handler(_) => handlers.push(Start::Handler(node.id(), 0)),
+                        kind @ (Kind::Handler(_) | Kind::Service(..)) if kind.begins() => {
+                            handlers.push(Start::Handler(node.id(), 0));
+                        }
                         Kind::Timeline(_) => handlers.extend(contents::moments(&doc, node, graph)),
                         _ => {}
                     }

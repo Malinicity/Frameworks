@@ -6,6 +6,7 @@
 
 mod formats;
 mod list;
+mod prune;
 mod transaction;
 
 use crate::manifest::hex;
@@ -41,10 +42,11 @@ const TEXT: u64 = 1 << 20;
 
 const HEADER: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = \"4.8\"\nreloadable = false\n\n[libraries]\n";
 
-/// One entry of the descriptor: the library of `version` for `features`.
-fn entry(features: &str, version: &str, library: &str) -> String {
+/// One entry of the descriptor: the library of `version` for `features` on
+/// `system`.
+fn entry(system: &str, features: &str, version: &str, library: &str) -> String {
     let relative = ["res://", OWNED, "/", version, "/", library].concat();
-    ["windows.", features, ".x86_64 = \"", &relative, "\"\n"].concat()
+    [system, ".", features, ".x86_64 = \"", &relative, "\"\n"].concat()
 }
 
 /// A descriptor that names one library for both profiles: what the probe loads
@@ -52,7 +54,7 @@ fn entry(features: &str, version: &str, library: &str) -> String {
 pub(crate) fn extension_text(version: &str, library: &str) -> String {
     let mut text = String::from(HEADER);
     for profile in ["debug", "release"] {
-        text.push_str(&entry(profile, version, library));
+        text.push_str(&entry("windows", profile, version, library));
     }
     text
 }
@@ -120,6 +122,28 @@ fn version_name(name: &str) -> bool {
             && !number.is_empty()
             && number.chars().all(|c| c.is_ascii_digit())
     })
+}
+
+/// Whether the editor of Godot writes a file of this name beside `library` when
+/// it loads it: the copy it loads and, for a library with symbols, their copy
+/// under the first free of a thousand names (`open_dynamic_library` and
+/// `copy_and_rename_pdb` of 4.8-stable).
+fn engine_made(name: &str, library: &str) -> bool {
+    let Some(rest) = name.strip_prefix('~') else {
+        return false;
+    };
+    if rest == library {
+        return true;
+    }
+    library
+        .strip_suffix(".dll")
+        .and_then(|stem| rest.strip_prefix(stem))
+        .and_then(|rest| rest.strip_prefix('_'))
+        .and_then(|rest| rest.strip_suffix(".pdb"))
+        .is_some_and(|turn| {
+            let number = turn.parse::<u16>();
+            number.is_ok_and(|number| number < 1000 && number.to_string() == turn)
+        })
 }
 
 /// The project directory in one spelling, which every path below is made of.
@@ -217,7 +241,8 @@ pub fn discard(dir: &Path) -> io::Result<()> {
 /// extension at it, as one recoverable change. Returns the installed library.
 ///
 /// The library goes into a directory of its own named by its content, so an
-/// engine that has an earlier one open keeps it. A project the installer did
+/// engine that has an earlier one open keeps it; older ones that nothing names
+/// are then removed. A project the installer did
 /// not set up, or that someone else changed, is refused and left as it was.
 pub fn install(generation: &Generation, project: &Path) -> io::Result<PathBuf> {
     install_with(generation, project, &|_| Ok(()))
@@ -371,6 +396,12 @@ fn publish_locked(
         fs::remove_dir_all(&converted)?;
     }
     target.publish(&mut record, &library, &bytes, after)?;
+    // Nothing kept the selected project as it was while its files were written.
+    drop(own.map(Project::pin).transpose()?);
+    // The installation is made: what could not be removed changes nothing of it.
+    if let Err(error) = prune::prune(&project) {
+        paths::tell("old libraries stay in the project", &error);
+    }
     // Spelled from the path the caller gave, without the canonical prefix.
     Ok(Installed {
         descriptor: record.descriptor().into_bytes(),

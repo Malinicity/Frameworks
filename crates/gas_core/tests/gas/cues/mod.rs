@@ -95,6 +95,16 @@ fn parameters_are_read_from_the_spec_and_the_binding() -> Outcome {
     assert!(params.target_tags.contains(&rig.tags.burning));
     let place = params.hit.and_then(|hit| hit.place);
     assert_eq!(place.map(|place| place.position()), Some([3.0, 4.0, 0.0]));
+    // A value the caller keeps is told the same, whatever it held before.
+    let mut kept = CueParams::new(rig.tags.burning).at([1.0, 2.0, 3.0]);
+    kept.source_tags.push(rig.tags.burning);
+    kept.target_tags.extend([rig.tags.marked; 3]);
+    let world = &rig.world;
+    assert!(world.fill_cue_params(rig.actor, &sent.0, sent.1, sent.2, &mut kept));
+    assert_eq!(kept, params);
+    // A cue the effect has not leaves it as it was.
+    assert!(!world.fill_cue_params(rig.actor, &sent.0, sent.1, 9, &mut kept));
+    assert_eq!(kept, params);
     Ok(())
 }
 

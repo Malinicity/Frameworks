@@ -24,7 +24,12 @@ impl World {
         data: &TargetData,
         report: &mut TargetReport,
     ) {
-        self.apply_each(source, spec.clone(), data, report, |_, _| Aim::Apply);
+        let mut sent = self.copied_spec(spec);
+        let room = Rc::make_mut(&mut sent);
+        self.apply_each(source, room, data, report, |_, _| Aim::Apply);
+        // The aim is not held by a spec that waits to be written again.
+        room.aimed = None;
+        self.scratch.specs.keep(&sent);
     }
 
     /// Apply to an aim on behalf of a granted ability: at its level, to the
@@ -44,7 +49,7 @@ impl World {
         let source = handle.entity();
         let mut spec = self.make_spec(Some(source), definition, level);
         spec.context.ability = Some(handle);
-        self.apply_each(source, spec, data, report, |world, target| {
+        self.apply_each(source, &mut spec, data, report, |world, target| {
             if run.is_some_and(|run| !world.is_activation_current(handle, run)) {
                 Aim::Stop
             } else if world.accepts_target(handle, target) {
@@ -58,7 +63,7 @@ impl World {
     fn apply_each(
         &mut self,
         source: EntityId,
-        mut spec: EffectSpec,
+        spec: &mut EffectSpec,
         data: &TargetData,
         report: &mut TargetReport,
         gate: impl Fn(&Self, EntityId) -> Aim,
@@ -86,8 +91,11 @@ impl World {
                 report.rejected.push(target);
                 continue;
             }
-            spec.aimed = Some(Rc::new(data.only(collider)));
-            let result = self.apply_spec_to_target(source, &mut spec, target);
+            let mut told = self.scratch.aims.take(TargetData::new);
+            Rc::make_mut(&mut told).keep_only(data, collider);
+            self.scratch.aims.keep(&told);
+            spec.aimed = Some(told);
+            let result = self.apply_spec_to_target(source, spec, target);
             report.applications.push((target, result));
             if result.is_ok() {
                 report.applied.push(target);

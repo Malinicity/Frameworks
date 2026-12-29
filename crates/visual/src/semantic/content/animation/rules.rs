@@ -1,4 +1,4 @@
-//! The rules of a state machine: what a transition waits for, the states it
+//! The rules of a state machine: what a transition waits for, all of it, the states it
 //! leaves and which one is taken. The model, the preview of the editor and the
 //! compiler all go by these.
 
@@ -64,6 +64,8 @@ pub enum AnimationCondition {
     AtEnd,
     /// The flag parameter is true.
     Parameter(PartId),
+    /// The flag parameter is false.
+    Not(PartId),
     /// The number parameter compares so with a value.
     Compare {
         parameter: PartId,
@@ -77,7 +79,7 @@ impl AnimationCondition {
     pub const fn parameter(self) -> Option<(PartId, bool)> {
         match self {
             Self::AtEnd => None,
-            Self::Parameter(id) => Some((id, false)),
+            Self::Parameter(id) | Self::Not(id) => Some((id, false)),
             Self::Compare { parameter, .. } => Some((parameter, true)),
         }
     }
@@ -88,6 +90,7 @@ impl AnimationCondition {
         match self {
             Self::AtEnd => ended,
             Self::Parameter(id) => matches!(value(id), Some(ParameterValue::Flag(true))),
+            Self::Not(id) => matches!(value(id), Some(ParameterValue::Flag(false))),
             Self::Compare {
                 parameter,
                 comparison,
@@ -110,14 +113,26 @@ impl StateAlias {
 }
 
 impl AnimationTransition {
+    /// Whether the end of the clip is one of the things it waits for.
+    pub fn waits_for_end(&self) -> bool {
+        self.when.contains(&AnimationCondition::AtEnd)
+    }
+
+    /// Whether all it waits for holds, as `AnimationCondition::holds` tells of
+    /// each.
+    pub fn holds(&self, value: impl Fn(PartId) -> Option<ParameterValue>, ended: bool) -> bool {
+        self.when.iter().all(|term| term.holds(&value, ended))
+    }
+
     /// Of those that could be taken, the one with the lowest is. One that waits
-    /// for a parameter goes before one that waits for the end of the clip, then
-    /// the lower priority number, then the one made first. The number is the
-    /// priority the compiler gives the engine.
+    /// for parameters only goes before one that also waits for the end of the
+    /// clip, then the lower priority number, then the one made first. The number
+    /// is the priority the compiler gives the engine.
     pub fn precedence(&self) -> (u16, PartId) {
-        let after = match self.condition {
-            AnimationCondition::AtEnd => AFTER_CONDITIONS,
-            AnimationCondition::Parameter(_) | AnimationCondition::Compare { .. } => 0,
+        let after = if self.waits_for_end() {
+            AFTER_CONDITIONS
+        } else {
+            0
         };
         (after.saturating_add(u16::from(self.priority)), self.id)
     }
@@ -125,18 +140,19 @@ impl AnimationTransition {
 
 /// The states among `states` that `held` leads from: its source, or every one
 /// its alias stands for. Never the state it leads to, nor an alias.
-pub fn transition_sources(
-    states: &[AnimationState],
-    held: AnimationTransition,
-) -> impl Iterator<Item = &AnimationState> {
-    let source = states.iter().find(|state| state.id == held.from);
+pub fn transition_sources<'a>(
+    states: &'a [AnimationState],
+    held: &AnimationTransition,
+) -> impl Iterator<Item = &'a AnimationState> + use<'a> {
+    let (from, to) = (held.from, held.to);
+    let source = states.iter().find(|state| state.id == from);
     let alias = source.and_then(|state| state.motion.alias());
     states.iter().filter(move |state| {
         state.motion.alias().is_none()
-            && state.id != held.to
+            && state.id != to
             && match alias {
                 Some(alias) => alias.covers(state.id),
-                None => state.id == held.from,
+                None => state.id == from,
             }
     })
 }
@@ -159,8 +175,8 @@ impl Animation {
         self.transitions
             .iter()
             .filter(|held| self.state(held.to).is_some())
-            .filter(|held| transition_sources(&self.states, **held).any(|state| state.id == from))
-            .filter(|held| held.condition.holds(value, ended))
+            .filter(|held| transition_sources(&self.states, held).any(|state| state.id == from))
+            .filter(|held| held.holds(value, ended))
             .min_by_key(|held| held.precedence())
     }
 }

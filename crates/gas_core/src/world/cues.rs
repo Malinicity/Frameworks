@@ -24,9 +24,42 @@ impl World {
         effect: Option<EffectHandle>,
         binding: usize,
     ) -> Option<CueParams> {
-        let cue = spec.definition.cues.get(binding)?;
-        let held = self.entity(target)?;
-        let mut params = CueParams::new(cue.tag);
+        let tag = spec.definition.cues.get(binding)?.tag;
+        let mut params = CueParams::new(tag);
+        self.fill_cue_params(target, spec, effect, binding, &mut params)
+            .then_some(params)
+    }
+
+    /// [`World::cue_params`] into a value the caller keeps, whose lists keep their room, so
+    /// that asking again asks the allocator for nothing. `false`, with `params` as it was,
+    /// when the target is gone or the effect has no such cue.
+    pub fn fill_cue_params(
+        &self,
+        target: EntityId,
+        spec: &EffectSpec,
+        effect: Option<EffectHandle>,
+        binding: usize,
+        params: &mut CueParams,
+    ) -> bool {
+        let Some(cue) = spec.definition.cues.get(binding) else {
+            return false;
+        };
+        let Some(held) = self.entity(target) else {
+            return false;
+        };
+        let mut source_tags = std::mem::take(&mut params.source_tags);
+        let mut target_tags = std::mem::take(&mut params.target_tags);
+        source_tags.clear();
+        target_tags.clear();
+        if let Some(tags) = &spec.source_tags {
+            source_tags.extend_from_slice(tags);
+        }
+        target_tags.extend(held.tags.tags().map(|(tag, _)| tag));
+        *params = CueParams {
+            source_tags,
+            target_tags,
+            ..CueParams::new(cue.tag)
+        };
         params.instigator = spec.context.instigator;
         params.causer = spec.context.causer;
         params.source_object = spec.context.source_object;
@@ -39,12 +72,6 @@ impl World {
         {
             params.ability_level = reading.level;
         }
-        if let Some(tags) = &spec.source_tags {
-            params.source_tags.clone_from(tags);
-        }
-        params
-            .target_tags
-            .extend(held.tags.tags().map(|(tag, _)| tag));
         if let Some(aimed) = &spec.aimed {
             params.hit = aimed.first_hit_for(self.effect_target(target)).copied();
         }
@@ -56,7 +83,7 @@ impl World {
             None => spec.level,
         };
         params.set_magnitude(measured, cue.min_level, cue.max_level);
-        Some(params)
+        true
     }
 
     /// Stop or allow the cues of an entity. Those already playing go on.
@@ -70,13 +97,22 @@ impl World {
         }
     }
 
-    fn cue_told(&self, entity: EntityId, mut params: CueParams) -> Option<Rc<CueParams>> {
+    fn cue_told(&mut self, entity: EntityId, mut params: CueParams) -> Option<Rc<CueParams>> {
         let held = self.accepting(entity)?;
         if held.cues_suppressed {
             return None;
         }
         params.target = params.target.or(Some(entity));
-        Some(Rc::new(params))
+        Some(self.shared_cue(params))
+    }
+
+    /// What is told of a cue, in the room of one nobody reads any more.
+    fn shared_cue(&mut self, params: CueParams) -> Rc<CueParams> {
+        let tag = params.tag;
+        let mut room = self.scratch.cue_params.take(|| CueParams::new(tag));
+        *Rc::make_mut(&mut room) = params;
+        self.scratch.cue_params.keep(&room);
+        room
     }
 
     /// Play a cue once.
@@ -168,6 +204,10 @@ impl World {
         params: CueParams,
         run: Option<(AbilityHandle, ActivationId)>,
     ) {
+        if self.entity(entity).is_none() {
+            return;
+        }
+        let params = self.shared_cue(params);
         let Some(held) = self.entity_mut(entity) else {
             return;
         };
@@ -175,7 +215,6 @@ impl World {
             return;
         };
         let silenced = held.cues_suppressed;
-        let params = Rc::new(params);
         held.cues.push(ActiveCue {
             handle,
             run,

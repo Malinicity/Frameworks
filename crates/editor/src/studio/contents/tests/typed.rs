@@ -38,10 +38,11 @@ fn a_row_a_variable_reads_is_picked_by_its_name() -> Result<(), GraphError> {
     let mut studio = opened()?;
     tree(&mut studio, TreeMsg::AddVariable);
     tree(&mut studio, TreeMsg::PickKind(0, "items"));
-    tree(&mut studio, TreeMsg::PickSource(0, VariablePart::Start, 2));
+    let picked = TreeMsg::PickSource(0, VariablePart::Start, "herb".into());
+    tree(&mut studio, picked);
 
     let held = studio.content().and_then(|held| held.state_tree());
-    let start = held.and_then(|tree| tree.variables.first().map(|held| held.start));
-    assert_eq!(start, Some(TreeValue::Items(2)));
+    let start = held.and_then(|tree| tree.variables.first().map(|held| held.start.clone()));
+    assert_eq!(start, Some(TreeValue::Items("herb".into())));
     Ok(())
 }

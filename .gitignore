@@ -3,8 +3,17 @@
 /project/addons/frameworks/bin/*.dll
 /project/addons/frameworks/bin/*.pdb
 /project/*.log
-/artifacts/local/
 /.idea/
 /examples/action_sample/project/.godot/
 /examples/action_sample/project/bin/
 *.profraw
+# Verification records and internal engineering notes stay on the maintainer's machine.
+/artifacts/
+/docs/*
+!/docs/manual/
+!/docs/llms.md
+!/docs/SKILL.md
+!/docs/Status.md
+!/docs/Development.md
+!/docs/GAS_Core_API.md
+!/docs/GAS_Migration.md

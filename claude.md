@@ -1,6 +1,6 @@
 # Frameworks · Engineering instructions
 
-**Aligned with Frameworks Canon 5.18.** Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
+**Aligned with Frameworks Canon 5.21.** Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
 
 ## 1. Authority and starting point.
 
@@ -60,7 +60,7 @@ Apply all 15 policies in canon chapter 3, including `PARITY`. Use chapters 3–4
 
 ## 7. Reference-first corrections
 
-Apply canon §2.5 to every defect, gap, regression and architecture or performance issue before designing a fix. Check Orchestrator and Unreal Blueprint/Slate at the pins in §§2.1–2.2. Reuse matching evidence. Record revision, path, behavior, difference and decision once. Report unavailable evidence or missing equivalents. Never invent parity or copy third-party code.
+Apply canon §2.5 to every defect, gap, regression and architecture or performance issue before designing a fix. Check Unreal (Blueprint/Slate and the system concerned) and Unity at the pins in §§2.1–2.2. Reuse matching evidence. Record revision, path, behavior, difference and decision once. Report unavailable evidence or missing equivalents. Never invent parity or copy third-party code.
 
 For renderer faults inspect locked Iced/wgpu sources and reproduce on the affected backend. Preserve the original GAS_Engine guarantees under §§2.3 and 6.4. Keep the frozen product and its harness outside Frameworks.
 
@@ -81,6 +81,8 @@ Do not disable GPU validation or suppress diagnostics to pass a gate. Preserve b
 Preserve the approved dark design, layout, icons and behavior. Verify affected input, keyboard, focus, undo and recovery paths in the native editor. Screenshots cannot certify gestures. Record outstanding human review.
 
 **Try it on the owner's PC, never with probes.** Every change that can be observed is tried in the real application on the owner's PC, with computer control: launch it on a disposable project, act on it and read what the screen and the files show. Write no probe to observe behavior instead, meaning a throwaway program, instrumented build, harness or temporary test. Tests that stay as regression or contract checks are not probes and do not replace the trial. Without computer control, report the trial as `NOT_RUN`.
+
+**On the owner's real desktop.** Trials run on the owner's own Windows session, with the application started as the owner starts it. Never use a virtual, remote or second desktop or any other screen the owner does not use: it does not show the window the owner gets. If a gesture or a capture cannot be done on the real desktop, report it as `NOT_RUN`.
 
 ## 11. Select checks by impact
 

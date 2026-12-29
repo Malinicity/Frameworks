@@ -46,12 +46,9 @@ impl Studio {
             Msg::TypeVariable(at, part, text) => {
                 self.contents.tree.typed = Some((Typed::Variable(at, part), text));
             }
-            Msg::PickSource(at, part, row) => {
+            Msg::PickSource(at, part, name) => {
                 self.contents.tree.typed = None;
-                let text = row.to_string();
-                self.alter_tree("Variable changed", |tree| {
-                    tree.set_variable(at, part, &text)
-                });
+                self.alter_tree("Variable changed", |tree| tree.pick_source(at, part, &name));
             }
             Msg::CommitVariable(at, part) => {
                 let typed = self.contents.tree.typed.take();

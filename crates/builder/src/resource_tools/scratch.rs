@@ -263,6 +263,7 @@ pub(crate) fn imported(text: &str) -> Result<Vec<String>, StoreError> {
 pub(super) fn scene(project: &Path, scratch: &Path, scene: &str) -> Result<Inventory, StoreError> {
     let mut read = Inventory::default();
     follow(project, scratch, &mut read, vec![relative(scene)?])?;
+    buses::lay(project, scratch, &mut read)?;
     Ok(read)
 }
 
@@ -359,5 +360,6 @@ fn extended(
     development::lay_out(scratch, &lines)
 }
 
+mod buses;
 #[cfg(test)]
 pub(super) mod tests;

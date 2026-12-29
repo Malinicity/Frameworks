@@ -1,9 +1,19 @@
 //! The rules a game decides for the cores are rows of tables, written with
 //! the items and quests as the one content the game installs.
 
+#[path = "host/bags.rs"]
+mod bags;
+#[path = "host/kits.rs"]
+mod kits;
 #[path = "host/partial.rs"]
 mod partial;
+#[path = "host/rewards.rs"]
+mod rewards;
+#[path = "host/saves.rs"]
+mod saves;
 mod tables;
+#[path = "host/texts.rs"]
+mod texts;
 
 use tables::{Said, add, seconds, text};
 use visual::graph::Literal;
@@ -195,21 +205,6 @@ fn the_rows_become_the_content_the_game_installs() -> Result<(), Box<dyn std::er
 }
 
 #[test]
-fn a_kit_that_names_no_item_is_refused() {
-    let mut bad = sample();
-    for held in &mut bad.contents {
-        if let visual::semantic::Held::Table(table) = &mut held.what
-            && let Some(row) = table.rows.first_mut()
-            && let Literal::Record { fields, .. } = &mut row.value
-            && fields.iter().any(|(id, _)| id.number() == 601)
-        {
-            *fields = vec![(visual::graph::SymbolId::new(601), text("shield"))].into();
-        }
-    }
-    assert!(matches!(compiler::content(&bad), Err(why) if why.contains("item")));
-}
-
-#[test]
 fn without_a_bag_there_is_no_content_to_install() -> Result<(), Box<dyn std::error::Error>> {
     let mut symbols = sample();
     symbols
@@ -218,6 +213,15 @@ fn without_a_bag_there_is_no_content_to_install() -> Result<(), Box<dyn std::err
     symbols.structures.retain(|held| &*held.name != "Bag");
     assert!(!written(&symbols)?.contains("pub fn content("));
     Ok(())
+}
+
+/// The rows named as the editor names them, by the tables of the document.
+fn named(mut symbols: Symbols) -> Symbols {
+    let rows = visual::semantic::RowIndex::of([&symbols]);
+    for content in &mut symbols.contents {
+        content.what.name_rows(&rows, None);
+    }
+    symbols
 }
 
 /// The keys a dialogue acts with are written from the tables, with no code of the game's own.
@@ -243,12 +247,12 @@ fn happening(number: u32) -> Symbols {
         name: "Scout".into(),
         what: Held::Dialogue(Dialogue {
             beats: vec![Beat::Do {
-                act: Act::QuestEvent(number),
+                act: Act::QuestEvent(number.into()),
                 then: Then::End,
             }],
         }),
     });
-    symbols
+    named(symbols)
 }
 
 /// `do happen` names an event without a tag by 100 and its row, and is heard under the key of
@@ -274,11 +278,13 @@ fn a_dialogue_happens_the_local_event_of_its_row() -> Result<(), Box<dyn std::er
 
 /// Changes the first action of the first dialogue that has one.
 fn with_act(symbols: &mut Symbols, act: visual::semantic::Act) {
-    for held in &mut symbols.contents {
-        if let visual::semantic::Held::Dialogue(dialogue) = &mut held.what {
+    let rows = visual::semantic::RowIndex::of([&*symbols]);
+    for content in &mut symbols.contents {
+        if let visual::semantic::Held::Dialogue(dialogue) = &mut content.what {
             for beat in &mut dialogue.beats {
                 if let visual::semantic::Beat::Do { act: held, .. } = beat {
                     *held = act;
+                    content.what.name_rows(&rows, None);
                     return;
                 }
             }
@@ -296,24 +302,30 @@ fn smith_sample() -> Symbols {
 fn a_dialogue_that_names_what_the_game_lacks_is_refused() {
     use visual::semantic::Act;
     let wrong = [
-        (Act::AddTag(999), "tag"),
-        (Act::ActivateAbility(999), "ability"),
-        (Act::GiveItem { key: 999, count: 1 }, "item"),
-        (Act::StartQuest(999), "quest"),
+        (Act::AddTag(999.into()), "tag"),
+        (Act::ActivateAbility(999.into()), "ability"),
+        (
+            Act::GiveItem {
+                key: 999.into(),
+                count: 1,
+            },
+            "item",
+        ),
+        (Act::StartQuest(999.into()), "quest"),
         (
             Act::Trade {
-                key: 999,
+                key: 999.into(),
                 count: 1,
-                give: 0,
+                give: 0.into(),
                 units: 1,
             },
             "item",
         ),
         (
             Act::Trade {
-                key: 0,
+                key: 0.into(),
                 count: 1,
-                give: 999,
+                give: 999.into(),
                 units: 1,
             },
             "item",
@@ -321,7 +333,7 @@ fn a_dialogue_that_names_what_the_game_lacks_is_refused() {
     ];
     for (act, word) in wrong {
         let mut bad = smith_sample();
-        with_act(&mut bad, act);
+        with_act(&mut bad, act.clone());
         assert!(
             matches!(compiler::content(&bad), Err(why) if why.contains(word)),
             "{act:?}"
@@ -329,7 +341,7 @@ fn a_dialogue_that_names_what_the_game_lacks_is_refused() {
     }
     // The rows that do exist are admitted.
     let mut good = smith_sample();
-    with_act(&mut good, Act::ActivateAbility(1));
+    with_act(&mut good, Act::ActivateAbility(1.into()));
     assert!(compiler::content(&good).is_ok());
 }
 

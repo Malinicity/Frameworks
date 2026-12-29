@@ -1,22 +1,23 @@
 //! What a cue is told, as the engine reads it: nodes and names, never handles.
 
-use crate::{component_of, node_of};
+use super::tag_of;
+use crate::facade::tag_name;
+use crate::kept::Reused;
+use crate::report::report;
+use crate::{component_of, node_of, with_world};
 use gas_core::signals::{Actor, CueParams};
 use gas_core::tags::TagId;
 use gas_core::world::World;
 use godot::prelude::*;
 
-fn name_of(world: &World, tag: Option<TagId>) -> StringName {
-    let name = tag.and_then(|tag| world.table().name(tag));
-    StringName::from(name.map_or("", |name| name))
-}
-
-fn names(world: &World, tags: &[TagId]) -> PackedStringArray {
-    let mut found = PackedStringArray::new();
-    for tag in tags {
-        found.push(&GString::from(&name_of(world, Some(*tag))));
+fn write_tags(world: &World, into: &mut PackedStringArray, tags: &[TagId]) {
+    if into.len() != tags.len() {
+        into.resize(tags.len());
     }
-    found
+    // A list somebody copied is copied by the engine before it is written.
+    for (slot, tag) in into.as_mut_slice().iter_mut().zip(tags) {
+        *slot = tag_name(world, *tag).1;
+    }
 }
 
 /// The object an actor names; a source object need not be a node.
@@ -72,6 +73,22 @@ pub struct CueArgs {
     pub has_hit_position: bool,
     #[var]
     pub hit_position: Vector3,
+    /// Whether the list of kept values holds it.
+    listed: bool,
+}
+
+impl Reused for CueArgs {
+    fn listed(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&mut self) {
+        self.listed = true;
+    }
+
+    fn forget(&mut self) {
+        self.source_object = None;
+    }
 }
 
 impl CueArgs {
@@ -82,36 +99,60 @@ impl CueArgs {
         target.filter(|node| node.is_instance_valid()).cloned()
     }
 
-    pub(crate) fn read(world: &World, params: &CueParams, matched: Option<TagId>) -> Gd<Self> {
+    /// Say what `params` says, in this value: every field is written.
+    pub(super) fn write(&mut self, world: &World, params: &CueParams, matched: Option<TagId>) {
         let node = |actor: Option<Actor>| actor.and_then(node_of);
-        let target = params
-            .target
-            .and_then(|entity| node_of(world.effect_target(entity)));
         let place = params
             .hit
             .and_then(|hit| hit.place)
             .map(|place| place.position());
         let spot = |at: [f32; 3]| Vector3::new(at[0], at[1], at[2]);
-        Gd::<Self>::from_init_fn(|base| Self {
-            base,
-            cue_tag: name_of(world, Some(params.tag)),
-            matched_cue_tag: name_of(world, matched),
-            instigator: node(params.instigator),
-            target,
-            causer: node(params.causer),
-            source_object: params.source_object.and_then(object_of),
-            magnitude: params.magnitude,
-            raw_magnitude: params.raw_magnitude,
-            normalized_magnitude: params.normalized_magnitude,
-            effect_level: params.effect_level,
-            ability_level: params.ability_level,
-            stack_count: i64::from(params.stack_count),
-            source_tags: names(world, &params.source_tags),
-            target_tags: names(world, &params.target_tags),
-            has_location: params.location.is_some(),
-            location: params.location.map_or(Vector3::ZERO, spot),
-            has_hit_position: place.is_some(),
-            hit_position: place.map_or(Vector3::ZERO, spot),
-        })
+        self.cue_tag = tag_name(world, params.tag).0;
+        self.matched_cue_tag = matched.map_or_else(StringName::default, |tag| {
+            let (name, _) = tag_name(world, tag);
+            name
+        });
+        self.instigator = node(params.instigator);
+        self.target = params
+            .target
+            .and_then(|entity| node_of(world.effect_target(entity)));
+        self.causer = node(params.causer);
+        self.source_object = params.source_object.and_then(object_of);
+        self.magnitude = params.magnitude;
+        self.raw_magnitude = params.raw_magnitude;
+        self.normalized_magnitude = params.normalized_magnitude;
+        self.effect_level = params.effect_level;
+        self.ability_level = params.ability_level;
+        self.stack_count = i64::from(params.stack_count);
+        write_tags(world, &mut self.source_tags, &params.source_tags);
+        write_tags(world, &mut self.target_tags, &params.target_tags);
+        self.has_location = params.location.is_some();
+        self.location = params.location.map_or(Vector3::ZERO, spot);
+        self.has_hit_position = place.is_some();
+        self.hit_position = place.map_or(Vector3::ZERO, spot);
+    }
+
+    /// What code makes to play a cue itself: what the core gives a cue of
+    /// `name` on a target, with `target` as the target and its instigator.
+    /// None, said in the error list, when the tag is not declared or there is
+    /// no world to ask.
+    pub(super) fn made(name: &str, target: Option<Gd<Node>>, magnitude: f64) -> Option<Gd<Self>> {
+        let tag = tag_of(name)?;
+        let mut params = CueParams::new(tag);
+        params.set_magnitude(magnitude, 0.0, 1.0);
+        let mut args = Self::new_gd();
+        match with_world(|world| args.bind_mut().write(world, &params, Some(tag))) {
+            Ok(()) => {
+                let mut held = args.bind_mut();
+                held.instigator = target.clone();
+                held.target = target;
+                drop(held);
+                Some(args)
+            }
+            Err(error) => {
+                report(&["GAS_Core: ", error.reason()]);
+                None
+            }
+        }
     }
 }

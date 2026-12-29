@@ -164,6 +164,9 @@ impl Authoring {
             }
         }
         for import in &symbols.imports {
+            if !import.withheld.is_empty() {
+                report(Code::WithheldMember, first, import.id);
+            }
             match self.imported_class(import.id, open) {
                 Some(
                     ImportedClass::Unavailable
@@ -238,9 +241,9 @@ impl Authoring {
 }
 
 impl Authoring {
-    /// The types and macros of other documents that are no longer what this
-    /// one holds, or whose documents `open` cannot supply.
-    fn outdated<'a>(
+    /// The types, macros and tables of other documents that are no longer what
+    /// this one holds, or whose documents `open` cannot supply.
+    pub(in crate::authoring) fn outdated<'a>(
         &self,
         open: &impl Fn(DocumentId) -> Option<&'a Authoring>,
     ) -> Vec<(Code, SymbolId)> {
@@ -252,7 +255,9 @@ impl Authoring {
         let enumerations = symbols.enumerations.iter();
         let enumerations = enumerations.map(|item| (item.id, &item.source));
         let macros = symbols.macros.iter().map(|item| (item.id, &item.source));
-        let held = structures.chain(enumerations).chain(macros);
+        let tables = symbols.contents.iter();
+        let tables = tables.filter_map(|item| Some((item.id, &item.table()?.source)));
+        let held = structures.chain(enumerations).chain(macros).chain(tables);
         let mut found = Vec::new();
         for (id, source) in held {
             let Some(origin) = source.origin() else {

@@ -1,7 +1,7 @@
 use super::project;
 use crate::json::parse;
-use visual::catalog::{Availability, Catalog, Form, Owner, Unavailable};
-use visual::semantic::{Holding, NativeSort, Receiver};
+use visual::catalog::{Availability, Catalog, Form, Owner, Type, Unavailable};
+use visual::semantic::{Holding, NativeSort, Passing, Receiver};
 
 const DUMP: &str = r#"{"frameworks": 2, "broken": [], "classes": [
     {"name": "Enemy", "path": "res://enemy.gd", "inherits": "Node", "methods": [
@@ -12,7 +12,7 @@ const DUMP: &str = r#"{"frameworks": 2, "broken": [], "classes": [
         {"name": "shared", "is_static": true},
         {"name": "own"}
     ]},
-    {"name": "DialogueRunner", "path": "", "inherits": "Node", "methods": [
+    {"name": "DialogueRunner", "path": "", "inherits": "Node", "is_instantiable": true, "methods": [
         {"name": "choice_count", "return_value": {"type": "int"}},
         {"name": "choose", "return_value": {"type": "bool"}}
     ]}
@@ -70,6 +70,10 @@ fn a_function_of_a_project_is_offered_only_as_it_can_be_called() -> Result<(), &
         let found = found.member(owner, name, |_| true);
         found.map(|(_, entry)| (entry.availability, &entry.form))
     };
+    // What the engine can make is what a scene may hold.
+    let made = |name: &str| found.owner(name).map(|held| held.creatable);
+    assert_eq!(made("DialogueRunner"), Some(true));
+    assert_eq!(made("Enemy"), Some(false));
     let (availability, form) = said("Enemy", "twice").ok_or("no static method")?;
     assert_eq!(availability, Availability::Available);
     // Of the runtime, what only reads is asked without an execution wire.
@@ -144,5 +148,34 @@ fn an_objective_is_asked_about_without_an_execution_wire() -> Result<(), &'stati
         .member("QuestJournal", "objective_hidden", |_| true)
         .ok_or("no member")?;
     assert!(matches!(&entry.form, Form::Method { reads: true, .. }));
+    Ok(())
+}
+
+/// The engine types none of the list, and a graph still wires a list of bags to it.
+#[test]
+fn the_other_bags_of_a_trade_are_a_list_of_bags() -> Result<(), &'static str> {
+    let engine = engine().ok_or("no engine catalog")?;
+    let dump = r#"{"frameworks": 2, "broken": [], "classes": [
+        {"name": "ItemBag", "path": "", "inherits": "Node", "methods": [
+            {"name": "trade", "arguments": [{"name": "others", "type": "Array"}]},
+            {"name": "worn_item_name", "arguments": [{"name": "slot", "type": "StringName"}],
+             "return_value": {"type": "StringName"}}
+        ]}
+    ]}"#;
+    let dump = parse(dump).ok_or("not json")?;
+    let found = project(&dump, &engine).ok_or("not read")?.catalog;
+    let form = |name| {
+        let found = found.member("ItemBag", name, |_| true);
+        found.map(|(_, entry)| &entry.form)
+    };
+    let Some(Form::Method { inputs, .. }) = form("trade") else {
+        return Err("no trade");
+    };
+    let others = &inputs.first().ok_or("no parameter")?.slot;
+    let bags = Type::List(Box::new(Type::Object("ItemBag".into())));
+    assert_eq!((&others.ty, others.passing), (&bags, Passing::Untyped));
+    // What a slot wears is asked without an execution wire.
+    let asked = form("worn_item_name");
+    assert!(matches!(asked, Some(Form::Method { reads: true, .. })));
     Ok(())
 }

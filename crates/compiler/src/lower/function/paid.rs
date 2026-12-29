@@ -2,6 +2,7 @@
 
 use super::Builder;
 use crate::ir::{Local, LocalId, Role, Ty};
+use crate::limits::Bound;
 use crate::lower::frames::FrameId;
 use crate::origin::Origin;
 use crate::refusal::{Reason, Refusal};
@@ -10,10 +11,10 @@ use visual::graph::NodeId;
 
 impl Builder<'_, '_> {
     /// The refusal of a bound that the node being lowered would pass.
-    pub(in crate::lower) fn too_large(&self) -> Refusal {
+    pub(in crate::lower) fn too_large(&self, of: Bound) -> Refusal {
         let Some((frame, node)) = self.at else {
             let origin = Origin::declaration(self.doc.authoring.id(), self.declared.id);
-            return Refusal::at(Reason::TooLarge, origin);
+            return Refusal::at(Reason::TooLarge(of), origin);
         };
         let graph = match self.frames.get(frame) {
             Ok(found) => found.graph,
@@ -24,17 +25,21 @@ impl Builder<'_, '_> {
             Err(refusal) => return refusal,
         };
         let origin = Origin::node(self.doc.authoring.id(), graph, node, &through);
-        Refusal::at(Reason::TooLarge, origin)
+        Refusal::at(Reason::TooLarge(of), origin)
     }
 
     /// Go on only when what was asked of a budget was there to take.
-    pub(in crate::lower) fn paid(&self, paid: bool) -> Result<(), Refusal> {
-        if paid { Ok(()) } else { Err(self.too_large()) }
+    pub(in crate::lower) fn paid(&self, paid: bool, of: Bound) -> Result<(), Refusal> {
+        if paid {
+            Ok(())
+        } else {
+            Err(self.too_large(of))
+        }
     }
 
     pub fn new_local(&mut self, ty: Ty, role: Role) -> Result<LocalId, Refusal> {
         let paid = self.budget.locals.take(1);
-        self.paid(paid)?;
+        self.paid(paid, Bound::Locals)?;
         self.locals.push(Local { ty, role });
         Ok(LocalId(crate::origin::number(self.locals.len() - 1)))
     }
@@ -53,7 +58,7 @@ impl Builder<'_, '_> {
         let child = self.frames.child(parent, node, graph);
         let nested = self.frames.through(child)?.len();
         let paid = u32::try_from(nested).is_ok_and(|depth| depth <= self.budget.macros);
-        self.paid(paid)?;
+        self.paid(paid, Bound::Macros)?;
         Ok(child)
     }
 }

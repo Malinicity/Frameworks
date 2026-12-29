@@ -6,7 +6,7 @@ use super::draft::{self, Draft, Origin};
 use super::*;
 use std::fs;
 use std::io;
-use visual::document::{DocumentId, GraphId, NamedGraph, Problem, encode};
+use visual::document::{DocumentId, GraphId, NamedGraph, Problem, SCHEMA_VERSION, encode};
 use visual::graph::GraphData;
 
 /// An isolated folder that removes only itself.
@@ -101,7 +101,8 @@ fn a_staging_file_left_by_a_crash_does_not_affect_the_document() -> Outcome {
 fn rejected_files_are_left_byte_for_byte() -> Outcome {
     let scratch = Scratch::new()?;
     let path = scratch.file("future.fwdoc");
-    let future = text("Kept")?.replacen("frameworks-document 1", "frameworks-document 20", 1);
+    let newer = ["frameworks-document ", &(SCHEMA_VERSION + 1).to_string()].concat();
+    let future = text("Kept")?.replacen("frameworks-document 1", &newer, 1);
     fs::write(&path, &future)?;
     let result = load(&Disk, &path).map(|loaded| loaded.base);
     assert!(matches!(

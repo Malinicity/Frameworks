@@ -118,3 +118,40 @@ fn a_granted_tag_reports_the_longest_time_left() -> Outcome {
     );
     Ok(())
 }
+
+#[test]
+fn the_time_left_is_asked_by_a_family_of_tags_and_by_definition() -> Outcome {
+    let mut rig = rig()?;
+    let (burning, stunned) = (rig.tags.burning, rig.tags.stunned);
+    let family = rig.world.table().find("State").ok_or(Fail::Missing)?;
+    let short = Rc::new(tagged(
+        lasting(Vec::new(), 2.0),
+        Component::TargetTags(vec![burning]),
+    ));
+    let long = Rc::new(tagged(
+        lasting(Vec::new(), 5.0),
+        Component::TargetTags(vec![stunned]),
+    ));
+    let held = rig.world.apply(rig.actor, None, &short, 1.0);
+    assert!(held.handle.is_some());
+    rig.tick(0.5);
+    assert_eq!(rig.world.effect_duration_remaining(rig.actor, &short), 1.5);
+    assert_eq!(rig.world.effect_duration_remaining(rig.actor, &long), 0.0);
+    rig.share(&long);
+    assert_eq!(
+        rig.world.tag_family_duration_remaining(rig.actor, family),
+        5.0
+    );
+    assert_eq!(rig.world.tag_duration_remaining(rig.actor, family), 0.0);
+    assert_eq!(
+        rig.world.tag_family_duration_remaining(rig.actor, burning),
+        1.5
+    );
+    let endless = Rc::new(infinite(Vec::new()));
+    rig.share(&endless);
+    assert_eq!(
+        rig.world.effect_duration_remaining(rig.actor, &endless),
+        f64::INFINITY
+    );
+    Ok(())
+}

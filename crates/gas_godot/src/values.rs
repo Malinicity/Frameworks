@@ -1,5 +1,7 @@
 //! What crosses the boundary that Godot has no type for.
 
+use crate::host::with_told;
+use crate::kept::{Kept, Reused};
 use gas_core::identity::{AbilityHandle, EntityId};
 use gas_core::values::RandomSource;
 use gas_core::world::{CommitStatus, Notice};
@@ -15,18 +17,59 @@ impl RandomSource for GodotRandom {
     }
 }
 
+/// What signals have been told in, and the names of the signals the network says.
+#[derive(Default)]
+pub(crate) struct Told {
+    notices: Kept<GasNotice>,
+    grants: Kept<GasGrant>,
+    pub(crate) network: Vec<StringName>,
+}
+
 /// What a signal speaks of beyond names and numbers. Rust reads it with
-/// `bind().notice()`.
+/// `bind().notice()`. One that nobody kept is written again for a later signal.
 #[derive(GodotClass)]
 #[class(no_init, base=RefCounted)]
 pub struct GasNotice {
     entity: EntityId,
     notice: Notice,
+    /// Whether the list of kept values holds it.
+    listed: bool,
+}
+
+impl Reused for GasNotice {
+    fn listed(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&mut self) {
+        self.listed = true;
+    }
+
+    fn forget(&mut self) {
+        // A notice that owns nothing: what was told is shared with the world, which writes
+        // it again only once it alone holds it.
+        self.notice = Notice::TriggerCycle;
+    }
 }
 
 impl GasNotice {
-    pub(crate) fn wrap(entity: EntityId, notice: Notice) -> Gd<Self> {
-        Gd::from_object(Self { entity, notice })
+    /// The notice as a signal carries it, in a value nobody else holds.
+    pub(crate) fn told(entity: EntityId, notice: &Notice) -> Gd<Self> {
+        // Taken out to be asked how many hold each, which calls the engine.
+        let mut kept = with_told(|told| std::mem::take(&mut told.notices));
+        let mut value = kept.take(|| {
+            Gd::from_object(Self {
+                entity,
+                notice: Notice::TriggerCycle,
+                listed: false,
+            })
+        });
+        with_told(|told| told.notices = kept);
+        let mut written = value.bind_mut();
+        written.entity = entity;
+        written.notice = notice.clone();
+        drop(written);
+        value
     }
 
     /// The entity the notice is about.
@@ -137,11 +180,38 @@ impl GasNotice {
 #[class(no_init, base=RefCounted)]
 pub struct GasGrant {
     handle: AbilityHandle,
+    /// Whether the list of kept values holds it.
+    listed: bool,
+}
+
+impl Reused for GasGrant {
+    fn listed(&self) -> bool {
+        self.listed
+    }
+
+    fn list(&mut self) {
+        self.listed = true;
+    }
+
+    /// A handle keeps nothing alive.
+    fn forget(&mut self) {}
 }
 
 impl GasGrant {
     pub(crate) fn wrap(handle: AbilityHandle) -> Gd<Self> {
-        Gd::from_object(Self { handle })
+        Gd::from_object(Self {
+            handle,
+            listed: false,
+        })
+    }
+
+    /// The grant as a signal carries it, in a value nobody else holds.
+    pub(crate) fn told(handle: AbilityHandle) -> Gd<Self> {
+        let mut kept = with_told(|told| std::mem::take(&mut told.grants));
+        let mut value = kept.take(|| Self::wrap(handle));
+        with_told(|told| told.grants = kept);
+        value.bind_mut().handle = handle;
+        value
     }
 
     pub fn handle(&self) -> AbilityHandle {

@@ -5,6 +5,7 @@
 //! and never reconstructed from the text afterwards.
 
 use super::imports::{Imports, Need};
+use crate::limits::Bound;
 use crate::origin::{ReceiverRole, SiteId, Span};
 use crate::refusal::{Reason, Refusal};
 
@@ -92,7 +93,7 @@ impl Writer {
     /// and handed out: a caller asks this before it uses the text.
     pub fn check(&self) -> Result<(), Refusal> {
         if self.full {
-            Err(Refusal::new(Reason::TooLarge))
+            Err(Refusal::new(Reason::TooLarge(Bound::Source)))
         } else {
             Ok(())
         }

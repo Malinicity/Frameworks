@@ -22,7 +22,7 @@ fn give_choices(held: &mut StateTree) {
         attack.weight = Weight(3);
     }
     if let Some(recover) = held.states.get_mut(4) {
-        recover.score = TreeScore::Attribute(2);
+        recover.score = TreeScore::Attribute(2.into());
         let mut link = TreeLink::new(SymbolId::new(9));
         link.bind("their total", Some(0));
         link.bind("their ratio", Some(2));
@@ -288,12 +288,14 @@ fn a_tree_asks_and_acts_on_the_other_systems_as_a_dialogue_does() -> Outcome {
     let mut tree = fighter()?;
     let idle = tree.states.get_mut(1).ok_or("no state")?;
     idle.asks = Check::Item {
-        key: 2,
+        key: 2.into(),
         at_least: 1,
     };
-    idle.tasks
-        .push(TreeTask::Do(Act::TakeItem { key: 2, count: 1 }));
-    idle.tasks.push(TreeTask::Do(Act::StartQuest(0)));
+    idle.tasks.push(TreeTask::Do(Act::TakeItem {
+        key: 2.into(),
+        count: 1,
+    }));
+    idle.tasks.push(TreeTask::Do(Act::StartQuest(0.into())));
     idle.tasks.push(TreeTask::Talk(Some(greeting)));
     idle.tasks.push(TreeTask::Talk(None));
     tree.number();
@@ -395,11 +397,11 @@ fn what_a_variable_takes_with_it_leaves_the_optional_tasks_optional() -> Outcome
     // A value read from the game is never written. Attributes count from one, so
     // one starts at the first of them rather than at none.
     read.pick_kind(0, "ratio")?;
-    let started = read.variables.first().map(|held| held.start);
-    assert_eq!(started, Some(TreeValue::Ratio(1, 1)));
+    let started = read.variables.first().map(|held| held.start.clone());
+    assert_eq!(started, Some(TreeValue::Ratio(1.into(), 1.into())));
     read.pick_kind(0, "attribute")?;
-    let started = read.variables.first().map(|held| held.start);
-    assert_eq!(started, Some(TreeValue::Attribute(1)));
+    let started = read.variables.first().map(|held| held.start.clone());
+    assert_eq!(started, Some(TreeValue::Attribute(1.into())));
     let root = read.states.first().ok_or("no state")?;
     assert_eq!(root.tasks.len(), 1);
     assert!(root.is_optional(0));
@@ -417,15 +419,15 @@ fn a_tree_may_need_an_ability_the_actor_could_activate() -> Outcome {
     held.add_variable("flag").ok_or("no variable")?;
     held.variables[0].name = "bolt".into();
     held.pick_kind(0, "ready")?;
-    let started = held.variables.first().map(|held| held.start);
+    let started = held.variables.first().map(|held| held.start.clone());
     assert_eq!(
         started,
-        Some(TreeValue::Ready(0)),
+        Some(TreeValue::Ready(0.into())),
         "abilities count from none"
     );
-    assert_eq!(TreeValue::Ready(2).rows(), Some(("Ability", 0)));
-    assert!(TreeValue::Ready(2).is_read());
-    held.variables[0].start = TreeValue::Ready(2);
+    assert_eq!(TreeValue::Ready(2.into()).rows(), Some(("Ability", 0)));
+    assert!(TreeValue::Ready(2.into()).is_read());
+    held.variables[0].start = TreeValue::Ready(2.into());
     let at = held.add_child(0).ok_or("no child")?;
     held.states[at].needs = Some(TreeNeed {
         variable: 0,
@@ -494,8 +496,8 @@ fn a_tree_may_aim_an_ability_at_an_actor_the_game_names() -> Outcome {
         at_least: seconds(1.0)?,
     });
     held.states[at].tasks.push(TreeTask::Aim {
-        ability: 0,
-        event: 1,
+        ability: 0.into(),
+        event: 1.into(),
         target: 0,
     });
     assert_eq!(held.admit(), Ok(()));

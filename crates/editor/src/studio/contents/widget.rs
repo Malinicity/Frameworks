@@ -5,13 +5,15 @@ use crate::studio::Studio;
 use visual::authoring::{Outcome, Refactor};
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
-    Edges, FocusMode, MouseFilter, Origin, PartId, SizeFlags, Sizing, Widget, WidgetClass,
-    WidgetEdit, WidgetGesture, WidgetNode, WidgetProperty, WidgetSide, WidgetSignal,
+    Edges, FocusMode, MouseFilter, Origin, PartId, ScrollBar, SizeFlags, Sizing, Widget,
+    WidgetClass, WidgetEdit, WidgetGesture, WidgetNode, WidgetProperty, WidgetSide, WidgetSignal,
 };
 use written::{side, written};
 
 mod gesture;
 mod nest;
+#[cfg(test)]
+mod tests;
 mod written;
 
 pub use nest::instance_of;
@@ -34,6 +36,16 @@ pub enum Typed {
     Minimum,
     Maximum,
     Value,
+    /// Empty for the engine's own step.
+    Step,
+    Columns,
+    Margin(WidgetSide),
+    /// One option of an `OptionButton`, by its place.
+    Item(u16),
+    Title,
+    Placeholder,
+    /// The side of a cell of an item grid; empty for its own.
+    CellSize,
 }
 
 /// A list of choices that opens under its button.
@@ -48,6 +60,12 @@ pub enum Pick {
     Handler(WidgetSignal),
     Mouse,
     FocusMode,
+    /// The bar of one axis of a `ScrollContainer`.
+    Bar(Axis),
+    /// The option an `OptionButton` starts with.
+    Selected,
+    /// The page a `TabContainer` starts on.
+    CurrentTab,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -79,6 +97,12 @@ pub enum Msg {
     Clip(bool),
     Mouse(Option<MouseFilter>),
     FocusMode(Option<FocusMode>),
+    Bar(Axis, ScrollBar),
+    FollowFocus(bool),
+    AddItem,
+    RemoveItem(u16),
+    /// What a button, a list or the tabs start with.
+    Starts(WidgetProperty),
     Focus(WidgetSide, Option<PartId>),
     Handler(WidgetSignal, Option<SymbolId>),
     Type(Typed, String),
@@ -149,6 +173,22 @@ impl State {
             Typed::Minimum => held.values.minimum.get().to_string(),
             Typed::Maximum => held.values.maximum.get().to_string(),
             Typed::Value => held.values.value.get().to_string(),
+            Typed::Step => {
+                let step = held.settings.step;
+                step.map_or_else(String::new, |step| step.get().to_string())
+            }
+            Typed::Columns => held.settings.columns.to_string(),
+            Typed::Margin(at) => held.settings.margins.get(at).to_string(),
+            Typed::Item(at) => {
+                let item = held.settings.items.get(usize::from(at));
+                item.map_or_else(String::new, |item| item.to_string())
+            }
+            Typed::Title => held.settings.title.to_string(),
+            Typed::Placeholder => held.settings.placeholder.to_string(),
+            Typed::CellSize => {
+                let cell = held.settings.cell;
+                cell.map_or_else(String::new, |cell| cell.to_string())
+            }
         }
     }
 }
@@ -306,6 +346,13 @@ impl Studio {
             Msg::FocusMode(mode) => {
                 self.set_widget("Focus mode changed", WidgetProperty::FocusMode(mode));
             }
+            Msg::Bar(axis, bar) => self.change_bar(axis, bar),
+            Msg::FollowFocus(follow) => {
+                let property = WidgetProperty::FollowFocus(follow);
+                self.set_widget("Scrolling changed", property);
+            }
+            Msg::AddItem | Msg::RemoveItem(_) => self.change_items(message),
+            Msg::Starts(property) => self.set_widget("Starting state changed", property),
             Msg::Focus(side, to) => {
                 self.set_widget("Focus neighbor changed", WidgetProperty::Focus(side, to));
             }
@@ -315,6 +362,38 @@ impl Studio {
             }
             Msg::Open(_) | Msg::Pick(_) | Msg::Type(..) | Msg::Commit(_) | Msg::Arrange(_) => {}
         }
+    }
+
+    fn change_bar(&mut self, axis: Axis, bar: ScrollBar) {
+        let Some((mut across, mut down)) = self.widget_node().map(|node| node.settings.bars) else {
+            return;
+        };
+        match axis {
+            Axis::Horizontal => across = bar,
+            Axis::Vertical => down = bar,
+        }
+        self.set_widget("Scroll bars changed", WidgetProperty::Bars(across, down));
+    }
+
+    /// Add an option after the others, or take one away.
+    fn change_items(&mut self, message: Msg) {
+        let Some(node) = self.widget_node() else {
+            return;
+        };
+        let mut items = node.settings.items.clone();
+        let status = match message {
+            Msg::AddItem => {
+                let number = (items.len() + 1).to_string();
+                items.push(["Option ", &number].concat().into());
+                "Option added"
+            }
+            Msg::RemoveItem(at) if usize::from(at) < items.len() => {
+                items.remove(usize::from(at));
+                "Option removed · Ctrl+Z restores it"
+            }
+            _ => return,
+        };
+        self.set_widget(status, WidgetProperty::Items(items));
     }
 
     fn shift_control(&mut self, up: bool) {

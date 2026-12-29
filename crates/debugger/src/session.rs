@@ -20,13 +20,19 @@ use std::time::{Duration, Instant};
 
 mod events;
 mod judge;
+#[cfg(test)]
+mod pdb_tests;
 mod running;
 mod shown;
 #[cfg(test)]
 mod stack_tests;
 mod stepping;
 #[cfg(test)]
+mod stepping_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tracer_tests;
 mod traps;
 mod waits;
 mod walk;
@@ -101,6 +107,10 @@ pub struct Session {
     passing: Option<Passing>,
     /// The thread that was last let go to run one instruction.
     stepping: Option<u32>,
+    /// A thread that an exception took into a handler as it was getting off the
+    /// trap at an address, with its stack pointer there: if the handler returns
+    /// to the trap, that is no new arrival.
+    interrupted: Vec<(u32, u64, u64)>,
     /// A thread whose step waits while another gets off a trap, and whether
     /// the step was reported meanwhile.
     aside: Option<(u32, bool)>,
@@ -173,6 +183,7 @@ impl Session {
             threads: BTreeSet::new(),
             passing: None,
             stepping: None,
+            interrupted: Vec::new(),
             aside: None,
             breaking: false,
             started: false,

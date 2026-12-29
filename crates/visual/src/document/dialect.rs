@@ -1,13 +1,12 @@
 //! Which schema a document needs, and what each schema may say.
 
-use super::names::wide;
 use super::{DocumentData, NamedGraph};
-use crate::graph::{DataType, Kind, Literal, Pin};
-use crate::semantic::{
-    ClassSort, Content, Dispatch, Held, Purity, Receiver, Scope, Visibility, WidgetNode,
-};
+use crate::graph::{DataType, Kind, Literal, Pin, Service};
+use crate::semantic::{Content, Held, Purity, Scope, Visibility};
 
+mod current;
 mod machines;
+mod screens;
 mod talk;
 
 /// Newest schema this build reads. Schema 2 adds the graph identity counter,
@@ -29,9 +28,13 @@ mod talk;
 /// and number comparisons of a state machine, and schema 19 the numbers a
 /// conversation keeps for itself, the grid, smoothing and sync of a blend space,
 /// the sync and bone branches of a layer, and the effects and nested tag groups
-/// of a state.
+/// of a state, and schema 20 the controls a widget was given after its first
+/// nine and what only they say, and the graphs of abilities, and schema 21 several
+/// conditions on one answer or branch of a dialogue.
 /// Content is written in the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 19;
+pub const SCHEMA_VERSION: u32 = 21;
+pub(super) const CONDITIONS_SCHEMA: u32 = 21;
+pub(super) const CONTROLS_SCHEMA: u32 = 20;
 pub(super) const TUNING_SCHEMA: u32 = 19;
 pub(super) const RULES_SCHEMA: u32 = 18;
 pub(super) const MARKS_SCHEMA: u32 = 17;
@@ -94,6 +97,11 @@ impl Dialect {
         self.0 >= DEVELOPMENT_SCHEMA
     }
 
+    /// Whether a class may be the graph of an ability.
+    pub(super) const fn abilities(self) -> bool {
+        self.0 >= CONTROLS_SCHEMA
+    }
+
     /// Whether a member may say that it is not to be used any more.
     pub(super) const fn deprecations(self) -> bool {
         self.0 >= DEPRECATION_SCHEMA
@@ -130,7 +138,11 @@ impl Dialect {
 impl DocumentData {
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.tunes() {
+        if self.gathers_conditions() {
+            CONDITIONS_SCHEMA
+        } else if self.says_what_is_newest() {
+            CONTROLS_SCHEMA
+        } else if self.tunes() {
             TUNING_SCHEMA
         } else if self.uses_rules() {
             RULES_SCHEMA
@@ -175,83 +187,27 @@ impl DocumentData {
         }
     }
 
-    /// Whether a type or a value anywhere states what only the newest schema
-    /// can.
-    fn is_current(&self) -> bool {
-        let newer = |ty: DataType| ty.mentions(DataType::Float) || ty.is_engine();
-        let symbols = &self.symbols;
-        let engine = !symbols.natives.is_empty()
-            || !symbols.contents.is_empty()
-            || !symbols.settings.is_default()
-            || symbols
-                .enumerations
-                .iter()
-                .any(|item| !item.source.is_here())
-            || symbols.structures.iter().any(|item| !item.source.is_here())
-            // The count of a structure's changes is written in the newest form.
-            || symbols.structures.iter().any(|item| item.version > 1)
-            || symbols.macros.iter().any(|item| !item.source.is_here())
-            || symbols.imports.iter().any(|item| item.symbol.is_none())
-            || symbols.imports.iter().any(|item| !item.roots.is_empty())
-            || symbols.variables.iter().any(|item| item.export.is_some())
-            || symbols.functions.iter().any(|item| {
-                item.receiver == Receiver::Static
-                    || item.dispatch == Dispatch::Scripts
-                    || item.purity == Purity::Waits
-                    || item.remote.is_some()
-            })
-            || symbols.imports.iter().any(|item| {
-                let mut members = item.members.iter();
-                members.any(|member| member.receiver == Receiver::Static || member.remote)
-            })
-            || symbols
-                .imports
-                .iter()
-                .any(|item| !item.implements.is_empty())
-            || symbols
-                .classes
-                .iter()
-                .any(|item| item.sort != ClassSort::Concrete)
-            || symbols
-                .classes
-                .iter()
-                .any(|item| !item.implements.is_empty())
-            || symbols.classes.iter().any(|item| !item.defaults.is_empty());
-        let typed = |kind: Kind| {
-            let added = match kind {
-                Kind::Select(ty) => !ty.is_primitive(),
-                Kind::Collection(operation, _) => !operation.is_former(),
-                Kind::Unknown(_)
-                | Kind::Flow(_)
-                | Kind::Compose(_)
-                | Kind::Decompose(_)
-                | Kind::Operate(..)
-                | Kind::Same(_)
-                | Kind::Refer(_)
-                | Kind::Service(..)
-                | Kind::Listen(_)
-                | Kind::Gather(..)
-                | Kind::Several(_)
-                | Kind::Reference(_)
-                | Kind::Send(..)
-                | Kind::Row(_)
-                | Kind::Rows(_)
-                | Kind::Timeline(_)
-                | Kind::Parent(_) => true,
-                _ => false,
-            };
-            added || wide(kind) || kind.typed().is_some_and(newer)
-        };
-        engine
-            || symbols.each_default().any(|held| held.has_type(&newer))
-            || self.graphs.iter().any(|graph| {
-                graph.data.nodes.iter().any(|node| {
-                    let mut values = node.values();
-                    !node.given.is_empty()
-                        || typed(node.kind)
-                        || values.any(|held| held.has_type(&newer))
-                })
-            })
+    /// Whether it holds what only the newest schema can say.
+    fn says_what_is_newest(&self) -> bool {
+        self.uses_later_controls()
+            || self.borrows_tables()
+            || self.clocks_machines()
+            || self.uses_abilities()
+            || self.uses_later_talk()
+            || self.names_rows()
+    }
+
+    /// Whether it holds the graph of an ability or a node only one has.
+    fn uses_abilities(&self) -> bool {
+        let mut nodes = self.graphs.iter().flat_map(|graph| &graph.data.nodes);
+        self.symbols.classes.iter().any(|class| class.ability)
+            || nodes.any(|node| matches!(node.kind, Kind::Service(Service::Ability(_), _)))
+    }
+
+    /// Whether it reads a table of another document.
+    fn borrows_tables(&self) -> bool {
+        let mut tables = self.symbols.contents.iter().filter_map(Content::table);
+        tables.any(|table| !table.source.is_here())
     }
 
     /// Whether the document holds a state tree or a query.
@@ -270,12 +226,6 @@ impl DocumentData {
         })
     }
 
-    /// Whether the document holds a widget or a state machine of animations.
-    fn uses_screens(&self) -> bool {
-        let mut contents = self.symbols.contents.iter();
-        contents.any(|held| matches!(held.what, Held::Widget(_) | Held::Animation(_)))
-    }
-
     /// Whether it says what only the newest schema can.
     fn tunes(&self) -> bool {
         let holds = self.symbols.contents.iter().any(|held| match &held.what {
@@ -290,7 +240,9 @@ impl DocumentData {
 
     /// Whether it holds what a document of this schema could not say.
     pub(super) fn outgrows(&self, schema: u32) -> bool {
-        (schema < TUNING_SCHEMA && self.tunes())
+        (schema < CONDITIONS_SCHEMA && self.gathers_conditions())
+            || (schema < CONTROLS_SCHEMA && self.says_what_is_newest())
+            || (schema < TUNING_SCHEMA && self.tunes())
             || (schema < RULES_SCHEMA && self.uses_rules())
             || (schema < MARKS_SCHEMA && (self.uses_marks() || self.dresses_widgets()))
             || (schema < MOTION_SCHEMA && self.uses_motions())
@@ -298,25 +250,6 @@ impl DocumentData {
             || (schema < BRANCH_SCHEMA && self.uses_branches())
             || (schema < WIDER_STATES_SCHEMA && self.widens_states())
             || (schema < TRADE_SCHEMA && self.uses_trade())
-    }
-
-    fn uses_triggers(&self) -> bool {
-        let mut contents = self.symbols.contents.iter();
-        let states = contents.any(|held| match &held.what {
-            Held::StateTree(tree) => tree.states.iter().any(|state| state.trigger.is_some()),
-            _ => false,
-        });
-        states
-            || self.graphs.iter().any(|graph| {
-                let mut nodes = graph.data.nodes.iter();
-                nodes.any(|node| node.properties.breakpoint && node.trigger.is_some())
-            })
-    }
-
-    /// Whether a widget says of a control what its first form could not.
-    fn dresses_widgets(&self) -> bool {
-        let mut held = self.symbols.contents.iter().filter_map(Content::widget);
-        held.any(|held| held.nodes.iter().any(WidgetNode::dressed))
     }
 
     fn marks_deprecated(&self) -> bool {

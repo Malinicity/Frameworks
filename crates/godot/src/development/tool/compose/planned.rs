@@ -40,6 +40,7 @@ impl Planned {
             inherited: BTreeSet::new(),
             rows: Vec::new(),
             reset: Vec::new(),
+            copies: Vec::new(),
         };
         prepare(&mut scene)?;
         Ok(Self {

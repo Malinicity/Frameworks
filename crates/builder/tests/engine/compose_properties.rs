@@ -1,6 +1,17 @@
 //! Properties of a composed scene: typed values and references, what an instance inherits, and
 //! taking an override back. The engine writes a copy; a refusal leaves every file as it was.
 
+#[path = "compose_audio.rs"]
+mod audio;
+#[path = "compose_copy.rs"]
+mod copy;
+#[path = "compose_lists.rs"]
+mod lists;
+#[path = "compose_own.rs"]
+mod own;
+#[path = "compose_unique.rs"]
+mod unique;
+
 use super::Game;
 use crate::desk::Desk;
 use crate::support::{Made, Outcome};
@@ -11,7 +22,7 @@ use builder::{
 };
 use std::fs;
 use std::sync::atomic::AtomicBool;
-use visual::graph::Literal;
+use visual::graph::{DataType, Element, Literal};
 
 const CARD: &str = "[gd_scene format=3 uid=\"uid://bcompose2card\"]\n\n[node name=\"Card\" type=\"Sprite2D\"]\nposition = Vector2(10, 20)\n\n[node name=\"Mark\" type=\"Node2D\" parent=\".\"]\n";
 const DESK: &str = "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" uid=\"uid://bcompose2card\" path=\"res://card.tscn\" id=\"1\"]\n\n[node name=\"Desk\" type=\"Node2D\"]\n\n[node name=\"Aimed\" type=\"Node2D\" parent=\".\"]\n\n[node name=\"Follow\" type=\"RemoteTransform2D\" parent=\".\"]\n\n[node name=\"Card\" parent=\".\" instance=ExtResource(\"1\")]\nposition = Vector2(50, 60)\n";
@@ -274,7 +285,7 @@ fn a_value_that_cannot_be_given_is_refused_and_changes_nothing() -> Outcome {
     Ok(())
 }
 
-/// A class that keeps a node and a resource of the game.
+/// A class that keeps a node, a resource of the game and a list of texts.
 fn hero() -> Made<Desk> {
     let mut desk = Desk::new(0x5c3)?;
     let node = desk.taken("Node2D")?;
@@ -283,6 +294,8 @@ fn hero() -> Made<Desk> {
     let hero = desk.class("Hero", "Node2D")?;
     desk.exported(hero, "target", Literal::Null(node))?;
     desk.exported(hero, "gift", Literal::Null(perk))?;
+    let none = Literal::default_of(DataType::List(Element::Text));
+    desk.exported(hero, "sets", none)?;
     Ok(desk)
 }
 
@@ -310,8 +323,12 @@ fn a_node_and_a_resource_of_the_game_are_given_to_a_member() -> Outcome {
     let scene = "res://top.tscn";
     let target = set("Hero", "target", PropertyValue::Node("Aim".into()));
     let gift = |path: &str| set("Hero", "gift", PropertyValue::Resource(path.into()));
-    let text = game.publish(&game.compose(scene, &[target, gift("res://perk.tres")])?)?;
+    let sets = PropertyValue::Texts(vec!["vital".into(), "say \"so\"".into()]);
+    let sets = set("Hero", "sets", sets);
+    let edits = [target, gift("res://perk.tres"), sets];
+    let text = game.publish(&game.compose(scene, &edits)?)?;
     for expected in [
+        "sets = Array[String]([\"vital\", \"say \\\"so\\\"\"])",
         "node_paths=PackedStringArray(\"target\")",
         "target = NodePath(\"../Aim\")",
         "path=\"res://perk.tres\"",
@@ -322,6 +339,8 @@ fn a_node_and_a_resource_of_the_game_are_given_to_a_member() -> Outcome {
     let read = game.inspect(scene, &[], "Hero")?;
     assert_eq!(held(&read, "target")?, ("node Aim", "null", true));
     assert_eq!(held(&read, "gift")?, ("res://perk.tres", "null", true));
+    let sets = read.properties.iter().find(|held| held.name == "sets");
+    assert_eq!(sets.map(|held| &held.kind), Some(&ValueKind::Texts));
     let written = fs::read(game.project.join("top.tscn"))?;
     for (edit, expected) in [
         (
@@ -337,6 +356,13 @@ fn a_node_and_a_resource_of_the_game_are_given_to_a_member() -> Outcome {
             Refusal::BadValue {
                 node: "Hero".into(),
                 property: "gift".into(),
+            },
+        ),
+        (
+            set("Hero", "sets", PropertyValue::Text("vital".into())),
+            Refusal::BadValue {
+                node: "Hero".into(),
+                property: "sets".into(),
             },
         ),
     ] {
@@ -356,4 +382,69 @@ fn a_node_and_a_resource_of_the_game_are_given_to_a_member() -> Outcome {
     let text = game.publish(&game.compose(scene, &[reset("Hero", "target")])?)?;
     assert!(!text.contains("target"), "{text}");
     Ok(())
+}
+
+#[test]
+fn a_mixer_takes_a_library_it_does_not_hold_yet() -> Outcome {
+    let game = prepared("compose-library")?;
+    let stage = "res://stage.tscn";
+    let scene = "[gd_scene format=3]\n\n[node name=\"Stage\" type=\"Node2D\"]\n\n[node name=\"Player\" type=\"AnimationPlayer\" parent=\".\"]\n";
+    fs::write(game.project.join("stage.tscn"), scene)?;
+    let library = "[gd_resource type=\"AnimationLibrary\" format=3]\n\n[resource]\n";
+    fs::write(game.project.join("moves.tres"), library)?;
+    let moves = PropertyValue::Resource("res://moves.tres".into());
+    let edits = [set("Player", "libraries/", moves)];
+    let text = game.publish(&game.compose(stage, &edits)?)?;
+    assert!(text.contains("path=\"res://moves.tres\""), "{text}");
+    assert!(text.contains("ExtResource("), "{text}");
+    // Once held, it is a property the mixer lists like any other.
+    let read = game.inspect(stage, &[], "Player")?;
+    let (value, ..) = held(&read, "libraries/")?;
+    assert!(value.contains("moves.tres"), "{value}");
+    // And it gives it back.
+    let reset = [SceneEdit::Reset {
+        node: "Player".into(),
+        property: "libraries/".into(),
+    }];
+    let text = game.publish(&game.compose(stage, &reset)?)?;
+    assert!(!text.contains("moves.tres"), "{text}");
+    // Only a mixer has libraries.
+    let elsewhere = set(".", "libraries/", PropertyValue::Nothing);
+    let refused = Refusal::NoProperty {
+        node: ".".into(),
+        property: "libraries/".into(),
+    };
+    game.refused(stage, elsewhere, &refused)
+}
+
+#[test]
+fn cells_of_a_tile_map_layer_are_painted_and_erased() -> Outcome {
+    let game = prepared("compose-cells")?;
+    let stage = "res://stage.tscn";
+    let tiles = "[gd_resource type=\"TileSet\" format=3]\n\n[sub_resource type=\"PlaceholderTexture2D\" id=\"picture\"]\nsize = Vector2(32, 16)\n\n[sub_resource type=\"TileSetAtlasSource\" id=\"atlas\"]\ntexture = SubResource(\"picture\")\n0:0/0 = 0\n1:0/0 = 0\n\n[resource]\nsources/0 = SubResource(\"atlas\")\n";
+    fs::write(game.project.join("tiles.tres"), tiles)?;
+    let scene = "[gd_scene format=3]\n\n[ext_resource type=\"TileSet\" path=\"res://tiles.tres\" id=\"1\"]\n\n[node name=\"Stage\" type=\"Node2D\"]\n\n[node name=\"Ground\" type=\"TileMapLayer\" parent=\".\"]\ntile_set = ExtResource(\"1\")\n";
+    fs::write(game.project.join("stage.tscn"), scene)?;
+    let paint = |cells: &[[i32; 6]]| SceneEdit::Cells {
+        node: "Ground".into(),
+        cells: cells.to_vec(),
+    };
+    let edits = [paint(&[[0, 0, 0, 0, 0, 0], [1, 0, 0, 1, 0, 0]])];
+    let text = game.publish(&game.compose(stage, &edits)?)?;
+    assert!(text.contains("tile_map_data = PackedByteArray("), "{text}");
+    // Erasing every cell leaves the layer with none.
+    let edits = [paint(&[[0, 0, -1, 0, 0, 0], [1, 0, -1, 0, 0, 0]])];
+    let text = game.publish(&game.compose(stage, &edits)?)?;
+    assert!(!text.contains("255, 255"), "{text}");
+    let refused = Refusal::NoTile {
+        node: "Ground".into(),
+        cell: "(3, 0)".into(),
+    };
+    game.refused(stage, paint(&[[3, 0, 0, 1, 1, 0]]), &refused)?;
+    let elsewhere = SceneEdit::Cells {
+        node: ".".into(),
+        cells: vec![[0, 0, 0, 0, 0, 0]],
+    };
+    let refused = Refusal::NotTiles { node: ".".into() };
+    game.refused(stage, elsewhere, &refused)
 }

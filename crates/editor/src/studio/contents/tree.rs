@@ -242,8 +242,8 @@ impl Studio {
             Msg::Set(part, word) => {
                 self.alter_state("State changed", |state| state.set(part, word));
             }
-            Msg::Row(part, row) => {
-                self.alter_state("State changed", |state| state.set(part, &row.to_string()));
+            Msg::Row(part, name) => {
+                self.alter_state("State changed", |state| state.pick_row(part, &name));
             }
             Msg::When(at, word) => {
                 self.contents.tree.typed = None;

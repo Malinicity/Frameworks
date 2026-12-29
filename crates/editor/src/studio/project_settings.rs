@@ -1,17 +1,28 @@
-//! Project Settings: the name and the main scene of the open project, as its
-//! `project.godot` keeps them.
+//! Project Settings: the name, the main scene, the input map and the world
+//! capacity of the open project, as its `project.godot` keeps them.
 
+pub(in crate::studio) mod capture;
+pub(in crate::studio) mod input;
+mod limits;
+mod machine;
 #[cfg(test)]
 mod tests;
 mod text;
 
-pub(in crate::studio) use text::{main_scene, quoted};
+pub(in crate::studio) use builder::quoted;
+pub(in crate::studio) use capture::Capture;
+pub(crate) use machine::{Asked, Kept, change_settings, shown_settings};
+pub(in crate::studio) use text::main_scene;
 
 use super::assets::{NO_PROJECT, resource_path};
 use super::files::{Action, Dialog};
+use super::reference;
+use super::run::project::ENGINE;
 use super::settings::HELD;
 use super::{Message, Studio};
 use crate::storage::{self, Base, Disk, Expect, Fs as _, StoreError, Warning, manifest};
+use builder::{InputAction, Writer};
+use compiler::WorldLimit;
 use iced::Task;
 use iced::widget::operation;
 use std::fmt;
@@ -48,6 +59,8 @@ pub struct Held {
     name: String,
     scene: Choice,
     choices: Vec<Choice>,
+    actions: Vec<InputAction>,
+    limits: limits::Texts,
 }
 
 #[derive(Clone, Debug)]
@@ -57,6 +70,8 @@ pub struct Form {
     held: Option<Held>,
     name: String,
     scene: Choice,
+    input: input::Panel,
+    limits: limits::Texts,
     error: Option<String>,
     saving: bool,
 }
@@ -68,6 +83,19 @@ impl Form {
 
     pub const fn scene(&self) -> &Choice {
         &self.scene
+    }
+
+    pub const fn input(&self) -> &input::Panel {
+        &self.input
+    }
+
+    /// What is typed for a capacity of the world; empty leaves it to the core.
+    pub fn limit(&self, limit: WorldLimit) -> &str {
+        self.limits.get(&limit).map_or("", String::as_str)
+    }
+
+    pub fn capacity_summary(&self) -> String {
+        limits::summary(&self.limits)
     }
 
     pub fn choices(&self) -> &[Choice] {
@@ -92,8 +120,18 @@ impl Form {
 pub enum Msg {
     Name(String),
     Scene(Choice),
+    Input(input::Msg),
+    Limit(WorldLimit, String),
     Read(u64, Result<Held, String>),
-    Saved(u64, Result<Option<Warning>, String>),
+    Saved(u64, Result<Written, String>),
+}
+
+/// What a save wrote.
+#[derive(Clone, Copy, Debug)]
+pub struct Written {
+    warning: Option<Warning>,
+    /// Whether the input actions changed, which the catalog lists.
+    input: bool,
 }
 
 fn unread(why: &str) -> String {
@@ -143,29 +181,68 @@ fn read(root: &Path) -> Result<Held, String> {
     }
     paths.sort();
     let scenes = paths.into_iter().map(Choice::Scene);
+    let actions = builder::input_actions(&text).map_err(|error| unread(&error.to_string()))?;
+    let limits = limits::texts(&text);
     Ok(Held {
         base,
         text,
+        limits,
         name: name.into_iter().collect(),
         scene,
         choices: std::iter::once(Choice::Unset).chain(scenes).collect(),
+        actions,
     })
 }
 
-/// The settings with what the form changed, or nothing when it changed none.
-fn changed(held: &Held, name: &str, scene: &Choice) -> Option<String> {
+/// The settings with the name and main scene the form changed, or nothing when
+/// it changed neither.
+fn changed(held: &Held, name: &str, scene: &Choice) -> Result<Option<String>, String> {
+    let said = |error: std::io::Error| ["Cannot save project.godot: ", &error.to_string()].concat();
     let mut made = held.text.clone();
     if name != held.name {
-        made = text::with_entry(&made, text::NAME, Some(&quoted(name.trim())));
+        let name = quoted(name.trim());
+        made = text::with_entry(&made, text::NAME, Some(&name)).map_err(said)?;
     }
     if *scene != held.scene {
         let value = match scene {
             Choice::Unset => None,
             Choice::Scene(path) => Some(quoted(path)),
         };
-        made = text::with_entry(&made, text::MAIN_SCENE, value.as_deref());
+        made = text::with_entry(&made, text::MAIN_SCENE, value.as_deref()).map_err(said)?;
     }
-    (made != held.text).then_some(made)
+    Ok((made != held.text).then_some(made))
+}
+
+/// `made`, or else what was read, with the capacities of the world changed.
+fn limited(
+    held: &Held,
+    made: Option<String>,
+    changes: &[(WorldLimit, Option<u32>)],
+) -> Result<Option<String>, String> {
+    if changes.is_empty() {
+        return Ok(made);
+    }
+    let text = made.as_deref().map_or(held.text.as_str(), |made| made);
+    let written = builder::with_world_limits(text, changes)
+        .map_err(|error| ["Cannot save project.godot: ", &error.to_string()].concat())?;
+    Ok((written != held.text).then_some(written))
+}
+
+/// The text to publish: `made` with the input map, which may run the engine.
+fn composed(
+    held: &Held,
+    made: Option<String>,
+    input: Option<&[InputAction]>,
+    writer: &Writer,
+) -> std::io::Result<String> {
+    let made = match made {
+        Some(made) => made,
+        None => held.text.clone(),
+    };
+    match input {
+        Some(actions) => builder::with_input(&made, actions, writer),
+        None => Ok(made),
+    }
 }
 
 fn write(root: &Path, base: Base, made: &str) -> Result<Option<Warning>, String> {
@@ -173,69 +250,6 @@ fn write(root: &Path, base: Base, made: &str) -> Result<Option<Warning>, String>
     storage::publish(&Disk, &file, made.as_bytes(), Expect::Matches(base))
         .map(|published| published.warning)
         .map_err(|failed| unsaved(failed.error))
-}
-
-/// The settings as the machine interface reads them.
-pub(crate) struct Shown {
-    pub(crate) base: Base,
-    pub(crate) name: String,
-    pub(crate) main_scene: Option<String>,
-    pub(crate) scenes: Vec<String>,
-}
-
-pub(crate) fn shown_settings(root: &Path) -> Result<Shown, String> {
-    let held = read(root)?;
-    let scene = |choice: &Choice| match choice {
-        Choice::Unset => None,
-        Choice::Scene(path) => Some(path.clone()),
-    };
-    Ok(Shown {
-        base: held.base,
-        main_scene: scene(&held.scene),
-        scenes: held.choices.iter().filter_map(scene).collect(),
-        name: held.name,
-    })
-}
-
-/// Why the settings were left as they were.
-pub(crate) enum Kept {
-    /// The file is not the one the change was made from.
-    Stale,
-    Refused(String),
-    Failed(String),
-}
-
-/// What the dialog writes, from the file at `expected`: the name, the main
-/// scene, or both. Whether anything changes is answered.
-pub(crate) fn change_settings(
-    root: &Path,
-    expected: Base,
-    (name, scene): (Option<&str>, Option<Option<&str>>),
-    dry_run: bool,
-) -> Result<bool, Kept> {
-    let held = read(root).map_err(Kept::Failed)?;
-    if held.base != expected {
-        return Err(Kept::Stale);
-    }
-    let name = name.map_or(held.name.as_str(), |name| name);
-    if name != held.name && name.trim().is_empty() {
-        return Err(Kept::Refused(String::from(UNNAMED)));
-    }
-    let scene = scene.map_or_else(
-        || held.scene.clone(),
-        |scene| scene.map_or(Choice::Unset, |path| Choice::Scene(path.to_owned())),
-    );
-    if !held.choices.contains(&scene) {
-        let why = "The main scene is a scene of the project, or none";
-        return Err(Kept::Refused(String::from(why)));
-    }
-    let Some(made) = changed(&held, name, &scene) else {
-        return Ok(false);
-    };
-    if !dry_run {
-        write(root, held.base, &made).map_err(Kept::Failed)?;
-    }
-    Ok(true)
 }
 
 fn say(message: Msg) -> Action {
@@ -268,6 +282,8 @@ impl Studio {
             held: None,
             name: String::new(),
             scene: Choice::Unset,
+            input: input::Panel::default(),
+            limits: limits::Texts::default(),
             error: None,
             saving: false,
         })));
@@ -295,6 +311,8 @@ impl Studio {
                         Ok(held) => {
                             form.name.clone_from(&held.name);
                             form.scene = held.scene.clone();
+                            form.input = input::Panel::of(&held.actions);
+                            form.limits.clone_from(&held.limits);
                             form.held = Some(held);
                             return operation::focus(NAME_FIELD);
                         }
@@ -302,7 +320,20 @@ impl Studio {
                     }
                 }
             }
-            Msg::Saved(token, saved) => self.project_saved(token, saved),
+            Msg::Limit(limit, typed) => {
+                let ready = |form: &&mut Form| form.ready() && !form.saving;
+                if let Some(form) = self.project_form(None).filter(ready) {
+                    form.limits.insert(limit, typed);
+                    form.error = None;
+                }
+            }
+            Msg::Input(message) => {
+                let ready = |form: &&mut Form| form.ready() && !form.saving;
+                if let Some(form) = self.project_form(None).filter(ready) {
+                    form.error = form.input.apply(message).err();
+                }
+            }
+            Msg::Saved(token, saved) => return self.project_saved(token, saved),
         }
         Task::none()
     }
@@ -324,32 +355,79 @@ impl Studio {
             form.error = Some(why.to_owned());
             return Task::none();
         }
-        let Some(made) = changed(held, &form.name, &form.scene) else {
+        let prepared = form.input.actions().and_then(|actions| {
+            let made = changed(held, &form.name, &form.scene)?;
+            let asked = limits::changes(&held.limits, &form.limits)?;
+            let made = limited(held, made, &asked)?;
+            Ok((made, (actions != held.actions).then_some(actions)))
+        });
+        let (made, actions) = match prepared {
+            Ok(prepared) => prepared,
+            Err(why) => {
+                form.error = Some(why);
+                return Task::none();
+            }
+        };
+        if made.is_none() && actions.is_none() {
             self.files.dialog = None;
             self.status = "Project settings unchanged";
             return Task::none();
-        };
-        let (root, base, token) = (form.root.clone(), held.base, form.token);
+        }
+        let (root, token) = (form.root.clone(), form.token);
+        let held = held.clone();
         form.saving = true;
+        let engine = self.prefs.engine.clone();
+        let engine = engine.or_else(|| std::env::var_os(ENGINE).map(PathBuf::from));
+        let scratch = self.build.store.clone();
         let lost = unsaved(StoreError::Interrupted);
         self.background(say(Msg::Saved(token, Err(lost))), move || {
-            say(Msg::Saved(token, write(&root, base, &made)))
+            let cancel = AtomicBool::new(false);
+            // Without a folder of its own there is nowhere to run the engine.
+            let writer = Writer {
+                engine: engine.as_deref().filter(|_| scratch.is_some()),
+                scratch: match &scratch {
+                    Some(held) => held,
+                    None => Path::new(""),
+                },
+                cancel: &cancel,
+            };
+            let input = actions.is_some();
+            let saved = composed(&held, made, actions.as_deref(), &writer)
+                .map_err(|error| ["Cannot save project.godot: ", &error.to_string()].concat())
+                .and_then(|made| write(&root, held.base, &made))
+                .map(|warning| Written { warning, input });
+            say(Msg::Saved(token, saved))
         })
     }
 
     /// A write that was asked for is reported even when its dialog is gone.
-    fn project_saved(&mut self, token: u64, saved: Result<Option<Warning>, String>) {
+    fn project_saved(&mut self, token: u64, saved: Result<Written, String>) -> Task<Message> {
         match saved {
-            Ok(warning) => {
+            Ok(written) => {
                 if self.project_form(Some(token)).is_some() {
                     self.files.dialog = None;
                 }
-                self.status = warning.map_or("Project settings saved", Warning::message);
+                let warning = written.warning.map(Warning::message);
+                self.status = warning.map_or("Project settings saved", |held| held);
+                if written.input {
+                    return self.list_actions();
+                }
             }
             Err(why) => match self.project_form(Some(token)) {
                 Some(form) => (form.saving, form.error) = (false, Some(why)),
                 None => self.status = "Project settings were not saved",
             },
+        }
+        Task::none()
+    }
+
+    /// Have the input nodes list the actions as they are now: a sync of the
+    /// catalog, or in Safe Mode, which runs nothing, the stored one again.
+    fn list_actions(&mut self) -> Task<Message> {
+        if self.stranger().is_some() {
+            self.load_reference()
+        } else {
+            self.reference(reference::Msg::Sync)
         }
     }
 }

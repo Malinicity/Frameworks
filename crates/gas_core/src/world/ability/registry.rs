@@ -2,8 +2,8 @@
 
 use super::grant::{Grant, Instance};
 use super::{
-    AbilityCx, AbilityDefinition, AbilityReading, ActivationContext, ActivationError, CancelReason,
-    GrantError, GrantOptions, GrantSource, RemovalPolicy, TagRelationship,
+    Ability, AbilityCx, AbilityDefinition, AbilityReading, ActivationContext, ActivationError,
+    CancelReason, GrantError, GrantOptions, GrantSource, RemovalPolicy, TagRelationship,
 };
 use crate::identity::{AbilityHandle, ActivationId, DefinitionId, EffectHandle, EntityId};
 use crate::tags::{TagId, TagQuery};
@@ -27,10 +27,10 @@ impl World {
             .map(Rc::clone)
     }
 
-    /// Build the instances a grant of `definition` needs.
+    /// Build the instances a grant of `definition` needs, in the list of one that left.
     pub(crate) fn build_instances(
-        &self,
-        definition: &AbilityDefinition,
+        &mut self,
+        definition: &Rc<AbilityDefinition>,
     ) -> Result<Vec<Instance>, GrantError> {
         if !definition.is_legal() {
             return Err(GrantError::Invalid);
@@ -40,12 +40,36 @@ impl World {
         } else {
             usize::from(self.limits.instances)
         };
-        let mut built = Vec::with_capacity(wanted);
+        let mut built = lend(&mut self.scratch.instances);
+        built.reserve_exact(wanted);
         for _ in 0..wanted {
-            let ability = (definition.factory)().ok_or(GrantError::Instantiation)?;
-            built.push(Instance::new(ability));
+            built.push(Instance::new(self.shared_or_built(definition)?));
         }
         Ok(built)
+    }
+
+    /// An instance for a grant of `definition`: the one all its grants share when the
+    /// ability keeps nothing, else a new one.
+    fn shared_or_built(
+        &mut self,
+        definition: &Rc<AbilityDefinition>,
+    ) -> Result<Rc<dyn Ability>, GrantError> {
+        let held = self.stateless.iter();
+        let shared = held
+            .into_iter()
+            .find(|(of, _)| std::ptr::eq(of.as_ptr(), Rc::as_ptr(definition)));
+        if let Some((_, ability)) = shared {
+            return Ok(Rc::clone(ability));
+        }
+        let made = (definition.factory)().ok_or(GrantError::Instantiation)?;
+        let made: Rc<dyn Ability> = Rc::from(made);
+        if made.is_stateless() {
+            // A definition nobody holds any more is granted no more.
+            self.stateless.retain(|(of, _)| of.strong_count() > 0);
+            let of = Rc::downgrade(definition);
+            self.stateless.push((of, Rc::clone(&made)));
+        }
+        Ok(made)
     }
 
     pub fn grant(
@@ -195,11 +219,25 @@ impl World {
             held.abilities
                 .wakes
                 .retain(|pending| pending.handle != handle);
-            held.abilities.grants.retain(|grant| grant.handle != handle);
         }
+        self.drop_grant(handle);
         if reevaluate {
             self.request_reevaluation(entity);
         }
+    }
+
+    /// Forget a grant, keeping the room of its instances.
+    fn drop_grant(&mut self, handle: AbilityHandle) {
+        let Some(held) = self.entity_mut(handle.entity()) else {
+            return;
+        };
+        let grants = &mut held.abilities.grants;
+        let Some(at) = grants.iter().position(|grant| grant.handle == handle) else {
+            return;
+        };
+        let mut instances = grants.remove(at).instances;
+        instances.clear();
+        self.scratch.instances.push(instances);
     }
 
     pub fn clear_abilities(&mut self, entity: EntityId) {

@@ -10,13 +10,18 @@ use std::fs;
 use visual::document::{DocumentData, DocumentId, GraphId, NamedGraph, encode};
 use visual::graph::GraphData;
 
+mod borrowed;
 mod catalog;
 mod compile;
 mod dialogs;
+mod exported;
 mod nodes;
 mod project;
 mod query;
+mod reach;
+mod scene;
 mod skill;
+mod timelines;
 
 type Outcome = Result<(), Box<dyn Error>>;
 

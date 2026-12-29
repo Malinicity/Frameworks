@@ -79,6 +79,8 @@ impl App {
                 iced::Task::batch([task, studio.settle(), walk])
             }
             Self::Failed(_) => match message {
+                // There is nothing to keep: closing the window leaves.
+                Message::File(_) => iced::exit(),
                 Message::Access(crate::access::Signal::Opened(id)) => {
                     crate::access::open(id, Message::Access)
                 }
@@ -103,11 +105,13 @@ impl App {
                 } else {
                     iced::Subscription::none()
                 },
-                iced::window::close_requests()
-                    .map(|_| Message::File(files::Action::Command(files::FileCommand::Exit))),
+                iced::window::close_requests().map(|_| leave()),
             ]),
-            Self::Failed(_) => iced::window::open_events()
-                .map(|id| Message::Access(crate::access::Signal::Opened(id))),
+            Self::Failed(_) => iced::Subscription::batch([
+                iced::window::open_events()
+                    .map(|id| Message::Access(crate::access::Signal::Opened(id))),
+                iced::window::close_requests().map(|_| leave()),
+            ]),
         }
     }
 
@@ -119,6 +123,11 @@ impl App {
                 .into(),
         }
     }
+}
+
+/// Closing the window, however it is asked, is leaving the editor.
+fn leave() -> Message {
+    Message::File(files::Action::Command(files::FileCommand::Exit))
 }
 
 impl Studio {
@@ -159,8 +168,18 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
-    use super::{Request, named};
+    use super::{App, Request, leave, named};
     use std::path::PathBuf;
+    use visual::graph::GraphError;
+
+    #[test]
+    fn the_window_of_a_failed_start_can_be_closed() {
+        let mut app = App::Failed(GraphError::NoChange);
+        // The window being shown, and being asked to close.
+        let heard = iced::advanced::subscription::into_recipes(app.subscription());
+        assert_eq!(heard.len(), 2);
+        assert_eq!(app.update(leave()).units(), 1);
+    }
 
     #[test]
     fn a_named_project_file_is_found_from_the_folder_of_the_process() -> std::io::Result<()> {

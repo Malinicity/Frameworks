@@ -20,7 +20,7 @@ pub(in crate::document) use lines::{Line, Lines};
 
 use super::names::pin;
 use super::{
-    CATALOG_VERSION, Dialect, DocumentData, DocumentId, FormatError, GraphId,
+    CATALOG_VERSION, CONTROLS_SCHEMA, Dialect, DocumentData, DocumentId, FormatError, GraphId,
     IMPLIED_COUNTER_SCHEMA, MAX_BYTES, MAX_EDGES, MAX_GRAPHS, MAX_NODES, NamedGraph, Problem,
     SCHEMA_VERSION, connections, same_name, valid_graph_name,
 };
@@ -160,7 +160,7 @@ pub(super) fn parse(text: &str) -> Result<DocumentData, FormatError> {
         return Err(FormatError::new(lines.number(), Problem::GraphCounter));
     }
     declared.unknown = keeper.finish();
-    let document = DocumentData {
+    let mut document = DocumentData {
         id,
         next_graph,
         next_symbol,
@@ -169,6 +169,11 @@ pub(super) fn parse(text: &str) -> Result<DocumentData, FormatError> {
     };
     if document.outgrows(schema) {
         return Err(FormatError::new(lines.number(), Problem::UnknownRecord));
+    }
+    // An earlier form names a row by its number, which only the tables of the same
+    // document could mean.
+    if schema < CONTROLS_SCHEMA {
+        document.symbols.name_own_rows();
     }
     Ok(document)
 }

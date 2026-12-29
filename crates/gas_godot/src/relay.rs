@@ -1,9 +1,11 @@
 //! What the world tells of an entity, said again as the signals of its node. A
 //! signal nobody is connected to costs its question and no more.
 
+use crate::facade::{attribute_name, tag_name};
 use crate::host::{component_of, lend};
+use crate::kept::release;
 use crate::report::report;
-use crate::{AbilitySystemComponent, GasNotice, failure_tag, library, node_of};
+use crate::{AbilitySystemComponent, GasNotice, failure_tag, node_of};
 use gas_core::identity::{AttributeId, EntityId};
 use gas_core::tags::{TagId, TagNotice};
 use gas_core::world::{ActorInfo, CuePhase, Listener, Notice, World};
@@ -71,17 +73,13 @@ pub(crate) struct Relay {
     component: InstanceId,
 }
 
-fn tag_name(world: &World, tag: TagId) -> Variant {
-    StringName::from(world.table().name(tag).map_or("", |name| name)).to_variant()
+fn tag_said(world: &World, tag: TagId) -> Variant {
+    tag_name(world, tag).0.to_variant()
 }
 
-fn attribute_name(id: Option<AttributeId>) -> Variant {
-    let library = library();
-    let name = library.as_deref().zip(id).and_then(|(library, id)| {
-        let mut named = library.catalog().attributes();
-        named.find_map(|(name, held)| (held == id).then(|| name.clone()))
-    });
-    StringName::from(name.as_deref().map_or("", |name| name)).to_variant()
+fn attribute_said(id: Option<AttributeId>) -> Variant {
+    id.map_or_else(StringName::default, attribute_name)
+        .to_variant()
 }
 
 fn entity_node(entity: Option<EntityId>) -> Variant {
@@ -148,51 +146,85 @@ fn said_as(notice: &Notice) -> [Option<Signal>; 2] {
     }
 }
 
-fn arguments(world: &World, entity: EntityId, signal: Signal, notice: &Notice) -> Vec<Variant> {
-    let carried = || GasNotice::wrap(entity, notice.clone()).to_variant();
-    match notice {
-        Notice::Tag(TagNotice::Added(tag) | TagNotice::Removed(tag)) => {
-            vec![tag_name(world, *tag)]
+/// The arguments of one signal, on the stack: emitting asks this library for nothing more
+/// than the engine binding does.
+enum Arguments {
+    Zero,
+    One([Variant; 1]),
+    Two([Variant; 2]),
+    Three([Variant; 3]),
+    Four([Variant; 4]),
+}
+
+impl Arguments {
+    fn said(&self) -> &[Variant] {
+        match self {
+            Self::Zero => &[],
+            Self::One(said) => said,
+            Self::Two(said) => said,
+            Self::Three(said) => said,
+            Self::Four(said) => said,
         }
+    }
+}
+
+/// `carried` is left holding the notice the signal carries, when it carries one.
+fn arguments(
+    world: &World,
+    entity: EntityId,
+    signal: Signal,
+    notice: &Notice,
+    carried: &mut Option<Gd<GasNotice>>,
+) -> Arguments {
+    let mut carry = || {
+        let value = GasNotice::told(entity, notice);
+        let said = value.to_variant();
+        *carried = Some(value);
+        said
+    };
+    let one = |said| Arguments::One([said]);
+    let two = |first, second| Arguments::Two([first, second]);
+    match notice {
+        Notice::Tag(TagNotice::Added(tag) | TagNotice::Removed(tag)) => one(tag_said(world, *tag)),
         Notice::Tag(
             TagNotice::CountChanged(tag, count) | TagNotice::FamilyCountChanged(tag, count),
-        ) => vec![tag_name(world, *tag), i64::from(*count).to_variant()],
+        ) => two(tag_said(world, *tag), i64::from(*count).to_variant()),
         Notice::Tag(TagNotice::FamilyPresenceChanged(tag, present)) => {
-            vec![tag_name(world, *tag), present.to_variant()]
+            two(tag_said(world, *tag), present.to_variant())
         }
         Notice::AttributeChanged {
             attribute,
             old,
             new,
             ..
-        } => vec![
-            attribute_name(Some(*attribute)),
+        } => Arguments::Four([
+            attribute_said(Some(*attribute)),
             old.to_variant(),
             new.to_variant(),
-            carried(),
-        ],
-        Notice::AppliedToTarget { target, .. } => vec![entity_node(Some(*target)), carried()],
-        Notice::Received { source, .. } => vec![entity_node(*source), carried()],
-        Notice::Refused(refusal) => vec![
+            carry(),
+        ]),
+        Notice::AppliedToTarget { target, .. } => two(entity_node(Some(*target)), carry()),
+        Notice::Received { source, .. } => two(entity_node(*source), carry()),
+        Notice::Refused(refusal) => two(
             (refusal.status as i64).to_variant(),
-            attribute_name(refusal.attribute),
-        ],
+            attribute_said(refusal.attribute),
+        ),
         Notice::ActivationFailed { error, .. } if signal == Signal::ActivationFailedWithTag => {
-            vec![carried(), failure_tag(*error).to_variant()]
+            two(carry(), failure_tag(*error).to_variant())
         }
-        Notice::Cue { tag, .. } => vec![tag_name(world, *tag)],
-        Notice::DirectCue { params, .. } => vec![tag_name(world, params.tag)],
-        Notice::InputDecided { .. } => Vec::new(),
-        Notice::ActorInfoChanged { old, new } => vec![body(old), body(new)],
-        Notice::MagnitudeCycle(attribute) => vec![attribute_name(Some(*attribute))],
-        Notice::InhibitionChanged { inhibited, .. } => vec![carried(), inhibited.to_variant()],
-        Notice::TimeChanged { remaining, .. } => vec![carried(), remaining.to_variant()],
-        Notice::StackChanged { before, after, .. } => vec![
-            carried(),
+        Notice::Cue { tag, .. } => one(tag_said(world, *tag)),
+        Notice::DirectCue { params, .. } => one(tag_said(world, params.tag)),
+        Notice::InputDecided { .. } => Arguments::Zero,
+        Notice::ActorInfoChanged { old, new } => two(body(old), body(new)),
+        Notice::MagnitudeCycle(attribute) => one(attribute_said(Some(*attribute))),
+        Notice::InhibitionChanged { inhibited, .. } => two(carry(), inhibited.to_variant()),
+        Notice::TimeChanged { remaining, .. } => two(carry(), remaining.to_variant()),
+        Notice::StackChanged { before, after, .. } => Arguments::Three([
+            carry(),
             i64::from(*before).to_variant(),
             i64::from(*after).to_variant(),
-        ],
-        _ => vec![carried()],
+        ]),
+        _ => one(carry()),
     }
 }
 
@@ -228,12 +260,18 @@ impl Listener for Relay {
             if !node.has_connections(name) {
                 continue;
             }
-            let arguments = arguments(world, entity, signal, notice);
+            let mut carried = None;
+            let arguments = arguments(world, entity, signal, notice, &mut carried);
             let lent = lend(world, || {
-                if node.try_emit_signal(name, &arguments).is_err() {
+                if node.try_emit_signal(name, arguments.said()).is_err() {
                     report(&["GAS_Core: a signal could not be emitted."]);
                 }
             });
+            // The arguments go first: what nobody kept is free to be written again.
+            drop(arguments);
+            if let Some(carried) = carried {
+                release(carried);
+            }
             if let Err(error) = lent {
                 report(&["GAS_Core: ", error.reason()]);
                 return;

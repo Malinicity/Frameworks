@@ -96,6 +96,19 @@ impl Plan {
 impl Authoring {
     /// Prepare `refactor` against the document as it is now. Changes nothing.
     pub fn plan(&self, refactor: &Refactor) -> Result<Plan, StructureError> {
+        self.consequences(self.drafted(refactor)?)
+    }
+
+    /// The declarations `refactor` would have left with a name that repeats or
+    /// is not one, each with what declares it. Asked only once it was refused.
+    pub fn refused_over(&self, refactor: &Refactor) -> Option<String> {
+        let draft = self.drafted(refactor).ok()?;
+        let name_of = |id| self.name_after(&draft, id);
+        draft.symbols.said_clash(name_of)
+    }
+
+    /// The declarations and graphs `refactor` would leave, not yet admitted.
+    fn drafted(&self, refactor: &Refactor) -> Result<Draft, StructureError> {
         if refactor
             .graph()
             .is_some_and(|graph| self.is_borrowed(graph))
@@ -168,7 +181,14 @@ impl Authoring {
             Refactor::CreateQuests => self.create_quests()?,
             Refactor::CreateRules => self.create_rules()?,
             Refactor::CreateHost => self.create_host()?,
+            Refactor::CompleteFields { id } => self.complete_fields(*id)?,
             Refactor::SetContent { id, what } => self.set_content(*id, what)?,
+            Refactor::RenameRow {
+                table,
+                row,
+                name,
+                calculations,
+            } => self.rename_row((*table, *row), name, calculations)?,
             Refactor::CreateSignal { owner } => self.create_signal(*owner)?,
             Refactor::CreateClass => self.create_class()?,
             Refactor::CreateInterface => self.create_interface()?,
@@ -197,6 +217,7 @@ impl Authoring {
             Refactor::SetAbstract { class, is_abstract } => {
                 self.set_abstract(*class, *is_abstract)?
             }
+            Refactor::SetAbility { class, ability } => self.set_ability(*class, *ability)?,
             Refactor::SetStart {
                 class,
                 member,
@@ -241,7 +262,7 @@ impl Authoring {
                 self.replace_node(*graph, *node, *kind)?
             }
         };
-        self.consequences(draft)
+        Ok(draft)
     }
 
     /// Apply a plan as one history step. Nothing changes if it is refused.

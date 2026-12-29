@@ -9,7 +9,11 @@ use crate::readable::{Label, Readable, Scalar, Value};
 use crate::states::{Mark, Marked, Read};
 use crate::written::Install;
 use std::collections::BTreeMap;
+use visual::document::DocumentId;
 use visual::graph::SymbolId;
+
+mod limits;
+pub use limits::{WorldLimit, WorldLimits};
 
 /// Where the content of the document is written.
 const CONTENT: &str = "src/content.rs";
@@ -53,7 +57,7 @@ pub fn install() {
         return fault(\"the tags of the game could not be built\");
     };
     let config = gas_core::world::WorldConfig {
-        limits: gas_core::world::Limits::default(),
+        limits: limits::world(),
         table,
         random: Box::new(gas_godot::GodotRandom),
     };
@@ -74,6 +78,13 @@ pub fn install() {
 const INSPECTOR: &str = "
 #[cfg(debug_assertions)]
 pub static INSPECTED: gas_godot::Inspection = gas_godot::Inspection::new();
+";
+
+/// The content takes the room of the world from the source beside it, which is
+/// written again when the project chooses another.
+const ROOM: &str = "
+#[path = \"limits.rs\"]
+mod limits;
 ";
 
 const FAULT: &str = "
@@ -136,9 +147,10 @@ fn replaced(generated: &mut Generated, path: &str, edit: impl Fn(&str) -> String
 
 /// Add the content, what installs it and the cores to a compiled game.
 pub(crate) fn apply(generated: &mut Generated, content: &str, install: Install, trees: bool) {
+    generated.files.push(limits::file(&WorldLimits::default()));
     generated.files.push(SourceFile {
         path: String::from(CONTENT),
-        text: [content, &template(install, trees), INSPECTOR].concat(),
+        text: [content, &template(install, trees), ROOM, INSPECTOR].concat(),
     });
     replaced(generated, "Cargo.toml", |text| {
         text.replacen(
@@ -147,16 +159,42 @@ pub(crate) fn apply(generated: &mut Generated, content: &str, install: Install, 
             1,
         )
     });
-    replaced(generated, "src/lib.rs", |text| {
-        text.replacen("mod construct;", "mod construct;\npub mod content;", 1)
-            .replacen(
-                "// @init",
-                "fn on_stage_init(stage: InitStage) {\n            if stage == InitStage::Scene {\n                crate::content::install();\n            }\n        }\n",
-                1,
-            )
-            .replacen("// @forget", "crate::content::forget();", 1)
-    });
+    on_load(
+        generated,
+        ("pub mod content", "crate::content::install();"),
+        "crate::content::forget();",
+    );
     generated.cores = cores::files();
+}
+
+/// What the library does when the engine loads it, before the calls of [`on_load`].
+const ON_STAGE_INIT: &str = "fn on_stage_init(stage: InitStage) {
+            if stage == InitStage::Scene {
+                // @load
+            }
+        }
+";
+
+/// Adds the declaration `module` to the library, which runs `load` when the engine loads it and
+/// `unload` when it lets it go.
+pub(crate) fn on_load(generated: &mut Generated, (module, load): (&str, &str), unload: &str) {
+    replaced(generated, "src/lib.rs", |text| {
+        let declared = ["mod construct;\n", module, ";"].concat();
+        let mut text = text.replacen("mod construct;", &declared, 1);
+        if !text.contains("// @load") {
+            text = text.replacen("// @init", ON_STAGE_INIT, 1);
+        }
+        text.replacen(
+            "// @load",
+            &[load, "\n                // @load"].concat(),
+            1,
+        )
+        .replacen(
+            "// @forget",
+            &[unload, "\n                // @forget"].concat(),
+            1,
+        )
+    });
 }
 
 /// What a debugger reads at the line, from `start` to `end`, where the state
@@ -187,7 +225,11 @@ fn readable(file: u32, (start, end): (u32, u32), site: SiteId, reads: &[Read]) -
 /// Map the lines of the content where states are entered, so that a debugger
 /// stops there, and those of rules, tasks and query tests, so that one there
 /// names them. Must follow [`apply`], whose last file is the content.
-pub(crate) fn mark(generated: &mut Generated, document: u128, marks: Vec<Mark>) {
+pub(crate) fn mark(
+    generated: &mut Generated,
+    place: impl Fn(SymbolId) -> (DocumentId, SymbolId),
+    marks: Vec<Mark>,
+) {
     let content = generated
         .files
         .iter()
@@ -197,7 +239,8 @@ pub(crate) fn mark(generated: &mut Generated, document: u128, marks: Vec<Mark>) 
         return;
     };
     for (occurrence, held) in (0u32..).zip(marks) {
-        let symbol = held.tree;
+        let (document, symbol) = place(held.tree);
+        let document = document.number();
         let (start, end) = (
             crate::origin::number(held.at.start),
             crate::origin::number(held.at.end),

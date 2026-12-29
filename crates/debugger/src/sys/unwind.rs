@@ -3,7 +3,7 @@
 //! applies.
 
 use super::{
-    Context, Handle, RBP_AT, RSP_AT, Registers, alone, get64, handle, registers, with_context,
+    Context, Handle, RBP_AT, RSP_AT, Registers, alone, get64, handle, registers, wide, with_context,
 };
 use std::ffi::c_void;
 use std::io;
@@ -87,6 +87,34 @@ fn walk(process: usize, frame: &mut Walk, context: &mut Context) -> bool {
     status != 0 && frame.pc.offset != 0
 }
 
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetModuleHandleW(name: *const u16) -> Handle;
+    fn GetProcAddress(module: Handle, name: *const u8) -> Handle;
+}
+
+/// Whether `address` is in the function through which the system hands an
+/// exception to the handlers of a process: the frame outside it was
+/// interrupted, not called from. The system maps its own library at one
+/// address in every process.
+fn dispatching(process: usize, address: u64) -> bool {
+    let library = wide("ntdll.dll");
+    // SAFETY: both names end in zero, and the library is always loaded.
+    let dispatcher = unsafe {
+        let module = GetModuleHandleW(library.as_ptr());
+        GetProcAddress(module, c"KiUserExceptionDispatcher".as_ptr().cast())
+    };
+    let _alone = alone();
+    // SAFETY: plain integers; what is returned is a `RUNTIME_FUNCTION` that
+    // begins with where its function starts, read while the lock is held.
+    let start = unsafe {
+        let entry = SymFunctionTableAccess64(handle(process), address).cast::<u32>();
+        let base = SymGetModuleBase64(handle(process), address);
+        entry.as_ref().map(|begin| base + u64::from(*begin))
+    };
+    !dispatcher.is_null() && start == Some(dispatcher as u64)
+}
+
 /// The base of the loaded module that holds `address`, or 0.
 pub fn module_of(process: usize, address: u64) -> u64 {
     let _alone = alone();
@@ -111,14 +139,17 @@ pub fn stack(process: usize, thread: u32, base: u64) -> io::Result<Vec<Walked>> 
     let first = registers(thread)?;
     with_context(thread, |context| {
         let mut held = Walk::at(&first);
-        for index in 0..DEPTH {
+        let mut inner = None;
+        for _ in 0..DEPTH {
             if !walk(process, &mut held, context) {
                 break;
             }
             // The context now holds the registers of the frame found.
             let rip = held.pc.offset;
-            // Only the innermost frame of all is where the thread stands.
-            let returns = index > 0;
+            // The innermost frame of all is where the thread stands, and one an
+            // exception interrupted is where it raised.
+            let returns = inner.is_some_and(|inner| !dispatching(process, inner));
+            inner = Some(rip);
             if module_of(process, rip.saturating_sub(u64::from(returns))) == base {
                 let registers = Registers {
                     rip,

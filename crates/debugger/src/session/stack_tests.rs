@@ -1,7 +1,7 @@
 //! Stacks of a real process, stopped where the code is not the module's.
 
 use super::Session;
-use super::tests::{LIMIT, ask, held, next, with_lines};
+use super::tests::{LIMIT, ask, entry, held, next, with_lines};
 use crate::sys::{self, Event, fixtures};
 use crate::{Frame, Stop};
 
@@ -85,6 +85,29 @@ fn a_stack_that_leaves_the_module_and_comes_back_keeps_both_spans() -> Outcome {
     let outer = place("fixtures::called_back_by_the_system");
     assert!(outer.is_some_and(|outer| outer > inner), "{names:?}");
     assert!(place("session::tests::debuggee").is_some(), "{names:?}");
+    Ok(())
+}
+
+/// A frame an exception interrupted is at the instruction that raised, not at
+/// a call before it.
+#[test]
+fn a_stack_is_followed_out_of_the_handler_of_an_exception() -> Outcome {
+    let (mut session, created) = held(super::stepping_tests::PEEKS)?;
+    with_lines(&mut session, &created)?;
+    ask(&mut session, entry(fixtures::answering), 0)?;
+    session.handle(&created)?;
+    let stack = stopped_under(&mut session, "fixtures::answering")?;
+    let peek = fixtures::peek as extern "C" fn(usize) -> u32 as usize as u64;
+    let at = stack.iter().position(|frame| frame.address == peek);
+    let at = at.ok_or("no frame of the read")?;
+    let read = session.walked.get(at).map(|regs| regs.rip);
+    assert_eq!(read, Some(peek), "{stack:?}");
+    let outer = stack.get(at + 1..).ok_or("nothing outside it")?;
+    let started = |frame: &Frame| {
+        let name = frame.function.as_deref();
+        name.is_some_and(|name| name.ends_with("session::tests::debuggee"))
+    };
+    assert!(outer.iter().any(started), "{stack:?}");
     Ok(())
 }
 

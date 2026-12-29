@@ -117,17 +117,33 @@ impl World {
         if let Some(held) = self.entity(entity) {
             list.extend(&held.abilities.watchers);
         }
+        // What the effect of a notice grants, gathered once for every query that asks.
+        let mut granted = lend(&mut self.scratch.tags);
+        if let Notice::AppliedToTarget { spec, .. }
+        | Notice::Received { spec, .. }
+        | Notice::EffectExecuted { spec, .. }
+        | Notice::EffectRemoved { spec, .. } = notice
+        {
+            granted.extend(spec.definition.granted_tags());
+        }
         for &id in &list {
             let hit = self
                 .task(id)
-                .and_then(|task| self.sees(task, entity, notice));
+                .and_then(|task| self.sees(task, entity, (notice, &granted)));
             self.answer(id, hit);
         }
         list.clear();
         self.scratch.tasks.push(list);
+        granted.clear();
+        self.scratch.tags.push(granted);
     }
 
-    fn sees(&self, task: &Waiting, watched: EntityId, notice: &Notice) -> Option<Hit> {
+    fn sees(
+        &self,
+        task: &Waiting,
+        watched: EntityId,
+        (notice, granted): (&Notice, &[TagId]),
+    ) -> Option<Hit> {
         let Kind::Wait { wait, .. } = &task.kind else {
             return None;
         };
@@ -190,7 +206,7 @@ impl World {
                 }
                 _ => None,
             },
-            _ => self.sees_effect(wait, watched, notice),
+            _ => self.sees_effect(wait, watched, (notice, granted)),
         }
     }
 
@@ -249,29 +265,43 @@ impl World {
         }
     }
 
-    fn picks(&self, query: &EffectQuery, spec: &EffectSpec, target: EntityId) -> bool {
+    fn picks(
+        &self,
+        query: &EffectQuery,
+        (spec, granted): (&EffectSpec, &[TagId]),
+        target: EntityId,
+    ) -> bool {
         let Some(held) = self.tags(target) else {
             return false;
         };
-        let granted: Vec<TagId> = spec.definition.granted_tags().collect();
         let subject = Subject {
             spec,
-            granted: &granted,
+            granted,
             inhibited: None,
         };
         query.matches(&self.table, &subject, held)
     }
 
-    fn wanted(&self, query: &Option<Rc<EffectQuery>>, spec: &EffectSpec, target: EntityId) -> bool {
+    fn wanted(
+        &self,
+        query: &Option<Rc<EffectQuery>>,
+        applied: (&EffectSpec, &[TagId]),
+        target: EntityId,
+    ) -> bool {
         query
             .as_ref()
-            .is_none_or(|query| self.picks(query, spec, target))
+            .is_none_or(|query| self.picks(query, applied, target))
     }
 
-    fn sees_effect(&self, wait: &Wait, watched: EntityId, notice: &Notice) -> Option<Hit> {
+    fn sees_effect(
+        &self,
+        wait: &Wait,
+        watched: EntityId,
+        (notice, granted): (&Notice, &[TagId]),
+    ) -> Option<Hit> {
         match (wait, notice) {
             (Wait::EffectAppliedToTarget { query }, Notice::AppliedToTarget { target, spec })
-                if self.wanted(query, spec, *target) =>
+                if self.wanted(query, (spec, granted), *target) =>
             {
                 once(Payload::AppliedToTarget {
                     target: *target,
@@ -288,7 +318,7 @@ impl World {
                     query, once: ends, ..
                 },
                 Notice::Received { spec, .. },
-            ) if self.wanted(query, spec, watched) => {
+            ) if self.wanted(query, (spec, granted), watched) => {
                 Some((Payload::Effect(Rc::clone(spec)), *ends))
             }
             (
@@ -299,7 +329,7 @@ impl World {
                     ..
                 },
                 Notice::EffectExecuted { spec, .. },
-            ) if self.wanted(query, spec, watched) => {
+            ) if self.wanted(query, (spec, granted), watched) => {
                 Some((Payload::Effect(Rc::clone(spec)), *ends))
             }
             (
@@ -312,7 +342,7 @@ impl World {
                 },
             ) if match which {
                 Removal::One(wanted) => wanted == handle,
-                Removal::Matching(query) => self.picks(query, spec, watched),
+                Removal::Matching(query) => self.picks(query, (spec, granted), watched),
             } =>
             {
                 once(Payload::EffectRemoved {

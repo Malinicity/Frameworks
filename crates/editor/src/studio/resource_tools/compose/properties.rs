@@ -59,17 +59,33 @@ pub(super) fn typed_value(kind: &ValueKind, text: &str) -> Result<PropertyValue,
             .map(PropertyValue::Float)
             .ok_or_else(|| String::from("Write a number")),
         ValueKind::Text => Ok(PropertyValue::Text(text.to_owned())),
+        ValueKind::Texts => {
+            let items = trimmed.split(',').map(|item| item.trim().to_owned());
+            Ok(PropertyValue::Texts(items.collect()))
+        }
         ValueKind::Numbers(count) => {
             let read: Option<Vec<f64>> = trimmed.split(',').map(finite).collect();
             let read = read.filter(|held| held.len() == *count);
             read.map(PropertyValue::Numbers)
                 .ok_or_else(|| ["Write ", &count.to_string(), " numbers apart by commas"].concat())
         }
+        ValueKind::Packed(size) => {
+            let read: Option<Vec<f64>> = trimmed.split(',').map(finite).collect();
+            let read = read.filter(|held| held.len().is_multiple_of(*size));
+            read.map(PropertyValue::Numbers).ok_or_else(|| {
+                let size = size.to_string();
+                ["Write numbers apart by commas, ", &size, " to each item"].concat()
+            })
+        }
         ValueKind::Resource(_) if trimmed.starts_with("res://") => {
             Ok(PropertyValue::Resource(trimmed.to_owned()))
         }
         ValueKind::Resource(_) => Err(String::from("Write a path that starts with res://")),
         ValueKind::Node(_) => Ok(PropertyValue::Node(trimmed.to_owned())),
+        ValueKind::Nodes(_) => {
+            let places = trimmed.split(',').map(|place| place.trim().to_owned());
+            Ok(PropertyValue::Nodes(places.collect()))
+        }
         ValueKind::Other => Err(NOT_TYPED.to_owned()),
     }
 }

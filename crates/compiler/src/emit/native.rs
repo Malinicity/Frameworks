@@ -214,18 +214,21 @@ fn text(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>, site: &str) -> (String
         let plan = [&object, ", ", &call, ", ", &given, ", ", site].concat();
         return (["crate::plan::node(", &plan, ")?"].concat(), None);
     }
+    // A property written by its name takes a collection as one argument does.
+    let kept_as = || -> Vec<String> {
+        let each = slots.clone().filter_map(|(((slot, place), cross), kept)| {
+            if let Some(kept) = kept {
+                return Some([kept, ".to_variant()"].concat());
+            }
+            Some(named(&cross, (&slot.ty, slot.passing), &place?))
+        });
+        each.collect()
+    };
     let name = ["\"", &what.name, "\""].concat();
     let scripted = matches!(owner.sort, NativeSort::Script { .. });
     match &what.act {
         Act::Invoke { receiver } => {
-            let given = slots.clone().filter_map(|(((slot, place), cross), kept)| {
-                if let Some(kept) = kept {
-                    return Some([kept, ".to_variant()"].concat());
-                }
-                Some(named(&cross, (&slot.ty, slot.passing), &place?))
-            });
-            let given: Vec<String> = given.collect();
-            let args = ["&[", &given.join(", "), "]"].concat();
+            let args = ["&[", &kept_as().join(", "), "]"].concat();
             let (function, on) = match receiver {
                 Receiver::Static => ("support::invoke_static(", super::ty::quoted(&owner.name)),
                 Receiver::Instance => ("support::invoke(", anything(cx, held)),
@@ -280,13 +283,13 @@ fn text(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>, site: &str) -> (String
         }
         Act::Write { .. } if cx.program.tools && crate::tools::is_kept(owner) => {
             let object = anything(cx, held);
-            let value = ["&", &loose().concat()].concat();
+            let value = ["&", &kept_as().concat()].concat();
             let plan = [&object, ", ", &name, ", ", &value, ", ", site].concat();
             (["crate::plan::set(", &plan, ")?"].concat(), None)
         }
         Act::Write { setter, .. } if setter.is_empty() || scripted => {
             let object = anything(cx, held);
-            let value = ["&", &loose().concat()].concat();
+            let value = ["&", &kept_as().concat()].concat();
             let write = [&object, ", ", &name, ", ", &value, ", ", site].concat();
             (["support::write(", &write, ")?"].concat(), None)
         }

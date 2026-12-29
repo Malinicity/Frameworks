@@ -181,7 +181,11 @@ fn table(desk: &mut Desk, class: SymbolId) -> Outcome {
         let name = ["row ", &at.to_string()].concat();
         rows.push(row(&name, vec![(*price, Literal::Integer(at))]));
     }
-    let what = Box::new(Held::Table(Table { of: item, rows }));
+    let what = Box::new(Held::Table(Table {
+        of: item,
+        rows,
+        source: Default::default(),
+    }));
     desk.fixture
         .commit(&Refactor::SetContent { id: table, what })?;
     let outputs = vec![

@@ -14,7 +14,11 @@ use std::sync::Arc;
 
 impl Authoring {
     /// The name of `graph` once `draft` is applied.
-    fn name_after<'a>(&'a self, draft: &'a Draft, graph: GraphId) -> Option<&'a str> {
+    pub(in crate::authoring) fn name_after<'a>(
+        &'a self,
+        draft: &'a Draft,
+        graph: GraphId,
+    ) -> Option<&'a str> {
         if let Some((_, inserted)) = draft.insert.iter().find(|(_, named)| named.id == graph) {
             return Some(&inserted.name);
         }
@@ -140,7 +144,13 @@ impl Authoring {
             }
             let (given, changed) = node.conformed(|value| draft.symbols.conform(value));
             if changed > 0 {
-                rewrite.given.push((node.id(), given));
+                let mut held = rewrite.given.iter_mut();
+                match held.find(|(id, _)| *id == node.id()) {
+                    Some((_, pending)) => {
+                        *pending = pending.changed(|value| draft.symbols.conform(value));
+                    }
+                    None => rewrite.given.push((node.id(), given)),
+                }
                 impact.values += changed;
             }
             let Some(held) = node.literal() else {

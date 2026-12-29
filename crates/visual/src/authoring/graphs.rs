@@ -1,6 +1,7 @@
 //! Creating, naming, copying and removing the graphs of a document.
 
 use super::history::Change;
+use super::named::{Renaming, follow_cells};
 use super::{Authoring, HISTORY_RESERVE, NODE_RESERVE, Refactor, Slot, StructureError};
 use crate::document::{GraphId, MAX_GRAPHS, same_name, valid_graph_name};
 use crate::graph::{GraphError, Session};
@@ -127,13 +128,29 @@ impl Authoring {
             self.next_symbol,
         )?;
         let after = self.prepare_step()?;
+        // The rows that name a function of the document go on naming it.
+        let function = self.symbols.function_of(graph);
+        let followed = function
+            .and_then(|function| self.called(function.id))
+            .and_then(|(subject, old)| {
+                let mut symbols = self.symbols.clone();
+                let calculations = &Default::default();
+                let renaming = Renaming {
+                    subject,
+                    old,
+                    new: name,
+                    calculations,
+                };
+                follow_cells(&self.symbols, &mut symbols.contents, &renaming).then_some(symbols)
+            });
         let slot = self.slots.get_mut(index).ok_or(GraphError::StaleRevision)?;
         if &*slot.name == name {
             return Err(GraphError::NoChange.into());
         }
         let other = std::mem::replace(&mut slot.name, name.into());
         let changes = Vec::from([Change::Name { graph, other }]);
-        self.push(changes, Vec::new(), None, after);
+        let before = followed.map(|symbols| std::mem::replace(&mut self.symbols, symbols));
+        self.push(changes, Vec::new(), before, after);
         self.refresh();
         Ok(())
     }

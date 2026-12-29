@@ -166,3 +166,97 @@ fn a_draft_is_read_where_it_is_and_only_of_this_project() -> Outcome {
     assert_eq!(fs::read_dir(&folder)?.count(), 2);
     Ok(())
 }
+
+const MAP: &str = "config_version=5\n\n[input]\n\nmove={\n\"deadzone\": 0.5,\n\"events\": [Object(InputEventScreenTouch,\"index\":0)\n, Object(InputEventJoypadButton,\"device\":-1,\"button_index\":0,\"script\":null)\n]\n}\n";
+
+#[test]
+fn input_actions_are_read_and_changed_from_their_revision() -> Outcome {
+    let scratch = project()?;
+    let settings = scratch.file("project.godot");
+    fs::write(&settings, MAP)?;
+    let engine = std::env::var_os("GDRUST_GODOT_BIN").ok_or("GDRUST_GODOT_BIN is not set")?;
+    let toolchain = Toolchain {
+        godot: Some(engine.into()),
+        state: Some(scratch.file("state")),
+        ..Toolchain::default()
+    };
+    let editing = [Permission::Edit];
+    let editor = open(&scratch, Permissions::of(&editing))?.with(toolchain.clone());
+    let both = Permissions::of(&[Permission::Edit, Permission::Execute]);
+    let runner = open(&scratch, both)?.with(toolchain);
+
+    let held = done(&reader(&scratch)?, "read_settings", "{}")?;
+    let actions = held.get("actions").ok_or("no actions")?.list();
+    let read = actions.first().ok_or("no action")?;
+    assert_eq!(read.get("name").and_then(Json::text), Some("move"));
+    let events = read.get("events").ok_or("no events")?.list();
+    let kinds: Vec<_> = events
+        .iter()
+        .filter_map(|held| held.get("type")?.text())
+        .collect();
+    assert_eq!(kinds, ["other", "joy_button"]);
+    let first = revision(&held)?;
+    let asked = |revision: &str, actions: &str| {
+        [r#"{"revision":"#, revision, r#","actions":"#, actions, "}"].concat()
+    };
+
+    // What the engine is not needed for takes no permission to run it.
+    let zone = asked(&first, r#"[{"name":"move","deadzone":0.3}]"#);
+    done(&editor, "change_settings", &zone)?;
+    assert_eq!(
+        fs::read_to_string(&settings)?,
+        MAP.replacen("0.5", "0.3", 1)
+    );
+    let code = refused(&editor, &request("change_settings", &zone));
+    assert_eq!(code.as_deref(), Some("stale_revision"));
+
+    let now = revision(&done(&reader(&scratch)?, "read_settings", "{}")?)?;
+    let jump = r#"[{"name":"jump","events":[{"type":"key","key":"Space"}]}]"#;
+    let jump = asked(&now, jump);
+    let code = refused(&editor, &request("change_settings", &jump));
+    assert_eq!(code.as_deref(), Some("permission_denied"));
+    done(&runner, "change_settings", &jump)?;
+    let written = fs::read_to_string(&settings)?;
+    assert!(written.contains("jump={\n\"deadzone\": 0.2,"), "{written}");
+    assert!(written.contains("\"physical_keycode\":32"), "{written}");
+
+    let now = revision(&done(&reader(&scratch)?, "read_settings", "{}")?)?;
+    for (change, code) in [
+        (r#"[{"name":"a/b"}]"#, "edit_refused"),
+        (r#"[{"name":"jump","deadzone":2}]"#, "edit_refused"),
+        (r#"[{"name":"none","remove":true}]"#, "malformed_request"),
+        (
+            r#"[{"name":"jump","events":[{"type":"key","key":"Nope"}]}]"#,
+            "malformed_request",
+        ),
+    ] {
+        let code_said = refused(&runner, &request("change_settings", &asked(&now, change)));
+        assert_eq!(code_said.as_deref(), Some(code), "{change}");
+    }
+    // An event of a kind the interface does not know is kept where it is asked.
+    let kept =
+        r#"[{"name":"move","events":[{"type":"other","index":0}]},{"name":"jump","remove":true}]"#;
+    done(&runner, "change_settings", &asked(&now, kept))?;
+    let written = fs::read_to_string(&settings)?;
+    assert!(written.contains("\"events\": [Object(InputEventScreenTouch,\"index\":0)\n]"));
+    assert!(!written.contains("InputEventJoypadButton") && !written.contains("jump="));
+    Ok(())
+}
+
+#[test]
+fn the_capacities_of_the_world_are_changed_and_read() -> Outcome {
+    let scratch = project()?;
+    let writer = open(&scratch, Permissions::of(&[Permission::Edit]))?;
+    let asking = reader(&scratch)?;
+    let first = revision(&done(&asking, "read_settings", "{}")?)?;
+    let params = |rest: &str| [r#"{"revision":"#, &first, rest, "}"].concat();
+    let over = params(r#","limits":{"entities":0}"#);
+    let code = refused(&writer, &request("change_settings", &over));
+    assert_eq!(code.as_deref(), Some("edit_refused"));
+    let asked = params(r#","limits":{"entities":512}"#);
+    done(&writer, "change_settings", &asked)?;
+    let now = done(&asking, "read_settings", "{}")?;
+    let chosen = now.get("limits").and_then(|held| held.get("entities"));
+    assert_eq!(chosen, Some(&Json::Number("512".into())));
+    Ok(())
+}

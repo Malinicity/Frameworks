@@ -20,15 +20,23 @@ pub enum ScopeError {
     Immune,
 }
 
-impl fmt::Display for ScopeError {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        out.write_str(match self {
+impl ScopeError {
+    /// Why, for a message.
+    #[must_use]
+    pub const fn reason(self) -> &'static str {
+        match self {
             Self::Gone => "the owner of the scope is gone",
             Self::Foreign => "the scope is held for another owner",
             Self::Unsupported => "the scope asks for what cannot be taken back",
             Self::Full => "the owner has no room for the scope",
             Self::Immune => "the owner is immune to the scope",
-        })
+        }
+    }
+}
+
+impl fmt::Display for ScopeError {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str(self.reason())
     }
 }
 

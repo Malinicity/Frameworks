@@ -7,6 +7,7 @@
 //! carries the values its target expects, and every operation is applied to
 //! operands of the types it is defined for.
 
+use crate::aid;
 use crate::ir::{
     Arithmetic, Atom, Awaited, Function, LocalId, Program, Qual, Rvalue, Stmt, Term, Ty,
 };
@@ -82,6 +83,14 @@ fn recast(program: &Program, from: &Ty, to: &Ty) -> Result<(), Refusal> {
         // Back to the class it was asked about, which its use checks.
         (Ty::Object(of, _), Ty::Object(sub, _)) if program.inherits(*sub, *of) => Ok(()),
         (Ty::Stored(sub), Ty::Stored(of)) if program.inherits(*sub, *of) => Ok(()),
+        // Unrelated classes meet in one that has an interface, which its use checks.
+        (Ty::Object(of, _), Ty::Object(to, _))
+            if [of, to]
+                .iter()
+                .any(|id| program.class(**id).is_some_and(|held| held.is_interface)) =>
+        {
+            Ok(())
+        }
         _ => Err(bad("an object taken for one of an unrelated class")),
     }
 }
@@ -383,6 +392,21 @@ fn terminator(program: &Program, function: &Function, term: &Term) -> Result<(),
                 }
                 Awaited::End { what, args } => serve::started(function, *what, args)?,
                 Awaited::Signal { .. } => {}
+                Awaited::Ability { node, args } => {
+                    let takes = node.takes().iter().filter_map(|part| aid::plain(part.1));
+                    let takes: Vec<Ty> = takes.collect();
+                    // A condition is asked by the graph itself, not by the wait.
+                    let given = match node {
+                        visual::graph::AbilityNode::Condition => 0,
+                        _ => takes.len(),
+                    };
+                    if args.len() != given {
+                        return Err(bad("a wait with the wrong number of values"));
+                    }
+                    for (atom, ty) in args.iter().zip(&takes) {
+                        expect(function, *atom, ty)?;
+                    }
+                }
             }
             for local in captured {
                 local_ty(function, *local)?;

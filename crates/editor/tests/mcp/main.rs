@@ -44,7 +44,7 @@ const WRITES: [&str; 12] = [
     "run_tool",
 ];
 /// What was added after them, in the order of the list.
-const LATER: [&str; 10] = [
+const LATER: [&str; 14] = [
     "run_game",
     "debug_game",
     "sync_catalog",
@@ -55,9 +55,19 @@ const LATER: [&str; 10] = [
     "create_project",
     "list_assets",
     "read_drafts",
+    "inspect_scene",
+    "compose_scene",
+    "create_scene",
+    "undo_scene",
 ];
 /// The ones of those that only read.
-const LATER_READS: [&str; 4] = ["read_source", "read_settings", "list_assets", "read_drafts"];
+const LATER_READS: [&str; 5] = [
+    "read_source",
+    "read_settings",
+    "list_assets",
+    "read_drafts",
+    "inspect_scene",
+];
 
 /// The names of the tools a list holds, each with a closed, versioned schema.
 fn tools(held: &Json) -> Result<Vec<&str>, &'static str> {

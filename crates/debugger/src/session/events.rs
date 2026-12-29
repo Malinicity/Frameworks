@@ -116,7 +116,13 @@ impl Session {
                     .as_ref()
                     .is_some_and(|passing| passing.thread == event.thread)
                 {
-                    self.release()?;
+                    let noted = match code {
+                        SINGLE_STEP | BREAKPOINT => Ok(()),
+                        _ => self.raised(event.thread, address),
+                    };
+                    // The trap goes back however the noting went.
+                    let released = self.release();
+                    noted.and(released)?;
                 }
                 match code {
                     // One nobody waits for any more goes by.
@@ -187,6 +193,7 @@ impl Session {
 
     fn ended_thread(&mut self, thread: u32) -> Result<(), Error> {
         self.threads.remove(&thread);
+        self.interrupted.retain(|held| held.0 != thread);
         let Some(passing) = &mut self.passing else {
             return Ok(());
         };
@@ -208,6 +215,7 @@ impl Session {
         };
         self.traps.clear();
         self.lifted.clear();
+        self.interrupted.clear();
         self.watch.unloaded();
         if let Some(tap) = &mut self.tap {
             tap.unloaded();
@@ -293,7 +301,11 @@ impl Session {
                 });
                 Ok(())
             }
-            Err(error) => Err(Error::NoSymbols(error.to_string())),
+            Err(error) => {
+                let library = path.display().to_string();
+                let why = [&error.to_string(), ": ", &library].concat();
+                Err(Error::NoSymbols(why))
+            }
         }
     }
 }
@@ -311,7 +323,7 @@ impl Drop for Session {
 #[cfg(test)]
 mod tests {
     use super::{Held, Session};
-    use crate::{Breakpoint, Error, Launch, ReceiverRole};
+    use crate::Launch;
     use std::os::windows::fs::OpenOptionsExt;
     use std::path::PathBuf;
     use std::sync::Arc;
@@ -366,25 +378,6 @@ mod tests {
         drop(opened?);
         std::fs::remove_file(&program)?;
         Ok(program.parent().map_or(Ok(()), std::fs::remove_dir)?)
-    }
-
-    /// A system library names its exports, and no line of it is known.
-    #[test]
-    fn a_library_without_a_pdb_has_no_symbols_to_break_on() -> Result<(), Box<dyn std::error::Error>>
-    {
-        let root = std::env::var_os("SystemRoot").ok_or("no system folder")?;
-        let mut launch = untouched(std::env::current_exe()?);
-        launch.library = Some(PathBuf::from(root).join(r"System32\ntdll.dll"));
-        let mut session = Session::launch(&launch)?;
-        session.add_breakpoint(Breakpoint {
-            file: String::from("events.rs"),
-            line: 1,
-            role: ReceiverRole::Unavailable,
-            use_depth: None,
-        })?;
-        let refused = session.run(Duration::from_secs(60));
-        assert!(matches!(refused, Err(Error::NoSymbols(_))), "{refused:?}");
-        Ok(())
     }
 
     #[test]

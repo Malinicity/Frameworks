@@ -1,6 +1,6 @@
 //! What one parameter of a tool holds, and the JSON schema that says it.
 
-use super::edits::EDITS;
+use super::edits::{EDITS, SCENE_EDITS};
 use crate::api::{POINTS, number, object, text};
 use builder::Json;
 
@@ -28,6 +28,8 @@ pub(super) enum Kind {
     References,
     /// Lines of text.
     Lines,
+    /// How Godot shows a member of a class, or `null` to stop showing it.
+    ExportOrNull,
     /// The ports of one side of a signature.
     Ports,
     Edits,
@@ -37,10 +39,30 @@ pub(super) enum Kind {
     Target,
     /// The documents one set of edits changes.
     Documents,
+    /// The documents that a new name reaches besides those edited.
+    Follows,
     /// The nodes a debug session stops at.
     Breakpoints,
     /// What is done after each stop.
     Steps,
+    /// Changes to the input actions of the project.
+    Actions,
+    /// The capacities of the world of a game.
+    Capacities,
+    /// The events of one of them.
+    Events,
+    /// A number with decimals.
+    Decimal,
+    /// Exactly this many numbers.
+    Vector(usize),
+    /// What `set_property` gives a property: its type and, but for nothing, its value.
+    SceneValue,
+    /// Cells of a `TileMapLayer`, each a short list of whole numbers.
+    Cells,
+    /// Whatever the type beside it says.
+    Any,
+    /// The edits of a scene.
+    SceneEdits,
 }
 
 #[derive(Clone, Copy)]
@@ -135,11 +157,106 @@ const BREAKPOINT: [Param; 3] = [
     needed("node", Kind::Count),
 ];
 
+/// A value of a property of a scene.
+const VALUE: [Param; 2] = [
+    needed(
+        "type",
+        Kind::OneOf(&[
+            "bool", "int", "float", "text", "texts", "numbers", "resource", "new", "node", "nodes",
+            "nothing",
+        ]),
+    ),
+    optional("value", Kind::Any),
+];
+
+/// The capacities of the world of a game, each a number or null.
+const CAPACITIES: [Param; 10] = [
+    optional("entities", Kind::Any),
+    optional("tags", Kind::Any),
+    optional("attributes", Kind::Any),
+    optional("modifiers", Kind::Any),
+    optional("effects", Kind::Any),
+    optional("abilities", Kind::Any),
+    optional("instances", Kind::Any),
+    optional("tasks", Kind::Any),
+    optional("commands", Kind::Any),
+    optional("receipts", Kind::Any),
+];
+
+/// A change to one input action.
+const ACTION: [Param; 4] = [
+    needed("name", Kind::Text),
+    optional("remove", Kind::Flag),
+    optional("deadzone", Kind::Decimal),
+    optional("events", Kind::Events),
+];
+
+/// One event of an action; which members it takes depends on `type`.
+const EVENT: [Param; 12] = [
+    needed(
+        "type",
+        Kind::OneOf(&["key", "mouse", "joy_button", "joy_axis", "other"]),
+    ),
+    optional("key", Kind::Text),
+    optional("physical", Kind::Flag),
+    optional("button", Kind::Text),
+    optional("axis", Kind::Text),
+    optional("direction", Kind::Whole),
+    optional("index", Kind::Count),
+    optional("ctrl", Kind::Flag),
+    optional("alt", Kind::Flag),
+    optional("shift", Kind::Flag),
+    optional("meta", Kind::Flag),
+    optional("label", Kind::Text),
+];
+
+/// How the Inspector of Godot edits a member; which members it takes depends
+/// on `kind`.
+const HINT: [Param; 10] = [
+    needed(
+        "kind",
+        Kind::OneOf(&[
+            "none",
+            "range",
+            "multiline",
+            "file",
+            "folder",
+            "layers",
+            "flags",
+            "easing",
+        ]),
+    ),
+    optional("min", Kind::Decimal),
+    optional("max", Kind::Decimal),
+    optional("step", Kind::Decimal),
+    optional("suffix", Kind::Text),
+    optional("below", Kind::Flag),
+    optional("above", Kind::Flag),
+    optional("filter", Kind::Text),
+    optional(
+        "layers",
+        Kind::OneOf(&[
+            "render_2d",
+            "physics_2d",
+            "navigation_2d",
+            "render_3d",
+            "physics_3d",
+            "navigation_3d",
+        ]),
+    ),
+    optional("names", Kind::Lines),
+];
+
 /// The edits of one document of a set.
 const DOCUMENT: [Param; 3] = [
     needed("path", Kind::Text),
     needed("revision", Kind::Revision),
     needed("edits", Kind::Edits),
+];
+
+const FOLLOWED: [Param; 2] = [
+    needed("path", Kind::Text),
+    needed("revision", Kind::Revision),
 ];
 
 fn counting(most: usize) -> Json {
@@ -171,6 +288,21 @@ fn edit(op: &str, creates: bool, params: &[Param], most: usize) -> Json {
         properties.push(("as", typed("string")));
     }
     Json::Object(closed(properties, &required))
+}
+
+fn exported(most: usize) -> Json {
+    let params = [
+        optional("name", Kind::Text),
+        optional("group", Kind::TextOrNull),
+        optional("subgroup", Kind::TextOrNull),
+        optional("help", Kind::Text),
+        optional("get", Kind::ReferenceOrNull),
+        optional("set", Kind::ReferenceOrNull),
+    ];
+    let (mut properties, required) = taking(&params, most);
+    properties.push(("hint", shape(&HINT, most)));
+    let held = Json::Object(closed(properties, &required));
+    object([("anyOf", Json::List(Vec::from([held, typed("null")])))])
 }
 
 fn schema(kind: Kind, most: usize) -> Json {
@@ -211,19 +343,45 @@ fn schema(kind: Kind, most: usize) -> Json {
         }
         Kind::References => list(schema(Kind::Reference, most)),
         Kind::Lines => list(typed("string")),
+        Kind::ExportOrNull => exported(most),
         Kind::Texts => object([
             ("type", text("object")),
             ("additionalProperties", typed("string")),
         ]),
         Kind::Ports => list(shape(&PORT, most)),
         Kind::Target => shape(&TARGET, most),
+        Kind::Decimal => typed("number"),
+        Kind::Events => list(shape(&EVENT, most)),
+        Kind::Capacities => shape(&CAPACITIES, most),
+        Kind::Actions => list(shape(&ACTION, most)),
         Kind::Documents => some(shape(&DOCUMENT, most), most),
+        Kind::Follows => some(shape(&FOLLOWED, most), most),
         Kind::Breakpoints => some(shape(&BREAKPOINT, most), POINTS),
         Kind::Steps => object([
             ("type", text("array")),
             ("maxItems", number(POINTS as u64)),
             ("items", choice(&["continue", "over", "into", "out"])),
         ]),
+        Kind::Vector(size) => object([
+            ("type", text("array")),
+            ("minItems", number(size as u64)),
+            ("maxItems", number(size as u64)),
+            ("items", typed("number")),
+        ]),
+        Kind::SceneValue => shape(&VALUE, most),
+        Kind::Cells => list(object([
+            ("type", text("array")),
+            ("items", typed("integer")),
+            ("minItems", number(5)),
+            ("maxItems", number(6)),
+        ])),
+        Kind::Any => object([]),
+        Kind::SceneEdits => {
+            let each = SCENE_EDITS.iter();
+            let each = each.map(|(op, params)| edit(op, false, params, most));
+            let items = object([("anyOf", Json::List(each.collect()))]);
+            some(items, most)
+        }
         Kind::Edits => {
             let each = EDITS.iter();
             let each = each.map(|(op, creates, params)| edit(op, *creates, params, most));

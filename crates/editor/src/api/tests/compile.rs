@@ -10,6 +10,10 @@ use std::error::Error;
 use std::fs;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use visual::authoring::Authoring;
+use visual::document::{DocumentId, encode};
+use visual::graph::{GraphError, Session, SymbolId};
+use visual::semantic::{Beat, Content, Dialogue, Held, Then};
 
 type Made<T> = Result<T, Box<dyn Error>>;
 
@@ -228,6 +232,53 @@ fn nothing_runs_without_trust_or_an_engine_or_after_cancellation() -> Outcome {
     assert_eq!(code.as_deref(), Some("cancelled"));
     assert!(!preferences.exists());
     assert!(!door.scratch.file("frameworks_generated").exists());
+    Ok(())
+}
+
+/// With the real engine and Cargo: run by name, it takes minutes.
+#[test]
+#[ignore = "builds the game library with the engine"]
+fn a_build_without_a_window_retires_the_old_translation_table() -> Outcome {
+    let door = whole(true)?;
+    let line = Beat::Say {
+        speaker: 0,
+        text: "Well met.".into(),
+        then: Then::End,
+    };
+    let session = Session::new(16, 16).map_err(GraphError::message)?;
+    let graphs = [(Box::from("Main"), session)];
+    let authoring = Authoring::new(DocumentId::new(0xD1A), graphs);
+    let held = authoring.map_err(|error| error.message())?;
+    let mut held = held.snapshot().map_err(|error| error.message())?;
+    held.next_symbol = 96_101;
+    held.symbols.contents.push(Content {
+        id: SymbolId::new(96_100),
+        name: "greeting".into(),
+        what: Held::Dialogue(Dialogue { beats: vec![line] }),
+    });
+    let written = encode(&held).map_err(|error| error.problem.message())?;
+    fs::write(door.scratch.file("talk.fwdoc"), written)?;
+    let engine = std::env::var_os("GDRUST_GODOT_BIN").ok_or("GDRUST_GODOT_BIN is not set")?;
+    let toolchain = Toolchain {
+        godot: Some(engine.into()),
+        trust: true,
+        preferences: None,
+        cancel: Arc::new(AtomicBool::new(false)),
+        state: Some(door.scratch.file("state")),
+    };
+    let settings = door.scratch.file("project.godot");
+    let mut listed = fs::read_to_string(&settings)?;
+    listed.push_str("\n[internationalization]\n\nlocale/translations=PackedStringArray(\"res://dialogue_lines.en.translation\")\n");
+    fs::write(&settings, listed)?;
+    let table = door.scratch.file("dialogue_lines.csv");
+    fs::write(&table, "keys,en\n")?;
+    let workspace = open(&door.scratch, Permissions::of(&EVERY))?.with(toolchain);
+    let (held, _) = answered(&workspace, "build", r#"{"profile":"debug"}"#)?;
+    let said = held.write().ok_or("no answer")?;
+    assert!(said.contains("is no longer read"), "{said}");
+    let listed = fs::read_to_string(&settings)?;
+    assert!(!listed.contains("dialogue_lines."), "{listed}");
+    assert_eq!(fs::read_to_string(&table)?, "keys,en\n");
     Ok(())
 }
 

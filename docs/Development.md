@@ -131,7 +131,7 @@ Build the Windows installer from that package (needs [Inno Setup 6](https://jrso
 cargo xtask installer
 ```
 
-Inno Setup and its script, `installer/frameworks.iss`, are the one part of Frameworks that is not Rust, by the owner's decision for the installer alone. What the computer lacks is checked by the editor itself (`editor requirements`).
+Inno Setup and its script, `installer/frameworks.iss`, are the one part of Frameworks that is not Rust. What the computer lacks is checked by the editor itself (`editor requirements`).
 
 Close the Godot project before rebuilding the DLL. Plain Cargo commands and IDE builds of the whole workspace do not go through xtask, so they need `GDRUST_GODOT_BIN` in their environment:
 
@@ -161,8 +161,8 @@ Restart the IDE after setting it.
 | `examples/action_sample` | A game library made of the generated content and what a game adds; its scene runs the members of the cores. |
 | `xtask` | Local build and verification commands. |
 | `project` | Godot development project. |
-| `docs` | Canon, design decisions, references and verification records. |
-| `artifacts` | Evidence of recorded verifications. |
+| `docs` | The manual, the machine interface and its skill, and the developer references. |
+| `artifacts` | Records and logs that development runs write; not part of the repository. |
 
 ## Ground rules
 
@@ -171,5 +171,3 @@ Restart the IDE after setting it.
 - Hexagonal architecture: the model does not depend on the engine or the UI.
 - No `unwrap`/`expect` or formatting macros, and no implementation file over 450 lines.
 - **The game must adapt to Frameworks and GAS_Core. Frameworks and GAS_Core must never be modified to adapt to a game.**
-
-The full rules, scope and roadmap are in the [technical canon](Frameworks_Canon.md).

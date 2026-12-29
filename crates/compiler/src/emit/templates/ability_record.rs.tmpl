@@ -1,0 +1,277 @@
+//! What a run waits for, and the values a saved run holds.
+
+use super::Env;
+use crate::support::Outcome;
+use gas_core::world::{Comparison, Edge, InputKey, Removal, Wait};
+
+/// What a run waits for. Its rows are named by their place among the ones the
+/// graphs know; a saved run holds their names.
+#[derive(Clone, Copy, Debug)]
+pub enum Spec {
+    Delay(f64),
+    Repeat(f64, u32),
+    Event(usize, bool),
+    Press,
+    Release,
+    Confirm,
+    TagAdded(usize),
+    TagRemoved(usize),
+    Attribute(usize),
+    Threshold(usize, bool, f64),
+    EffectApplied(Option<usize>),
+    EffectRemoved(Option<usize>),
+}
+
+impl Spec {
+    /// Zero repetitions is without end. A negative number is none at all: the
+    /// wait is over at the next update, as a last repetition is.
+    pub fn repeat(interval: f64, count: i64) -> Self {
+        match u32::try_from(count) {
+            Ok(count) => Self::Repeat(interval, count),
+            Err(_) if count < 0 => Self::Delay(0.0),
+            Err(_) => Self::Repeat(interval, u32::MAX),
+        }
+    }
+
+    pub fn wait(&self, env: &Env, site: u32) -> Outcome<Wait> {
+        Ok(match *self {
+            Self::Delay(seconds) => Wait::Delay(seconds),
+            Self::Repeat(interval, times) => Wait::Repeat { interval, times },
+            Self::Event(tag, exact) => Wait::Event {
+                tag: env.tag(tag, site)?,
+                once: true,
+                exact,
+                from: None,
+            },
+            Self::Press => Wait::Input {
+                input: InputKey::Own,
+                edge: Edge::Pressed,
+            },
+            Self::Release => Wait::Input {
+                input: InputKey::Own,
+                edge: Edge::Released,
+            },
+            Self::Confirm => Wait::ConfirmCancel {
+                confirm: None,
+                cancel: None,
+            },
+            Self::TagAdded(tag) => Wait::TagAdded {
+                tag: env.tag(tag, site)?,
+                on: None,
+            },
+            Self::TagRemoved(tag) => Wait::TagRemoved {
+                tag: env.tag(tag, site)?,
+                on: None,
+            },
+            Self::Attribute(attribute) => Wait::Attribute {
+                attribute: env.attribute(attribute, site)?,
+                on: None,
+            },
+            Self::Threshold(attribute, at_least, value) => Wait::AttributeThreshold {
+                attribute: env.attribute(attribute, site)?,
+                comparison: if at_least {
+                    Comparison::GreaterOrEqual
+                } else {
+                    Comparison::LessOrEqual
+                },
+                value,
+                immediately: true,
+            },
+            Self::EffectApplied(tag) => Wait::EffectApplied {
+                query: Some(env.effects(tag, site)?),
+                on: None,
+                periodic: false,
+                once: true,
+            },
+            Self::EffectRemoved(tag) => Wait::EffectRemoved {
+                which: Removal::Matching(env.effects(tag, site)?),
+                on: None,
+            },
+        })
+    }
+
+    /// Append it with the names of its rows. None when a row is not known, and
+    /// then the run is not saved.
+    pub(super) fn put(&self, out: &mut Vec<u8>) -> Option<()> {
+        let tag = |at: usize| crate::classes::ABILITY_TAGS.get(at).copied();
+        let attribute = |at: usize| crate::classes::ABILITY_ATTRIBUTES.get(at).copied();
+        let (kind, name, number): (u8, Option<&str>, Option<f64>) = match *self {
+            Self::Delay(seconds) => (0, None, Some(seconds)),
+            Self::Repeat(interval, _) => (1, None, Some(interval)),
+            Self::Event(at, _) => (2, Some(tag(at)?), None),
+            Self::Press => (3, None, None),
+            Self::Release => (4, None, None),
+            Self::Confirm => (5, None, None),
+            Self::TagAdded(at) => (6, Some(tag(at)?), None),
+            Self::TagRemoved(at) => (7, Some(tag(at)?), None),
+            Self::Attribute(at) => (8, Some(attribute(at)?), None),
+            Self::Threshold(at, _, value) => (9, Some(attribute(at)?), Some(value)),
+            Self::EffectApplied(at) => (10, Some(at.map_or(Some(""), tag)?), None),
+            Self::EffectRemoved(at) => (11, Some(at.map_or(Some(""), tag)?), None),
+        };
+        kind.put(out);
+        if let Some(name) = name {
+            put_text(out, name);
+        }
+        if let Some(number) = number {
+            number.put(out);
+        }
+        match *self {
+            Self::Repeat(_, count) => count.put(out),
+            Self::Event(_, flag) | Self::Threshold(_, flag, _) => flag.put(out),
+            _ => {}
+        }
+        Some(())
+    }
+
+    /// A row that is gone since the run was saved keeps a place that no table
+    /// has, so that arming the wait again faults.
+    pub(super) fn take(from: &mut Reader<'_>) -> Option<Self> {
+        const GONE: usize = usize::MAX;
+        fn placed(names: &[&str], name: &str) -> usize {
+            match names.iter().position(|held| *held == name) {
+                Some(at) => at,
+                None => GONE,
+            }
+        }
+        let kind = u8::take(from)?;
+        let tag = |from: &mut Reader<'_>| {
+            Some(placed(&crate::classes::ABILITY_TAGS, take_text(from)?))
+        };
+        let attribute = |from: &mut Reader<'_>| {
+            Some(placed(&crate::classes::ABILITY_ATTRIBUTES, take_text(from)?))
+        };
+        let matching = |from: &mut Reader<'_>| {
+            let name = take_text(from)?;
+            Some((!name.is_empty()).then(|| placed(&crate::classes::ABILITY_TAGS, name)))
+        };
+        Some(match kind {
+            0 => Self::Delay(f64::take(from)?),
+            1 => {
+                let interval = f64::take(from)?;
+                Self::Repeat(interval, u32::take(from)?)
+            }
+            2 => {
+                let tag = tag(from)?;
+                Self::Event(tag, bool::take(from)?)
+            }
+            3 => Self::Press,
+            4 => Self::Release,
+            5 => Self::Confirm,
+            6 => Self::TagAdded(tag(from)?),
+            7 => Self::TagRemoved(tag(from)?),
+            8 => Self::Attribute(attribute(from)?),
+            9 => {
+                let attribute = attribute(from)?;
+                let value = f64::take(from)?;
+                Self::Threshold(attribute, bool::take(from)?, value)
+            }
+            10 => Self::EffectApplied(matching(from)?),
+            11 => Self::EffectRemoved(matching(from)?),
+            _ => return None,
+        })
+    }
+}
+
+/// A value an ability keeps between waits, as a saved run holds it.
+pub trait Keep: Sized {
+    fn put(&self, out: &mut Vec<u8>);
+    fn take(from: &mut Reader<'_>) -> Option<Self>;
+}
+
+/// The bytes of a saved run that are still to be read.
+pub struct Reader<'a>(pub(super) &'a [u8]);
+
+impl<'a> Reader<'a> {
+    fn bytes(&mut self, count: usize) -> Option<&'a [u8]> {
+        let (taken, rest) = self.0.split_at_checked(count)?;
+        self.0 = rest;
+        Some(taken)
+    }
+
+    fn array<const N: usize>(&mut self) -> Option<[u8; N]> {
+        self.bytes(N)?.try_into().ok()
+    }
+}
+
+macro_rules! number {
+    ($($ty:ty),*) => {
+        $(impl Keep for $ty {
+            fn put(&self, out: &mut Vec<u8>) {
+                out.extend_from_slice(&self.to_le_bytes());
+            }
+            fn take(from: &mut Reader<'_>) -> Option<Self> {
+                Some(<$ty>::from_le_bytes(from.array()?))
+            }
+        })*
+    };
+}
+
+number!(u8, u32, u64, i64);
+
+impl Keep for f64 {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.to_bits().put(out);
+    }
+
+    fn take(from: &mut Reader<'_>) -> Option<Self> {
+        u64::take(from).map(f64::from_bits)
+    }
+}
+
+impl Keep for bool {
+    fn put(&self, out: &mut Vec<u8>) {
+        u8::from(*self).put(out);
+    }
+
+    fn take(from: &mut Reader<'_>) -> Option<Self> {
+        match u8::take(from)? {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+}
+
+pub(super) fn put_length(out: &mut Vec<u8>, length: usize) {
+    // A length of this machine always fits.
+    (length as u64).put(out);
+}
+
+pub(super) fn take_length(from: &mut Reader<'_>) -> Option<usize> {
+    usize::try_from(u64::take(from)?).ok().filter(|length| *length <= from.0.len())
+}
+
+fn put_text(out: &mut Vec<u8>, text: &str) {
+    put_length(out, text.len());
+    out.extend_from_slice(text.as_bytes());
+}
+
+fn take_text<'a>(from: &mut Reader<'a>) -> Option<&'a str> {
+    let length = take_length(from)?;
+    std::str::from_utf8(from.bytes(length)?).ok()
+}
+
+impl Keep for String {
+    fn put(&self, out: &mut Vec<u8>) {
+        put_text(out, self);
+    }
+
+    fn take(from: &mut Reader<'_>) -> Option<Self> {
+        take_text(from).map(String::from)
+    }
+}
+
+impl<T: Keep> Keep for Vec<T> {
+    fn put(&self, out: &mut Vec<u8>) {
+        put_length(out, self.len());
+        for item in self {
+            item.put(out);
+        }
+    }
+
+    fn take(from: &mut Reader<'_>) -> Option<Self> {
+        let length = take_length(from)?;
+        (0..length).map(|_| T::take(from)).collect()
+    }
+}

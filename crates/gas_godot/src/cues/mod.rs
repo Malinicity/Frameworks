@@ -1,20 +1,28 @@
 //! Cue presentation: what a cue of the core looks and sounds like in the
-//! engine. A tag is bound to a scene whose root is a [`CueNotify`], or to a
-//! handler written in Rust. Finished scenes are kept for the next time.
+//! engine. A tag is bound to a scene whose root is a [`CueNotify`], by code, by
+//! a graph through [`CueLibrary`] or by the rows of a table ([`declare_cues`]),
+//! or to a handler written in Rust. Finished scenes are kept for the next time.
 
 mod args;
+mod declared;
 mod effects;
 mod hooks;
+mod library;
 mod notify;
+mod play;
+mod pool;
 mod present;
 mod spawn;
 mod stage;
 
 pub use args::CueArgs;
+pub use declared::declare_cues;
 pub use effects::{CueEffectSet, CuePlacement, PlacementMode};
 pub use hooks::HOOKS_NODE;
+pub use library::CueLibrary;
 pub use notify::CueNotify;
 
+use declared::load_declared;
 pub(crate) use present::present;
 pub(crate) use stage::clear;
 
@@ -103,6 +111,12 @@ fn declared(name: &str, scene: &Gd<PackedScene>) -> Option<CueFlags> {
 
 /// Play `tag` with the scene. A scene bound again replaces the old one.
 pub fn bind_cue(tag: &str, scene: &Gd<PackedScene>) -> bool {
+    // What the tables declare is bound first, so what code asks has the last word.
+    load_declared();
+    bind_scene(tag, scene)
+}
+
+fn bind_scene(tag: &str, scene: &Gd<PackedScene>) -> bool {
     let Some(id) = tag_of(tag) else {
         return false;
     };
@@ -117,6 +131,7 @@ pub fn bind_cue(tag: &str, scene: &Gd<PackedScene>) -> bool {
 
 /// Play `tag` with code.
 pub fn bind_handler(tag: &str, flags: CueFlags, handler: Rc<dyn CueHandler>) -> bool {
+    load_declared();
     let Some(id) = tag_of(tag) else {
         return false;
     };
@@ -127,6 +142,7 @@ pub fn bind_handler(tag: &str, flags: CueFlags, handler: Rc<dyn CueHandler>) -> 
 }
 
 pub fn unbind_cue(tag: &str) -> bool {
+    load_declared();
     let Some(id) = tag_of(tag) else {
         return false;
     };
@@ -142,6 +158,7 @@ pub fn unbind_cue(tag: &str) -> bool {
 /// A cue under `tag` that no handler below it takes plays nothing, even if a
 /// handler stands above.
 pub fn stop_cues_at(tag: &str) -> bool {
+    load_declared();
     let Some(id) = tag_of(tag) else {
         return false;
     };
@@ -151,12 +168,13 @@ pub fn stop_cues_at(tag: &str) -> bool {
 
 /// Make the cues that ask for it ahead of time.
 pub fn preallocate_cues() {
-    for (name, scene, wanted) in present::scenes_to_fill() {
+    load_declared();
+    for (name, scene, wanted) in pool::scenes_to_fill() {
         let mut made = Vec::new();
         for _ in 0..wanted {
-            match present::make(&name, &scene) {
+            match pool::make(&name, &scene) {
                 Some(cue) => {
-                    present::set_state(&cue, false);
+                    pool::set_state(&cue, false);
                     made.push(cue);
                 }
                 None => break,
@@ -191,9 +209,11 @@ pub fn is_cue_active(target: &Gd<Node>, tag: &str) -> bool {
     with_stage(|stage| stage.playbacks.is_running(target, matched))
 }
 
-/// Tell the handlers that their cues are still playing. Once a frame.
+/// Load what the tables declare, now that the game runs, and tell the handlers
+/// that their cues are still playing, once a frame.
 pub(crate) fn tick(frame: u64) {
-    present::tick(frame);
+    load_declared();
+    play::tick(frame);
 }
 
 /// Play `tag` once on `target`, with the target as its instigator: what an

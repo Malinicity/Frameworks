@@ -13,6 +13,9 @@ const HERO: &str = "Hero/AbilitySystemComponent";
 const FOE: &str = "Foe/AbilitySystemComponent";
 pub const PORT: i64 = 27_121;
 
+#[path = "initiated.rs"]
+pub mod initiated;
+
 impl<'c> Author<'c> {
     /// `HostProbe` is the authority and `JoinProbe` the replica.
     pub fn network(catalog: &'c Catalog) -> Made<Self> {
@@ -111,8 +114,9 @@ impl<'c> Author<'c> {
         Ok((body.id, given))
     }
 
-    /// `_ready` joins each signal to its handler; the caller writes the rest.
-    fn ready(&mut self, joins: &[(&str, &str, SymbolId)]) -> Outcome {
+    /// `_ready` joins each signal to its handler, those named in `later` as
+    /// deferred; the caller writes the rest.
+    fn ready(&mut self, joins: &[(&str, &str, SymbolId)], later: &[&str]) -> Outcome {
         let ready = self.offer("Node", "_ready", false)?;
         let inherited = Inherited::Offered(Box::new(ready));
         let class = self.probe;
@@ -135,7 +139,7 @@ impl<'c> Author<'c> {
             let source = self.find(ASC, path)?;
             let link = Listen {
                 tie: Tie::Connect {
-                    deferred: false,
+                    deferred: later.contains(signal),
                     once: false,
                 },
                 signal: held,
@@ -161,10 +165,11 @@ impl<'c> Author<'c> {
         self.says("ASKED")?;
         let ran = self.on(HERO, "try_activate_grant", &[given])?;
         self.either(ran.ok_or("no result")?, "RAN", "FAILED")?;
-        self.ready(&[
+        let joins = [
             (HERO, "network_peer_joined", joined),
             (HERO, "activation_requested", asked),
-        ])?;
+        ];
+        self.ready(&joins, &[])?;
         for (path, ability) in [(HERO, "Rally"), (HERO, "Decree"), (FOE, "Rally")] {
             let name = self.named(ability)?;
             self.on(path, "grant_ability_ref", &[name])?;
@@ -192,12 +197,13 @@ impl<'c> Author<'c> {
         let (arrived, _) = self.handler("arrived", Some(("tag", tag)))?;
         self.says("REPLICATED")?;
         // Each answer is said by the component it is about.
-        self.ready(&[
+        let joins = [
             (HERO, "network_peer_joined", joined),
             (HERO, "activation_answered", answered),
             (FOE, "activation_answered", answered),
             (HERO, "tag_added", arrived),
-        ])?;
+        ];
+        self.ready(&joins, &[])?;
         let address = self.words(DataType::Text, "127.0.0.1")?;
         let port = self.number(PORT)?;
         let asked = self.on(HERO, "join_network", &[address, port])?;

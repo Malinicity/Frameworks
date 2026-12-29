@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 mod properties;
+mod written;
 
 type Outcome = Result<(), Box<dyn Error>>;
 
@@ -391,6 +392,7 @@ fn what_was_previewed_is_applied_once_and_can_be_undone() -> Outcome {
     assert_eq!(*direction, Direction::Forward);
     assert_eq!(change.name, "Scene changes");
     assert_eq!(change.batch.files, proposal().files);
+    written::arrived(&desk.scratch)?;
     // Nothing that comes while it is written changes what is awaited.
     desk.say(Msg::Apply);
     desk.say(Msg::Add);

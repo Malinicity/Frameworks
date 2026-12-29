@@ -1,72 +1,34 @@
-//! The text cells of a game's tables that name a row of another table. A row that is
-//! renamed goes on being named by them.
+//! What follows when something the tables of a game name gets another name: the cells
+//! that say it, the dialogues and trees, the pins of ability nodes and the ports of the
+//! calculations. Which column names what is said once, by `semantic::relations`. A
+//! rename that cannot be followed is refused whole.
 
-use crate::graph::Literal;
-use crate::semantic::{Content, Held, Structure, Symbols, Table};
+pub mod across;
+mod pins;
+pub mod uses;
 
-/// How a cell names rows.
-#[derive(Clone, Copy)]
-enum Names {
-    /// One row of the table of this structure.
-    One(&'static str),
-    /// Rows of it, separated by commas.
-    Several(&'static str),
-    /// One row of the table that a whole number cell of the same row chooses.
-    Chosen(&'static str, &'static [(i64, &'static str)]),
+use super::plan::Draft;
+use super::{Authoring, Plan, StructureError};
+use crate::graph::{GraphError, Literal, SymbolId};
+use crate::semantic::relations::{
+    CALLER_PORT, CalculationRole, Calculations, Names, RELATIONS, SOURCE_PORT, Subject,
+    TARGET_PORT, caller_form, functions_named,
+};
+use crate::semantic::{Content, Held, Port, RowKind, RowRef, Symbols, Table};
+
+/// Something that got another name.
+#[derive(Clone, Copy, Debug)]
+pub struct Renaming<'a> {
+    pub subject: Subject<'a>,
+    pub old: &'a str,
+    pub new: &'a str,
+    /// The functions that tables of other documents of the project name.
+    pub calculations: &'a Calculations,
 }
-
-/// The structure, the field and what its text names, as the compiler reads them.
-const CELLS: [(&str, &str, Names); 29] = [
-    ("Quest", "Reward", Names::One("Reward")),
-    ("Objective", "Quest", Names::One("Quest")),
-    (
-        "Objective",
-        "Name",
-        Names::Chosen("Goal", &[(0, "Event"), (1, "Level"), (2, "Level")]),
-    ),
-    ("Requirement", "Quest", Names::One("Quest")),
-    (
-        "Requirement",
-        "Name",
-        Names::Chosen("Kind", &[(0, "Quest"), (1, "Level")]),
-    ),
-    ("Failure", "Quest", Names::One("Quest")),
-    (
-        "Failure",
-        "Name",
-        Names::Chosen("Kind", &[(0, "Event"), (1, "Level")]),
-    ),
-    ("Kit", "Item", Names::One("Item")),
-    ("Kit", "Requires", Names::One("Tag")),
-    ("Kit", "Tag", Names::One("Tag")),
-    ("Kit", "Ability", Names::One("Ability")),
-    ("Kit", "Effect", Names::One("Effect")),
-    ("Kit", "Consume", Names::One("Effect")),
-    ("Reward", "Take", Names::One("Item")),
-    ("Reward", "Give", Names::One("Item")),
-    ("Reward", "Effect", Names::One("Effect")),
-    ("Reward", "Ability", Names::One("Ability")),
-    ("Reward", "Event", Names::One("Tag")),
-    ("Event", "Tag", Names::One("Tag")),
-    (
-        "Level",
-        "Name",
-        Names::Chosen("Source", &[(1, "Item"), (2, "Attribute"), (3, "Tag")]),
-    ),
-    ("Ability", "Effect", Names::One("Effect")),
-    ("Ability", "Cost", Names::One("Attribute")),
-    ("Ability", "CooldownTag", Names::One("Tag")),
-    ("Ability", "Cue", Names::Several("Tag")),
-    ("Effect", "Grants", Names::One("Tag")),
-    ("Change", "Effect", Names::One("Effect")),
-    ("Change", "Attribute", Names::One("Attribute")),
-    ("Change", "SourceAttribute", Names::One("Attribute")),
-    ("Attribute", "MaxAttribute", Names::One("Attribute")),
-];
 
 /// The old and new name, when one row and no other was renamed where it stands.
 /// Rows replaced together cannot be told apart from other rows.
-fn renamed<'a>(before: &'a Table, after: &'a Table) -> Option<(&'a str, &'a str)> {
+pub(super) fn renamed<'a>(before: &'a Table, after: &'a Table) -> Option<(&'a str, &'a str)> {
     if before.rows.len() != after.rows.len() {
         return None;
     }
@@ -78,82 +40,17 @@ fn renamed<'a>(before: &'a Table, after: &'a Table) -> Option<(&'a str, &'a str)
     alone.then_some((&*was.name, &*now.name))
 }
 
-/// What the row says in `field`: its own value, or else the one the structure declares.
-fn said<'a>(
-    structure: &'a Structure,
-    fields: &'a [(crate::graph::SymbolId, Literal)],
-    field: &str,
-) -> Option<&'a Literal> {
-    let port = structure.fields.iter().find(|port| *port.name == *field)?;
-    let own = fields.iter().find(|(id, _)| *id == port.id);
-    Some(own.map_or(&port.default, |(_, value)| value))
-}
-
-/// What a cell says once the row `old` of `kind` is called `new`; none if it named no
-/// such row.
-fn following(names: Names, text: &str, kind: &str, (old, new): (&str, &str)) -> Option<String> {
-    match names {
-        Names::One(of) => (of == kind && text == old).then(|| new.into()),
-        Names::Several(of) => {
-            if of != kind || !text.split(',').any(|part| part.trim() == old) {
-                return None;
-            }
-            let parts = text.split(',').map(|part| {
-                if part.trim() == old {
-                    part.replacen(old, new, 1)
-                } else {
-                    part.into()
-                }
-            });
-            Some(parts.collect::<Vec<String>>().join(","))
-        }
-        // Resolved to one table before it gets here.
-        Names::Chosen(..) => None,
-    }
-}
-
-fn follow_row(structure: &Structure, value: &mut Literal, kind: &str, change: (&str, &str)) {
-    let Literal::Record { fields, .. } = value else {
-        return;
-    };
-    for (_, field, names) in CELLS.iter().filter(|held| *structure.name == *held.0) {
-        let names = match *names {
-            Names::Chosen(by, tables) => {
-                let Some(Literal::Integer(chosen)) = said(structure, fields, by) else {
-                    continue;
-                };
-                let Some((_, of)) = tables.iter().find(|(value, _)| value == chosen) else {
-                    continue;
-                };
-                Names::One(of)
-            }
-            other => other,
-        };
-        let Some(port) = structure.fields.iter().find(|port| *port.name == **field) else {
-            continue;
-        };
-        for (id, held) in fields.iter_mut() {
-            if *id == port.id
-                && let Literal::Text(text) = held
-                && let Some(now) = following(names, text, kind, change)
-            {
-                *held = Literal::Text(now.into());
-            }
-        }
-    }
-}
-
-/// Rename, in every table, the cells that name the one row of the table of `kind` that
-/// got another name between `before` and `after`.
+/// Rename what the cells of every table of `contents` say of it, by the structures of
+/// `symbols`; whether a cell said the old name.
 pub(super) fn follow_cells(
     symbols: &Symbols,
-    kind: &str,
-    (before, after): (&Table, &Table),
     contents: &mut [Content],
-) {
-    let Some(change) = renamed(before, after) else {
-        return;
-    };
+    renaming: &Renaming<'_>,
+) -> bool {
+    let Renaming {
+        subject, old, new, ..
+    } = *renaming;
+    let mut followed = false;
     for content in contents {
         let Held::Table(table) = &mut content.what else {
             continue;
@@ -162,7 +59,149 @@ pub(super) fn follow_cells(
             continue;
         };
         for row in &mut table.rows {
-            follow_row(structure, &mut row.value, kind, change);
+            let mut changed: Vec<(SymbolId, Literal)> = Vec::new();
+            for held in RELATIONS.iter().filter(|held| *structure.name == *held.of) {
+                let link = held.link(structure, &row.value);
+                if !link.is_some_and(|link| link.to.is(subject)) {
+                    continue;
+                }
+                let mut ports = structure.fields.iter();
+                let Some(port) = ports.find(|port| *port.name == *held.field) else {
+                    continue;
+                };
+                let Literal::Text(text) = port.in_row(&row.value) else {
+                    continue;
+                };
+                let now = match held.names {
+                    Names::Several(_) if text.split(',').any(|part| part.trim() == old) => {
+                        let parts = text.split(',').map(|part| {
+                            if part.trim() == old {
+                                part.replacen(old, new, 1)
+                            } else {
+                                part.into()
+                            }
+                        });
+                        parts.collect::<Vec<String>>().join(",")
+                    }
+                    Names::One(_) | Names::Chosen(..) if **text == *old => new.into(),
+                    _ => continue,
+                };
+                changed.push((port.id, Literal::Text(now.into())));
+            }
+            for (field, value) in changed {
+                followed = true;
+                row.set(field, Some(value));
+            }
+        }
+    }
+    followed
+}
+
+fn follow_port(ports: &mut [Port], was: &str, now: &str) {
+    for port in ports.iter_mut().filter(|port| *port.name == *was) {
+        port.name = now.into();
+    }
+}
+
+impl Authoring {
+    /// What a cell of a table calls the declaration `id`, and the name it calls it by;
+    /// none where no cell can name it.
+    pub fn called(&self, id: SymbolId) -> Option<(Subject<'static>, &str)> {
+        let symbols = &self.symbols;
+        if let Some(class) = symbols.class(id).filter(|class| class.ability) {
+            return Some((Subject::Class, &class.name));
+        }
+        if let Some(content) = symbols.content(id) {
+            let dialogue = matches!(content.what, Held::Dialogue(_));
+            return dialogue.then_some((Subject::Dialogue, &*content.name));
+        }
+        let function = symbols.function(id).filter(|held| held.owner.is_none())?;
+        Some((Subject::Function, self.name(function.graph)?))
+    }
+
+    /// Whether the document declares something that cells would call `name`.
+    pub fn declares_called(&self, subject: Subject<'_>, name: &str) -> bool {
+        let symbols = &self.symbols;
+        let classes = symbols.classes.iter().map(|held| held.id);
+        let contents = symbols.contents.iter().map(|held| held.id);
+        let functions = symbols.functions.iter().map(|held| held.id);
+        let mut all = classes.chain(contents).chain(functions);
+        all.any(|id| self.called(id) == Some((subject, name)))
+    }
+
+    /// What follows here from something of another document, or of this one, getting
+    /// another name. Refused as no change when nothing here names it.
+    pub fn plan_renamed(&self, renaming: &Renaming<'_>) -> Result<Plan, StructureError> {
+        let mut draft = self.draft();
+        if let Subject::Row(table) = renaming.subject {
+            let kind = RowKind::of(table);
+            for content in &mut draft.symbols.contents {
+                content.what.visit_rows(|held, row| {
+                    if Some(held) == kind && row.name() == Some(renaming.old) {
+                        *row = RowRef::from(renaming.new);
+                    }
+                });
+            }
+        }
+        self.follow_renamed(&mut draft, renaming)?;
+        if draft.symbols.contents == self.symbols.contents
+            && draft.symbols.functions == self.symbols.functions
+            && draft.rewrites.is_empty()
+        {
+            return Err(GraphError::NoChange.into());
+        }
+        self.consequences(draft)
+    }
+
+    /// Follow the new name in the cells, and for a row in the pins and ports too.
+    pub(super) fn follow_renamed(
+        &self,
+        draft: &mut Draft,
+        renaming: &Renaming<'_>,
+    ) -> Result<(), StructureError> {
+        follow_cells(&self.symbols, &mut draft.symbols.contents, renaming);
+        if let Subject::Row(table) = renaming.subject {
+            self.follow_pins(draft, table, (renaming.old, renaming.new))?;
+            self.follow_ports(&mut draft.symbols, table, renaming);
+        }
+        Ok(())
+    }
+
+    /// Rename the inputs of calculations that read the row, and the outputs of
+    /// executions that write the attribute. A name already taken refuses the draft.
+    fn follow_ports(&self, symbols: &mut Symbols, table: &str, renaming: &Renaming<'_>) {
+        let Renaming { old, new, .. } = *renaming;
+        let port = |prefix: &str, name: &str| [prefix, name].concat();
+        let reads = match table {
+            "Attribute" => Vec::from([SOURCE_PORT, TARGET_PORT])
+                .into_iter()
+                .map(|prefix| (port(prefix, old), port(prefix, new)))
+                .collect::<Vec<_>>(),
+            "Tag" => Vec::from([(
+                port(CALLER_PORT, &caller_form(old)),
+                port(CALLER_PORT, &caller_form(new)),
+            )]),
+            _ => return,
+        };
+        let own = functions_named(&self.symbols);
+        for function in &mut symbols.functions {
+            let Some(name) = self.name(function.graph) else {
+                continue;
+            };
+            let is = |role| {
+                let key = (role, Box::from(name));
+                own.contains(&key) || renaming.calculations.contains(&key)
+            };
+            let executes = is(CalculationRole::Execution);
+            if function.owner.is_some() || !executes && !is(CalculationRole::Magnitude) {
+                continue;
+            }
+            for (was, now) in &reads {
+                follow_port(&mut function.inputs, was, now);
+            }
+            if executes && table == "Attribute" {
+                follow_port(&mut function.outputs, old, new);
+            }
         }
     }
 }

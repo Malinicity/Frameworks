@@ -3,6 +3,7 @@
 use crate::ids::{ActorId, DialogueId, SpeakerId, StateId, VarId};
 use crate::prompt::Prompt;
 use crate::value::{Value, ValueError};
+use snapshot::Moved;
 
 /// Dialogues that may be waiting on one another.
 pub const MAX_DEPTH: usize = 8;
@@ -42,6 +43,23 @@ pub struct Memory {
     undo: [Option<(u16, Value)>; UNDO],
     recording: bool,
     schema: u64,
+    /// The dialogues as a saved memory calls them.
+    pub(crate) named: Vec<Named>,
+    pub(crate) moved: Moved,
+    /// What the random ways of the conversations are drawn from.
+    pub(crate) seed: u64,
+    /// How many random ways each dialogue has taken, in the order of `shape`.
+    pub(crate) picks: Vec<u32>,
+    /// The counts before the turn, so that a turn that fails puts them back.
+    picks_held: Vec<u32>,
+}
+
+/// The name of a dialogue and the identity of each point of it that can be marked.
+#[derive(Clone, Debug)]
+pub(crate) struct Named {
+    pub(crate) dialogue: DialogueId,
+    pub(crate) name: Box<str>,
+    pub(crate) points: Vec<(StateId, u64)>,
 }
 
 /// Distinct saved variables one turn may change: the counters a game keeps are fewer.
@@ -64,16 +82,22 @@ impl Memory {
             undo: [None; UNDO],
             recording: false,
             schema: 0,
+            named: Vec::new(),
+            moved: Moved::default(),
+            seed: 0,
+            picks: vec![0; dialogues.len()],
+            picks_held: vec![0; dialogues.len()],
         }
     }
 
-    /// The signature of the content this memory belongs to; zero when it has none.
+    /// The signature of the content this memory belongs to; zero when it has none. Only a
+    /// record of an earlier form, which names nothing, is checked against it.
     #[must_use]
     pub const fn schema(&self) -> u64 {
         self.schema
     }
 
-    /// The same memory bound to the signature of its content, which saves are checked against.
+    /// The same memory bound to the signature of its content.
     #[must_use]
     pub const fn with_schema(mut self, schema: u64) -> Self {
         self.schema = schema;
@@ -127,9 +151,11 @@ impl Memory {
     pub(crate) fn begin(&mut self) {
         self.undo = [None; UNDO];
         self.recording = true;
+        // Two lists of one length: nothing is allocated.
+        self.picks_held.clone_from(&self.picks);
     }
 
-    /// Ends the turn; with `undo` the variables it changed go back to what they were.
+    /// Ends the turn; with `undo` what it changed goes back to what it was.
     pub(crate) fn end(&mut self, undo: bool) {
         self.recording = false;
         if undo {
@@ -138,6 +164,7 @@ impl Memory {
                     *slot = Some(*value);
                 }
             }
+            self.picks.clone_from(&self.picks_held);
         }
         self.undo = [None; UNDO];
     }

@@ -1,9 +1,10 @@
 //! Several tasks of one run waited on as one: all of them, or the first.
 
-use super::tasks::{Kind, Member};
+use super::tasks::{Kind, Member, Waiting};
 use super::{CancelReason, GroupMode, Outcome, Payload, TaskError};
 use crate::identity::{AbilityHandle, ActivationId, TaskId};
-use crate::world::World;
+use crate::world::{World, lend};
+use std::rc::Rc;
 
 impl World {
     /// Wait for several tasks of one run as one. Their own wakes are not told.
@@ -39,13 +40,11 @@ impl World {
         if wanted.is_empty() || !unique || !wanted.iter().all(fits) {
             return Err(TaskError::Members);
         }
-        let members = wanted
-            .iter()
-            .map(|&id| Member {
-                id,
-                succeeded: None,
-            })
-            .collect();
+        let mut members = lend(&mut self.scratch.members);
+        members.extend(wanted.iter().map(|&id| Member {
+            id,
+            succeeded: None,
+        }));
         let group = self.register(handle, index, activation, Kind::Group { mode, members })?;
         for &member in wanted {
             match self.task_mut(member) {
@@ -95,7 +94,7 @@ impl World {
             _ => CancelReason::Manual,
         };
         if mode == GroupMode::Any && succeeded {
-            let payload = Box::new(seen);
+            let payload = self.shared_winner(seen);
             self.finish_group(group, Payload::Winner { index, payload });
         } else if mode == GroupMode::All && !succeeded {
             self.cancel_task(group, reason, true);
@@ -106,6 +105,14 @@ impl World {
         }
     }
 
+    /// What the winner saw, in the room of one nobody reads any more.
+    fn shared_winner(&mut self, seen: Payload) -> Rc<Payload> {
+        let mut room = self.scratch.winners.take(|| Payload::None);
+        *Rc::make_mut(&mut room) = seen;
+        self.scratch.winners.keep(&room);
+        room
+    }
+
     fn finish_group(&mut self, group: TaskId, payload: Payload) {
         let Some(task) = self.take_task(group) else {
             return;
@@ -114,6 +121,15 @@ impl World {
         match task.group {
             Some(outer) => self.member_settled(outer, group, Outcome::Succeeded, payload),
             None => self.deliver(&task, Outcome::Succeeded, payload),
+        }
+        self.recycle_task(task);
+    }
+
+    /// Keep the room of a task that is over for one to come.
+    pub(super) fn recycle_task(&mut self, task: Waiting) {
+        if let Kind::Group { mut members, .. } = task.kind {
+            members.clear();
+            self.scratch.members.push(members);
         }
     }
 }

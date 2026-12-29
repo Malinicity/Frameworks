@@ -4,7 +4,7 @@ use super::{Callee, Const, Function, Machine, Qual, Table, Timeline, Ty, Variant
 use crate::native::NativeClass;
 use crate::origin::{SiteId, Sites};
 use visual::graph::SymbolId;
-use visual::semantic::{Hint, Holding, Requirement};
+use visual::semantic::{Hint, Holding, NativeSort, Requirement};
 
 /// The class that holds the functions of one document that belong to no class.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -97,6 +97,9 @@ pub struct Class {
     pub base: Option<Qual>,
     /// Whether it only exists to be inherited from: nothing is made of it.
     pub is_abstract: bool,
+    /// Whether it is an interface, which classes that inherit from none of one
+    /// another can have.
+    pub is_interface: bool,
     /// The interfaces it has, with those of what it inherits.
     pub implements: Vec<Qual>,
     /// The classes an instance of it may be of, itself among them. Each is
@@ -117,6 +120,26 @@ pub struct Class {
     pub site: SiteId,
 }
 
+/// The rows the ability graphs name, of each table, in the order their places
+/// count.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RuleNames {
+    pub effects: Vec<String>,
+    pub tags: Vec<String>,
+    pub attributes: Vec<String>,
+}
+
+impl RuleNames {
+    /// The rows of the table of this structure.
+    pub fn of(&self, table: &str) -> &[String] {
+        match table {
+            "Effect" => &self.effects,
+            "Attribute" => &self.attributes,
+            _ => &self.tags,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Program {
     /// Whether it works in the Godot editor and not in the game.
@@ -131,6 +154,13 @@ pub struct Program {
     pub enumerations: Vec<Enumeration>,
     pub tables: Vec<Table>,
     pub classes: Vec<Class>,
+    /// The classes that are graphs of abilities: structs of the core's trait,
+    /// not classes of the engine.
+    pub abilities: Vec<Qual>,
+    /// What the nodes of those graphs name by its place.
+    pub rules: RuleNames,
+    /// The pure functions that the tables of the rules name.
+    pub(crate) calculations: Vec<crate::calculations::Calculation>,
     /// What the program names of the engine.
     pub natives: Vec<NativeClass>,
     pub functions: Vec<Function>,
@@ -185,6 +215,13 @@ impl Program {
         all.find(|held| held.id == id)
     }
 
+    /// The name of `id` in the engine, when another extension gave it its
+    /// class, which the binding then has no type for.
+    pub fn extension_class(&self, id: Qual) -> Option<&str> {
+        let held = self.native(id)?;
+        matches!(held.sort, NativeSort::Script { .. }).then_some(held.name.as_str())
+    }
+
     /// How an object of the class stays alive.
     pub fn holding(&self, id: Qual) -> Holding {
         match (self.class(id), self.native(id)) {
@@ -204,7 +241,13 @@ impl Program {
 
     /// The classes that are generated.
     pub fn built(&self) -> impl Iterator<Item = &Class> + Clone {
-        self.classes.iter().filter(|class| !class.is_abstract)
+        let plain = |class: &&Class| !class.is_abstract && !self.abilities.contains(&class.id);
+        self.classes.iter().filter(plain)
+    }
+
+    /// Whether the class is a graph of an ability.
+    pub fn is_ability(&self, id: Qual) -> bool {
+        self.abilities.contains(&id)
     }
 
     /// The declared function `id` as `class` runs it.

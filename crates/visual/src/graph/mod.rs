@@ -43,8 +43,8 @@ pub use refer::Refer;
 pub use relation::Relation;
 pub use send::Audience;
 pub use service::{
-    About, Carried, DAMAGED, Link as Carrier, MISSING, Moved, NEWER, Part, Service, Severity,
-    Space, Until,
+    AbilityEvent, AbilityNode, AbilityPart, AbilityShape, About, Carried, DAMAGED, Link as Carrier,
+    MISSING, Moved, NEWER, Part, Service, Severity, Space, Until,
 };
 pub use session::{
     Broken, Cause, Counters, DisconnectScope, EdgeRecord, Edit, End, FrameRecord, GraphData,

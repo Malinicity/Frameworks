@@ -30,7 +30,7 @@ pub enum Msg {
     /// A word chosen for a field, which takes effect at once.
     Set(TreeField, &'static str),
     /// Choices made from a list take effect at once.
-    Row(TreeField, u32),
+    Row(TreeField, String),
     When(usize, &'static str),
     To(usize, u16),
     Priority(usize, RulePriority),
@@ -42,7 +42,7 @@ pub enum Msg {
     TypeVariable(usize, VariablePart, String),
     CommitVariable(usize, VariablePart),
     /// The row a variable is read from, chosen by its name.
-    PickSource(usize, VariablePart, u32),
+    PickSource(usize, VariablePart, String),
     /// The variable the open state needs, or none.
     PickNeeds(Option<u16>),
     /// A task that sets a variable.

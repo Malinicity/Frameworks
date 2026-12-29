@@ -10,7 +10,8 @@ impl Writer {
             Held::Table(table) => {
                 self.word("table ").number(content.id.number()).word(" ");
                 self.text(&content.name);
-                self.word(" of=").number(table.of.number()).line();
+                self.word(" of=").number(table.of.number());
+                self.source(&table.source).line();
                 for row in &table.rows {
                     self.word("row ").text(&row.name).typed(&row.value).line();
                 }

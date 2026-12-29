@@ -49,9 +49,9 @@ impl Studio {
                 state.score.word(),
                 pick,
             ));
-            match state.score {
+            match &state.score {
                 TreeScore::None => {}
-                TreeScore::Variable(variable) => {
+                &TreeScore::Variable(variable) => {
                     let numbers = offered(tree, false, TreeValue::is_number);
                     let pick = move |to: Option<u16>| {
                         let to = match to {
@@ -68,7 +68,7 @@ impl Studio {
                     ));
                 }
                 TreeScore::Attribute(row) => {
-                    let stands = Some((("Attribute", 1), row));
+                    let stands = Some((("Attribute", 1), row.clone()));
                     let part = TreeField::Scored;
                     line = line.push(self.row_input(state, "Attribute", part, stands));
                 }

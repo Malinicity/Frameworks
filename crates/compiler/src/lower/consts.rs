@@ -3,13 +3,13 @@
 use super::doc::Doc;
 use crate::ir::Const;
 use crate::refusal::Refusal;
-use visual::graph::{Element, Key, Literal, SymbolId};
+use visual::graph::{DataType, Element, Key, Literal, SymbolId};
 
-const fn element(of: Element) -> visual::graph::DataType {
+const fn element(of: Element) -> DataType {
     of.ty()
 }
 
-const fn key(of: Key) -> visual::graph::DataType {
+const fn key(of: Key) -> DataType {
     of.ty()
 }
 
@@ -81,4 +81,46 @@ fn record(
         fields.push(constant_within(doc, value, depth)?);
     }
     Ok(Const::Record(doc.qual(of), fields))
+}
+
+/// What a lookup or a read that finds nothing gives: every field at its
+/// default, and where it declares none, the first case of its enumeration or
+/// no object.
+pub(super) fn unfound(doc: &Doc<'_>, value: &Literal) -> Literal {
+    match value {
+        Literal::Absent(DataType::Object(of)) => Literal::Null(*of),
+        Literal::Absent(DataType::Enum(of)) => {
+            let held = doc.symbols().enumeration(*of);
+            let first = held.and_then(|held| held.cases.first());
+            first.map_or_else(
+                || value.clone(),
+                |case| Literal::Case {
+                    of: *of,
+                    case: case.id,
+                },
+            )
+        }
+        Literal::Record { of, fields } => {
+            let Some(held) = doc.symbols().structure(*of) else {
+                return value.clone();
+            };
+            // A record lists the fields that differ from their defaults.
+            let mut said: Vec<_> = held
+                .fields
+                .iter()
+                .filter_map(|field| {
+                    let given = fields.iter().find(|(id, _)| *id == field.id);
+                    let stored = given.map_or(&field.default, |(_, held)| held);
+                    let whole = unfound(doc, stored);
+                    (whole != field.default).then_some((field.id, whole))
+                })
+                .collect();
+            said.sort_by_key(|(id, _)| *id);
+            Literal::Record {
+                of: *of,
+                fields: said.into(),
+            }
+        }
+        _ => value.clone(),
+    }
 }

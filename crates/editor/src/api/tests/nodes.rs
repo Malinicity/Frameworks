@@ -73,6 +73,14 @@ impl Desk {
         self.done("edit_document", &self.batch("", edits)?)
     }
 
+    /// Why the edits are refused.
+    pub(super) fn refused_with(&self, edits: &str) -> Result<String, Box<dyn Error>> {
+        let answer = self.asked("edit_document", &self.batch("", edits)?)?;
+        let refusal = answer.get("refusal").ok_or("it was taken")?;
+        let message = refusal.get("message").and_then(Json::text);
+        Ok(message.ok_or("no message")?.to_string())
+    }
+
     /// The refusal of adding `kind` to `graph` in a dry run, as its code and
     /// its message.
     pub(super) fn refused(
@@ -255,5 +263,70 @@ fn an_undo_reports_only_what_it_takes_away() -> Outcome {
     let lost = [("graphs", 1), ("body_nodes", 1)];
     let lost = lost.map(|(name, amount)| (String::from(name), amount));
     assert_eq!(removed(&back)?, Vec::from(lost));
+    Ok(())
+}
+
+#[test]
+fn a_class_is_marked_as_the_graph_of_an_ability_and_back() -> Outcome {
+    let desk = desk()?;
+    let written = || fs::read_to_string(desk.scratch.file("a.fwdoc"));
+    let before = written()?;
+    let edits = r#"{"op":"add_symbol","sort":"class","name":"Strike","as":"strike"},
+        {"op":"set_symbol","symbol":"@strike","ability":true}"#;
+    desk.done("edit_document", &desk.batch(r#","upgrade":true"#, edits)?)?;
+    let marked = written()?;
+    assert_ne!(before, marked);
+    let held = visual::document::decode(&marked).map_err(|error| error.problem.message())?;
+    let classes = &held.symbols.classes;
+    let strike = classes.iter().find(|class| &*class.name == "Strike");
+    assert!(strike.is_some_and(|class| class.ability), "{marked}");
+    Ok(())
+}
+
+#[test]
+fn a_name_that_is_refused_says_what_it_would_repeat() -> Outcome {
+    let desk = desk()?;
+    desk.edited(r#"{"op":"set_signature","symbol":2,"outputs":[{"name":"hit","type":"bool"}]}"#)?;
+    let edit = r#"{"op":"add_symbol","sort":"signal","name":"hit","owner":0}"#;
+    let message = desk.refused_with(edit)?;
+    assert!(
+        message.contains(r#"(signal "hit" and result "hit" of Door.open)"#),
+        "{message}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_function_of_a_base_class_of_the_same_document_is_overridden() -> Outcome {
+    let desk = desk()?;
+    desk.edited(
+        r#"{"op":"add_symbol","sort":"class","name":"Base","as":"base"},
+        {"op":"add_symbol","sort":"function","name":"swing","owner":"@base"},
+        {"op":"add_symbol","sort":"class","name":"Gate","as":"gate"},
+        {"op":"set_symbol","symbol":"@gate","base":"@base"}"#,
+    )?;
+    let receipt = desk.edited(
+        r#"{"op":"add_symbol","sort":"class","name":"Wing","as":"wing"},
+        {"op":"add_symbol","sort":"function","name":"turn","owner":"@wing","as":"turn"},
+        {"op":"add_symbol","sort":"class","name":"Flap","as":"flap"},
+        {"op":"set_symbol","symbol":"@flap","base":"@wing"},
+        {"op":"add_symbol","sort":"function","owner":"@flap","overrides":"@turn"}"#,
+    )?;
+    let written = receipt.write().ok_or("not written")?;
+    assert!(found(&receipt, "diagnostics").is_empty(), "{written}");
+    let graphs = desk.done("list_graphs", r#"{"path":"a.fwdoc"}"#)?;
+    let graphs = graphs.write().ok_or("not written")?;
+    assert!(graphs.contains("Flap.turn"), "{graphs}");
+    // A second declaration under that name is still taken, unless it overrides.
+    let said = desk.refused_with(
+        r#"{"op":"add_symbol","sort":"class","name":"Hatch","as":"hatch"},
+        {"op":"add_symbol","sort":"class","name":"Lid","as":"lid"},
+        {"op":"add_symbol","sort":"function","name":"shut","owner":"@lid"},
+        {"op":"set_symbol","symbol":"@hatch","base":"@lid"},
+        {"op":"add_symbol","sort":"function","name":"shut","owner":"@hatch"}"#,
+    )?;
+    assert!(said.contains("already declared"), "{said}");
+    let validated = desk.done("validate", r#"{"path":"a.fwdoc"}"#)?;
+    assert_eq!(validated.get("compiles"), Some(&Json::Bool(true)));
     Ok(())
 }

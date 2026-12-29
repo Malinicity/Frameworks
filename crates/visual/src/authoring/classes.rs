@@ -166,6 +166,14 @@ impl Authoring {
         })
     }
 
+    pub(super) fn set_ability(
+        &self,
+        class: SymbolId,
+        ability: bool,
+    ) -> Result<Draft, StructureError> {
+        self.with_class(class, |item| item.ability = ability)
+    }
+
     /// Give `member`, which `class` inherits, another beginning in it, or
     /// the one it has where it is declared.
     pub(super) fn set_start(

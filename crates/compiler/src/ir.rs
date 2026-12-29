@@ -15,14 +15,14 @@ pub use constant::Const;
 pub use contents::{Curved, Fed, Machine, Moment, Root, Table, Timeline, Told, Widget, WidgetCall};
 
 pub use program::{
-    Case, Class, Enumeration, Field, Library, Member, Program, Saved, Shown, Signal, SignalId,
-    Structure,
+    Case, Class, Enumeration, Field, Library, Member, Program, RuleNames, Saved, Shown, Signal,
+    SignalId, Structure,
 };
 
 use crate::aid::Aid;
 use crate::native::Native;
 use crate::origin::SiteId;
-use visual::graph::{Builtin, Operation, Operator, Relation, SymbolId};
+use visual::graph::{AbilityEvent, AbilityNode, Builtin, Operation, Operator, Relation, SymbolId};
 use visual::semantic::{Holding, Remote};
 
 /// A declaration of one of the documents of the compilation.
@@ -195,6 +195,8 @@ pub enum Awaited {
     },
     /// The end of a job of the engine, which the wait starts.
     End { what: Aid, args: Vec<Atom> },
+    /// Something an ability waits for in the world of the core.
+    Ability { node: AbilityNode, args: Vec<Atom> },
 }
 
 /// What wakes a part of a handler besides its time.
@@ -203,6 +205,7 @@ pub enum Woken {
     Time,
     Signal(SignalId),
     End,
+    Ability(AbilityNode),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -386,6 +389,8 @@ pub enum Variant {
     /// The body that runs when `signal` reaches the instance. `index` counts
     /// the handlers of the declaring function.
     Handler { index: u32, signal: SignalId },
+    /// What an ability does at an event of the core, counted with the handlers.
+    Event { index: u32, event: AbilityEvent },
     /// What runs at a moment of a timeline, counted with the handlers.
     Moment {
         index: u32,

@@ -135,3 +135,26 @@ fn two_files_made_into_one_are_copied_once() -> Made<()> {
     scene(&project, &copy, "res://top.tscn")?;
     Ok(())
 }
+
+#[test]
+fn a_bus_layout_named_by_identity_is_laid_where_the_engine_looks() -> Made<()> {
+    let layout =
+        "[gd_resource type=\"AudioBusLayout\" format=3 uid=\"uid://bbuses\"]\n[resource]\n";
+    let (project, copy) = folders(
+        "builder-unit-scratch-buses",
+        &[
+            (
+                "project.godot",
+                "[audio]\n\nbuses/default_bus_layout=\"uid://bbuses\"\n",
+            ),
+            ("sound/buses.tres", layout),
+            ("top.tscn", "[gd_scene format=3]\n"),
+        ],
+    )?;
+    scene(&project, &copy, "res://top.tscn")?;
+    assert_eq!(
+        fs::read_to_string(copy.join("default_bus_layout.tres"))?,
+        layout
+    );
+    Ok(())
+}

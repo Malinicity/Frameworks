@@ -126,6 +126,28 @@ impl<T: Inherits<RefCounted>> From<Option<Gd<T>>> for Held {
     }
 }
 
+/// A new object of the class an extension gave the engine under `class`, as
+/// the engine class `T` it extends. A class the engine cannot instantiate fails.
+pub fn made<T: Inherits<Object>>(class: &str, site: u32) -> Outcome<Gd<T>> {
+    let classes = godot::classes::ClassDb::singleton();
+    let name = StringName::from(class);
+    if classes.can_instantiate(&name)
+        && let Ok(object) = classes.instantiate(&name).try_to::<Gd<Object>>()
+    {
+        match object.try_cast::<T>() {
+            Ok(object) => return Ok(object),
+            // Of another base than the one taken: nothing is left of it.
+            Err(other) => {
+                if other.clone().try_cast::<RefCounted>().is_err() {
+                    other.free();
+                }
+            }
+        }
+    }
+    let said = ["the engine cannot create an object of the class ", class].concat();
+    Err(crate::support::failed(&said, site))
+}
+
 /// Whether `reference` names an object that exists.
 pub fn is_valid(reference: impl Reference) -> bool {
     reference.id().is_some_and(InstanceId::lookup_validity)

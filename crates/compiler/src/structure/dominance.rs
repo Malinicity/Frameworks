@@ -2,6 +2,7 @@
 
 use super::successors_of;
 use crate::ir::{BlockId, Function};
+use crate::limits::Bound;
 use crate::limits::Left;
 use crate::refusal::{Reason, Refusal};
 use std::collections::{BTreeMap, BTreeSet};
@@ -50,7 +51,7 @@ pub(super) fn dominators(
             let mut chosen: Option<BlockId> = None;
             for pred in preds.get(block).into_iter().flatten() {
                 if !data.take(1) {
-                    return Err(Refusal::new(Reason::TooLarge));
+                    return Err(Refusal::new(Reason::TooLarge(Bound::Analysis)));
                 }
                 if !idom.contains_key(pred) {
                     continue;

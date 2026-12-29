@@ -6,6 +6,7 @@ use crate::queries::Unseen;
 use crate::runner::StateTreeRunner;
 use crate::show::{self, Mark};
 use crate::{fail, queries};
+use gas_godot::Tell;
 use godot::classes::Node;
 use godot::prelude::*;
 use states_core::StateId;
@@ -33,6 +34,8 @@ impl Seek {
 /// What a query of this runner last came to; nothing when it could not look.
 pub(crate) struct Answer {
     name: &'static str,
+    /// The name as `query_answered` hands it over.
+    said: GString,
     outcome: Option<Outcome>,
     points: Vec<Point>,
 }
@@ -65,8 +68,8 @@ impl StateTreeRunner {
         if let Err(why) = self.look(Some((state, task)), name, into) {
             why.tell("a state", name);
             self.answer(state, task, false);
-            self.keep(name, None, None);
-            self.heard.push((name, false));
+            let said = self.keep(name, None, None);
+            self.heard.push((said, false));
         }
     }
 
@@ -173,7 +176,7 @@ impl StateTreeRunner {
                 let volume = code.space() == Space::Volume;
                 self.show_places(seen, code, points, volume);
             }
-            self.keep(name, outcome, points);
+            let said = self.keep(name, outcome, points);
             let best = points.and_then(<[Point]>::first);
             if let Some((into, best)) = into.zip(best) {
                 self.keep_place(into, best.at);
@@ -181,25 +184,34 @@ impl StateTreeRunner {
             if let Some((state, task)) = asker {
                 self.answer(state, task, found);
             }
-            self.heard.push((name, found));
+            self.heard.push((said, found));
         }
     }
 
-    fn keep(&mut self, name: &'static str, outcome: Option<Outcome>, points: Option<&[Point]>) {
+    /// Keeps what the query of `name` came to, and answers its name as it is told.
+    fn keep(
+        &mut self,
+        name: &'static str,
+        outcome: Option<Outcome>,
+        points: Option<&[Point]>,
+    ) -> GString {
         if !self.found.iter().any(|held| held.name == name) {
             self.found.push(Answer {
                 name,
+                said: GString::from(name),
                 outcome,
                 points: Vec::with_capacity(MAX_POINTS),
             });
         }
-        if let Some(held) = self.found.iter_mut().find(|held| held.name == name) {
-            held.outcome = outcome;
-            held.points.clear();
-            if let Some(points) = points {
-                held.points.extend_from_slice(points);
-            }
+        let Some(held) = self.found.iter_mut().find(|held| held.name == name) else {
+            return GString::new();
+        };
+        held.outcome = outcome;
+        held.points.clear();
+        if let Some(points) = points {
+            held.points.extend_from_slice(points);
         }
+        held.said.clone()
     }
 
     fn show_places(
@@ -276,9 +288,9 @@ impl StateTreeRunner {
             if self.turn != turn {
                 break;
             }
-            self.signals()
-                .query_answered()
-                .emit(&GString::from(name), found);
+            self.tell(self.signals_named.query_answered.clone(), |_| {
+                [name.to_variant(), found.to_variant()]
+            });
         }
         // Keep the room for the next ones.
         if self.heard.is_empty() {

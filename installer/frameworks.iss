@@ -3,8 +3,8 @@
 ; asked of the editor itself (`editor requirements`), so there is one check and it
 ; is written in Rust. Build it with `cargo xtask installer`.
 ;
-; Running it again repairs or upgrades: only what is missing is downloaded. Each
-; requirement it installs is written to installed.txt, which the uninstaller reads.
+; Running it again repairs or upgrades: only what is missing is downloaded. What it
+; adds is written to installed.txt, and the uninstaller removes nothing else.
 
 #ifndef Version
   #error Build the installer with: cargo xtask installer
@@ -16,6 +16,8 @@
 #define Engine "4.8-stable"
 #define EngineHash "a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001"
 #define Workload "Microsoft.VisualStudio.Workload.VCTools"
+#define Proxies "cargo cargo-clippy cargo-fmt cargo-miri clippy-driver rls rust-analyzer rust-gdb rust-gdbgui rust-lldb rustc rustdoc rustfmt rustup"
+#define RustupEntry "Software\Microsoft\Windows\CurrentVersion\Uninstall\Rustup"
 
 [Setup]
 AppId={{6B1C8E7A-2F4D-4B9A-9C3E-5A7D1E0F8B21}
@@ -77,6 +79,30 @@ var
   { The report of the editor, and the folder it was asked about. }
   Report, Asked: String;
   Reboot: Boolean;
+
+{ One Windows call, to set a variable and, with no value, to unset it. }
+function SetVariable(const Name, Value: String): Boolean;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+function UnsetVariable(const Name: String; Value: Cardinal): Boolean;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+
+procedure Restore(const Name, Value: String);
+begin
+  if Value = '' then UnsetVariable(Name, 0) else SetVariable(Name, Value);
+end;
+
+{ The folder the variable names, else the usual one of the user, as rustup does. }
+function HomeOf(const Name, Usual: String): String;
+begin
+  Result := GetEnv(Name);
+  if Result = '' then Result := GetEnv('USERPROFILE') + '\' + Usual;
+  Result := ExpandFileName(Result);
+end;
+
+function CargoHome: String;
+begin Result := HomeOf('CARGO_HOME', '.cargo'); end;
+
+#include "record.iss"
 
 procedure Look;
 var
@@ -203,21 +229,6 @@ begin
       IDYES) = IDYES;
 end;
 
-{ One line of installed.txt for each thing this installer put here. }
-procedure Note(const Line: String);
-var
-  Held: String;
-  Lines: TArrayOfString;
-  I: Integer;
-begin
-  Held := ExpandConstant('{app}\installed.txt');
-  if LoadStringsFromFile(Held, Lines) then
-    for I := 0 to GetArrayLength(Lines) - 1 do
-      if Lines[I] = Line then
-        exit;
-  SaveStringToFile(Held, Line + #13#10, True);
-end;
-
 function Ran(const What, Path, Params: String): Boolean;
 var
   Code: Integer;
@@ -271,27 +282,112 @@ begin
     Note('buildtools ' + BuildTools);
 end;
 
+{ rustup, and what of it is ours, noted as soon as it is in: Setup may be stopped
+  later. In a .cargo that was there, only the programs it adds are noted. A failed
+  run claims nothing: what appears there afterwards is the user's. }
+procedure InstallRustup;
+var
+  Names: TArrayOfString;
+  Absent: array of Boolean;
+  Bin, Rustup: String;
+  HadEntry, HadCargo, HadRustup, Ours: Boolean;
+  I: Integer;
+begin
+  HadEntry := RegKeyExists(HKEY_CURRENT_USER, '{#RustupEntry}');
+  HadCargo := DirExists(CargoHome);
+  Rustup := HomeOf('RUSTUP_HOME', '.rustup');
+  HadRustup := DirExists(Rustup);
+  Names := StringSplit('{#Proxies}', [' '], stExcludeEmpty);
+  Bin := CargoHome + '\bin\';
+  SetArrayLength(Absent, GetArrayLength(Names));
+  for I := 0 to GetArrayLength(Names) - 1 do
+    Absent[I] := not FileExists(Bin + Names[I] + '.exe');
+  if not Ran('Installing rustup', ExpandConstant('{tmp}\rustup-init.exe'),
+    '-y --default-toolchain none --profile minimal --no-modify-path') then
+    exit;
+  if Claimable('RUSTUP_HOME') and not HadRustup and DirExists(Rustup) then
+    Claim('rustuphome ' + Rustup);
+  if not Claimable('CARGO_HOME') then
+    exit;
+  Ours := False;
+  if not HadCargo then
+  begin
+    Ours := DirExists(Bin);
+    if Ours then Claim('cargohome ' + CargoHome);
+  end
+  else
+    for I := 0 to GetArrayLength(Names) - 1 do
+      if Absent[I] and FileExists(Bin + Names[I] + '.exe') then
+      begin
+        Claim('proxy ' + Bin + Names[I] + '.exe');
+        Ours := True;
+      end;
+  if Ours and not HadEntry and RegKeyExists(HKEY_CURRENT_USER, '{#RustupEntry}') then
+    Claim('appentry ' + CargoHome);
+end;
+
+{ The toolchain alone, by the command Prepare would run, so that it can be marked
+  before the long steps. Prepare tries again and tells what failed. }
+procedure InstallToolchain;
+var
+  Rustup: String;
+  Code: Integer;
+begin
+  Rustup := CargoHome + '\bin\rustup.exe';
+  if not FileExists(Rustup) then
+    exit;
+  WizardForm.StatusLabel.Caption := 'Installing Rust 1.100.1...';
+  Exec(Rustup, 'toolchain install {#Toolchain} --profile minimal --no-self-update', '',
+    SW_SHOW, ewWaitUntilTerminated, Code);
+end;
+
+{ The toolchain and a first graph. Godot writes under APPDATA and LOCALAPPDATA: for
+  this run they are a temporary folder, and Frameworks' folder is named apart. }
+procedure Prepare;
+var
+  Roaming, Local, State, Aside: String;
+begin
+  Roaming := GetEnv('APPDATA');
+  Local := GetEnv('LOCALAPPDATA');
+  State := GetEnv('FRAMEWORKS_STATE');
+  Aside := ExpandConstant('{tmp}\engine');
+  ForceDirectories(Aside);
+  if State = '' then SetVariable('FRAMEWORKS_STATE', Local + '\Frameworks');
+  SetVariable('APPDATA', Aside);
+  SetVariable('LOCALAPPDATA', Aside);
+  Ran('Preparing Rust and building a first graph', ExpandConstant('{app}\editor.exe'),
+    'requirements prepare');
+  Restore('APPDATA', Roaming);
+  Restore('LOCALAPPDATA', Local);
+  Restore('FRAMEWORKS_STATE', State);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Rustup, Toolchain: String;
+  HadToolchain, Ours: Boolean;
 begin
   if CurStep <> ssPostInstall then
     exit;
   { Before rustup, which looks for a linker as it installs. }
-  if Wants('msvc') then
-    InstallBuildTools;
-  if Wants('rustup') then
+  if Wants('msvc') then InstallBuildTools;
+  Rustup := HomeOf('RUSTUP_HOME', '.rustup');
+  Toolchain := Rustup + '\toolchains\{#Toolchain}';
+  { A toolchain that is here now is the user's: only one that appears is noted. }
+  HadToolchain := DirExists(Toolchain);
+  if Wants('rustup') then InstallRustup;
+  if not (Wants('toolchain') or Wants('msvc') or Wants('godot')) then
+    exit;
+  Ours := Claimable('RUSTUP_HOME') and not HadToolchain;
+  if Ours then
   begin
-    Note('rustup');
-    Ran('Installing rustup', ExpandConstant('{tmp}\rustup-init.exe'),
-      '-y --default-toolchain none --profile minimal --no-modify-path');
+    { Pending: with no marker in a toolchain, this line removes nothing. }
+    Note('toolchain ' + Rustup);
+    InstallToolchain;
+    if DirExists(Toolchain) then Claim('toolchain ' + Rustup);
   end;
-  { The toolchain, what games are built from, and a first graph built and loaded. }
-  if Wants('toolchain') or Wants('msvc') or Wants('godot') then
-  begin
-    if Lacks('rustup') or Lacks('rust') then
-      Note('toolchain');
-    Ran('Preparing Rust and building a first graph', ExpandConstant('{app}\editor.exe'),
-      'requirements prepare');
-  end;
+  Prepare;
+  if Ours and DirExists(Toolchain) then Claim('toolchain ' + Rustup);
 end;
 
 function NeedRestart: Boolean;
@@ -299,69 +395,4 @@ begin
   Result := Reboot;
 end;
 
-function CargoHome: String;
-begin
-  Result := GetEnv('CARGO_HOME');
-  if Result = '' then
-    Result := GetEnv('USERPROFILE') + '\.cargo';
-end;
-
-{ A line of installed.txt, as the user reads it. }
-function Shown(const Line: String): String;
-begin
-  if Line = 'toolchain' then
-    Result := 'The Rust toolchain {#Toolchain}'
-  else if Line = 'rustup' then
-    Result := 'rustup, with everything in your .cargo and .rustup folders'
-  else if Pos('buildtools ', Line) = 1 then
-    Result := 'Visual Studio Build Tools in ' + Copy(Line, 12, Length(Line))
-  else if Pos('workload ', Line) = 1 then
-    Result := 'The C++ workload added to ' + Copy(Line, 10, Length(Line))
-  else
-    Result := Line;
-end;
-
-procedure Remove(const Line: String);
-var
-  Rustup, Installer: String;
-  Code: Integer;
-begin
-  Rustup := CargoHome + '\bin\rustup.exe';
-  Installer := ExpandConstant('{commonpf32}\Microsoft Visual Studio\Installer\setup.exe');
-  if Line = 'toolchain' then
-    Exec(Rustup, 'toolchain uninstall {#Toolchain}', '', SW_SHOW, ewWaitUntilTerminated, Code)
-  else if Line = 'rustup' then
-    Exec(Rustup, 'self uninstall -y', '', SW_SHOW, ewWaitUntilTerminated, Code)
-  else if Pos('buildtools ', Line) = 1 then
-    ShellExec('runas', Installer, 'uninstall --installPath "' + Copy(Line, 12, Length(Line)) +
-      '" --passive --norestart', '', SW_SHOW, ewWaitUntilTerminated, Code)
-  else if Pos('workload ', Line) = 1 then
-    ShellExec('runas', Installer, 'modify --installPath "' + Copy(Line, 10, Length(Line)) +
-      '" --remove {#Workload} --passive --norestart', '', SW_SHOW, ewWaitUntilTerminated, Code);
-end;
-
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var
-  Lines: TArrayOfString;
-  Listed: String;
-  I: Integer;
-begin
-  if CurUninstallStep <> usUninstall then
-    exit;
-  if LoadStringsFromFile(ExpandConstant('{app}\installed.txt'), Lines) then
-  begin
-    Listed := '';
-    for I := 0 to GetArrayLength(Lines) - 1 do
-      Listed := Listed + '- ' + Shown(Lines[I]) + #13#10;
-    if SuppressibleMsgBox('This installer also installed:' + #13#10#13#10 + Listed + #13#10 +
-      'Remove them too? Anything else that has used them since will stop working.',
-      mbConfirmation, MB_YESNO, IDYES) = IDYES then
-      for I := GetArrayLength(Lines) - 1 downto 0 do
-        Remove(Lines[I]);
-  end;
-  DeleteFile(ExpandConstant('{app}\installed.txt'));
-  if SuppressibleMsgBox('Also delete the preferences, recovery drafts and build results of ' +
-    'Frameworks? Your projects are not touched.', mbConfirmation,
-    MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
-    DelTree(ExpandConstant('{localappdata}\Frameworks'), True, True, True);
-end;
+#include "uninstall.iss"

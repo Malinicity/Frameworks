@@ -1,0 +1,268 @@
+//! The rules an ability graph names and what its nodes do to the world.
+
+use super::Graph;
+use crate::support::{self, Outcome};
+use gas_core::identity::{AttributeId, EntityId};
+use gas_core::signals::{CueParams, EventData};
+use gas_core::effects::{EffectDefinition, EffectQuery, EffectSpec};
+use gas_core::tags::{Operator, TagId, TagQuery, TagQueryExpression};
+use gas_core::world::{AbilityCx, CommitStatus};
+use godot::obj::Gd;
+use std::cell::Cell;
+use std::rc::Rc;
+
+/// The rules of the game the graphs name, each at the place the graphs know it
+/// by, found when the abilities were declared.
+pub struct Env {
+    effects: Vec<Rc<EffectDefinition>>,
+    tags: Vec<TagId>,
+    attributes: Vec<AttributeId>,
+    /// The effects whose asset tags are each tag or under it, built once.
+    tagged: Vec<Rc<EffectQuery>>,
+    every: Rc<EffectQuery>,
+    /// The spec of the last application with values, kept for the room of its list.
+    spare: Cell<Option<EffectSpec>>,
+}
+
+/// What `declared` holds for each of `names`, in their order.
+fn placed<T: Clone>(names: &[&str], declared: &[(&str, T)]) -> Option<Vec<T>> {
+    let found = |name: &&str| {
+        let held = declared.iter().find(|held| held.0 == *name);
+        held.map(|held| held.1.clone())
+    };
+    names.iter().map(found).collect()
+}
+
+fn missing(site: u32) -> support::Fault {
+    support::failed("An ability names a row of the rules that is no longer in its table.", site)
+}
+
+impl Env {
+    /// None when a row a graph names was not declared.
+    pub fn new(
+        effects: &[(&str, Rc<EffectDefinition>)],
+        tags: &[(&str, TagId)],
+        attributes: &[(&str, AttributeId)],
+    ) -> Option<Self> {
+        let tags = placed(&crate::classes::ABILITY_TAGS, tags)?;
+        let tagged = tags.iter().map(|tag| {
+            let mut query = EffectQuery::default();
+            query.asset_tags = TagQuery::new(TagQueryExpression {
+                operator: Operator::AnyOf,
+                tags: vec![*tag],
+                expressions: Vec::new(),
+            });
+            Rc::new(query)
+        });
+        Some(Self {
+            effects: placed(&crate::classes::ABILITY_EFFECTS, effects)?,
+            attributes: placed(&crate::classes::ABILITY_ATTRIBUTES, attributes)?,
+            tagged: tagged.collect(),
+            every: Rc::new(EffectQuery::default()),
+            spare: Cell::new(None),
+            tags,
+        })
+    }
+
+    pub(super) fn tag(&self, at: usize, site: u32) -> Outcome<TagId> {
+        self.tags.get(at).copied().ok_or_else(|| missing(site))
+    }
+
+    pub(super) fn attribute(&self, at: usize, site: u32) -> Outcome<AttributeId> {
+        self.attributes.get(at).copied().ok_or_else(|| missing(site))
+    }
+
+    /// The effects with the asset tag, or all of them when none is named.
+    pub(super) fn effects(&self, tag: Option<usize>, site: u32) -> Outcome<Rc<EffectQuery>> {
+        let query = match tag {
+            Some(at) => self.tagged.get(at),
+            None => Some(&self.every),
+        };
+        query.map(Rc::clone).ok_or_else(|| missing(site))
+    }
+}
+
+/// What the nodes of a graph are told apart from their values: its rules and
+/// who the event that woke it was about.
+fn held<G: Graph>(own: &Gd<G>) -> (Rc<Env>, Option<EntityId>) {
+    let graph = own.bind();
+    let run = graph.held();
+    (Rc::clone(&run.env), run.target)
+}
+
+fn whom(cx: &AbilityCx<'_>, target: Option<EntityId>, to_target: bool) -> Option<EntityId> {
+    let who = if to_target {
+        target
+    } else {
+        Some(cx.entity())
+    };
+    who.filter(|id| cx.world.contains(*id))
+}
+
+/// Pay the costs and start the cooldown. False when it was refused or the run ended.
+pub fn commit(cx: &mut AbilityCx<'_>) -> bool {
+    cx.is_current() && cx.commit().status == CommitStatus::Success && cx.is_current()
+}
+
+pub fn end(cx: &mut AbilityCx<'_>, cancelled: bool) {
+    cx.end(cancelled);
+}
+
+pub fn level(cx: &AbilityCx<'_>) -> f64 {
+    cx.level()
+}
+
+/// The tag and the number of each pin pair that names a tag, checked before
+/// anything is applied.
+fn brought(env: &Env, values: [(Option<usize>, f64); 2], site: u32) -> Outcome<[Option<(TagId, f64)>; 2]> {
+    let mut found = [None; 2];
+    for (held, (tag, value)) in found.iter_mut().zip(values) {
+        let Some(tag) = tag else {
+            if value != 0.0 {
+                return Err(support::failed("An effect was given a value without the tag it goes under.", site));
+            }
+            continue;
+        };
+        if !value.is_finite() {
+            return Err(support::failed("An effect was given a value that is not a finite number.", site));
+        }
+        *held = Some((env.tag(tag, site)?, value));
+    }
+    Ok(found)
+}
+
+/// False when there is nobody to apply it to or the world refused it.
+pub fn apply<G: Graph>(
+    cx: &mut AbilityCx<'_>,
+    own: &Gd<G>,
+    (effect, to_target): (usize, bool),
+    values: [(Option<usize>, f64); 2],
+    site: u32,
+) -> Outcome<bool> {
+    let (env, target) = held(own);
+    let effect = env.effects.get(effect).ok_or_else(|| missing(site))?;
+    let values = brought(&env, values, site)?;
+    let Some(who) = whom(cx, target, to_target) else {
+        return Ok(false);
+    };
+    let (level, source) = (cx.level(), Some(cx.entity()));
+    if values.iter().all(Option::is_none) {
+        return Ok(cx.world.apply(who, source, effect, level).is_ok());
+    }
+    let fresh = cx.world.make_spec(source, effect, level);
+    let mut spec = match env.spare.take() {
+        Some(mut kept) => {
+            kept.clone_from(&fresh);
+            kept
+        }
+        None => fresh,
+    };
+    for (tag, value) in values.into_iter().flatten() {
+        spec.set_by_caller(tag, value);
+    }
+    let applied = cx.world.apply_spec(who, &mut spec).is_ok();
+    // What the world lent this spec goes back at once; its own list keeps its room.
+    spec.clone_from(&cx.world.make_spec(source, effect, level));
+    env.spare.set(Some(spec));
+    Ok(applied)
+}
+
+pub fn cue<G: Graph>(
+    cx: &mut AbilityCx<'_>,
+    own: &Gd<G>,
+    tag: usize,
+    to_target: bool,
+    site: u32,
+) -> Outcome<()> {
+    let (env, target) = held(own);
+    let tag = env.tag(tag, site)?;
+    if !to_target {
+        cx.execute_cue(tag);
+    } else if let Some(who) = whom(cx, target, true) {
+        let at = Some(cx.world.effect_target(who));
+        let params = CueParams::for_target(tag, at, Some(cx.entity()), 0.0);
+        cx.world.execute_cue(who, params);
+    }
+    Ok(())
+}
+
+/// Start a cue on the owner that stops with the run at the latest. A run that
+/// is over adds nothing, as it waits for nothing.
+pub fn add_cue<G: Graph>(
+    cx: &mut AbilityCx<'_>,
+    own: &Gd<G>,
+    tag: usize,
+    site: u32,
+) -> Outcome<()> {
+    let tag = held(own).0.tag(tag, site)?;
+    // No handle: the world also answers with none when cues are suppressed.
+    cx.add_cue(tag);
+    Ok(())
+}
+
+/// Stop the cues of the tag that this run added.
+pub fn remove_cue<G: Graph>(
+    cx: &mut AbilityCx<'_>,
+    own: &Gd<G>,
+    tag: usize,
+    site: u32,
+) -> Outcome<()> {
+    let tag = held(own).0.tag(tag, site)?;
+    loop {
+        let found = cx.cues().find(|held| held.1.tag == tag).map(|held| held.0);
+        match found {
+            Some(handle) if cx.remove_cue(handle) => {}
+            _ => return Ok(()),
+        }
+    }
+}
+
+/// Send a gameplay event, which the graph of that actor answers.
+pub fn send<G: Graph>(
+    cx: &mut AbilityCx<'_>,
+    own: &Gd<G>,
+    (tag, magnitude, to_target): (usize, f64, bool),
+    site: u32,
+) -> Outcome<()> {
+    let (env, target) = held(own);
+    let tag = env.tag(tag, site)?;
+    if let Some(who) = whom(cx, target, to_target) {
+        let mut event = EventData::new(tag);
+        event.instigator = Some(cx.entity());
+        event.magnitude = magnitude;
+        cx.world.send_event(who, event);
+    }
+    Ok(())
+}
+
+pub fn attribute<G: Graph>(
+    cx: &AbilityCx<'_>,
+    own: &Gd<G>,
+    attribute: usize,
+    of_target: bool,
+    site: u32,
+) -> Outcome<f64> {
+    let (env, target) = held(own);
+    let id = env.attribute(attribute, site)?;
+    let who = whom(cx, target, of_target);
+    let value = who.and_then(|who| cx.world.attributes(who)?.current(id));
+    // An actor without the attribute holds none of it.
+    Ok(match value {
+        Some(value) => value,
+        None => 0.0,
+    })
+}
+
+pub fn has_tag<G: Graph>(
+    cx: &AbilityCx<'_>,
+    own: &Gd<G>,
+    tag: usize,
+    of_target: bool,
+    site: u32,
+) -> Outcome<bool> {
+    let (env, target) = held(own);
+    let tag = env.tag(tag, site)?;
+    let who = whom(cx, target, of_target);
+    let held = who.and_then(|who| cx.world.tags(who));
+    Ok(held.is_some_and(|counts| counts.count(tag) > 0))
+}

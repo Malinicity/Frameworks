@@ -1,13 +1,18 @@
 //! What a class is to those that inherit from it, and how it starts what it
 //! inherits itself.
 
-use super::super::Studio;
+use super::super::{Message, Studio};
+use iced::Task;
 use visual::authoring::Refactor;
 use visual::graph::SymbolId;
 
 #[derive(Clone, Debug)]
 pub enum ClassChange {
     Abstract(bool),
+    /// Say whether the class is an ability graph.
+    Ability(bool),
+    /// Give an ability class another function to hold its event nodes.
+    Method,
     /// Say whether the class has an interface.
     Has(SymbolId, bool),
     /// Type the beginning of an inherited variable.
@@ -18,11 +23,16 @@ pub enum ClassChange {
 }
 
 impl Studio {
-    pub(super) fn change_class(&mut self, change: ClassChange) {
+    pub(super) fn change_class(&mut self, change: ClassChange) -> Task<Message> {
         let Some(class) = self.declarations.selected() else {
-            return;
+            return Task::none();
         };
         match change {
+            ClassChange::Ability(ability) => {
+                let refactor = Refactor::SetAbility { class, ability };
+                self.refactor(&refactor, "Class changed");
+            }
+            ClassChange::Method => return self.create_method(class),
             ClassChange::Abstract(is_abstract) => {
                 let refactor = Refactor::SetAbstract { class, is_abstract };
                 self.refactor(&refactor, "Class changed");
@@ -47,6 +57,18 @@ impl Studio {
                 self.refactor(&refactor, "Inherited value restored");
             }
         }
+        Task::none()
+    }
+
+    /// Declare a function of the class and open its body.
+    fn create_method(&mut self, class: SymbolId) -> Task<Message> {
+        let status = "Function created";
+        let Some(function) = self.refactor(&Refactor::CreateMethod(class), status) else {
+            return Task::none();
+        };
+        let shown = self.shown(status);
+        self.inspect_symbol(function);
+        shown
     }
 
     fn commit_start(&mut self, class: SymbolId, member: SymbolId) {

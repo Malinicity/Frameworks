@@ -22,7 +22,7 @@ impl Gathered {
         match done {
             Ok(value) => Ok(Some(value)),
             Err(refusal) => {
-                let stops = matches!(refusal.reason, Reason::Internal(_) | Reason::TooLarge);
+                let stops = matches!(refusal.reason, Reason::Internal(_) | Reason::TooLarge(_));
                 self.add(refusal);
                 if stops {
                     self.finish()?;

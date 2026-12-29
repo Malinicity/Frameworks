@@ -1,6 +1,7 @@
 //! What `project.godot` and `export_presets.cfg` say, read as data.
 
 use super::adopt::numbered;
+use super::input::declared;
 use super::text::{Entry, Text, listed, unquoted};
 use crate::paths;
 use std::io;
@@ -67,9 +68,8 @@ pub(super) fn key_of(text: &Text, entry: &Entry) -> String {
 }
 
 pub(super) fn actions_from(text: &Text) -> Vec<String> {
-    let held = text.section("input").into_iter();
-    let entries = held.flat_map(|section| &section.entries);
-    entries.map(|entry| key_of(text, entry)).collect()
+    let found = declared(text).into_iter();
+    found.map(|(name, _)| name).collect()
 }
 
 /// The presets that export a game for this system, as their author left them.

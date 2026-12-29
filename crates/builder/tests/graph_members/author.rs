@@ -315,6 +315,8 @@ impl<'c> Author<'c> {
             let mut given = Given::new();
             if class == "ItemBag" {
                 given.insert("ItemBag", self.find("ItemBag", "Foe/Chest")?);
+                // The one whose balance a trade moves.
+                given.insert(ASC, self.find(ASC, "Hero/AbilitySystemComponent")?);
             }
             if class == ASC {
                 let other = self.find(ASC, "Foe/AbilitySystemComponent")?;

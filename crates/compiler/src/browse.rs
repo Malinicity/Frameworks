@@ -1,5 +1,5 @@
 //! What a document declares for the game, as one line each: the rows of the
-//! attribute, tag, effect and change tables, for a browser to show.
+//! attribute, tag, effect, change, ability and cue tables, for a browser to show.
 
 use crate::rows::{float, has, table, text, whole};
 use visual::semantic::Symbols;
@@ -72,13 +72,25 @@ pub fn browse(symbols: &Symbols) -> Vec<String> {
         } else {
             ""
         };
-        if !source.is_empty() {
+        let caller = if has(structure, "Caller") {
+            text(structure, &row.value, "Caller", "").ok()?
+        } else {
+            ""
+        };
+        let read = if !caller.is_empty() { caller } else { source };
+        if !read.is_empty() {
             let coefficient = if has(structure, "Coefficient") {
                 float(structure, &row.value, "Coefficient", "").ok()?
             } else {
                 1.0
             };
-            line.push_str(&[&shown(coefficient), " × source ", source, " + "].concat());
+            let from = if caller.is_empty() {
+                " × source "
+            } else {
+                " × number "
+            };
+            let then = if caller.is_empty() { " + " } else { ", else " };
+            line.push_str(&[&shown(coefficient), from, read, then].concat());
         }
         line.push_str(&shown(amount));
         Some(line)
@@ -108,6 +120,11 @@ pub fn browse(symbols: &Symbols) -> Vec<String> {
             }
         }
         Some(line)
+    }));
+    out.extend(lines(symbols, "Cue", |structure, row| {
+        let tag = text(structure, &row.value, "Tag", "").ok()?;
+        let scene = text(structure, &row.value, "Scene", "").ok()?;
+        Some(["Cue      ", tag, "  ·  plays ", scene].concat())
     }));
     out
 }

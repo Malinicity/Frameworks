@@ -20,13 +20,16 @@ pub(in crate::studio) struct Assets {
 }
 
 /// An installed library, with the folder it is alone in when it was made for
-/// a preview.
+/// a preview. Whatever runs the game holds this for as long as it lives.
 #[derive(Debug)]
 pub struct Library {
     // Fields are dropped in order: the library is let go of before its folder
     // is removed.
     pub installed: Installed,
     pub(in crate::studio) scratch: Option<Scratch>,
+    /// The store copy has the symbols a debugger reads, and a later build
+    /// removes the generations nobody holds.
+    pub(in crate::studio) _built: Generation,
 }
 
 /// What became of it.
@@ -88,7 +91,12 @@ impl Publication<'_> {
             withheld.extend(without.iter().map(ToString::to_string));
         }
         let scratch = preview.map(|(_, scratch)| scratch);
-        Ok((Arc::new(Library { installed, scratch }), withheld))
+        let library = Library {
+            installed,
+            scratch,
+            _built: self.generation.clone(),
+        };
+        Ok((Arc::new(library), withheld))
     }
 
     pub fn run(&self) -> Result<Outcome, String> {

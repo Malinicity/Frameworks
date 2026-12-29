@@ -28,7 +28,7 @@ impl World {
         Ok(())
     }
 
-    fn announce_time(&mut self, handle: EffectHandle) {
+    pub(super) fn announce_time(&mut self, handle: EffectHandle) {
         if let Some(remaining) = self.effect(handle).map(|active| active.time_remaining) {
             self.emit(handle.entity(), Notice::TimeChanged { handle, remaining });
         }

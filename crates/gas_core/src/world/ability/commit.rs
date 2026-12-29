@@ -342,16 +342,19 @@ impl World {
     }
 
     /// The tags of `entity`, in the list the spec of an earlier charge left in `room`.
-    pub(super) fn tags_in(&self, entity: EntityId, room: &mut Rc<EffectSpec>) -> Vec<TagId> {
-        let mut tags = Vec::new();
-        if let Some(left) = Rc::get_mut(room).and_then(|spec| spec.source_tags.take()) {
-            tags = left;
-        }
+    pub(super) fn tags_in(&self, entity: EntityId, room: &mut Rc<EffectSpec>) -> Rc<Vec<TagId>> {
+        let left = Rc::get_mut(room).and_then(|spec| spec.source_tags.take());
+        let mut list = match left {
+            Some(left) => left,
+            None => Rc::new(Vec::new()),
+        };
+        // A list a copy of that spec still reads is left to it.
+        let tags = Rc::make_mut(&mut list);
         tags.clear();
         if let Some(held) = self.entity(entity) {
             tags.extend(held.tags.tags().map(|(tag, _)| tag));
         }
-        tags
+        list
     }
 
     fn pay_custom(&mut self, transaction: &mut Transaction) -> Result<(), CommitStatus> {

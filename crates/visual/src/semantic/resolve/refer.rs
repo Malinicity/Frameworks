@@ -12,7 +12,14 @@ impl Symbols {
     fn narrows(&self, of: SymbolId, class: SymbolId) -> bool {
         self.is_class(of)
             && self.is_class(class)
-            && (self.inherits(class, of) || self.inherits(of, class))
+            && (self.inherits(class, of) || self.inherits(of, class) || self.may_meet(of, class))
+    }
+
+    /// Neither inherits from the other, but where one is an interface an object
+    /// of a class that inherits from one side may also be of the other.
+    fn may_meet(&self, of: SymbolId, class: SymbolId) -> bool {
+        (self.is_interface(of) || self.is_interface(class))
+            && (self.suits(of, class) || self.suits(class, of))
     }
 
     pub(super) fn refer_contract(&self, refer: Refer) -> Option<Contract> {

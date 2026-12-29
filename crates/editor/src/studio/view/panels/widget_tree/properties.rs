@@ -92,7 +92,7 @@ fn section<'a>(name: &'static str) -> Element<'a, Message> {
 
 impl Studio {
     /// A field of `node`.
-    fn control_input<'a>(
+    pub(super) fn control_input<'a>(
         &self,
         node: &WidgetNode,
         words: (&'static str, &'static str),
@@ -105,7 +105,7 @@ impl Studio {
     }
 
     /// The list `list` of the chosen control.
-    fn control_choice<'a>(
+    pub(super) fn control_choice<'a>(
         &self,
         list: WidgetPick,
         label: &str,
@@ -150,20 +150,18 @@ impl Studio {
                 say(WidgetMsg::Toggle(toggle))
             }));
         }
-        if node.class == WidgetClass::TextureRect {
+        if node.class.shows_texture() {
             fields = fields.push(self.control_texture(node));
         }
-        if node.class == WidgetClass::ProgressBar {
+        if node.class.is_range() {
             fields = fields.push(self.control_values(node));
         }
+        fields = fields.push(self.control_class(widget, node));
         let above = node.parent.and_then(|parent| widget.node(parent));
-        let contained = above.is_some_and(|held| {
-            matches!(
-                held.class,
-                WidgetClass::HBox | WidgetClass::VBox | WidgetClass::Margin
-            )
-        });
-        if contained {
+        if above.is_some_and(|held| held.class == WidgetClass::Tab) {
+            fields = fields.push(self.control_title(node));
+        }
+        if above.is_some_and(|held| held.class.is_container()) {
             fields = fields.push(muted(
                 "Its parent is a container, which places it by its size flags.",
             ));
@@ -239,12 +237,13 @@ impl Studio {
         held.into()
     }
 
-    /// Where a `ProgressBar` starts and ends, and where it is.
+    /// Where a slider or a bar starts and ends, where it is and how far it steps.
     fn control_values<'a>(&self, node: &WidgetNode) -> Element<'a, Message> {
         let parts = [
             (("Minimum", "Minimum"), WidgetTyped::Minimum),
             (("Maximum", "Maximum"), WidgetTyped::Maximum),
             (("Value", "Value"), WidgetTyped::Value),
+            (("Step, or empty", "Step"), WidgetTyped::Step),
         ];
         let mut held = row![].spacing(8);
         for (words, part) in parts {

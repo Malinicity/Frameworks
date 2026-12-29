@@ -15,6 +15,7 @@ const SYMBOL: Param = needed("symbol", Kind::Count);
 const PROFILE: Param = needed("profile", Kind::OneOf(&["debug", "release"]));
 const DRY_RUN: Param = optional("dry_run", Kind::Flag);
 const CONFIRM: Param = optional("confirm", Kind::Flag);
+const FOLLOWS: Param = optional("follows", Kind::Follows);
 
 pub(super) const fn params(verb: Verb) -> &'static [Param] {
     match verb {
@@ -99,6 +100,16 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
             }
         }
         Verb::CreateDocument => &const { [PATH, optional("graph", Kind::Text), DRY_RUN] },
+        Verb::CreateScene => {
+            &const {
+                [
+                    needed("scene", Kind::Text),
+                    needed("class", Kind::Text),
+                    needed("name", Kind::Text),
+                    DRY_RUN,
+                ]
+            }
+        }
         Verb::EditDocument => {
             &const {
                 [
@@ -108,6 +119,7 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     DRY_RUN,
                     CONFIRM,
                     optional("upgrade", Kind::Flag),
+                    FOLLOWS,
                 ]
             }
         }
@@ -118,6 +130,7 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     DRY_RUN,
                     CONFIRM,
                     optional("upgrade", Kind::Flag),
+                    FOLLOWS,
                 ]
             }
         }
@@ -187,6 +200,8 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     needed("revision", Kind::Revision),
                     optional("name", Kind::Text),
                     optional("main_scene", Kind::TextOrNull),
+                    optional("actions", Kind::Actions),
+                    optional("limits", Kind::Capacities),
                     DRY_RUN,
                 ]
             }
@@ -200,11 +215,36 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
             }
         }
         Verb::ListAssets => &[OFFSET, LIMIT],
+        Verb::InspectScene => {
+            &const {
+                [
+                    needed("scene", Kind::Text),
+                    optional("node", Kind::Text),
+                    OFFSET,
+                    LIMIT,
+                ]
+            }
+        }
+        Verb::ComposeScene => {
+            &const {
+                [
+                    needed("scene", Kind::Text),
+                    needed("revision", Kind::Revision),
+                    needed("edits", Kind::SceneEdits),
+                    optional("apply", Kind::Flag),
+                    optional("proposal", Kind::Text),
+                    CONFIRM,
+                ]
+            }
+        }
+        Verb::UndoScene => &const { [optional("redo", Kind::Flag)] },
         Verb::RunGame => {
             &const {
                 [
                     needed("seconds", Kind::UpTo(SECONDS)),
                     optional("profile", Kind::OneOf(&["debug", "release"])),
+                    optional("headless", Kind::Flag),
+                    optional("log_lines", Kind::Limit),
                     optional("accept_changes", Kind::Text),
                 ]
             }
@@ -216,6 +256,8 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     needed("seconds", Kind::UpTo(SECONDS)),
                     optional("steps", Kind::Steps),
                     optional("locals", Kind::Flag),
+                    optional("headless", Kind::Flag),
+                    optional("log_lines", Kind::Limit),
                     optional("accept_changes", Kind::Text),
                 ]
             }
@@ -252,8 +294,11 @@ const fn about(verb: Verb) -> &'static str {
         Verb::ReadDiagnostics => "What is wrong with a document.",
         Verb::Validate => "Whether a document compiles, and where it does not.",
         Verb::CreateDocument => "Write a new document of one empty graph.",
+        Verb::CreateScene => {
+            "Write a new scene whose only node is of the class given, for compose_scene to build on."
+        }
         Verb::EditDocument => {
-            "Change a document by a batch of edits, all or none, from the revision it was read at. An edit that takes content away needs confirm; dry_run says what it would do."
+            "Change a document by a batch of edits, all or none, from the revision it was read at. An edit that takes content away needs confirm; dry_run says what it would do. A new name reaches every document of the project: state those a dry run lists under followed in follows. What is still used cannot be taken away."
         }
         Verb::EditDocuments => {
             "Change several documents as one journaled save, each from the revision it was read at. Every edit of every document is done, or none is; a stale revision changes nothing."
@@ -286,14 +331,25 @@ const fn about(verb: Verb) -> &'static str {
         Verb::WriteSource => {
             "Write a handwritten .rs file under rust_modules/. Replacing one takes the revision it was read at and confirm. Nothing is compiled or run."
         }
-        Verb::ReadSettings => "The name and main scene of project.godot, with their revision.",
+        Verb::ReadSettings => {
+            "The name, main scene and input actions of project.godot, with their revision."
+        }
         Verb::ChangeSettings => {
-            "Change the name or main scene, as Project Settings does, from the revision they were read at."
+            "Change the name, main scene, input actions or world capacity (limits: a number, or null for the default), as Project Settings does, from the revision they were read at. An action or limit not listed stays; new events take --allow-execute and --godot."
         }
         Verb::CreateProject => {
             "Write a new project in a new folder beside this one. Nothing is opened, run or trusted."
         }
         Verb::ListAssets => "The scenes, resources and imported files of the project.",
+        Verb::InspectScene => {
+            "The nodes of a scene with its revision. With node, what its properties hold; that asks the engine, which takes --allow-execute, --godot and the trust of the project."
+        }
+        Verb::ComposeScene => {
+            "Say what edits would change of a scene, on a copy, from the revision inspect_scene answered. Nothing is written unless apply is true, which takes --allow-edit, the proposal of that answer and confirm when a node is removed."
+        }
+        Verb::UndoScene => {
+            "Take back the scene edits this session applied last, or with redo make them again. A scene that changed since is left as it is."
+        }
         Verb::ReadDrafts => {
             "What editors have not saved of this project's documents. Read only: no draft is claimed or removed."
         }

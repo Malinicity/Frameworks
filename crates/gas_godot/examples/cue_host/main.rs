@@ -142,6 +142,13 @@ enum Step {
     Removed(Option<Gd<CueNotify>>),
 }
 
+/// A counted class of this extension, which a graph of another library makes.
+#[derive(GodotClass)]
+#[class(init, base=RefCounted)]
+struct CueNote {
+    base: Base<RefCounted>,
+}
+
 #[derive(GodotClass)]
 #[class(init, base=Node)]
 struct CueHost {

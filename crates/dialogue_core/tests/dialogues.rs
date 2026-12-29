@@ -58,6 +58,9 @@ impl ReadView for Stub {
     fn attribute(&self, _: u32) -> f64 {
         0.0
     }
+    fn quest_ready(&self, _: u32) -> bool {
+        false
+    }
     fn quest_state(&self, _: u32) -> u8 {
         0
     }
@@ -247,13 +250,25 @@ fn library() -> Book {
 
 fn memory() -> Memory {
     let sizes = [
-        (INN, 4),
-        (FAREWELL, 2),
-        (RECURSE, 1),
-        (SPIN, 4),
-        (CHATTER, 2),
+        (INN, 4, "Inn"),
+        (FAREWELL, 2, "Farewell"),
+        (RECURSE, 1, "Recurse"),
+        (SPIN, 4, "Spin"),
+        (CHATTER, 2, "Chatter"),
     ];
-    Memory::new(4, &sizes).with_schema(7)
+    let shape = sizes.map(|(id, states, _)| (id, states));
+    let mut memory = Memory::new(4, &shape).with_schema(7);
+    for (id, states, name) in sizes {
+        let points: Vec<(StateId, u64)> = (0_u32..)
+            .take(states)
+            .map(|at| (StateId(at), at.into()))
+            .collect();
+        let Ok(named) = memory.clone().with_dialogue(id, name, &points) else {
+            continue;
+        };
+        memory = named;
+    }
+    memory
 }
 
 fn check(body: impl FnOnce() -> Option<()>) {
@@ -815,19 +830,21 @@ fn the_line_after_a_trade_is_recorded_only_when_it_is_settled() {
     assert!(!memory.visited(DialogueId(0), StateId(1)));
 }
 
-/// A memory belongs to the dialogues it was made for: another signature, or none, is refused.
+/// A memory is kept by the names of its dialogues, so their signature does not bind it.
 #[test]
-fn a_memory_of_other_dialogues_is_refused() {
+fn a_memory_is_bound_to_names_and_not_to_the_signature() {
     let sizes = [(DialogueId(0), 2)];
-    let make = |schema| Memory::new(1, &sizes).with_schema(schema);
-    let Some(bytes) = make(3).to_bytes().ok() else {
-        assert!(make(3).to_bytes().is_ok());
-        return;
+    let make = |schema| {
+        let memory = Memory::new(1, &sizes).with_schema(schema);
+        memory.with_dialogue(DialogueId(0), "Inn", &[(StateId(0), 1)])
     };
-    assert!(make(3).restore(&library(), &bytes).is_ok());
-    assert!(make(4).restore(&library(), &bytes).is_err());
-    assert!(make(0).restore(&library(), &bytes).is_err());
-    assert!(make(0).to_bytes().is_err());
+    check(|| {
+        let bytes = make(3).ok()?.to_bytes().ok()?;
+        for schema in [3, 4, 0] {
+            assert_eq!(make(schema).ok()?.restore(&library(), &bytes), Ok(0));
+        }
+        Some(())
+    });
 }
 
 /// Two lines that lead to one place.

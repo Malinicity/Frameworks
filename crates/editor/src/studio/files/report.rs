@@ -42,7 +42,9 @@ impl Action {
             | Self::MergeCheck(_)
             | Self::Checked(..)
             | Self::ProjectSettings(Msg::Read(..) | Msg::Saved(..)) => true,
-            Self::ProjectSettings(Msg::Name(_) | Msg::Scene(_))
+            Self::ProjectSettings(
+                Msg::Name(_) | Msg::Scene(_) | Msg::Input(_) | Msg::Limit(..),
+            )
             | Self::Command(_)
             | Self::Cancel
             | Self::Location(_)

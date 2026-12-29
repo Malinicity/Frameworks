@@ -202,17 +202,19 @@ fn statement(program: &Program, sources: &Sources<'_>, stmt: &Stmt) -> Found {
             held(native(program, what, path, own), site)
         }
         Stmt::Serve {
-            what, args, site, ..
+            what,
+            class,
+            args,
+            site,
+            ..
         } => {
             let admitted = match what {
                 Aid::Find => stays(sources.constant(args.get(1).copied())),
-                Aid::Row
-                | Aid::Rows
-                | Aid::Make
-                | Aid::Warn
-                | Aid::Complain
-                | Aid::Rebuild
-                | Aid::Built => true,
+                Aid::Row | Aid::Rows | Aid::Warn | Aid::Complain | Aid::Rebuild | Aid::Built => {
+                    true
+                }
+                // What another extension does when it makes one is unknown.
+                Aid::Make => class.is_none_or(|of| program.extension_class(of).is_none()),
                 _ => false,
             };
             held(admitted, site)

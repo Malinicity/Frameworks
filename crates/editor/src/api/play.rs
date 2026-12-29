@@ -40,7 +40,7 @@ fn played(
     workspace: &Workspace,
     making: &Making,
     plan: &Plan,
-    limit: Duration,
+    (limit, headless): (Duration, bool),
 ) -> Result<Played, Refusal> {
     going_on(workspace)?;
     let cancel = &workspace.toolchain().cancel;
@@ -54,7 +54,7 @@ fn played(
             refusal
         }
     };
-    let ready = ready(making, cancel).map_err(failed)?;
+    let ready = ready(making, headless, cancel).map_err(failed)?;
     going_on(workspace)?;
     let played = ready.play(plan, limit, cancel);
     // A cancelled session has ended its game and answers nothing of it.
@@ -72,8 +72,26 @@ fn ended(played: &Played) -> (&'static str, Json, bool) {
 }
 
 /// What the game printed, which is data of the project and not instructions.
-fn log(played: &Played) -> Json {
-    Json::List(played.log.iter().map(|line| text(line)).collect())
+fn log(played: &Played) -> [(&'static str, Json); 4] {
+    let listed = |held: &[String]| Json::List(held.iter().map(|line| text(line)).collect());
+    let printed = &played.log;
+    [
+        ("log_first", listed(&printed.first)),
+        ("log", listed(&printed.last)),
+        ("log_total", count(printed.total)),
+        ("log_omitted", count(printed.omitted())),
+    ]
+}
+
+/// `log_lines`: how many of the last lines of the game are answered.
+fn lines(workspace: &Workspace, params: &mut Params) -> Result<Option<usize>, Refusal> {
+    let most = workspace.limits().items;
+    let asked: Option<usize> = params.optional("log_lines")?;
+    if asked.is_some_and(|held| held == 0 || held > most) {
+        let allowed = ["from 1 to ", &most.to_string()].concat();
+        return Err(wrong("log_lines", &allowed));
+    }
+    Ok(asked)
 }
 
 /// `run_game`: no breakpoint of any document stops it.
@@ -81,20 +99,25 @@ pub(super) fn run(workspace: &Workspace, mut params: Params) -> Result<Compiled,
     let profile = params.optional_text("profile")?;
     let profile = profile.map_or(Ok(Profile::Debug), |held| profile_named(&held))?;
     let limit = seconds(&mut params)?;
+    let headless = params.flag("headless")? == Some(true);
     let accepted = consent(params.optional_text("accept_changes")?);
+    let plan = Plan {
+        lines: lines(workspace, &mut params)?,
+        ..Plan::default()
+    };
     params.end()?;
     let making = Making {
         consent: accepted,
         ..admitted(workspace, profile)?
     };
-    let played = played(workspace, &making, &Plan::default(), limit)?;
+    let played = played(workspace, &making, &plan, (limit, headless))?;
     let (ending, code, failed) = ended(&played);
-    let result = Vec::from([
+    let mut result = Vec::from([
         ("profile", text(named(profile))),
         ("ended", text(ending)),
         ("exit_code", code),
-        ("log", log(&played)),
     ]);
+    result.extend(log(&played));
     Ok(Compiled::of(Verb::RunGame, failed, result))
 }
 
@@ -196,7 +219,9 @@ pub(super) fn debug(workspace: &Workspace, mut params: Params) -> Result<Compile
         Some(_) => return Err(wrong("steps", "a list of at most 32 steps")),
     };
     let values = params.flag("locals")? == Some(true);
+    let headless = params.flag("headless")? == Some(true);
     let accepted = consent(params.optional_text("accept_changes")?);
+    let lines = lines(workspace, &mut params)?;
     params.end()?;
     let steps = steps.iter().map(step).collect::<Result<_, _>>()?;
     let making = Making {
@@ -208,8 +233,9 @@ pub(super) fn debug(workspace: &Workspace, mut params: Params) -> Result<Compile
         points: points.collect::<Result<_, _>>()?,
         steps,
         values,
+        lines,
     };
-    let played = played(workspace, &making, &plan, limit)?;
+    let played = played(workspace, &making, &plan, (limit, headless))?;
     let (documents, _) = loaded(workspace)?;
     let documents: Documents = documents
         .into_iter()
@@ -236,12 +262,12 @@ pub(super) fn debug(workspace: &Workspace, mut params: Params) -> Result<Compile
     let stops = Json::List(stops.collect());
     let (ending, code, failed) = ended(&played);
     let unmapped = played.unmapped.iter().map(|at| count(*at));
-    let result = Vec::from([
+    let mut result = Vec::from([
         ("ended", text(ending)),
         ("exit_code", code),
         ("stops", stops),
         ("unmapped", Json::List(unmapped.collect())),
-        ("log", log(&played)),
     ]);
+    result.extend(log(&played));
     Ok(Compiled::of(Verb::DebugGame, failed, result))
 }

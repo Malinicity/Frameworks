@@ -23,8 +23,8 @@ body:
   - type: textarea
     id: scope
     attributes:
-      label: Canon alignment
-      description: Explain how this fits docs/Frameworks_Canon.md and benefits independent consumers without game-specific framework changes.
+      label: Scope fit
+      description: Explain how this benefits independent consumers without game-specific framework changes.
     validations:
       required: true
   - type: textarea

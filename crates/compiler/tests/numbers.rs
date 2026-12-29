@@ -1,7 +1,7 @@
 //! The numbers a conversation keeps for itself: set or added by an action and read by a
 //! condition.
 
-use visual::document::{SCHEMA_VERSION, decode, encode};
+use visual::document::{decode, encode};
 use visual::graph::SymbolId;
 use visual::semantic::{Act, Beat, Check, Content, Dialogue, Held, Offer, Part, Symbols, Then};
 
@@ -33,7 +33,7 @@ fn tally() -> Dialogue {
             does(Act::SetNumber { key: 1, count: 3 }, 1),
             does(Act::AddNumber { key: 1, count: 2 }, 2),
             Beat::Branch {
-                check: five,
+                checks: vec![five],
                 then: Then::Beat(3),
                 otherwise: Then::End,
             },
@@ -42,11 +42,11 @@ fn tally() -> Dialogue {
                 options: vec![Offer {
                     text: "Spend.".into(),
                     disabled: Some("Too few.".into()),
-                    shown: Check::Always,
-                    usable: Check::Number {
+                    shown: vec![Check::Always],
+                    usable: vec![Check::Number {
                         key: 1,
                         at_least: 6,
-                    },
+                    }],
                     then: Then::End,
                 }],
             },
@@ -126,7 +126,7 @@ fn a_slot_used_as_text_and_as_number_is_refused_wherever_one_session_reaches_bot
 
 #[test]
 fn numbers_are_edited_bounded_and_kept_in_the_document() -> Outcome {
-    let mut beat = does(Act::StartQuest(0), 0);
+    let mut beat = does(Act::StartQuest(0.into()), 0);
     beat.set(Part::Act, "set")?;
     beat.set(Part::Count, "0")?;
     assert_eq!(beat, does(Act::SetNumber { key: 0, count: 0 }, 0));
@@ -135,13 +135,13 @@ fn numbers_are_edited_bounded_and_kept_in_the_document() -> Outcome {
     assert_eq!(beat, does(Act::AddNumber { key: 0, count: 1 }, 0));
     assert!(beat.set(Part::Count, "0").is_err());
     let mut branch = Beat::Branch {
-        check: Check::Tag { key: 12 },
+        checks: vec![Check::Tag { key: 12.into() }],
         then: Then::End,
         otherwise: Then::End,
     };
-    assert!(branch.set(Part::If, "number").is_err());
-    branch.set(Part::IfKey, "2")?;
-    branch.set(Part::If, "number")?;
+    assert!(branch.set(Part::If(0), "number").is_err());
+    branch.set(Part::IfKey(0), "2")?;
+    branch.set(Part::If(0), "number")?;
     let outside = Dialogue {
         beats: vec![does(Act::SetNumber { key: 10, count: 1 }, 0)],
     };
@@ -150,9 +150,29 @@ fn numbers_are_edited_bounded_and_kept_in_the_document() -> Outcome {
 
     let text = include_str!("../../../examples/action_sample/smith.fwdoc");
     let mut document = decode(text).map_err(|_| "the sample does not decode")?;
-    let before = document.schema();
     let kept = encode(&document).map_err(|_| "the sample does not encode")?;
-    assert_eq!(kept, text.replace("\r\n", "\n"));
+    // Saved again, the sample differs only in its schema and in naming the rows that
+    // its first form gave by number.
+    let mut named = text.replace("\r\n", "\n");
+    for (old, new) in [
+        ("frameworks-document 11", "frameworks-document 20"),
+        ("plain quest 0 1", "plain quest \"gather_herbs\" 1"),
+        ("always item 0 2", "always item \"herb\" 2"),
+        ("always attribute 2 15", "always attribute \"Mana\" 15"),
+        ("do start 0 ", "do start \"gather_herbs\" "),
+        ("do trade 0 2 2 1", "do trade \"herb\" 2 \"potion\" 1"),
+        ("do happen 101", "do happen \"scout\""),
+        ("do ability 0", "do ability \"Mend\""),
+    ] {
+        named = named.replace(old, new);
+    }
+    assert_eq!(kept, named);
+    // What names rows aside, the sample takes an older schema.
+    document
+        .symbols
+        .contents
+        .retain(|held| held.what.rows_named().is_empty());
+    let before = document.schema();
     let id = SymbolId::new(document.next_symbol);
     document.next_symbol += 1;
     document.symbols.contents.push(Content {
@@ -160,8 +180,9 @@ fn numbers_are_edited_bounded_and_kept_in_the_document() -> Outcome {
         name: "Tally".into(),
         what: Held::Dialogue(tally()),
     });
-    assert_eq!(document.schema(), SCHEMA_VERSION);
-    assert!(before < SCHEMA_VERSION);
+    // A number of a conversation is what schema 19 added.
+    assert_eq!(document.schema(), 19);
+    assert!(before < 19);
     let written = encode(&document).map_err(|_| "it does not encode")?;
     let read = decode(&written).map_err(|_| "it does not decode")?;
     let held = read.symbols.content(id);

@@ -15,6 +15,7 @@ mod launch;
 mod passed;
 mod peers;
 pub(in crate::studio) mod points;
+mod printout;
 mod profiled;
 pub(super) mod project;
 mod report;

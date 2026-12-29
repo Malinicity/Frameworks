@@ -9,10 +9,13 @@ impl Studio {
     /// Write what the compiler makes of the dialogues and items of the document. A file
     /// that is not one of its own is never overwritten.
     pub(in crate::studio) fn write_content(&mut self, key: u64, path: &Path) {
+        // A dialogue of the document may name rows that other documents declare.
+        self.read_elsewhere();
+        let rows = self.project_rows();
         let Some(document) = self.workspace.get(key) else {
             return;
         };
-        let source = match compiler::content(document.authoring().symbols()) {
+        let source = match compiler::content((document.authoring().symbols(), &rows)) {
             Ok(Some(source)) => source,
             Ok(None) => {
                 self.status = "The document has nothing to write";

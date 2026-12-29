@@ -159,7 +159,7 @@ impl Studio {
                     " → ",
                     machine_state(machine, held.to),
                     "  · ",
-                    &machine_when(machine, held.condition),
+                    &machine_when(machine, &held.when),
                 ],
             );
             outline = outline.push(entry(name, Some(held.id), chosen));

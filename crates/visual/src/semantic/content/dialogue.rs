@@ -3,12 +3,15 @@
 
 mod act;
 mod edit;
+mod markup;
+mod pick;
 mod runs;
 
-pub use edit::{ACTS, Answer, CHECKS, Field, Part, STATES};
+pub use edit::{ACTS, Answer, CHECKS, Field, Gate, Part, STATES};
 pub(super) use edit::{Slot, change, whole};
+pub use markup::Mark as LineMark;
 
-use super::ContentError;
+use super::{ContentError, RowRef};
 use crate::graph::SymbolId;
 
 pub const MAX_BEATS: usize = 512;
@@ -25,6 +28,10 @@ pub const MAX_KEPT: u32 = 10;
 pub const MAX_NUMBERS: u32 = 10;
 /// Actions a run of beats may queue before the game takes them; the runtime holds the same number.
 pub const MAX_QUEUED_ACTIONS: usize = 64;
+/// The heaviest a way of a random point can weigh.
+pub const MAX_WEIGHT: u32 = 1000;
+/// Conditions an answer or a branch asks at once, all of which must hold.
+pub const MAX_CHECKS: usize = 8;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Dialogue {
@@ -55,14 +62,17 @@ pub enum Beat {
     },
     /// Asks something of another system, and goes on.
     Do { act: Act, then: Then },
-    /// Goes one way when a condition holds and the other when it does not, without asking
-    /// the player. The condition reads the game as it stood when the turn began, and a
+    /// Goes one way when every condition holds and the other when one does not, without
+    /// asking the player. A condition reads the game as it stood when the turn began, and a
     /// number of the conversation as it stands.
     Branch {
-        check: Check,
+        checks: Vec<Check>,
         then: Then,
         otherwise: Then,
     },
+    /// Takes one of its ways by chance, weighed, without asking the player: the same seed and
+    /// visits of the game give the same way. Each way is its weight and where it leads.
+    Random { ways: Vec<(u32, Then)> },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -76,34 +86,33 @@ pub struct Offer {
     pub text: Box<str>,
     /// What it says while it cannot be taken.
     pub disabled: Option<Box<str>>,
-    /// Hidden when it does not hold.
-    pub shown: Check,
-    /// Grayed when it does not hold.
-    pub usable: Check,
+    /// Hidden when one of them does not hold.
+    pub shown: Vec<Check>,
+    /// Grayed when one of them does not hold.
+    pub usable: Vec<Check>,
     pub then: Then,
 }
 
-/// What a condition reads. The numbers are the ones the game gives its items,
-/// quests and attributes.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+/// What a condition reads: an item, a quest, an attribute or a tag by its row.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub enum Check {
     #[default]
     Always,
     Item {
-        key: u32,
+        key: RowRef,
         at_least: u32,
     },
     Quest {
-        key: u32,
+        key: RowRef,
         state: u8,
     },
     Attribute {
-        key: u32,
+        key: RowRef,
         at_least: u32,
     },
-    /// The entity holds the tag, by the number the tag and untag acts use.
+    /// The entity holds the tag, by the row the tag and untag acts use.
     Tag {
-        key: u32,
+        key: RowRef,
     },
     /// A number of the conversation, by its slot.
     Number {
@@ -112,29 +121,29 @@ pub enum Check {
     },
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Act {
-    SendEvent(u32),
-    AddTag(u32),
-    RemoveTag(u32),
+    SendEvent(RowRef),
+    AddTag(RowRef),
+    RemoveTag(RowRef),
     GiveItem {
-        key: u32,
+        key: RowRef,
         count: u32,
     },
     TakeItem {
-        key: u32,
+        key: RowRef,
         count: u32,
     },
-    StartQuest(u32),
-    QuestEvent(u32),
-    PlayCue(u32),
-    ActivateAbility(u32),
+    StartQuest(RowRef),
+    QuestEvent(RowRef),
+    PlayCue(RowRef),
+    ActivateAbility(RowRef),
     /// Takes `count` of item `key` and gives `units` of item `give`, as one exchange that
     /// happens whole or not at all.
     Trade {
-        key: u32,
+        key: RowRef,
         count: u32,
-        give: u32,
+        give: RowRef,
         units: u32,
     },
     /// Adds one to a number the game keeps for good, which a line can show as `{#n}`.
@@ -196,6 +205,15 @@ impl Dialogue {
     }
 }
 
+/// A list of conditions holds at least one, `always` where nothing is asked.
+fn asked(checks: &[Check]) -> Result<(), ContentError> {
+    if Check::bounded(checks) {
+        Ok(())
+    } else {
+        Err(ContentError::Conditions)
+    }
+}
+
 impl Beat {
     fn admit(&self, beats: usize) -> Result<(), ContentError> {
         let (said, then) = match self {
@@ -203,23 +221,42 @@ impl Beat {
             Self::Ask { into, then } => (*into < MAX_ASKED, *then),
             Self::Wait { millis, then } => ((1..=MAX_WAIT).contains(millis), *then),
             Self::Call { then, .. } => (true, *then),
+            Self::Random { ways } => {
+                let drawn = |(weight, then): &(u32, Then)| {
+                    (1..=MAX_WEIGHT).contains(weight) && then.within(beats)
+                };
+                let some = !ways.is_empty() && ways.len() <= MAX_OFFERS;
+                return if some && ways.iter().all(drawn) {
+                    Ok(())
+                } else {
+                    Err(ContentError::Beat)
+                };
+            }
             Self::Event { then, .. } => (true, *then),
             Self::Do { act, then } => (act.admit(), *then),
             Self::Branch {
-                check,
+                checks,
                 then,
                 otherwise,
             } => {
-                let asked = *check != Check::Always && check.admit();
+                asked(checks)?;
+                let asked = checks
+                    .iter()
+                    .all(|check| *check != Check::Always && check.admit());
                 (asked && otherwise.within(beats), *then)
             }
             Self::Offer { options } => {
                 if options.is_empty() || options.len() > MAX_OFFERS {
                     return Err(ContentError::Offers);
                 }
+                for offer in options {
+                    asked(&offer.shown)?;
+                    asked(&offer.usable)?;
+                }
                 let each = |offer: &Offer| {
                     let disabled = offer.disabled.as_deref().is_none_or(spoken);
-                    let asked = offer.shown.admit() && offer.usable.admit();
+                    let mut checks = offer.shown.iter().chain(&offer.usable);
+                    let asked = checks.all(Check::admit);
                     spoken(&offer.text) && disabled && asked && offer.then.within(beats)
                 };
                 return if options.iter().all(each) {
@@ -238,23 +275,35 @@ impl Beat {
 }
 
 impl Act {
-    pub(super) const fn admit(self) -> bool {
-        match self {
-            Self::GiveItem { count, .. } | Self::TakeItem { count, .. } => count > 0,
-            Self::Trade { count, units, .. } => count > 0 && units > 0,
-            Self::Count(number) => number < MAX_KEPT,
-            Self::SetNumber { key, .. } => key < MAX_NUMBERS,
-            Self::AddNumber { key, count } => key < MAX_NUMBERS && count > 0,
-            _ => true,
-        }
+    pub(super) fn admit(&self) -> bool {
+        let named = self.row().is_none_or(RowRef::admitted)
+            && self.handed().is_none_or(|(give, _)| give.admitted());
+        named
+            && match self {
+                Self::GiveItem { count, .. } | Self::TakeItem { count, .. } => *count > 0,
+                Self::Trade { count, units, .. } => *count > 0 && *units > 0,
+                Self::Count(number) => *number < MAX_KEPT,
+                Self::SetNumber { key, .. } => *key < MAX_NUMBERS,
+                Self::AddNumber { key, count } => *key < MAX_NUMBERS && *count > 0,
+                _ => true,
+            }
     }
 }
 
 impl Check {
-    const fn admit(self) -> bool {
+    /// The state of a quest that is under way with its objectives done, after the states the
+    /// quest log numbers: what a dialogue asks to offer turning it in.
+    pub const READY: u8 = 6;
+
+    /// Whether `checks` is as many as an answer or a branch may ask at once.
+    pub const fn bounded(checks: &[Self]) -> bool {
+        !checks.is_empty() && checks.len() <= MAX_CHECKS
+    }
+
+    fn admit(&self) -> bool {
         match self {
-            Self::Number { key, .. } => key < MAX_NUMBERS,
-            _ => true,
+            Self::Number { key, .. } => *key < MAX_NUMBERS,
+            _ => self.row().is_none_or(RowRef::admitted),
         }
     }
 }

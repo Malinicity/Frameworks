@@ -96,13 +96,23 @@ impl Studio {
             self.status = StructureError::MissingSymbol.message();
             return;
         };
-        let sheet = match symbols.read_rows(now, text) {
+        let mut removal = None;
+        let mut sheet = match symbols.read_rows(now, text) {
             Ok(rows) => {
-                let then = Table { of: now.of, rows };
+                let source = now.source.clone();
+                let then = Table {
+                    of: now.of,
+                    rows,
+                    source,
+                };
                 let mut sheet = Sheet::compare(key, &content.name, now, &then);
                 let what = Box::new(Held::Table(then));
-                match document.plan(&Refactor::SetContent { id: table, what }) {
-                    Ok(plan) => sheet.plan = Some(plan),
+                let refactor = Refactor::SetContent { id: table, what };
+                match document.plan(&refactor) {
+                    Ok(plan) => {
+                        sheet.plan = Some(plan);
+                        removal = Some(refactor);
+                    }
                     Err(StructureError::Graph(GraphError::NoChange)) => {
                         sheet.refused = Some("The table already has these rows.");
                     }
@@ -115,6 +125,10 @@ impl Studio {
                 ..Sheet::compare(key, &content.name, now, now)
             },
         };
+        if removal.is_some_and(|refactor| self.kept_by_uses(key, &refactor)) {
+            sheet.plan = None;
+            sheet.refused = Some("Rows it removes are still used elsewhere; see Search.");
+        }
         self.files.dialog = Some(Dialog::Rows(Box::new(sheet)));
     }
 }

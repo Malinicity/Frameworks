@@ -5,13 +5,38 @@
 
 use crate::dialogue::words::upper;
 use crate::emit::quoted;
-use crate::rows::{said, table, whole};
+use crate::rows::{has, said, table, text, whole};
 use visual::graph::Literal;
 use visual::semantic::{Structure, Symbols};
 
 /// The structure a table must be of to hold items, and the fields it has.
 pub const STRUCTURE: &str = "Item";
 const MOST_STATE: usize = 8;
+
+/// The pictures of the items, chained on the catalog; outside what a save signs.
+pub fn icons(symbols: &Symbols) -> Result<String, &'static str> {
+    let Some((structure, table)) =
+        table(symbols, STRUCTURE, "A document holds one table of items.")?
+    else {
+        return Ok(String::new());
+    };
+    if !has(structure, "Icon") {
+        return Ok(String::new());
+    }
+    let mut rows = Vec::new();
+    for row in &table.rows {
+        let wrong = "Icon is the path of a texture, or empty.";
+        let path = text(structure, &row.value, "Icon", wrong)?;
+        if !path.is_empty() {
+            rows.push(["(", &upper(&row.name), ", ", &quoted(path), ")"].concat());
+        }
+    }
+    Ok(if rows.is_empty() {
+        String::new()
+    } else {
+        [".with_item_icons(&[", &rows.join(", "), "])"].concat()
+    })
+}
 
 struct Proto {
     name: String,

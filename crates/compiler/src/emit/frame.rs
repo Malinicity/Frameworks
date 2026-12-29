@@ -8,6 +8,7 @@
 use super::names::Names;
 use super::stores::Plan;
 use crate::ir::{Atom, Const, Function, LocalId, Program, Qual, Term, Ty};
+use crate::limits::Bound;
 use crate::live::{atoms_of, defs_of};
 use crate::refusal::{Reason, Refusal};
 use std::collections::BTreeMap;
@@ -28,7 +29,7 @@ const SPREAD: usize = 8;
 const MOST: usize = 256 * 1024;
 
 fn too_large() -> Refusal {
-    Refusal::new(Reason::TooLarge)
+    Refusal::new(Reason::TooLarge(Bound::Frame))
 }
 
 fn sum(total: usize, more: usize) -> Result<usize, Refusal> {

@@ -124,13 +124,19 @@ pub(super) fn write(
     (what, class, dsts): (Aid, Option<Qual>, &[Option<LocalId>]),
     (atoms, live, site): (&[Atom], &Set, SiteId),
 ) -> Result<(), Refusal> {
+    if let Aid::Ability(node) = what {
+        let dst = dsts.first().copied().flatten();
+        super::ability_nodes::serve(w, cx, (node, dst), (atoms, live, site));
+        return Ok(());
+    }
     // What a tool warns of is a row of its report: printed, the warning would be lost, and the
     // error would refuse the whole preview.
     let told = matches!(what, Aid::Warn | Aid::Complain);
     let planned = what.is_tool() || (cx.program.tools && told);
     // A tool is called by its full path: it names the game support only where it
     // checks the class of an object, below.
-    if !planned {
+    // Reading a table names the module of the tables and nothing of the support.
+    if !planned && !matches!(what, Aid::Row | Aid::Rows) {
         w.require(Need::Support);
     }
     if what == Aid::Make {
@@ -139,20 +145,30 @@ pub(super) fn write(
             return Ok(());
         };
         let path = cx.names.class_path(class);
-        let made = match cx.program.holding(class) {
-            Holding::Counted => [
-                "support::Held::from(<",
+        let (keeper, new) = match cx.program.holding(class) {
+            Holding::Counted => ("support::Held", " as godot::obj::NewGd>::new_gd()"),
+            Holding::Identity => ("support::Ref", " as godot::obj::NewAlloc>::new_alloc()"),
+        };
+        // The binding has no type for a class of another extension: the engine
+        // is asked for one by its name.
+        let made = match cx.program.extension_class(class) {
+            Some(name) => [
+                "support::made::<",
                 &path,
-                " as godot::obj::NewGd>::new_gd());",
-            ],
-            Holding::Identity => [
-                "support::Ref::from(<",
-                &path,
-                " as godot::obj::NewAlloc>::new_alloc());",
-            ],
+                ">(",
+                &super::ty::quoted(name),
+                ", ",
+                &site.number().to_string(),
+                ")?",
+            ]
+            .concat(),
+            None => ["<", &path, new].concat(),
         };
         let target = cx.target(*dst, live);
-        w.site_line(site, &[target.as_str(), " = ", &made.concat()].concat());
+        w.site_line(
+            site,
+            &[&target, " = ", keeper, "::from(", &made, ");"].concat(),
+        );
         return Ok(());
     }
     if let (true, Some(of)) = (what.holds(), class) {

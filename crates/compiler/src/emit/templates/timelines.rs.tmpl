@@ -4,8 +4,8 @@
 //! where it goes. A step is taken in parts, one for each thing that happens
 //! in it, so nothing is borrowed while what happens runs.
 //!
-//! A clip of an animation tree is moved by the engine; `Clip` only keeps where
-//! it was, to say which of its marks the last step passed.
+//! A clip of an animation tree is moved by the engine, either way; `Clip` only
+//! keeps where it was, to say which of its marks the last step passed.
 
 use crate::support::{self, Fault, FaultKind, Outcome};
 use godot::prelude::{Color, Variant, Vector2, Vector3};
@@ -28,6 +28,9 @@ pub enum Looping {
 #[derive(Clone, Copy)]
 pub struct Clip {
     looping: Looping,
+    /// Whether its node plays it from the end, so that where the engine says
+    /// it is counts from the end of the clip.
+    reversed: bool,
     /// Its place, which of a turning loop counts both ways.
     at: f64,
     played: bool,
@@ -44,51 +47,70 @@ pub struct Went {
     began: bool,
     period: f64,
     turns: bool,
+    /// Whether the places of the step count from the end of the marks' time,
+    /// and then `length` is that end.
+    mirrored: bool,
+    length: f64,
 }
 
 impl Clip {
-    pub const fn new(looping: Looping) -> Self {
+    pub const fn new(looping: Looping, reversed: bool) -> Self {
         Self {
             looping,
+            reversed,
             at: 0.0,
             played: false,
         }
     }
 
-    /// Take in how much the clip is seen and where the engine says it is after
-    /// a step of `delta`. What it went over, if it plays.
+    /// Take the clip's weight and where the engine says it is after a step of
+    /// `delta`. What it went over, if it plays; a step back (`delta` below 0)
+    /// is taken as one forward in places counted from the other end.
     pub fn step(&mut self, weight: f64, [position, delta, length]: [f64; 3]) -> Option<Went> {
         let (period, turns) = match self.looping {
             Looping::Once => (0.0, false),
             Looping::Around => (length, false),
             Looping::Turning => (2.0 * length, true),
         };
-        let expected = self.at + delta;
-        let back = turns && expected.rem_euclid(period) > length;
-        let at = if back {
-            (period - position).rem_euclid(period)
+        // The first step back from the end of a clip with no loop says delta 0.
+        let stopped = matches!(self.looping, Looping::Once) && delta == 0.0;
+        let back = delta < 0.0 || (stopped && position > 0.0 && position < self.at);
+        let other = |place: f64| match self.looping {
+            Looping::Once => length - place,
+            _ => (period - place).rem_euclid(period),
+        };
+        // A turning clip is in the same place counted from either end.
+        let (last, place) = match (back, turns) {
+            (false, _) => (self.at, position),
+            (true, false) => (other(self.at), other(position)),
+            (true, true) => (other(self.at), position),
+        };
+        let expected = last + delta.abs();
+        let turned = turns && expected.rem_euclid(period) > length;
+        let at = if turned {
+            (period - place).rem_euclid(period)
         } else {
-            position
+            place
         };
         let laps = if period > 0.0 {
             ((expected - at) / period).round().max(0.0)
         } else {
             0.0
         };
-        let follows = delta >= 0.0
-            && if period > 0.0 {
-                (expected - at - laps * period).abs() < SLACK
-            } else {
-                at >= self.at
-            };
-        // A state entered again starts over.
-        let began = !follows || (!self.played && position == 0.0);
-        let (after, upto, laps) = if began {
-            (0.0, position, 0)
+        let follows = if period > 0.0 {
+            (expected - at - laps * period).abs() < SLACK
         } else {
-            (self.at, at, (laps as u32).min(TURNS))
+            at >= last
         };
-        self.at = if began { position } else { at };
+        // A state entered again starts over.
+        let began = !follows || (!self.played && !back && position == 0.0);
+        let (after, upto, laps) = if began {
+            (0.0, place, 0)
+        } else {
+            (last, at, (laps as u32).min(TURNS))
+        };
+        let kept = if began { place } else { at };
+        self.at = if back { other(kept) } else { kept };
         self.played = weight > HEARD;
         self.played.then_some(Went {
             after,
@@ -97,6 +119,8 @@ impl Clip {
             began,
             period,
             turns,
+            mirrored: self.reversed != (back && !turns),
+            length,
         })
     }
 }
@@ -113,12 +137,23 @@ impl Went {
             .flat_map(move |lap| (0..count).filter_map(move |at| self.told(marks, lap, at)))
     }
 
+    /// The mark `at` of the step, in the order of the places it goes over.
+    fn mark(self, marks: Marks<'_>, at: usize) -> Option<(f64, &'static str)> {
+        if self.mirrored {
+            let (time, name) = marks.iter().rev().nth(at).copied()?;
+            Some((self.length - time, name))
+        } else {
+            marks.get(at).copied()
+        }
+    }
+
     fn told(self, marks: Marks<'_>, lap: u32, at: usize) -> Option<&'static str> {
         let (place, name) = match at.checked_sub(marks.len()) {
-            None => marks.get(at).copied()?,
+            None => self.mark(marks, at)?,
             // The way back of a turning clip, whose two ends are passed once.
             Some(back) => {
-                let (time, name) = marks.iter().rev().nth(back).copied()?;
+                let last = marks.len().checked_sub(back.checked_add(1)?)?;
+                let (time, name) = self.mark(marks, last)?;
                 if time <= 0.0 || time >= self.period / 2.0 {
                     return None;
                 }

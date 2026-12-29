@@ -384,7 +384,7 @@ fn every_truncation_is_rejected() -> Outcome {
 fn incompatible_and_unknown_content_is_rejected() -> Outcome {
     let cases = [
         (
-            altered("frameworks-document 1", "frameworks-document 20"),
+            altered("frameworks-document 1", "frameworks-document 22"),
             Problem::NewerSchema,
         ),
         (
@@ -612,13 +612,13 @@ fn the_number_of_a_condition_is_said_by_the_name_of_its_row() -> Result<(), &'st
     let held = visual::document::decode(sample).map_err(|_| "the sample does not decode")?;
     let symbols = &held.symbols;
     let asks = Check::Attribute {
-        key: 1,
+        key: 1.into(),
         at_least: 1,
     };
     let reads = asks.reads().ok_or("an attribute stands for a row")?;
     assert_eq!(symbols.row_name(reads, 1), Some("Health"));
     assert_eq!(symbols.row_name(reads, 0), None);
-    let item = Act::StartQuest(0)
+    let item = Act::StartQuest(0.into())
         .reads()
         .ok_or("a quest stands for a row")?;
     assert_eq!(symbols.row_name(item, 0), Some("gather_herbs"));

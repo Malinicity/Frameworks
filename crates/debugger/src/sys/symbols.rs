@@ -34,7 +34,8 @@ struct SymbolW {
     name: [u16; NAME],
 }
 
-const NAME: usize = 256;
+/// `MAX_SYM_NAME`: the longest name `dbghelp` answers.
+const NAME: usize = 2000;
 /// `TI_GET_LENGTH`: the size in bytes of a type.
 const TYPE_LENGTH: u32 = 2;
 /// `sizeof(SYMBOL_INFOW)`: the header up to and including the one-element name.

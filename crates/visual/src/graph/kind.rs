@@ -5,8 +5,8 @@ mod about;
 
 use super::send::Audience;
 use super::{
-    Builtin, DataType, Flow, Gather, Listen, Operation, Operator, Pin, PinSpec, Refer, Relation,
-    Service, Several, SymbolId, ValueType,
+    AbilityNode, Builtin, DataType, Flow, Gather, Listen, Operation, Operator, Pin, PinSpec, Refer,
+    Relation, Service, Several, SymbolId, ValueType,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -305,6 +305,7 @@ impl Kind {
     /// Whether bodies begin at its outputs, whatever its inputs are told.
     pub const fn begins(self) -> bool {
         matches!(self, Self::Handler(_) | Self::Timeline(_))
+            || matches!(self, Self::Service(Service::Ability(AbilityNode::On(_)), _))
     }
 
     /// Whether some output of this node comes back to it.

@@ -12,8 +12,8 @@ use crate::content::{Content, content, current, fail, whole};
 use crate::journal::QuestJournal;
 use dialogue_core::bridge::Reads;
 use dialogue_core::{Action, DialogueId, Flow, Input, Memory, Prompt, Session};
-use gas_godot::freeing;
 use gas_godot::{AbilitySystemComponent, find_for_node, with_world};
+use gas_godot::{Tell, freeing};
 use godot::classes::{INode, Node};
 use godot::prelude::*;
 use std::rc::Rc;
@@ -21,6 +21,8 @@ use std::rc::Rc;
 mod actions;
 mod cues;
 mod memory;
+mod start;
+mod tell;
 mod text;
 
 /// What an input came to once the actions it asked for had run.
@@ -48,6 +50,7 @@ pub struct DialogueRunner {
     actions: actions::Actions,
     /// The conversation whose end was told last.
     told: Option<DialogueId>,
+    signals_named: tell::Signals,
 }
 
 #[godot_api]
@@ -199,40 +202,12 @@ impl DialogueRunner {
             };
             if !done {
                 all = false;
-                let index = whole(at);
-                self.signals().action_refused().emit(index);
+                self.tell(self.signals_named.action_refused.clone(), |_| {
+                    [whole(at).to_variant()]
+                });
             }
         }
         all || !trades
-    }
-
-    fn show(&mut self, flow: Flow) {
-        match flow {
-            Flow::Ended => {
-                self.tell_end();
-            }
-            Flow::Suspended(prompt) => match prompt {
-                Prompt::Line { speaker, text, .. } => {
-                    let line = self.text_of(text);
-                    self.signals()
-                        .line_shown()
-                        .emit(i64::from(speaker.0), &line);
-                }
-                Prompt::Choices(set) => {
-                    let count = whole(set.visible().count());
-                    self.signals().choices_shown().emit(count);
-                }
-                Prompt::Wait(seconds) => self.signals().wait_started().emit(f64::from(seconds)),
-                Prompt::WaitEvent(key) => self.signals().event_awaited().emit(i64::from(key)),
-                Prompt::Input(_) => self.signals().input_requested().emit(),
-            },
-        }
-    }
-
-    /// Says a conversation is over, keeping which one for whoever hears it.
-    fn tell_end(&mut self) {
-        self.told = self.session.as_ref().map(Session::root);
-        self.signals().dialogue_ended().emit();
     }
 
     fn is_named(&self, name: &str, dialogue: Option<DialogueId>) -> bool {
@@ -279,23 +254,7 @@ impl DialogueRunner {
     /// or while the actions of a call are running.
     #[func]
     pub fn start_dialogue(&mut self, name: StringName) -> bool {
-        let Some(content) = current(&self.content) else {
-            fail(&["RPG: the runner is not ready, or no content is installed."]);
-            return false;
-        };
-        if self.actions.is_lent() || self.is_running() {
-            return false;
-        }
-        let text = name.to_string();
-        let Some(talk) = content.talks.iter().find(|talk| talk.name == text) else {
-            fail(&["RPG: no dialogue is named ", &text]);
-            return false;
-        };
-        let mut session = Session::new(talk.id, talk.entry);
-        // Role 0 is the entity of this runner.
-        session.set_actor(0, dialogue_core::ActorId(0));
-        self.session = Some(session);
-        self.feed(Input::Continue)
+        self.begin(&name.to_string(), &[])
     }
 
     /// Tells a dialogue that waits for this event that it happened; false when none does.
@@ -410,8 +369,7 @@ impl INode for DialogueRunner {
         let node = self.base().clone().upcast::<Node>();
         let component: Option<Gd<AbilitySystemComponent>> = find_for_node(&node);
         self.owner = component.and_then(|node| node.bind().entity());
-        let memory = Memory::new(content.memory_vars, &content.memory_shape);
-        self.memory = Some(memory.with_schema(content.memory_schema));
+        self.memory = Some(memory::of(&content));
         self.content = Some(content);
     }
 }

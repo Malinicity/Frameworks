@@ -57,7 +57,7 @@ fn owner(name: &str, sort: NativeSort, members: Vec<Entry>) -> Owner {
 }
 
 /// Store a catalog of an input singleton and a body, as a synchronization does.
-fn stored(desk: &Desk) -> Outcome {
+pub(super) fn stored(desk: &Desk) -> Outcome {
     let here = Availability::Available;
     let lost = Availability::Unavailable(Unavailable::Address);
     let pressed = method(Receiver::Instance, &[], Some(DataType::Boolean));
@@ -72,6 +72,11 @@ fn stored(desk: &Desk) -> Outcome {
         owner("Input", NativeSort::Singleton, input),
         owner("RigidBody3D", NativeSort::Class, body),
     ]);
+    store(desk, owners)
+}
+
+/// Store a catalog of `owners`.
+fn store(desk: &Desk, owners: Vec<Owner>) -> Outcome {
     let catalog = Catalog::new("Godot Engine v4.8.stable", owners, Vec::new());
     let folder = desk.scratch.file(".state").join("build").join("catalog");
     fs::create_dir_all(&folder)?;
@@ -171,5 +176,157 @@ fn a_document_is_compared_with_an_older_version_of_itself_only() -> Outcome {
         desk.done("diff", r#"{"path":"a.fwdoc","against":"b.fwdoc"}"#);
     let other = other.err().map(|error| error.to_string());
     assert!(other.is_some_and(|said| said.contains("different document")));
+    Ok(())
+}
+
+/// A synchronization after the engine changed: an input that is now acted on
+/// where it was only asked.
+fn changed(desk: &Desk) -> Outcome {
+    let mut pressed = method(Receiver::Instance, &[], Some(DataType::Boolean));
+    if let Form::Method { reads, .. } = &mut pressed {
+        *reads = false;
+    }
+    let input = Vec::from([entry(
+        "is_anything_pressed",
+        pressed,
+        Availability::Available,
+    )]);
+    let owners = Vec::from([owner("Input", NativeSort::Singleton, input)]);
+    let catalog = Catalog::new("Godot Engine v4.8.stable", owners, Vec::new());
+    let folder = desk.scratch.file(".state").join("build").join("catalog");
+    let name = ["0a-0.5.6-", READER, ".fwcatalog"].concat();
+    fs::write(folder.join(name), write(&catalog.ok_or("not well formed")?))?;
+    Ok(())
+}
+
+#[test]
+fn what_the_engine_changed_is_taken_again_and_its_node_stays() -> Outcome {
+    let desk = desk()?;
+    stored(&desk)?;
+    let added = [r#"{"op":"add_node","graph":1,"kind":""#, PRESSED, r#""}"#].concat();
+    desk.edited(&added)?;
+    let asked = r#"{"path":"a.fwdoc","graph":1,"node":1}"#;
+    let before = desk
+        .done("describe_node", asked)?
+        .write()
+        .ok_or("not written")?;
+    assert!(!before.contains("\"Exec\""), "{before}");
+
+    changed(&desk)?;
+    desk.edited(r#"{"op":"update_members"}"#)?;
+    let after = desk
+        .done("describe_node", asked)?
+        .write()
+        .ok_or("not written")?;
+    assert!(after.contains("\"Exec\""), "{after}");
+    Ok(())
+}
+
+#[test]
+fn a_scene_of_one_node_is_written_once_for_a_class_that_is_a_node() -> Outcome {
+    let desk = desk()?;
+    stored(&desk)?;
+    let asked = r#"{"scene":"res://levels/yard.tscn","class":"RigidBody3D","name":"Yard"}"#;
+    let refused = desk.done("create_scene", asked).err();
+    // The stored catalog says nothing of what RigidBody3D extends.
+    assert!(refused.is_some());
+    let asked = r#"{"scene":"res://levels/yard.tscn","class":"Door","name":"Yard"}"#;
+    let made = desk.done("create_scene", asked)?;
+    assert_eq!(made.get("written"), Some(&Json::Bool(true)));
+    let text = fs::read_to_string(desk.scratch.file("levels/yard.tscn"))?;
+    assert!(
+        text.contains("[node name=\"Yard\" type=\"Door\"]"),
+        "{text}"
+    );
+    let again = desk.done("create_scene", asked).err();
+    let again = again
+        .map(|error| error.to_string())
+        .ok_or("it was replaced")?;
+    assert!(again.contains("already there"), "{again}");
+    let named = r#"{"scene":"res://levels/other.tscn","class":"Door","name":"a/b"}"#;
+    assert!(desk.done("create_scene", named).is_err());
+    // Windows would find the folder by another case and split on `\`; an
+    // exported game does neither.
+    for scene in [
+        "res://Levels/other.tscn",
+        "res://LEVELS/new/other.tscn",
+        r"res://levels\\other.tscn",
+    ] {
+        let asked = [r#"{"scene":""#, scene, r#"","class":"Door","name":"Yard"}"#].concat();
+        assert!(desk.done("create_scene", &asked).is_err(), "{scene}");
+    }
+    assert!(!desk.scratch.file("levels/other.tscn").exists());
+    assert!(!desk.scratch.file("levels/new").exists());
+    let under = r#"{"scene":"res://levels/new/other.tscn","class":"Door","name":"Yard"}"#;
+    desk.done("create_scene", under)?;
+    assert!(desk.scratch.file("levels/new/other.tscn").is_file());
+    Ok(())
+}
+
+#[test]
+fn a_pin_the_engine_gives_no_type_takes_the_one_the_document_states() -> Outcome {
+    let desk = desk()?;
+    let slot = |ty, passing| Slot { ty, passing };
+    let given = |name: &str, slot| Parameter {
+        name: name.into(),
+        slot,
+        default: None,
+    };
+    let mut form = method(Receiver::Instance, &[], None);
+    if let Form::Method { inputs, .. } = &mut form {
+        let name = slot(Type::Plain(DataType::Text), Passing::Natural);
+        inputs.push(given("name", name));
+        inputs.push(given("value", slot(Type::Any, Passing::Variant)));
+    }
+    let members = Vec::from([entry("set_meta", form, Availability::Available)]);
+    store(
+        &desk,
+        Vec::from([owner("Object", NativeSort::Class, members)]),
+    )?;
+    let meta = r#"{"op":"add_node","graph":1,"kind":"catalog:call:Object.set_meta","as":"meta"}"#;
+    let added = desk.edited(meta)?;
+    let node = added
+        .get("created")
+        .and_then(|held| held.list().first()?.get("node")?.whole());
+    let node = node.ok_or("no node")?.to_string();
+    let inspect = [r#"{"path":"a.fwdoc","graph":1,"node":"#, &node, "}"].concat();
+    let held = desk.done("describe_node", &inspect)?;
+    let definition = held.get("definition").ok_or("no definition")?;
+    let inputs = definition.get("inputs").ok_or("no inputs")?.list();
+    let pin = |label: &str| {
+        let mut found = inputs.iter();
+        let found = found.find(|held| held.get("label").and_then(Json::text) == Some(label));
+        found
+            .and_then(|held| held.get("pin")?.text())
+            .ok_or("no pin")
+    };
+    let call = definition
+        .get("symbols")
+        .and_then(|held| held.list().first()?.whole());
+    let call = call.ok_or("no member")?.to_string();
+    let give = [
+        r#"{"op":"set_input","graph":1,"node":"#,
+        &node,
+        r#","pin":""#,
+        pin("value")?,
+        r#"","value":"bool true"}"#,
+    ]
+    .concat();
+    let message = desk.refused_with(&give)?;
+    let hint = ["set_signature on symbol ", &call].concat();
+    assert!(message.contains(&hint), "{message}");
+    let id = |label: &str| pin(label).map(|pin| pin.trim_start_matches('p').to_string());
+    let retype = [
+        r#"{"op":"set_signature","symbol":"#,
+        &call,
+        r#","inputs":[{"symbol":"#,
+        &id("name")?,
+        r#","name":"name","type":"string"},{"symbol":"#,
+        &id("value")?,
+        r#","name":"value","type":"bool"}]}"#,
+    ]
+    .concat();
+    desk.edited(&retype)?;
+    desk.edited(&give)?;
     Ok(())
 }

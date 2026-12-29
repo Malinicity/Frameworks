@@ -13,9 +13,11 @@ use super::writer::Writer;
 use crate::ir::{Class, Function, Program, Qual, Widget, WidgetCall};
 use std::collections::BTreeSet;
 use visual::semantic::{
-    Edges, FocusMode, MouseFilter, PartId, SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange,
-    WidgetNode, WidgetSide,
+    Edges, FocusMode, MouseFilter, PartId, SizeFlags, Sizing, TextureFile, ThemeFile, WidgetNode,
+    WidgetSide,
 };
+
+mod settings;
 
 /// The field that says the tree was made.
 pub(super) const MADE: &str = "widget_made";
@@ -109,23 +111,7 @@ fn edges(held: Edges) -> [(WidgetSide, f64); 4] {
 /// The calls that give a control what it does not start with.
 fn properties(node: &WidgetNode) -> Vec<String> {
     let mut out = Vec::new();
-    // Where an instance goes is what holds it that says, and not the root of
-    // its own widget, even where that is where a control starts.
-    let placed = node.widget.is_some();
-    // All four of a kind: the engine moves an anchor to keep it past its
-    // opposite, and the one given after puts that one back.
-    if placed || node.anchors != Edges::default() {
-        out.extend(edges(node.anchors).map(|(at, value)| {
-            let call = ["set_anchor_ex(", side(at), ", ", &single(value)];
-            [&call.concat(), ").keep_offset(true).done();"].concat()
-        }));
-    }
-    if placed || node.offsets != Edges::default() {
-        out.extend(
-            edges(node.offsets)
-                .map(|(at, value)| ["set_offset(", side(at), ", ", &single(value), ");"].concat()),
-        );
-    }
+    settings::placement(node, &mut out);
     let minimum = node.minimum;
     if minimum != Default::default() {
         let (width, height) = (minimum.width.get(), minimum.height.get());
@@ -138,6 +124,7 @@ fn properties(node: &WidgetNode) -> Vec<String> {
             out.push(["set_", axis, "_size_flags(", &flags(held), ");"].concat());
         }
     }
+    settings::settings(node, &mut out);
     if !node.text.is_empty() {
         out.push(["set_text(", &ty::quoted(&node.text), ");"].concat());
     }
@@ -146,6 +133,9 @@ fn properties(node: &WidgetNode) -> Vec<String> {
     }
     if node.toggle {
         out.push(String::from("set_toggle_mode(true);"));
+    }
+    if node.settings.pressed {
+        out.push(String::from("set_pressed_no_signal(true);"));
     }
     if node.clip {
         out.push(String::from("set_clip_contents(true);"));
@@ -159,17 +149,7 @@ fn properties(node: &WidgetNode) -> Vec<String> {
     if let Some(held) = node.focus_mode {
         out.push(["set_focus_mode(", &focus_mode(held), ");"].concat());
     }
-    // The limits go before the value they hold.
-    if node.values != ValueRange::default() {
-        let values = node.values;
-        for (set, value) in [
-            ("set_min(", values.minimum),
-            ("set_max(", values.maximum),
-            ("set_value(", values.value),
-        ] {
-            out.push([set, &ty::float(value.get()), ");"].concat());
-        }
-    }
+    settings::values(node, &mut out);
     if !node.variation.is_empty() {
         let held = ty::quoted(&node.variation);
         out.push(["set_theme_type_variation(", &held, ");"].concat());
@@ -252,9 +232,13 @@ fn local(id: PartId) -> String {
     ["c", &id.0.to_string()].concat()
 }
 
-fn engine_path(node: &WidgetNode) -> String {
-    let class = crate::native::class(node.class.engine_class());
-    ["godot::classes::", &class].concat()
+/// The path of the class of a control: one of the engine, or of the cores the game links.
+fn class_path(node: &WidgetNode) -> String {
+    let name = node.class.engine_class();
+    if node.class.of_cores() {
+        return ["rpg_godot::", name].concat();
+    }
+    ["godot::classes::", &crate::native::class(name)].concat()
 }
 
 fn has_focus(node: &WidgetNode) -> bool {
@@ -284,7 +268,7 @@ fn root(w: &mut Writer, widget: &Widget, root: &WidgetNode) {
         binding,
         &name,
         " = this.clone().upcast::<",
-        &engine_path(root),
+        &class_path(root),
         ">();",
     ];
     w.line(&line.concat());
@@ -320,6 +304,27 @@ fn instance(w: &mut Writer, names: &Names<'_>, name: &str, class: Qual) {
     w.line(&["let mut ", name, held].concat());
 }
 
+/// The place of `page` among the pages of `tabs`, as the engine counts it.
+fn place(widget: &Widget, tabs: PartId, page: PartId) -> Option<String> {
+    let nodes = widget.nodes.iter();
+    let mut pages = nodes.filter(|held| held.parent == Some(tabs));
+    let at = pages.position(|held| held.id == page)?;
+    Some(at.to_string())
+}
+
+/// The title of a page of tabs, given once the page is in them.
+fn title(w: &mut Writer, widget: &Widget, node: &WidgetNode, parent: PartId) {
+    if node.settings.title.is_empty() {
+        return;
+    }
+    let Some(at) = place(widget, parent, node.id) else {
+        return;
+    };
+    let words = ty::quoted(&node.settings.title);
+    let call = [&local(parent), ".set_tab_title(", &at, ", ", &words, ");"];
+    w.line(&call.concat());
+}
+
 /// The function that makes the tree of `class` under its instance, once.
 pub(super) fn write(w: &mut Writer, (program, names): (&Program, &Names<'_>), class: &Class) {
     let Some(widget) = &class.widget else {
@@ -351,7 +356,7 @@ pub(super) fn write(w: &mut Writer, (program, names): (&Program, &Names<'_>), cl
                     "let mut ",
                     &name,
                     " = ",
-                    &engine_path(node),
+                    &class_path(node),
                     "::new_alloc();",
                 ];
                 w.line(&made.concat());
@@ -365,6 +370,17 @@ pub(super) fn write(w: &mut Writer, (program, names): (&Program, &Names<'_>), cl
         files(w, &name, node);
         if let Some(parent) = node.parent {
             w.line(&[&local(parent), ".add_child(&", &name, ");"].concat());
+            title(w, widget, node, parent);
+        }
+    }
+    // A page is shown once it is among the others.
+    for node in &widget.nodes {
+        let at = node
+            .settings
+            .tab
+            .and_then(|page| place(widget, node.id, page));
+        if let Some(at) = at {
+            w.line(&[&local(node.id), ".set_current_tab(", &at, ");"].concat());
         }
     }
     // The paths are asked of the tree, once all of it is there.

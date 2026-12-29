@@ -152,6 +152,7 @@ impl Session {
     fn forget(&mut self, address: u64) {
         self.traps.remove(&address);
         self.lifted.insert(address);
+        self.interrupted.retain(|held| held.1 != address);
     }
 
     /// The address of the code on exactly this line of the loaded library.

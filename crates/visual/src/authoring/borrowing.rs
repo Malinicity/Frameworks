@@ -11,7 +11,8 @@ use super::{Authoring, StructureError};
 use crate::document::{GraphId, NamedGraph};
 use crate::graph::{GraphData, GraphError, Literal, Pin, SymbolId};
 use crate::semantic::{
-    Carries, Case, Enumeration, Import, Macro, Origin, Port, Source, Structure, Tunnel,
+    Carries, Case, Content, Enumeration, Held, Import, Macro, Origin, Port, Source, Structure,
+    Table, Tunnel,
 };
 use std::collections::BTreeMap;
 
@@ -237,6 +238,19 @@ impl Draft {
                     source: Source::Elsewhere { origin, parts },
                 };
                 put(&mut self.symbols.structures, item, |held| held.id == id);
+            }
+            Body::Table { of } => {
+                if !taking.knows(*of) {
+                    return Err(StructureError::NeedsImport);
+                }
+                let table = Table {
+                    of: remap(&taking.renamed, *of),
+                    rows: Vec::new(),
+                    source: Source::Elsewhere { origin, parts },
+                };
+                let what = Held::Table(table);
+                let item = Content { id, name, what };
+                put(&mut self.symbols.contents, item, |held| held.id == id);
             }
             Body::Enumeration { next, cases } => {
                 let mut held = Vec::new();

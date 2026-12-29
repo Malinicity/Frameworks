@@ -65,10 +65,18 @@ pub(crate) enum Verb {
     ListAssets,
     /// What an editor has not saved.
     ReadDrafts,
+    /// The nodes of a scene and what their properties hold.
+    InspectScene,
+    /// What edits would change of a scene, and only when asked, the change.
+    ComposeScene,
+    /// A new scene of one node.
+    CreateScene,
+    /// The last scene edits of the session, taken back or made again.
+    UndoScene,
 }
 
 impl Verb {
-    pub(crate) const ALL: [Self; 40] = [
+    pub(crate) const ALL: [Self; 44] = [
         Self::DescribeProject,
         Self::ListGraphs,
         Self::ListSymbols,
@@ -109,6 +117,10 @@ impl Verb {
         Self::CreateProject,
         Self::ListAssets,
         Self::ReadDrafts,
+        Self::InspectScene,
+        Self::ComposeScene,
+        Self::CreateScene,
+        Self::UndoScene,
     ];
 
     pub(crate) const fn name(self) -> &'static str {
@@ -153,6 +165,10 @@ impl Verb {
             Self::CreateProject => "create_project",
             Self::ListAssets => "list_assets",
             Self::ReadDrafts => "read_drafts",
+            Self::InspectScene => "inspect_scene",
+            Self::ComposeScene => "compose_scene",
+            Self::CreateScene => "create_scene",
+            Self::UndoScene => "undo_scene",
         }
     }
 
@@ -181,13 +197,19 @@ impl Verb {
             | Self::ReadSource
             | Self::ReadSettings
             | Self::ListAssets
-            | Self::ReadDrafts => &[Permission::Read],
+            | Self::ReadDrafts
+            // The properties of a node also take Execute, asked then.
+            | Self::InspectScene => &[Permission::Read],
+            // Applying also takes Edit, asked then.
+            Self::ComposeScene => &[Permission::Execute],
             Self::CreateDocument
+            | Self::CreateScene
             | Self::EditDocument
             | Self::EditDocuments
             | Self::Recover
             | Self::WriteSource
-            | Self::ChangeSettings => &[Permission::Edit],
+            | Self::ChangeSettings
+            | Self::UndoScene => &[Permission::Edit],
             Self::CreateProject => &[Permission::Create],
             // The classes of the project also take its trust, asked then.
             Self::SyncCatalog => &[Permission::Compile, Permission::Execute],

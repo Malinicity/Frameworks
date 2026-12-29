@@ -1,9 +1,8 @@
 # Migrating from GAS_Engine
 
 GAS_Core is a direct port: the algorithms, the order of events and the guarantees are those of
-GAS_Engine. What changed is the language and where the engine ends. `docs/GAS_Port_Map.md` lists
-every file of the original with its disposition: ported (and where), merged, not applicable, or an
-approved difference. This guide says how to move a game.
+GAS_Engine. What changed is the language and where the engine ends.
+This guide says how to move a game.
 
 ## What a game writes now
 
@@ -34,7 +33,7 @@ A GDScript ability suspends on `await`. A Rust ability cannot suspend, so the su
 The ability returns `Flow::Waiting`; when the wait ends the world calls `Ability::resume`, and
 `Flow::Returned` ends the activation. Cancelling the activation cancels every task it holds.
 
-## Differences that were approved
+## Differences
 
 - Components and node methods are `World` methods; there is one world per process, so nothing is
   parked between frames (`World::park` of the original is the host swap).

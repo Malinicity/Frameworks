@@ -6,7 +6,7 @@ use crate::graph::{Float, SymbolId};
 use crate::semantic::{
     Animation, AnimationCondition, AnimationLayer, AnimationMotion, AnimationParameter,
     AnimationState, AnimationTransition, BlendAxes, BlendAxis, BlendPoint, BlendSpace, BlendSync,
-    Comparison, Content, Held, LayerWeight, MAX_ANIMATION_LAYERS, MAX_ANIMATION_PARAMETERS,
+    Clock, Comparison, Content, Held, LayerWeight, MAX_ANIMATION_LAYERS, MAX_ANIMATION_PARAMETERS,
     MAX_ANIMATION_STATES, MAX_ANIMATION_TRANSITIONS, MAX_BLEND_POINTS, MAX_FILTER_TRACKS,
     ParameterValue, PartId, RootMotion, StateAlias, Symbols,
 };
@@ -30,6 +30,8 @@ pub(in crate::document::decode) fn animation(
         notifies: Vec::new(),
         curves: Vec::new(),
         root: RootMotion::default(),
+        clock: Clock::Idle,
+        speed_parameter: None,
         entry,
         class: None,
         player: "".into(),
@@ -56,15 +58,22 @@ pub(in crate::document::decode) fn animation(
                     rotation: line.text()?.into(),
                 };
             }
+            "clock" if held.clock == Clock::Idle => match line.word()? {
+                "physics" => held.clock = Clock::Physics,
+                _ => return Err(line.fail(Problem::Malformed)),
+            },
+            "pace" if held.speed_parameter.is_none() => {
+                held.speed_parameter = Some(part(&mut line)?);
+            }
             "state" => {
                 admit(&line, held.states.len(), MAX_ANIMATION_STATES)?;
                 reserve(&mut held.states, line.number())?;
-                held.states.push(AnimationState {
-                    id: part(&mut line)?,
-                    name: line.text()?.into(),
-                    motion: AnimationMotion::Clip(line.text()?.into()),
-                });
+                let id = part(&mut line)?;
+                let name = line.text()?.into();
+                let motion = AnimationMotion::Clip(line.text()?.into());
+                held.states.push(AnimationState::new(id, name, motion));
             }
+            "speed" => speed(&mut line, &mut held)?,
             word @ ("parameter" | "number") => {
                 admit(&line, held.parameters.len(), MAX_ANIMATION_PARAMETERS)?;
                 reserve(&mut held.parameters, line.number())?;
@@ -252,7 +261,7 @@ fn track(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
     Ok(())
 }
 
-/// `at-end`, `when=N` for a flag or `compare=N <operator> <value>`.
+/// `at-end`, `when=N` or `unless=N` for a flag, or `compare=N <operator> <value>`.
 fn condition(line: &mut Line<'_>) -> Result<AnimationCondition, FormatError> {
     let waits = line.word()?;
     if waits == "at-end" {
@@ -266,6 +275,9 @@ fn condition(line: &mut Line<'_>) -> Result<AnimationCondition, FormatError> {
     if let Some(flag) = named("when=") {
         return Ok(AnimationCondition::Parameter(flag));
     }
+    if let Some(flag) = named("unless=") {
+        return Ok(AnimationCondition::Not(flag));
+    }
     let parameter = named("compare=").ok_or(line.fail(Problem::Malformed))?;
     let operator = line.word()?;
     let mut held = Comparison::ALL.into_iter();
@@ -275,6 +287,25 @@ fn condition(line: &mut Line<'_>) -> Result<AnimationCondition, FormatError> {
         comparison: comparison.ok_or(line.fail(Problem::Malformed))?,
         against: number(line)?,
     })
+}
+
+/// The speed of the state the next word of `line` names, and the parameter that
+/// multiplies it, zero for none. It is said once, and only when the state says
+/// how fast it plays.
+fn speed(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
+    let id = part(line)?;
+    let found = held.states.iter_mut().find(|held| held.id == id);
+    let state = found.ok_or(line.fail(Problem::Malformed))?;
+    if state.is_paced() {
+        return Err(line.fail(Problem::Malformed));
+    }
+    state.speed = number(line)?;
+    let by: u32 = line.parse()?;
+    state.speed_parameter = (by != 0).then_some(PartId(by));
+    if !state.is_paced() {
+        return Err(line.fail(Problem::Malformed));
+    }
+    Ok(())
 }
 
 /// Make the state the next word of `line` names an alias.
@@ -309,13 +340,21 @@ fn transition(line: &mut Line<'_>) -> Result<AnimationTransition, FormatError> {
     let fade: f64 = line.assignment("fade=")?;
     let fade = Float::new(fade).ok_or(line.fail(Problem::Malformed))?;
     let priority = line.assignment("priority=")?;
-    let condition = condition(line)?;
+    // Each thing it waits for, to the end of the line.
+    let mut when = Vec::new();
+    loop {
+        reserve(&mut when, line.number())?;
+        when.push(condition(line)?);
+        if line.is_done() {
+            break;
+        }
+    }
     Ok(AnimationTransition {
         id,
         from,
         to,
         fade,
         priority,
-        condition,
+        when,
     })
 }

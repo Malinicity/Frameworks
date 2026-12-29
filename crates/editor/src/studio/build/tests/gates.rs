@@ -4,6 +4,7 @@
 use super::{Outcome, pretend_engine, studio};
 use crate::storage::tests::Scratch;
 use crate::studio::build::project::Folder;
+use crate::studio::build::publish::{Assets, Outcome as Published, Publication};
 use crate::studio::build::tools::Kit;
 use crate::studio::build::worker::{Committal, Installation};
 use crate::studio::build::{Destination, Library, Product, Settings};
@@ -17,6 +18,7 @@ use compiler::{Fnv, Generated};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 const BARE: &str = "frameworks-project 1\n";
 
@@ -244,6 +246,11 @@ fn launched(desk: &mut Studio, scratch: &Scratch, destination: Game) -> Outcome 
     builder::sandbox(&sandbox, &[]).map_err(|_| "no sandbox")?;
     let installed = builder::install_for_run(&generation, &sandbox, None, &generated.contract);
     let installed = installed.map_err(|_| "not installed")?;
+    let library = Library {
+        installed,
+        scratch: None,
+        _built: generation.clone(),
+    };
     desk.build.product = Some(Product {
         source,
         settings: Settings {
@@ -258,11 +265,36 @@ fn launched(desk: &mut Studio, scratch: &Scratch, destination: Game) -> Outcome 
         tools: Kit::None,
         documents: Default::default(),
     });
-    let library = Library {
-        installed,
-        scratch: None,
-    };
     drop(desk.launch_run(Arc::new(library)));
+    Ok(())
+}
+
+/// A later build replaces the product and prunes the store: what a game runs
+/// from has to stay held by the game itself.
+#[test]
+fn an_installed_library_keeps_its_generation_from_being_pruned() -> Outcome {
+    let scratch = Scratch::new().map_err(|_| "no folder")?;
+    let mut desk = studio()?;
+    let (generated, _) = compiled(&mut desk)?;
+    let generation = generation(&scratch.file("store"))?;
+    let built = generation.library().to_path_buf();
+    let publication = Publication {
+        game: &Game::Sandbox(scratch.file("sandbox")),
+        generation: &generation,
+        contract: &generated.contract,
+        state: &scratch.file("state"),
+        allowed: None,
+        assets: &Assets::default(),
+        cancel: &AtomicBool::new(false),
+    };
+    let published = publication.run().map_err(|_| "not installed")?;
+    let Published::Ready(library, _) = published else {
+        return Err("it asks before installing");
+    };
+    drop(generation);
+    assert!(fs::remove_file(&built).is_err(), "nothing holds the store");
+    drop(library);
+    fs::remove_file(&built).map_err(|_| "the store is still held")?;
     Ok(())
 }
 

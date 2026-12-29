@@ -21,6 +21,7 @@ mod report;
 mod selection;
 #[cfg(test)]
 mod tests;
+mod unattended;
 
 pub use apply::Pending;
 pub(in crate::studio) use apply::import as import_project;
@@ -33,6 +34,7 @@ pub use selection::Picked;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+pub(crate) use unattended::Replayed;
 
 const NEEDS_BUILD: &str =
     "Build the project first: Tools > Run Tool runs the tools of the last build";

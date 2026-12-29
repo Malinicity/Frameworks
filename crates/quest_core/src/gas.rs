@@ -157,8 +157,18 @@ impl Bridge {
         inventory: &inventory_core::Inventory,
         items: &[(inventory_core::ItemProtoId, LevelKey)],
     ) {
+        Self::sync_item_counts(log, items, |proto| inventory.count_of(proto));
+    }
+
+    /// As `sync_items` for items kept in more than one place: `held` answers the units
+    /// of a prototype over all of them, so that each level moves once, to the total.
+    pub fn sync_item_counts(
+        log: &mut QuestLog,
+        items: &[(inventory_core::ItemProtoId, LevelKey)],
+        mut held: impl FnMut(inventory_core::ItemProtoId) -> u32,
+    ) {
         for (proto, key) in items {
-            log.set_level(*key, whole(inventory.count_of(*proto)));
+            log.set_level(*key, whole(held(*proto)));
         }
     }
 }

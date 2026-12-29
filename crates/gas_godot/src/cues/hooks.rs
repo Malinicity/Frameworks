@@ -24,6 +24,27 @@ impl Hook {
     }
 }
 
+/// The signals and methods a cue node names to the engine, made once per node.
+pub(super) struct Names {
+    pub(super) cue_finished: StringName,
+    pub(super) camera_shake: StringName,
+    pub(super) haptics: StringName,
+    pub(super) timeout: StringName,
+    pub(super) queue_free: StringName,
+}
+
+impl Default for Names {
+    fn default() -> Self {
+        Self {
+            cue_finished: StringName::from("cue_finished"),
+            camera_shake: StringName::from("camera_shake_requested"),
+            haptics: StringName::from("haptics_requested"),
+            timeout: StringName::from("timeout"),
+            queue_free: StringName::from("queue_free"),
+        }
+    }
+}
+
 /// The names a cue asks its child by, made once per node.
 pub(super) struct Hooks {
     child: NodePath,
@@ -34,6 +55,9 @@ pub(super) struct Hooks {
     on_removed: StringName,
     /// The argument list of each hook's call, kept: a call through it asks Rust for nothing.
     args: [VarArray; 5],
+    /// The list the destroy delay binds its playback from, kept for the same reason.
+    pub(super) bound: VarArray,
+    pub(super) names: Names,
     /// The hooks whose method is running now, one bit each.
     running: u8,
 }
@@ -52,6 +76,12 @@ impl Default for Hooks {
                 one.push(&Variant::nil());
                 one
             }),
+            bound: {
+                let mut one = VarArray::new();
+                one.push(&Variant::nil());
+                one
+            },
+            names: Names::default(),
             running: 0,
         }
     }

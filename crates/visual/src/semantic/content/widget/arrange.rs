@@ -2,11 +2,14 @@
 //! sizes and order, as `Control` and the containers of Godot take them. The rectangles start
 //! from a picture the engine made; nothing here lays a container out.
 
-use super::{Edges, Extent, Widget, WidgetClass, WidgetEdit, WidgetNode, WidgetProperty};
+use super::{
+    Edges, Extent, Widget, WidgetClass, WidgetEdit, WidgetError, WidgetNode, WidgetProperty,
+};
 use crate::graph::Float;
 use crate::semantic::content::PartId;
 use std::collections::BTreeMap;
 
+mod containers;
 mod placed;
 #[cfg(test)]
 mod tests;
@@ -18,7 +21,7 @@ const GONE: &str = "That control is gone";
 const UNSEEN: &str = "The picture does not show this control: build, then Show preview";
 const ROOT: &str = "The root is the widget itself: its offsets are typed in its fields";
 const PLACED: &str = "A container places this control by order and size flags: drag it along the container to reorder, or onto another control to take it out";
-const STACKED: &str = "A MarginContainer places its children: change the size flags, or drag it onto another control to take it out";
+const STACKED: &str = "This container places its children: change the size flags, or drag it onto another control to take it out";
 const OUTSIDE: &str = "Drop it on a control of the widget";
 const ONLY_GROWS: &str =
     "A container places this control: only its minimum size changes, from the right or bottom";
@@ -72,18 +75,6 @@ pub enum WidgetGesture {
     },
     /// An arrow key.
     Nudge { node: PartId, by: [f64; 2] },
-}
-
-impl WidgetClass {
-    /// Whether it places its children itself.
-    pub const fn is_container(self) -> bool {
-        matches!(self, Self::HBox | Self::VBox | Self::Margin)
-    }
-
-    /// Whether a control dropped on it goes under it.
-    pub(super) const fn takes_drops(self) -> bool {
-        matches!(self, Self::Control | Self::Panel) || self.is_container()
-    }
 }
 
 fn number(value: f64) -> Result<Float, &'static str> {
@@ -159,7 +150,10 @@ impl Widget {
     fn shows(&self, node: PartId) -> bool {
         let above = |id: &PartId| self.node(*id).and_then(|held| held.parent);
         let mut line = std::iter::successors(Some(node), above).take(self.nodes.len());
-        line.all(|id| self.node(id).is_some_and(|held| held.visible))
+        line.all(|id| {
+            let held = self.node(id);
+            held.is_some_and(|held| held.visible && !self.is_behind(held))
+        })
     }
 
     /// The control drawn on top at `point`, of those `allowed` takes.
@@ -175,32 +169,6 @@ impl Widget {
             area.is_some_and(|area| area.holds(point)) && allowed(node) && self.shows(node.id)
         });
         over.next().map(|node| node.id)
-    }
-
-    /// The place among the children of the container `parent` that `point` is at, `moved`
-    /// not counted.
-    fn slot(
-        &self,
-        areas: &Areas,
-        parent: &WidgetNode,
-        moved: Option<PartId>,
-        [x, y]: [f64; 2],
-    ) -> usize {
-        let others = self.children(parent.id);
-        let others = others.filter(|held| Some(held.id) != moved);
-        let before = |held: &&WidgetNode| match areas.get(&held.id) {
-            Some(area) => match parent.class {
-                WidgetClass::HBox => area.x + area.width / 2.0 < x,
-                WidgetClass::VBox => area.y + area.height / 2.0 < y,
-                _ => true,
-            },
-            None => true,
-        };
-        others.filter(before).count()
-    }
-
-    fn index_among(&self, parent: PartId, node: PartId) -> Option<usize> {
-        self.children(parent).position(|held| held.id == node)
     }
 
     /// The edit `gesture` makes, `None` when it changes nothing, or why it is refused.
@@ -246,6 +214,9 @@ impl Widget {
             None => parent,
         };
         let into = self.node(target).ok_or(GONE)?;
+        if target != parent && self.is_full(into, Some(node)) {
+            return Err(WidgetError::OneChild.message());
+        }
         if into.class.is_container() {
             let at = self.slot(areas, into, Some(node), pointer);
             if target != parent {
@@ -257,7 +228,7 @@ impl Widget {
                 }));
             }
             return match into.class {
-                WidgetClass::Margin => Err(STACKED),
+                WidgetClass::Margin | WidgetClass::Scroll | WidgetClass::Tab => Err(STACKED),
                 _ if self.index_among(parent, node) == Some(at) => Err(PLACED),
                 _ => Ok(Some(WidgetEdit::Reorder { node, to: at })),
             };
@@ -390,6 +361,9 @@ impl Widget {
         let root = self.nodes.first().map(|root| root.id);
         let target = over.or(root).ok_or(GONE)?;
         let into = self.node(target).ok_or(GONE)?;
+        if self.is_full(into, None) {
+            return Err(WidgetError::OneChild.message());
+        }
         if into.class.is_container() {
             let at = self.slot(areas, into, None, pointer);
             return Ok(Some(WidgetEdit::Insert {
@@ -423,26 +397,10 @@ impl Widget {
     fn nudged(&self, node: PartId, by: [f64; 2]) -> Result<Option<WidgetEdit>, &'static str> {
         let held = self.node(node).ok_or(GONE)?;
         let parent = held.parent.ok_or(ROOT)?;
-        let [across, down] = by;
-        let Some(container) = self.container_of(node) else {
+        if self.container_of(node).is_none() {
             let offsets = shifted(held.offsets, by)?;
             return Ok(set(node, WidgetProperty::Offsets(offsets)));
-        };
-        let along = match container {
-            WidgetClass::HBox => across,
-            WidgetClass::VBox => down,
-            _ => return Err(STACKED),
-        };
-        if along == 0.0 {
-            return Err(PLACED);
         }
-        let at = self.index_among(parent, node).ok_or(GONE)?;
-        let to = if along < 0.0 {
-            at.checked_sub(1)
-        } else {
-            at.checked_add(1)
-        };
-        let to = to.filter(|to| *to < self.children(parent).count());
-        Ok(to.map(|to| WidgetEdit::Reorder { node, to }))
+        self.stepped(node, parent, by)
     }
 }

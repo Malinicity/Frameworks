@@ -4,21 +4,17 @@ use crate::ids::{ActorId, DialogueId, SpeakerId, StateId};
 use crate::prompt::Prompt;
 use crate::run::Library;
 use crate::session::{
-    Entry, HISTORY, MAX_ACTORS, MAX_DEPTH, MAX_LOCALS, MAX_TEXT_BYTES, MAX_TEXTS, Memory, Seen,
-    Session,
+    Entry, HISTORY, MAX_ACTORS, MAX_DEPTH, MAX_LOCALS, MAX_TEXT_BYTES, MAX_TEXTS, Seen, Session,
 };
 use crate::value::Value;
 use snapshot::{Reader, SnapshotError, Writer};
 
-const MEMORY: u32 = u32::from_le_bytes(*b"DLM1");
 const SESSION: u32 = u32::from_le_bytes(*b"DLS1");
-/// Marks are kept at the point that presents a beat.
-const VERSION: u16 = 3;
-/// Marks were kept at the point the beat led to. The form before it does not name its content.
-const LED_TO: u16 = 2;
 /// The session records the prompt on screen with its origin and masks, so a load needs no replay.
 const SESSION_VERSION: u16 = 2;
 const SESSION_LIMIT: usize = 64 * 1024;
+
+mod memory;
 
 /// Why a conversation could not be taken back.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -80,104 +76,6 @@ fn read_value(reader: &mut Reader<'_>) -> Result<Option<Value>, SnapshotError> {
         5 => Some(Value::Text(reader.u8()?)),
         _ => return Err(SnapshotError::Invalid),
     })
-}
-
-impl Memory {
-    #[must_use]
-    pub fn snapshot_limit(&self) -> usize {
-        72 + self.vars.len() * 10 + self.visited.len() * 8
-    }
-
-    pub fn to_bytes(&self) -> Result<Vec<u8>, SnapshotError> {
-        let mut writer = Writer::new(MEMORY, VERSION);
-        if self.schema() == 0 {
-            return Err(SnapshotError::Content);
-        }
-        writer.u64(self.schema());
-        writer.u32(u32::try_from(self.vars.len()).map_err(|_| SnapshotError::TooLarge)?);
-        for value in &self.vars {
-            put_value(&mut writer, *value);
-        }
-        writer.u32(u32::try_from(self.visited.len()).map_err(|_| SnapshotError::TooLarge)?);
-        for word in &self.visited {
-            writer.u64(*word);
-        }
-        writer.finish()
-    }
-
-    /// Reads a snapshot into this memory, which must have the same shape; it
-    /// is untouched when the record is refused. A record of version 2 is read
-    /// through `library`: the answer is how many of its marks no single beat
-    /// accounts for, which are dropped. A current record drops none.
-    pub fn restore(&mut self, library: &dyn Library, bytes: &[u8]) -> Result<usize, SnapshotError> {
-        let mut reader = Reader::open(bytes, MEMORY, VERSION, self.snapshot_limit())?;
-        let older = match reader.version() {
-            VERSION => false,
-            LED_TO => true,
-            _ => return Err(SnapshotError::Version),
-        };
-        let schema = reader.u64()?;
-        if schema == 0 || schema != self.schema() {
-            return Err(SnapshotError::Content);
-        }
-        if reader.u32()? as usize != self.vars.len() {
-            return Err(SnapshotError::Invalid);
-        }
-        let mut vars = Vec::with_capacity(self.vars.len());
-        for _ in 0..self.vars.len() {
-            let value = read_value(&mut reader)?;
-            if matches!(value, Some(Value::Text(_))) {
-                return Err(SnapshotError::Invalid);
-            }
-            vars.push(value);
-        }
-        if reader.u32()? as usize != self.visited.len() {
-            return Err(SnapshotError::Invalid);
-        }
-        let mut visited = Vec::with_capacity(self.visited.len());
-        for _ in 0..self.visited.len() {
-            visited.push(reader.u64()?);
-        }
-        reader.end()?;
-        let mut dropped = 0;
-        if older {
-            (visited, dropped) = self.presented(library, &visited);
-        }
-        self.vars = vars;
-        self.visited = visited;
-        Ok(dropped)
-    }
-
-    /// Marks kept where beats led, moved to the points that presented them, and how many
-    /// could not be: a mark is moved only when exactly one prompt leads where it stands.
-    fn presented(&self, library: &dyn Library, led: &[u64]) -> (Vec<u64>, usize) {
-        let mut marks = vec![0; led.len()];
-        let mut dropped: usize = led.iter().map(|word| word.count_ones() as usize).sum();
-        for (dialogue, _, states) in &self.shape {
-            let Some(script) = library.script(*dialogue) else {
-                continue;
-            };
-            let points = || (0_u32..).map(StateId).take(*states);
-            for to in points() {
-                let marked = self
-                    .bit(*dialogue, to)
-                    .and_then(|(word, bit)| led.get(word).map(|held| held & bit != 0));
-                if marked != Some(true) {
-                    continue;
-                }
-                let mut shown =
-                    points().filter(|at| script.restore_prompt(*at, to, (0, 0)).is_some());
-                if let (Some(at), None) = (shown.next(), shown.next())
-                    && let Some((word, bit)) = self.bit(*dialogue, at)
-                    && let Some(held) = marks.get_mut(word)
-                {
-                    *held |= bit;
-                    dropped = dropped.saturating_sub(1);
-                }
-            }
-        }
-        (marks, dropped)
-    }
 }
 
 impl Session {

@@ -103,7 +103,7 @@ pub(crate) type ChargeSpecs = [Rc<EffectSpec>; 2];
 /// A spec with room for the tags of an owner and nothing to apply yet.
 fn blank_spec(blank: &Rc<EffectDefinition>, tags: usize) -> Rc<EffectSpec> {
     let mut spec = EffectSpec::new(Rc::clone(blank), EffectContext::default(), 1.0);
-    spec.source_tags = Some(Vec::with_capacity(tags));
+    spec.source_tags = Some(Rc::new(Vec::with_capacity(tags)));
     Rc::new(spec)
 }
 

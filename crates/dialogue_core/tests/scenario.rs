@@ -187,8 +187,11 @@ fn hero() -> Option<Hero> {
     let mut builder = CatalogBuilder::new();
     builder.add(item(10, SlotSet::default())).ok()?;
     builder.add(item(1, SlotSet::of(&[SlotId::new(0)?]))).ok()?;
+    let items = builder.build().with_schema(5);
+    let items = items.with_item_names(&[("Ore", ORE), ("Sword", SWORD)]);
+    let items = items.ok()?.with_slot_names(&[("Hand", SlotId::new(0)?)]);
     let bag = Inventory::new(
-        Rc::new(builder.build().with_schema(5)),
+        Rc::new(items.ok()?),
         Rules {
             grid: Some(Grid {
                 width: 4,
@@ -245,7 +248,11 @@ fn hero() -> Option<Hero> {
         reward: Some(RewardId(0)),
     })
     .ok()?;
-    let log = QuestLog::new(Rc::new(book.build().ok()?.with_schema(6)));
+    let book = book.build().ok()?.with_schema(6);
+    let book = book.with_quest_names(&[("Forge", QuestId(0))]).ok()?;
+    let book = book.with_objective_names(&[(QuestId(0), &["Ore"])]).ok()?;
+    let book = book.with_level_names(&[("Ore", ORE_LEVEL)]).ok()?;
+    let log = QuestLog::new(Rc::new(book));
     Some(Hero {
         world,
         owner,
@@ -273,6 +280,10 @@ impl ReadView for Reads<'_> {
     }
     fn attribute(&self, _: u32) -> f64 {
         0.0
+    }
+    fn quest_ready(&self, key: u32) -> bool {
+        self.0.state(QuestId(key)) == Some(quest_core::QuestState::Active)
+            && self.0.ready(QuestId(key))
     }
     fn quest_state(&self, key: u32) -> u8 {
         self.0.state(QuestId(key)).map_or(0, |state| state as u8)
@@ -410,4 +421,28 @@ fn a_dialogue_offers_a_quest_and_the_chain_pays_wears_and_saves() {
         Some(QuestState::Completed)
     );
     assert_eq!(back_bag.map(|bag| bag.count_of(SWORD)).ok(), Some(1));
+}
+
+#[test]
+fn a_dialogue_finds_a_quest_ready_only_while_it_waits_to_be_turned_in() {
+    let Some(mut hero) = hero() else {
+        panic!("hero");
+    };
+    let ready = |hero: &Hero| {
+        let reads = dialogue_core::bridge::Reads {
+            world: &hero.world,
+            owner: hero.owner,
+            keys: &hero.keys,
+            inventory: Some(&hero.bag),
+            quests: Some(&hero.log),
+        };
+        reads.quest_ready(0)
+    };
+    assert!(!ready(&hero), "not taken");
+    assert_eq!(hero.log.accept(QuestId(0)), Ok(()));
+    assert!(!ready(&hero), "taken, nothing done");
+    hero.log.set_level(ORE_LEVEL, 3);
+    assert!(ready(&hero), "every objective done");
+    assert_eq!(hero.log.turn_in(QuestId(0), |_| Ok::<(), ()>(())), Ok(()));
+    assert!(!ready(&hero), "turned in: the objectives stay done");
 }

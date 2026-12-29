@@ -7,9 +7,11 @@ use super::super::contract::{Code, DocumentStamp, Refusal};
 use super::super::params::{Params, wrong};
 use crate::studio::offers::Offers;
 use builder::Json;
+use visual::authoring::uses::{Names, Renamed};
 use visual::authoring::{Authoring, Impact, Outcome, Plan, Refactor, StructureError};
 use visual::document::GraphId;
 use visual::graph::{FrameId, GraphError, NodeId, SymbolId};
+use visual::semantic::SymbolError;
 
 /// The identities one step made.
 #[derive(Clone, Copy, Debug, Default)]
@@ -44,6 +46,10 @@ pub(super) struct Batch<'a> {
     pub(super) impact: Impact,
     /// The stored catalog, read by the first step that adds from it.
     pub(super) offers: Option<Offers>,
+    /// What the steps gave another name, in their order.
+    pub(super) renamed: Vec<Renamed>,
+    /// Whether a step gave the document whole.
+    pub(super) restored: bool,
 }
 
 pub(super) fn refused_graph(error: GraphError) -> Refusal {
@@ -94,6 +100,8 @@ impl<'a> Batch<'a> {
             made: Vec::new(),
             impact: Impact::default(),
             offers: None,
+            renamed: Vec::new(),
+            restored: false,
         }
     }
 
@@ -107,7 +115,9 @@ impl<'a> Batch<'a> {
         let op = params.text("op").map_err(|why| at("", why))?;
         let named = [" (", &op, ")"].concat();
         let label = params.optional_text("as").map_err(|why| at(&named, why))?;
+        let before = Names::of(&self.held);
         let made = self.step(&op, params).map_err(|why| at(&named, why))?;
+        self.renamed.extend(before.renamed(&Names::of(&self.held)));
         let created = made.anything();
         if label.is_some() && !created {
             let why = Refusal::new(Code::Malformed, "The step makes nothing to name");
@@ -148,6 +158,7 @@ impl<'a> Batch<'a> {
             "implement" => self.implement(params),
             "set_override" => self.set_override(params),
             "set_start" => self.set_start(params),
+            "set_export" => self.set_export(params),
             "duplicate" => self.duplicate(params),
             "set_content" => self.set_content(params),
             "configure" => self.configure(params),
@@ -164,6 +175,7 @@ impl<'a> Batch<'a> {
             "promote" => self.promote(params),
             "import" => self.import(params),
             "update_import" => self.update_import(params),
+            "update_members" => self.update_members(params),
             _ => Err(Refusal::new(Code::Malformed, "There is no such edit")),
         }
     }
@@ -263,8 +275,20 @@ impl<'a> Batch<'a> {
     /// Plan and commit one of the document's refactors. One that takes
     /// something away is only committed when that was accepted.
     pub(super) fn refactor(&mut self, refactor: &Refactor) -> Result<Outcome, Refusal> {
-        let plan = self.held.plan(refactor).map_err(refused)?;
+        let plan = self.held.plan(refactor);
+        let plan = plan.map_err(|error| self.refused_for(refactor, error))?;
         self.commit(plan)
+    }
+
+    /// A refusal of `refactor`, which says what repeats a name when that is why.
+    pub(super) fn refused_for(&self, refactor: &Refactor, error: StructureError) -> Refusal {
+        let mut refusal = refused(error);
+        if let StructureError::Symbol(SymbolError::NameTaken | SymbolError::InvalidName) = error
+            && let Some(about) = self.held.refused_over(refactor)
+        {
+            refusal.message.extend([" (", &about, ")"]);
+        }
+        refusal
     }
 
     /// The same, of a value that is given: that it is already so refuses
@@ -273,7 +297,7 @@ impl<'a> Batch<'a> {
         match self.held.plan(refactor) {
             Ok(plan) => self.commit(plan).map(drop),
             Err(StructureError::Graph(GraphError::NoChange)) => Ok(()),
-            Err(error) => Err(refused(error)),
+            Err(error) => Err(self.refused_for(refactor, error)),
         }
     }
 

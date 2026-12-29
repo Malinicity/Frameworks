@@ -20,7 +20,7 @@ impl Builder<'_, '_> {
     fn broke(&mut self, refusal: Refusal, guarded: u32) -> Result<BlockId, Refusal> {
         // A bound that was passed, or a fault of the compiler itself, leaves
         // nothing else to be checked.
-        if matches!(refusal.reason, Reason::TooLarge | Reason::Internal(_)) {
+        if matches!(refusal.reason, Reason::TooLarge(_) | Reason::Internal(_)) {
             return Err(refusal);
         }
         self.faults.push(refusal);

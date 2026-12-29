@@ -1,4 +1,4 @@
-//! What a document lends to another one: the types and macros it declares,
+//! What a document lends to another one: the types, macros and tables it declares,
 //! with everything they need to mean the same there.
 
 use super::{Authoring, StructureError};
@@ -11,6 +11,10 @@ pub(super) enum Body {
     /// A class is only named: instances of it are references.
     Class,
     Structure(Vec<Port>),
+    /// A table is only referred to: its rows stay with the lender.
+    Table {
+        of: SymbolId,
+    },
     Enumeration {
         next: u32,
         cases: Vec<Case>,
@@ -117,6 +121,12 @@ impl Gather<'_> {
             (class.name.clone(), Body::Class)
         } else if let Some(import) = symbols.import(id).filter(|held| held.symbol.is_some()) {
             (import.name.clone(), Body::Class)
+        } else if let Some((held, table)) = symbols
+            .content(id)
+            .and_then(|held| Some((held, held.table()?)))
+        {
+            self.add(table.of)?;
+            (held.name.clone(), Body::Table { of: table.of })
         } else if symbols.content(id).is_some() {
             return Err(StructureError::KeptHere);
         } else {
@@ -130,7 +140,7 @@ impl Gather<'_> {
 }
 
 impl Authoring {
-    /// What another document needs to hold `ids`, types or macros this one
+    /// What another document needs to hold `ids`, types, macros or tables this one
     /// can name.
     pub fn lend(&self, ids: &[SymbolId]) -> Result<Loans, StructureError> {
         let mut gather = Gather {

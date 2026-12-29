@@ -1,8 +1,10 @@
 //! The clocks: seconds, turns, and the budget of ticks owed.
 
 use super::{Notice, World};
-use crate::effects::{DurationPolicy, RemovalReason};
+use crate::effects::{ActiveEffect, DurationPolicy, EffectDefinition, RemovalReason};
 use crate::identity::{EffectHandle, EntityId};
+use crate::tags::TagId;
+use std::rc::Rc;
 
 /// Ticks one effect may pay in one update.
 const TICKS_PER_EFFECT: u64 = 64;
@@ -23,23 +25,27 @@ impl World {
     fn open_frame(&mut self, frame: u64) {
         self.budget.frame = Some(frame);
         self.budget.available = TICKS_PER_FRAME;
-        let mut debtors = Vec::new();
+        // Nothing a frame opens with opens another: one list serves every frame.
+        let mut debtors = std::mem::take(&mut self.scratch.debtors);
         for (slot, held) in self.entities.iter_mut().enumerate() {
             let Some(held) = held else {
                 continue;
             };
             held.schedule.reserved = 0;
             held.schedule.claimed = None;
+            // Clocks that count apart name their frames in ranges that do not
+            // meet, so a debtor of another clock is not one of this one.
             let seen = held
                 .schedule
                 .seen
-                .is_some_and(|seen| seen >= frame.saturating_sub(1));
+                .is_some_and(|seen| seen >= frame.saturating_sub(1) && seen <= frame);
             if seen && held.schedule.debt > 0 && !held.cleaning {
                 debtors.push(slot);
             }
         }
         let count = debtors.len();
         if count == 0 {
+            self.scratch.debtors = debtors;
             return;
         }
         let start = self.budget.rotation % count;
@@ -60,6 +66,8 @@ impl World {
                 break;
             }
         }
+        debtors.clear();
+        self.scratch.debtors = debtors;
         let step = (TICKS_PER_FRAME as usize % count).max(1);
         self.budget.rotation = (start + step) % count;
     }
@@ -326,15 +334,15 @@ impl World {
         }
     }
 
-    /// The longest time left on a tag an effect grants; infinite if one
-    /// grants it for good.
-    pub fn tag_duration_remaining(&self, entity: EntityId, tag: crate::tags::TagId) -> f64 {
+    /// Seconds left on the longest of the effects `picked` takes: infinite
+    /// when one has no end, 0 when there is none or it counts turns.
+    fn longest_remaining(&self, entity: EntityId, picked: impl Fn(&ActiveEffect) -> bool) -> f64 {
         let Some(held) = self.entity(entity) else {
             return 0.0;
         };
         held.effects
             .iter()
-            .filter(|active| active.attached && active.granted_tags.contains(&tag))
+            .filter(|active| picked(active))
             .map(|active| match active.policy() {
                 DurationPolicy::Infinite => f64::INFINITY,
                 DurationPolicy::Duration => active.time_remaining,
@@ -343,7 +351,34 @@ impl World {
             .fold(0.0, f64::max)
     }
 
-    pub fn tag_turns_remaining(&self, entity: EntityId, tag: crate::tags::TagId) -> u32 {
+    /// The longest time left on a tag an effect grants; infinite if one
+    /// grants it for good.
+    pub fn tag_duration_remaining(&self, entity: EntityId, tag: TagId) -> f64 {
+        self.longest_remaining(entity, |active| {
+            active.attached && active.granted_tags.contains(&tag)
+        })
+    }
+
+    /// The same over the tag and every tag below it.
+    pub fn tag_family_duration_remaining(&self, entity: EntityId, tag: TagId) -> f64 {
+        self.longest_remaining(entity, |active| {
+            active.attached && self.table().any_is_a(&active.granted_tags, tag)
+        })
+    }
+
+    /// The longest time left on the active effects of `definition`, those that
+    /// are inhibited included: their time runs too.
+    pub fn effect_duration_remaining(
+        &self,
+        entity: EntityId,
+        definition: &Rc<EffectDefinition>,
+    ) -> f64 {
+        self.longest_remaining(entity, |active| {
+            Rc::ptr_eq(&active.spec.definition, definition)
+        })
+    }
+
+    pub fn tag_turns_remaining(&self, entity: EntityId, tag: TagId) -> u32 {
         let Some(held) = self.entity(entity) else {
             return 0;
         };

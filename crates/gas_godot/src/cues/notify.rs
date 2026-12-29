@@ -6,8 +6,10 @@
 use super::args::CueArgs;
 use super::effects::CueEffectSet;
 use super::hooks::{Hook, Hooks};
+use super::pool::finished;
 use super::spawn::Spawned;
-use godot::classes::{INode, SceneTreeTimer};
+use crate::kept::release;
+use godot::classes::{INode, PackedScene, SceneTreeTimer};
 use godot::prelude::*;
 
 #[derive(GodotClass)]
@@ -48,6 +50,10 @@ pub struct CueNotify {
     pub recurring_interval: f64,
     #[var]
     pub gameplay_cue_tag: StringName,
+    /// The scene the pool made it from; none for a node the game made itself.
+    pub(super) origin: Option<Gd<PackedScene>>,
+    /// The call of its destroy delay, made once: each delay binds its playback to it.
+    elapsed: Option<Callable>,
     pub(super) current: Option<Gd<CueArgs>>,
     playback: u64,
     since_recurred: f64,
@@ -82,13 +88,29 @@ impl CueNotify {
         }
         let mut tree = self.base().get_tree();
         let mut timer: Gd<SceneTreeTimer> = tree.create_timer(self.destroy_delay);
-        let (mut cue, scheduled) = (self.to_gd(), self.playback);
+        let elapsed = self.after_delay();
+        timer.connect(&self.hooks.names.timeout, &elapsed);
+    }
+
+    /// The call a destroy delay of the playback that is going makes.
+    fn after_delay(&mut self) -> Callable {
+        let cue = self.to_gd();
         // Linked to the node, so a cue freed first is never called; not a
         // method of the class, so no graph is offered it.
-        let elapsed = Callable::from_linked_fn("auto_destroy_elapsed", &self.to_gd(), move |_| {
-            cue.bind_mut().auto_destroy_elapsed(scheduled);
+        let elapsed = self.elapsed.get_or_insert_with(|| {
+            let mut told = cue.clone();
+            Callable::from_linked_fn("auto_destroy_elapsed", &cue, move |bound| {
+                let scheduled = bound.first().and_then(|held| held.try_to::<i64>().ok());
+                if let Some(scheduled) = scheduled {
+                    let mut cue = told.bind_mut();
+                    cue.auto_destroy_elapsed(scheduled.cast_unsigned());
+                }
+            })
         });
-        timer.connect("timeout", &elapsed);
+        let elapsed = elapsed.clone();
+        let playback = self.playback.cast_signed().to_variant();
+        self.hooks.bound.set(0, &playback);
+        elapsed.bindv(&self.hooks.bound)
     }
 
     fn auto_destroy_elapsed(&mut self, scheduled: u64) {
@@ -100,10 +122,22 @@ impl CueNotify {
     #[func]
     pub fn finish_cue(&mut self) {
         self.spawned.clear();
-        self.current = None;
+        let current = self.current.take();
         let (me, tag) = (self.to_gd(), self.gameplay_cue_tag.clone());
-        self.base_mut()
-            .emit_signal("cue_finished", &[me.to_variant(), tag.to_variant()]);
+        // Kept for the next time before whoever else listens is told.
+        if let Some(origin) = self.origin.clone() {
+            let _released = self.base_mut();
+            finished(&me, &tag, &origin);
+        }
+        // Once its playback has let go of it too.
+        if let Some(current) = current {
+            release(current);
+        }
+        let signal = self.hooks.names.cue_finished.clone();
+        if self.base().has_connections(&signal) {
+            self.base_mut()
+                .emit_signal(&signal, &[me.to_variant(), tag.to_variant()]);
+        }
     }
 
     #[func]
@@ -187,7 +221,8 @@ impl CueNotify {
             self.default_on_removed(params);
         }
         let node = self.to_gd().upcast::<Node>();
-        self.spawned.release(0, &node, self.destroy_delay);
+        let delay = self.destroy_delay;
+        self.spawned.release(0, &node, delay, &self.hooks.names);
     }
 
     /// The removal set only: taking away is `on_removed`'s alone.
@@ -199,7 +234,9 @@ impl CueNotify {
 
     /// Whether a playback of this node is still the one that began last.
     pub(super) fn begin_playback(&mut self, params: &Gd<CueArgs>) {
-        self.current = Some(params.clone());
+        if let Some(earlier) = self.current.replace(params.clone()) {
+            release(earlier);
+        }
         self.playback += 1;
     }
 }
@@ -218,7 +255,8 @@ impl CueNotify {
         }
         if self.playback > 0 && self.current.is_none() {
             let node = self.to_gd().upcast::<Node>();
-            self.spawned.release(first, &node, self.destroy_delay);
+            let delay = self.destroy_delay;
+            self.spawned.release(first, &node, delay, &self.hooks.names);
         }
     }
 }

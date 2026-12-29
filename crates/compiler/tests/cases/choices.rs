@@ -3,26 +3,38 @@
 
 use super::{rule, seconds, state};
 use visual::semantic::{
-    Act, Check, Query, QueryField, RulePriority, StateTree, TestPart, TreeTask, TreeWhen,
+    Act, Check, Query, QueryField, RowRef, RulePriority, StateTree, TestPart, TreeTask, TreeWhen,
 };
 
 /// Every action a state can do; counting is a dialogue's own.
 const ACTS: [(&str, Act); 10] = [
-    ("Send", Act::SendEvent(7)),
-    ("Tag", Act::AddTag(3)),
-    ("Untag", Act::RemoveTag(3)),
-    ("Give", Act::GiveItem { key: 0, count: 1 }),
-    ("Take", Act::TakeItem { key: 0, count: 1 }),
-    ("Start", Act::StartQuest(0)),
-    ("Happen", Act::QuestEvent(5)),
-    ("Cue", Act::PlayCue(1)),
-    ("Activate", Act::ActivateAbility(0)),
+    ("Send", Act::SendEvent(RowRef::Number(7))),
+    ("Tag", Act::AddTag(RowRef::Number(3))),
+    ("Untag", Act::RemoveTag(RowRef::Number(3))),
+    (
+        "Give",
+        Act::GiveItem {
+            key: RowRef::Number(0),
+            count: 1,
+        },
+    ),
+    (
+        "Take",
+        Act::TakeItem {
+            key: RowRef::Number(0),
+            count: 1,
+        },
+    ),
+    ("Start", Act::StartQuest(RowRef::Number(0))),
+    ("Happen", Act::QuestEvent(RowRef::Number(5))),
+    ("Cue", Act::PlayCue(RowRef::Number(1))),
+    ("Activate", Act::ActivateAbility(RowRef::Number(0))),
     (
         "Trade",
         Act::Trade {
-            key: 0,
+            key: RowRef::Number(0),
             count: 1,
-            give: 1,
+            give: RowRef::Number(1),
             units: 2,
         },
     ),
@@ -32,15 +44,21 @@ const ASKS: [(&str, Check); 3] = [
     (
         "Owns",
         Check::Item {
-            key: 0,
+            key: RowRef::Number(0),
             at_least: 2,
         },
     ),
-    ("Stands", Check::Quest { key: 0, state: 1 }),
+    (
+        "Stands",
+        Check::Quest {
+            key: RowRef::Number(0),
+            state: 1,
+        },
+    ),
     (
         "Measures",
         Check::Attribute {
-            key: 0,
+            key: RowRef::Number(0),
             at_least: 10,
         },
     ),
@@ -130,10 +148,11 @@ pub fn shaped(shape: &str, curve: &str, pick: &str) -> Result<Query, &'static st
 pub fn watch() -> StateTree {
     let mut fine = state("Fine", Some(0));
     fine.asks = Check::Item {
-        key: 0,
+        key: RowRef::Number(0),
         at_least: 1,
     };
-    fine.tasks.push(TreeTask::Do(Act::StartQuest(0)));
+    fine.tasks
+        .push(TreeTask::Do(Act::StartQuest(RowRef::Number(0))));
     let mut root = state("Watch", None);
     for (to, reselect) in [(1, true), (2, false)] {
         let check = TreeWhen::Event("Check".into());

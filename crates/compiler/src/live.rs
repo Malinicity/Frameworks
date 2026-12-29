@@ -6,6 +6,7 @@
 //! dataflow over the blocks of the function.
 
 use crate::ir::{Atom, Awaited, BlockId, Function, LocalId, Rvalue, Stmt, Term};
+use crate::limits::Bound;
 use crate::limits::{DATA, Left};
 use crate::refusal::{Reason, Refusal};
 use crate::structure::{reverse_postorder, successors};
@@ -119,7 +120,7 @@ pub(crate) fn term_atoms(term: &Term) -> Vec<Atom> {
         Term::Wait { awaited, .. } => match awaited {
             Awaited::Time(seconds) | Awaited::Restart(seconds) => vec![*seconds],
             Awaited::Signal { source, limit, .. } => vec![*source, *limit],
-            Awaited::End { args, .. } => args.clone(),
+            Awaited::End { args, .. } | Awaited::Ability { args, .. } => args.clone(),
         },
     }
 }
@@ -299,7 +300,7 @@ fn pay(data: &mut Left, entries: usize) -> Result<(), Refusal> {
     if data.take(entries) {
         Ok(())
     } else {
-        Err(Refusal::new(Reason::TooLarge))
+        Err(Refusal::new(Reason::TooLarge(Bound::Analysis)))
     }
 }
 

@@ -17,7 +17,11 @@ pub(super) fn signed(what: &str, texts: &[&str]) -> String {
     for text in texts {
         hash.blob(text.as_bytes());
     }
-    let value = hash.finish() | 1;
+    literal(hash.finish() | 1)
+}
+
+/// A 64-bit value as the source writes it, in all its sixteen digits.
+pub(super) fn literal(value: u64) -> String {
     let mut text = String::with_capacity(18);
     text.push_str("0x");
     for shift in (0..16).rev() {

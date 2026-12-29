@@ -7,6 +7,7 @@ mod evaluate;
 mod journal;
 mod rules;
 mod storage;
+mod whole;
 mod write;
 
 pub use aggregate::{
@@ -17,6 +18,7 @@ pub use evaluate::Evaluation;
 pub use journal::{Receipt, WriteJournal};
 pub use rules::{AttributeDeclaration, AttributeRules, SetDefinition, SetHandle, SetId};
 pub use storage::{AttributeRef, Attributes, Reading};
+pub use whole::{MAX_WHOLE, WholeRefusal};
 pub use write::{BaseWrite, Mutation};
 
 /// Why an attribute was not read or written. Nothing changed.

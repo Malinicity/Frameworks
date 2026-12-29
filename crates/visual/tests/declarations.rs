@@ -453,16 +453,36 @@ fn a_repeated_name_says_what_declares_it_whatever_it_is() -> Outcome {
         ("flies", "Bird", "class \"Bird\" and interface \"Bird\""),
         ("rows", "Bird", "table \"Bird\" and class \"Bird\""),
         ("flight", "Bird", "class \"Bird\" and timeline \"Bird\""),
-        ("tall", "wide", "field \"wide\" and field \"wide\""),
-        ("downward", "upward", "case \"upward\" and case \"upward\""),
-        ("soft", "loud", "parameter \"loud\" and parameter \"loud\""),
+        (
+            "tall",
+            "wide",
+            "field \"wide\" of row and field \"wide\" of row",
+        ),
+        (
+            "downward",
+            "upward",
+            "case \"upward\" of ways and case \"upward\" of ways",
+        ),
+        (
+            "soft",
+            "loud",
+            "parameter \"loud\" of sung and parameter \"loud\" of sung",
+        ),
         (
             "far_track",
             "near_track",
             "track \"near_track\" and track \"near_track\"",
         ),
-        ("righty", "lefty", "input \"lefty\" and input \"lefty\""),
-        ("astern", "ahead", "output \"ahead\" and output \"ahead\""),
+        (
+            "righty",
+            "lefty",
+            "input \"lefty\" of macro and input \"lefty\" of macro",
+        ),
+        (
+            "astern",
+            "ahead",
+            "output \"ahead\" of macro and output \"ahead\" of macro",
+        ),
     ];
     for (name, taken, said) in repeated {
         let [from, to] = [name, taken].map(|word| ["\"", word, "\""].concat());

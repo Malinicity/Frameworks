@@ -32,7 +32,7 @@ fn last(machine: &Animation, preview: &MachinePreview) -> String {
     };
     let from = machine_state(machine, held.from);
     let to = machine_state(machine, held.to);
-    let when = machine_when(machine, held.condition);
+    let when = machine_when(machine, &held.when);
     ["Taken: ", from, " → ", to, "  · ", &when].concat()
 }
 

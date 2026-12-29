@@ -92,3 +92,54 @@ impl ItemBag {
             .map_or(0, |bag| whole(bag.revision()))
     }
 }
+
+#[godot_api(secondary)]
+impl ItemBag {
+    /// Cells across and down of the grid; zero for a bag without one.
+    #[func]
+    pub fn grid_size(&self) -> Vector2i {
+        let grid = self.inventory.as_ref().and_then(|bag| bag.rules().grid);
+        grid.map_or(Vector2i::ZERO, |grid| {
+            Vector2i::new(i32::from(grid.width), i32::from(grid.height))
+        })
+    }
+
+    /// The first cell the item covers, or (-1, -1) when it is on none.
+    #[func]
+    pub fn item_cell(&self, index: i64) -> Vector2i {
+        let held = self
+            .id_of(index)
+            .and_then(|id| self.inventory.as_ref()?.get(id)?.at);
+        held.map_or(Vector2i::new(-1, -1), |at| {
+            Vector2i::new(i32::from(at.x), i32::from(at.y))
+        })
+    }
+
+    /// The cells the item takes across and down, as it is turned.
+    #[func]
+    pub fn item_size(&self, index: i64) -> Vector2i {
+        let held = self
+            .id_of(index)
+            .and_then(|id| self.inventory.as_ref()?.footprint(id));
+        held.map_or(Vector2i::ZERO, |(wide, high)| {
+            Vector2i::new(i32::from(wide), i32::from(high))
+        })
+    }
+
+    #[func]
+    pub fn item_turned(&self, index: i64) -> bool {
+        let held = self
+            .id_of(index)
+            .and_then(|id| self.inventory.as_ref()?.get(id)?.at);
+        held.is_some_and(|at| at.turned)
+    }
+
+    /// The path of the picture the item table gives the item, or nothing.
+    #[func]
+    pub fn item_icon(&self, index: i64) -> GString {
+        let bag = self.inventory.as_ref();
+        let held = self.id_of(index).and_then(|id| bag?.get(id));
+        let path = held.and_then(|item| bag?.catalog().item_icon(item.proto));
+        path.map_or_else(GString::new, GString::from)
+    }
+}

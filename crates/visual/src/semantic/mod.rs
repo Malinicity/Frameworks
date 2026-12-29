@@ -6,6 +6,7 @@
 //! ahead-of-time compiler needs. Nothing in this crate evaluates them.
 
 mod admission;
+pub mod calculation;
 mod classes;
 mod completeness;
 mod content;
@@ -16,6 +17,7 @@ mod native;
 mod notation;
 mod promises;
 mod receivers;
+pub mod relations;
 mod remote;
 mod resolve;
 mod settings;
@@ -30,13 +32,14 @@ pub use admission::{SymbolError, valid_identifier};
 pub use classes::unqualified;
 pub use content::{
     ACTS, Act, ActPart, Answer, AskPart, Beat, CHECKS, CellError, CellFault, Check, Clock, Content,
-    ContentError, Curve, Dialogue, Field, Held, Key, Lanes, MAX_ASKED, MAX_BEATS, MAX_KEYS,
-    MAX_LANES, MAX_LINE, MAX_OFFERS, MAX_PATH_TASKS, MAX_QUEUED_ACTIONS, MAX_ROWS, MAX_STATE_RULES,
-    MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES, MAX_TRACKS, MAX_TREE_DEPTH, MAX_TREE_VARIABLES,
-    Offer, PICKS_OF_CHILD, PRIORITIES, Part, REMOVED, Row, RulePriority, SCORES, STATES, StateTree,
-    TAG_ASKS, Table, TagAsk, TagGroup, Then, Timeline, Track, TrackSort, TreeField, TreeLink,
-    TreeNeed, TreePick, TreeRule, TreeScore, TreeState, TreeTask, TreeUse, TreeValue, TreeVariable,
-    TreeWhen, VARIABLE_KINDS, VariablePart, WHENS, Weight, is_row_name,
+    ContentError, Curve, Dialogue, Field, Gate, Held, Key, Lanes, LineMark, MAX_ASKED, MAX_BEATS,
+    MAX_CHECKS, MAX_KEYS, MAX_LANES, MAX_LINE, MAX_OFFERS, MAX_PATH_TASKS, MAX_QUEUED_ACTIONS,
+    MAX_ROWS, MAX_STATE_RULES, MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES, MAX_TRACKS,
+    MAX_TREE_DEPTH, MAX_TREE_VARIABLES, Offer, PICKS_OF_CHILD, PRIORITIES, Part, REMOVED, Row,
+    RulePriority, SCORES, STATES, StateTree, TAG_ASKS, Table, TagAsk, TagGroup, Then, Timeline,
+    Track, TrackSort, TreeField, TreeLink, TreeNeed, TreePick, TreeRule, TreeScore, TreeState,
+    TreeTask, TreeUse, TreeValue, TreeVariable, TreeWhen, VARIABLE_KINDS, VariablePart, WHENS,
+    Weight, is_row_name,
 };
 pub use content::{
     Animation, AnimationCondition, AnimationCurve, AnimationEdit, AnimationError, AnimationFault,
@@ -48,16 +51,18 @@ pub use content::{
     RootMotion, TransitionDraft,
 };
 pub use content::{
-    Area, Areas, Edges, Extent, Focus, FocusMode, Grip, MAX_WIDGET_DEPTH, MAX_WIDGET_NODES,
-    MouseFilter, SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange, Widget, WidgetClass,
-    WidgetEdit, WidgetError, WidgetFault, WidgetGesture, WidgetNode, WidgetProperty, WidgetSide,
-    WidgetSignal,
+    Area, Areas, ClassSettings, Edges, Extent, Focus, FocusMode, Grip, MAX_GRID_COLUMNS,
+    MAX_WIDGET_DEPTH, MAX_WIDGET_ITEMS, MAX_WIDGET_NODES, Margins, MouseFilter, ScrollBar,
+    SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange, Widget, WidgetClass, WidgetEdit,
+    WidgetError, WidgetFault, WidgetGesture, WidgetNode, WidgetProperty, WidgetSide, WidgetSignal,
 };
 pub use content::{BlendAxis, BlendSync, Comparison, StateAlias, transition_sources};
 pub use content::{
     CURVES, FROM, GENERATORS, MAX_QUERY_POINTS, MAX_QUERY_TESTS, MEASURES, Measure, PICKS, Query,
     QueryCurve, QueryField, QueryGenerator, QueryPick, QueryTest, SPACES, TestPart,
 };
+pub use content::{ITEM_CELL, ITEM_CELL_HINT};
+pub use content::{RowFault, RowIndex, RowKind, RowPlace, RowRef, RowWrong};
 pub use exported::{Accessors, Exported, Hint, Layers, MAX_FLAGS, Range};
 pub use interface::{Origin, Shape, Taken, TakenPort};
 pub use native::{
@@ -382,7 +387,7 @@ impl Symbols {
         let held = self.contents.iter().find_map(|held| match &held.what {
             Held::Table(table) => self
                 .structure(table.of)
-                .is_some_and(|structure| *structure.name == *of)
+                .is_some_and(|structure| table.source.is_here() && *structure.name == *of)
                 .then_some(table),
             _ => None,
         })?;

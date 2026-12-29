@@ -10,6 +10,7 @@ use super::frames::FrameId;
 use super::function::{At, Builder};
 use super::rest::Rest;
 use crate::ir::{Role, Rvalue, Term};
+use crate::limits::Bound;
 use crate::origin::SiteId;
 use crate::readable::Label;
 use crate::refusal::{Refusal, Unsupported};
@@ -110,7 +111,7 @@ impl Builder<'_, '_> {
         let (frame, node) = call.ok_or(UNKNOWN)?;
         let (outer, steps) = self.rests.outside(at.rest, frame, node);
         let paid = self.budget.visits.take(steps);
-        self.paid(paid)?;
+        self.paid(paid, Bound::Visits)?;
         let call = At {
             frame,
             node,

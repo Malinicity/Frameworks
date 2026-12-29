@@ -36,6 +36,12 @@ fn kept(value: &Variant) -> Variant {
     }
 }
 
+/// Whether `name` gives `object` a library of animations. An `AnimationMixer`
+/// lists such a property only once it holds that library.
+pub(super) fn takes_library(object: &Gd<Object>, name: &str) -> bool {
+    name.starts_with("libraries/") && object.is_class("AnimationMixer")
+}
+
 /// Whether `object` has a persistent property of that name that may be set.
 fn writable(object: &Gd<Object>, name: &str) -> bool {
     for item in object.get_property_list().iter_shared() {
@@ -45,7 +51,7 @@ fn writable(object: &Gd<Object>, name: &str) -> bool {
             return stored && usage & PropertyUsageFlags::READ_ONLY.ord() as i64 == 0;
         }
     }
-    false
+    takes_library(object, name)
 }
 
 /// A change of the plan, checked against the scene it is for.

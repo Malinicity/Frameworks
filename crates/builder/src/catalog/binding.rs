@@ -95,6 +95,15 @@ pub(super) fn retyped(class: &str, method: &str, name: &str) -> Option<&'static 
     })
 }
 
+/// The class of the objects a method of the Frameworks runtime takes in a plain
+/// list, which the engine then says nothing of.
+pub(super) fn listed(class: &str, method: &str, name: &str) -> Option<&'static str> {
+    match (class, method, name) {
+        ("ItemBag", "trade", "others") => Some("ItemBag"),
+        _ => None,
+    }
+}
+
 /// Enumerations that are sets of bits, though the engine does not say so.
 pub(super) fn is_flags(qualified: &str) -> bool {
     matches!(
@@ -139,12 +148,17 @@ pub(super) fn asks(class: &str, method: &str) -> bool {
     let asked: &[&str] = match class {
         "AbilitySystemComponent" => &[
             "can_activate_ability",
+            "cooldown_duration",
+            "cooldown_remaining",
+            "cooldown_turns",
+            "effect_time_remaining",
             "get_attribute",
             "get_base_attribute",
             "has_ability",
             "has_effect",
             "has_tag",
             "tag_count",
+            "tag_time_remaining",
         ],
         "DialogueRunner" => &[
             "choice_count",
@@ -156,6 +170,7 @@ pub(super) fn asks(class: &str, method: &str) -> bool {
             "cue_value",
             "current_line",
             "current_speaker",
+            "get_dialogue_seed",
             "get_saved_int",
             "get_session_int",
             "has_visited",
@@ -176,22 +191,36 @@ pub(super) fn asks(class: &str, method: &str) -> bool {
             "carried_mass",
             "count_of",
             "find_item",
+            "get_definition",
+            "grid_size",
             "has_item",
+            "item_cell",
+            "item_icon",
             "item_index_at",
             "item_name",
+            "item_size",
             "item_total",
+            "item_turned",
             "item_units",
             "occupied_cells",
             "revision",
+            "worn_item_name",
         ],
+        "ItemGrid" => &["focused_item", "get_bag", "get_cell_size", "item_rect"],
         "QuestJournal" => &[
             "count_in_state",
             "get_level",
             "is_quest_ready",
+            "objective_count",
             "objective_done",
             "objective_hidden",
+            "objective_target",
+            "objective_text",
+            "quest_description",
+            "quest_names",
             "quest_progress",
             "quest_state",
+            "quest_title",
         ],
         "StateTreeRunner" => &[
             "active_path",

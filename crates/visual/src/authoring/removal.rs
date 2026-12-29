@@ -7,7 +7,7 @@ use super::plan::Draft;
 use super::{Authoring, StructureError};
 use crate::document::{GraphId, NamedGraph, same_name};
 use crate::graph::{GraphError, Pin, SymbolId};
-use crate::semantic::{Carries, Scope, Source, Symbols, unqualified};
+use crate::semantic::{Carries, Content, Scope, Source, Symbols, unqualified};
 
 /// Old and new identities of everything a copy declares.
 pub(super) type Renamed = Vec<(SymbolId, SymbolId)>;
@@ -138,7 +138,10 @@ impl Authoring {
         let mut draft = self.draft();
         let mut renamed = Renamed::new();
         let symbols = &self.symbols;
-        if symbols.source(id).is_some_and(Source::is_engine) {
+        // A copy of a table of another document would hold none of its rows.
+        let table = symbols.content(id).and_then(Content::table);
+        let foreign = table.is_some_and(|held| !held.source.is_here());
+        if foreign || symbols.source(id).is_some_and(Source::is_engine) {
             return Err(StructureError::DeclaredElsewhere);
         }
         let copy_of = |name: &str| {

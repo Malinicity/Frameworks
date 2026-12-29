@@ -12,8 +12,8 @@ use crate::theme;
 use iced::Element;
 use iced::widget::{column, row, text};
 use visual::semantic::{
-    Animation, AnimationParameter, AnimationState, AnimationTransition, ParameterValue, PartId,
-    Symbols,
+    Animation, AnimationParameter, AnimationState, AnimationTransition, Clock, ParameterValue,
+    PartId, Symbols,
 };
 
 mod marks;
@@ -24,8 +24,11 @@ const WIDE: u32 = 260;
 /// Two of these and the space between them are as wide as one `WIDE`.
 const NARROW: u32 = 126;
 
+const STEP: &str = "Each physics step: the machine advances with the physics, after its parameters are given and before its notifies are heard, so a notify arrives at the same step at any frame rate.";
 const PARAMETERS: &str = "A parameter is the variable of the class with the same name, boolean for a flag and float or integer for a number: logic sets it with that variable's Set node, and both start with the same value.";
-const PRIORITY: &str = "Of the transitions that are ready, one that waits for a parameter goes before one that waits for the clip's end; then the lowest priority number; of equal numbers, the one made first.";
+const PRIORITY: &str = "Of the transitions that are ready, one that does not wait for the clip's end goes before one that does; then the lowest priority number; of equal numbers, the one made first.";
+const PACE: &str = "The number parameter chosen here says how fast the whole machine plays, layers too: 1 as the clips are, 2 twice as fast, 0 still. A value below 0 plays backwards from where it is, and then the end of a clip is not reached.";
+const SPEED: &str = "A speed of 1 plays the state as its clips are, 2 twice as fast, and 0 holds it still, so its end never comes. Below 0 plays backwards, from the end of the clip to its start. A number parameter, if chosen, multiplies it at each step; while it is below 0 the state plays the other way from where it is, and then the end is not reached.";
 const ROOT: &str = "Root motion takes the movement of one track out of the clips. At each step the Vector3 and Quaternion variables named here are given how far it moved and turned, to read with their Get nodes.";
 
 fn section<'a>(name: &'static str) -> Element<'a, Message> {
@@ -55,6 +58,32 @@ impl Studio {
     ) -> Element<'a, Message> {
         let open = self.contents.animation.picking == Some(list);
         choice(open, say(MachineMsg::Pick(list)), words, entries)
+    }
+
+    /// The number parameter that says a speed, or none.
+    fn speed_choice<'a>(
+        &self,
+        machine: &Animation,
+        list: MachinePick,
+        now: Option<PartId>,
+        take: fn(Option<PartId>) -> MachineMsg,
+    ) -> Element<'a, Message> {
+        let named = now.map_or("none", |id| {
+            let held = machine.parameter(id);
+            held.map_or("removed parameter", |held| &*held.name)
+        });
+        self.part_choice(list, ("Speed parameter", named), || {
+            let numbers = machine.parameters.iter();
+            let numbers = numbers.filter(|held| matches!(held.start, ParameterValue::Number(_)));
+            let numbers = numbers.map(|held| (Some(held.id), held.name.to_string()));
+            let offered = std::iter::once((None, String::from("none"))).chain(numbers);
+            let offered = offered.map(|(id, name)| Offer {
+                name,
+                chosen: now == id,
+                take: say(take(id)),
+            });
+            offered.collect()
+        })
     }
 
     pub(super) fn part_fields<'a>(
@@ -107,12 +136,35 @@ impl Studio {
             });
             offered.collect()
         });
+        let words = |clock| match clock {
+            Clock::Idle => "Each frame",
+            Clock::Physics => "Each physics step",
+        };
+        let moves = ("Moves", words(machine.clock));
+        let step = self.part_choice(MachinePick::Step, moves, || {
+            let offered = [Clock::Idle, Clock::Physics].map(|clock| Offer {
+                name: String::from(words(clock)),
+                chosen: machine.clock == clock,
+                take: say(MachineMsg::Clock(clock)),
+            });
+            offered.into()
+        });
         let path = ("AnimationPlayer path", "Path to the AnimationPlayer");
         let track = ("Root motion track", "Root motion track");
         let position = ("Movement variable", "Variable given the root motion");
         let rotation = ("Turn variable", "Variable given the root turn");
+        let pace = self.speed_choice(
+            machine,
+            MachinePick::Pace,
+            machine.speed_parameter,
+            MachineMsg::Pace,
+        );
         column![
             class,
+            step,
+            muted(STEP),
+            pace,
+            muted(PACE),
             self.part_input(machine, path, MachineTyped::Player, WIDE),
             muted("The path is from an instance of the class to the player with the clips."),
             muted(PARAMETERS),
@@ -146,8 +198,18 @@ impl Studio {
         } else {
             action("Set as entry", Some(say(MachineMsg::Entry))).into()
         };
+        let speed = ("Speed", "Speed of the state");
+        let speed = self.part_input(machine, speed, MachineTyped::Speed, NARROW);
+        let paced = self.speed_choice(
+            machine,
+            MachinePick::SpeedBy,
+            held.speed_parameter,
+            MachineMsg::SpeedBy,
+        );
         column![
             name,
+            row![speed, paced].spacing(8).wrap(),
+            muted(SPEED),
             self.motion_fields(machine, &held.motion),
             self.mark_fields(machine, MachineChosen::State(held)),
             entry,

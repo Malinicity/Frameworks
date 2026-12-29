@@ -278,6 +278,9 @@ impl Writer {
                     self.word(" interface");
                 }
             }
+            if class.ability {
+                self.word(" ability");
+            }
             self.line();
             for held in &class.implements {
                 self.word("implements ").number(held.number()).line();

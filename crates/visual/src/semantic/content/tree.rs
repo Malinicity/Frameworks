@@ -19,7 +19,7 @@ pub use variables::{
     MAX_TREE_VARIABLES, TreeNeed, TreeValue, TreeVariable, VARIABLE_KINDS, VariablePart,
 };
 
-use super::{Act, Check, ContentError};
+use super::{Act, Check, ContentError, RowRef};
 use crate::graph::{Float, SymbolId, Trigger};
 use std::collections::BTreeSet;
 
@@ -104,8 +104,8 @@ pub enum TreeTask {
     /// Activates an ability on the actor a variable holds, once, as an event
     /// of the tag of this row.
     Aim {
-        ability: u32,
-        event: u32,
+        ability: RowRef,
+        event: RowRef,
         target: u16,
     },
     /// Sets a variable, or adds to it, once, and succeeds.
@@ -308,17 +308,30 @@ impl TreeState {
         if !(requires && tags && effects) {
             return Err(ContentError::StateTag);
         }
-        if matches!(self.asks, Check::Tag { .. } | Check::Number { .. }) {
+        if !self.asks.row().is_none_or(RowRef::admitted) {
+            return Err(ContentError::StateAsks);
+        }
+        if let TreeScore::Attribute(row) = &self.score
+            && !row.admitted()
+        {
+            return Err(ContentError::StateAsks);
+        }
+        let ready = matches!(
+            self.asks,
+            Check::Quest {
+                state: Check::READY,
+                ..
+            }
+        );
+        if ready || matches!(self.asks, Check::Tag { .. } | Check::Number { .. }) {
             return Err(ContentError::StateAsks);
         }
         let task = |task: &TreeTask| match task {
             TreeTask::Wait(seconds) => seconds.get() >= 0.0,
             TreeTask::Game(name) => is_word(name),
             TreeTask::Do(act) => act.admit(),
-            TreeTask::Talk(_)
-            | TreeTask::Query(..)
-            | TreeTask::Write { .. }
-            | TreeTask::Aim { .. } => true,
+            TreeTask::Aim { ability, event, .. } => ability.admitted() && event.admitted(),
+            TreeTask::Talk(_) | TreeTask::Query(..) | TreeTask::Write { .. } => true,
         };
         if self.tasks.len() > MAX_STATE_TASKS || !self.tasks.iter().all(task) {
             return Err(ContentError::StateTasks);

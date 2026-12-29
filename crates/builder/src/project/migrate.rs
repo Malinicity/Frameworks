@@ -1,6 +1,10 @@
 //! What a new library leaves without an answer in the scenes and resources of
 //! a project, and how each of them would read with it.
 
+mod mentions;
+
+pub(super) use mentions::mentions;
+
 use super::files::{place, project_files};
 use super::scenes::{File, Scenes};
 use super::text::{Entry, Section, Span, Text, quoted, unquoted};
@@ -59,6 +63,7 @@ impl Migration {
 }
 
 /// A class of the library that is published and what becomes of it.
+#[derive(Clone, Copy)]
 struct Change<'c> {
     old: &'c Relied,
     new: Option<&'c Relied>,
@@ -77,11 +82,12 @@ fn incompatible(change: &Change<'_>) -> bool {
     let Some(new) = change.new else { return true };
     new.name != change.old.name
         || new.base != change.old.base
-        || change
-            .old
-            .members
-            .iter()
-            .any(|old| !new.members.contains(old))
+        || change.old.members.iter().any(|old| {
+            let same = |held: &Seen| change.same(old, held);
+            !new.members
+                .iter()
+                .any(|held| same(held) && held.sort == old.sort && held.name == old.name)
+        })
 }
 
 /// `value`, kept as `from`, as one of `to`.
@@ -121,12 +127,36 @@ fn turned(value: &str, from: &Kept, to: &Kept) -> Option<String> {
 }
 
 impl<'c> Change<'c> {
+    /// What becomes of `old` in `new`. A class that was deleted and declared
+    /// again is, for the engine, still the class of that name.
+    fn of(old: &'c Relied, (before, after): (&'c Contract, &'c Contract)) -> Self {
+        let kept = after.classes.iter().find(|new| new.id == old.id);
+        let again = || {
+            let claimed = |new: &Relied| before.classes.iter().any(|held| held.id == new.id);
+            let mut classes = after.classes.iter();
+            classes.find(|new| new.name == old.name && !claimed(new))
+        };
+        Self {
+            old,
+            new: kept.or_else(again),
+        }
+    }
+
+    /// Whether the member `new` is the one that was `old`: the same
+    /// declaration, or by its name when the class was declared again.
+    fn same(&self, old: &Seen, new: &Seen) -> bool {
+        match self.new {
+            Some(class) if class.id != self.old.id => new.name == old.name,
+            _ => new.id == old.id,
+        }
+    }
+
     fn fate(&self, name: &str, value: Option<&str>, wanted: impl Fn(&Sort) -> bool) -> Fate<'c> {
         let held = |seen: &&Seen| seen.name == name && wanted(&seen.sort);
         let Some(old) = self.old.members.iter().find(held) else {
             return Fate::Same;
         };
-        let alike = |seen: &&Seen| seen.id == old.id && wanted(&seen.sort);
+        let alike = |seen: &&Seen| self.same(old, seen) && wanted(&seen.sort);
         let Some(new) = self.new.and_then(|class| class.members.iter().find(alike)) else {
             return Fate::Lost;
         };
@@ -350,36 +380,14 @@ fn gone<'c>(changes: &[Change<'c>]) -> Vec<&'c str> {
     names
 }
 
-/// Whether `name` stands as a whole word in `line`.
-fn says(line: &str, name: &str) -> bool {
-    let is_part = |held: Option<char>| held.is_some_and(|c| c.is_alphanumeric() || c == '_');
-    line.match_indices(name).any(|(at, _)| {
-        let (before, rest) = line.split_at(at);
-        let after = rest.get(name.len()..).map_or("", |held| held);
-        !is_part(before.chars().next_back()) && !is_part(after.chars().next())
-    })
-}
-
-/// The lines of `text` that name something gone.
-pub(super) fn mentions(file: &str, text: &str, names: &[&str], out: &mut Vec<String>) {
-    for (at, line) in text.lines().enumerate() {
-        let named = names.iter().find(|name| says(line, name));
-        if let Some(name) = named {
-            out.push([file, ":", &(at + 1).to_string(), ": ", name].concat());
-        }
-    }
-}
-
 /// What publishing `new` in the place of `old` does to the project in `root`.
 pub fn migration(
     root: &Path,
     (old, new): (&Contract, &Contract),
     cancel: &AtomicBool,
 ) -> io::Result<Migration> {
-    let changes = old.classes.iter().map(|old| Change {
-        old,
-        new: new.classes.iter().find(|new| new.id == old.id),
-    });
+    let contracts = (old, new);
+    let changes = old.classes.iter().map(|held| Change::of(held, contracts));
     let changes: Vec<Change<'_>> = changes.filter(incompatible).collect();
     let mut made = Migration::default();
     if changes.is_empty() {

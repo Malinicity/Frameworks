@@ -5,7 +5,7 @@ use super::{Origin, Symbols};
 use crate::document::DocumentId;
 use crate::graph::SymbolId;
 
-/// Who declares a type or a macro that a document holds.
+/// Who declares a type, a macro or a table that a document holds.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub enum Source {
     #[default]
@@ -82,6 +82,9 @@ impl Symbols {
             let parts = tunnels.map(|tunnel| tunnel.id);
             item.source.each(item.id, parts, &mut add);
         }
+        for (id, source) in self.table_sources() {
+            source.each(id, std::iter::empty(), &mut add);
+        }
         for import in &self.imports {
             if let Some(origin) = import.origin() {
                 add(import.id, origin);
@@ -105,13 +108,19 @@ impl Symbols {
         let structures = self.structures.iter().map(|item| &item.source);
         let enumerations = self.enumerations.iter().map(|item| &item.source);
         let macros = self.macros.iter().map(|item| &item.source);
-        let held = structures.chain(enumerations).chain(macros);
+        let tables = self.table_sources().map(|(_, source)| source);
+        let held = structures.chain(enumerations).chain(macros).chain(tables);
         let held = held.filter_map(Source::origin);
         let imports = self.imports.iter().map(|import| import.document);
         held.map(|origin| origin.document).chain(imports)
     }
 
-    /// Who declares the type or macro `id`, or the one `id` is a part of.
+    fn table_sources(&self) -> impl Iterator<Item = (SymbolId, &Source)> {
+        let contents = self.contents.iter();
+        contents.filter_map(|held| Some((held.id, &held.table()?.source)))
+    }
+
+    /// Who declares the type, macro or table `id`, or the one `id` is a part of.
     pub fn source(&self, id: SymbolId) -> Option<&Source> {
         let structure = self.structure(id);
         if let Some(item) = structure.or_else(|| Some(self.field(id)?.0)) {
@@ -127,7 +136,10 @@ impl Symbols {
             let mut tunnels = item.inputs.iter().chain(&item.outputs);
             item.id == id || tunnels.any(|tunnel| tunnel.id == id)
         });
-        Some(&known?.source)
+        if let Some(item) = known {
+            return Some(&item.source);
+        }
+        Some(&self.content(id)?.table()?.source)
     }
 
     /// Whether `id` is declared by the engine or by another document, so

@@ -39,6 +39,11 @@ fn offers(document: &Authoring) -> Vec<(&'static str, &str, Option<SymbolId>)> {
             offered.push(("macro ", name, Some(item.id)));
         }
     }
+    for content in &symbols.contents {
+        if content.table().is_some_and(|held| held.source.is_here()) {
+            offered.push(("table ", &content.name, Some(content.id)));
+        }
+    }
     if symbols.functions.iter().any(|held| held.owner.is_none()) {
         offered.push(("functions of ", symbols.settings.library(), None));
     }

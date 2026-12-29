@@ -128,7 +128,11 @@ impl Studio {
         let (target, name) = (form.target, form.name.clone());
         let result = match target {
             NameTarget::New { document } => self.workspace.create_graph(document, &name),
-            NameTarget::Rename(tab) => self.workspace.rename_graph(tab, &name),
+            NameTarget::Rename(tab) => match self.rename_tab(tab, &name) {
+                Some(result) => result,
+                // Refused for what other documents say of it; the status says why.
+                None => return Task::none(),
+            },
             NameTarget::Mark(tab, node, at) => self.put_mark((tab, node, at), name.trim()),
             NameTarget::Renamed(which) => self.rename_mark(which, name.trim()),
         };
@@ -154,15 +158,40 @@ impl Studio {
         Task::none()
     }
 
+    /// Rename the graph of `tab`; the cells that call its function by name follow in
+    /// every document of the project. None when the rename was not tried.
+    fn rename_tab(&mut self, tab: GraphTab, name: &str) -> Option<Result<(), StructureError>> {
+        let document = self.workspace.get(tab.document());
+        let symbols = document.map(|held| held.authoring().symbols());
+        let function = symbols.and_then(|symbols| Some(symbols.function_of(tab.graph())?.id));
+        let Some(id) = function else {
+            return Some(self.workspace.rename_graph(tab, name));
+        };
+        let mut result = None;
+        self.rename_called((tab.document(), id), name, |studio| {
+            let done = studio.workspace.rename_graph(tab, name);
+            let renamed = done.is_ok();
+            result = Some(done);
+            renamed
+        });
+        result
+    }
+
     /// An empty graph goes at once; one with content asks first. Both undo.
     fn request_deletion(&mut self, tab: GraphTab) -> Task<Message> {
         let Some(document) = self.workspace.get(tab.document()) else {
             return Task::none();
         };
         let owner = document.authoring().symbols().function_of(tab.graph());
-        if let Some(function) = owner {
+        if let Some(id) = owner.map(|function| function.id) {
             // A body leaves with its function and every call to it.
-            let refactor = visual::authoring::Refactor::DeleteFunction(function.id);
+            let refactor = visual::authoring::Refactor::DeleteFunction(id);
+            if self.kept_by_uses(tab.document(), &refactor) {
+                return iced::widget::operation::focus(super::NO_FIELD_ID);
+            }
+            let Some(document) = self.workspace.get(tab.document()) else {
+                return Task::none();
+            };
             match document.plan(&refactor) {
                 Ok(plan) => self.files.ask(Dialog::Impact {
                     key: tab.document(),

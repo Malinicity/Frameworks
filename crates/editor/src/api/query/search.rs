@@ -2,6 +2,7 @@
 //! and what a document lacks given the ones it takes from.
 
 use super::super::access::Workspace;
+use super::super::across::Across;
 use super::super::check::judge;
 use super::super::contract::{DocumentStamp, Refusal, object, text};
 use super::super::params::Window;
@@ -10,7 +11,7 @@ use super::words::{count, graph, pin, role, severity, symbol};
 use super::{Found, missing, page, restore, told};
 use builder::Json;
 use std::collections::BTreeSet;
-use visual::authoring::{Authoring, Diagnostic, Reference, Referent, Role};
+use visual::authoring::{Authoring, Code, Diagnostic, Reference, Referent, Role};
 use visual::document::{DocumentData, DocumentId};
 use visual::graph::SymbolId;
 use visual::semantic::Symbols;
@@ -103,8 +104,8 @@ pub(in crate::api) fn sources(symbols: &Symbols) -> impl Iterator<Item = Documen
     imports.chain(borrowed.map(|(_, origin)| origin.document))
 }
 
-/// The documents `held` takes from, directly or not, and those that could not
-/// be read.
+/// The documents `held` takes from, directly or not, those that declare what it
+/// or they name, and those that could not be read.
 pub(in crate::api) fn opened(
     workspace: &Workspace,
     home: &DocumentStamp,
@@ -113,18 +114,27 @@ pub(in crate::api) fn opened(
     let mut wanted: BTreeSet<DocumentId> = sources(held.symbols()).collect();
     let mut read = Vec::new();
     let mut unread = Vec::new();
-    if !wanted.is_empty() {
+    let mut across = Across::default();
+    let own = held.snapshot().map_err(|error| {
+        Refusal::new(super::super::contract::Code::EditRefused, error.message())
+    })?;
+    across.seek(&own);
+    across.hold(&own);
+    // A tool or an excluded document is judged without what only a build of the game finds.
+    let settings = &held.symbols().settings;
+    let builds = !settings.tool && !settings.excluded;
+    if !wanted.is_empty() || (builds && !across.is_empty()) {
         unread = others(workspace, home, |stamp, data| {
             read.push((stamp, data));
             Ok(())
         })?;
     }
-    // Only what the document takes from, directly or not, is opened.
+    // Only what the document takes from or names, directly or not, is opened.
     let mut opened = Vec::new();
     loop {
-        let next = read
-            .iter()
-            .position(|(stamp, _)| wanted.contains(&stamp.id));
+        let next = read.iter().position(|(stamp, data)| {
+            wanted.contains(&stamp.id) || builds && across.answered_by(data)
+        });
         let Some(next) = next else {
             break;
         };
@@ -132,6 +142,8 @@ pub(in crate::api) fn opened(
         match restore(&stamp.path, &data) {
             Ok(other) => {
                 wanted.extend(sources(other.symbols()));
+                across.seek(&data);
+                across.hold(&data);
                 opened.push(other);
             }
             Err(why) => unread.push(Listed {
@@ -143,6 +155,16 @@ pub(in crate::api) fn opened(
     Ok((opened, unread))
 }
 
+/// What a finding says, naming the members an import was left without.
+fn message(held: &Diagnostic, symbols: &Symbols) -> String {
+    let said = held.code.message();
+    let import = held.symbol.and_then(|id| symbols.import(id));
+    match import.filter(|_| held.code == Code::WithheldMember) {
+        Some(import) => [said, " Left out: ", &import.withheld.join(", "), "."].concat(),
+        None => said.into(),
+    }
+}
+
 /// One finding of the analysis as an answer states it.
 pub(in crate::api) fn finding(held: &Diagnostic, symbols: &Symbols) -> Json {
     let node = held.node.map_or(Json::Null, |node| count(node.number()));
@@ -150,7 +172,7 @@ pub(in crate::api) fn finding(held: &Diagnostic, symbols: &Symbols) -> Json {
     object([
         ("code", text(held.code.id())),
         ("severity", text(severity(held.code.severity()))),
-        ("message", text(held.code.message())),
+        ("message", text(&message(held, symbols))),
         ("graph", graph(held.graph)),
         ("node", node),
         ("pin", port),

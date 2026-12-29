@@ -113,7 +113,10 @@ fn a_variable_is_declared_needed_and_written_from_the_panel() -> Result<(), Grap
     assert!(studio.declarations.error.is_some());
     let held = variables(&studio)?;
     let held = held.first().ok_or(GraphError::Unresolved)?;
-    assert_eq!((&*held.name, held.start), ("tries", TreeValue::Whole(0)));
+    assert_eq!(
+        (&*held.name, held.start.clone()),
+        ("tries", TreeValue::Whole(0))
+    );
 
     tree(&mut studio, TreeMsg::PickNeeds(Some(0)));
     set(&mut studio, TreeField::Needs, "3");

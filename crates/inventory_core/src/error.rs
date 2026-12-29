@@ -23,6 +23,10 @@ pub enum InventoryError {
     NoGrid,
     /// The inventory holds fewer of it than asked.
     NotEnough,
-    /// A record that does not describe a valid inventory of this catalog.
+    /// The inventory cannot be written as a record.
     BadRecord,
+    /// The content has no name for an item, a slot or a bag that a record would hold.
+    Unnamed,
+    /// The catalog has no such bag definition, or its rules hold nothing.
+    NoSuchDefinition,
 }

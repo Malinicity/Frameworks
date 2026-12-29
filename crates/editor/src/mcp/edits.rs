@@ -44,7 +44,7 @@ const SORTS: Kind = Kind::OneOf(&[
 
 pub(super) type Edit = (&'static str, bool, &'static [Param]);
 
-pub(super) const EDITS: [Edit; 33] = [
+pub(super) const EDITS: [Edit; 35] = [
     ("create_graph", true, &[NAME]),
     ("rename_graph", false, &[IN, NAME]),
     ("delete_graph", false, &[IN]),
@@ -169,6 +169,7 @@ pub(super) const EDITS: [Edit; 33] = [
             optional("purity", Kind::OneOf(&["impure", "pure", "waits"])),
             optional("receiver", Kind::OneOf(&["instance", "static"])),
             optional("abstract", Kind::Flag),
+            optional("ability", Kind::Flag),
             optional("deprecated", Kind::TextOrNull),
         ],
     ),
@@ -205,6 +206,11 @@ pub(super) const EDITS: [Edit; 33] = [
         ],
     ),
     (
+        "set_export",
+        false,
+        &[WHICH, needed("export", Kind::ExportOrNull)],
+    ),
+    (
         "duplicate",
         true,
         &[
@@ -236,7 +242,56 @@ pub(super) const EDITS: [Edit; 33] = [
         false,
         &[WHICH, optional("types", Kind::Flag)],
     ),
+    ("update_members", false, &[]),
     ("rename", false, &[WHICH, NAME]),
     ("remove_symbol", false, &[WHICH]),
     ("restore", false, &[needed("document", Kind::Text)]),
+];
+
+const PLACE: Param = needed("node", Kind::Text);
+const PARENT: Param = needed("parent", Kind::Text);
+const PROPERTY: Param = needed("property", Kind::Text);
+
+/// The edits of `compose_scene`: what each takes. A node is named by its path from the root
+/// of the scene, `.` for the root.
+pub(super) const SCENE_EDITS: &[(&str, &[Param])] = &[
+    ("add_node", &[PARENT, NAME, needed("class", Kind::Text)]),
+    (
+        "instance_scene",
+        &[PARENT, NAME, needed("scene", Kind::Text)],
+    ),
+    ("remove_node", &[PLACE]),
+    ("rename_node", &[PLACE, NAME]),
+    ("reparent_node", &[PLACE, PARENT]),
+    ("reorder_node", &[PLACE, needed("index", Kind::Count)]),
+    (
+        "transform_2d",
+        &[
+            PLACE,
+            optional("position", Kind::Vector(2)),
+            optional("rotation", Kind::Decimal),
+            optional("scale", Kind::Vector(2)),
+            optional("skew", Kind::Decimal),
+        ],
+    ),
+    (
+        "transform_3d",
+        &[
+            PLACE,
+            optional("position", Kind::Vector(3)),
+            optional("rotation", Kind::Vector(3)),
+            optional("scale", Kind::Vector(3)),
+        ],
+    ),
+    (
+        "set_property",
+        &[PLACE, PROPERTY, needed("value", Kind::SceneValue)],
+    ),
+    ("reset_property", &[PLACE, PROPERTY]),
+    ("make_unique", &[PLACE, PROPERTY]),
+    (
+        "copy_property",
+        &[needed("from", Kind::Text), PLACE, PROPERTY],
+    ),
+    ("set_cells", &[PLACE, needed("cells", Kind::Cells)]),
 ];

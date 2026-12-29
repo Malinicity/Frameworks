@@ -18,6 +18,7 @@ fn property(name: &str, kind: ValueKind, overridden: bool) -> Property {
         value: String::from("1"),
         inherited: String::from("0"),
         overridden,
+        creatable: Vec::new(),
     }
 }
 
@@ -82,6 +83,10 @@ fn what_is_typed_is_read_as_the_property_takes_it() {
     assert_eq!(
         read(&resource, "res://icon.png"),
         Some(PropertyValue::Resource("res://icon.png".into()))
+    );
+    assert_eq!(
+        read(&ValueKind::Nodes(Vec::new()), "Bag, Held/Mark"),
+        Some(PropertyValue::Nodes(vec!["Bag".into(), "Held/Mark".into()]))
     );
     assert_eq!(read(&ValueKind::Other, "x"), None);
 }

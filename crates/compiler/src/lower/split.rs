@@ -8,6 +8,7 @@
 //! involved: each part is an ordinary function.
 
 use crate::ir::{Awaited, Block, BlockId, Function, LocalId, Term, Variant, Woken};
+use crate::limits::Bound;
 use crate::limits::Budget;
 use crate::live::Live;
 use crate::origin::Origin;
@@ -37,6 +38,7 @@ pub(super) fn cut(
                 Awaited::Time(_) | Awaited::Restart(_) => continue,
                 Awaited::Signal { signal, .. } => Woken::Signal(*signal),
                 Awaited::End { .. } => Woken::End,
+                Awaited::Ability { node, .. } => Woken::Ability(*node),
             };
             woken.insert(*part, (by, carries.clone()));
         }
@@ -105,7 +107,9 @@ fn extract(
     origin: &Origin,
 ) -> Result<Function, Refusal> {
     // Every part is a copy, and a copy is paid for like what it copies.
-    budget.locals.spend(whole.locals.len(), origin)?;
+    budget
+        .locals
+        .spend(whole.locals.len(), origin, Bound::Locals)?;
     let mut order = vec![entry];
     let mut seen: BTreeMap<BlockId, BlockId> = BTreeMap::new();
     seen.insert(entry, BlockId(0));
@@ -155,8 +159,10 @@ fn extract(
             }
             other => other.clone(),
         };
-        budget.blocks.spend(1, origin)?;
-        budget.statements.spend(found.stmts.len(), origin)?;
+        budget.blocks.spend(1, origin, Bound::Blocks)?;
+        budget
+            .statements
+            .spend(found.stmts.len(), origin, Bound::Statements)?;
         blocks.push(Block {
             stmts: found.stmts.clone(),
             term,

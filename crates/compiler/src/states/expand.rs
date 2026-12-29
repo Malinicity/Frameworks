@@ -194,7 +194,7 @@ impl Writing<'_> {
         self.out.tree.variables.push(TreeVariable {
             id: 0,
             name: [prefix, &variable.name].concat().into(),
-            start: variable.start,
+            start: variable.start.clone(),
         });
         Ok(place)
     }

@@ -1,7 +1,7 @@
 //! Drafts of the changes that concern structures, enumerations and signals.
 
 use super::plan::{CaseDraft, Draft, PortDraft};
-use super::{Authoring, StructureError};
+use super::{Authoring, Renaming, StructureError};
 use crate::graph::{GraphError, SymbolId};
 use crate::semantic::{
     Enumeration, Port, Signal, Source, Structure, SymbolError, Visibility, carried, signal_name,
@@ -257,6 +257,17 @@ impl Authoring {
             return Err(unchanged());
         }
         *slot = name.into();
+        // The cells that name an ability class or a dialogue go on naming it.
+        if let Some((subject, old)) = self.called(id) {
+            let calculations = &Default::default();
+            let renaming = Renaming {
+                subject,
+                old,
+                new: name,
+                calculations,
+            };
+            self.follow_renamed(&mut draft, &renaming)?;
+        }
         if self.symbols.class(id).is_some() {
             for function in &self.symbols.functions {
                 if function.owner != Some(id) {

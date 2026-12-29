@@ -1,7 +1,7 @@
 //! The two texts an installation is recorded in: the ownership record of the
 //! version that is installed and the journal of a change that is under way.
 
-use super::{HEADER, TEXT, entry, extension_text};
+use super::{HEADER, TEXT, entry};
 use crate::manifest::{hex, library_name};
 use crate::store::Profile;
 use compiler::Fnv;
@@ -30,6 +30,11 @@ pub(super) struct Slot {
 impl Slot {
     pub(super) fn library(&self) -> String {
         library_name(self.number)
+    }
+
+    /// The library as the Linux version of Frameworks names it.
+    fn linux_library(&self) -> String {
+        ["libframeworks_game_", &self.number.to_string(), ".so"].concat()
     }
 
     /// The directory is named by the content and the number it holds.
@@ -82,20 +87,38 @@ impl Record {
     /// of its features, so the editor's build loads what was installed last and
     /// each export template only the library of its profile.
     pub(super) fn descriptor(&self) -> String {
+        self.described("windows", Slot::library)
+    }
+
+    /// The descriptor the Linux version writes for this record. A project brought
+    /// from that system holds it: it is Frameworks' own, and is written over.
+    pub(super) fn linux_descriptor(&self) -> String {
+        self.described("linux", Slot::linux_library)
+    }
+
+    fn described(&self, system: &str, library: fn(&Slot) -> String) -> String {
         let current = self.slot();
-        let Some(origin) = &self.origin else {
-            return extension_text(&current.version, &current.library());
-        };
         let mut text = String::from(HEADER);
-        text.push_str(&entry("editor.debug", &current.version, &current.library()));
-        for profile in [Profile::Debug, Profile::Release] {
-            let slot = if origin.profile == profile {
-                Some(&current)
-            } else {
-                self.other.as_ref()
-            };
-            if let Some(slot) = slot {
-                text.push_str(&entry(profile.name(), &slot.version, &slot.library()));
+        let mut name = |features: &str, slot: &Slot| {
+            text.push_str(&entry(system, features, &slot.version, &library(slot)));
+        };
+        match &self.origin {
+            None => {
+                name("debug", &current);
+                name("release", &current);
+            }
+            Some(origin) => {
+                name("editor.debug", &current);
+                for profile in [Profile::Debug, Profile::Release] {
+                    let slot = if origin.profile == profile {
+                        Some(&current)
+                    } else {
+                        self.other.as_ref()
+                    };
+                    if let Some(slot) = slot {
+                        name(profile.name(), slot);
+                    }
+                }
             }
         }
         text

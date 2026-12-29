@@ -1,7 +1,7 @@
 //! The record of a dialogue: one line per beat, one per answer.
 
 use super::Writer;
-use crate::semantic::{Act, Beat, Check, Dialogue, Offer, Then};
+use crate::semantic::{Act, Beat, Check, Dialogue, Offer, RowRef, Then};
 
 impl Writer {
     pub(super) fn dialogue(&mut self, held: &Dialogue) {
@@ -41,20 +41,35 @@ impl Writer {
                     self.then(*then).line();
                 }
                 Beat::Branch {
-                    check,
+                    checks,
                     then,
                     otherwise,
                 } => {
-                    self.word("branch ").check(*check);
+                    self.word("branch ").checks(checks);
                     self.then(*then).then(*otherwise).line();
                 }
+                Beat::Random { ways } => {
+                    self.word("random ").number(ways.len()).line();
+                    for (weight, then) in ways {
+                        self.word("way ").number(weight);
+                        self.then(*then).line();
+                    }
+                }
                 Beat::Do { act, then } => {
-                    self.word("do ").act(*act);
+                    self.word("do ").act(act);
                     self.then(*then).line();
                 }
             }
         }
         self.word("end dialogue").line();
+    }
+
+    /// A row by its name in quotes, or a number where it has none.
+    pub(super) fn row(&mut self, row: &RowRef) -> &mut Self {
+        match row {
+            RowRef::Named(name) => self.text(name),
+            RowRef::Number(number) => self.number(number),
+        }
     }
 
     fn offer(&mut self, offer: &Offer) {
@@ -64,9 +79,9 @@ impl Writer {
             None => self.word(" plain"),
         };
         self.word(" ")
-            .check(offer.shown)
+            .checks(&offer.shown)
             .word(" ")
-            .check(offer.usable);
+            .checks(&offer.usable);
         self.then(offer.then).line();
     }
 
@@ -77,22 +92,35 @@ impl Writer {
         }
     }
 
-    pub(super) fn check(&mut self, check: Check) -> &mut Self {
-        self.word(check.word());
-        if check != Check::Always {
-            let (key, value) = check.pair();
-            self.word(" ").number(key).word(" ").number(value);
+    /// One condition as it has always been written, so that a document that asks one at a
+    /// time stays as it was; several as `all`, their number and each of them.
+    fn checks(&mut self, checks: &[Check]) -> &mut Self {
+        if let [one] = checks {
+            return self.check(one);
+        }
+        self.word("all ").number(checks.len());
+        for check in checks {
+            self.word(" ").check(check);
         }
         self
     }
 
-    pub(super) fn act(&mut self, act: Act) -> &mut Self {
-        self.word(act.word()).word(" ").number(act.key());
+    pub(super) fn check(&mut self, check: &Check) -> &mut Self {
+        self.word(check.word());
+        if *check != Check::Always {
+            let (key, value) = check.pair();
+            self.word(" ").row(&key).word(" ").number(value);
+        }
+        self
+    }
+
+    pub(super) fn act(&mut self, act: &Act) -> &mut Self {
+        self.word(act.word()).word(" ").row(&act.key());
         if let Some(count) = act.count() {
             self.word(" ").number(count);
         }
         if let Some((give, units)) = act.handed() {
-            self.word(" ").number(give).word(" ").number(units);
+            self.word(" ").row(give).word(" ").number(units);
         }
         self
     }

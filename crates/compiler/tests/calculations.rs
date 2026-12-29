@@ -1,0 +1,145 @@
+//! A pure function of the documents is the calculation of a change or the
+//! execution of an effect when the tables of the rules name it.
+
+#[path = "calculations/author.rs"]
+mod author;
+#[path = "cases/support.rs"]
+#[allow(dead_code, reason = "the helpers this test has no use for")]
+mod support;
+#[path = "tables/mod.rs"]
+mod tables;
+
+use author::{Body, Named, functions};
+use compiler::{Generated, Input, compile};
+use support::{Fixture, Made, Outcome};
+use tables::{seconds, text};
+use visual::authoring::{Authoring, Refactor};
+use visual::semantic::Purity;
+
+fn written<'g>(generated: &'g Generated, path: &str) -> Made<&'g str> {
+    let found = generated.files.iter().find(|file| file.path == path);
+    Ok(&found.ok_or("no such file")?.text)
+}
+
+fn built(authoring: &Authoring) -> Made<Result<Generated, String>> {
+    let input = Input::capture(authoring, |_| None)?;
+    Ok(compile(&input).map_err(|refused| refused.to_string()))
+}
+
+fn authored() -> Made<Fixture> {
+    let mut fixture = Fixture::new(0x6A1)?;
+    functions(&mut fixture)?;
+    Ok(fixture)
+}
+
+#[test]
+fn the_tables_name_functions_as_calculation_and_execution() -> Outcome {
+    let fixture = authored()?;
+    let authoring = author::tables(&fixture.authoring, &Named::default())?;
+    let generated = built(&authoring)??;
+    let content = written(&generated, "src/content.rs")?;
+    for line in [
+        "crate::calculations::magnitude(\"strike\", table)?, 1.0, 0.0));",
+        "crate::calculations::magnitude(\"rally\", table)?, 2.0, 1.0));",
+        "effect.executions = vec![crate::calculations::execution(\"drain\", table)?];",
+    ] {
+        assert!(content.contains(line), "{line}\n{content}");
+    }
+    let code = written(&generated, "src/calculations.rs")?;
+    for line in [
+        "impl gas_core::magnitudes::MagnitudeCalculation for",
+        "impl gas_core::effects::ExecutionCalculation for",
+        "crate::content::ATTACK",
+        "table.find(\"Damage.Bonus\")?",
+        "map_or(3.0,",
+        "output.add(crate::content::HEALTH,",
+        "output.add(crate::content::MANA,",
+    ] {
+        assert!(code.contains(line), "{line}\n{code}");
+    }
+    assert!(written(&generated, "src/lib.rs")?.contains("mod calculations;"));
+    Ok(())
+}
+
+#[test]
+fn what_cannot_be_a_calculation_is_refused() -> Outcome {
+    let fixture = authored()?;
+    let refused = |named: Named<'_>, why: &str| -> Outcome {
+        let authoring = author::tables(&fixture.authoring, &named)?;
+        let Err(refused) = built(&authoring)? else {
+            return Err(["built: ", why].concat().into());
+        };
+        assert!(refused.contains(why), "{why}\n{refused}");
+        Ok(())
+    };
+    let strike = |name| Named {
+        strike: Some(name),
+        ..Named::default()
+    };
+    refused(strike("missing"), "names one pure function")?;
+    refused(strike("drain"), "gives one number")?;
+    let drain = Named {
+        drain: Some("rally"),
+        ..Named::default()
+    };
+    refused(drain, "named like an attribute")?;
+    let lasting = Named {
+        effect: vec![("Period", seconds(0.0))],
+        ..Named::default()
+    };
+    refused(lasting, "an instant effect or a Period")?;
+    for (column, value) in [("SourceAttribute", "Attack"), ("Caller", "Damage.Bonus")] {
+        let both = Named {
+            change: vec![(column, text(value))],
+            ..Named::default()
+        };
+        refused(both, "only one of them")?;
+    }
+    let none = Named {
+        change: vec![("Coefficient", seconds(0.0))],
+        ..Named::default()
+    };
+    refused(none, "a Coefficient other than 0")
+}
+
+#[test]
+fn a_function_with_an_input_that_reads_nothing_or_that_is_not_pure_is_refused() -> Outcome {
+    for (name, input, pure, why) in [
+        ("odd", "Source_Nowhere", true, "Level, Stacks"),
+        ("stacked", "Stacks", true, "Level, Stacks"),
+        ("loud", "Level", false, "names one pure function"),
+    ] {
+        let mut fixture = authored()?;
+        let mut body = Body::pure(&mut fixture, name, &[(input, 0.0)], &["amount"])?;
+        let given = body.input(0)?;
+        body.gives(&[given])?;
+        let id = body.function.id;
+        if !pure {
+            fixture.commit(&Refactor::SetPurity {
+                id,
+                purity: Purity::Impure,
+            })?;
+        }
+        let named = Named {
+            strike: Some(name),
+            ..Named::default()
+        };
+        let authoring = author::tables(&fixture.authoring, &named)?;
+        let Err(refused) = built(&authoring)? else {
+            return Err(["built: ", name].concat().into());
+        };
+        assert!(refused.contains(why), "{why}\n{refused}");
+    }
+    Ok(())
+}
+
+#[test]
+fn source_written_beside_no_functions_refuses_to_name_one() -> Outcome {
+    let fixture = authored()?;
+    let authoring = author::tables(&fixture.authoring, &Named::default())?;
+    let Err(why) = compiler::content(authoring.symbols()) else {
+        return Err("content naming a function was written".into());
+    };
+    assert!(why.contains("only in the built game"), "{why}");
+    Ok(())
+}

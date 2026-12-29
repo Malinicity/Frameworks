@@ -13,13 +13,6 @@ use std::rc::Rc;
 /// How long a chain of effects applying effects may grow.
 pub(super) const MAX_CHAIN_DEPTH: u32 = 32;
 
-/// What a commit brings to an application: the room its spec is written in, and for a cost the
-/// journal that can undo it.
-struct Reused<'j> {
-    journal: Option<&'j mut WriteJournal>,
-    room: &'j mut Rc<EffectSpec>,
-}
-
 /// What an application was allowed to do.
 struct Judged {
     joins: Option<EffectHandle>,
@@ -73,7 +66,10 @@ impl World {
         let result = if self.entity(target).is_none() {
             ApplicationResult::refused(ApplicationStatus::InvalidSpec)
         } else if self.prepare_captures(spec) {
-            self.admit(target, spec.clone(), None)
+            let mut room = self.copied_spec(spec);
+            let result = self.admit(target, &mut room, None);
+            self.scratch.specs.keep(&room);
+            result
         } else {
             missing_capture()
         };
@@ -81,20 +77,31 @@ impl World {
         result
     }
 
+    /// A copy of `spec` in the room of one nobody reads any more.
+    pub(super) fn copied_spec(&mut self, spec: &EffectSpec) -> Rc<EffectSpec> {
+        let mut room = self.scratch.specs.take(|| spec.clone());
+        Rc::make_mut(&mut room).clone_from(spec);
+        room
+    }
+
     /// Apply a spec of a commit in `room`, keeping in `journal` what a cost wrote.
     pub(super) fn apply_reusing(
         &mut self,
         target: EntityId,
-        mut spec: EffectSpec,
+        spec: EffectSpec,
         journal: Option<&mut WriteJournal>,
         room: &mut Rc<EffectSpec>,
     ) -> ApplicationResult {
         let result = if self.entity(target).is_none() {
             ApplicationResult::refused(ApplicationStatus::InvalidSpec)
-        } else if self.prepare_captures(&mut spec) {
-            self.admit(target, spec, Some(Reused { journal, room }))
         } else {
-            missing_capture()
+            // The room is one nobody else holds; were it held, its spec would be left alone.
+            *Rc::make_mut(room) = spec;
+            if self.prepare_captures(Rc::make_mut(room)) {
+                self.admit(target, room, journal)
+            } else {
+                missing_capture()
+            }
         };
         self.emit(target, Notice::ApplicationFinished(result));
         result
@@ -115,14 +122,16 @@ impl World {
         }
         let result = self.apply_spec(target, spec);
         if result.is_ok() {
-            let sent = Rc::new(spec.clone());
-            self.emit(source, Notice::AppliedToTarget { target, spec: sent });
+            let sent = self.copied_spec(spec);
+            let told = Rc::clone(&sent);
+            self.emit(source, Notice::AppliedToTarget { target, spec: told });
+            self.scratch.specs.keep(&sent);
         }
         result
     }
 
     /// Resolve the authored timing and take what the source holds now.
-    fn prepare_captures(&self, spec: &mut EffectSpec) -> bool {
+    fn prepare_captures(&mut self, spec: &mut EffectSpec) -> bool {
         if spec.source.is_none()
             && let Some(Actor::Entity(instigator)) = spec.context.instigator
         {
@@ -131,15 +140,44 @@ impl World {
         let source = spec.source.and_then(|source| self.entity(source));
         self.resolve_timing(spec, source.map(|held| &held.attributes));
         if spec.source_tags.is_none() {
-            let mut tags = Vec::new();
-            if let Some(held) = source {
+            let mut list = self.scratch.source_tags.take(Vec::new);
+            let tags = Rc::make_mut(&mut list);
+            tags.clear();
+            if let Some(held) = spec.source.and_then(|source| self.entity(source)) {
                 tags.extend(held.tags.tags().map(|(tag, _)| tag));
             }
-            spec.source_tags = Some(tags);
+            self.scratch.source_tags.keep(&list);
+            spec.source_tags = Some(list);
         }
-        spec.register_captures();
-        spec.captures
-            .snapshot(CaptureActor::Source, source.map(|held| &held.attributes))
+        if !spec.has_captures_due(CaptureActor::Source) {
+            return true;
+        }
+        self.write_captures(spec, |world, spec| {
+            spec.register_captures();
+            let source = spec.source.and_then(|source| world.entity(source));
+            spec.captures
+                .snapshot(CaptureActor::Source, source.map(|held| &held.attributes))
+        })
+    }
+
+    /// Write the captures of `spec` in a list nobody else reads: its own, or one lent by the
+    /// world with what it held.
+    fn write_captures<R>(
+        &mut self,
+        spec: &mut EffectSpec,
+        write: impl FnOnce(&Self, &mut EffectSpec) -> R,
+    ) -> R {
+        let lends = !spec.captures.is_writable();
+        if lends {
+            let list = self.scratch.captures.take(Vec::new);
+            spec.captures.write_in(list);
+        }
+        let written = write(self, spec);
+        // Kept only once written: from here on the world reads the list too.
+        if lends && let Some(list) = spec.captures.list() {
+            self.scratch.captures.keep(list);
+        }
+        written
     }
 
     fn resolve_timing(
@@ -239,10 +277,16 @@ impl World {
         let purge = definition
             .remove_other()
             .and_then(|query| self.stage_purge(target, query));
-        let captured = self.entity(target).is_some_and(|held| {
-            spec.captures
-                .snapshot(CaptureActor::Target, Some(&held.attributes))
-        });
+        let captured = if spec.captures.is_due(CaptureActor::Target) {
+            self.write_captures(spec, |world, spec| {
+                world.entity(target).is_some_and(|held| {
+                    spec.captures
+                        .snapshot(CaptureActor::Target, Some(&held.attributes))
+                })
+            })
+        } else {
+            self.entity(target).is_some()
+        };
         if !captured {
             return Err(self.rollback(
                 target,
@@ -258,34 +302,22 @@ impl World {
         })
     }
 
+    /// Judge the spec written in `room` and apply it. The room is written by nobody else.
     fn admit(
         &mut self,
         target: EntityId,
-        mut spec: EffectSpec,
-        reused: Option<Reused<'_>>,
+        room: &mut Rc<EffectSpec>,
+        journal: Option<&mut WriteJournal>,
     ) -> ApplicationResult {
         let Judged {
             joins,
             grants,
             purge,
-        } = match self.judge(target, &mut spec) {
+        } = match self.judge(target, Rc::make_mut(room)) {
             Ok(judged) => judged,
-            Err(refused) => {
-                // A refused spec goes back too, so that the room keeps its list of tags.
-                if let Some(reused) = reused {
-                    *Rc::make_mut(reused.room) = spec;
-                }
-                return refused;
-            }
+            Err(refused) => return refused,
         };
-        let (spec, journal) = match reused {
-            Some(reused) => {
-                // The room is one nobody else holds; were it held, its spec would be left alone.
-                *Rc::make_mut(reused.room) = spec;
-                (Rc::clone(reused.room), reused.journal)
-            }
-            None => (Rc::new(spec), None),
-        };
+        let spec = Rc::clone(room);
         match joins {
             Some(handle) => self.reapply(target, handle, spec, purge),
             None => {

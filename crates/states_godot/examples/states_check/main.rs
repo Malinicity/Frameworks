@@ -12,6 +12,7 @@ mod needs;
 mod reentry;
 mod replaced;
 mod reports;
+mod said;
 mod seeded;
 mod trade;
 mod written {
@@ -63,6 +64,10 @@ fn trading() -> bool {
     std::env::var_os("STATES_CHECK_TRADE").is_some()
 }
 
+fn saying() -> bool {
+    std::env::var_os("STATES_CHECK_SAID").is_some()
+}
+
 fn calling_back() -> bool {
     std::env::var_os("STATES_CHECK_REENTRY").is_some()
 }
@@ -83,6 +88,11 @@ fn install() -> Option<()> {
     .ok()?;
     if trading() {
         return trade::install(world);
+    }
+    if saying() {
+        let mut library = Library::default();
+        written::declare(&mut library, &TagTable::build(&tags).ok()?)?;
+        return said::install(world, library);
     }
     if looking() {
         return look::install(world);
@@ -197,6 +207,8 @@ impl INode for StatesCheck {
         godot::task::spawn(async move {
             let held = if trading() {
                 trade::drive(&root).await
+            } else if saying() {
+                said::drive(&root).await
             } else if calling_back() {
                 reentry::drive(&root).await
             } else {

@@ -363,6 +363,13 @@ fn only_what_replaces_a_function_calls_the_one_it_replaces() -> Outcome {
     Ok(())
 }
 
+/// The first input a function states.
+fn stated_port(fixture: &Fixture, function: SymbolId) -> Made<SymbolId> {
+    let held = fixture.authoring.symbols().function(function);
+    let port = held.and_then(|held| held.inputs.first());
+    Ok(port.ok_or("no input")?.id)
+}
+
 #[test]
 fn a_class_owes_what_its_interface_states() -> Outcome {
     let mut fixture = Fixture::new()?;
@@ -402,6 +409,37 @@ fn a_class_owes_what_its_interface_states() -> Outcome {
     assert_eq!(codes(&fixture), [Code::UnkeptInterface]);
     fixture.undo()?;
     assert!(codes(&fixture).is_empty());
+
+    // Turning it on again brings the function it was given up to date, keeps
+    // its identity and that of the port that stayed, and adds what is new.
+    let ports = |fixture: &Fixture| {
+        let held = fixture.authoring.symbols().function(given);
+        let held = held.map(|held| held.inputs.iter());
+        held.map(|held| held.map(|port| port.id).collect::<Vec<_>>())
+    };
+    let before = ports(&fixture).ok_or("no function")?;
+    let kept = before.first().copied().ok_or("no input")?;
+    fixture.plan_commit(&Refactor::SetSignature {
+        id: hurt,
+        inputs: vec![
+            port(
+                Some(stated_port(&fixture, hurt)?),
+                "amount",
+                Literal::Integer(0),
+            ),
+            port(None, "again", Literal::Boolean(false)),
+        ],
+        outputs: Vec::new(),
+    })?;
+    let heal = method(&mut fixture, interface, "heal")?;
+    fixture.plan_commit(&has(true))?;
+    assert!(codes(&fixture).is_empty());
+    assert_eq!(fixture.authoring.provider(class, hurt), Some(given));
+    assert!(fixture.authoring.provider(class, heal).is_some());
+    let after = ports(&fixture).ok_or("no function")?;
+    assert_eq!(after.len(), 2);
+    assert_eq!(after.first(), Some(&kept));
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
     fixture.plan_commit(&Refactor::DeleteFunction(given))?;
     assert_eq!(codes(&fixture), [Code::UnkeptInterface]);
     fixture.plan_commit(&has(true))?;
@@ -672,5 +710,30 @@ fn a_member_of_a_base_can_hold_any_of_its_heirs() -> Outcome {
     let alone = heir(&mut fixture, counted)?;
     let itself = kept_by(&mut fixture, alone, DataType::Object(alone))?;
     assert!(circles(&fixture).contains(&Some(itself)));
+    Ok(())
+}
+
+#[test]
+fn an_object_of_a_class_without_an_interface_may_still_be_cast_to_it() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let engine = catalog().ok_or("the engine is not well formed")?;
+    let offer = engine.offer_class("CharacterBody2D").ok_or("no class")?;
+    let body = fixture.declare(&Refactor::Take(Box::new(offer)))?;
+    let offer = engine.offer_class("Node").ok_or("no class")?;
+    let node = fixture.declare(&Refactor::Take(Box::new(offer)))?;
+    let interface = fixture.declare(&Refactor::CreateInterface)?;
+    // Neither class has the interface; one that inherits from it may.
+    for of in [node, body] {
+        let cast = Kind::Refer(Refer::Cast(of, interface));
+        let asks = Kind::Refer(Refer::Is(of, interface));
+        fixture.place(cast)?;
+        fixture.place(asks)?;
+    }
+    // Two classes that are not related stay apart.
+    let offer = engine.offer_class("RefCounted").ok_or("no class")?;
+    let counted = fixture.declare(&Refactor::Take(Box::new(offer)))?;
+    let cast = Kind::Refer(Refer::Cast(counted, body));
+    assert!(fixture.place(cast).is_err());
+    assert_eq!(fixture.reopened()?, fixture.snapshot()?);
     Ok(())
 }

@@ -7,34 +7,33 @@
 
 use super::ItemBag;
 use crate::content::{Content, current, fail};
-use gas_godot::with_world;
+use gas_godot::{Tell, with_world};
 use godot::prelude::*;
+use inventory_core::Inventory;
 use inventory_core::equipment::Equipment;
-use inventory_core::{Inventory, SlotSet};
 use std::rc::Rc;
 
 impl ItemBag {
     /// Whether the inventory is out; says so, for the write that is refused.
     pub(crate) fn at_work(&self) -> bool {
-        let out = self.lent.is_some();
+        let out = self.lent;
         if out {
             fail(&["RPG: the bag is already at work."]);
         }
         out
     }
 
-    /// The slots that hold something now.
-    fn worn_slots(&self, content: &Content) -> SlotSet {
-        let held = self.gear.as_ref().and_then(|gear| gear.try_borrow().ok());
-        let slots = content.slots.iter().map(|(_, slot)| *slot);
-        slots
-            .filter(|slot| {
-                held.as_ref()
-                    .is_some_and(|gear| gear.worn_in(*slot).is_some())
-            })
-            .fold(SlotSet::default(), |all, slot| {
-                all.union(SlotSet::of(&[slot]))
-            })
+    /// Notes what the slots hold now, for what is asked while the inventory is out.
+    fn note_worn(&mut self, content: &Content) {
+        self.worn_then.clear();
+        let Some(gear) = self.gear.as_ref().and_then(|gear| gear.try_borrow().ok()) else {
+            return;
+        };
+        let filled = content.slots.iter().filter_map(|&(_, slot)| {
+            let worn = gear.worn_in(slot)?;
+            Some((slot, worn.item.proto))
+        });
+        self.worn_then.extend(filled);
     }
 
     /// A copy of the inventory to work on, and the content. `None`, said, while
@@ -49,7 +48,7 @@ impl ItemBag {
             fail(&["RPG: the bag is not ready, or no content is installed."]);
             return None;
         };
-        let worn = held.worn_slots(&content);
+        held.note_worn(&content);
         let spare = held.spare.take();
         let inventory = held.inventory.as_ref()?;
         // Made with the bag; a new one only if a loan was never given back.
@@ -60,7 +59,7 @@ impl ItemBag {
             }
             None => inventory.clone(),
         };
-        held.lent = Some(worn);
+        held.lent = true;
         Some((working, content))
     }
 
@@ -71,7 +70,16 @@ impl ItemBag {
         if this.is_instance_valid() {
             let mut held = this.bind_mut();
             held.spare = held.inventory.replace(inventory);
-            held.lent = None;
+            held.lent = false;
+        }
+    }
+
+    /// Ends a loan with nothing committed: the copy is room for the next one.
+    pub(crate) fn release(this: &mut Gd<Self>, inventory: Inventory) {
+        if this.is_instance_valid() {
+            let mut held = this.bind_mut();
+            held.spare = Some(inventory);
+            held.lent = false;
         }
     }
 
@@ -81,7 +89,9 @@ impl ItemBag {
     /// `queue_free` it, or free its body. A bag already freed tells nothing.
     pub(crate) fn tell_changed(this: &mut Gd<Self>) {
         if this.is_instance_valid() {
-            this.bind_mut().signals().items_changed().emit();
+            let mut held = this.bind_mut();
+            let name = held.signals_named.items_changed.clone();
+            held.tell(name, |_| []);
         }
     }
 

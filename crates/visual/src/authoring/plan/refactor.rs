@@ -4,6 +4,7 @@ use crate::authoring::{Loans, Placing, Use, Whose};
 use crate::catalog::Offer;
 use crate::document::{DocumentData, DocumentId, GraphId};
 use crate::graph::{DataType, Endpoint, Kind, Literal, NodeId, Position, SymbolId};
+use crate::semantic::relations::Calculations;
 use crate::semantic::{
     Access, AnimationEdit, Carries, Edges, Exported, Held, Origin, PartId, Scope, Settings,
     Visibility, WidgetEdit,
@@ -144,6 +145,19 @@ pub enum Refactor {
     CreateRules,
     /// The tables of the bag, slots, kits, rewards, events and levels of the game, with the structures the compiler reads.
     CreateHost,
+    /// Give the structure of a table of the game made before some of its columns
+    /// those it lacks.
+    CompleteFields {
+        id: SymbolId,
+    },
+    /// Another name for one row of a table, with the functions that tables of other
+    /// documents of the project name, whose ports follow it too.
+    RenameRow {
+        table: SymbolId,
+        row: usize,
+        name: Box<str>,
+        calculations: Calculations,
+    },
     /// Other rows for a table, or other tracks and keys for a timeline.
     SetContent {
         id: SymbolId,
@@ -210,6 +224,11 @@ pub enum Refactor {
     SetAbstract {
         class: SymbolId,
         is_abstract: bool,
+    },
+    /// Say whether a class is the graph of an ability.
+    SetAbility {
+        class: SymbolId,
+        ability: bool,
     },
     /// Say whether a class has an interface. It is given the functions it
     /// lacks.

@@ -3,7 +3,8 @@
 
 use super::asks;
 use super::{
-    RulePriority, TagAsk, TreeNeed, TreeRule, TreeScore, TreeState, TreeTask, TreeWhen, Weight,
+    RowRef, RulePriority, TagAsk, TreeNeed, TreeRule, TreeScore, TreeState, TreeTask, TreeWhen,
+    Weight,
 };
 use crate::graph::Float;
 use crate::semantic::content::dialogue::{Slot, change, whole};
@@ -111,7 +112,7 @@ impl TreeState {
                 _ => String::new(),
             },
             TreeField::Weight => self.weight.0.to_string(),
-            TreeField::Scored => match self.score {
+            TreeField::Scored => match &self.score {
                 TreeScore::Attribute(row) => row.to_string(),
                 _ => String::new(),
             },
@@ -122,7 +123,7 @@ impl TreeState {
             },
             TreeField::Asks(part) => self.asked(part),
             TreeField::Act(at, part) => match self.tasks.get(at) {
-                Some(TreeTask::Do(act)) => number_of(*act, part),
+                Some(TreeTask::Do(act)) => number_of(act, part),
                 Some(TreeTask::Aim { ability, event, .. }) => match part {
                     ActPart::Key => ability.to_string(),
                     ActPart::Event => event.to_string(),
@@ -137,7 +138,7 @@ impl TreeState {
     fn asked(&self, part: AskPart) -> String {
         let (key, value) = self.asks.pair();
         let named = usize::try_from(value).ok().and_then(|at| STATES.get(at));
-        match (self.asks, part, named) {
+        match (&self.asks, part, named) {
             (Check::Always, _, _) => String::new(),
             (_, AskPart::Key, _) => key.to_string(),
             (Check::Quest { .. }, AskPart::Value, Some(name)) => String::from(*name),
@@ -173,7 +174,7 @@ impl TreeState {
             },
             TreeField::Weight => self.weight = Weight(whole(text)?),
             TreeField::Scored => match &mut self.score {
-                TreeScore::Attribute(row) => *row = whole(text)?,
+                TreeScore::Attribute(row) => *row = RowRef::Number(whole(text)?),
                 _ => return Err(GONE),
             },
             TreeField::Asks(part) => {
@@ -181,17 +182,17 @@ impl TreeState {
                     AskPart::Key => Slot::Key,
                     AskPart::Value => Slot::Value,
                 };
-                self.asks = change(self.asks, slot, text)?;
+                self.asks = change(&self.asks, slot, text)?;
             }
             TreeField::Act(at, part) => match self.tasks.get_mut(at) {
                 Some(TreeTask::Aim { ability, event, .. }) => match part {
-                    ActPart::Key => *ability = whole(text)?,
-                    ActPart::Event => *event = whole(text)?,
+                    ActPart::Key => *ability = RowRef::Number(whole(text)?),
+                    ActPart::Event => *event = RowRef::Number(whole(text)?),
                     ActPart::Count | ActPart::Give | ActPart::Units => return Err(GONE),
                 },
                 _ => {
                     let act = self.act_mut(at)?;
-                    *act = numbered(*act, part, whole(text)?)?;
+                    *act = numbered(act, part, whole(text)?)?;
                 }
             },
             TreeField::Value(at) => match &mut self.rules.get_mut(at).ok_or(GONE)?.when {
@@ -210,7 +211,7 @@ impl TreeState {
     pub fn add_task(&mut self, kind: &str) {
         let task = match (kind, Float::new(1.0)) {
             ("wait", Some(second)) => TreeTask::Wait(second),
-            ("do", _) => TreeTask::Do(Act::StartQuest(0)),
+            ("do", _) => TreeTask::Do(Act::StartQuest(RowRef::Number(0))),
             ("talk", _) => TreeTask::Talk(None),
             ("query", _) => TreeTask::Query(None, None),
             _ => TreeTask::Game("Task".into()),
@@ -225,16 +226,37 @@ impl TreeState {
         }
     }
 
-    /// Make the act of the task at `at` another kind, keeping its numbers.
+    /// Make the act of the task at `at` another kind, keeping what still means the same.
     pub fn pick_act(&mut self, at: usize, word: &str) -> Result<(), &'static str> {
         let act = self.act_mut(at)?;
-        *act = Act::make(word, act.key(), act.amount()).ok_or(GONE)?;
+        *act = act.rekind(word).ok_or(GONE)?;
+        Ok(())
+    }
+
+    /// Choose by its name the row a field names.
+    pub fn pick_row(&mut self, part: TreeField, name: &str) -> Result<(), &'static str> {
+        let held = match part {
+            TreeField::Scored => match &mut self.score {
+                TreeScore::Attribute(row) => Some(row),
+                _ => None,
+            },
+            TreeField::Asks(AskPart::Key) => self.asks.row_mut(),
+            TreeField::Act(at, part) => match (self.tasks.get_mut(at), part) {
+                (Some(TreeTask::Do(act)), ActPart::Key) => act.row_mut(),
+                (Some(TreeTask::Do(act)), ActPart::Give) => act.given_mut(),
+                (Some(TreeTask::Aim { ability, .. }), ActPart::Key) => Some(ability),
+                (Some(TreeTask::Aim { event, .. }), ActPart::Event) => Some(event),
+                _ => None,
+            },
+            _ => None,
+        };
+        *held.ok_or(GONE)? = RowRef::from(name);
         Ok(())
     }
 
     /// Make the condition of the state another kind, keeping its numbers.
     pub fn pick_asks(&mut self, word: &str) -> Result<(), &'static str> {
-        self.asks = change(self.asks, Slot::Word, word)?;
+        self.asks = change(&self.asks, Slot::Word, word)?;
         Ok(())
     }
 
@@ -253,8 +275,8 @@ impl TreeState {
     /// `target`, after the ones it has.
     pub fn add_aim(&mut self, target: u16) {
         self.tasks.push(TreeTask::Aim {
-            ability: 0,
-            event: 0,
+            ability: RowRef::Number(0),
+            event: RowRef::Number(0),
             target,
         });
     }
@@ -330,25 +352,31 @@ impl TreeState {
     }
 }
 
-fn number_of(act: Act, part: ActPart) -> String {
+fn number_of(act: &Act, part: ActPart) -> String {
     let held = match part {
         ActPart::Key => Some(act.key()),
-        ActPart::Count => act.count(),
-        ActPart::Give => act.handed().map(|(give, _)| give),
-        ActPart::Units => act.handed().map(|(_, units)| units),
+        ActPart::Count => act.count().map(RowRef::Number),
+        ActPart::Give => act.handed().map(|(give, _)| give.clone()),
+        ActPart::Units => act.handed().map(|(_, units)| RowRef::Number(units)),
         ActPart::Event => None,
     };
-    held.map_or_else(String::new, |number| number.to_string())
+    held.map_or_else(String::new, |held| held.to_string())
 }
 
-fn numbered(act: Act, part: ActPart, number: u32) -> Result<Act, &'static str> {
-    Ok(match part {
-        ActPart::Key => act.with(number, act.amount()),
+fn numbered(act: &Act, part: ActPart, number: u32) -> Result<Act, &'static str> {
+    let handed = || {
+        act.handed()
+            .map(|(give, units)| (give.clone(), units))
+            .ok_or(GONE)
+    };
+    let made = match part {
+        ActPart::Key => act.with(RowRef::Number(number), act.amount()),
         ActPart::Count => act.with(act.key(), number),
-        ActPart::Give => act.handing(number, act.handed().ok_or(GONE)?.1),
-        ActPart::Units => act.handing(act.handed().ok_or(GONE)?.0, number),
-        ActPart::Event => return Err(GONE),
-    })
+        ActPart::Give => Some(act.clone().handing(RowRef::Number(number), handed()?.1)),
+        ActPart::Units => Some(act.clone().handing(handed()?.0, number)),
+        ActPart::Event => None,
+    };
+    made.ok_or(GONE)
 }
 
 impl TreeWhen {

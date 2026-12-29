@@ -63,7 +63,7 @@ fn in_turn() {
 }
 
 /// The same in both processes: Windows places one image at one address.
-fn entry(function: fn()) -> u64 {
+pub(super) fn entry(function: fn()) -> u64 {
     function as usize as u64
 }
 
@@ -73,11 +73,14 @@ fn call(function: fn(), times: usize) {
     }
 }
 
-/// What the debugged process runs; in an ordinary run of the tests, nothing.
+/// What the debugged process runs; nothing in an ordinary run.
 #[test]
 fn debuggee() {
     let told = |role: &str| std::env::args().any(|held| held == role);
     super::stack_tests::debuggee(told);
+    super::stepping_tests::debuggee(told);
+    super::tracer_tests::debuggee(told);
+    super::pdb_tests::debuggee(told);
     if told(ONE_THREAD) {
         call(first, ALONE);
     }
@@ -116,8 +119,13 @@ pub(super) fn next() -> Result<Event, Error> {
     Err(Error::Timeout(LIMIT))
 }
 
-/// A process held before it has run anything, with the code in place.
-pub(super) fn held(role: &str) -> Result<(Session, Event), Box<dyn std::error::Error>> {
+/// This program started again under the debugger and told to do `role`.
+pub(super) fn launched(role: &str) -> Result<Session, Box<dyn std::error::Error>> {
+    Ok(Session::launch(&debugged(role)?)?)
+}
+
+/// How this program is started to do `role`.
+pub(super) fn debugged(role: &str) -> std::io::Result<Launch> {
     let arguments = [
         "session::tests::debuggee",
         "--exact",
@@ -128,14 +136,19 @@ pub(super) fn held(role: &str) -> Result<(Session, Event), Box<dyn std::error::E
     let program = std::env::current_exe()?;
     // The program names its symbols by file alone.
     let symbols = program.parent().map(PathBuf::from).into_iter().collect();
-    let session = Session::launch(&Launch {
+    Ok(Launch {
         program,
         arguments: arguments.iter().map(Into::into).collect(),
         log: PathBuf::from("NUL"),
         library: None,
         symbols,
         pause: Arc::new(AtomicBool::new(false)),
-    })?;
+    })
+}
+
+/// A process held before it has run anything, with the code in place.
+pub(super) fn held(role: &str) -> Result<(Session, Event), Box<dyn std::error::Error>> {
+    let session = launched(role)?;
     let created = next()?;
     for function in [first, second] {
         sys::write(session.process, entry(function), &CODE)?;
@@ -388,7 +401,7 @@ fn a_step_off_a_trap_that_fails_leaves_no_thread_held() -> Result<(), Box<dyn st
     Ok(())
 }
 
-/// A type whose name, repeated, is longer than a symbol's name is read.
+/// A type whose name, repeated, is longer than a short buffer holds.
 struct LongEnoughToFillTheBufferOfASymbolNameOnceItIsRepeatedFourTimesInATuple;
 type Long = LongEnoughToFillTheBufferOfASymbolNameOnceItIsRepeatedFourTimesInATuple;
 
@@ -398,7 +411,7 @@ fn named<T>() {
 }
 
 #[test]
-fn a_name_too_long_to_be_read_whole_is_cut_at_its_end() -> Result<(), Box<dyn std::error::Error>> {
+fn a_long_name_is_read_whole() -> Result<(), Box<dyn std::error::Error>> {
     let (mut session, created) = held(ONE_THREAD)?;
     with_lines(&mut session, &created)?;
     let long = entry(named::<(Long, Long, Long, Long)>);
@@ -406,6 +419,9 @@ fn a_name_too_long_to_be_read_whole_is_cut_at_its_end() -> Result<(), Box<dyn st
     session.handle(&created)?;
     assert!(name.contains("named<"), "{name:?}");
     assert!(!name.contains('\0'), "{name:?}");
+    let part = "LongEnoughToFillTheBufferOfASymbolNameOnceItIsRepeatedFourTimesInATuple";
+    assert_eq!(name.matches(part).count(), 4, "{name:?}");
+    assert!(name.ends_with('>'), "{name:?}");
     Ok(())
 }
 

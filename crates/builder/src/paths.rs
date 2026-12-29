@@ -32,6 +32,15 @@ pub(crate) fn told(error: io::Error, doing: &str, paths: &[&Path]) -> io::Error 
     io::Error::new(error.kind(), text)
 }
 
+/// What could not be cleared away changes nothing of what was done, so it is
+/// only told: `left` says what stays.
+pub(crate) fn tell(left: &str, error: &io::Error) {
+    let text = error.to_string();
+    let line = ["frameworks: ", left, ": ", &text, "\n"].concat();
+    // With no error stream there is nowhere left to say it.
+    drop(io::stderr().write_all(line.as_bytes()));
+}
+
 /// Rename, waiting out another process that holds one of the two for a
 /// moment, as a scanner can with a file just written.
 pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {

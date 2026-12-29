@@ -49,6 +49,10 @@ pub struct WidgetCall {
 pub struct Machine {
     /// The way from the instance to the player with the clips.
     pub player: String,
+    /// The step of the engine that advances it.
+    pub clock: visual::semantic::Clock,
+    /// The number parameter that says how fast the whole tree plays, if any.
+    pub speed_parameter: Option<visual::semantic::PartId>,
     pub states: Vec<visual::semantic::AnimationState>,
     pub entry: visual::semantic::PartId,
     pub transitions: Vec<visual::semantic::AnimationTransition>,

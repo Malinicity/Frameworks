@@ -390,7 +390,8 @@ fn a_wire_of_an_object_of_a_script_offers_its_members_first() -> Outcome {
             path: "res://foe.gd".into(),
             engine: "Node".into(),
         },
-        creatable: false,
+        // A scene may hold one, and still no class derives from it.
+        creatable: true,
         ..class("Foe", &["Node"], Vec::from([entry("hit", hit)]))
     };
     let own = Catalog::new("scripts", Vec::from([script]), Vec::new());

@@ -4,7 +4,7 @@
 //! what its author wrote and then added to the game.
 
 use crate::ir::Ty;
-use visual::graph::{Audience, Builtin, Carrier, Moved, Severity, Space};
+use visual::graph::{AbilityNode, Audience, Builtin, Carried, Carrier, Moved, Severity, Space};
 use visual::semantic::{Command, Holding, TrackSort};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -63,6 +63,19 @@ pub enum Aid {
     /// Ask others to run a function of an object, by its name. What the
     /// function takes comes after what is stated here.
     Send(Audience),
+    /// What a node of an ability does to the world of the core, or reads of it.
+    Ability(AbilityNode),
+}
+
+/// The type of a part of a node of an ability; those have no objects.
+pub(crate) fn plain(carried: Carried) -> Option<Ty> {
+    Some(match carried {
+        Carried::Boolean => Ty::Bool,
+        Carried::Integer => Ty::Int,
+        Carried::Float => Ty::Float,
+        Carried::Text => Ty::Text,
+        _ => return None,
+    })
 }
 
 const fn vector(space: Space) -> Ty {
@@ -127,6 +140,7 @@ impl Aid {
             Self::Report(Severity::Error) => "report_error",
             Self::Send(Audience::Everyone) => "send_all",
             Self::Send(Audience::One) => "send_one",
+            Self::Ability(_) => "ability",
         }
     }
 
@@ -188,6 +202,15 @@ impl Aid {
                 | Self::Join(_)
                 | Self::Leave
                 | Self::Send(_)
+                | Self::Ability(
+                    AbilityNode::Commit
+                        | AbilityNode::End
+                        | AbilityNode::Apply
+                        | AbilityNode::Cue
+                        | AbilityNode::AddCue
+                        | AbilityNode::RemoveCue
+                        | AbilityNode::Send
+                )
         )
     }
 
@@ -259,6 +282,7 @@ impl Aid {
             Self::Entrust => vec![None, Some(Ty::Int), Some(Ty::Bool)],
             Self::Selected => Vec::new(),
             Self::Rename | Self::Report(_) => vec![Some(Ty::Text), Some(Ty::Text)],
+            Self::Ability(node) => node.takes().iter().map(|part| plain(part.1)).collect(),
         }
     }
 
@@ -295,6 +319,8 @@ impl Aid {
                 TrackSort::Solid => vec![Some(vector(Space::Solid))],
                 TrackSort::Color => vec![Some(Ty::Builtin(Builtin::Color))],
             },
+            Self::Ability(AbilityNode::Commit | AbilityNode::Apply) => vec![Some(Ty::Bool)],
+            Self::Ability(node) => node.gives().iter().map(|part| plain(part.1)).collect(),
             Self::Steer(_)
             | Self::Line(_)
             | Self::ShowValue

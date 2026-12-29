@@ -13,7 +13,7 @@
 use super::super::names::Names;
 use super::super::ty;
 use super::super::writer::Writer;
-use super::{motion, report};
+use super::{pace, report};
 use crate::ir::{Class, Curved, Machine, Told};
 use std::collections::BTreeMap;
 use visual::semantic::{AnimationMotion, PartId};
@@ -31,6 +31,8 @@ pub(super) struct Marked<'a> {
     pub(super) part: PartId,
     /// Which point of a blend space; zero for a single clip.
     point: usize,
+    /// Whether it plays its clip from the end to the start.
+    reversed: bool,
     /// The parameters of the tree of this node.
     path: String,
     clip: &'a str,
@@ -62,21 +64,16 @@ impl Marked<'_> {
 
 /// Every node of the tree of `machine` that plays a marked clip.
 pub(super) fn marked(machine: &Machine) -> Vec<Marked<'_>> {
-    let states = if machine.layers.is_empty() {
-        String::from("parameters/")
-    } else {
-        ["parameters/", motion::STATES, "/"].concat()
-    };
     let states = machine.states.iter().map(|held| {
-        let path = [states.as_str(), &held.name].concat();
-        (held.id, path, &held.motion)
+        let path = pace::played_path(machine, held);
+        (held.id, path, &held.motion, held.is_reversed())
     });
     let layers = machine.layers.iter().map(|held| {
         let path = ["parameters/layer", &held.id.0.to_string()].concat();
-        (held.id, path, &held.motion)
+        (held.id, path, &held.motion, false)
     });
     let mut found = Vec::new();
-    for (part, path, played) in states.chain(layers) {
+    for (part, path, played, reversed) in states.chain(layers) {
         for (point, clip) in played.clips().enumerate() {
             let of = |id: PartId, held: &str| id == part && held == clip;
             let mut notifies: Vec<&Told> = machine
@@ -103,6 +100,7 @@ pub(super) fn marked(machine: &Machine) -> Vec<Marked<'_>> {
                 number: found.len(),
                 part,
                 point,
+                reversed,
                 path,
                 clip,
                 notifies,
@@ -295,7 +293,7 @@ pub(in crate::emit) fn fields(class: &Class) -> Vec<(String, &'static str, &'sta
     for held in marks.iter().filter(|held| !held.notifies.is_empty()) {
         let field = [CLIP, &held.number.to_string()].concat();
         // Its loop mode is read when the tree is made.
-        let start = "crate::timelines::Clip::new(crate::timelines::Looping::Once)";
+        let start = "crate::timelines::Clip::new(crate::timelines::Looping::Once, false)";
         found.push((field, "crate::timelines::Clip", start));
     }
     found
@@ -321,7 +319,9 @@ pub(super) fn keep(w: &mut Writer, marks: &[Marked<'_>]) {
             "this.clone().bind_mut().",
             CLIP,
             &held.number.to_string(),
-            " = crate::timelines::Clip::new(looping);",
+            " = crate::timelines::Clip::new(looping, ",
+            if held.reversed { "true" } else { "false" },
+            ");",
         ];
         w.line(&set.concat());
         w.close("}");
@@ -389,11 +389,12 @@ fn told(
     let each = ["for name in passed.over(&[", &marks.join(", "), "]) {"];
     w.open(&each.concat());
     w.line("let mut object = this.clone();");
-    w.line("let sent = object.emit_signal(&support::name(name), &[]);");
-    // One that nobody hears answers `ERR_UNAVAILABLE`, which is not a refusal.
-    w.open(
-        "if sent != godot::global::Error::OK && sent != godot::global::Error::ERR_UNAVAILABLE {",
-    );
+    // One that nobody hears is not emitted at all; blocked signals are told of either way.
+    w.line("let heard = object.has_connections(&support::name(name));");
+    w.line("let refused = if heard {");
+    w.line("object.emit_signal(&support::name(name), &[]) != godot::global::Error::OK");
+    w.line("} else { object.is_blocking_signals() };");
+    w.open("if refused {");
     report(w, "A notify could not be emitted.", site);
     w.close("}");
     // What heard it may have freed the instance.

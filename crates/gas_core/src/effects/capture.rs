@@ -1,6 +1,7 @@
 //! The attributes a magnitude reads, on whom, and when.
 
 use crate::attributes::{AttributeRef, Attributes};
+use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum CaptureActor {
@@ -59,32 +60,97 @@ impl CaptureDefinition {
     }
 }
 
+/// A capture and the snapshot taken of it, once one was.
+pub(crate) type CaptureEntry = (CaptureDefinition, Option<f64>);
+
+fn due(entry: &CaptureEntry, actor: CaptureActor) -> bool {
+    entry.0.actor == actor && entry.0.policy == CapturePolicy::Snapshot && entry.1.is_none()
+}
+
 /// The captures of one spec and the snapshots already taken.
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub struct CaptureLedger {
-    entries: Vec<(CaptureDefinition, Option<f64>)>,
+    /// Shared with the world that lent it, which writes it again once no spec reads it; a spec
+    /// that writes a list another reads takes a copy of its own.
+    entries: Option<Rc<Vec<CaptureEntry>>>,
+}
+
+impl Clone for CaptureLedger {
+    fn clone(&self) -> Self {
+        Self {
+            entries: self.entries.clone(),
+        }
+    }
+
+    /// Copied into the list this one writes in, when nobody else reads it.
+    fn clone_from(&mut self, source: &Self) {
+        match (self.entries.as_mut().and_then(Rc::get_mut), &source.entries) {
+            (Some(own), Some(held)) => own.clone_from(held),
+            (Some(own), None) => own.clear(),
+            (None, _) => self.entries.clone_from(&source.entries),
+        }
+    }
 }
 
 impl CaptureLedger {
+    fn read(&self) -> &[CaptureEntry] {
+        match &self.entries {
+            Some(entries) => entries,
+            None => &[],
+        }
+    }
+
+    fn write(&mut self) -> &mut Vec<CaptureEntry> {
+        Rc::make_mut(self.entries.get_or_insert_with(Default::default))
+    }
+
+    /// Whether it has a list that nobody else reads.
+    pub(crate) fn is_writable(&mut self) -> bool {
+        self.entries.as_mut().and_then(Rc::get_mut).is_some()
+    }
+
+    /// Go on in `list`, which nobody else reads, with what is held.
+    pub(crate) fn write_in(&mut self, mut list: Rc<Vec<CaptureEntry>>) {
+        let written = Rc::make_mut(&mut list);
+        written.clear();
+        written.extend_from_slice(self.read());
+        self.entries = Some(list);
+    }
+
+    pub(crate) fn holds(&self, definition: CaptureDefinition) -> bool {
+        self.read().iter().any(|entry| entry.0 == definition)
+    }
+
+    /// Whether a snapshot of `actor` is still to be taken.
+    pub(crate) fn is_due(&self, actor: CaptureActor) -> bool {
+        self.read().iter().any(|entry| due(entry, actor))
+    }
+
+    pub(crate) fn list(&self) -> Option<&Rc<Vec<CaptureEntry>>> {
+        self.entries.as_ref()
+    }
+
     pub fn register(&mut self, definition: CaptureDefinition) {
-        if !self.entries.iter().any(|entry| entry.0 == definition) {
-            self.entries.push((definition, None));
+        if !self.holds(definition) {
+            self.write().push((definition, None));
         }
     }
 
     /// The snapshots, in the order their captures were registered.
     pub(crate) fn taken(&self) -> impl Iterator<Item = Option<f64>> + '_ {
-        self.entries.iter().map(|entry| entry.1)
+        self.read().iter().map(|entry| entry.1)
     }
 
     /// Give back snapshots taken before. False, with nothing changed, when their number is not
     /// that of the registered captures.
     pub(crate) fn put_back(&mut self, taken: &[Option<f64>]) -> bool {
-        if taken.len() != self.entries.len() {
+        if taken.len() != self.read().len() {
             return false;
         }
-        for (entry, value) in self.entries.iter_mut().zip(taken) {
-            entry.1 = *value;
+        if !taken.is_empty() {
+            for (entry, value) in self.write().iter_mut().zip(taken) {
+                entry.1 = *value;
+            }
         }
         true
     }
@@ -92,16 +158,16 @@ impl CaptureLedger {
     /// Freeze the snapshots of one actor not frozen yet. False when one of
     /// them could not be read.
     pub fn snapshot(&mut self, actor: CaptureActor, reader: Option<&Attributes>) -> bool {
+        if !self.is_due(actor) {
+            return true;
+        }
         let mut complete = true;
-        for (definition, taken) in &mut self.entries {
-            if definition.actor != actor
-                || definition.policy != CapturePolicy::Snapshot
-                || taken.is_some()
-            {
+        for entry in self.write() {
+            if !due(entry, actor) {
                 continue;
             }
-            *taken = definition.read(reader).ok();
-            complete &= taken.is_some();
+            entry.1 = entry.0.read(reader).ok();
+            complete &= entry.1.is_some();
         }
         complete
     }
@@ -114,7 +180,7 @@ impl CaptureLedger {
         target: Option<&Attributes>,
     ) -> Result<f64, CaptureError> {
         let frozen = self
-            .entries
+            .read()
             .iter()
             .find(|entry| entry.0 == *definition)
             .and_then(|entry| entry.1)

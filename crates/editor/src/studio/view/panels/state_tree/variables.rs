@@ -1,6 +1,6 @@
 //! The variables of a tree, and what a state needs of them.
 
-use super::tasks::{RowAt, rows_of};
+use super::tasks::{RowAt, chosen_row, rows_of};
 use super::{NARROW, Named, TreeValue, WIDE, held_at, labelled, muted, say};
 use crate::studio::contents::TreeMsg;
 use crate::studio::view::action;
@@ -20,7 +20,7 @@ const NONE: u16 = u16::MAX;
 pub(super) fn offered(
     tree: &StateTree,
     none: bool,
-    fits: impl Fn(TreeValue) -> bool,
+    fits: impl Fn(&TreeValue) -> bool,
 ) -> Vec<Named> {
     let named = |at: u16, name: &str| Named {
         at,
@@ -29,7 +29,7 @@ pub(super) fn offered(
     };
     let first = none.then(|| named(NONE, "none"));
     let held = (0u16..).zip(&tree.variables);
-    let held = held.filter(|(_, variable)| fits(variable.start));
+    let held = held.filter(|(_, variable)| fits(&variable.start));
     first
         .into_iter()
         .chain(held.map(|(at, variable)| named(at, &variable.name)))
@@ -64,12 +64,12 @@ pub(super) fn variable_picker<'a>(
 }
 
 /// Whether a state may need it: a place says nothing to compare.
-fn can_be_needed(value: TreeValue) -> bool {
-    value != TreeValue::Place
+fn can_be_needed(value: &TreeValue) -> bool {
+    *value != TreeValue::Place
 }
 
 /// Whether a task may write it: a number the game is not asked for.
-pub(super) fn takes_number(value: TreeValue) -> bool {
+pub(super) fn takes_number(value: &TreeValue) -> bool {
     value.is_number() && !value.is_read()
 }
 
@@ -131,17 +131,23 @@ impl Studio {
         label: &'static str,
         held: &TreeVariable,
     ) -> Element<'a, Message> {
-        let number = match part {
-            VariablePart::Over => held.start.over_shown(),
-            _ => Some(held.start.shown()),
+        let source = match (&held.start, part) {
+            (TreeValue::Ratio(_, over), VariablePart::Over) => Some(over),
+            (
+                TreeValue::Attribute(row)
+                | TreeValue::Items(row)
+                | TreeValue::Ready(row)
+                | TreeValue::Ratio(row, _),
+                _,
+            ) => Some(row),
+            _ => None,
         };
-        let number: Option<u32> = number.and_then(|number| number.parse().ok());
-        let document = self.workspace.document();
-        let symbols = document.map(|held| held.authoring().symbols());
-        let reads = held.start.rows().zip(symbols);
-        let rows = reads.map_or_else(Vec::new, |(reads, symbols)| rows_of(symbols, reads));
-        let now = rows.iter().find(|row| Some(row.number) == number).cloned();
-        let pick = move |row: RowAt| say(TreeMsg::PickSource(at, part, row.number));
+        let index = self.project_rows();
+        let reads = held.start.rows();
+        let rows = reads.map_or_else(Vec::new, |reads| rows_of(&index, reads));
+        let chosen = reads.zip(source);
+        let now = chosen.and_then(|(reads, held)| chosen_row(&index, reads, &rows, held));
+        let pick = move |row: RowAt| say(TreeMsg::PickSource(at, part, row.name));
         let picker = pick_list(rows.clone(), now.clone(), pick)
             .placeholder("no such row")
             .text_size(11)
@@ -165,7 +171,7 @@ impl Studio {
             .spacing(8)
             .align_y(iced::alignment::Vertical::Bottom);
             let start = VariablePart::Start;
-            line = match held.start {
+            line = match &held.start {
                 // The place of a field is kept, so the delete buttons stand in line.
                 TreeValue::Place | TreeValue::Actor => line.push(space::horizontal().width(WIDE)),
                 TreeValue::Items(_) => line.push(self.source_input(at, start, "Item row", held)),

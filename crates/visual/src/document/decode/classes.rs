@@ -21,6 +21,9 @@ pub(super) fn class(
             Some(base) if class.base.is_none() && class.sort == ClassSort::Concrete => {
                 class.base = Some(reference(&line, base)?);
             }
+            None if dialect.abilities() && word == "ability" && !class.ability => {
+                class.ability = true;
+            }
             None if dialect.engine() && class.sort == ClassSort::Concrete => {
                 class.sort = match word {
                     "abstract" => ClassSort::Abstract,

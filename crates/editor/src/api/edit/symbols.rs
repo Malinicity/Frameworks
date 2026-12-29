@@ -4,7 +4,7 @@
 use super::super::contract::{Code, Refusal};
 use super::super::params::{Params, wrong};
 use super::batch::{Batch, Made, missing, refused};
-use visual::authoring::Refactor;
+use visual::authoring::{Inherited, Refactor};
 use visual::document::{GraphId, decode, read_literal, read_type};
 use visual::graph::{DataType, Literal, SymbolId};
 use visual::semantic::Scope;
@@ -97,7 +97,8 @@ impl Batch<'_> {
         } else {
             Refactor::Rename { id, name }
         };
-        let plan = self.held.plan(&refactor).map_err(refused)?;
+        let plan = self.held.plan(&refactor);
+        let plan = plan.map_err(|error| self.refused_for(&refactor, error))?;
         if plan.impact().is_destructive() {
             return Err(refusal(
                 "The rename would take away something that is no longer declared",
@@ -155,7 +156,21 @@ impl Batch<'_> {
         let ty = ty.map(|held| self.data_type(&held)).transpose()?;
         let value = params.optional_text("value")?;
         let value = value.as_deref().map(literal).transpose()?;
+        let overrides = params.take("overrides");
+        let overrides = overrides.map(|held| self.symbol_in("overrides", held));
+        let overrides = overrides.transpose()?;
         params.end()?;
+        if let Some(target) = overrides {
+            let (("function", Some(class)), None, None, None) =
+                ((sort.as_str(), owner), name, ty, value)
+            else {
+                let why = "given with a function and its class in `owner`, and nothing else";
+                return Err(wrong("overrides", why));
+            };
+            // It takes the name and the signature of what it replaces.
+            let inherited = Inherited::Known(target);
+            return self.named(&Refactor::Override { class, inherited }, None);
+        }
         if sort == "variable" {
             return self.variable(name.as_deref(), owner, ty, value);
         }
@@ -234,6 +249,7 @@ impl Batch<'_> {
         params.end()?;
         let data = decode(&held).map_err(|error| refusal(error.problem.message()))?;
         self.adopt(data)?;
+        self.restored = true;
         Ok(Made::default())
     }
 }

@@ -22,6 +22,9 @@ impl ReadView for Nothing {
     fn attribute(&self, _: u32) -> f64 {
         0.0
     }
+    fn quest_ready(&self, _: u32) -> bool {
+        false
+    }
     fn quest_state(&self, _: u32) -> u8 {
         0
     }

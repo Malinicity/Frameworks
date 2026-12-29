@@ -1,10 +1,13 @@
-//! A dialogue and a state tree name a row of a table by where it stands. Putting a row
-//! in, moving one or taking one out leaves them naming the row they named.
+//! A dialogue and a state tree name a row of a table by its name. Putting a row in,
+//! moving one, renaming one or taking one out leaves them naming the row they named.
 
 use super::support::{Fixture, Made, Outcome};
-use visual::authoring::Refactor;
+use visual::authoring::{Plan, Refactor, Renaming, StructureError};
 use visual::graph::{Literal, SymbolId};
-use visual::semantic::{Act, Beat, Check, Dialogue, Held, Row, StateTree, Table, Then, TreeTask};
+use visual::semantic::relations::Subject;
+use visual::semantic::{
+    Act, Beat, Check, Dialogue, Held, Row, RowRef, StateTree, Table, Then, TreeTask,
+};
 
 fn rows(of: SymbolId, names: &[&str]) -> Box<Held> {
     let row = |name: &&str| Row {
@@ -15,7 +18,8 @@ fn rows(of: SymbolId, names: &[&str]) -> Box<Held> {
         },
     };
     let rows = names.iter().map(row).collect();
-    Box::new(Held::Table(Table { of, rows }))
+    let source = Default::default();
+    Box::new(Held::Table(Table { of, rows, source }))
 }
 
 struct Game {
@@ -40,12 +44,12 @@ fn game() -> Made<Game> {
     let dialogue = fixture.declare(&Refactor::CreateDialogue)?;
     let beats = vec![
         Beat::Branch {
-            check: Check::Tag { key: 1 },
+            checks: vec![Check::Tag { key: 1.into() }],
             then: Then::Beat(1),
             otherwise: Then::End,
         },
         Beat::Do {
-            act: Act::AddTag(0),
+            act: Act::AddTag(0.into()),
             then: Then::End,
         },
     ];
@@ -55,7 +59,7 @@ fn game() -> Made<Game> {
     let tree = fixture.declare(&Refactor::CreateStateTree)?;
     let mut held = StateTree::new();
     let root = held.states.first_mut().ok_or("no root state")?;
-    root.tasks.push(TreeTask::Do(Act::AddTag(1)));
+    root.tasks.push(TreeTask::Do(Act::AddTag(1.into())));
     let what = Box::new(Held::StateTree(held));
     fixture.plan_commit(&Refactor::SetContent { id: tree, what })?;
     Ok(Game {
@@ -82,8 +86,11 @@ impl Game {
             .content(self.dialogue)
             .and_then(|held| held.dialogue());
         let beats = &held.ok_or("no dialogue")?.beats;
-        let [Beat::Branch { check, .. }, Beat::Do { act, .. }] = beats.as_slice() else {
+        let [Beat::Branch { checks, .. }, Beat::Do { act, .. }] = beats.as_slice() else {
             return Err("two beats".into());
+        };
+        let [check] = checks.as_slice() else {
+            return Err("one condition".into());
         };
         let held = symbols
             .content(self.tree)
@@ -92,9 +99,9 @@ impl Game {
         let Some(TreeTask::Do(task)) = root.and_then(|root| root.tasks.first()) else {
             return Err("no task".into());
         };
-        let name = |key| {
-            let found = symbols.row_name(("Tag", 0), key);
-            found.map(String::from).ok_or("a number names no row")
+        let name = |row: RowRef| {
+            let named = row.name().map(String::from);
+            named.ok_or("a row is not named")
         };
         Ok([name(check.pair().0)?, name(act.key())?, name(task.key())?])
     }
@@ -127,7 +134,7 @@ fn a_row_that_is_named_is_not_taken_out() -> Outcome {
 }
 
 /// The table of the structure `kind`, with its structure and that structure.
-fn table_of(fixture: &Fixture, kind: &str) -> Made<(SymbolId, SymbolId)> {
+pub(super) fn table_of(fixture: &Fixture, kind: &str) -> Made<(SymbolId, SymbolId)> {
     let symbols = fixture.authoring.symbols();
     let of = symbols.structures.iter().find(|held| *held.name == *kind);
     let of = of.ok_or("no such structure")?.id;
@@ -136,10 +143,10 @@ fn table_of(fixture: &Fixture, kind: &str) -> Made<(SymbolId, SymbolId)> {
     Ok((found.ok_or("no such table")?.id, of))
 }
 
-type Cells<'a> = &'a [(&'a str, Literal)];
+pub(super) type Cells<'a> = &'a [(&'a str, Literal)];
 
 /// Give the table of `kind` these rows, each with what its named cells say.
-fn fill(fixture: &mut Fixture, kind: &str, rows: &[(&str, Cells<'_>)]) -> Outcome {
+pub(super) fn fill(fixture: &mut Fixture, kind: &str, rows: &[(&str, Cells<'_>)]) -> Outcome {
     let (id, of) = table_of(fixture, kind)?;
     let structure = fixture.authoring.symbols().structure(of);
     let structure = structure.ok_or("no structure")?;
@@ -159,13 +166,17 @@ fn fill(fixture: &mut Fixture, kind: &str, rows: &[(&str, Cells<'_>)]) -> Outcom
             },
         });
     }
-    let what = Box::new(Held::Table(Table { of, rows: made }));
+    let what = Box::new(Held::Table(Table {
+        of,
+        rows: made,
+        source: Default::default(),
+    }));
     fixture.plan_commit(&Refactor::SetContent { id, what })?;
     Ok(())
 }
 
 /// What the cell of `field` says in the row at `at` of the table of `kind`.
-fn cell(fixture: &Fixture, kind: &str, at: usize, field: &str) -> Made<String> {
+pub(super) fn cell(fixture: &Fixture, kind: &str, at: usize, field: &str) -> Made<String> {
     let (id, of) = table_of(fixture, kind)?;
     let symbols = fixture.authoring.symbols();
     let table = symbols.content(id).and_then(|held| held.table());
@@ -182,7 +193,7 @@ fn cell(fixture: &Fixture, kind: &str, at: usize, field: &str) -> Made<String> {
     }
 }
 
-fn said(text: &str) -> Literal {
+pub(super) fn said(text: &str) -> Literal {
     Literal::Text(text.into())
 }
 
@@ -230,9 +241,108 @@ fn an_event_that_happens_names_a_row_of_the_events() -> Outcome {
     fixture.declare(&Refactor::CreateItems)?;
     fixture.declare(&Refactor::CreateHost)?;
     fill(&mut fixture, "Event", &[("kill", &[]), ("open", &[])])?;
-    let act = Act::QuestEvent(Act::FIRST_EVENT + 1);
+    let act = Act::QuestEvent((Act::FIRST_EVENT + 1).into());
     let reads = act.reads().ok_or("it stands for no row")?;
     let symbols = fixture.authoring.symbols();
-    assert_eq!(symbols.row_name(reads, act.key()), Some("open"));
+    let number = act.key().number().ok_or("it is no number")?;
+    assert_eq!(symbols.row_name(reads, number), Some("open"));
+    Ok(())
+}
+
+/// The names of the rows the dialogue names, in the order it names them.
+fn kept(fixture: &Fixture, id: SymbolId) -> Vec<String> {
+    let held = fixture.authoring.symbols().content(id);
+    let named = held.map_or_else(Vec::new, |held| held.what.rows_named());
+    named.into_iter().map(|(_, row)| row.to_string()).collect()
+}
+
+#[test]
+fn the_rows_of_a_dialogue_are_kept_by_name_and_saved() -> Outcome {
+    let mut game = game()?;
+    assert_eq!(kept(&game.fixture, game.dialogue), ["b", "a"]);
+    game.set(&["b", "c"])
+        .err()
+        .ok_or("`a` is named and may not be taken out")?;
+    game.set(&["b", "a"])?;
+    assert_eq!(kept(&game.fixture, game.dialogue), ["b", "a"]);
+    let reopened = game.fixture.reopened()?;
+    assert_eq!(reopened.symbols, *game.fixture.authoring.symbols());
+    Ok(())
+}
+
+/// What a row of another document getting another name plans here.
+fn renamed(fixture: &Fixture, table: &str, old: &str, new: &str) -> Result<Plan, StructureError> {
+    let renaming = Renaming {
+        subject: Subject::Row(table),
+        old,
+        new,
+        calculations: &Default::default(),
+    };
+    fixture.authoring.plan_renamed(&renaming)
+}
+
+#[test]
+fn a_row_renamed_in_another_document_is_renamed_here() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let dialogue = fixture.declare(&Refactor::CreateDialogue)?;
+    let beats = vec![Beat::Do {
+        act: Act::AddTag("old".into()),
+        then: Then::End,
+    }];
+    let what = Box::new(Held::Dialogue(Dialogue { beats }));
+    fixture.plan_commit(&Refactor::SetContent { id: dialogue, what })?;
+    // The table is elsewhere: the name stays as it was given.
+    assert_eq!(kept(&fixture, dialogue), ["old"]);
+
+    let plan = renamed(&fixture, "Tag", "old", "new");
+    fixture.commit(plan.map_err(|error| error.message())?)?;
+    assert_eq!(kept(&fixture, dialogue), ["new"]);
+    let unnamed = renamed(&fixture, "Tag", "other", "new");
+    assert!(unnamed.is_err(), "nothing here names it");
+    let other = renamed(&fixture, "Item", "new", "newer");
+    assert!(other.is_err(), "it is a tag, not an item");
+    Ok(())
+}
+
+#[test]
+fn a_renamed_ability_class_is_followed_by_the_graph_cells() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    fixture.declare(&Refactor::CreateHost)?;
+    let class = fixture.declare(&Refactor::CreateClass)?;
+    fixture.plan_commit(&Refactor::SetAbility {
+        class,
+        ability: true,
+    })?;
+    let symbols = fixture.authoring.symbols();
+    let old = symbols.class(class).ok_or("no class")?.name.to_string();
+    let runs: Cells<'_> = &[("Graph", said(&old))];
+    fill(&mut fixture, "Ability", &[("strike", runs)])?;
+    fixture.plan_commit(&Refactor::Rename {
+        id: class,
+        name: "Slash".into(),
+    })?;
+    assert_eq!(cell(&fixture, "Ability", 0, "Graph")?, "Slash");
+    Ok(())
+}
+
+#[test]
+fn a_renamed_function_is_followed_by_the_cells_that_name_it() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    fixture.declare(&Refactor::CreateRules)?;
+    let made = fixture.plan_commit(&Refactor::CreateFunction)?;
+    let graph = made.graph.ok_or("no graph")?;
+    let renamed = fixture.authoring.rename_graph(graph, "blow");
+    renamed.map_err(|error| error.message())?;
+    let blow: Cells<'_> = &[("Calculation", said("blow"))];
+    fill(&mut fixture, "Change", &[("a", blow)])?;
+    let drain: Cells<'_> = &[("Execution", said("blow"))];
+    fill(&mut fixture, "Effect", &[("Drain", drain)])?;
+    let renamed = fixture.authoring.rename_graph(graph, "strike");
+    renamed.map_err(|error| error.message())?;
+    assert_eq!(cell(&fixture, "Change", 0, "Calculation")?, "strike");
+    assert_eq!(cell(&fixture, "Effect", 0, "Execution")?, "strike");
+    fixture.undo()?;
+    assert_eq!(cell(&fixture, "Change", 0, "Calculation")?, "blow");
+    assert_eq!(cell(&fixture, "Effect", 0, "Execution")?, "blow");
     Ok(())
 }

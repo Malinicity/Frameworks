@@ -588,3 +588,12 @@ fn a_class_typed_in_full_comes_before_the_members_of_what_is_written() -> Outcom
     assert!(classes.iter().all(|held| held.entry.is_none()));
     Ok(())
 }
+
+#[test]
+fn joined_catalogs_keep_the_enumerations_of_both() -> Outcome {
+    let bare = Catalog::new("Engine 4.8", Vec::new(), Vec::new()).ok_or("not well formed")?;
+    let joined = bare.joined(&known()?);
+    assert_eq!(joined.domains(), known()?.domains());
+    assert_eq!(joined.owners(), known()?.owners());
+    Ok(())
+}

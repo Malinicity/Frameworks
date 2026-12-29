@@ -203,12 +203,13 @@ fn place_development(built: &Path) -> io::Result<()> {
 
 /// What a scene of the runtime project names and a library made for games does not have: the
 /// engine refuses to make each, and nothing else is wrong.
-const ABSENT: [&str; 5] = [
+const ABSENT: [&str; 6] = [
     "FrameworksEditor",
     "FrameworksRun",
     "FrameworksSandbox",
     "FrameworksPreview",
     "FrameworksBridge",
+    "FrameworksInput",
 ];
 
 /// A library made for games has neither the editor's class nor the tools' classes: a scene

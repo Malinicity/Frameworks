@@ -3,6 +3,7 @@
 //! meant, or would leave something pointing nowhere, is refused before the scene is written.
 
 mod act;
+mod cells;
 mod planned;
 mod property;
 
@@ -10,8 +11,8 @@ pub(super) use self::planned::Planned;
 
 use super::owners::{self, Owner};
 use super::{instance_as, refs};
-use godot::classes::Node;
 use godot::classes::packed_scene::GenEditState;
+use godot::classes::{Node, Resource};
 use godot::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -62,6 +63,8 @@ struct Scene {
     rows: Vec<Row>,
     /// The properties that were reset and not set again, which the scene may not write.
     reset: Vec<(Gd<Node>, String)>,
+    /// Each resource made unique, beside the copy every property that held it is given.
+    copies: Vec<(Gd<Resource>, Gd<Resource>)>,
 }
 
 impl Scene {
@@ -174,6 +177,7 @@ pub(super) fn run(path: &str, edits: &VarArray) -> Result<VarDictionary, Stop> {
         inherited: BTreeSet::new(),
         rows: Vec::new(),
         reset: Vec::new(),
+        copies: Vec::new(),
     };
     let said = finish(&mut scene, edits);
     scene.root.free();

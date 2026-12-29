@@ -184,7 +184,7 @@ fn hero(fixture: &mut Fixture) -> Outcome {
             to,
             fade: float(fade)?,
             priority: 0,
-            condition: AnimationCondition::Parameter(flag),
+            when: vec![AnimationCondition::Parameter(flag)],
         };
         edit(fixture, id, AnimationEdit::AddTransition(draft))?;
     }

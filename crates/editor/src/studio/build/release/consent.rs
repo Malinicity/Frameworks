@@ -48,6 +48,15 @@ fn digest(uses: &[Use]) -> String {
     sum.finish().to_string()
 }
 
+/// One change: where it is, what it says now and what it would say.
+pub(super) fn stated(held: &Use) -> String {
+    let now = match &held.proposed {
+        Some(now) => [" → ", now].concat(),
+        None => String::from(" → removed"),
+    };
+    [&held.file, " · ", &held.place, " · ", &held.held, &now].concat()
+}
+
 /// Why nothing was published, with what stands in the way.
 pub(super) fn refusal(made: &Migration) -> String {
     let why = if made.blocked() {
@@ -57,7 +66,7 @@ pub(super) fn refusal(made: &Migration) -> String {
     };
     let mut text = String::from(why);
     for held in &made.uses {
-        text.extend(["\n", &held.file, " · ", &held.place, " · ", &held.held]);
+        text.extend(["\n", &stated(held)]);
     }
     let others = [("Named in ", &made.mentions), ("Not read: ", &made.unread)];
     for (title, held) in others {
@@ -99,6 +108,10 @@ mod tests {
         let why = refusal(&seen);
         let digest = listed(&why).ok_or("no digest")?;
         let consent = Consent::Listed(String::from(digest));
+        assert!(
+            why.contains("res://main.tscn · Main · speed → pace"),
+            "{why}"
+        );
         assert!(consent.covers(&seen));
         assert!(!consent.covers(&made("speed_2")));
         assert!(!Consent::Unasked.covers(&seen));

@@ -4,6 +4,8 @@
 mod edit;
 mod inspect;
 mod refusal;
+#[cfg(test)]
+mod tests;
 mod value;
 
 pub use edit::SceneEdit;
@@ -20,6 +22,7 @@ use crate::environment::{Engine, Private};
 use crate::json::Json;
 use crate::paths;
 use crate::project::Scenes;
+use crate::spelling::spelled_as_on_disk;
 use crate::store::StoreError;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -121,11 +124,19 @@ fn given(edit: &SceneEdit) -> Option<&str> {
     }
 }
 
-/// What can be told of the edits before the engine is started.
+/// What can be told of the scene and the edits before the engine is started.
 fn admit(request: &Composition<'_>, scenes: &Scenes) -> Result<(), Refusal> {
+    let spelled = |held: &str| spelled_as_on_disk(request.project, held);
+    // A scene that is not there is left for reading it to find missing.
+    if !scratch::relative(request.scene).is_ok_and(|held| spelled(&held)) {
+        let scene = request.scene.to_owned();
+        return Err(Refusal::NotAScene { scene });
+    }
     // The engine would answer a missing file with an error of its own.
-    let there =
-        |path: &str| scratch::relative(path).is_ok_and(|held| request.project.join(held).is_file());
+    let there = |path: &str| {
+        scratch::relative(path)
+            .is_ok_and(|held| request.project.join(&held).is_file() && spelled(&held))
+    };
     for held in request.edits {
         if let Some(node) = held.unwritable() {
             return Err(Refusal::NotFinite {

@@ -1,6 +1,6 @@
 //! Reading tables, and playing and reading timelines.
 
-use super::consts::constant;
+use super::consts::{constant, unfound};
 use super::doc::Doc;
 use super::frames::FrameId;
 use super::function::{At, Builder, Start};
@@ -192,10 +192,11 @@ pub(super) fn gather(
         let doc = Doc::new(document.ok_or(UNKNOWN)?, natives);
         let content = doc.symbols().content(id.id).ok_or(UNKNOWN)?;
         let held = content.table().ok_or(UNKNOWN)?;
-        let start = Literal::Record {
+        let empty = Literal::Record {
             of: held.of,
             fields: Box::default(),
         };
+        let start = unfound(&doc, &empty);
         if !doc.symbols().is_complete(&start) {
             let origin = Origin::declaration(doc.authoring.id(), id.id);
             let why = Reason::Unsupported(Unsupported::ValuelessConstant);

@@ -71,12 +71,18 @@ and start no engine:
                               text and owner it lists the classes
   describe_catalog            graph, kind; optional class
 These write, and take --allow-edit:
+  create_scene                scene (res://….tscn), class, name; optional dry_run.
+                              A scene of one node, which compose_scene builds on.
+                              It needs sync_catalog first
   create_document             optional graph, dry_run. The class for its
                               functions is named like the file
   edit_document               revision, edits; optional dry_run, confirm,
-                              upgrade
+                              upgrade, follows
   edit_documents              documents (each {path, revision, edits}); optional
-                              dry_run, confirm, upgrade. One save, all or none
+                              dry_run, confirm, upgrade, follows. One save, all
+                              or none. A new name reaches every document of the
+                              project: follows states {path, revision} of those
+                              not edited, as a dry run lists them
   recover                     optional dry_run, confirm. Settles the saves of
                               this project that were cut off
 These take a file away, and take --allow-delete:
@@ -115,7 +121,9 @@ and a later edit refers to that as "@name":
                               construction); optional name, owner; type and
                               value of a variable. A variable without an owner
                               is a constant. A table takes its structure as
-                              owner
+                              owner. A function with a class as owner takes
+                              overrides, the inherited function it replaces,
+                              in place of a name
   set_symbol                  symbol; type, value, owner or null, base or null,
                               visibility (public, protected, private), access
                               (read_write, read_only), purity (impure, pure,
@@ -128,12 +136,17 @@ and a later edit refers to that as "@name":
   implement                   symbol, interface; has false takes it away
   set_override                symbol, target or null
   set_start                   symbol (a class), member, value or null
+  set_export                  symbol (a variable of a class); export is null
+                              or {name, hint {kind, ...}, group, subgroup,
+                              help, get, set}, each optional
   duplicate                   symbol or graph
   set_content                 symbol, records as describe_symbol answers them
   configure                   library or null, tool, excluded
   import                      path of another document; symbol there, or none
                               for its functions outside classes
   update_import               symbol; types true takes the types it needs
+  update_members              takes again what the engine changed, as stored
+                              by sync_catalog
   rename                      symbol, name
   remove_symbol               symbol
   restore                     document
@@ -164,13 +177,17 @@ These run the game of the project, built and guarded as Run does it, for at
 most 600 seconds. Each takes --allow-compile, --allow-execute,
 --allow-artifact-write and --godot:
   run_game                    seconds; optional profile (debug, release),
-                              accept_changes. No breakpoint stops it. The answer
-                              holds how it ended and the end of its log
+                              headless (no window), log_lines, accept_changes.
+                              No breakpoint stops it. The answer holds how it
+                              ended, the end of its log (log, 100 lines or
+                              log_lines, up to 500), its first lines (log_first)
+                              and how many there were (log_total, log_omitted)
   debug_game                  breakpoints (each {path, graph, node}), seconds;
                               optional steps (continue, over, into, out),
-                              locals, accept_changes. A debug build. It answers
-                              each stop with its nodes and call stack, and ends
-                              at the stop after the last step
+                              locals, headless, log_lines, accept_changes. A debug
+                              build. It answers each stop with its nodes and call
+                              stack and the log as run_game, and ends at the stop
+                              after the last step
 These do what the dialogs of the editor do:
   sync_catalog                optional engine_only. Asks the engine again; takes
                               --allow-compile, --allow-execute and --godot, and
@@ -181,14 +198,59 @@ These do what the dialogs of the editor do:
   write_source                path (a .rs under rust_modules/), text; revision
                               and confirm to replace; optional dry_run. Takes
                               --allow-edit
-  read_settings               name, main scene and their revision
+  read_settings               name, main scene, input actions and their revision
   change_settings             revision; optional name, main_scene (a scene or
-                              null), dry_run. Takes --allow-edit
+                              null), actions (each {name, optional remove,
+                              deadzone, events}; an action not listed stays),
+                              limits ({name: number or null}),
+                              dry_run. An event is {type key, key, physical},
+                              {type mouse or joy_button, button}, {type
+                              joy_axis, axis, direction 1 or -1}, or {type
+                              other, index} to keep one; key and mouse also
+                              take ctrl, alt, shift, meta. Takes --allow-edit,
+                              and for new events --allow-execute and --godot
   list_assets                 optional offset, limit
   read_drafts                 what editors have not saved of these documents
   create_project              name; optional template (2d, 3d). A new folder
                               beside the project, with no trust recorded; takes
                               --allow-create
+These compose scenes, as the Scene panel does. A node is named by its path from
+the root of the scene, "." for the root:
+  inspect_scene               scene (res://….tscn); optional offset, limit:
+                              its nodes and revision. With node, what its
+                              properties hold, which asks the engine and takes
+                              --allow-execute, --godot and the trust of the
+                              project
+  compose_scene               scene, revision, edits; optional apply, proposal,
+                              confirm. It only says what would change; apply
+                              writes it, takes --allow-edit, the proposal of
+                              that answer and confirm to remove a node. Takes
+                              --allow-execute, --godot and the trust of the
+                              project
+  undo_scene                  optional redo. Takes back what this session
+                              applied last, so it serves a server (editor mcp)
+                              and not one command; takes --allow-edit
+An edit of a scene is one of:
+  add_node                    parent, name, class
+  instance_scene              parent, name, scene
+  remove_node                 node
+  rename_node                 node, name
+  reparent_node               node, parent
+  reorder_node                node, index
+  transform_2d                node; position [x, y], rotation, scale, skew
+  transform_3d                node; position, rotation, scale, each [x, y, z].
+                              Angles are in radians
+  set_property                node, property, value {type, value}: bool, int,
+                              float, text, numbers, resource (res://), node or
+                              nothing (no value)
+  reset_property              node, property
+  make_unique                 node, property: the resource it holds is copied
+                              into the scene
+  copy_property               from, node, property: node takes the value the
+                              property has on the node from
+  set_cells                  node (a TileMapLayer with a tile set), cells: each
+                              [x, y, source, atlas_x, atlas_y] or with the
+                              alternative after them; a source of -1 erases
 build, publish, export, run_tool, run_game and debug_game run code of the
 project: it has to be one that was allowed to run in the editor, or --trust has
 to say so, for this invocation alone. Ctrl+C stops the command and what it

@@ -169,7 +169,7 @@ fn arguments(
 }
 
 /// Refuse what is not a file of the project written as `res://…`.
-fn inside(workspace: &Workspace, path: &str) -> Result<(), Refusal> {
+pub(super) fn inside(workspace: &Workspace, path: &str) -> Result<(), Refusal> {
     let Some(relative) = path.strip_prefix(RESOURCES) else {
         let why = [path, " is not written as res://"].concat();
         return Err(Refusal::new(Code::OutsideProject, why));
@@ -179,7 +179,7 @@ fn inside(workspace: &Workspace, path: &str) -> Result<(), Refusal> {
 
 /// What tells one proposal from another: what a person is shown of it, and what
 /// the files it would replace hold and would hold.
-fn identity(proposal: &Proposal) -> String {
+pub(super) fn identity(proposal: &Proposal) -> String {
     let (sets, reports) = (&proposal.sets, &proposal.reports);
     let written = (&*proposal.moves, &*proposal.files);
     digest(&proposal.title, sets, reports, written)
@@ -226,7 +226,7 @@ fn rows<T>(rows: &[T], most: usize, row: impl Fn(&T) -> Json) -> (Json, Json) {
     (Json::List(page), number(rows.len() as u64))
 }
 
-fn proposed(proposal: &Proposal, most: usize) -> Vec<(&'static str, Json)> {
+pub(super) fn proposed(proposal: &Proposal, most: usize) -> Vec<(&'static str, Json)> {
     let (sets, sets_total) = rows(&proposal.sets, most, |row| {
         object([
             ("file", text(&row.file)),

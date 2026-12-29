@@ -63,6 +63,7 @@ pub fn add(
         what: Held::Table(Table {
             of: SymbolId::new(at),
             rows,
+            source: Source::Here,
         }),
     });
 }

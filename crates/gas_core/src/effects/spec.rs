@@ -1,13 +1,13 @@
 //! One application of an effect: the definition with a level, who causes it,
 //! and the values the caller and the captures put on it.
 
-use super::{CaptureLedger, EffectDefinition};
+use super::{CaptureActor, CaptureDefinition, CaptureLedger, EffectDefinition};
 use crate::identity::EntityId;
 use crate::signals::{EffectContext, TargetData};
 use crate::tags::TagId;
 use std::rc::Rc;
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct EffectSpec {
     pub definition: Rc<EffectDefinition>,
     pub context: EffectContext,
@@ -27,8 +27,74 @@ pub struct EffectSpec {
     pub(crate) callers: Vec<(TagId, f64)>,
     pub(crate) overrides: Vec<(usize, f64)>,
     pub(crate) invalid_override: bool,
-    pub(crate) source_tags: Option<Vec<TagId>>,
+    /// Shared by the copies of a spec: it is never written once given.
+    pub(crate) source_tags: Option<Rc<Vec<TagId>>>,
     pub(crate) captures: CaptureLedger,
+}
+
+impl Clone for EffectSpec {
+    fn clone(&self) -> Self {
+        Self {
+            definition: Rc::clone(&self.definition),
+            context: self.context,
+            source: self.source,
+            level: self.level,
+            duration: self.duration,
+            period: self.period,
+            turns: self.turns,
+            stack_count: self.stack_count,
+            chain_depth: self.chain_depth,
+            dynamic_tags: self.dynamic_tags.clone(),
+            passed_in_tags: self.passed_in_tags.clone(),
+            aimed: self.aimed.clone(),
+            callers: self.callers.clone(),
+            overrides: self.overrides.clone(),
+            invalid_override: self.invalid_override,
+            source_tags: self.source_tags.clone(),
+            captures: self.captures.clone(),
+        }
+    }
+
+    /// Keeps the lists this spec already has room in.
+    fn clone_from(&mut self, source: &Self) {
+        // Named one by one, so that a field added is not left behind.
+        let Self {
+            definition,
+            context,
+            source: from,
+            level,
+            duration,
+            period,
+            turns,
+            stack_count,
+            chain_depth,
+            dynamic_tags,
+            passed_in_tags,
+            aimed,
+            callers,
+            overrides,
+            invalid_override,
+            source_tags,
+            captures,
+        } = source;
+        self.definition.clone_from(definition);
+        self.context = *context;
+        self.source = *from;
+        self.level = *level;
+        self.duration = *duration;
+        self.period = *period;
+        self.turns = *turns;
+        self.stack_count = *stack_count;
+        self.chain_depth = *chain_depth;
+        self.dynamic_tags.clone_from(dynamic_tags);
+        self.passed_in_tags.clone_from(passed_in_tags);
+        self.aimed.clone_from(aimed);
+        self.callers.clone_from(callers);
+        self.overrides.clone_from(overrides);
+        self.invalid_override = *invalid_override;
+        self.source_tags.clone_from(source_tags);
+        self.captures.clone_from(captures);
+    }
 }
 
 impl EffectSpec {
@@ -87,19 +153,32 @@ impl EffectSpec {
         true
     }
 
-    /// Note what the executions and magnitudes of the definition read, in the order authored.
-    pub(crate) fn register_captures(&mut self) {
-        let definition = Rc::clone(&self.definition);
+    /// What the executions and magnitudes of the definition read, in the order authored.
+    fn each_capture(definition: &EffectDefinition, mut need: impl FnMut(CaptureDefinition)) {
         for execution in &definition.executions {
             for &capture in execution.required_captures() {
-                self.captures.register(capture);
+                need(capture);
             }
         }
         for modifier in &definition.modifiers {
-            modifier
-                .magnitude
-                .required_captures(|capture| self.captures.register(capture));
+            modifier.magnitude.required_captures(&mut need);
         }
+    }
+
+    /// Whether the ledger has something to be written: a capture not noted, or a snapshot of
+    /// `actor` not taken.
+    pub(crate) fn has_captures_due(&self, actor: CaptureActor) -> bool {
+        let mut unnoted = false;
+        Self::each_capture(&self.definition, |capture| {
+            unnoted |= !self.captures.holds(capture);
+        });
+        unnoted || self.captures.is_due(actor)
+    }
+
+    /// Note what the definition reads.
+    pub(crate) fn register_captures(&mut self) {
+        let definition = Rc::clone(&self.definition);
+        Self::each_capture(&definition, |capture| self.captures.register(capture));
     }
 
     pub(crate) fn overridden(&self, modifier: usize) -> Option<f64> {

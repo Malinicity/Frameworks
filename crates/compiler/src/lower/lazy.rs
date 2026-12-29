@@ -8,6 +8,7 @@
 use super::frames::FrameId;
 use super::function::Builder;
 use crate::ir::{Atom, Block, Rvalue, Stmt, Term, Ty};
+use crate::limits::Bound;
 use crate::origin::SiteId;
 use crate::refusal::Refusal;
 use visual::graph::{Kind, NodeId, Pin};
@@ -101,7 +102,7 @@ impl Builder<'_, '_> {
         for (block, side) in [(first, then), (second, otherwise)] {
             self.here = block;
             let paid = self.budget.visits.take(known.len());
-            self.paid(paid)?;
+            self.paid(paid, Bound::Visits)?;
             self.memo = known.clone();
             let value = self.arm(frame, from, side)?;
             self.emit(Stmt::Assign {

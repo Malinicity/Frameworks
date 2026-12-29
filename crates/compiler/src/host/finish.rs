@@ -1,5 +1,6 @@
 //! How the content ends: the book of quests, the dialogues and the value the game installs.
 
+use super::saves::Saves;
 use super::{Parts, Tables, array, count, list, variable};
 use crate::dialogue::words::upper;
 use crate::emit::quoted;
@@ -21,7 +22,8 @@ pub(super) fn finish(
     parts: &Parts<'_>,
     dialogues: &[&str],
     kept: usize,
-    [quests, memory]: [&str; 2],
+    saves: &Saves,
+    [quests, texts, memory]: [&str; 3],
 ) -> Result<String, &'static str> {
     let rewards: Vec<String> = held
         .rewards
@@ -79,14 +81,17 @@ pub(super) fn finish(
     let scripts = if dialogues.is_empty() {
         "NoDialogues"
     } else {
-        "Dialogues"
+        "RememberedDialogues"
     };
     let items = parts.items.map_or("Vec::new()", |_| "ITEMS.to_vec()");
     let named = parts.quests.map_or("Vec::new()", |_| "QUESTS.to_vec()");
     Ok([
         &book,
         quests,
-        ");\n    Some(rpg_godot::Content {\n        catalog,\n        rules,\n        items: ",
+        ")",
+        &saves.book,
+        texts,
+        ";\n    Some(rpg_godot::Content {\n        catalog,\n        rules,\n        items: ",
         items,
         ",\n        slots: ",
         &list(&slots),

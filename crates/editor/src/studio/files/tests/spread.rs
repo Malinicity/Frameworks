@@ -2,10 +2,12 @@
 //! and its new name in both files or in none.
 
 use super::*;
+use crate::studio::contents::{Msg as Content, RowMsg};
 use crate::studio::declare::{Act, NewSymbol};
+use crate::studio::files::GraphCommand;
 use crate::studio::navigate::Nav;
 use std::path::PathBuf;
-use visual::graph::{Kind, SymbolId};
+use visual::graph::{Kind, Literal, SymbolId};
 
 struct Pair {
     editor: Editor,
@@ -120,5 +122,136 @@ fn a_file_changed_by_another_program_leaves_the_name_in_none() -> Outcome {
     assert_eq!(pair.texts()?, before);
     let open = pair.editor.studio.workspace.documents().iter();
     assert_eq!(open.filter(|held| held.is_dirty()).count(), 2);
+    Ok(())
+}
+
+/// The `Calculation` of every row of `Change` in the open documents.
+fn calculations(editor: &Editor) -> Vec<String> {
+    let documents = editor.studio.workspace.documents().iter();
+    let mut found = Vec::new();
+    for symbols in documents.map(|held| held.authoring().symbols()) {
+        for table in symbols.contents.iter().filter_map(|held| held.table()) {
+            let structure = symbols.structure(table.of);
+            let port = structure
+                .filter(|held| *held.name == *"Change")
+                .and_then(|held| held.fields.iter().find(|port| *port.name == *"Calculation"));
+            let cells = port.into_iter().flat_map(|port| {
+                let rows = table.rows.iter();
+                rows.map(|row| port.in_row(&row.value))
+            });
+            found.extend(cells.filter_map(|cell| match cell {
+                Literal::Text(text) => Some(text.to_string()),
+                _ => None,
+            }));
+        }
+    }
+    found
+}
+
+/// A project of a function `half` in `Math`, shown, and a closed `Rules` whose row
+/// of `Change` names it as its calculation.
+fn calculated() -> Result<(Editor, SymbolId), Box<dyn Error>> {
+    let mut editor = Editor::new()?;
+    let act = |editor: &mut Editor, act: Act| editor.send(Message::Declare(act));
+    let selected = |editor: &Editor| editor.studio.declarations.selected().ok_or("nothing");
+    editor.command(F::New);
+    act(&mut editor, Act::Create(NewSymbol::Function));
+    let function = selected(&editor)?;
+    act(&mut editor, Act::Name(String::from("half")));
+    act(&mut editor, Act::CommitName);
+    editor.save_as("Math");
+    editor.settle();
+    let math = editor
+        .studio
+        .workspace
+        .document()
+        .ok_or("no document")?
+        .key();
+    editor.command(F::New);
+    act(&mut editor, Act::Create(NewSymbol::Rules));
+    let rules = editor.studio.workspace.document().ok_or("no document")?;
+    let symbols = rules.authoring().symbols();
+    let found = symbols.contents.iter().find_map(|content| {
+        let of = symbols.structure(content.table()?.of)?;
+        let field = of.fields.iter().find(|port| *port.name == *"Calculation")?;
+        (*of.name == *"Change").then_some((content.id, field.id))
+    });
+    let (table, field) = found.ok_or("no table of changes")?;
+    act(&mut editor, Act::Select(table));
+    let row = |editor: &mut Editor, message| {
+        editor.send(Message::Content(Content::Rows(message)));
+    };
+    row(&mut editor, RowMsg::Add);
+    row(&mut editor, RowMsg::Pick(field, String::from("half")));
+    assert_eq!(calculations(&editor), ["half"]);
+    editor.save_as("Rules");
+    editor.settle();
+    editor.command(F::Close);
+    editor.settle();
+    editor.studio.workspace.activate(math);
+    editor
+        .studio
+        .choose_project(Some(editor.scratch.path().to_path_buf()));
+    act(&mut editor, Act::Select(function));
+    Ok((editor, function))
+}
+
+#[test]
+fn a_function_renamed_from_its_graph_tab_is_renamed_in_the_cells_of_the_project() -> Outcome {
+    let (mut editor, function) = calculated()?;
+    let symbols = editor.studio.workspace.document().ok_or("no document")?;
+    let held = symbols.authoring().symbols().function(function);
+    let graph = held.ok_or("no function")?.graph;
+    let tab = editor.studio.workspace.active.with_graph(graph);
+    editor.act(Action::Graph(GraphCommand::Rename(Some(tab))));
+    editor.act(Action::Name(String::from("third")));
+    editor.act(Action::Submit);
+    assert!(editor.dialog().is_none(), "{}", editor.studio.status);
+    assert_eq!(calculations(&editor), ["third"], "{}", editor.studio.status);
+    editor.send(Message::Undo);
+    assert_eq!(calculations(&editor), ["half"]);
+    Ok(())
+}
+
+#[test]
+fn a_name_changed_in_the_project_is_changed_in_the_cells_of_a_closed_document() -> Outcome {
+    let (mut editor, _) = calculated()?;
+    editor.send(Message::Declare(Act::Name(String::from("third"))));
+    editor.send(Message::Nav(Nav::Rename));
+    let Some(Dialog::Spread(spread)) = editor.dialog() else {
+        return Err("nothing was asked".into());
+    };
+    let documents: Vec<(&str, bool)> = spread.documents().collect();
+    assert_eq!(documents, [("Math", true), ("Rules", false)]);
+    editor.act(Action::Confirm);
+    editor.settle();
+    assert_eq!(calculations(&editor), ["third"], "{}", editor.studio.status);
+    let rules = fs::read_to_string(editor.scratch.file("Rules.fwdoc"))?;
+    assert!(
+        rules.contains("\"third\"") && !rules.contains("\"half\""),
+        "{rules}"
+    );
+    Ok(())
+}
+
+#[test]
+fn what_a_closed_document_uses_is_not_deleted_and_its_uses_are_listed() -> Outcome {
+    let mut pair = pair()?;
+    let delete = Message::Declare(Act::Delete(pair.health));
+    pair.editor.send(delete);
+    let hits = pair.editor.studio.search_hits().iter();
+    let labels: Vec<_> = hits.map(|hit| hit.label.as_str()).collect();
+    let said = |label: &&str| label.starts_with("health is used by ") && label.contains("Hero");
+    assert!(!labels.is_empty() && labels.iter().all(said), "{labels:?}");
+    assert!(pair.editor.studio.status.contains("nothing was deleted"));
+    assert!(pair.editor.dialog().is_none());
+    let held = pair
+        .editor
+        .studio
+        .workspace
+        .document()
+        .ok_or("no document")?;
+    let symbols = held.authoring().symbols();
+    assert!(symbols.variables.iter().any(|held| held.id == pair.health));
     Ok(())
 }

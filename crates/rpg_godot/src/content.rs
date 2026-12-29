@@ -5,7 +5,7 @@
 //! look names up in it. Nothing here changes after `install`.
 
 use dialogue_core::bridge::Keys;
-use dialogue_core::{DialogueId, Library, StateId};
+use dialogue_core::{DialogueId, Library, SnapshotError, StateId};
 use gas_core::world::World;
 pub use gas_godot::InstallError;
 use godot::prelude::*;
@@ -65,11 +65,12 @@ thread_local! {
 pub fn install_game(
     world: World,
     library: gas_core::library::Library,
-    content: Content,
+    mut content: Content,
 ) -> Result<(), InstallError> {
     if CONTENT.with_borrow(Option::is_some) {
         return Err(InstallError::AlreadyInstalled);
     }
+    name_saves(&mut content);
     gas_godot::install(world, library)?;
     let Some(held) = gas_godot::library() else {
         gas_godot::shutdown();
@@ -83,6 +84,27 @@ pub fn install_game(
         });
     });
     Ok(())
+}
+
+/// Gives the cores the names the game declared, which are what their saved records hold. Names
+/// that cannot be told apart are left out, and saving then says so.
+fn name_saves(content: &mut Content) {
+    let catalog = (*content.catalog)
+        .clone()
+        .with_item_names(&content.items)
+        .and_then(|catalog| catalog.with_slot_names(&content.slots));
+    match catalog {
+        Ok(catalog) => content.catalog = Rc::new(catalog),
+        Err(_) => fail(&["RPG: the names of items or slots cannot be saved under."]),
+    }
+    let book = (*content.book)
+        .clone()
+        .with_quest_names(&content.quests)
+        .and_then(|book| book.with_level_names(&content.levels));
+    match book {
+        Ok(book) => content.book = Rc::new(book),
+        Err(_) => fail(&["RPG: the names of quests or levels cannot be saved under."]),
+    }
 }
 
 /// Forget the content, then the world: idempotent.
@@ -123,6 +145,23 @@ pub(crate) fn current(kept: &Option<Rc<Content>>) -> Option<Rc<Content>> {
 pub(crate) fn fail(parts: &[&str]) {
     let text = parts.concat();
     godot::global::push_error(&[GString::from(&text).to_variant()]);
+}
+
+/// Why a record could not be read or written, for a message.
+pub(crate) fn why(error: SnapshotError) -> &'static str {
+    match error {
+        SnapshotError::Content => {
+            "something in it has no name to be kept under, or it was written for other content \
+             and names none"
+        }
+        SnapshotError::WrongKind | SnapshotError::BadMagic => "it is not a record of this kind",
+        SnapshotError::Version => "it is of a version this game does not read",
+        SnapshotError::TooLarge => "it is too large",
+        SnapshotError::Truncated | SnapshotError::Damaged | SnapshotError::Trailing => {
+            "it is damaged"
+        }
+        SnapshotError::Invalid => "it holds a value the content does not allow",
+    }
 }
 
 /// A refusal the game can meet in a correct run, such as a saved record that no longer applies.
@@ -172,13 +211,6 @@ impl Content {
             fail(&["RPG: no quest level is named ", name]);
             None
         })
-    }
-
-    pub(crate) fn quest_name(&self, id: QuestId) -> &'static str {
-        self.quests
-            .iter()
-            .find(|(_, held)| *held == id)
-            .map_or("", |(name, _)| name)
     }
 
     pub(crate) fn item_name(&self, id: ItemProtoId) -> &'static str {
@@ -302,6 +334,33 @@ mod tests {
         let Some(other) = world() else { return };
         assert_eq!(gas_godot::install(other, Definitions::default()), Ok(()));
         assert_eq!(live(), None);
+    }
+
+    /// What the game declared by name is what the cores write in saved records.
+    #[test]
+    fn the_cores_are_given_the_names_the_game_declared() {
+        let _scope = Scope;
+        let proto = inventory_core::ItemPrototype {
+            size: (1, 1),
+            mass: inventory_core::Mass(1),
+            max_stack: 1,
+            slots: inventory_core::SlotSet::default(),
+            fills: 0,
+            state: inventory_core::StateSchema::none(),
+        };
+        let mut items = CatalogBuilder::new();
+        let potion = items.add(proto).ok();
+        let (Some(potion), Some(world), Some(mut held)) = (potion, world(), content_of(1)) else {
+            return;
+        };
+        held.catalog = Rc::new(items.build());
+        held.items = vec![("Potion", potion)];
+        assert_eq!(install_game(world, Definitions::default(), held), Ok(()));
+        let live = content();
+        let name = live
+            .as_ref()
+            .and_then(|held| held.catalog.item_name(potion));
+        assert_eq!(name, Some("Potion"));
     }
 
     #[test]

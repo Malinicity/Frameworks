@@ -56,7 +56,7 @@ impl Tree<'_> {
     pub(super) fn derived(&self) -> String {
         let read = (0u16..).zip(&self.tree.variables);
         let read = read.filter_map(|(at, variable)| {
-            let source = match variable.start {
+            let source = match &variable.start {
                 TreeValue::Attribute(row) => ["Attribute(", &row.to_string(), ")"].concat(),
                 TreeValue::Items(row) => ["Items(", &row.to_string(), ")"].concat(),
                 TreeValue::Ready(row) => ["Ready(", &row.to_string(), ")"].concat(),
@@ -79,9 +79,9 @@ impl Tree<'_> {
 
     /// `conditions_read`: whether the states ask about an item or a quest.
     pub(super) fn conditions_read(&self) -> String {
-        let mut asked = self.states.iter().map(|state| state.asks);
+        let mut asked = self.states.iter().map(|state| &state.asks);
         let items = asked.any(|check| matches!(check, Check::Item { .. }));
-        let mut asked = self.states.iter().map(|state| state.asks);
+        let mut asked = self.states.iter().map(|state| &state.asks);
         let quests = asked.any(|check| matches!(check, Check::Quest { .. }));
         let (items, quests) = (items.to_string(), quests.to_string());
         method(
@@ -102,11 +102,11 @@ impl Tree<'_> {
         let (typed, value) = (value, value.get());
         let at_text = at.to_string();
         let start = match self.tree.variables.get(usize::from(at)) {
-            Some(held) => held.start,
+            Some(held) => held.start.clone(),
             None => TreeValue::Place,
         };
         if add {
-            let start = super::literal(start);
+            let start = super::literal(&start);
             return text(&["board.add(", &at_text, ", ", &start, ", ", &number, ")"]);
         }
         let written = match start {
@@ -114,7 +114,7 @@ impl Tree<'_> {
             TreeValue::Whole(_) => TreeValue::Whole(value as i64),
             _ => TreeValue::Number(typed),
         };
-        text(&["board.put(", &at_text, ", ", &super::literal(written), ")"])
+        text(&["board.put(", &at_text, ", ", &super::literal(&written), ")"])
     }
 
     /// What a call puts back to its start as it is entered.
@@ -123,7 +123,7 @@ impl Tree<'_> {
         let puts = held
             .flat_map(|(_, variables)| variables)
             .filter_map(|variable| {
-                let start = self.tree.variables.get(usize::from(*variable))?.start;
+                let start = &self.tree.variables.get(usize::from(*variable))?.start;
                 let place = variable.to_string();
                 let start = super::literal(start);
                 Some(text(&[

@@ -42,7 +42,7 @@ impl Eq for Hold {}
 
 /// How many of the last generations of a profile stay, activated or not: a
 /// build that fails after them, or going one source back, still finds them.
-const KEPT: usize = 2;
+pub(crate) const KEPT: usize = 2;
 
 /// What Windows answers for a file a program has open without sharing removal.
 const SHARING_VIOLATION: i32 = 32;
@@ -53,7 +53,8 @@ fn in_use(error: &io::Error) -> bool {
 }
 
 /// The library goes first: a program that runs it holds it, and then all of the
-/// generation stays. A file this store did not write keeps the folder.
+/// generation stays. A file this store did not write keeps the folder, and so
+/// does a program that sits in it.
 fn remove(directory: &Path, number: u64) -> io::Result<()> {
     let library = manifest::library_name(number);
     for name in [library.as_str(), manifest::SYMBOLS, manifest::FILE] {
@@ -65,7 +66,9 @@ fn remove(directory: &Path, number: u64) -> io::Result<()> {
         }
     }
     match fs::remove_dir(directory) {
-        Err(error) if error.kind() != io::ErrorKind::DirectoryNotEmpty => Err(error),
+        Err(error) if error.kind() != io::ErrorKind::DirectoryNotEmpty && !in_use(&error) => {
+            Err(error)
+        }
         _ => Ok(()),
     }
 }
@@ -215,6 +218,27 @@ mod tests {
         drop(used);
         store.prune()?;
         assert_eq!(held(&generations)?, ["3", "4"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_generation_a_program_sits_in_does_not_stop_the_pruning() -> Outcome {
+        /// What opening a folder takes.
+        const FOLDER: u32 = 0x0200_0000;
+        let (store, generations) = emptied("builder-unit-prune-sat-in")?;
+        for number in 1..=4 {
+            published(&generations, number, Profile::Debug)?;
+        }
+        // As a terminal that sits there holds the folder.
+        let sitting = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1 | 2)
+            .custom_flags(FOLDER)
+            .open(generations.join("2"))?;
+        store.prune()?;
+        assert_eq!(held(&generations)?, ["2", "3", "4"]);
+        assert!(held(&generations.join("2"))?.is_empty());
+        drop(sitting);
         Ok(())
     }
 

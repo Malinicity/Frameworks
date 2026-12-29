@@ -5,7 +5,7 @@ use crate::engine::{generated, repository};
 use crate::fixtures;
 use crate::launch::{self, godot};
 use crate::support::Made;
-use builder::{Profile, Store, install};
+use builder::{Generation, Profile, Store, install};
 use compiler::{Generated, Origin};
 use debugger::{Breakpoint, Launch, ReceiverRole, Session, Stop};
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,6 +25,9 @@ pub(crate) struct Installed {
     pub(crate) symbols: PathBuf,
     pub(crate) root: PathBuf,
     pub(crate) library: PathBuf,
+    /// Keeps the symbols while the test runs: the tests share one store, and
+    /// the builds of the others would prune them.
+    _generation: Generation,
 }
 
 /// Build the corpus with symbols and install it in a project of its own.
@@ -52,6 +55,7 @@ pub(crate) fn installed_of(generated: Generated, name: &str, script: &str) -> Ma
         project,
         root,
         library,
+        _generation: built.generation,
     })
 }
 

@@ -322,7 +322,7 @@ pub(crate) fn listed(value: &str) -> Option<Vec<String>> {
 }
 
 /// `text` between quotes, as Godot writes it.
-pub(crate) fn quoted(text: &str) -> String {
+pub fn quoted(text: &str) -> String {
     let mut out = String::from("\"");
     for letter in text.chars() {
         if matches!(letter, '"' | '\\') {

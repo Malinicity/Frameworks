@@ -1,5 +1,5 @@
-//! What the game itself decides for the cores, as tables: how the bag is laid
-//! out (`Bag`), the slots that can be worn (`Slot`), what an item grants when
+//! What the game itself decides for the cores, as tables: the bags there are
+//! (`Bag`, one a row), the slots that can be worn (`Slot`), what an item grants when
 //! worn or drunk (`Kit`), what a quest pays (`Reward`), and the events and
 //! levels the quests listen to (`Event`, `Level`). With the items and quests
 //! they become the one `content` the game installs.
@@ -12,6 +12,7 @@ mod finish;
 mod kits;
 mod refs;
 mod rewards;
+mod saves;
 mod sign;
 mod tables;
 
@@ -19,7 +20,7 @@ use finish::{NO_DIALOGUES, finish};
 pub(crate) use refs::{admit_trees, local_rows};
 pub(crate) use sign::Parts;
 use sign::signed;
-use tables::{Tables, rules, tables};
+use tables::{Tables, bags, rules, tables};
 
 use visual::semantic::{Held, Symbols};
 
@@ -50,32 +51,6 @@ pub(super) fn number(held: &Rows<'_>, at: usize, name: &str) -> Result<i64, &'st
 fn flag(held: &Rows<'_>, at: usize, name: &str) -> Result<bool, &'static str> {
     let row = held.rows.get(at).ok_or(WRONG)?;
     yes(held.structure, &row.value, name, WRONG)
-}
-
-pub(super) fn names<'a>(held: &'a Option<Rows<'_>>) -> Vec<&'a str> {
-    held.iter()
-        .flat_map(|held| held.rows.iter().map(|row| &*row.name))
-        .collect()
-}
-
-pub(super) fn known(list: &[&str], name: &str, lacks: &'static str) -> Result<(), &'static str> {
-    if name.is_empty() || list.contains(&name) {
-        Ok(())
-    } else {
-        Err(lacks)
-    }
-}
-
-/// Where a name must be, when the document has the table that would list it.
-pub(super) fn listed(
-    held: &Option<Rows<'_>>,
-    name: &str,
-    lacks: &'static str,
-) -> Result<(), &'static str> {
-    if held.is_none() {
-        return Ok(());
-    }
-    known(&names(held), name, lacks)
 }
 
 pub(super) fn tag(name: &str) -> String {
@@ -135,11 +110,6 @@ fn keys(held: &Tables<'_>) -> Result<String, &'static str> {
     {
         let by = held.events.as_ref().ok_or(WRONG)?;
         let by = field(by, at, "Tag")?;
-        held.listed(
-            &held.tags,
-            by,
-            "An event names a tag that is not in the table of tags.",
-        )?;
         let key = if by.is_empty() {
             ["LOCAL_EVENT_", &count(at), "?"].concat()
         } else {
@@ -149,7 +119,6 @@ fn keys(held: &Tables<'_>) -> Result<String, &'static str> {
     }
     let (mut levels, mut items, mut attributes, mut tags) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    let item_names = names(&held.items);
     for (at, row) in held
         .levels
         .iter()
@@ -162,23 +131,9 @@ fn keys(held: &Tables<'_>) -> Result<String, &'static str> {
         let pair = |value: String| ["(", &value, ", ", &key, ")"].concat();
         match source {
             0 => {}
-            1 => {
-                known(
-                    &item_names,
-                    name,
-                    "A level follows an item that is not in the table of items.",
-                )?;
-                items.push(pair(upper(name)));
-            }
+            1 => items.push(pair(upper(name))),
             2 => attributes.push(pair(upper(name))),
-            3 => {
-                held.listed(
-                    &held.tags,
-                    name,
-                    "A level follows a tag that is not in the table of tags.",
-                )?;
-                tags.push(pair(quoted(name)));
-            }
+            3 => tags.push(pair(quoted(name))),
             _ => {
                 return Err(
                     "The source of a level is 0 (none), 1 (item), 2 (attribute) or 3 (tag).",
@@ -245,6 +200,7 @@ pub(crate) fn host(symbols: &Symbols, parts: &Parts<'_>) -> Result<Option<Host>,
         return Ok(None);
     };
     refs::admit(symbols, &held)?;
+    let held = tables::named(symbols, held)?;
     let dialogues = talks(symbols);
     let (rules, kits, rewards, keys) = (
         rules(&held)?,
@@ -252,7 +208,7 @@ pub(crate) fn host(symbols: &Symbols, parts: &Parts<'_>) -> Result<Option<Host>,
         rewards::rewards(&held)?,
         keys(&held)?,
     );
-    refs::quest_rows(symbols, &held)?;
+    let saves = saves::saves(symbols, &dialogues)?;
     let kept = kept(symbols);
     let items = signed(
         "item-v1",
@@ -262,6 +218,9 @@ pub(crate) fn host(symbols: &Symbols, parts: &Parts<'_>) -> Result<Option<Host>,
         "quest-v1",
         &[parts.quests.map_or("", |text| text), &rewards, &keys],
     );
+    // Outside every signature: a word changed refuses no save.
+    let texts = crate::quests::texts(symbols)?;
+    let icons = crate::items::icons(symbols)?;
     let memory = signed(
         "memory-v1",
         &[
@@ -278,19 +237,33 @@ pub(crate) fn host(symbols: &Symbols, parts: &Parts<'_>) -> Result<Option<Host>,
         &rules,
         "    let catalog = std::rc::Rc::new(",
         catalog,
+        &icons,
         ".with_schema(",
         &items,
-        "));\n",
+        ")",
+        &bags(&held)?,
+        &saves.catalog,
+        ");\n",
         &kits,
         &kits::kept(&held)?,
         &rewards,
         &keys,
-        &finish(&held, parts, &dialogues, kept, [&quests, &memory])?,
+        &finish(
+            &held,
+            parts,
+            &dialogues,
+            kept,
+            &saves,
+            [&quests, &texts, &memory],
+        )?,
     ]
     .concat();
     let mut out = String::new();
     if dialogues.is_empty() {
         out.push_str(NO_DIALOGUES);
+    }
+    if let Some(library) = &saves.library {
+        out.push_str(library);
     }
     out.push_str(&refs::local_events(&held));
     // The game denies warnings: what the rows leave unused is named as unused.
@@ -315,5 +288,5 @@ pub(crate) fn host(symbols: &Symbols, parts: &Parts<'_>) -> Result<Option<Host>,
         ]
         .concat(),
     );
-    Ok(Some((out, held.undeclared.get())))
+    Ok(Some((out, held.undeclared)))
 }

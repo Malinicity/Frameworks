@@ -10,19 +10,21 @@ use godot::prelude::*;
 mod catalog;
 mod contract;
 mod dict;
+mod input;
 mod preview;
 mod proof;
 mod sandbox;
 mod tool;
 
 /// The classes of this library: they are not the game's.
-pub(super) const OURS: [&str; 6] = [
+pub(super) const OURS: [&str; 7] = [
     "FrameworksRun",
     "FrameworksBridge",
     "FrameworksControl",
     "FrameworksEditor",
     "FrameworksSandbox",
     "FrameworksPreview",
+    "FrameworksInput",
 ];
 
 enum Operation {

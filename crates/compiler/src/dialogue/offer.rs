@@ -1,8 +1,29 @@
 //! The beats that offer answers to the player.
 
-use super::words::{read, state};
+use super::words::{all, open, state};
 use super::{File, put};
-use visual::semantic::{Check, Offer};
+use crate::written::Wrong;
+use visual::graph::SymbolId;
+use visual::semantic::{Beat, Check, Dialogue, Offer};
+
+const BOUNDS: &str = "An answer or a branch asks from 1 to 8 conditions";
+
+/// Refuses a list of conditions no document keeps, whoever handed it over.
+pub(super) fn bounded(found: &[(SymbolId, &str, &Dialogue)]) -> Result<(), Wrong> {
+    for (id, _, dialogue) in found {
+        let out = dialogue.beats.iter().position(|beat| match beat {
+            Beat::Branch { checks, .. } => !Check::bounded(checks),
+            Beat::Offer { options } => options
+                .iter()
+                .any(|offer| !Check::bounded(&offer.shown) || !Check::bounded(&offer.usable)),
+            _ => false,
+        });
+        if let Some(beat) = out {
+            return Err(Wrong::beat(BOUNDS, *id, beat));
+        }
+    }
+    Ok(())
+}
 
 impl File {
     pub(super) fn offer(
@@ -48,10 +69,10 @@ impl File {
             .iter()
             .enumerate()
             .filter_map(|(k, offer)| {
-                if offer.shown == Check::Always && offer.usable == Check::Always {
+                if open(&offer.shown) && open(&offer.usable) {
                     return None;
                 }
-                let (shown, usable) = (read("cx.view", offer.shown), read("cx.view", offer.usable));
+                let (shown, usable) = (all("cx.view", &offer.shown), all("cx.view", &offer.usable));
                 Some(
                     [
                         "                    set.set(",
@@ -67,8 +88,8 @@ impl File {
             })
             .collect();
         for offer in options {
-            self.needs(offer.shown);
-            self.needs(offer.usable);
+            self.needs(&offer.shown);
+            self.needs(&offer.usable);
         }
         let mutable = if sets.is_empty() { "" } else { "mut " };
         self.shown |= !sets.is_empty();

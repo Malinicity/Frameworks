@@ -422,6 +422,10 @@ struct Applies {
 }
 
 impl gas_core::world::Ability for Applies {
+    fn is_stateless(&self) -> bool {
+        true
+    }
+
     fn activate(&self, cx: &mut gas_core::world::AbilityCx<'_>) -> gas_core::world::Flow {
         let Some(needs_target) = cx
             .world
@@ -668,6 +672,30 @@ pub fn book(names: &Names<'_>) -> Option<quest_core::Book> {
     book.build().ok()
 }
 
+struct RememberedDialogues;
+
+impl dialogue_core::Library for RememberedDialogues {
+    fn script(&self, id: dialogue_core::DialogueId) -> Option<&dyn dialogue_core::Script> {
+        dialogue_core::Library::script(&Dialogues, id)
+    }
+
+    fn points(&self, id: dialogue_core::DialogueId) -> &[(dialogue_core::StateId, u64)] {
+        match id {
+            SMITH => &[(dialogue_core::StateId(0), 0xa1af8698232f19e7), (dialogue_core::StateId(2), 0x300fa1925d19050a), (dialogue_core::StateId(6), 0x03cfce6761c06ee2), (dialogue_core::StateId(10), 0x8036750c1fee597b), (dialogue_core::StateId(14), 0x43a6bea06917a1d4), (dialogue_core::StateId(18), 0xb697b2b6e183e30a)],
+            GREETER => &[(dialogue_core::StateId(0), 0xb425cbf05a789d13), (dialogue_core::StateId(2), 0xa1a5844a66a63dd0), (dialogue_core::StateId(6), 0xd36e95d51bec1f62), (dialogue_core::StateId(8), 0x202d81aaf6b71df0)],
+            FAREWELL => &[(dialogue_core::StateId(0), 0xb9ccc6b85a96be10), (dialogue_core::StateId(2), 0x6563802f08ac8130)],
+            _ => &[],
+        }
+    }
+
+    fn calls(&self, id: dialogue_core::DialogueId) -> &[dialogue_core::DialogueId] {
+        match id {
+            GREETER => &[FAREWELL],
+            _ => &[],
+        }
+    }
+}
+
 const LOCAL_EVENT_1: Option<quest_core::EventKey> = quest_core::gas::Bridge::local_event(1);
 const LOCAL_EVENT_2: Option<quest_core::EventKey> = quest_core::gas::Bridge::local_event(2);
 const LOCAL_EVENT_3: Option<quest_core::EventKey> = quest_core::gas::Bridge::local_event(3);
@@ -681,7 +709,7 @@ pub fn content(
         capacity: Some(inventory_core::Mass(6000)),
         max_items: 12,
     };
-    let catalog = std::rc::Rc::new(catalog()?.with_schema(0x363f385e6dfd0bcb));
+    let catalog = std::rc::Rc::new(catalog()?.with_schema(0x363f385e6dfd0bcb).with_bags(&[("bag", rules)]).ok()?);
     let mut kits = inventory_core::equipment::Kits::new();
     kits.set(
         SWORD,
@@ -757,7 +785,9 @@ pub fn content(
         levels: &levels,
         rewards: &[("herbs_paid", herbs_paid), ("wolves_paid", wolves_paid)],
     })?
-    .with_schema(0xcf0af76e0e108c9d);
+    .with_schema(0xcf0af76e0e108c9d)
+    .with_objective_names(&[(GATHER_HERBS, &["herbs"]), (HUNT_WOLVES, &["wolves", "scout"]), (TIMED_PATROL, &["patrol"]), (BLESSED_TRIAL, &["mana"])])
+    .ok()?;
     Some(rpg_godot::Content {
         catalog,
         rules,
@@ -772,7 +802,7 @@ pub fn content(
         item_levels,
         attribute_levels,
         tag_levels,
-        scripts: Box::new(Dialogues),
+        scripts: Box::new(RememberedDialogues),
         talks: vec![rpg_godot::Talk { name: "Smith", id: SMITH, entry: dialogue_core::StateId(0) }, rpg_godot::Talk { name: "Greeter", id: GREETER, entry: dialogue_core::StateId(0) }, rpg_godot::Talk { name: "Farewell", id: FAREWELL, entry: dialogue_core::StateId(0) }],
         memory_vars: 1,
         memory_shape: vec![(SMITH, SMITH_STATES), (GREETER, GREETER_STATES), (FAREWELL, FAREWELL_STATES)],

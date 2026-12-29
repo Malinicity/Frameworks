@@ -4,10 +4,12 @@
 
 mod batch;
 mod declare;
+mod exported;
 mod graphs;
 mod imports;
 mod members;
 mod nodes;
+mod reach;
 mod report;
 mod restore;
 mod set;
@@ -28,6 +30,7 @@ use builder::Json;
 pub(super) use report::difference;
 pub(super) use set::edit_set;
 use std::path::{Path, PathBuf};
+use visual::authoring::uses::{Names, Renamed};
 use visual::authoring::{Authoring, HISTORY_RESERVE, NODE_RESERVE, Refactor};
 use visual::document::{DocumentData, DocumentId, encode};
 use visual::graph::Session;
@@ -194,6 +197,12 @@ struct Prepared {
     bytes: String,
     /// What the steps made and took away.
     steps: [(String, Json); 2],
+    /// What the document called things before the edits.
+    names: Names,
+    /// What the edits gave another name, in their order.
+    renamed: Vec<Renamed>,
+    /// Whether the document was given whole.
+    restored: bool,
 }
 
 /// Do every edit of `order` on its document at the revision it expects.
@@ -214,6 +223,7 @@ fn prepare(workspace: &Workspace, order: Order, confirmed: bool) -> Result<Prepa
     let (stamp, data) = read_document(workspace, &relative)?;
     stamp.expect(expected)?;
     let document = restore(&stamp.path, &data)?;
+    let names = Names::of(&document);
     let mut batch = Batch::new(document, confirmed, workspace, &stamp);
     for (index, held) in edits.into_iter().enumerate() {
         batch.apply(index, held)?;
@@ -223,7 +233,8 @@ fn prepare(workspace: &Workspace, order: Order, confirmed: bool) -> Result<Prepa
         .snapshot()
         .map_err(|error| Refusal::new(Code::EditRefused, error.message()))?;
     let bytes = written_text(workspace, &after)?;
-    let steps = report::batch(&batch);
+    let steps = report::steps(&batch.made, batch.impact);
+    let (renamed, restored) = (batch.renamed, batch.restored);
     let held = batch.held;
     Ok(Prepared {
         path,
@@ -233,6 +244,9 @@ fn prepare(workspace: &Workspace, order: Order, confirmed: bool) -> Result<Prepa
         after,
         bytes,
         steps,
+        names,
+        renamed,
+        restored,
     })
 }
 
@@ -277,24 +291,66 @@ impl Prepared {
     }
 }
 
-/// Do every edit of one request on the document at the revision it expects.
+/// Do every edit of one request on the document at the revision it expects, with what
+/// the other documents of the project do to follow it.
 pub(crate) fn edit(workspace: &Workspace, mut params: Params) -> Result<Edited, Refusal> {
     let order = Order::read(&mut params)?;
     let dry_run = params.flag("dry_run")? == Some(true);
     let confirmed = params.flag("confirm")? == Some(true);
     let upgrade = params.flag("upgrade")? == Some(true);
+    let follows = reach::stated(&mut params)?;
     params.end()?;
     // A dry run tells what would be taken away instead of asking first.
-    let prepared = prepare(workspace, order, confirmed || dry_run)?;
-    let mut report = prepared.report(workspace, &[])?;
-    let mut written = None;
+    let mut held = Vec::from([prepare(workspace, order, confirmed || dry_run)?]);
+    reach::reach(workspace, &mut held)?;
+    let followers = held.get(1..).map_or(&[][..], |held| held);
+    reach::agreed(follows, followers, dry_run)?;
+    let pending: Vec<&DocumentData> = held.iter().map(|one| &one.after).collect();
+    let reports = held.iter().map(|one| one.report(workspace, &pending));
+    let mut reports = reports.collect::<Result<Vec<_>, _>>()?;
+    let mut written = Vec::new();
+    let mut warning = None;
     if !dry_run {
-        let (path, stamp) = (&prepared.path, &prepared.stamp);
-        write::admit_format(path, stamp, prepared.after.schema(), upgrade)?;
-        let bytes = prepared.bytes.as_bytes();
-        let expect = Expect::Matches(stamp.revision.0);
-        report.extend(write::publish(path, &stamp.path, bytes, expect)?);
-        written = Some(Base::of(bytes));
+        match held.as_slice() {
+            [one] => {
+                let (path, stamp) = (&one.path, &one.stamp);
+                write::admit_format(path, stamp, one.after.schema(), upgrade)?;
+                let bytes = one.bytes.as_bytes();
+                let expect = Expect::Matches(stamp.revision.0);
+                warning = write::publish(path, &stamp.path, bytes, expect)?;
+                written.push(Base::of(bytes));
+            }
+            several => written = set::save(workspace, several, upgrade)?,
+        }
     }
-    Ok(prepared.receipt(workspace, report, written))
+    if let Some(first) = reports.first_mut() {
+        first.extend(warning);
+    }
+    let undo = (held.len() > 1 && written.len() == held.len())
+        .then(|| report::undo_set(workspace, &held, &written));
+    let mut written = written.into_iter();
+    let receipts = held.into_iter().zip(reports);
+    let mut receipts = receipts.map(|(one, report)| {
+        let base = written.next();
+        one.receipt(workspace, report, base)
+    });
+    let none = || Refusal::new(Code::EditRefused, "There are no edits");
+    let mut first = receipts.next().ok_or_else(none)?;
+    let followed: Vec<Json> = receipts
+        .map(|mut other| {
+            // They are taken back together, by the undo of the first.
+            other.report.retain(|(name, _)| name != "undo");
+            other.json()
+        })
+        .collect();
+    if !followed.is_empty() {
+        first
+            .report
+            .push((String::from("followed"), Json::List(followed)));
+    }
+    if let Some(undo) = undo {
+        first.report.retain(|(name, _)| name != "undo");
+        first.report.push((String::from("undo"), undo));
+    }
+    Ok(first)
 }

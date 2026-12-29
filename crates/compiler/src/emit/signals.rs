@@ -31,6 +31,7 @@ pub(super) fn emit(
         edge: Edge::Own,
         site: &number,
     };
+    let mut found = Vec::new();
     let mut sent = Vec::new();
     for (at, (_, ty)) in declared
         .iter()
@@ -40,30 +41,46 @@ pub(super) fn emit(
         let place = atoms
             .get(at + 1)
             .map_or_else(String::new, |atom| cx.seen(*atom));
-        sent.push(cross.value((ty, Passing::Variant), &place));
+        match cross.looked_up(ty, &place) {
+            // Looking an object up builds nothing, so it is done for nobody too.
+            Some(lookup) => {
+                let held = ["handed", &at.to_string()].concat();
+                found.push(["let ", &held, " = ", &lookup, "; "].concat());
+                sent.push([&held, ".to_variant()"].concat());
+            }
+            None => sent.push(cross.value((ty, Passing::Variant), &place)),
+        }
     }
     // An argument is handed over as the engine's own value.
     if !sent.is_empty() {
         w.require(Need::Godot);
     }
-    let emit = [
-        "object.emit_signal(&support::name(\"",
-        &cx.names.signal(signal),
-        "\"), &[",
-        &sent.join(", "),
-        "]);",
-    ]
-    .concat();
-    // The engine refuses an emission only while signals are blocked; one that
-    // nobody listens to answers `ERR_UNAVAILABLE`, which is not a refusal.
-    // And whatever the handlers did,
-    // the emitter may no longer exist: then the activation ends, quietly.
-    let refused = [
-        " if sent != godot::global::Error::OK && sent != godot::global::Error::ERR_UNAVAILABLE { return Err(support::Fault { site: ",
+    // Nothing is built for nobody: the arguments only once somebody is
+    // connected. The engine refuses an emission while signals are blocked,
+    // which is a fault whether or not anybody would have heard.
+    let fault = [
+        "return Err(support::Fault { site: ",
         &number,
-        ", kind: support::FaultKind::Signal }); }",
+        ", kind: support::FaultKind::Signal });",
     ]
     .concat();
+    let name = ["support::name(\"", &cx.names.signal(signal), "\")"].concat();
+    let emit = [
+        "if object.has_connections(&",
+        &name,
+        ") { let sent = object.emit_signal(&",
+        &name,
+        ", &[",
+        &sent.join(", "),
+        "]); if sent != godot::global::Error::OK { ",
+        &fault,
+        " } } else if object.is_blocking_signals() { ",
+        &fault,
+        " }",
+    ]
+    .concat();
+    // Whatever the handlers did, the emitter may no longer exist: then the
+    // activation ends, quietly.
     // The instance the method runs for is looked after below.
     let first = atoms.first().copied();
     let looked = cx.is_own(first) && first.is_some_and(|atom| cx.is_plain(atom));
@@ -82,9 +99,9 @@ pub(super) fn emit(
         &[
             "{ let mut object = ",
             &object,
-            "; let sent = ",
+            "; ",
+            &found.concat(),
             &emit,
-            &refused,
             &gone,
             " }",
         ]

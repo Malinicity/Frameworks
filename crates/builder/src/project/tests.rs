@@ -248,6 +248,32 @@ fn a_changed_library_tells_what_each_scene_would_say() -> Outcome {
 }
 
 #[test]
+fn a_class_declared_again_keeps_its_nodes_and_their_values() -> Outcome {
+    let root = folder("migration-again")?;
+    fs::write(root.join("hero.tscn"), HERO)?;
+    let cancel = AtomicBool::new(false);
+    // Deleted and declared anew: every identity is another, every name the same.
+    let mut again = before();
+    for class in &mut again.classes {
+        class.id.0 += 1;
+        for member in &mut class.members {
+            member.id.0 += 1;
+        }
+    }
+    let made = migration(&root, (&before(), &again), &cancel)?;
+    assert!(made.is_empty(), "{made:?}");
+    // What the new class does not have is lost, and nothing else is.
+    for class in &mut again.classes {
+        class.members.retain(|member| member.name != "gone");
+    }
+    let made = migration(&root, (&before(), &again), &cancel)?;
+    let held: Vec<&str> = made.uses.iter().map(|held| held.held.as_str()).collect();
+    assert_eq!(held.len(), 1, "{made:?}");
+    assert!(held.iter().all(|held| held.starts_with("gone")), "{held:?}");
+    Ok(())
+}
+
+#[test]
 fn a_contract_reads_back_what_it_wrote() {
     let held = before();
     assert_eq!(Contract::parse(&held.text()), Some(held));

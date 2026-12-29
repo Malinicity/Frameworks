@@ -26,6 +26,10 @@ Frameworks provides complete, playable reference projects designed to teach deve
 
 [Play it and read its graphs](https://github.com/Malinicity/Frameworks/tree/OpenRPG) on the `OpenRPG` branch.
 
+**Bravery** is a 2D action RPG made with Frameworks: side-view combat with a skill tree and bosses, quests and branching dialogue, a shop, crafting and storage, save slots, and English and Spanish. It has **16,465 nodes, no GDScript and no handwritten Rust.**
+
+[Open it and read its graphs](https://github.com/Malinicity/Frameworks/tree/2D-RPG) on the `2D-RPG` branch.
+
 ## What you can do with it
 
 **Draw logic and watch it run.** Place nodes, wire them, press Run. In a Debug build the path the game takes lights up on the graph. Stop at a breakpoint and read the values where they are.
@@ -82,12 +86,9 @@ Codex and GitHub Copilot take the same line with `codex mcp add` and `copilot mc
 | Learn Frameworks step by step | The manual: **Help › Documentation** (F1) in the editor, or `docs/manual/index.html` |
 | Know what works today and what does not | [Status](docs/Status.md) |
 | Build, test, package or export from a terminal | [Developing Frameworks](docs/Development.md) |
-| Drive a project from a script or an AI agent | [The machine interface](docs/llms.md) and its [skill](docs/SKILL.md) |
-| Know how a graph behaves once compiled | [Compiler semantics](docs/Compiler_Semantics_ADR.md) |
+| Drive a project from a program or an AI agent | [The machine interface](docs/llms.md) and its [skill](docs/SKILL.md) |
 | Use the ability system from Rust | [GAS_Core API](docs/GAS_Core_API.md) |
-| Design state trees and queries | [States_Core design](docs/States_Core_Design_ADR.md) |
-| See how the editor is meant to look and feel | [Editor design](docs/editor-design.md) and the [interface mockup](docs/Frameworks_Mockup.html) |
-| Read the rules and the roadmap | [Technical canon](docs/Frameworks_Canon.md) |
+| Move a game from GAS_Engine | [Migrating from GAS_Engine](docs/GAS_Migration.md) |
 
 ## What we hold to
 

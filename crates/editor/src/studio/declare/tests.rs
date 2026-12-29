@@ -393,6 +393,7 @@ mod interfaces;
 mod natives;
 mod nominal;
 mod purity;
+mod refresh;
 
 /// A member that refers to an instance of a class and has no value yet.
 fn reference(studio: &mut Studio) -> Result<(SymbolId, SymbolId), GraphError> {

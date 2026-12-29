@@ -101,6 +101,13 @@ pub trait Ability {
     /// Become fresh again before a pooled instance is reused.
     fn renew(&mut self) {}
 
+    /// True when the ability keeps nothing of a grant or of a run in itself. The world then
+    /// builds one instance for the definition, and every grant of it shares that one, so
+    /// that granting it again builds nothing. `renew` is not called on it.
+    fn is_stateless(&self) -> bool {
+        false
+    }
+
     /// What a running instance holds that a load cannot work out, such as which step it is at
     /// and how far its waits have come (`World::wait_progress`). `None`, the default, says its
     /// runs cannot be resumed, and `World::save` refuses while one is going.

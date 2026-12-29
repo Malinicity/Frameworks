@@ -32,7 +32,9 @@ impl Authoring {
                         | AnimationFault::Target(_)
                         | AnimationFault::Nowhere(_)
                         | AnimationFault::Repeated(_) => Code::MissingAnimationState,
-                        AnimationFault::Parameter(_) => Code::MissingAnimationParameter,
+                        AnimationFault::Parameter(_) | AnimationFault::Pace => {
+                            Code::MissingAnimationParameter
+                        }
                     });
                     codes.collect()
                 }

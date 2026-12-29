@@ -202,6 +202,7 @@ impl Studio {
             return;
         };
         let name = self.declarations.name.clone();
+        let from = self.workspace.active.document();
         let Some(graph) = self.body_graph(id) else {
             let document = self.workspace.document();
             let variable = document.is_some_and(|d| d.authoring().symbols().variable(id).is_some());
@@ -210,7 +211,12 @@ impl Studio {
             } else {
                 Refactor::Rename { id, name }
             };
-            self.refactor(&refactor, "Declaration renamed");
+            let called = self.declarations.name.clone();
+            self.rename_called((from, id), &called, |studio| {
+                studio
+                    .refactored(&refactor, "Declaration renamed")
+                    .is_some()
+            });
             return;
         };
         // A function of a class is kept under the name of its class.
@@ -221,14 +227,18 @@ impl Studio {
             _ => name,
         };
         let tab = self.workspace.active.with_graph(graph);
-        match self.workspace.rename_graph(tab, &name) {
-            Ok(()) => {
-                self.status = "Declaration renamed";
-                self.declarations.forget_buffers();
+        self.rename_called((from, id), &name, |studio| {
+            match studio.workspace.rename_graph(tab, &name) {
+                Ok(()) => {
+                    studio.status = "Declaration renamed";
+                    studio.declarations.forget_buffers();
+                    return true;
+                }
+                Err(StructureError::Graph(GraphError::NoChange)) => {}
+                Err(error) => studio.refuse(error.message()),
             }
-            Err(StructureError::Graph(GraphError::NoChange)) => {}
-            Err(error) => self.refuse(error.message()),
-        }
+            false
+        });
     }
 
     pub(super) fn apply_form(&mut self) {

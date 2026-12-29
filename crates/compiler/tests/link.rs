@@ -6,6 +6,9 @@ use visual::authoring::Authoring;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
+#[path = "link/limits.rs"]
+mod limits;
+
 fn sample() -> Result<Authoring, Box<dyn std::error::Error>> {
     let data =
         visual::document::decode(include_str!("../../../examples/action_sample/smith.fwdoc"))
@@ -122,7 +125,7 @@ fn the_content_is_found_in_whichever_document_holds_it() -> Outcome {
     Ok(())
 }
 
-/// Two documents that each install a game are refused together, naming each other.
+/// Two documents that declare the same tables are refused together, naming each other.
 #[test]
 fn two_games_in_one_project_are_refused_naming_both() -> Outcome {
     let one = restored(1)?;
@@ -141,7 +144,7 @@ fn two_games_in_one_project_are_refused_naming_both() -> Outcome {
     let found = refused.all().first().ok_or("no refusal")?;
     assert!(matches!(
         found.reason,
-        compiler::Reason::GameContent(why) if why.contains("Only one")
+        compiler::Reason::GameContent(why) if why.contains("declared in two documents")
     ));
     assert_eq!(found.others.len(), 1);
     assert!(found.origin.is_some());
@@ -166,7 +169,7 @@ fn content_that_cannot_be_built_in_the_second_document_is_refused() -> Outcome {
             _ => None,
         })
         .ok_or("the sample has no action")?;
-    *act = visual::semantic::Act::AddTag(999);
+    *act = visual::semantic::Act::AddTag(999.into());
     let (first, second) = (plain(1)?, restore(&wrong)?);
     let Err(refused) = linked(&[&first, &second]) else {
         return Err("content that names no tag was accepted".into());

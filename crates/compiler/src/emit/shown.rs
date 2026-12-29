@@ -43,7 +43,10 @@ pub(super) fn plan(cx: &Cx<'_>, plan: &Plan) -> Planned {
             Ty::Maybe(_) => continue,
             _ => None,
         };
-        let local = if param {
+        let local = if param && cx.borrowed.contains(&held.local) {
+            // What a shared value refers to is what is written.
+            ["**", &super::body::param_name(cx, plan, held.local)].concat()
+        } else if param {
             super::body::param_name(cx, plan, held.local)
         } else {
             cx.local(held.local)

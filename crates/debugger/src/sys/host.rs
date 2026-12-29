@@ -99,7 +99,16 @@ fn listed(snapshot: Handle) -> io::Result<Vec<Process>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, processes};
+    use super::{Entry, free_bytes, processes};
+
+    #[test]
+    fn the_free_room_of_a_folder_is_told_and_a_missing_folder_refused() -> std::io::Result<()> {
+        assert!(free_bytes(&std::env::temp_dir())? > 0);
+        let missing = std::env::temp_dir().join("no-such-folder").join("here");
+        let missing = free_bytes(&missing).err().map(|error| error.kind());
+        assert_eq!(missing, Some(std::io::ErrorKind::NotFound));
+        Ok(())
+    }
 
     #[test]
     fn this_process_is_among_those_running() -> std::io::Result<()> {

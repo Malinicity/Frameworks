@@ -138,6 +138,9 @@ impl Store {
         cancel: &AtomicBool,
     ) -> Result<Built, StoreError> {
         let started = Instant::now();
+        // The room of the world is what the settings of the project say.
+        let generated = crate::project::limited(self.project.as_deref(), generated)?;
+        let generated = generated.as_ref();
         validate(generated)?;
         let rows = probe::rows(&generated.api)?;
         checkpoint(cancel)?;

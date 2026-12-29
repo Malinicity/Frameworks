@@ -1,6 +1,6 @@
 //! Classes: their members, with the value each starts with, and their signals.
 
-use super::consts::constant;
+use super::consts::{constant, unfound};
 use super::doc::Doc;
 use super::family::Family;
 use crate::input::Input;
@@ -87,6 +87,7 @@ pub(super) fn lower(
         name: String::from(&*declared.name),
         base: family.base(id),
         is_abstract: declared.sort != ClassSort::Concrete,
+        is_interface: declared.sort == ClassSort::Interface,
         implements: family.interfaces(id),
         among: family.among(id).to_vec(),
         engine: engine.map(String::from).collect(),
@@ -118,7 +119,8 @@ fn own_members(
             id: doc.qual(variable.id),
             name: String::from(&*variable.name),
             ty: doc.ty(variable.ty()),
-            init: constant(doc, &variable.default)?,
+            // A private variable may leave what has no default unsaid.
+            init: constant(doc, &unfound(doc, &variable.default))?,
             shown: variable.export.as_deref().map(|export| {
                 let runs = |id| family.runs(whole, doc.qual(id));
                 shown(export, runs)

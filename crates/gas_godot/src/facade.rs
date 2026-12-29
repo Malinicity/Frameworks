@@ -8,7 +8,6 @@
 
 use crate::report::report;
 use crate::{AbilitySystemComponent, library, with_world};
-use gas_core::effects::ApplicationStatus;
 use gas_core::identity::EntityId;
 use gas_core::library::Library;
 use gas_core::signals::{CueParams, EventData};
@@ -17,15 +16,20 @@ use gas_core::world::{ActivationContext, RemovalPolicy, World};
 use godot::prelude::*;
 use std::rc::Rc;
 
+mod apply;
+mod cooldowns;
 mod grants;
+mod names;
 mod net;
 mod save;
+mod timing;
+
+pub(crate) use names::{Names, attribute_name, failure_name, tag_name};
 
 fn tag_of(world: &World, name: &StringName) -> Option<TagId> {
-    let text = name.to_string();
-    let found = world.table().find(&text);
+    let found = names::tag(world, name);
     if found.is_none() {
-        report(&["GAS_Core: no tag is named ", &text]);
+        report(&["GAS_Core: no tag is named ", &name.to_string()]);
     }
     found
 }
@@ -51,24 +55,6 @@ fn on_entity(
             false
         }
     }
-}
-
-fn apply(
-    world: &mut World,
-    library: &Library,
-    from: EntityId,
-    to: EntityId,
-    (name, level): (&str, f64),
-) -> bool {
-    let Some(definition) = library.find_effect(name) else {
-        report(&["GAS_Core: no effect is named ", name]);
-        return false;
-    };
-    let mut spec = world.make_spec(Some(from), definition, level);
-    matches!(
-        world.apply_spec_to_target(from, &mut spec, to).status,
-        ApplicationStatus::Success
-    )
 }
 
 #[godot_api(secondary)]
@@ -121,42 +107,11 @@ impl AbilitySystemComponent {
     #[func]
     pub fn set_base_attribute(&self, name: StringName, value: f64) -> bool {
         on_entity(self, |world, library, entity| {
-            let Some(id) = library.attribute_id(&name.to_string()) else {
+            let Some(id) = names::attribute(library, &name) else {
                 report(&["GAS_Core: no attribute is named ", &name.to_string()]);
                 return false;
             };
             world.set_base(entity, id, value).is_ok()
-        })
-    }
-
-    /// Applies an effect of the library to this entity, as its own source.
-    #[func]
-    pub fn apply_effect(&self, name: StringName, level: f64) -> bool {
-        on_entity(self, |world, library, entity| {
-            apply(world, library, entity, entity, (&name.to_string(), level))
-        })
-    }
-
-    /// Applies an effect of the library to another entity, with this one as its source.
-    #[func]
-    pub fn apply_effect_to(
-        &self,
-        target: Gd<AbilitySystemComponent>,
-        name: StringName,
-        level: f64,
-    ) -> bool {
-        // The target may be this very component, already borrowed by the call.
-        let to = if target.instance_id() == self.to_gd().instance_id() {
-            self.entity()
-        } else {
-            target.bind().entity()
-        };
-        let Some(to) = to else {
-            report(&["GAS_Core: the target component is not ready."]);
-            return false;
-        };
-        on_entity(self, |world, library, entity| {
-            apply(world, library, entity, to, (&name.to_string(), level))
         })
     }
 
@@ -165,24 +120,12 @@ impl AbilitySystemComponent {
     pub fn remove_effect(&self, name: StringName) -> i64 {
         let mut removed = 0;
         on_entity(self, |world, library, entity| {
-            let Some(definition) = library.find_effect(&name.to_string()) else {
+            let Some(definition) = names::effect(library, &name) else {
                 report(&["GAS_Core: no effect is named ", &name.to_string()]);
                 return false;
             };
-            let Some(seen) = world.observe(entity) else {
-                return false;
-            };
-            for row in seen
-                .effects
-                .iter()
-                .filter(|row| Rc::ptr_eq(&row.definition, definition))
-            {
-                if let Some(handle) = row.handle
-                    && world.remove_effect(handle, None).is_ok()
-                {
-                    removed += 1;
-                }
-            }
+            let gone = world.remove_effects_of(entity, &definition);
+            removed = gone as i64;
             true
         });
         removed
@@ -191,15 +134,12 @@ impl AbilitySystemComponent {
     #[func]
     pub fn has_effect(&self, name: StringName) -> bool {
         on_entity(self, |world, library, entity| {
-            let (Some(definition), Some(seen)) = (
-                library.find_effect(&name.to_string()),
-                world.observe(entity),
-            ) else {
-                return false;
-            };
-            seen.effects
-                .iter()
-                .any(|row| Rc::ptr_eq(&row.definition, definition))
+            names::effect(library, &name).is_some_and(|definition| {
+                world
+                    .effects(entity)
+                    .iter()
+                    .any(|held| Rc::ptr_eq(&held.spec().definition, &definition))
+            })
         })
     }
 
@@ -221,11 +161,11 @@ impl AbilitySystemComponent {
     #[func]
     pub fn has_ability(&self, name: StringName) -> bool {
         on_entity(self, |world, library, entity| {
-            let Some(definition) = library.find_ability(&name.to_string()) else {
+            let Some(definition) = names::ability(library, &name) else {
                 report(&["GAS_Core: no ability is named ", &name.to_string()]);
                 return false;
             };
-            grants::grants_of(world, entity, definition)
+            grants::grants_of(world, entity, &definition)
                 .next()
                 .is_some()
         })
@@ -282,6 +222,33 @@ impl AbilitySystemComponent {
         })
     }
 
+    /// As `send_gameplay_event`, about another entity: an ability waiting here reads it as the
+    /// target of the event, such as one that a search found.
+    #[func]
+    pub fn send_gameplay_event_about(
+        &self,
+        tag: StringName,
+        magnitude: f64,
+        target: Gd<AbilitySystemComponent>,
+    ) -> bool {
+        let Some(about) = self.entity_of(&target) else {
+            return false;
+        };
+        on_entity(self, |world, _, entity| {
+            if !world.contains(about) {
+                report(&["GAS_Core: the target is gone."]);
+                return false;
+            }
+            let Some(id) = tag_of(world, &tag) else {
+                return false;
+            };
+            let mut event = EventData::new(id);
+            event.target = Some(about);
+            event.magnitude = magnitude;
+            world.send_event(entity, event)
+        })
+    }
+
     /// Plays a cue of the game on this entity.
     #[func]
     pub fn execute_gameplay_cue(&self, tag: StringName) -> bool {
@@ -292,12 +259,25 @@ impl AbilitySystemComponent {
 }
 
 impl AbilitySystemComponent {
+    /// The entity of `target`, said to be missing when it is not ready.
+    fn entity_of(&self, target: &Gd<AbilitySystemComponent>) -> Option<EntityId> {
+        // The target may be this very component, already borrowed by the call.
+        let of = if target.instance_id() == self.to_gd().instance_id() {
+            self.entity()
+        } else {
+            target.bind().entity()
+        };
+        if of.is_none() {
+            report(&["GAS_Core: the target component is not ready."]);
+        }
+        of
+    }
+
     fn reading(&self, name: &StringName, base: bool) -> f64 {
         let mut value = 0.0;
         on_entity(self, |world, library, entity| {
-            let text = name.to_string();
-            let Some(id) = library.attribute_id(&text) else {
-                report(&["GAS_Core: no attribute is named ", &text]);
+            let Some(id) = names::attribute(library, name) else {
+                report(&["GAS_Core: no attribute is named ", &name.to_string()]);
                 return false;
             };
             let held = world.attributes(entity);
@@ -323,12 +303,11 @@ impl AbilitySystemComponent {
         work: impl FnOnce(&mut World, gas_core::identity::AbilityHandle) -> bool,
     ) -> bool {
         on_entity(self, |world, library, entity| {
-            let text = name.to_string();
-            let Some(definition) = library.find_ability(&text) else {
-                report(&["GAS_Core: no ability is named ", &text]);
+            let Some(definition) = names::ability(library, name) else {
+                report(&["GAS_Core: no ability is named ", &name.to_string()]);
                 return false;
             };
-            let held = world.first_grant(entity, definition);
+            let held = world.first_grant(entity, &definition);
             held.is_some_and(|handle| work(world, handle))
         })
     }

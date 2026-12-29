@@ -3,10 +3,11 @@
 
 use super::{SEVERAL, Tables, count, field};
 
-use crate::rows::{Rows, rows, text, whole};
-use crate::written::{GAME, Wrong, declares};
+use crate::gather::GAME;
+use crate::rows::{Rows, rows};
+use crate::written::{Wrong, declares};
 use visual::semantic::{
-    Act, Beat, Check, Held, Symbols, TreeScore, TreeState, TreeTask, TreeValue,
+    Act, Beat, Check, Held, RowRef, Symbols, TreeScore, TreeState, TreeTask, TreeValue,
 };
 
 /// The key of each event the game names by row alone, made by the one function
@@ -40,8 +41,7 @@ pub(super) fn local_events(held: &Tables<'_>) -> String {
 pub(crate) fn local_rows(symbols: &Symbols) -> Option<Vec<bool>> {
     let held = super::tables(symbols).ok().flatten()?;
     // With no table of its game, a document whose numbers name no row is source only.
-    if !declares(symbols, &GAME)
-        && (admit(symbols, &held).is_err() || admit_trees(symbols).is_err())
+    if !declares(symbols, GAME) && (admit(symbols, &held).is_err() || admit_trees(symbols).is_err())
     {
         return None;
     }
@@ -58,7 +58,8 @@ fn size(held: &Option<Rows<'_>>) -> usize {
 }
 
 /// Every number a dialogue uses stands for a row of the table it names: a tag, an ability, an
-/// item, a quest or an attribute. Attributes count from one, the rest from zero.
+/// item, a quest or an attribute. Attributes count from one, the rest from zero. A row named
+/// by name is checked where it is given its number.
 pub(super) fn admit(symbols: &Symbols, held: &Tables<'_>) -> Result<(), Wrong> {
     let sizes = Sizes {
         tags: size(&held.tags),
@@ -110,7 +111,7 @@ pub(crate) fn admit_trees(symbols: &Symbols) -> Result<(), Wrong> {
         }
         tree.variables
             .iter()
-            .try_for_each(|held| sizes.read(held.start))
+            .try_for_each(|held| sizes.read(&held.start))
             .map_err(|lack| Wrong::tree(lack.of_state(), content.id))?;
     }
     Ok(())
@@ -160,8 +161,10 @@ struct Sizes {
     attributes: usize,
 }
 
-fn within(key: u32, of: usize) -> bool {
-    usize::try_from(key).is_ok_and(|key| key < of)
+/// A number below the number of rows of its table.
+fn within(row: &RowRef, of: usize) -> bool {
+    row.number()
+        .is_none_or(|key| usize::try_from(key).is_ok_and(|key| key < of))
 }
 
 fn found(ok: bool, lack: Lack) -> Result<(), Lack> {
@@ -170,33 +173,31 @@ fn found(ok: bool, lack: Lack) -> Result<(), Lack> {
 
 impl Sizes {
     fn state(&self, state: &TreeState) -> Result<(), Lack> {
-        self.check(state.asks)?;
-        if let TreeScore::Attribute(row) = state.score {
-            found(
-                row >= 1 && within(row, self.attributes + 1),
-                Lack::Attribute,
-            )?;
+        self.check(&state.asks)?;
+        if let TreeScore::Attribute(row) = &state.score {
+            self.attribute(row)?;
         }
         state.tasks.iter().try_for_each(|task| match task {
-            TreeTask::Do(act) => self.act(*act),
-            TreeTask::Aim { ability, event, .. } => self
-                .act(Act::ActivateAbility(*ability))
-                .and_then(|()| self.act(Act::SendEvent(*event))),
+            TreeTask::Do(act) => self.act(act),
+            TreeTask::Aim { ability, event, .. } => {
+                found(within(ability, self.abilities), Lack::Ability)?;
+                found(within(event, self.tags), Lack::Tag)
+            }
             _ => Ok(()),
         })
     }
 
+    /// Attributes count from one.
+    fn attribute(&self, row: &RowRef) -> Result<(), Lack> {
+        let counted = row.number() != Some(0) && within(row, self.attributes + 1);
+        found(counted, Lack::Attribute)
+    }
+
     /// The rows a variable read from the game names are there.
-    fn read(&self, value: TreeValue) -> Result<(), Lack> {
-        let attribute = |row: u32| {
-            found(
-                row >= 1 && within(row, self.attributes + 1),
-                Lack::Attribute,
-            )
-        };
+    fn read(&self, value: &TreeValue) -> Result<(), Lack> {
         match value {
-            TreeValue::Attribute(row) => attribute(row),
-            TreeValue::Ratio(of, over) => attribute(of).and_then(|()| attribute(over)),
+            TreeValue::Attribute(row) => self.attribute(row),
+            TreeValue::Ratio(of, over) => self.attribute(of).and_then(|()| self.attribute(over)),
             TreeValue::Items(row) => found(within(row, self.items), Lack::Item),
             TreeValue::Ready(row) => found(within(row, self.abilities), Lack::Ability),
             TreeValue::Flag(_)
@@ -209,17 +210,17 @@ impl Sizes {
 
     fn beat(&self, beat: &Beat) -> Result<(), Lack> {
         match beat {
-            Beat::Do { act, .. } => self.act(*act),
-            Beat::Branch { check, .. } => self.check(*check),
+            Beat::Do { act, .. } => self.act(act),
+            Beat::Branch { checks, .. } => checks.iter().try_for_each(|check| self.check(check)),
             Beat::Offer { options } => options
                 .iter()
-                .flat_map(|offer| [offer.shown, offer.usable])
+                .flat_map(|offer| offer.shown.iter().chain(&offer.usable))
                 .try_for_each(|check| self.check(check)),
             _ => Ok(()),
         }
     }
 
-    fn act(&self, act: Act) -> Result<(), Lack> {
+    fn act(&self, act: &Act) -> Result<(), Lack> {
         match act {
             Act::SendEvent(key) | Act::AddTag(key) | Act::RemoveTag(key) | Act::PlayCue(key) => {
                 found(within(key, self.tags), Lack::Tag)
@@ -239,50 +240,13 @@ impl Sizes {
         }
     }
 
-    fn check(&self, check: Check) -> Result<(), Lack> {
+    fn check(&self, check: &Check) -> Result<(), Lack> {
         match check {
             Check::Always | Check::Number { .. } => Ok(()),
             Check::Tag { key } => found(within(key, self.tags), Lack::Tag),
             Check::Item { key, .. } => found(within(key, self.items), Lack::Item),
             Check::Quest { key, .. } => found(within(key, self.quests), Lack::Quest),
-            Check::Attribute { key, .. } => found(
-                key >= 1 && within(key, self.attributes + 1),
-                Lack::Attribute,
-            ),
+            Check::Attribute { key, .. } => self.attribute(key),
         }
     }
-}
-
-/// The rows the quests name, each in its table: a game that lacks one could not load its
-/// content. Their other fields are admitted where the quests are written.
-pub(super) fn quest_rows(symbols: &Symbols, held: &Tables<'_>) -> Result<(), &'static str> {
-    let wrong = "A field of a quest table has the wrong kind of value.";
-    if let Some(quests) = rows(symbols, "Quest", SEVERAL)? {
-        for row in quests.rows {
-            let name = text(quests.structure, &row.value, "Reward", wrong)?;
-            let lacks = "A quest names a reward that is not in the table of rewards.";
-            held.listed(&held.rewards, name, lacks)?;
-        }
-    }
-    let event = "A quest names an event that is not in the table of events.";
-    let level = "A quest names a level that is not in the table of levels.";
-    // The field that says what a row names, and whether its first value names a quest.
-    for (table, field, of_quest) in [
-        ("Objective", "Goal", false),
-        ("Requirement", "Kind", true),
-        ("Failure", "Kind", false),
-    ] {
-        let Some(named) = rows(symbols, table, SEVERAL)? else {
-            continue;
-        };
-        for row in named.rows {
-            let name = text(named.structure, &row.value, "Name", wrong)?;
-            match whole(named.structure, &row.value, field, wrong)? {
-                0 if of_quest => {}
-                0 => held.listed(&held.events, name, event)?,
-                _ => held.listed(&held.levels, name, level)?,
-            }
-        }
-    }
-    Ok(())
 }

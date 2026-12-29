@@ -408,13 +408,16 @@ fn with_tree() -> Made<Generated> {
         state.tags.push("State.Open".into());
         state.tasks.push(TreeTask::Game("Light".into()));
         state.asks = Check::Item {
-            key: 0,
+            key: "herb".into(),
             at_least: 1,
         };
+        state.tasks.push(TreeTask::Do(Act::TakeItem {
+            key: "herb".into(),
+            count: 1,
+        }));
         state
             .tasks
-            .push(TreeTask::Do(Act::TakeItem { key: 0, count: 1 }));
-        state.tasks.push(TreeTask::Do(Act::QuestEvent(101)));
+            .push(TreeTask::Do(Act::QuestEvent("rang".into())));
         state.tasks.push(TreeTask::Talk(Some(smith)));
         state.tasks.push(TreeTask::Query(Some(asked), None));
         state.rules.push(TreeRule {

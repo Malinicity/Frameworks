@@ -1,9 +1,10 @@
-//! The engine's node of what a state or a layer plays, and the layers over the
-//! states: a `Blend2` or an `Add2` each, filtered to its tracks.
+//! The engine's node of what a state or a layer plays, and the blend tree over
+//! the states: a `Blend2` or an `Add2` for each layer, filtered to its tracks,
+//! and the speed of the whole machine over them all.
 
 use super::super::ty;
 use super::super::writer::Writer;
-use super::{CLIP, marks};
+use super::{CLIP, marks, pace};
 use crate::ir::Machine;
 use visual::semantic::{
     AnimationLayer, AnimationMotion, BlendAxes, BlendPoint, BlendSync, LayerWeight,
@@ -16,8 +17,11 @@ const LINE_TYPES: &str = "godot::classes::animation_node_blend_space_1d";
 const PLANE_TYPES: &str = "godot::classes::animation_node_blend_space_2d";
 const REPLACE: &str = "godot::classes::AnimationNodeBlend2";
 const ADD: &str = "godot::classes::AnimationNodeAdd2";
+/// Plays a clip from its end to its start, so it starts there and ends at its
+/// start, as the engine counts the end of what a node plays.
+const BACKWARD: &str = "godot::classes::animation_node_animation::PlayMode::BACKWARD";
 
-/// The name of the state machine in the blend tree of a machine with layers.
+/// The name of the state machine in a blend tree over it.
 pub(super) const STATES: &str = "states";
 
 /// The parameter of the tree that says how much of `layer` is seen.
@@ -31,9 +35,12 @@ pub(super) fn amount(layer: &AnimationLayer) -> String {
 }
 
 /// The lines that make `local` the node of one clip.
-fn clip(w: &mut Writer, local: &str, clip: &str) {
+fn clip(w: &mut Writer, local: &str, (clip, reversed): (&str, bool)) {
     w.line(&["let mut ", local, " = ", CLIP, "::new_gd();"].concat());
     w.line(&[local, ".set_animation(", &ty::quoted(clip), ");"].concat());
+    if reversed {
+        w.line(&[local, ".set_play_mode(", BACKWARD, ");"].concat());
+    }
 }
 
 fn place(point: &BlendPoint, plane: bool) -> String {
@@ -47,15 +54,16 @@ fn place(point: &BlendPoint, plane: bool) -> String {
 }
 
 /// The lines that make `local` the node of `motion`, each clip of it by the
-/// name that `named` gives for its place among them.
+/// name that `named` gives for its place among them, played backwards when
+/// `reversed`.
 pub(super) fn node(
     w: &mut Writer,
     local: &str,
-    motion: &AnimationMotion,
+    (motion, reversed): (&AnimationMotion, bool),
     named: &dyn Fn(usize, &str) -> String,
 ) {
     let space = match motion {
-        AnimationMotion::Clip(held) => return clip(w, local, &named(0, held)),
+        AnimationMotion::Clip(held) => return clip(w, local, (&named(0, held), reversed)),
         AnimationMotion::Space(space) => space,
         // An alias is no node of the engine: it is told by who leaves from it.
         AnimationMotion::Alias(_) => return,
@@ -65,7 +73,7 @@ pub(super) fn node(
     w.line(&["let mut ", local, " = ", kind, "::new_gd();"].concat());
     for (index, point) in space.points.iter().enumerate() {
         w.open("{");
-        clip(w, "point", &named(index, &point.clip));
+        clip(w, "point", (&named(index, &point.clip), reversed));
         let at = place(point, plane);
         w.line(&[local, ".add_blend_point(&point, ", &at, ");"].concat());
         w.close("}");
@@ -148,7 +156,8 @@ fn branch_of(w: &mut Writer, list: &str, (path, bone): (&str, &str), site: &str)
     w.close("}");
 }
 
-/// The lines that put the layers over `machine` in a blend tree, `root`.
+/// The lines that put `machine`, the layers over it and its speed in a blend
+/// tree, `root`.
 pub(super) fn layers(w: &mut Writer, machine: &Machine, marks: &[marks::Marked<'_>]) {
     w.line(&["let mut root = ", TREE_ROOT, "::new_gd();"].concat());
     let states = ty::quoted(STATES);
@@ -159,16 +168,22 @@ pub(super) fn layers(w: &mut Writer, machine: &Machine, marks: &[marks::Marked<'
         let (local, over) = (["l", &id].concat(), ["b", &id].concat());
         let (played, blend) = (["layer", &id].concat(), ["blend", &id].concat());
         let (played, blend_name) = (ty::quoted(&played), ty::quoted(&blend));
-        node(w, &local, &layer.motion, &|point, clip| {
+        // A layer has no speed of its own.
+        node(w, &local, (&layer.motion, false), &|point, clip| {
             marks::played(marks, layer.id, point, clip)
         });
         w.line(&["root.add_node(", &played, ", &", &local, ");"].concat());
         let kind = if layer.additive { ADD } else { REPLACE };
-        w.line(&["let mut ", &over, " = ", kind, "::new_gd();"].concat());
+        let filtered = !layer.tracks.is_empty() || !layer.branches.is_empty();
+        let set = if layer.sync || filtered {
+            "let mut "
+        } else {
+            "let "
+        };
+        w.line(&[set, &over, " = ", kind, "::new_gd();"].concat());
         if layer.sync {
             w.line(&[&over, ".set_use_sync(true);"].concat());
         }
-        let filtered = !layer.tracks.is_empty() || !layer.branches.is_empty();
         if filtered {
             w.line(&[&over, ".set_filter_enabled(true);"].concat());
         }
@@ -195,7 +210,14 @@ pub(super) fn layers(w: &mut Writer, machine: &Machine, marks: &[marks::Marked<'
         }
         below = blend;
     }
-    let below = ty::quoted(&below);
+    let mut below = ty::quoted(&below);
+    if machine.speed_parameter.is_some() {
+        let speed = ty::quoted(pace::SPEED);
+        let node = [&speed, ", &", pace::SCALE, "::new_gd()"].concat();
+        w.line(&["root.add_node(", &node, ");"].concat());
+        w.line(&["root.connect_node(", &speed, ", 0, ", &below, ");"].concat());
+        below = speed;
+    }
     w.line(&["root.connect_node(\"output\", 0, ", &below, ");"].concat());
 }
 

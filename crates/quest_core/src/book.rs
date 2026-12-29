@@ -2,6 +2,12 @@
 //! up by key so that an input touches only the quests that name it.
 
 use crate::ids::{EventKey, LevelKey, MAX_OBJECTIVES, QuestId, RewardId};
+use snapshot::{Moved, Names};
+
+mod naming;
+mod text;
+
+pub use text::QuestText;
 
 /// How the objectives of a quest are taken.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -93,7 +99,7 @@ pub(crate) struct Hook {
     pub objective: u8,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Book {
     pub(crate) quests: Vec<QuestDef>,
     pub(crate) by_event: ByEvent<Hook>,
@@ -104,16 +110,22 @@ pub struct Book {
     pub(crate) repeatable: Vec<u32>,
     pub(crate) level_keys: usize,
     schema: u64,
+    pub(crate) quest_names: Names<QuestId>,
+    pub(crate) level_names: Names<LevelKey>,
+    objective_names: Vec<Names<u8>>,
+    pub(crate) moved_objectives: Moved,
+    texts: text::Texts,
 }
 
 impl Book {
-    /// The signature of the content this book was built for; zero when it has none.
+    /// The signature of the content this book was built for; zero when it has none. Only a
+    /// journal of the earlier form, which names nothing, is checked against it.
     #[must_use]
     pub const fn schema(&self) -> u64 {
         self.schema
     }
 
-    /// The same book bound to the signature of its content, which saves are checked against.
+    /// The same book bound to the signature of its content.
     #[must_use]
     pub const fn with_schema(mut self, schema: u64) -> Self {
         self.schema = schema;
@@ -145,7 +157,7 @@ pub struct BookBuilder {
 /// What waits for an event, by key. The keys of gameplay tags are small numbers and those of the
 /// game's own events carry a high bit with their row, so each kind has its own dense list: a key
 /// never sizes a list by its value.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct ByEvent<T> {
     tags: Vec<Vec<T>>,
     local: Vec<Vec<T>>,

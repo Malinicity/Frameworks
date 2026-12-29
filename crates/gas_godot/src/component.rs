@@ -7,6 +7,7 @@ use crate::relay::Relay;
 use crate::report::report;
 use crate::{GasGrant, GasNotice, actor, library, with_world};
 use gas_core::attributes::Profile;
+use gas_core::effects::EffectSpec;
 use gas_core::identity::EntityId;
 use gas_core::library::Library;
 use gas_core::world::{ActorInfo, Derived, EntitySetup, SpawnError, World};
@@ -14,7 +15,7 @@ use godot::classes::node::InternalMode;
 use godot::classes::notify::NodeNotification;
 use godot::classes::{Engine, INode, Node};
 use godot::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 fn refusal(error: SpawnError) -> &'static str {
@@ -33,6 +34,21 @@ pub enum CompatibilityProfile {
     Native,
     ChannelFolded,
 }
+
+/// In which frames of the engine the time of an entity passes, as the process
+/// callback of a `Timer`.
+#[derive(GodotConvert, Var, Export, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[godot(via = i64)]
+pub enum ProcessCallback {
+    #[default]
+    Idle,
+    Physics,
+}
+
+/// What tells the physics frames apart from the process frames, which the
+/// engine counts from the same start: the world shares a budget among the
+/// updates of one frame.
+const PHYSICS_FRAMES: u64 = 1 << 63;
 
 #[derive(GodotClass)]
 #[class(init, base=Node)]
@@ -54,9 +70,14 @@ pub struct AbilitySystemComponent {
     generic_cancel_input_id: i64,
     #[export]
     compatibility_profile: CompatibilityProfile,
+    /// Effects, cooldowns, tasks and delayed commands advance on these frames.
+    #[export]
+    process_callback: ProcessCallback,
     entity: Option<EntityId>,
     /// Who puts things on the entity that it brings again by itself.
     brought: RefCell<Vec<Brought>>,
+    /// The spec of the last application with caller values, kept for the room of its list.
+    pub(crate) spare: Cell<Option<EffectSpec>>,
 }
 
 /// Names what one system has put on an entity and brings again after a load, so that a save
@@ -242,17 +263,23 @@ impl AbilitySystemComponent {
         let Some(entity) = self.entity else {
             return;
         };
-        let frame = Engine::singleton().get_process_frames();
+        let engine = Engine::singleton();
+        // What is only shown follows the frames drawn, whatever advances it.
+        let shown = engine.get_process_frames();
+        let frame = match self.process_callback {
+            ProcessCallback::Idle => shown,
+            ProcessCallback::Physics => engine.get_physics_frames() | PHYSICS_FRAMES,
+        };
         // Handlers reached from here may call this node back.
         let _guard = self.base_mut();
-        crate::cues::tick(frame);
+        crate::cues::tick(shown);
         // A refused step is an update from inside another one.
         if let Err(error) = with_world(|world| world.advance(entity, delta, Some(frame))) {
             report(&["GAS_Core: ", error.reason()]);
         }
         // The world is at no work here: what the inspector asks can be read.
         #[cfg(debug_assertions)]
-        crate::inspect::look(frame);
+        crate::inspect::look(shown);
     }
 
     fn finish(&mut self) {
@@ -273,7 +300,15 @@ impl INode for AbilitySystemComponent {
     }
 
     fn process(&mut self, delta: f64) {
-        self.step(delta);
+        if self.process_callback == ProcessCallback::Idle {
+            self.step(delta);
+        }
+    }
+
+    fn physics_process(&mut self, delta: f64) {
+        if self.process_callback == ProcessCallback::Physics {
+            self.step(delta);
+        }
     }
 
     fn on_notification(&mut self, what: NodeNotification) {

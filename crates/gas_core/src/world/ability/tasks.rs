@@ -7,7 +7,7 @@ use super::{
 };
 use crate::identity::{AbilityHandle, ActivationId, EntityId, TaskId};
 use crate::signals::TargetData;
-use crate::world::{Notice, World};
+use crate::world::{Notice, World, lend};
 use std::rc::Rc;
 
 /// Wakes that keep raising wakes stop here, and so does a repeat that fell
@@ -200,6 +200,7 @@ impl World {
             Some(group) => self.member_settled(group, id, Outcome::Succeeded, payload),
             None => self.deliver(&task, Outcome::Succeeded, payload),
         }
+        self.recycle_task(task);
     }
 
     /// Tell what a task saw without ending it. A member of a group says
@@ -234,6 +235,7 @@ impl World {
             None if tell => self.deliver(&task, outcome, Payload::None),
             None => {}
         }
+        self.recycle_task(task);
     }
 
     pub(super) fn stop(&mut self, task: &Waiting, reason: CancelReason) {
@@ -320,6 +322,8 @@ impl World {
                 instance.flushing = false;
             }
         }
+        // What nobody kept of a winner is let go, with the events and specs it holds.
+        self.scratch.winners.release(|seen| *seen = Payload::None);
         if cycling {
             self.emit(handle.entity(), Notice::TriggerCycle);
         }
@@ -368,7 +372,7 @@ impl World {
         let ours =
             |task: &Waiting| task.handle == handle && index.is_none_or(|index| task.index == index);
         // All of them leave first, so that no group reacts to a member.
-        let mut taken = Vec::new();
+        let mut taken = lend(&mut self.scratch.stopped);
         if let Some(held) = self.entity_mut(entity) {
             let mut position = 0;
             while let Some(task) = held.abilities.tasks.get(position) {
@@ -387,6 +391,10 @@ impl World {
                 self.stop(task, reason);
             }
         }
+        for task in taken.drain(..) {
+            self.recycle_task(task);
+        }
+        self.scratch.stopped.push(taken);
     }
 
     /// Finish a task from outside: the answer it was waiting for.

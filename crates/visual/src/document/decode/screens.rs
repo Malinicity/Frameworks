@@ -7,9 +7,9 @@ use super::symbols::identity;
 use super::{admit, reserve};
 use crate::graph::{Float, SymbolId};
 use crate::semantic::{
-    Content, Edges, Extent, FocusMode, Held, MAX_WIDGET_NODES, MouseFilter, PartId, SizeFlags,
-    Sizing, Symbols, TextureFile, ThemeFile, ValueRange, Widget, WidgetClass, WidgetNode,
-    WidgetSide, WidgetSignal,
+    Content, Edges, Extent, FocusMode, Held, MAX_WIDGET_ITEMS, MAX_WIDGET_NODES, Margins,
+    MouseFilter, PartId, ScrollBar, SizeFlags, Sizing, Symbols, TextureFile, ThemeFile, ValueRange,
+    Widget, WidgetClass, WidgetNode, WidgetSide, WidgetSignal,
 };
 
 mod animation;
@@ -201,6 +201,63 @@ fn property(
         "instance" => {
             once(16)?;
             node.widget = Some(SymbolId::new(line.parse()?));
+        }
+        "columns" => {
+            once(17)?;
+            node.settings.columns = line.parse()?;
+        }
+        "bars" => {
+            once(18)?;
+            let across = ScrollBar::of(line.word()?).ok_or(malformed)?;
+            let down = ScrollBar::of(line.word()?).ok_or(malformed)?;
+            node.settings.bars = (across, down);
+        }
+        "follow_focus" => {
+            once(19)?;
+            node.settings.follow_focus = true;
+        }
+        "step" => {
+            once(20)?;
+            node.settings.step = Some(number(line)?);
+        }
+        "margins" => {
+            once(21)?;
+            node.settings.margins = Margins {
+                left: line.parse()?,
+                top: line.parse()?,
+                right: line.parse()?,
+                bottom: line.parse()?,
+            };
+        }
+        "item" => {
+            admit(line, node.settings.items.len(), MAX_WIDGET_ITEMS)?;
+            let text = line.text()?.into();
+            reserve(&mut node.settings.items, line.number())?;
+            node.settings.items.push(text);
+        }
+        "title" => {
+            once(22)?;
+            node.settings.title = line.text()?.into();
+        }
+        "placeholder" => {
+            once(23)?;
+            node.settings.placeholder = line.text()?.into();
+        }
+        "cell" => {
+            once(24)?;
+            node.settings.cell = Some(line.parse()?);
+        }
+        "pressed" => {
+            once(25)?;
+            node.settings.pressed = true;
+        }
+        "selected" => {
+            once(26)?;
+            node.settings.selected = line.parse()?;
+        }
+        "tab" => {
+            once(27)?;
+            node.settings.tab = Some(part(line)?);
         }
         "focus" => {
             let side = WidgetSide::of(line.word()?).ok_or(malformed)?;

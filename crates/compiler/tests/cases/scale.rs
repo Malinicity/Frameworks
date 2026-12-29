@@ -1,9 +1,9 @@
 //! How the compiler's time and output grow with the size of a document.
 
 use super::support::{Fixture, Made, Outcome, port};
-use compiler::{Input, Reason, compile};
+use compiler::{Bound, Input, Origin, Reason, compile};
 use std::time::Instant;
-use visual::authoring::Authoring;
+use visual::authoring::{Authoring, Refactor};
 use visual::graph::{DataType, Kind, Literal, Pin};
 
 const LINKS: usize = 300;
@@ -147,7 +147,49 @@ fn a_shared_value_that_would_be_written_twice_per_level_is_refused() -> Outcome 
     let refusal = compile(&Input::capture(&fixture.authoring, |_| None)?).err();
     let told = refusal.ok_or("it compiled")?;
     let refusal = told.all().first().ok_or("nothing was said")?;
-    assert_eq!(refusal.reason, Reason::TooLarge);
+    assert!(matches!(refusal.reason, Reason::TooLarge(_)));
     assert!(refusal.origin.is_some(), "{refusal}");
+    Ok(())
+}
+
+/// A method that waits `waits` times, adding to a member between the waits.
+fn waiting(waits: usize) -> Made<Fixture> {
+    let mut fixture = Fixture::new(9)?;
+    let class = fixture.class("Patient")?;
+    let int = DataType::Integer;
+    let held = fixture.member(class, "held", int, Literal::Integer(1))?;
+    let go = fixture.declare(&Refactor::CreateSignal { owner: Some(class) })?;
+    let graph = fixture.method(class, "host", vec![], vec![])?.graph;
+    let handler = fixture.place_in(graph, Kind::Handler(go))?;
+    let mut ran = (handler, Pin::Next);
+    for _ in 0..waits {
+        let delay = fixture.place_in(graph, Kind::Delay)?;
+        fixture.connect_in(graph, ran, (delay, Pin::Enter))?;
+        let get = fixture.place_in(graph, Kind::Get(held))?;
+        let add = fixture.place_in(graph, Kind::AddInteger)?;
+        fixture.connect_in(graph, (get, Pin::Value), (add, Pin::Left))?;
+        fixture.connect_in(graph, (get, Pin::Value), (add, Pin::Right))?;
+        let save = fixture.place_in(graph, Kind::Set(held))?;
+        fixture.connect_in(graph, (add, Pin::Result), (save, Pin::Value))?;
+        fixture.connect_in(graph, (delay, Pin::Completed), (save, Pin::Enter))?;
+        ran = (save, Pin::Next);
+    }
+    Ok(fixture)
+}
+
+#[test]
+fn a_bound_that_is_passed_is_named_and_placed() -> Outcome {
+    assert!(lines(&waiting(200)?).is_ok());
+    let fixture = waiting(300)?;
+    let refusal = compile(&Input::capture(&fixture.authoring, |_| None)?).err();
+    let told = refusal.ok_or("it compiled")?;
+    let refusal = told.all().first().ok_or("nothing was said")?;
+    assert_eq!(refusal.reason, Reason::TooLarge(Bound::Chain));
+    let said = refusal.to_string();
+    assert!(said.contains("512 execution nodes"), "{said}");
+    assert!(
+        matches!(refusal.origin, Some(Origin::Node { .. })),
+        "{said}"
+    );
     Ok(())
 }

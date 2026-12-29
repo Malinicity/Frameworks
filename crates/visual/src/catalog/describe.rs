@@ -18,7 +18,7 @@ pub enum Type {
 }
 
 impl Type {
-    const fn is_collection(&self) -> bool {
+    pub const fn is_collection(&self) -> bool {
         match self {
             Self::List(_) | Self::Map(..) => true,
             Self::Plain(ty) => {

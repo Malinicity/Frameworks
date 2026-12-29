@@ -95,3 +95,18 @@ pub fn program() -> Made<Generated> {
     fixture.connect_in(graph, (two, rest.pins.1), (up, Pin::Enter))?;
     Ok(compile(&Input::capture(&fixture.authoring, |_| None)?)?)
 }
+
+#[test]
+fn an_emission_asks_for_a_receiver_before_it_builds_anything() -> Outcome {
+    let generated = program()?;
+    let mut files = generated.files.iter();
+    let functions = files.find(|file| file.path == "src/functions.rs");
+    let text = &functions.ok_or("no functions.rs")?.text;
+    let asks = text.find("if object.has_connections(&support::name(\"go\")) {");
+    let sends = text.find("object.emit_signal(&support::name(\"go\")");
+    assert!(asks.is_some() && asks < sends, "{text}");
+    // Blocked signals are refused with nobody connected too.
+    let blocked = text.find("} else if object.is_blocking_signals() {");
+    assert!(sends < blocked, "{text}");
+    Ok(())
+}

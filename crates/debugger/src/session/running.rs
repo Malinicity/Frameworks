@@ -52,6 +52,15 @@ impl Session {
             }
             self.held = None;
             let event = self.wait_event(deadline)?;
+            if let Ev::Hit(at) = event
+                && self.returned_to(at)?
+            {
+                // Its own step can be reported while the other gets off.
+                if single && self.held.is_some_and(|now| now.focus != held.focus) {
+                    self.aside.get_or_insert((held.focus, false));
+                }
+                continue;
+            }
             if single || !over || !matches!(event, Ev::Step) {
                 return Ok(event);
             }
@@ -66,6 +75,37 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// The instruction `thread` was getting off a trap to run, at `address`,
+    /// raised instead: when a handler of the process comes back to run it,
+    /// that is the same arrival.
+    pub(super) fn raised(&mut self, thread: u32, address: u64) -> Result<(), Error> {
+        let passing = self.passing.as_ref();
+        if passing.is_some_and(|passing| passing.address == address) {
+            let rsp = sys::registers(thread)?.rsp;
+            self.interrupted.push((thread, address, rsp));
+        }
+        Ok(())
+    }
+
+    /// Whether the thread that hit the trap at `address` is one an exception
+    /// took away from it, back from the handler. The stack tells its return
+    /// from a new arrival of a deeper call, and the trap flag from a later call
+    /// at the same depth: it was set to get off the trap, a handler that makes
+    /// the instruction again restores it with the rest, and one that went
+    /// elsewhere has spent it on another instruction or unwound without it.
+    fn returned_to(&mut self, address: u64) -> Result<bool, Error> {
+        if self.interrupted.is_empty() {
+            return Ok(false);
+        }
+        let thread = self.held.ok_or(Error::NotStopped)?.focus;
+        let regs = self.registers()?;
+        let now = (thread, address, regs.rsp);
+        let awaited = self.interrupted.len();
+        // Return or new arrival, nothing is awaited at this place any more.
+        self.interrupted.retain(|held| *held != now);
+        Ok(self.interrupted.len() < awaited && regs.eflags & TRAP != 0)
     }
 
     /// Set the held thread going: `over` the trap it stands on, for one
@@ -141,7 +181,7 @@ impl Session {
     }
 
     /// Lift the trap at `address` for `thread` alone.
-    fn pass(&mut self, thread: u32, address: u64) -> Result<(), Error> {
+    pub(super) fn pass(&mut self, thread: u32, address: u64) -> Result<(), Error> {
         let passing = self.passing.insert(Passing {
             thread,
             address,

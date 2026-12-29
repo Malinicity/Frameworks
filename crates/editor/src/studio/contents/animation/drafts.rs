@@ -12,13 +12,13 @@ use visual::semantic::{
 const FADE: f64 = 0.2;
 const NOT_A_PRIORITY: &str = "Write a whole number from 0 to 255";
 
-pub(super) const fn draft(held: &AnimationTransition) -> TransitionDraft {
+pub(super) fn draft(held: &AnimationTransition) -> TransitionDraft {
     TransitionDraft {
         from: held.from,
         to: held.to,
         fade: held.fade,
         priority: held.priority,
-        condition: held.condition,
+        when: held.when.clone(),
     }
 }
 
@@ -63,7 +63,7 @@ pub(super) fn joining(machine: &Animation, chosen: Chosen<'_>) -> Option<Transit
         to,
         fade: Float::new(FADE)?,
         priority: 0,
-        condition: AnimationCondition::AtEnd,
+        when: vec![AnimationCondition::AtEnd],
     })
 }
 
@@ -107,7 +107,12 @@ pub(super) fn written(
             name: held.name.clone(),
             start: ParameterValue::Number(number(text)?),
         },
-        (Typed::Against, _) => return rules::compared(text, chosen),
+        (Typed::Speed, Chosen::State(held)) => AnimationEdit::SetSpeed {
+            state: held.id,
+            speed: number(text)?,
+            parameter: held.speed_parameter,
+        },
+        (Typed::Against(at), _) => return rules::compared(at, text, chosen),
         _ => return motion::written(part, text, machine, chosen),
     }))
 }
