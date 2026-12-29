@@ -1611,7 +1611,7 @@ place 7 0 0
 place 8 0 0
 end graph
 graph 15 "OptionEntry.update"
-counters nodes=26 edges=39 frames=0
+counters nodes=27 edges=42 frames=0
 node 0 entry=189 character
 node 1 this:144 character
 node 2 get=159 character
@@ -1623,9 +1623,6 @@ node 8 break=4 character
 node 9 to-name:string character
 node 10 call=522 character
 node 11 call=36 character
-node 12 concatenate:string character with right  string ": < "
-node 13 concatenate:string character
-node 14 concatenate:string character with right  string " >"
 node 15 set=267 character
 node 16 get=155 character
 node 17 get=156 character
@@ -1637,6 +1634,7 @@ node 22 call=42 character
 node 23 select:string character with true  string "..."
 node 24 set=267 character
 node 25 switch=563 character
+node 26 text-of:2 character with value  string "{0}: < {1} >"
 edge 3 4.value -> 5.target
 edge 5 5.value -> 11.target
 edge 6 3.value -> 11.p37
@@ -1645,13 +1643,8 @@ edge 8 7.result -> 8.value
 edge 9 8.p6 -> 9.value
 edge 10 9.result -> 10.p519
 edge 11 1.value -> 10.target
-edge 12 10.p521 -> 12.left
-edge 13 12.result -> 13.left
-edge 14 11.p38 -> 13.right
-edge 15 13.result -> 14.left
 edge 16 11.next -> 15.enter
 edge 17 1.value -> 15.target
-edge 18 14.result -> 15.value
 edge 19 4.value -> 16.target
 edge 20 4.value -> 17.target
 edge 21 16.value -> 19.left
@@ -1672,6 +1665,9 @@ edge 36 0.next -> 25.enter
 edge 37 2.value -> 25.value
 edge 38 25.p564 -> 11.enter
 edge 39 25.p566 -> 22.enter
+edge 40 10.p521 -> 26.#0
+edge 41 11.p38 -> 26.#1
+edge 42 26.result -> 15.value
 layout
 place 0 80 120
 place 1 0 0
@@ -1684,9 +1680,6 @@ place 8 0 0
 place 9 0 0
 place 10 0 0
 place 11 0 0
-place 12 0 0
-place 13 0 0
-place 14 0 0
 place 15 0 0
 place 16 0 0
 place 17 0 0
@@ -1698,9 +1691,10 @@ place 22 0 0
 place 23 0 0
 place 24 0 0
 place 25 300 -300
+place 26 0 0
 end graph
 graph 16 "OptionsMenu._input"
-counters nodes=50 edges=77 frames=0
+counters nodes=51 edges=80 frames=0
 node 0 entry=193 character
 node 1 get=155 character
 node 2 same:string character with right  string ""
@@ -1743,12 +1737,11 @@ node 39 call=122 character
 node 40 same:string character with right  string ""
 node 41 to-name:string character with value  string "Swapped with"
 node 42 call=522 character
-node 43 concatenate:string character with right  string " "
-node 44 concatenate:string character
 node 45 select:string character with true  string ""
 node 46 call=184 character
 node 48 call=554 character with p556  name "ui_cancel"
 node 49 call=554 character with p556  name "ui_confirm"
+node 50 text-of:2 character with value  string "{0} {1}"
 edge 1 1.value -> 2.left
 edge 2 2.result -> 3.condition
 edge 3 0.next -> 3.enter
@@ -1811,17 +1804,16 @@ edge 61 0.p192 -> 39.p124
 edge 62 39.p125 -> 40.left
 edge 63 41.result -> 42.p519
 edge 64 6.value -> 42.target
-edge 65 42.p521 -> 43.left
-edge 66 43.result -> 44.left
-edge 67 39.p125 -> 44.right
 edge 68 40.result -> 45.condition
-edge 69 44.result -> 45.false
 edge 70 39.next -> 46.enter
 edge 71 45.result -> 46.p185
 edge 74 36.next -> 48.enter
 edge 75 6.value -> 48.p555
 edge 76 46.next -> 49.enter
 edge 77 6.value -> 49.p555
+edge 78 42.p521 -> 50.#0
+edge 79 39.p125 -> 50.#1
+edge 80 50.result -> 45.false
 layout
 place 0 80 120
 place 1 0 0
@@ -1865,12 +1857,11 @@ place 39 0 0
 place 40 0 0
 place 41 0 0
 place 42 0 0
-place 43 0 0
-place 44 0 0
 place 45 0 0
 place 46 0 0
 place 48 1400 1480
 place 49 1400 1880
+place 50 0 0
 end graph
 graph 17 "OptionEntry._pressed"
 counters nodes=4 edges=3 frames=0

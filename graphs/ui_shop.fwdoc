@@ -1,8 +1,8 @@
 frameworks-document 20
 catalog core 1
 document 46d3d45727d8cdbdc0145bfcf07f8cd8
-graphs next=24
-symbols next=472
+graphs next=26
+symbols next=479
 library "UiShop"
 variable 206 class=199 mutable "tip" object=190 null
 variable 207 class=199 mutable "player" object=0 null
@@ -71,6 +71,15 @@ end function
 function 438 graph=22 owner=199
 end function
 function 439 graph=23 owner=199
+end function
+function 472 graph=24 owner=199 private
+input 473 "held" object=8 none
+input 474 "index" i64 0
+input 475 "grid" object=7 none
+input 476 "buying" bool false
+end function
+function 477 graph=25 owner=199 private
+output 478 "held" bool false
 end function
 struct 293 "ItemInfoRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=314
 field 294 "Kind" enum=250 none origin=315
@@ -1024,14 +1033,12 @@ layout
 place 0 80 120
 end graph
 graph 7 "ShopScreen.refresh"
-counters nodes=33 edges=35 frames=0
+counters nodes=35 edges=39 frames=0
 node 0 entry=219 character
 node 1 get=210 character
 node 2 call=371 character with p369  name "Gold"
 node 3 call=376 character with p374  i64 0
 node 4 call=354 character with p351  name "Gold" with p352  name ""
-node 5 concatenate:string character with right  string ": "
-node 6 concatenate:string character
 node 7 do:get-node:2 character with #0  path "Gold"
 node 8 do:error character with #0  string "UI: missing control Gold"
 node 9 set=377 character
@@ -1040,24 +1047,8 @@ node 11 do:error character with #0  string "UI: missing control Deal"
 node 12 get=379 character
 node 13 branch character
 node 14 return=219 character
-node 15 get=214 character
-node 16 branch character
-node 17 get=211 character
-node 18 get=212 character
-node 19 call=382 character
-node 20 show:name character
-node 21 get=215 character
-node 22 same:string character
-node 23 branch character
-node 24 call=239 character
-node 25 get=208 character
-node 26 get=212 character
-node 27 call=382 character
-node 28 show:name character
-node 29 get=215 character
-node 30 same:string character
-node 31 branch character
-node 32 call=239 character
+node 33 call=477 character
+node 34 text-of:2 character with value  string "{0}: {1}"
 edge 1 0.next -> 3.enter
 edge 2 3.next -> 7.enter
 edge 3 7.false -> 8.enter
@@ -1066,41 +1057,21 @@ edge 5 9.next -> 10.enter
 edge 6 10.false -> 11.enter
 edge 7 10.next -> 13.enter
 edge 8 13.false -> 14.enter
-edge 9 13.true -> 16.enter
-edge 10 16.true -> 23.enter
-edge 11 23.false -> 24.enter
-edge 12 16.false -> 31.enter
-edge 13 31.false -> 32.enter
 edge 14 1.value -> 2.target
 edge 15 2.p370 -> 3.p373
-edge 16 4.p353 -> 5.left
-edge 17 5.result -> 6.left
-edge 18 3.p375 -> 6.right
-edge 19 6.result -> 9.value
 edge 20 7.#0 -> 9.target
 edge 21 10.#0 -> 12.target
 edge 22 12.value -> 13.condition
-edge 23 15.value -> 16.condition
-edge 24 18.value -> 19.p380
-edge 25 17.value -> 19.target
-edge 26 19.p381 -> 20.value
-edge 27 20.result -> 22.left
-edge 28 21.value -> 22.right
-edge 29 22.result -> 23.condition
-edge 30 26.value -> 27.p380
-edge 31 25.value -> 27.target
-edge 32 27.p381 -> 28.value
-edge 33 28.result -> 30.left
-edge 34 29.value -> 30.right
-edge 35 30.result -> 31.condition
+edge 36 13.true -> 33.enter
+edge 37 4.p353 -> 34.#0
+edge 38 3.p375 -> 34.#1
+edge 39 34.result -> 9.value
 layout
 place 0 80 120
 place 1 260 0
 place 2 520 0
 place 3 780 0
 place 4 1040 0
-place 5 1300 0
-place 6 1560 0
 place 7 1820 0
 place 8 260 180
 place 9 520 180
@@ -1109,24 +1080,8 @@ place 11 1040 180
 place 12 1300 180
 place 13 1560 180
 place 14 1820 180
-place 15 260 360
-place 16 520 360
-place 17 780 360
-place 18 1040 360
-place 19 1300 360
-place 20 1560 360
-place 21 1820 360
-place 22 260 540
-place 23 520 540
-place 24 780 540
-place 25 1040 540
-place 26 1300 540
-place 27 1560 540
-place 28 1820 540
-place 29 260 720
-place 30 520 720
-place 31 780 720
-place 32 1040 720
+place 33 2600 120
+place 34 1560 0
 end graph
 graph 8 "ShopScreen.on_notice"
 counters nodes=5 edges=5 frames=0
@@ -1160,106 +1115,44 @@ place 1 260 0
 place 2 520 0
 end graph
 graph 10 "ShopScreen.shop_focused"
-counters nodes=40 edges=57 frames=0
+counters nodes=41 edges=62 frames=0
 node 0 entry=223 character
-node 1 do:get-node:6 character with #0  path "Deal"
-node 2 do:error character with #0  string "UI: missing control Deal"
-node 3 get=379 character
-node 4 branch character
-node 5 return=223 character
-node 31 call=417 character with p424  bool true
 node 32 get=211 character
-node 33 get=206 character
-node 34 get=209 character
-node 35 this:199 character
 node 36 do:get-node:7 character with #0  path "Shop"
 node 37 do:error character with #0  string "UI: missing control Shop"
-node 38 this:199 character
-node 39 call=432 character
-edge 1 0.next -> 1.enter
-edge 2 1.false -> 2.enter
-edge 3 1.next -> 4.enter
-edge 4 4.true -> 5.enter
-edge 14 1.#0 -> 3.target
-edge 15 3.value -> 4.condition
-edge 47 36.next -> 31.enter
+node 40 call=472 character with p476  bool true
 edge 48 36.false -> 37.enter
-edge 49 33.value -> 31.p418
-edge 50 35.value -> 31.p419
-edge 51 34.value -> 31.p420
-edge 52 32.value -> 31.p421
-edge 53 0.p224 -> 31.p422
-edge 54 36.#0 -> 31.p423
-edge 55 38.value -> 39.p433
-edge 56 4.false -> 39.enter
-edge 57 39.next -> 36.enter
+edge 58 0.next -> 36.enter
+edge 59 36.next -> 40.enter
+edge 60 32.value -> 40.p473
+edge 61 0.p224 -> 40.p474
+edge 62 36.#0 -> 40.p475
 layout
 place 0 80 120
-place 1 260 0
-place 2 520 0
-place 3 780 0
-place 4 1040 0
-place 5 1300 0
-place 31 600 700
-place 32 600 900
-place 33 600 900
-place 34 600 900
-place 35 600 900
-place 36 600 900
-place 37 600 900
-place 38 1200 420
-place 39 1200 300
+place 32 260 260
+place 36 260 120
+place 37 520 260
+place 40 520 120
 end graph
 graph 11 "ShopScreen.bag_focused"
-counters nodes=40 edges=57 frames=0
+counters nodes=41 edges=62 frames=0
 node 0 entry=225 character
-node 1 do:get-node:6 character with #0  path "Deal"
-node 2 do:error character with #0  string "UI: missing control Deal"
-node 3 get=379 character
-node 4 branch character
-node 5 return=225 character
-node 31 call=417 character with p425  bool true
 node 32 get=208 character
-node 33 get=206 character
-node 34 get=209 character
-node 35 this:199 character
 node 36 do:get-node:7 character with #0  path "Grid"
 node 37 do:error character with #0  string "UI: missing control Grid"
-node 38 this:199 character
-node 39 call=432 character
-edge 1 0.next -> 1.enter
-edge 2 1.false -> 2.enter
-edge 3 1.next -> 4.enter
-edge 4 4.true -> 5.enter
-edge 14 1.#0 -> 3.target
-edge 15 3.value -> 4.condition
-edge 47 36.next -> 31.enter
+node 40 call=472 character
 edge 48 36.false -> 37.enter
-edge 49 33.value -> 31.p418
-edge 50 35.value -> 31.p419
-edge 51 34.value -> 31.p420
-edge 52 32.value -> 31.p421
-edge 53 0.p226 -> 31.p422
-edge 54 36.#0 -> 31.p423
-edge 55 38.value -> 39.p433
-edge 56 4.false -> 39.enter
-edge 57 39.next -> 36.enter
+edge 58 0.next -> 36.enter
+edge 59 36.next -> 40.enter
+edge 60 32.value -> 40.p473
+edge 61 0.p226 -> 40.p474
+edge 62 36.#0 -> 40.p475
 layout
 place 0 80 120
-place 1 260 0
-place 2 520 0
-place 3 780 0
-place 4 1040 0
-place 5 1300 0
-place 31 600 700
-place 32 600 900
-place 33 600 900
-place 34 600 900
-place 35 600 900
-place 36 600 900
-place 37 600 900
-place 38 1200 420
-place 39 1200 300
+place 32 260 260
+place 36 260 120
+place 37 520 260
+place 40 520 120
 end graph
 graph 12 "ShopScreen.left_grid"
 counters nodes=3 edges=2 frames=0
@@ -1294,9 +1187,8 @@ place 0 80 120
 place 1 260 0
 end graph
 graph 15 "ShopScreen.ask"
-counters nodes=50 edges=68 frames=0
+counters nodes=55 edges=81 frames=0
 node 0 entry=232 character
-node 1 branch character
 node 2 get=211 character
 node 3 call=382 character
 node 4 show:name character
@@ -1319,34 +1211,13 @@ node 20 call=235 character
 node 21 do:get-node:3 character with #0  path "Deal/Confirm"
 node 22 do:error character with #0  string "UI: missing control Deal/Confirm"
 node 23 call=368 character with p367  bool false
-node 24 get=208 character
-node 25 call=382 character
-node 26 show:name character
-node 27 same:string character with right  string ""
-node 28 branch character
-node 29 return=232 character
-node 30 call=385 character
-node 31 call=271 character
-node 32 select:i64 character with false  i64 1
-node 33 set=213 character
-node 34 set=212 character
-node 35 set=214 character
-node 36 set=215 character
-node 37 get=206 character
-node 38 call=198 character
-node 39 do:get-node:6 character with #0  path "Deal"
-node 40 do:error character with #0  string "UI: missing control Deal"
-node 41 set=379 character with value  bool true
-node 42 call=235 character
-node 43 do:get-node:3 character with #0  path "Deal/Confirm"
-node 44 do:error character with #0  string "UI: missing control Deal/Confirm"
-node 45 call=368 character with p367  bool false
 node 46 this:199 character
 node 47 call=429 character with p431  name "ui_confirm"
-node 48 this:199 character
-node 49 call=429 character with p431  name "ui_confirm"
-edge 1 0.next -> 1.enter
-edge 2 1.true -> 6.enter
+node 50 get=208 character
+node 51 call=382 character
+node 52 select:name character
+node 53 call=385 character
+node 54 select:i64 character
 edge 3 6.true -> 7.enter
 edge 4 6.false -> 9.enter
 edge 5 9.next -> 11.enter
@@ -1361,31 +1232,13 @@ edge 13 19.next -> 20.enter
 edge 14 20.next -> 21.enter
 edge 15 21.false -> 22.enter
 edge 16 21.next -> 23.enter
-edge 17 1.false -> 28.enter
-edge 18 28.true -> 29.enter
-edge 19 28.false -> 31.enter
-edge 20 31.next -> 33.enter
-edge 21 33.next -> 34.enter
-edge 22 34.next -> 35.enter
-edge 23 35.next -> 36.enter
-edge 24 36.next -> 38.enter
-edge 25 38.next -> 39.enter
-edge 26 39.false -> 40.enter
-edge 27 39.next -> 41.enter
-edge 28 41.next -> 42.enter
-edge 29 42.next -> 43.enter
-edge 30 43.false -> 44.enter
-edge 31 43.next -> 45.enter
-edge 32 0.p234 -> 1.condition
 edge 33 0.p233 -> 3.p380
 edge 34 2.value -> 3.target
-edge 35 3.p381 -> 4.value
 edge 36 4.result -> 5.left
 edge 37 5.result -> 6.condition
 edge 38 0.p233 -> 8.p383
 edge 39 2.value -> 8.target
 edge 40 9.p272 -> 10.condition
-edge 41 8.p384 -> 10.true
 edge 42 10.result -> 11.value
 edge 43 0.p233 -> 12.value
 edge 44 0.p234 -> 13.value
@@ -1393,29 +1246,23 @@ edge 45 4.result -> 14.value
 edge 46 15.value -> 16.target
 edge 47 17.#0 -> 19.target
 edge 48 21.#0 -> 23.target
-edge 49 0.p233 -> 25.p380
-edge 50 24.value -> 25.target
-edge 51 25.p381 -> 26.value
-edge 52 26.result -> 27.left
-edge 53 27.result -> 28.condition
-edge 54 0.p233 -> 30.p383
-edge 55 24.value -> 30.target
-edge 56 31.p272 -> 32.condition
-edge 57 30.p384 -> 32.true
-edge 58 32.result -> 33.value
-edge 59 0.p233 -> 34.value
-edge 60 0.p234 -> 35.value
-edge 61 26.result -> 36.value
-edge 62 37.value -> 38.target
-edge 63 39.#0 -> 41.target
-edge 64 43.#0 -> 45.target
 edge 65 46.value -> 47.p430
 edge 66 23.next -> 47.enter
-edge 67 48.value -> 49.p430
-edge 68 45.next -> 49.enter
+edge 69 0.next -> 6.enter
+edge 70 50.value -> 51.target
+edge 71 0.p233 -> 51.p380
+edge 72 0.p234 -> 52.condition
+edge 73 3.p381 -> 52.true
+edge 74 51.p381 -> 52.false
+edge 75 52.result -> 4.value
+edge 76 50.value -> 53.target
+edge 77 0.p233 -> 53.p383
+edge 78 0.p234 -> 54.condition
+edge 79 8.p384 -> 54.true
+edge 80 53.p384 -> 54.false
+edge 81 54.result -> 10.true
 layout
 place 0 80 120
-place 1 260 0
 place 2 520 0
 place 3 780 0
 place 4 1040 0
@@ -1438,35 +1285,16 @@ place 20 1560 360
 place 21 1820 360
 place 22 260 540
 place 23 520 540
-place 24 780 540
-place 25 1040 540
-place 26 1300 540
-place 27 1560 540
-place 28 1820 540
-place 29 260 720
-place 30 520 720
-place 31 780 720
-place 32 1040 720
-place 33 1300 720
-place 34 1560 720
-place 35 1820 720
-place 36 260 900
-place 37 520 900
-place 38 780 900
-place 39 1040 900
-place 40 1300 900
-place 41 1560 900
-place 42 1820 900
-place 43 260 1080
-place 44 520 1080
-place 45 780 1080
 place 46 1500 -80
 place 47 1500 -200
-place 48 1500 320
-place 49 1500 200
+place 50 260 600
+place 51 520 600
+place 52 780 500
+place 53 520 760
+place 54 780 700
 end graph
 graph 16 "ShopScreen.show_deal"
-counters nodes=37 edges=45 frames=0
+counters nodes=38 edges=51 frames=0
 node 0 entry=235 character
 node 1 get=215 character
 node 2 get=214 character
@@ -1488,14 +1316,6 @@ node 17 call=267 character
 node 18 show:i64 character
 node 19 show:i64 character
 node 20 call=354 character with p351  name "Gold" with p352  name ""
-node 21 concatenate:string character with right  string " "
-node 22 concatenate:string character
-node 23 concatenate:string character with right  string " x"
-node 24 concatenate:string character
-node 25 concatenate:string character with right  string ": "
-node 26 concatenate:string character
-node 27 concatenate:string character with right  string " "
-node 28 concatenate:string character
 node 29 do:get-node:4 character with #0  path "Deal/DealText"
 node 30 do:error character with #0  string "UI: missing control Deal/DealText"
 node 31 set=387 character
@@ -1504,6 +1324,7 @@ node 33 do:error character with #0  string "UI: missing control Deal"
 node 34 get=379 character
 node 35 to-name:string character
 node 36 call=426 character
+node 37 text-of:5 character with value  string "{0} {1} x{2}: {3} {4}"
 edge 1 0.next -> 3.enter
 edge 2 3.true -> 6.enter
 edge 3 3.false -> 9.enter
@@ -1528,19 +1349,6 @@ edge 21 16.value -> 17.p268
 edge 22 1.value -> 17.p269
 edge 23 10.value -> 18.value
 edge 24 12.result -> 19.value
-edge 25 15.result -> 21.left
-edge 26 21.result -> 22.left
-edge 27 17.p270 -> 22.right
-edge 28 22.result -> 23.left
-edge 29 23.result -> 24.left
-edge 30 18.result -> 24.right
-edge 31 24.result -> 25.left
-edge 32 25.result -> 26.left
-edge 33 19.result -> 26.right
-edge 34 26.result -> 27.left
-edge 35 27.result -> 28.left
-edge 36 20.p353 -> 28.right
-edge 37 28.result -> 31.value
 edge 38 29.#0 -> 31.target
 edge 39 32.false -> 33.enter
 edge 40 32.#0 -> 34.target
@@ -1549,6 +1357,12 @@ edge 42 1.value -> 35.value
 edge 43 32.next -> 36.enter
 edge 44 32.#0 -> 36.p427
 edge 45 35.result -> 36.p428
+edge 46 15.result -> 37.#0
+edge 47 17.p270 -> 37.#1
+edge 48 18.result -> 37.#2
+edge 49 19.result -> 37.#3
+edge 50 20.p353 -> 37.#4
+edge 51 37.result -> 31.value
 layout
 place 0 80 120
 place 1 260 0
@@ -1571,14 +1385,6 @@ place 17 780 360
 place 18 1040 360
 place 19 1300 360
 place 20 1560 360
-place 21 1820 360
-place 22 260 540
-place 23 520 540
-place 24 780 540
-place 25 1040 540
-place 26 1300 540
-place 27 1560 540
-place 28 1820 540
 place 29 260 720
 place 30 520 720
 place 31 780 720
@@ -1587,6 +1393,7 @@ place 33 900 480
 place 34 1120 400
 place 35 1100 500
 place 36 1360 300
+place 37 1820 540
 end graph
 graph 17 "ShopScreen.less"
 counters nodes=8 edges=8 frames=0
@@ -1616,10 +1423,9 @@ place 6 250 -80
 place 7 250 -200
 end graph
 graph 18 "ShopScreen.more"
-counters nodes=20 edges=21 frames=0
+counters nodes=21 edges=27 frames=0
 node 0 entry=237 character
 node 1 get=214 character
-node 2 branch character
 node 3 get=211 character
 node 4 get=212 character
 node 5 call=385 character
@@ -1628,39 +1434,29 @@ node 7 add-i64 character with right  i64 1
 node 8 call=396 character
 node 9 set=213 character
 node 10 get=208 character
-node 11 get=212 character
 node 12 call=385 character
-node 13 get=213 character
-node 14 add-i64 character with right  i64 1
-node 15 call=396 character
-node 16 set=213 character
 node 17 call=235 character
 node 18 this:199 character
 node 19 call=429 character with p431  name "ui_confirm"
-edge 2 2.true -> 9.enter
-edge 3 2.false -> 16.enter
+node 20 select:i64 character
 edge 4 9.next -> 17.enter
-edge 5 16.next -> 17.enter
-edge 6 1.value -> 2.condition
 edge 7 4.value -> 5.p383
 edge 8 3.value -> 5.target
 edge 9 6.value -> 7.left
 edge 10 7.result -> 8.p393
-edge 11 5.p384 -> 8.p394
 edge 12 8.p395 -> 9.value
-edge 13 11.value -> 12.p383
 edge 14 10.value -> 12.target
-edge 15 13.value -> 14.left
-edge 16 14.result -> 15.p393
-edge 17 12.p384 -> 15.p394
-edge 18 15.p395 -> 16.value
 edge 19 18.value -> 19.p430
 edge 20 0.next -> 19.enter
-edge 21 19.next -> 2.enter
+edge 22 4.value -> 12.p383
+edge 23 1.value -> 20.condition
+edge 24 5.p384 -> 20.true
+edge 25 12.p384 -> 20.false
+edge 26 20.result -> 8.p394
+edge 27 19.next -> 9.enter
 layout
 place 0 80 120
 place 1 260 0
-place 2 520 0
 place 3 780 0
 place 4 1040 0
 place 5 1300 0
@@ -1669,39 +1465,16 @@ place 7 1820 0
 place 8 260 180
 place 9 520 180
 place 10 780 180
-place 11 1040 180
 place 12 1300 180
-place 13 1560 180
-place 14 1820 180
-place 15 260 360
-place 16 520 360
 place 17 780 360
 place 18 250 -80
 place 19 250 -200
+place 20 780 400
 end graph
 graph 19 "ShopScreen.confirm"
-counters nodes=49 edges=54 frames=0
+counters nodes=51 edges=59 frames=0
 node 0 entry=238 character
-node 1 get=214 character
-node 2 branch character
-node 3 get=211 character
-node 4 get=212 character
-node 5 call=382 character
-node 6 show:name character
-node 7 get=215 character
-node 8 same:string character
-node 9 branch character
-node 10 call=239 character
 node 11 return=238 character
-node 12 get=208 character
-node 13 get=212 character
-node 14 call=382 character
-node 15 show:name character
-node 16 get=215 character
-node 17 same:string character
-node 18 branch character
-node 19 call=239 character
-node 20 return=238 character
 node 21 get=214 character
 node 22 branch character
 node 23 get=211 character
@@ -1730,15 +1503,8 @@ node 45 relate:equal:i64 character with right  i64 0
 node 46 select:name character with true  name "buy" with false  name "sell"
 node 47 select:name character with false  name "ui_denied"
 node 48 get=214 character
-edge 1 0.next -> 2.enter
-edge 2 2.true -> 9.enter
-edge 3 9.false -> 10.enter
-edge 4 10.next -> 11.enter
-edge 5 2.false -> 18.enter
-edge 6 18.false -> 19.enter
-edge 7 19.next -> 20.enter
-edge 8 9.true -> 22.enter
-edge 9 18.true -> 22.enter
+node 49 call=477 character
+node 50 branch character
 edge 10 22.true -> 27.enter
 edge 11 27.next -> 28.enter
 edge 12 22.false -> 33.enter
@@ -1747,19 +1513,6 @@ edge 14 28.next -> 37.enter
 edge 15 34.next -> 37.enter
 edge 16 37.next -> 39.enter
 edge 18 40.next -> 41.enter
-edge 19 1.value -> 2.condition
-edge 20 4.value -> 5.p380
-edge 21 3.value -> 5.target
-edge 22 5.p381 -> 6.value
-edge 23 6.result -> 8.left
-edge 24 7.value -> 8.right
-edge 25 8.result -> 9.condition
-edge 26 13.value -> 14.p380
-edge 27 12.value -> 14.target
-edge 28 14.p381 -> 15.value
-edge 29 15.result -> 17.left
-edge 30 16.value -> 17.right
-edge 31 17.result -> 18.condition
 edge 32 21.value -> 22.condition
 edge 33 23.value -> 27.p59
 edge 34 24.value -> 27.p60
@@ -1783,28 +1536,14 @@ edge 51 47.result -> 43.p431
 edge 52 42.value -> 43.p430
 edge 53 39.next -> 43.enter
 edge 54 43.next -> 40.enter
+edge 55 0.next -> 49.enter
+edge 56 49.next -> 50.enter
+edge 57 49.p478 -> 50.condition
+edge 58 50.false -> 11.enter
+edge 59 50.true -> 22.enter
 layout
 place 0 80 120
-place 1 260 0
-place 2 520 0
-place 3 780 0
-place 4 1040 0
-place 5 1300 0
-place 6 1560 0
-place 7 1820 0
-place 8 260 180
-place 9 520 180
-place 10 780 180
-place 11 1040 180
-place 12 1300 180
-place 13 1560 180
-place 14 1820 180
-place 15 260 360
-place 16 520 360
-place 17 780 360
-place 18 1040 360
-place 19 1300 360
-place 20 1560 360
+place 11 780 260
 place 21 1820 360
 place 22 260 540
 place 23 520 540
@@ -1833,6 +1572,8 @@ place 45 0 0
 place 46 0 0
 place 47 0 0
 place 48 0 0
+place 49 260 120
+place 50 520 120
 end graph
 graph 20 "ShopScreen.cancel_deal"
 counters nodes=14 edges=14 frames=0
@@ -1940,5 +1681,100 @@ place 0 80 120
 place 1 200 160
 place 2 440 0
 place 3 700 0
+end graph
+graph 24 "ShopScreen.focus_slot"
+counters nodes=12 edges=18 frames=0
+node 0 entry=472 character
+node 1 do:get-node:6 character with #0  path "Deal"
+node 2 do:error character with #0  string "UI: missing control Deal"
+node 3 get=379 character
+node 4 branch character
+node 5 return=472 character
+node 6 this:199 character
+node 7 call=432 character
+node 8 get=206 character
+node 9 get=209 character
+node 10 call=417 character
+node 11 not character
+edge 1 0.next -> 1.enter
+edge 2 1.false -> 2.enter
+edge 3 1.next -> 4.enter
+edge 4 1.#0 -> 3.target
+edge 5 3.value -> 4.condition
+edge 6 4.true -> 5.enter
+edge 7 4.false -> 7.enter
+edge 8 6.value -> 7.p433
+edge 9 7.next -> 10.enter
+edge 10 8.value -> 10.p418
+edge 11 6.value -> 10.p419
+edge 12 9.value -> 10.p420
+edge 13 0.p473 -> 10.p421
+edge 14 0.p474 -> 10.p422
+edge 15 0.p475 -> 10.p423
+edge 16 0.p476 -> 10.p424
+edge 17 0.p476 -> 11.value
+edge 18 11.result -> 10.p425
+layout
+place 0 80 120
+place 1 260 120
+place 2 520 260
+place 3 520 400
+place 4 780 120
+place 5 1040 0
+place 6 780 400
+place 7 1040 120
+place 8 1040 300
+place 9 1040 400
+place 10 1300 120
+place 11 1100 420
+end graph
+graph 25 "ShopScreen.deal_holds"
+counters nodes=15 edges=15 frames=0
+node 0 entry=477 character
+node 1 get=214 character
+node 2 get=211 character
+node 3 get=208 character
+node 4 get=212 character
+node 5 call=382 character
+node 6 call=382 character
+node 7 select:name character
+node 8 show:name character
+node 9 get=215 character
+node 10 same:string character
+node 11 branch character
+node 12 return=477 character with p478  bool true
+node 13 call=239 character
+node 14 return=477 character with p478  bool false
+edge 1 0.next -> 11.enter
+edge 2 2.value -> 5.target
+edge 3 4.value -> 5.p380
+edge 4 3.value -> 6.target
+edge 5 4.value -> 6.p380
+edge 6 1.value -> 7.condition
+edge 7 5.p381 -> 7.true
+edge 8 6.p381 -> 7.false
+edge 9 7.result -> 8.value
+edge 10 8.result -> 10.left
+edge 11 9.value -> 10.right
+edge 12 10.result -> 11.condition
+edge 13 11.true -> 12.enter
+edge 14 11.false -> 13.enter
+edge 15 13.next -> 14.enter
+layout
+place 0 80 120
+place 1 260 260
+place 2 0 360
+place 3 0 460
+place 4 0 560
+place 5 260 360
+place 6 260 460
+place 7 520 300
+place 8 780 300
+place 9 780 420
+place 10 1040 300
+place 11 1300 120
+place 12 1560 0
+place 13 1560 200
+place 14 1820 200
 end graph
 end document

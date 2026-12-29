@@ -2,7 +2,7 @@ frameworks-document 20
 catalog core 1
 document d8a66f46dc6839e94686051785dbf896
 graphs next=23
-symbols next=716
+symbols next=734
 library "SkillsDomain"
 variable 431 class=19 mutable "asc" object=34 null
 variable 432 class=19 mutable "pipeline" object=105 null
@@ -839,6 +839,12 @@ import 655 "SpawnPoint" document=dd1f5090f0af49379d3924888069bae7 symbol=5
 import 673 "StatusView" document=14036bf0a87ab2920426d47544bd1ff6 symbol=76
 import 680 "TimeEcho" document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=244
 import 681 "Wisp" document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=250
+import 730 "SkillsEcho" document=f0d773176ca4c1c91042c9b23dcd3d7f library taken
+function 731 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=683 "tuning_value"
+input 684 732 "key" string ""
+output 685 733 "value" f64 0
+end function
+end import
 table 114 "SkillTuning" of=110 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=420
 end table
 native 0 class "Node"
@@ -1112,54 +1118,41 @@ place 5 1200 120
 place 6 900 320
 end graph
 graph 5 "DomainKit.tune"
-counters nodes=36 edges=55 frames=0
+counters nodes=38 edges=65 frames=0
 node 0 entry=448 character
-node 22 row=114 character
-node 23 branch character
-node 24 break=110 character
 node 25 return=448 character
-node 26 concatenate:string character with left  string "SkillTuning has no row "
-node 29 fail character
 node 30 get=644 character
 node 31 element:map:string:f64 character
 node 32 branch character
 node 33 return=448 character
 node 34 insert:map:string:f64 character
 node 35 set=644 character
-edge 35 0.p449 -> 22.value
-edge 36 22.#0 -> 23.condition
-edge 37 22.result -> 24.value
-edge 38 24.p113 -> 25.p450
-edge 39 0.p449 -> 26.right
-edge 41 23.false -> 29.enter
-edge 42 26.result -> 29.message
+node 37 call=731 character
 edge 43 30.value -> 31.value
 edge 44 0.p449 -> 31.key
 edge 45 0.next -> 32.enter
 edge 46 31.found -> 32.condition
 edge 47 32.true -> 33.enter
 edge 48 31.item -> 33.p450
-edge 49 32.false -> 23.enter
-edge 50 23.true -> 35.enter
 edge 51 30.value -> 34.value
 edge 52 0.p449 -> 34.key
-edge 53 24.p113 -> 34.item
 edge 54 34.result -> 35.value
 edge 55 35.next -> 25.enter
+edge 61 32.false -> 37.enter
+edge 62 0.p449 -> 37.p732
+edge 63 37.next -> 35.enter
+edge 64 37.p733 -> 34.item
+edge 65 37.p733 -> 25.p450
 layout
 place 0 80 120
-place 22 260 0
-place 23 520 0
-place 24 780 0
 place 25 1040 0
-place 26 1300 0
-place 29 900 250
 place 30 0 -300
 place 31 260 -300
 place 32 520 -400
 place 33 780 -400
 place 34 780 300
 place 35 1040 100
+place 37 780 0
 end graph
 graph 6 "DomainKit._ready"
 counters nodes=96 edges=135 frames=0

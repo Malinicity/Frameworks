@@ -1,8 +1,8 @@
 frameworks-document 20
 catalog core 1
 document ffdbbe69b69eca4142bd82cb11543934
-graphs next=51
-symbols next=592
+graphs next=56
+symbols next=599
 library "Enemies"
 variable 234 class=224 mutable "enemy_id" string "skeleton"
 export 234 "enemy_id" plain
@@ -219,6 +219,18 @@ end function
 function 564 graph=50 owner=224 private
 input 565 "clip_name" string ""
 output 566 "clip" name ""
+end function
+function 592 graph=51 owner=224 private
+input 593 "a" f64 0
+end function
+function 594 graph=52 owner=224 private
+end function
+function 595 graph=53 owner=224 private
+input 596 "a" f64 0
+end function
+function 597 graph=54 owner=224 private
+end function
+function 598 graph=55 owner=224 private
 end function
 struct 8 "HitId" document=65369ea0dc2fb1da697105d5dba04d94 symbol=41
 field 9 "emitter" object=7 none origin=42
@@ -2008,7 +2020,7 @@ place 14 200 600
 place 15 400 500
 end graph
 graph 19 "Enemy.act"
-counters nodes=505 edges=592 frames=0
+counters nodes=510 edges=604 frames=0
 node 0 entry=297 character
 node 349 set=261 character with value  f64 0
 node 350 relate:less-equal:f64 character with right  f64 0
@@ -2019,96 +2031,8 @@ node 354 branch character
 node 355 return=297 character
 node 356 get=266 character
 node 358 branch character
-node 359 get=253 character
-node 360 valid:50 character
-node 361 branch character
-node 362 call=294 character with p295  string "Alerted"
-node 363 get=237 character
-node 364 call=392 character
-node 365 get=255 character
-node 366 break=162 character
-node 367 relate:greater-equal:f64 character
-node 368 this:224 character
-node 369 get=338 character
-node 370 decompose:vector2 character
-node 371 get=258 character
-node 372 subtract character
-node 373 call=371 character
-node 374 get=255 character
-node 375 break=162 character
-node 376 relate:greater:f64 character
-node 377 or character
-node 378 branch character
-node 379 call=292 character with p293  string "idle"
-node 380 call=290 character with p291  string "idle"
 node 381 get=266 character
 node 383 branch character
-node 384 get=253 character
-node 385 valid:50 character
-node 386 branch character
-node 387 call=294 character with p295  string "Alerted"
-node 388 get=264 character
-node 389 branch character
-node 390 get=258 character
-node 391 this:224 character
-node 392 get=338 character
-node 393 decompose:vector2 character
-node 394 subtract character
-node 395 call=371 character
-node 396 get=255 character
-node 397 break=162 character
-node 398 multiply character with right  f64 2
-node 399 multiply character
-node 400 relate:less-equal:f64 character
-node 401 branch character
-node 402 call=292 character with p293  string "patrol"
-node 403 get=258 character
-node 404 this:224 character
-node 405 get=338 character
-node 406 decompose:vector2 character
-node 407 subtract character
-node 408 call=286 character
-node 409 get=262 character
-node 410 get=255 character
-node 411 break=162 character
-node 412 call=282 character with p442  bool true
-node 413 set=261 character
-node 414 get=261 character
-node 415 call=371 character
-node 416 relate:less-equal:f64 character with right  f64 0
-node 417 branch character
-node 418 call=292 character with p293  string "patrol"
-node 419 get=262 character
-node 420 get=255 character
-node 421 break=162 character
-node 422 call=282 character with p442  bool false
-node 423 set=261 character
-node 424 get=262 character
-node 425 this:224 character
-node 426 get=338 character
-node 427 decompose:vector2 character
-node 428 get=258 character
-node 429 subtract character
-node 430 multiply character
-node 431 get=255 character
-node 432 break=162 character
-node 433 relate:greater-equal:f64 character
-node 434 get=261 character
-node 435 call=371 character
-node 436 relate:less-equal:f64 character with right  f64 0
-node 437 or character
-node 438 branch character
-node 439 set=261 character with value  f64 0
-node 440 get=262 character
-node 441 subtract character with left  f64 0
-node 442 call=286 character
-node 443 call=292 character with p293  string "patrol"
-node 444 get=261 character
-node 445 call=371 character
-node 446 relate:greater:f64 character with right  f64 0
-node 447 branch character
-node 448 call=290 character with p291  string "move"
-node 449 call=290 character with p291  string "idle"
 node 450 get=266 character
 node 452 branch character
 node 453 call=510 character
@@ -2117,26 +2041,6 @@ node 456 branch character
 node 457 call=512 character
 node 458 get=266 character
 node 460 branch character
-node 461 get=253 character
-node 462 valid:50 character
-node 463 branch character
-node 464 get=253 character
-node 465 get=338 character
-node 466 decompose:vector2 character
-node 467 this:224 character
-node 468 get=338 character
-node 469 decompose:vector2 character
-node 470 subtract character
-node 471 call=286 character
-node 472 get=237 character
-node 473 call=392 character
-node 474 get=255 character
-node 475 break=162 character
-node 476 relate:greater-equal:f64 character
-node 477 branch character
-node 478 call=292 character with p293  string "recover"
-node 479 call=294 character with p295  string "Lost"
-node 480 call=290 character with p291  string "idle"
 node 481 get=266 character
 node 483 branch character
 node 484 call=270 character with p271  name "State.Stunned"
@@ -2159,47 +2063,16 @@ node 501 equal=544 character with right  enum=544 @549
 node 502 equal=544 character with right  enum=544 @550
 node 503 equal=544 character with right  enum=544 @551
 node 504 equal=544 character with right  enum=544 @552
+node 507 call=595 character
+node 508 call=597 character
+node 509 call=598 character
 edge 407 0.next -> 349.enter
 edge 408 349.next -> 351.enter
 edge 409 351.true -> 352.enter
 edge 410 351.false -> 354.enter
 edge 411 354.true -> 355.enter
 edge 412 354.false -> 358.enter
-edge 413 358.true -> 361.enter
-edge 414 361.true -> 362.enter
-edge 415 362.next -> 378.enter
-edge 416 361.false -> 378.enter
-edge 417 378.true -> 379.enter
-edge 418 379.next -> 380.enter
-edge 419 378.false -> 380.enter
-edge 420 380.next -> 383.enter
 edge 421 358.false -> 383.enter
-edge 422 383.true -> 386.enter
-edge 423 386.true -> 387.enter
-edge 424 387.next -> 389.enter
-edge 425 386.false -> 389.enter
-edge 426 389.true -> 401.enter
-edge 427 401.true -> 402.enter
-edge 428 401.false -> 408.enter
-edge 429 408.next -> 412.enter
-edge 430 412.next -> 413.enter
-edge 431 413.next -> 417.enter
-edge 432 417.true -> 418.enter
-edge 433 389.false -> 422.enter
-edge 434 422.next -> 423.enter
-edge 435 423.next -> 438.enter
-edge 436 438.true -> 439.enter
-edge 437 439.next -> 442.enter
-edge 438 442.next -> 443.enter
-edge 439 402.next -> 447.enter
-edge 440 418.next -> 447.enter
-edge 441 417.false -> 447.enter
-edge 442 443.next -> 447.enter
-edge 443 438.false -> 447.enter
-edge 444 447.true -> 448.enter
-edge 445 447.false -> 449.enter
-edge 446 448.next -> 452.enter
-edge 447 449.next -> 452.enter
 edge 448 383.false -> 452.enter
 edge 449 452.true -> 453.enter
 edge 450 453.next -> 456.enter
@@ -2207,15 +2080,6 @@ edge 451 452.false -> 456.enter
 edge 452 456.true -> 457.enter
 edge 453 457.next -> 460.enter
 edge 454 456.false -> 460.enter
-edge 455 460.true -> 463.enter
-edge 456 463.true -> 471.enter
-edge 457 471.next -> 477.enter
-edge 458 477.true -> 478.enter
-edge 459 463.false -> 479.enter
-edge 460 478.next -> 480.enter
-edge 461 477.false -> 480.enter
-edge 462 479.next -> 480.enter
-edge 463 480.next -> 483.enter
 edge 464 460.false -> 483.enter
 edge 465 483.true -> 486.enter
 edge 466 486.true -> 487.enter
@@ -2227,89 +2091,8 @@ edge 471 496.true -> 497.enter
 edge 472 0.p298 -> 350.left
 edge 473 350.result -> 351.condition
 edge 474 353.p274 -> 354.condition
-edge 477 359.value -> 360.value
-edge 478 360.result -> 361.condition
-edge 479 363.value -> 364.target
-edge 480 365.value -> 366.value
-edge 481 364.p391 -> 367.left
-edge 482 366.p174 -> 367.right
-edge 483 368.value -> 369.target
-edge 484 369.value -> 370.value
-edge 485 370.#0 -> 372.left
-edge 486 371.value -> 372.right
-edge 487 372.result -> 373.p369
-edge 488 374.value -> 375.value
-edge 489 373.p370 -> 376.left
-edge 490 375.p175 -> 376.right
-edge 491 367.result -> 377.left
-edge 492 376.result -> 377.right
-edge 493 377.result -> 378.condition
-edge 496 384.value -> 385.value
-edge 497 385.result -> 386.condition
-edge 498 388.value -> 389.condition
-edge 499 391.value -> 392.target
-edge 500 392.value -> 393.value
-edge 501 390.value -> 394.left
-edge 502 393.#0 -> 394.right
-edge 503 394.result -> 395.p369
-edge 504 396.value -> 397.value
-edge 505 0.p298 -> 398.left
-edge 506 397.p165 -> 399.left
-edge 507 398.result -> 399.right
-edge 508 395.p370 -> 400.left
-edge 509 399.result -> 400.right
-edge 510 400.result -> 401.condition
-edge 511 404.value -> 405.target
-edge 512 405.value -> 406.value
-edge 513 403.value -> 407.left
-edge 514 406.#0 -> 407.right
-edge 515 407.result -> 408.p287
-edge 516 410.value -> 411.value
-edge 517 409.value -> 412.p283
-edge 518 411.p165 -> 412.p284
-edge 519 412.p285 -> 413.value
-edge 520 414.value -> 415.p369
-edge 521 415.p370 -> 416.left
-edge 522 416.result -> 417.condition
-edge 523 420.value -> 421.value
-edge 524 419.value -> 422.p283
-edge 525 421.p165 -> 422.p284
-edge 526 422.p285 -> 423.value
-edge 527 425.value -> 426.target
-edge 528 426.value -> 427.value
-edge 529 427.#0 -> 429.left
-edge 530 428.value -> 429.right
-edge 531 424.value -> 430.left
-edge 532 429.result -> 430.right
-edge 533 431.value -> 432.value
-edge 534 430.result -> 433.left
-edge 535 432.p175 -> 433.right
-edge 536 434.value -> 435.p369
-edge 537 435.p370 -> 436.left
-edge 538 433.result -> 437.left
-edge 539 436.result -> 437.right
-edge 540 437.result -> 438.condition
-edge 541 440.value -> 441.right
-edge 542 441.result -> 442.p287
-edge 543 444.value -> 445.p369
-edge 544 445.p370 -> 446.left
-edge 545 446.result -> 447.condition
 edge 548 0.p298 -> 453.p511
 edge 551 0.p298 -> 457.p513
-edge 554 461.value -> 462.value
-edge 555 462.result -> 463.condition
-edge 556 464.value -> 465.target
-edge 557 465.value -> 466.value
-edge 558 467.value -> 468.target
-edge 559 468.value -> 469.value
-edge 560 466.#0 -> 470.left
-edge 561 469.#0 -> 470.right
-edge 562 470.result -> 471.p287
-edge 563 472.value -> 473.target
-edge 564 474.value -> 475.value
-edge 565 473.p391 -> 476.left
-edge 566 475.p168 -> 476.right
-edge 567 476.result -> 477.condition
 edge 570 484.p272 -> 485.value
 edge 571 485.result -> 486.condition
 edge 574 491.value -> 492.target
@@ -2331,6 +2114,13 @@ edge 589 503.result -> 483.condition
 edge 590 481.value -> 503.left
 edge 591 504.result -> 490.condition
 edge 592 488.value -> 504.left
+edge 598 383.true -> 507.enter
+edge 599 0.p298 -> 507.p596
+edge 600 507.next -> 452.enter
+edge 601 358.true -> 508.enter
+edge 602 508.next -> 383.enter
+edge 603 460.true -> 509.enter
+edge 604 509.next -> 483.enter
 layout
 place 0 80 120
 place 349 260 0
@@ -2342,96 +2132,8 @@ place 354 1560 0
 place 355 1820 0
 place 356 260 180
 place 358 780 180
-place 359 1040 180
-place 360 1300 180
-place 361 1560 180
-place 362 1820 180
-place 363 260 360
-place 364 520 360
-place 365 780 360
-place 366 1040 360
-place 367 1300 360
-place 368 1560 360
-place 369 1820 360
-place 370 260 540
-place 371 520 540
-place 372 780 540
-place 373 1040 540
-place 374 1300 540
-place 375 1560 540
-place 376 1820 540
-place 377 260 720
-place 378 520 720
-place 379 780 720
-place 380 1040 720
 place 381 1300 720
 place 383 1820 720
-place 384 260 900
-place 385 520 900
-place 386 780 900
-place 387 1040 900
-place 388 1300 900
-place 389 1560 900
-place 390 1820 900
-place 391 260 1080
-place 392 520 1080
-place 393 780 1080
-place 394 1040 1080
-place 395 1300 1080
-place 396 1560 1080
-place 397 1820 1080
-place 398 260 1260
-place 399 520 1260
-place 400 780 1260
-place 401 1040 1260
-place 402 1300 1260
-place 403 1560 1260
-place 404 1820 1260
-place 405 260 1440
-place 406 520 1440
-place 407 780 1440
-place 408 1040 1440
-place 409 1300 1440
-place 410 1560 1440
-place 411 1820 1440
-place 412 260 1620
-place 413 520 1620
-place 414 780 1620
-place 415 1040 1620
-place 416 1300 1620
-place 417 1560 1620
-place 418 1820 1620
-place 419 260 1800
-place 420 520 1800
-place 421 780 1800
-place 422 1040 1800
-place 423 1300 1800
-place 424 1560 1800
-place 425 1820 1800
-place 426 260 1980
-place 427 520 1980
-place 428 780 1980
-place 429 1040 1980
-place 430 1300 1980
-place 431 1560 1980
-place 432 1820 1980
-place 433 260 2160
-place 434 520 2160
-place 435 780 2160
-place 436 1040 2160
-place 437 1300 2160
-place 438 1560 2160
-place 439 1820 2160
-place 440 260 2340
-place 441 520 2340
-place 442 780 2340
-place 443 1040 2340
-place 444 1300 2340
-place 445 1560 2340
-place 446 1820 2340
-place 447 260 2520
-place 448 520 2520
-place 449 780 2520
 place 450 1040 2520
 place 452 1560 2520
 place 453 1820 2520
@@ -2440,26 +2142,6 @@ place 456 780 2700
 place 457 1040 2700
 place 458 1300 2700
 place 460 1820 2700
-place 461 260 2880
-place 462 520 2880
-place 463 780 2880
-place 464 1040 2880
-place 465 1300 2880
-place 466 1560 2880
-place 467 1820 2880
-place 468 260 3060
-place 469 520 3060
-place 470 780 3060
-place 471 1040 3060
-place 472 1300 3060
-place 473 1560 3060
-place 474 1820 3060
-place 475 260 3240
-place 476 520 3240
-place 477 780 3240
-place 478 1040 3240
-place 479 1300 3240
-place 480 1560 3240
 place 481 1820 3240
 place 483 520 3420
 place 484 780 3420
@@ -2482,6 +2164,398 @@ place 501 520 2700
 place 502 1560 2700
 place 503 260 3420
 place 504 260 3600
+place 507 1040 1710
+place 508 1040 450
+place 509 1040 3060
+end graph
+graph 55 "Enemy.act_recover"
+counters nodes=22 edges=23 frames=0
+node 0 get=253 character
+node 1 valid:50 character
+node 2 branch character
+node 3 get=253 character
+node 4 get=338 character
+node 5 decompose:vector2 character
+node 6 this:224 character
+node 7 get=338 character
+node 8 decompose:vector2 character
+node 9 subtract character
+node 10 call=286 character
+node 11 get=237 character
+node 12 call=392 character
+node 13 get=255 character
+node 14 break=162 character
+node 15 relate:greater-equal:f64 character
+node 16 branch character
+node 17 call=292 character with p293  string "recover"
+node 18 call=294 character with p295  string "Lost"
+node 19 call=290 character with p291  string "idle"
+node 20 entry=598 character
+node 21 return=598 character
+edge 1 2.true -> 10.enter
+edge 2 10.next -> 16.enter
+edge 3 16.true -> 17.enter
+edge 4 2.false -> 18.enter
+edge 5 17.next -> 19.enter
+edge 6 16.false -> 19.enter
+edge 7 18.next -> 19.enter
+edge 8 0.value -> 1.value
+edge 9 1.result -> 2.condition
+edge 10 3.value -> 4.target
+edge 11 4.value -> 5.value
+edge 12 6.value -> 7.target
+edge 13 7.value -> 8.value
+edge 14 5.#0 -> 9.left
+edge 15 8.#0 -> 9.right
+edge 16 9.result -> 10.p287
+edge 17 11.value -> 12.target
+edge 18 13.value -> 14.value
+edge 19 12.p391 -> 15.left
+edge 20 14.p168 -> 15.right
+edge 21 15.result -> 16.condition
+edge 22 20.next -> 2.enter
+edge 23 19.next -> 21.enter
+layout
+place 0 260 2880
+place 1 520 2880
+place 2 780 2880
+place 3 1040 2880
+place 4 1300 2880
+place 5 1560 2880
+place 6 1820 2880
+place 7 260 3060
+place 8 520 3060
+place 9 780 3060
+place 10 1040 3060
+place 11 1300 3060
+place 12 1560 3060
+place 13 1820 3060
+place 14 260 3240
+place 15 520 3240
+place 16 780 3240
+place 17 1040 3240
+place 18 1300 3240
+place 19 1560 3240
+place 20 -20 3060
+place 21 2100 3060
+end graph
+graph 54 "Enemy.act_idle"
+counters nodes=24 edges=25 frames=0
+node 0 get=253 character
+node 1 valid:50 character
+node 2 branch character
+node 3 call=294 character with p295  string "Alerted"
+node 4 get=237 character
+node 5 call=392 character
+node 6 get=255 character
+node 7 break=162 character
+node 8 relate:greater-equal:f64 character
+node 9 this:224 character
+node 10 get=338 character
+node 11 decompose:vector2 character
+node 12 get=258 character
+node 13 subtract character
+node 14 call=371 character
+node 15 get=255 character
+node 16 break=162 character
+node 17 relate:greater:f64 character
+node 18 or character
+node 19 branch character
+node 20 call=292 character with p293  string "idle"
+node 21 call=290 character with p291  string "idle"
+node 22 entry=597 character
+node 23 return=597 character
+edge 1 2.true -> 3.enter
+edge 2 3.next -> 19.enter
+edge 3 2.false -> 19.enter
+edge 4 19.true -> 20.enter
+edge 5 20.next -> 21.enter
+edge 6 19.false -> 21.enter
+edge 7 0.value -> 1.value
+edge 8 1.result -> 2.condition
+edge 9 4.value -> 5.target
+edge 10 6.value -> 7.value
+edge 11 5.p391 -> 8.left
+edge 12 7.p174 -> 8.right
+edge 13 9.value -> 10.target
+edge 14 10.value -> 11.value
+edge 15 11.#0 -> 13.left
+edge 16 12.value -> 13.right
+edge 17 13.result -> 14.p369
+edge 18 15.value -> 16.value
+edge 19 14.p370 -> 17.left
+edge 20 16.p175 -> 17.right
+edge 21 8.result -> 18.left
+edge 22 17.result -> 18.right
+edge 23 18.result -> 19.condition
+edge 24 22.next -> 2.enter
+edge 25 21.next -> 23.enter
+layout
+place 0 1040 180
+place 1 1300 180
+place 2 1560 180
+place 3 1820 180
+place 4 260 360
+place 5 520 360
+place 6 780 360
+place 7 1040 360
+place 8 1300 360
+place 9 1560 360
+place 10 1820 360
+place 11 260 540
+place 12 520 540
+place 13 780 540
+place 14 1040 540
+place 15 1300 540
+place 16 1560 540
+place 17 1820 540
+place 18 260 720
+place 19 520 720
+place 20 780 720
+place 21 1040 720
+place 22 -20 450
+place 23 2100 450
+end graph
+graph 53 "Enemy.act_patrol"
+counters nodes=16 edges=19 frames=0
+node 0 get=253 character
+node 1 valid:50 character
+node 2 branch character
+node 3 call=294 character with p295  string "Alerted"
+node 4 get=264 character
+node 5 branch character
+node 6 get=261 character
+node 7 call=371 character
+node 8 relate:greater:f64 character with right  f64 0
+node 9 branch character
+node 10 call=290 character with p291  string "move"
+node 11 call=290 character with p291  string "idle"
+node 12 call=592 character
+node 13 call=594 character
+node 14 entry=595 character
+node 15 return=595 character
+edge 1 2.true -> 3.enter
+edge 2 3.next -> 5.enter
+edge 3 2.false -> 5.enter
+edge 4 9.true -> 10.enter
+edge 5 9.false -> 11.enter
+edge 6 0.value -> 1.value
+edge 7 1.result -> 2.condition
+edge 8 4.value -> 5.condition
+edge 9 6.value -> 7.p369
+edge 10 7.p370 -> 8.left
+edge 11 8.result -> 9.condition
+edge 12 5.true -> 12.enter
+edge 13 12.next -> 9.enter
+edge 14 5.false -> 13.enter
+edge 15 13.next -> 9.enter
+edge 16 14.next -> 2.enter
+edge 17 14.p596 -> 12.p593
+edge 18 10.next -> 15.enter
+edge 19 11.next -> 15.enter
+layout
+place 0 260 900
+place 1 520 900
+place 2 780 900
+place 3 1040 900
+place 4 1300 900
+place 5 1560 900
+place 6 1300 2340
+place 7 1560 2340
+place 8 1820 2340
+place 9 260 2520
+place 10 520 2520
+place 11 780 2520
+place 12 1040 1260
+place 13 1040 2070
+place 14 -20 1710
+place 15 2100 1710
+end graph
+graph 52 "Enemy.walk_beat"
+counters nodes=27 edges=28 frames=0
+node 0 get=262 character
+node 1 get=255 character
+node 2 break=162 character
+node 3 call=282 character with p442  bool false
+node 4 set=261 character
+node 5 get=262 character
+node 6 this:224 character
+node 7 get=338 character
+node 8 decompose:vector2 character
+node 9 get=258 character
+node 10 subtract character
+node 11 multiply character
+node 12 get=255 character
+node 13 break=162 character
+node 14 relate:greater-equal:f64 character
+node 15 get=261 character
+node 16 call=371 character
+node 17 relate:less-equal:f64 character with right  f64 0
+node 18 or character
+node 19 branch character
+node 20 set=261 character with value  f64 0
+node 21 get=262 character
+node 22 subtract character with left  f64 0
+node 23 call=286 character
+node 24 call=292 character with p293  string "patrol"
+node 25 entry=594 character
+node 26 return=594 character
+edge 1 3.next -> 4.enter
+edge 2 4.next -> 19.enter
+edge 3 19.true -> 20.enter
+edge 4 20.next -> 23.enter
+edge 5 23.next -> 24.enter
+edge 6 1.value -> 2.value
+edge 7 0.value -> 3.p283
+edge 8 2.p165 -> 3.p284
+edge 9 3.p285 -> 4.value
+edge 10 6.value -> 7.target
+edge 11 7.value -> 8.value
+edge 12 8.#0 -> 10.left
+edge 13 9.value -> 10.right
+edge 14 5.value -> 11.left
+edge 15 10.result -> 11.right
+edge 16 12.value -> 13.value
+edge 17 11.result -> 14.left
+edge 18 13.p175 -> 14.right
+edge 19 15.value -> 16.p369
+edge 20 16.p370 -> 17.left
+edge 21 14.result -> 18.left
+edge 22 17.result -> 18.right
+edge 23 18.result -> 19.condition
+edge 24 21.value -> 22.right
+edge 25 22.result -> 23.p287
+edge 26 25.next -> 3.enter
+edge 27 24.next -> 26.enter
+edge 28 19.false -> 26.enter
+layout
+place 0 260 1800
+place 1 520 1800
+place 2 780 1800
+place 3 1040 1800
+place 4 1300 1800
+place 5 1560 1800
+place 6 1820 1800
+place 7 260 1980
+place 8 520 1980
+place 9 780 1980
+place 10 1040 1980
+place 11 1300 1980
+place 12 1560 1980
+place 13 1820 1980
+place 14 260 2160
+place 15 520 2160
+place 16 780 2160
+place 17 1040 2160
+place 18 1300 2160
+place 19 1560 2160
+place 20 1820 2160
+place 21 260 2340
+place 22 520 2340
+place 23 780 2340
+place 24 1040 2340
+place 25 -20 2070
+place 26 2100 2070
+end graph
+graph 51 "Enemy.return_to_post"
+counters nodes=31 edges=34 frames=0
+node 0 get=258 character
+node 1 this:224 character
+node 2 get=338 character
+node 3 decompose:vector2 character
+node 4 subtract character
+node 5 call=371 character
+node 6 get=255 character
+node 7 break=162 character
+node 8 multiply character with right  f64 2
+node 9 multiply character
+node 10 relate:less-equal:f64 character
+node 11 branch character
+node 12 call=292 character with p293  string "patrol"
+node 13 get=258 character
+node 14 this:224 character
+node 15 get=338 character
+node 16 decompose:vector2 character
+node 17 subtract character
+node 18 call=286 character
+node 19 get=262 character
+node 20 get=255 character
+node 21 break=162 character
+node 22 call=282 character with p442  bool true
+node 23 set=261 character
+node 24 get=261 character
+node 25 call=371 character
+node 26 relate:less-equal:f64 character with right  f64 0
+node 27 branch character
+node 28 call=292 character with p293  string "patrol"
+node 29 entry=592 character
+node 30 return=592 character
+edge 1 11.true -> 12.enter
+edge 2 11.false -> 18.enter
+edge 3 18.next -> 22.enter
+edge 4 22.next -> 23.enter
+edge 5 23.next -> 27.enter
+edge 6 27.true -> 28.enter
+edge 7 1.value -> 2.target
+edge 8 2.value -> 3.value
+edge 9 0.value -> 4.left
+edge 10 3.#0 -> 4.right
+edge 11 4.result -> 5.p369
+edge 12 6.value -> 7.value
+edge 13 7.p165 -> 9.left
+edge 14 8.result -> 9.right
+edge 15 5.p370 -> 10.left
+edge 16 9.result -> 10.right
+edge 17 10.result -> 11.condition
+edge 18 14.value -> 15.target
+edge 19 15.value -> 16.value
+edge 20 13.value -> 17.left
+edge 21 16.#0 -> 17.right
+edge 22 17.result -> 18.p287
+edge 23 20.value -> 21.value
+edge 24 19.value -> 22.p283
+edge 25 21.p165 -> 22.p284
+edge 26 22.p285 -> 23.value
+edge 27 24.value -> 25.p369
+edge 28 25.p370 -> 26.left
+edge 29 26.result -> 27.condition
+edge 30 29.next -> 11.enter
+edge 31 29.p593 -> 8.left
+edge 32 12.next -> 30.enter
+edge 33 28.next -> 30.enter
+edge 34 27.false -> 30.enter
+layout
+place 0 1820 900
+place 1 260 1080
+place 2 520 1080
+place 3 780 1080
+place 4 1040 1080
+place 5 1300 1080
+place 6 1560 1080
+place 7 1820 1080
+place 8 260 1260
+place 9 520 1260
+place 10 780 1260
+place 11 1040 1260
+place 12 1300 1260
+place 13 1560 1260
+place 14 1820 1260
+place 15 260 1440
+place 16 520 1440
+place 17 780 1440
+place 18 1040 1440
+place 19 1300 1440
+place 20 1560 1440
+place 21 1820 1440
+place 22 260 1620
+place 23 520 1620
+place 24 780 1620
+place 25 1040 1620
+place 26 1300 1620
+place 27 1560 1620
+place 28 1820 1620
+place 29 -20 1260
+place 30 2100 1260
 end graph
 graph 20 "Enemy.move"
 counters nodes=37 edges=49 frames=0

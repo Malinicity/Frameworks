@@ -1,8 +1,8 @@
 frameworks-document 20
 catalog core 1
 document e65238f29f26cf047fce6f98f84da22b
-graphs next=32
-symbols next=520
+graphs next=34
+symbols next=524
 library "UiInventory"
 variable 206 class=199 mutable "tip" object=190 null
 variable 207 class=199 mutable "player" object=0 null
@@ -84,6 +84,12 @@ input 481 "index" i64 0
 end function
 function 482 graph=31 owner=199
 input 483 "index" i64 0
+end function
+function 520 graph=32 owner=199 private
+output 521 "held" bool false
+end function
+function 522 graph=33 owner=199 private
+input 523 "number" i64 0
 end function
 struct 294 "ItemInfoRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=314
 field 295 "Kind" enum=284 none origin=315
@@ -1080,14 +1086,12 @@ layout
 place 0 80 120
 end graph
 graph 7 "InventoryScreen.refresh"
-counters nodes=370 edges=450 frames=0
+counters nodes=372 edges=456 frames=0
 node 0 entry=216 character
 node 256 get=210 character
 node 257 call=371 character with p369  name "Gold"
 node 258 call=376 character with p374  i64 0
 node 259 call=355 character with p352  name "Gold" with p353  name ""
-node 260 concatenate:string character with right  string ": "
-node 261 concatenate:string character
 node 262 do:get-node:2 character with #0  path "Gold"
 node 263 do:error character with #0  string "UI: missing control Gold"
 node 264 set=377 character
@@ -1106,8 +1110,6 @@ node 340 call=239 character
 node 342 for-each:list:string character
 node 345 to-name:string character
 node 346 call=355 character with p353  name ""
-node 347 concatenate:string character with right  string ": "
-node 348 concatenate:string character
 node 349 get=209 character
 node 350 call=100 character
 node 351 same:string character with right  string ""
@@ -1125,6 +1127,8 @@ node 366 row=455 character
 node 367 break=453 character
 node 368 to-name:string character
 node 369 call=461 character
+node 370 text-of:2 character with value  string "{0}: {1}"
+node 371 text-of:2 character with value  string "{0}: {1}"
 edge 310 0.next -> 258.enter
 edge 311 258.next -> 262.enter
 edge 312 262.false -> 263.enter
@@ -1135,10 +1139,6 @@ edge 337 332.true -> 339.enter
 edge 338 339.false -> 340.enter
 edge 339 256.value -> 257.target
 edge 340 257.p370 -> 258.p373
-edge 341 259.p354 -> 260.left
-edge 342 260.result -> 261.left
-edge 343 258.p375 -> 261.right
-edge 344 261.result -> 264.value
 edge 345 262.#0 -> 264.target
 edge 406 329.#0 -> 331.target
 edge 407 331.value -> 332.condition
@@ -1151,9 +1151,6 @@ edge 413 338.result -> 339.condition
 edge 414 264.next -> 342.enter
 edge 416 342.completed -> 329.enter
 edge 420 345.result -> 346.p352
-edge 421 346.p354 -> 347.left
-edge 422 347.result -> 348.left
-edge 423 355.result -> 348.right
 edge 424 342.body -> 350.enter
 edge 425 342.item -> 350.p101
 edge 426 349.value -> 350.target
@@ -1172,7 +1169,6 @@ edge 438 358.next -> 360.enter
 edge 439 358.false -> 359.enter
 edge 440 357.result -> 359.#0
 edge 441 358.#0 -> 360.target
-edge 442 348.result -> 360.value
 edge 443 361.result -> 342.in
 edge 444 342.item -> 366.value
 edge 445 366.result -> 367.value
@@ -1181,14 +1177,18 @@ edge 447 350.p102 -> 368.value
 edge 448 368.result -> 369.p463
 edge 449 358.#0 -> 369.p462
 edge 450 360.next -> 369.enter
+edge 451 259.p354 -> 370.#0
+edge 452 258.p375 -> 370.#1
+edge 453 370.result -> 264.value
+edge 454 346.p354 -> 371.#0
+edge 455 355.result -> 371.#1
+edge 456 371.result -> 360.value
 layout
 place 0 80 120
 place 256 260 0
 place 257 520 0
 place 258 780 0
 place 259 1040 0
-place 260 1300 0
-place 261 1560 0
 place 262 1820 0
 place 263 260 180
 place 264 520 180
@@ -1207,8 +1207,6 @@ place 340 260 2160
 place 342 1400 1500
 place 345 1400 1500
 place 346 1400 1500
-place 347 1400 1500
-place 348 1400 1500
 place 349 1400 1500
 place 350 1400 1500
 place 351 1400 1500
@@ -1226,6 +1224,8 @@ place 366 400 900
 place 367 600 900
 place 368 0 0
 place 369 0 0
+place 370 1560 0
+place 371 1400 1500
 end graph
 graph 8 "InventoryScreen.on_notice"
 counters nodes=17 edges=20 frames=0
@@ -1706,17 +1706,12 @@ place 0 80 120
 place 3 260 0
 end graph
 graph 19 "InventoryScreen.menu_use"
-counters nodes=50 edges=55 frames=0
+counters nodes=52 edges=59 frames=0
 node 0 entry=233 character
 node 29 get=208 character
 node 30 get=211 character
 node 31 call=383 character
 node 32 show:name character
-node 33 get=212 character
-node 34 same:string character
-node 35 branch character
-node 36 call=239 character
-node 37 return=233 character
 node 38 get=211 character
 node 39 get=209 character
 node 40 call=37 character
@@ -1729,17 +1724,12 @@ node 46 same:enum=439 character with right  enum=439 @441
 node 47 branch character
 node 48 call=464 character with p466  name "equip"
 node 49 call=464 character with p466  name "ui_denied"
-edge 29 0.next -> 35.enter
-edge 30 35.false -> 36.enter
-edge 31 36.next -> 37.enter
-edge 32 35.true -> 40.enter
+node 50 call=520 character
+node 51 branch character
 edge 34 41.next -> 42.enter
 edge 35 30.value -> 31.p381
 edge 36 29.value -> 31.target
 edge 37 31.p382 -> 32.value
-edge 38 32.result -> 34.left
-edge 39 33.value -> 34.right
-edge 40 34.result -> 35.condition
 edge 41 38.value -> 40.p38
 edge 42 39.value -> 40.target
 edge 43 40.p39 -> 44.condition
@@ -1755,17 +1745,16 @@ edge 52 47.true -> 48.enter
 edge 53 48.next -> 41.enter
 edge 54 49.next -> 41.enter
 edge 55 47.false -> 41.enter
+edge 56 0.next -> 50.enter
+edge 57 50.next -> 51.enter
+edge 58 50.p521 -> 51.condition
+edge 59 51.true -> 40.enter
 layout
 place 0 80 120
 place 29 260 0
 place 30 520 0
 place 31 780 0
 place 32 1040 0
-place 33 1300 0
-place 34 1560 0
-place 35 1820 0
-place 36 260 180
-place 37 520 180
 place 38 780 180
 place 39 1040 180
 place 40 1300 180
@@ -1778,127 +1767,30 @@ place 46 0 0
 place 47 0 0
 place 48 0 0
 place 49 0 0
+place 50 260 120
+place 51 520 120
 end graph
 graph 20 "InventoryScreen.menu_quick_1"
-counters nodes=45 edges=45 frames=0
+counters nodes=46 edges=46 frames=0
 node 0 entry=234 character
-node 29 get=208 character
-node 30 get=211 character
-node 31 call=383 character
-node 32 show:name character
-node 33 get=212 character
-node 34 same:string character
-node 35 branch character
-node 36 call=239 character
-node 37 return=234 character
-node 38 get=212 character
-node 39 get=209 character
-node 40 call=80 character with p81  i64 0
-node 41 call=239 character
-node 42 call=216 character
-node 43 this:199 character
-node 44 call=464 character with p466  name "ui_confirm"
-edge 29 0.next -> 35.enter
-edge 30 35.false -> 36.enter
-edge 31 36.next -> 37.enter
-edge 32 35.true -> 40.enter
-edge 34 41.next -> 42.enter
-edge 35 30.value -> 31.p381
-edge 36 29.value -> 31.target
-edge 37 31.p382 -> 32.value
-edge 38 32.result -> 34.left
-edge 39 33.value -> 34.right
-edge 40 34.result -> 35.condition
-edge 41 38.value -> 40.p82
-edge 42 39.value -> 40.target
-edge 43 43.value -> 44.p465
-edge 44 40.next -> 44.enter
-edge 45 44.next -> 41.enter
+node 45 call=522 character
+edge 46 0.next -> 45.enter
 layout
 place 0 80 120
-place 29 260 0
-place 30 520 0
-place 31 780 0
-place 32 1040 0
-place 33 1300 0
-place 34 1560 0
-place 35 1820 0
-place 36 260 180
-place 37 520 180
-place 38 780 180
-place 39 1040 180
-place 40 1300 180
-place 41 1560 180
-place 42 1820 180
-place 43 1300 -80
-place 44 1300 -200
+place 45 260 120
 end graph
 graph 21 "InventoryScreen.menu_quick_2"
-counters nodes=45 edges=45 frames=0
+counters nodes=46 edges=46 frames=0
 node 0 entry=235 character
-node 29 get=208 character
-node 30 get=211 character
-node 31 call=383 character
-node 32 show:name character
-node 33 get=212 character
-node 34 same:string character
-node 35 branch character
-node 36 call=239 character
-node 37 return=235 character
-node 38 get=212 character
-node 39 get=209 character
-node 40 call=80 character with p81  i64 1
-node 41 call=239 character
-node 42 call=216 character
-node 43 this:199 character
-node 44 call=464 character with p466  name "ui_confirm"
-edge 29 0.next -> 35.enter
-edge 30 35.false -> 36.enter
-edge 31 36.next -> 37.enter
-edge 32 35.true -> 40.enter
-edge 34 41.next -> 42.enter
-edge 35 30.value -> 31.p381
-edge 36 29.value -> 31.target
-edge 37 31.p382 -> 32.value
-edge 38 32.result -> 34.left
-edge 39 33.value -> 34.right
-edge 40 34.result -> 35.condition
-edge 41 38.value -> 40.p82
-edge 42 39.value -> 40.target
-edge 43 43.value -> 44.p465
-edge 44 40.next -> 44.enter
-edge 45 44.next -> 41.enter
+node 45 call=522 character with p523  i64 1
+edge 46 0.next -> 45.enter
 layout
 place 0 80 120
-place 29 260 0
-place 30 520 0
-place 31 780 0
-place 32 1040 0
-place 33 1300 0
-place 34 1560 0
-place 35 1820 0
-place 36 260 180
-place 37 520 180
-place 38 780 180
-place 39 1040 180
-place 40 1300 180
-place 41 1560 180
-place 42 1820 180
-place 43 1300 -80
-place 44 1300 -200
+place 45 260 120
 end graph
 graph 22 "InventoryScreen.menu_split"
-counters nodes=68 edges=81 frames=0
+counters nodes=70 edges=85 frames=0
 node 0 entry=236 character
-node 43 get=208 character
-node 44 get=211 character
-node 45 call=383 character
-node 46 show:name character
-node 47 get=212 character
-node 48 same:string character
-node 49 branch character
-node 50 call=239 character
-node 51 return=236 character
 node 52 get=208 character
 node 53 get=211 character
 node 54 call=389 character
@@ -1915,19 +1807,11 @@ node 64 this:199 character
 node 65 call=464 character with p466  name "ui_confirm"
 node 66 this:199 character
 node 67 call=464 character with p466  name "ui_denied"
-edge 51 0.next -> 49.enter
-edge 52 49.false -> 50.enter
-edge 53 50.next -> 51.enter
-edge 54 49.true -> 56.enter
+node 68 call=520 character
+node 69 branch character
 edge 55 56.next -> 58.enter
 edge 56 58.true -> 61.enter
 edge 59 62.next -> 63.enter
-edge 60 44.value -> 45.p381
-edge 61 43.value -> 45.target
-edge 62 45.p382 -> 46.value
-edge 63 46.result -> 48.left
-edge 64 47.value -> 48.right
-edge 65 48.result -> 49.condition
 edge 66 53.value -> 54.p387
 edge 67 52.value -> 54.target
 edge 68 54.p388 -> 55.left
@@ -1944,17 +1828,12 @@ edge 78 65.next -> 62.enter
 edge 79 66.value -> 67.p465
 edge 80 61.next -> 67.enter
 edge 81 67.next -> 62.enter
+edge 82 0.next -> 68.enter
+edge 83 68.next -> 69.enter
+edge 84 68.p521 -> 69.condition
+edge 85 69.true -> 56.enter
 layout
 place 0 80 120
-place 43 260 0
-place 44 520 0
-place 45 780 0
-place 46 1040 0
-place 47 1300 0
-place 48 1560 0
-place 49 1820 0
-place 50 260 180
-place 51 520 180
 place 52 780 180
 place 53 1040 180
 place 54 1300 180
@@ -1971,19 +1850,12 @@ place 64 1500 320
 place 65 1500 200
 place 66 1800 -80
 place 67 1800 -200
+place 68 260 120
+place 69 520 120
 end graph
 graph 23 "InventoryScreen.menu_discard"
-counters nodes=69 edges=81 frames=0
+counters nodes=71 edges=85 frames=0
 node 0 entry=237 character
-node 45 get=208 character
-node 46 get=211 character
-node 47 call=383 character
-node 48 show:name character
-node 49 get=212 character
-node 50 same:string character
-node 51 branch character
-node 52 call=239 character
-node 53 return=237 character
 node 54 get=208 character
 node 55 get=211 character
 node 56 call=389 character
@@ -1999,21 +1871,13 @@ node 65 call=239 character
 node 66 call=216 character
 node 67 this:199 character
 node 68 call=464 character with p466  name "ui_denied"
-edge 53 0.next -> 51.enter
-edge 54 51.false -> 52.enter
-edge 55 52.next -> 53.enter
-edge 56 51.true -> 57.enter
+node 69 call=520 character
+node 70 branch character
 edge 57 57.next -> 60.enter
 edge 58 60.next -> 61.enter
 edge 60 61.true -> 65.enter
 edge 61 64.next -> 65.enter
 edge 62 65.next -> 66.enter
-edge 63 46.value -> 47.p381
-edge 64 45.value -> 47.target
-edge 65 47.p382 -> 48.value
-edge 66 48.result -> 50.left
-edge 67 49.value -> 50.right
-edge 68 50.result -> 51.condition
 edge 69 55.value -> 56.p387
 edge 70 54.value -> 56.target
 edge 71 57.p267 -> 58.condition
@@ -2027,17 +1891,12 @@ edge 78 62.p354 -> 64.p257
 edge 79 67.value -> 68.p465
 edge 80 61.false -> 68.enter
 edge 81 68.next -> 64.enter
+edge 82 0.next -> 69.enter
+edge 83 69.next -> 70.enter
+edge 84 69.p521 -> 70.condition
+edge 85 70.true -> 57.enter
 layout
 place 0 80 120
-place 45 260 0
-place 46 520 0
-place 47 780 0
-place 48 1040 0
-place 49 1300 0
-place 50 1560 0
-place 51 1820 0
-place 52 260 180
-place 53 520 180
 place 54 780 180
 place 55 1040 180
 place 56 1300 180
@@ -2053,6 +1912,8 @@ place 65 1820 360
 place 66 260 540
 place 67 0 0
 place 68 0 0
+place 69 260 120
+place 70 520 120
 end graph
 graph 24 "InventoryScreen.menu_cancel"
 counters nodes=6 edges=6 frames=0
@@ -2227,5 +2088,76 @@ layout
 place 0 80 120
 place 1 200 160
 place 2 440 0
+end graph
+graph 32 "InventoryScreen.menu_holds"
+counters nodes=11 edges=10 frames=0
+node 0 entry=520 character
+node 1 get=208 character
+node 2 get=211 character
+node 3 call=383 character
+node 4 show:name character
+node 5 get=212 character
+node 6 same:string character
+node 7 branch character
+node 8 return=520 character with p521  bool true
+node 9 call=239 character
+node 10 return=520 character with p521  bool false
+edge 1 0.next -> 7.enter
+edge 2 1.value -> 3.target
+edge 3 2.value -> 3.p381
+edge 4 3.p382 -> 4.value
+edge 5 4.result -> 6.left
+edge 6 5.value -> 6.right
+edge 7 6.result -> 7.condition
+edge 8 7.true -> 8.enter
+edge 9 7.false -> 9.enter
+edge 10 9.next -> 10.enter
+layout
+place 0 80 120
+place 1 0 360
+place 2 0 460
+place 3 260 360
+place 4 520 360
+place 5 520 480
+place 6 780 360
+place 7 1040 120
+place 8 1300 0
+place 9 1300 200
+place 10 1560 200
+end graph
+graph 33 "InventoryScreen.assign_quick"
+counters nodes=10 edges=11 frames=0
+node 0 entry=522 character
+node 1 call=520 character
+node 2 branch character
+node 3 get=212 character
+node 4 get=209 character
+node 5 call=80 character
+node 6 this:199 character
+node 7 call=464 character with p466  name "ui_confirm"
+node 8 call=239 character
+node 9 call=216 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 3 1.p521 -> 2.condition
+edge 4 2.true -> 5.enter
+edge 5 4.value -> 5.target
+edge 6 0.p523 -> 5.p81
+edge 7 3.value -> 5.p82
+edge 8 5.next -> 7.enter
+edge 9 6.value -> 7.p465
+edge 10 7.next -> 8.enter
+edge 11 8.next -> 9.enter
+layout
+place 0 80 120
+place 1 260 120
+place 2 520 120
+place 3 520 360
+place 4 520 460
+place 5 780 120
+place 6 780 360
+place 7 1040 120
+place 8 1300 120
+place 9 1560 120
 end graph
 end document

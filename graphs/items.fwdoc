@@ -1,8 +1,8 @@
 frameworks-document 20
 catalog core 1
 document 931a5232d60d882e0717c0a572310322
-graphs next=73
-symbols next=1017
+graphs next=74
+symbols next=1027
 library "Items"
 variable 521 class=7 mutable "body" object=1 null
 variable 522 class=7 mutable "asc" object=308 null
@@ -30,12 +30,6 @@ variable 799 local=546 mutable "copy_name" string ""
 variable 800 local=549 mutable "icon_path" string ""
 variable 808 local=43 mutable "bought_name" string ""
 variable 809 local=43 mutable "cost" i64 0
-variable 813 local=48 mutable "sold_name" string ""
-variable 814 local=48 mutable "gain" i64 0
-variable 815 local=48 mutable "answer" i64 0
-variable 820 local=555 mutable "sold_name" string ""
-variable 821 local=555 mutable "gain" i64 0
-variable 822 local=555 mutable "answer" i64 0
 variable 823 local=41 mutable "kept_world" bool false
 variable 824 local=41 mutable "pool" list:string [ ]
 variable 828 local=62 mutable "take_names" list:string [ ]
@@ -70,6 +64,10 @@ variable 984 class=7 mutable private "torso" object=520 null
 variable 985 class=7 mutable private "burst_player" object=472 null
 variable 986 class=7 mutable private "burst_art" object=1 null
 variable 987 class=77 mutable private "art" object=1 null
+variable 1023 local=1017 mutable "sold_name" string ""
+variable 1024 local=1017 mutable "gain" i64 0
+variable 1025 local=1017 mutable "answer" i64 0
+variable 1026 local=59 mutable "need" i64 0
 function 10 graph=1 owner=7
 input 8 "table" string ""
 input 9 "at" vector2 ( 0 0 )
@@ -311,6 +309,13 @@ function 925 graph=72 owner=7
 input 926 "index" i64 0
 input 927 "item" string ""
 output 928 "used" bool false
+end function
+function 1017 graph=73 owner=7 private
+input 1018 "source" object=2 none
+input 1019 "shop" object=2 none
+input 1020 "index" i64 0
+input 1021 "count" i64 0
+output 1022 "code" i64 0
 end function
 struct 78 "PersistState" document=65369ea0dc2fb1da697105d5dba04d94 symbol=78
 field 79 "done" bool false origin=79
@@ -2429,128 +2434,23 @@ place 23 260 540
 place 24 520 540
 end graph
 graph 11 "InventoryService.sell"
-counters nodes=96 edges=108 frames=0
+counters nodes=98 edges=115 frames=0
 node 0 entry=48 character
-node 64 get=523 character
-node 65 call=778 character
-node 66 show:name character
-node 67 set=813 character
-node 68 get=813 character
-node 69 call=812 character
-node 70 relate:less:i64 character
-node 71 select:i64 character
-node 72 call=38 character
-node 73 multiply-i64 character
-node 74 set=814 character
-node 75 to-name:string character
-node 76 call=819 character
-node 77 branch character
-node 78 get=814 character
-node 79 call=578 character
-node 80 set=815 character
-node 81 get=835 character
-node 82 get=814 character
-node 83 call=578 character
-node 84 set=815 character
-node 85 get=815 character
-node 86 relate:equal:i64 character with right  i64 0
-node 87 branch character
-node 88 row=511 character with value  string "items"
-node 89 break=492 character
-node 90 call=568 character
-node 91 relate:equal:i64 character with right  i64 22
-node 92 select:string character with true  string "items.no_gold" with false  string "items.refused"
-node 93 call=564 character with p566  string "" with p567  i64 1
-node 94 get=815 character
 node 95 return=48 character
-edge 55 0.next -> 67.enter
-edge 56 67.next -> 74.enter
-edge 57 74.next -> 76.enter
-edge 58 76.next -> 77.enter
-edge 59 77.true -> 79.enter
-edge 60 79.next -> 80.enter
-edge 61 77.false -> 83.enter
-edge 62 83.next -> 84.enter
-edge 63 80.next -> 87.enter
-edge 64 84.next -> 87.enter
-edge 65 87.true -> 90.enter
-edge 66 87.false -> 93.enter
-edge 67 90.next -> 95.enter
-edge 68 93.next -> 95.enter
-edge 69 0.p50 -> 65.p776
-edge 70 64.value -> 65.target
-edge 71 65.p777 -> 66.value
-edge 72 66.result -> 67.value
-edge 73 0.p50 -> 69.p810
-edge 74 64.value -> 69.target
-edge 75 0.p51 -> 70.left
-edge 76 69.p811 -> 70.right
-edge 77 70.result -> 71.condition
-edge 78 0.p51 -> 71.true
-edge 79 69.p811 -> 71.false
-edge 80 68.value -> 72.p39
-edge 81 72.p40 -> 73.left
-edge 82 71.result -> 73.right
-edge 83 73.result -> 74.value
-edge 84 68.value -> 75.value
-edge 85 75.result -> 76.p816
-edge 86 0.p51 -> 76.p817
-edge 87 0.p49 -> 76.target
-edge 88 76.p818 -> 77.condition
-edge 89 64.value -> 79.p579
-edge 90 0.p50 -> 79.p580
-edge 91 0.p51 -> 79.p581
-edge 92 0.p49 -> 79.p582
-edge 93 78.value -> 79.p583
-edge 94 79.p584 -> 80.value
-edge 95 64.value -> 83.p579
-edge 96 0.p50 -> 83.p580
-edge 97 0.p51 -> 83.p581
-edge 98 81.value -> 83.p582
-edge 99 82.value -> 83.p583
-edge 100 83.p584 -> 84.value
-edge 101 85.value -> 86.left
-edge 102 86.result -> 87.condition
-edge 103 88.result -> 89.value
-edge 104 89.p504 -> 90.p569
-edge 105 85.value -> 91.left
-edge 106 91.result -> 92.condition
-edge 107 92.result -> 93.p565
-edge 108 94.value -> 95.p52
+node 96 get=523 character
+node 97 call=1017 character
+edge 109 0.next -> 97.enter
+edge 110 97.next -> 95.enter
+edge 111 96.value -> 97.p1018
+edge 112 0.p49 -> 97.p1019
+edge 113 0.p50 -> 97.p1020
+edge 114 0.p51 -> 97.p1021
+edge 115 97.p1022 -> 95.p52
 layout
 place 0 80 120
-place 64 260 0
-place 65 520 0
-place 66 780 0
-place 67 1040 0
-place 68 1300 0
-place 69 1560 0
-place 70 1820 0
-place 71 260 180
-place 72 520 180
-place 73 780 180
-place 74 1040 180
-place 75 1300 180
-place 76 1560 180
-place 77 1820 180
-place 78 260 360
-place 79 520 360
-place 80 780 360
-place 81 1040 360
-place 82 1300 360
-place 83 1560 360
-place 84 1820 360
-place 85 260 540
-place 86 520 540
-place 87 780 540
-place 88 1040 540
-place 89 1300 540
-place 90 1560 540
-place 91 1820 540
-place 92 260 720
-place 93 520 720
-place 94 780 720
-place 95 1040 720
+place 95 780 120
+place 96 260 0
+place 97 520 120
 end graph
 graph 12 "InventoryService.move_stack"
 counters nodes=24 edges=34 frames=0
@@ -2633,536 +2533,92 @@ place 22 300 150
 place 23 500 150
 end graph
 graph 13 "InventoryService.can_craft"
-counters nodes=137 edges=257 frames=0
+counters nodes=157 edges=295 frames=0
 node 0 entry=59 character
 node 2 row=284 character
 node 3 break=268 character
-node 4 same:string character
-node 5 select:i64 character with false  i64 0
-node 6 same:string character
-node 7 select:i64 character with false  i64 0
-node 8 add-i64 character
-node 9 same:string character
-node 10 select:i64 character with false  i64 0
-node 11 add-i64 character
-node 12 same:string character
-node 13 select:i64 character with false  i64 0
-node 14 add-i64 character
-node 15 same:string character
-node 16 select:i64 character with false  i64 0
-node 17 add-i64 character
-node 18 same:string character
-node 19 select:i64 character with false  i64 0
-node 20 add-i64 character
-node 21 same:string character with right  string ""
-node 22 call=585 character
-node 23 relate:greater-equal:i64 character
-node 24 or character
-node 25 and character
-node 26 same:string character
-node 27 select:i64 character with false  i64 0
-node 28 same:string character
-node 29 select:i64 character with false  i64 0
-node 30 add-i64 character
-node 31 same:string character
-node 32 select:i64 character with false  i64 0
-node 33 add-i64 character
-node 34 same:string character
-node 35 select:i64 character with false  i64 0
-node 36 add-i64 character
-node 37 same:string character
-node 38 select:i64 character with false  i64 0
-node 39 add-i64 character
-node 40 same:string character
-node 41 select:i64 character with false  i64 0
-node 42 add-i64 character
-node 43 same:string character with right  string ""
-node 44 call=585 character
-node 45 relate:greater-equal:i64 character
-node 46 or character
-node 47 and character
-node 48 same:string character
-node 49 select:i64 character with false  i64 0
-node 50 same:string character
-node 51 select:i64 character with false  i64 0
-node 52 add-i64 character
-node 53 same:string character
-node 54 select:i64 character with false  i64 0
-node 55 add-i64 character
-node 56 same:string character
-node 57 select:i64 character with false  i64 0
-node 58 add-i64 character
-node 59 same:string character
-node 60 select:i64 character with false  i64 0
-node 61 add-i64 character
-node 62 same:string character
-node 63 select:i64 character with false  i64 0
-node 64 add-i64 character
-node 65 same:string character with right  string ""
-node 66 call=585 character
-node 67 relate:greater-equal:i64 character
-node 68 or character
-node 69 and character
-node 70 same:string character
-node 71 select:i64 character with false  i64 0
-node 72 same:string character
-node 73 select:i64 character with false  i64 0
-node 74 add-i64 character
-node 75 same:string character
-node 76 select:i64 character with false  i64 0
-node 77 add-i64 character
-node 78 same:string character
-node 79 select:i64 character with false  i64 0
-node 80 add-i64 character
-node 81 same:string character
-node 82 select:i64 character with false  i64 0
-node 83 add-i64 character
-node 84 same:string character
-node 85 select:i64 character with false  i64 0
-node 86 add-i64 character
-node 87 same:string character with right  string ""
-node 88 call=585 character
-node 89 relate:greater-equal:i64 character
-node 90 or character
-node 91 and character
-node 92 same:string character
-node 93 select:i64 character with false  i64 0
-node 94 same:string character
-node 95 select:i64 character with false  i64 0
-node 96 add-i64 character
-node 97 same:string character
-node 98 select:i64 character with false  i64 0
-node 99 add-i64 character
-node 100 same:string character
-node 101 select:i64 character with false  i64 0
-node 102 add-i64 character
-node 103 same:string character
-node 104 select:i64 character with false  i64 0
-node 105 add-i64 character
-node 106 same:string character
-node 107 select:i64 character with false  i64 0
-node 108 add-i64 character
-node 109 same:string character with right  string ""
-node 110 call=585 character
-node 111 relate:greater-equal:i64 character
-node 112 or character
-node 113 and character
-node 114 same:string character
-node 115 select:i64 character with false  i64 0
-node 116 same:string character
-node 117 select:i64 character with false  i64 0
-node 118 add-i64 character
-node 119 same:string character
-node 120 select:i64 character with false  i64 0
-node 121 add-i64 character
-node 122 same:string character
-node 123 select:i64 character with false  i64 0
-node 124 add-i64 character
-node 125 same:string character
-node 126 select:i64 character with false  i64 0
-node 127 add-i64 character
-node 128 same:string character
-node 129 select:i64 character with false  i64 0
-node 130 add-i64 character
-node 131 same:string character with right  string ""
-node 132 call=585 character
-node 133 relate:greater-equal:i64 character
-node 134 or character
-node 135 and character
-node 136 return=59 character
-edge 2 0.next -> 136.enter
+node 137 list-of:6:string character
+node 138 list-of:6:i64 character
+node 139 for-each:list:string character
+node 140 for-each:list:string character
+node 141 element:list:i64 character
+node 143 same:string character with right  string ""
+node 144 branch character
+node 145 branch character
+node 146 return=59 character with p61  bool false
+node 147 return=59 character
+node 148 set=1026 character with value  i64 0
+node 149 get=1026 character
+node 150 add-i64 character
+node 151 set=1026 character
+node 152 call=585 character
+node 153 get=1026 character
+node 154 relate:less:i64 character
+node 155 branch character
+node 156 same:string character
 edge 3 0.p60 -> 2.value
 edge 4 2.result -> 3.value
-edge 5 3.p272 -> 4.left
-edge 6 3.p272 -> 4.right
-edge 7 4.result -> 5.condition
-edge 8 3.p273 -> 5.true
-edge 9 3.p272 -> 6.left
-edge 10 3.p274 -> 6.right
-edge 11 6.result -> 7.condition
-edge 12 3.p275 -> 7.true
-edge 13 5.result -> 8.left
-edge 14 7.result -> 8.right
-edge 15 3.p272 -> 9.left
-edge 16 3.p276 -> 9.right
-edge 17 9.result -> 10.condition
-edge 18 3.p277 -> 10.true
-edge 19 8.result -> 11.left
-edge 20 10.result -> 11.right
-edge 21 3.p272 -> 12.left
-edge 22 3.p278 -> 12.right
-edge 23 12.result -> 13.condition
-edge 24 3.p279 -> 13.true
-edge 25 11.result -> 14.left
-edge 26 13.result -> 14.right
-edge 27 3.p272 -> 15.left
-edge 28 3.p280 -> 15.right
-edge 29 15.result -> 16.condition
-edge 30 3.p281 -> 16.true
-edge 31 14.result -> 17.left
-edge 32 16.result -> 17.right
-edge 33 3.p272 -> 18.left
-edge 34 3.p282 -> 18.right
-edge 35 18.result -> 19.condition
-edge 36 3.p283 -> 19.true
-edge 37 17.result -> 20.left
-edge 38 19.result -> 20.right
-edge 39 3.p272 -> 21.left
-edge 40 3.p272 -> 22.p586
-edge 41 22.p587 -> 23.left
-edge 42 20.result -> 23.right
-edge 43 21.result -> 24.left
-edge 44 23.result -> 24.right
-edge 45 2.#0 -> 25.left
-edge 46 24.result -> 25.right
-edge 47 3.p274 -> 26.left
-edge 48 3.p272 -> 26.right
-edge 49 26.result -> 27.condition
-edge 50 3.p273 -> 27.true
-edge 51 3.p274 -> 28.left
-edge 52 3.p274 -> 28.right
-edge 53 28.result -> 29.condition
-edge 54 3.p275 -> 29.true
-edge 55 27.result -> 30.left
-edge 56 29.result -> 30.right
-edge 57 3.p274 -> 31.left
-edge 58 3.p276 -> 31.right
-edge 59 31.result -> 32.condition
-edge 60 3.p277 -> 32.true
-edge 61 30.result -> 33.left
-edge 62 32.result -> 33.right
-edge 63 3.p274 -> 34.left
-edge 64 3.p278 -> 34.right
-edge 65 34.result -> 35.condition
-edge 66 3.p279 -> 35.true
-edge 67 33.result -> 36.left
-edge 68 35.result -> 36.right
-edge 69 3.p274 -> 37.left
-edge 70 3.p280 -> 37.right
-edge 71 37.result -> 38.condition
-edge 72 3.p281 -> 38.true
-edge 73 36.result -> 39.left
-edge 74 38.result -> 39.right
-edge 75 3.p274 -> 40.left
-edge 76 3.p282 -> 40.right
-edge 77 40.result -> 41.condition
-edge 78 3.p283 -> 41.true
-edge 79 39.result -> 42.left
-edge 80 41.result -> 42.right
-edge 81 3.p274 -> 43.left
-edge 82 3.p274 -> 44.p586
-edge 83 44.p587 -> 45.left
-edge 84 42.result -> 45.right
-edge 85 43.result -> 46.left
-edge 86 45.result -> 46.right
-edge 87 25.result -> 47.left
-edge 88 46.result -> 47.right
-edge 89 3.p276 -> 48.left
-edge 90 3.p272 -> 48.right
-edge 91 48.result -> 49.condition
-edge 92 3.p273 -> 49.true
-edge 93 3.p276 -> 50.left
-edge 94 3.p274 -> 50.right
-edge 95 50.result -> 51.condition
-edge 96 3.p275 -> 51.true
-edge 97 49.result -> 52.left
-edge 98 51.result -> 52.right
-edge 99 3.p276 -> 53.left
-edge 100 3.p276 -> 53.right
-edge 101 53.result -> 54.condition
-edge 102 3.p277 -> 54.true
-edge 103 52.result -> 55.left
-edge 104 54.result -> 55.right
-edge 105 3.p276 -> 56.left
-edge 106 3.p278 -> 56.right
-edge 107 56.result -> 57.condition
-edge 108 3.p279 -> 57.true
-edge 109 55.result -> 58.left
-edge 110 57.result -> 58.right
-edge 111 3.p276 -> 59.left
-edge 112 3.p280 -> 59.right
-edge 113 59.result -> 60.condition
-edge 114 3.p281 -> 60.true
-edge 115 58.result -> 61.left
-edge 116 60.result -> 61.right
-edge 117 3.p276 -> 62.left
-edge 118 3.p282 -> 62.right
-edge 119 62.result -> 63.condition
-edge 120 3.p283 -> 63.true
-edge 121 61.result -> 64.left
-edge 122 63.result -> 64.right
-edge 123 3.p276 -> 65.left
-edge 124 3.p276 -> 66.p586
-edge 125 66.p587 -> 67.left
-edge 126 64.result -> 67.right
-edge 127 65.result -> 68.left
-edge 128 67.result -> 68.right
-edge 129 47.result -> 69.left
-edge 130 68.result -> 69.right
-edge 131 3.p278 -> 70.left
-edge 132 3.p272 -> 70.right
-edge 133 70.result -> 71.condition
-edge 134 3.p273 -> 71.true
-edge 135 3.p278 -> 72.left
-edge 136 3.p274 -> 72.right
-edge 137 72.result -> 73.condition
-edge 138 3.p275 -> 73.true
-edge 139 71.result -> 74.left
-edge 140 73.result -> 74.right
-edge 141 3.p278 -> 75.left
-edge 142 3.p276 -> 75.right
-edge 143 75.result -> 76.condition
-edge 144 3.p277 -> 76.true
-edge 145 74.result -> 77.left
-edge 146 76.result -> 77.right
-edge 147 3.p278 -> 78.left
-edge 148 3.p278 -> 78.right
-edge 149 78.result -> 79.condition
-edge 150 3.p279 -> 79.true
-edge 151 77.result -> 80.left
-edge 152 79.result -> 80.right
-edge 153 3.p278 -> 81.left
-edge 154 3.p280 -> 81.right
-edge 155 81.result -> 82.condition
-edge 156 3.p281 -> 82.true
-edge 157 80.result -> 83.left
-edge 158 82.result -> 83.right
-edge 159 3.p278 -> 84.left
-edge 160 3.p282 -> 84.right
-edge 161 84.result -> 85.condition
-edge 162 3.p283 -> 85.true
-edge 163 83.result -> 86.left
-edge 164 85.result -> 86.right
-edge 165 3.p278 -> 87.left
-edge 166 3.p278 -> 88.p586
-edge 167 88.p587 -> 89.left
-edge 168 86.result -> 89.right
-edge 169 87.result -> 90.left
-edge 170 89.result -> 90.right
-edge 171 69.result -> 91.left
-edge 172 90.result -> 91.right
-edge 173 3.p280 -> 92.left
-edge 174 3.p272 -> 92.right
-edge 175 92.result -> 93.condition
-edge 176 3.p273 -> 93.true
-edge 177 3.p280 -> 94.left
-edge 178 3.p274 -> 94.right
-edge 179 94.result -> 95.condition
-edge 180 3.p275 -> 95.true
-edge 181 93.result -> 96.left
-edge 182 95.result -> 96.right
-edge 183 3.p280 -> 97.left
-edge 184 3.p276 -> 97.right
-edge 185 97.result -> 98.condition
-edge 186 3.p277 -> 98.true
-edge 187 96.result -> 99.left
-edge 188 98.result -> 99.right
-edge 189 3.p280 -> 100.left
-edge 190 3.p278 -> 100.right
-edge 191 100.result -> 101.condition
-edge 192 3.p279 -> 101.true
-edge 193 99.result -> 102.left
-edge 194 101.result -> 102.right
-edge 195 3.p280 -> 103.left
-edge 196 3.p280 -> 103.right
-edge 197 103.result -> 104.condition
-edge 198 3.p281 -> 104.true
-edge 199 102.result -> 105.left
-edge 200 104.result -> 105.right
-edge 201 3.p280 -> 106.left
-edge 202 3.p282 -> 106.right
-edge 203 106.result -> 107.condition
-edge 204 3.p283 -> 107.true
-edge 205 105.result -> 108.left
-edge 206 107.result -> 108.right
-edge 207 3.p280 -> 109.left
-edge 208 3.p280 -> 110.p586
-edge 209 110.p587 -> 111.left
-edge 210 108.result -> 111.right
-edge 211 109.result -> 112.left
-edge 212 111.result -> 112.right
-edge 213 91.result -> 113.left
-edge 214 112.result -> 113.right
-edge 215 3.p282 -> 114.left
-edge 216 3.p272 -> 114.right
-edge 217 114.result -> 115.condition
-edge 218 3.p273 -> 115.true
-edge 219 3.p282 -> 116.left
-edge 220 3.p274 -> 116.right
-edge 221 116.result -> 117.condition
-edge 222 3.p275 -> 117.true
-edge 223 115.result -> 118.left
-edge 224 117.result -> 118.right
-edge 225 3.p282 -> 119.left
-edge 226 3.p276 -> 119.right
-edge 227 119.result -> 120.condition
-edge 228 3.p277 -> 120.true
-edge 229 118.result -> 121.left
-edge 230 120.result -> 121.right
-edge 231 3.p282 -> 122.left
-edge 232 3.p278 -> 122.right
-edge 233 122.result -> 123.condition
-edge 234 3.p279 -> 123.true
-edge 235 121.result -> 124.left
-edge 236 123.result -> 124.right
-edge 237 3.p282 -> 125.left
-edge 238 3.p280 -> 125.right
-edge 239 125.result -> 126.condition
-edge 240 3.p281 -> 126.true
-edge 241 124.result -> 127.left
-edge 242 126.result -> 127.right
-edge 243 3.p282 -> 128.left
-edge 244 3.p282 -> 128.right
-edge 245 128.result -> 129.condition
-edge 246 3.p283 -> 129.true
-edge 247 127.result -> 130.left
-edge 248 129.result -> 130.right
-edge 249 3.p282 -> 131.left
-edge 250 3.p282 -> 132.p586
-edge 251 132.p587 -> 133.left
-edge 252 130.result -> 133.right
-edge 253 131.result -> 134.left
-edge 254 133.result -> 134.right
-edge 255 113.result -> 135.left
-edge 256 134.result -> 135.right
-edge 257 135.result -> 136.p61
+edge 258 3.p272 -> 137.#0
+edge 259 3.p273 -> 138.#0
+edge 260 3.p274 -> 137.#1
+edge 261 3.p275 -> 138.#1
+edge 262 3.p276 -> 137.#2
+edge 263 3.p277 -> 138.#2
+edge 264 3.p278 -> 137.#3
+edge 265 3.p279 -> 138.#3
+edge 266 3.p280 -> 137.#4
+edge 267 3.p281 -> 138.#4
+edge 268 3.p282 -> 137.#5
+edge 269 3.p283 -> 138.#5
+edge 270 0.next -> 139.enter
+edge 271 137.result -> 139.in
+edge 272 139.body -> 144.enter
+edge 273 139.item -> 143.left
+edge 274 143.result -> 144.condition
+edge 275 144.false -> 148.enter
+edge 276 148.next -> 140.enter
+edge 277 137.result -> 140.in
+edge 278 140.item -> 156.left
+edge 279 139.item -> 156.right
+edge 280 140.body -> 145.enter
+edge 281 156.result -> 145.condition
+edge 282 145.true -> 151.enter
+edge 283 149.value -> 150.left
+edge 284 138.result -> 141.value
+edge 285 140.index -> 141.index
+edge 286 141.item -> 150.right
+edge 287 150.result -> 151.value
+edge 288 140.completed -> 155.enter
+edge 289 139.item -> 152.p586
+edge 290 152.p587 -> 154.left
+edge 291 153.value -> 154.right
+edge 292 154.result -> 155.condition
+edge 293 155.true -> 146.enter
+edge 294 139.completed -> 147.enter
+edge 295 2.#0 -> 147.p61
 layout
 place 0 80 120
 place 2 260 0
 place 3 520 0
-place 4 780 0
-place 5 1040 0
-place 6 1300 0
-place 7 1560 0
-place 8 1820 0
-place 9 260 180
-place 10 520 180
-place 11 780 180
-place 12 1040 180
-place 13 1300 180
-place 14 1560 180
-place 15 1820 180
-place 16 260 360
-place 17 520 360
-place 18 780 360
-place 19 1040 360
-place 20 1300 360
-place 21 1560 360
-place 22 1820 360
-place 23 260 540
-place 24 520 540
-place 25 780 540
-place 26 1040 540
-place 27 1300 540
-place 28 1560 540
-place 29 1820 540
-place 30 260 720
-place 31 520 720
-place 32 780 720
-place 33 1040 720
-place 34 1300 720
-place 35 1560 720
-place 36 1820 720
-place 37 260 900
-place 38 520 900
-place 39 780 900
-place 40 1040 900
-place 41 1300 900
-place 42 1560 900
-place 43 1820 900
-place 44 260 1080
-place 45 520 1080
-place 46 780 1080
-place 47 1040 1080
-place 48 1300 1080
-place 49 1560 1080
-place 50 1820 1080
-place 51 260 1260
-place 52 520 1260
-place 53 780 1260
-place 54 1040 1260
-place 55 1300 1260
-place 56 1560 1260
-place 57 1820 1260
-place 58 260 1440
-place 59 520 1440
-place 60 780 1440
-place 61 1040 1440
-place 62 1300 1440
-place 63 1560 1440
-place 64 1820 1440
-place 65 260 1620
-place 66 520 1620
-place 67 780 1620
-place 68 1040 1620
-place 69 1300 1620
-place 70 1560 1620
-place 71 1820 1620
-place 72 260 1800
-place 73 520 1800
-place 74 780 1800
-place 75 1040 1800
-place 76 1300 1800
-place 77 1560 1800
-place 78 1820 1800
-place 79 260 1980
-place 80 520 1980
-place 81 780 1980
-place 82 1040 1980
-place 83 1300 1980
-place 84 1560 1980
-place 85 1820 1980
-place 86 260 2160
-place 87 520 2160
-place 88 780 2160
-place 89 1040 2160
-place 90 1300 2160
-place 91 1560 2160
-place 92 1820 2160
-place 93 260 2340
-place 94 520 2340
-place 95 780 2340
-place 96 1040 2340
-place 97 1300 2340
-place 98 1560 2340
-place 99 1820 2340
-place 100 260 2520
-place 101 520 2520
-place 102 780 2520
-place 103 1040 2520
-place 104 1300 2520
-place 105 1560 2520
-place 106 1820 2520
-place 107 260 2700
-place 108 520 2700
-place 109 780 2700
-place 110 1040 2700
-place 111 1300 2700
-place 112 1560 2700
-place 113 1820 2700
-place 114 260 2880
-place 115 520 2880
-place 116 780 2880
-place 117 1040 2880
-place 118 1300 2880
-place 119 1560 2880
-place 120 1820 2880
-place 121 260 3060
-place 122 520 3060
-place 123 780 3060
-place 124 1040 3060
-place 125 1300 3060
-place 126 1560 3060
-place 127 1820 3060
-place 128 260 3240
-place 129 520 3240
-place 130 780 3240
-place 131 1040 3240
-place 132 1300 3240
-place 133 1560 3240
-place 134 1820 3240
-place 135 260 3420
-place 136 520 3420
+place 137 520 180
+place 138 520 420
+place 139 1300 0
+place 140 2080 0
+place 141 2600 180
+place 143 1300 180
+place 144 1820 0
+place 145 2340 0
+place 146 3120 180
+place 147 1560 360
+place 148 2080 180
+place 149 2340 180
+place 150 2600 300
+place 151 2860 180
+place 152 2340 360
+place 153 2340 480
+place 154 2600 420
+place 155 2860 420
+place 156 2340 80
 end graph
 graph 14 "InventoryService.craft"
 counters nodes=86 edges=118 frames=0
@@ -3892,131 +3348,26 @@ place 10 520 180
 place 11 780 180
 end graph
 graph 24 "InventoryService.sell_stored"
-counters nodes=65 edges=108 frames=0
+counters nodes=67 edges=115 frames=0
 node 0 entry=555 character
-node 33 get=524 character
-node 34 call=778 character
-node 35 show:name character
-node 36 set=820 character
-node 37 get=820 character
-node 38 call=812 character
-node 39 relate:less:i64 character
-node 40 select:i64 character
-node 41 call=38 character
-node 42 multiply-i64 character
-node 43 set=821 character
-node 44 to-name:string character
-node 45 call=819 character
-node 46 branch character
-node 47 get=821 character
-node 48 call=578 character
-node 49 set=822 character
-node 50 get=835 character
-node 51 get=821 character
-node 52 call=578 character
-node 53 set=822 character
-node 54 get=822 character
-node 55 relate:equal:i64 character with right  i64 0
-node 56 branch character
-node 57 row=511 character with value  string "items"
-node 58 break=492 character
-node 59 call=568 character
-node 60 relate:equal:i64 character with right  i64 22
-node 61 select:string character with true  string "items.no_gold" with false  string "items.refused"
-node 62 call=564 character with p566  string "" with p567  i64 1
-node 63 get=822 character
 node 64 return=555 character
-edge 55 0.next -> 36.enter
-edge 56 36.next -> 43.enter
-edge 57 43.next -> 45.enter
-edge 58 45.next -> 46.enter
-edge 59 46.true -> 48.enter
-edge 60 48.next -> 49.enter
-edge 61 46.false -> 52.enter
-edge 62 52.next -> 53.enter
-edge 63 49.next -> 56.enter
-edge 64 53.next -> 56.enter
-edge 65 56.true -> 59.enter
-edge 66 56.false -> 62.enter
-edge 67 59.next -> 64.enter
-edge 68 62.next -> 64.enter
-edge 69 0.p557 -> 34.p776
-edge 70 33.value -> 34.target
-edge 71 34.p777 -> 35.value
-edge 72 35.result -> 36.value
-edge 73 0.p557 -> 38.p810
-edge 74 33.value -> 38.target
-edge 75 0.p558 -> 39.left
-edge 76 38.p811 -> 39.right
-edge 77 39.result -> 40.condition
-edge 78 0.p558 -> 40.true
-edge 79 38.p811 -> 40.false
-edge 80 37.value -> 41.p39
-edge 81 41.p40 -> 42.left
-edge 82 40.result -> 42.right
-edge 83 42.result -> 43.value
-edge 84 37.value -> 44.value
-edge 85 44.result -> 45.p816
-edge 86 0.p558 -> 45.p817
-edge 87 0.p556 -> 45.target
-edge 88 45.p818 -> 46.condition
-edge 89 33.value -> 48.p579
-edge 90 0.p557 -> 48.p580
-edge 91 0.p558 -> 48.p581
-edge 92 0.p556 -> 48.p582
-edge 93 47.value -> 48.p583
-edge 94 48.p584 -> 49.value
-edge 95 33.value -> 52.p579
-edge 96 0.p557 -> 52.p580
-edge 97 0.p558 -> 52.p581
-edge 98 50.value -> 52.p582
-edge 99 51.value -> 52.p583
-edge 100 52.p584 -> 53.value
-edge 101 54.value -> 55.left
-edge 102 55.result -> 56.condition
-edge 103 57.result -> 58.value
-edge 104 58.p504 -> 59.p569
-edge 105 54.value -> 60.left
-edge 106 60.result -> 61.condition
-edge 107 61.result -> 62.p565
-edge 108 63.value -> 64.p559
+node 65 get=524 character
+node 66 call=1017 character
+edge 109 0.next -> 66.enter
+edge 110 66.next -> 64.enter
+edge 111 65.value -> 66.p1018
+edge 112 0.p556 -> 66.p1019
+edge 113 0.p557 -> 66.p1020
+edge 114 0.p558 -> 66.p1021
+edge 115 66.p1022 -> 64.p559
 layout
 place 0 80 120
-place 33 260 0
-place 34 520 0
-place 35 780 0
-place 36 1040 0
-place 37 1300 0
-place 38 1560 0
-place 39 1820 0
-place 40 260 180
-place 41 520 180
-place 42 780 180
-place 43 1040 180
-place 44 1300 180
-place 45 1560 180
-place 46 1820 180
-place 47 260 360
-place 48 520 360
-place 49 780 360
-place 50 1040 360
-place 51 1300 360
-place 52 1560 360
-place 53 1820 360
-place 54 260 540
-place 55 520 540
-place 56 780 540
-place 57 1040 540
-place 58 1300 540
-place 59 1560 540
-place 60 1820 540
-place 61 260 720
-place 62 520 720
-place 63 780 720
-place 64 1040 720
+place 64 780 120
+place 65 260 0
+place 66 520 120
 end graph
 graph 27 "InventoryService.say"
-counters nodes=47 edges=60 frames=0
+counters nodes=49 edges=66 frames=0
 node 0 entry=564 character
 node 24 to-name:string character
 node 25 call=426 character with p424  name ""
@@ -4025,22 +3376,20 @@ node 27 same:string character with right  string ""
 node 28 not character
 node 29 branch character
 node 30 get=836 character
-node 31 concatenate:string character with right  string " "
 node 32 row=262 character
 node 33 break=254 character
 node 34 to-name:string character
 node 35 call=426 character with p424  name ""
-node 36 concatenate:string character
 node 37 set=836 character
 node 38 relate:greater:i64 character with right  i64 1
 node 39 branch character
 node 40 get=836 character
-node 41 concatenate:string character with right  string " x"
 node 42 show:i64 character
-node 43 concatenate:string character
 node 44 set=836 character
 node 45 get=836 character
 node 46 emit=15 character
+node 47 text-of:2 character with value  string "{0} {1}"
+node 48 text-of:2 character with value  string "{0} x{1}"
 edge 31 0.next -> 26.enter
 edge 32 26.next -> 29.enter
 edge 33 29.true -> 37.enter
@@ -4055,22 +3404,20 @@ edge 41 25.p425 -> 26.value
 edge 42 0.p566 -> 27.left
 edge 43 27.result -> 28.value
 edge 44 28.result -> 29.condition
-edge 45 30.value -> 31.left
 edge 46 0.p566 -> 32.value
 edge 47 32.result -> 33.value
 edge 48 33.p256 -> 34.value
 edge 49 34.result -> 35.p423
-edge 50 31.result -> 36.left
-edge 51 35.p425 -> 36.right
-edge 52 36.result -> 37.value
 edge 53 0.p567 -> 38.left
 edge 54 38.result -> 39.condition
-edge 55 40.value -> 41.left
 edge 56 0.p567 -> 42.value
-edge 57 41.result -> 43.left
-edge 58 42.result -> 43.right
-edge 59 43.result -> 44.value
 edge 60 45.value -> 46.p16
+edge 61 47.result -> 37.value
+edge 62 30.value -> 47.#0
+edge 63 35.p425 -> 47.#1
+edge 64 48.result -> 44.value
+edge 65 40.value -> 48.#0
+edge 66 42.result -> 48.#1
 layout
 place 0 80 120
 place 24 260 0
@@ -4080,22 +3427,20 @@ place 27 1040 0
 place 28 1300 0
 place 29 1560 0
 place 30 1820 0
-place 31 260 180
 place 32 520 180
 place 33 780 180
 place 34 1040 180
 place 35 1300 180
-place 36 1560 180
 place 37 1820 180
 place 38 260 360
 place 39 520 360
 place 40 780 360
-place 41 1040 360
 place 42 1300 360
-place 43 1560 360
 place 44 1820 360
 place 45 260 540
 place 46 520 540
+place 47 1560 180
+place 48 1560 360
 end graph
 graph 28 "InventoryService.play"
 counters nodes=26 edges=33 frames=0
@@ -4302,16 +3647,13 @@ place 10 520 180
 place 11 780 180
 end graph
 graph 34 "InventoryService.free_key"
-counters nodes=51 edges=58 frames=0
+counters nodes=52 edges=62 frames=0
 node 0 entry=588 character
 node 34 set=857 character
 node 35 get=528 character
 node 36 get=123 character
-node 37 concatenate:string character with left  string "drop/"
-node 38 concatenate:string character with right  string "/"
 node 39 get=857 character
 node 40 show:i64 character
-node 41 concatenate:string character
 node 42 get=528 character
 node 43 call=128 character
 node 44 while character
@@ -4321,6 +3663,7 @@ node 47 set=857 character
 node 48 set=843 character
 node 49 get=843 character
 node 50 return=588 character
+node 51 text-of:2 character with value  string "drop/{0}/{1}"
 edge 40 0.next -> 34.enter
 edge 41 34.next -> 44.enter
 edge 42 44.body -> 47.enter
@@ -4328,28 +3671,23 @@ edge 43 44.completed -> 48.enter
 edge 44 48.next -> 50.enter
 edge 45 0.p589 -> 34.value
 edge 46 35.value -> 36.target
-edge 47 36.value -> 37.right
-edge 48 37.result -> 38.left
 edge 49 39.value -> 40.value
-edge 50 38.result -> 41.left
-edge 51 40.result -> 41.right
-edge 52 41.result -> 43.p129
 edge 53 42.value -> 43.target
 edge 54 43.p130 -> 44.condition
 edge 55 45.value -> 46.left
 edge 56 46.result -> 47.value
-edge 57 41.result -> 48.value
 edge 58 49.value -> 50.p590
+edge 59 51.result -> 43.p129
+edge 60 36.value -> 51.#0
+edge 61 40.result -> 51.#1
+edge 62 51.result -> 48.value
 layout
 place 0 80 120
 place 34 260 0
 place 35 520 0
 place 36 780 0
-place 37 1040 0
-place 38 1300 0
 place 39 1560 0
 place 40 1820 0
-place 41 260 180
 place 42 520 180
 place 43 780 180
 place 44 1040 180
@@ -4359,6 +3697,7 @@ place 47 1820 180
 place 48 260 360
 place 49 520 360
 place 50 780 360
+place 51 1300 0
 end graph
 graph 35 "InventoryService.drop"
 counters nodes=51 edges=84 frames=0
@@ -4622,7 +3961,7 @@ place 149 1820 1080
 place 150 260 1260
 end graph
 graph 39 "InventoryService.respawn_drops"
-counters nodes=94 edges=126 frames=0
+counters nodes=95 edges=128 frames=0
 node 0 entry=603 character
 node 63 call=485 character
 node 64 call=737 character with p735  name "drops"
@@ -4641,8 +3980,6 @@ node 76 branch character
 node 77 return=603 character
 node 78 get=528 character
 node 79 get=123 character
-node 80 concatenate:string character with left  string "drop/"
-node 81 concatenate:string character with right  string "/"
 node 82 get=528 character
 node 83 call=136 character
 node 84 for-each:list:string character
@@ -4655,6 +3992,7 @@ node 90 element:list:string character with index  i64 0
 node 91 element:list:i64 character with index  i64 0
 node 92 element:list:vector2 character with index  i64 0
 node 93 call=597 character with p869  bool false
+node 94 text-of:1 character with value  string "drop/{0}/"
 edge 85 0.next -> 64.enter
 edge 86 64.next -> 65.enter
 edge 87 65.body -> 66.enter
@@ -4680,12 +4018,9 @@ edge 106 73.p574 -> 74.value
 edge 107 74.result -> 75.value
 edge 108 75.result -> 76.condition
 edge 109 78.value -> 79.target
-edge 110 79.value -> 80.right
-edge 111 80.result -> 81.left
 edge 112 82.value -> 83.target
 edge 113 83.p137 -> 84.in
 edge 114 84.item -> 85.value
-edge 115 81.result -> 85.item
 edge 116 85.result -> 86.condition
 edge 117 84.item -> 88.p132
 edge 118 87.value -> 88.target
@@ -4697,6 +4032,8 @@ edge 123 90.item -> 93.p865
 edge 124 91.item -> 93.p866
 edge 125 92.item -> 93.p867
 edge 126 84.item -> 93.p868
+edge 127 94.result -> 85.item
+edge 128 79.value -> 94.#0
 layout
 place 0 80 120
 place 63 260 0
@@ -4716,8 +4053,6 @@ place 76 1820 180
 place 77 260 360
 place 78 520 360
 place 79 780 360
-place 80 1040 360
-place 81 1300 360
 place 82 1560 360
 place 83 1820 360
 place 84 260 540
@@ -4730,6 +4065,7 @@ place 90 1820 540
 place 91 260 720
 place 92 520 720
 place 93 780 720
+place 94 1300 360
 end graph
 graph 40 "InventoryService.expire_death_drops"
 counters nodes=35 edges=44 frames=0
@@ -7296,5 +6632,127 @@ place 36 260 900
 place 37 520 900
 place 38 780 900
 place 39 1040 900
+end graph
+graph 73 "InventoryService.sell_from"
+counters nodes=32 edges=54 frames=0
+node 0 entry=1017 character
+node 1 call=778 character
+node 2 show:name character
+node 3 set=1023 character
+node 4 get=1023 character
+node 5 call=812 character
+node 6 relate:less:i64 character
+node 7 select:i64 character
+node 8 call=38 character
+node 9 multiply-i64 character
+node 10 set=1024 character
+node 11 to-name:string character
+node 12 call=819 character
+node 13 branch character
+node 14 get=1024 character
+node 15 call=578 character
+node 16 set=1025 character
+node 17 get=835 character
+node 18 get=1024 character
+node 19 call=578 character
+node 20 set=1025 character
+node 21 get=1025 character
+node 22 relate:equal:i64 character with right  i64 0
+node 23 branch character
+node 24 row=511 character with value  string "items"
+node 25 break=492 character
+node 26 call=568 character
+node 27 relate:equal:i64 character with right  i64 22
+node 28 select:string character with true  string "items.no_gold" with false  string "items.refused"
+node 29 call=564 character with p566  string "" with p567  i64 1
+node 30 get=1025 character
+node 31 return=1017 character
+edge 1 0.next -> 3.enter
+edge 2 3.next -> 10.enter
+edge 3 10.next -> 12.enter
+edge 4 12.next -> 13.enter
+edge 5 13.true -> 15.enter
+edge 6 15.next -> 16.enter
+edge 7 13.false -> 19.enter
+edge 8 19.next -> 20.enter
+edge 9 16.next -> 23.enter
+edge 10 20.next -> 23.enter
+edge 11 23.true -> 26.enter
+edge 12 23.false -> 29.enter
+edge 13 26.next -> 31.enter
+edge 14 29.next -> 31.enter
+edge 15 0.p1020 -> 1.p776
+edge 16 0.p1018 -> 1.target
+edge 17 1.p777 -> 2.value
+edge 18 2.result -> 3.value
+edge 19 0.p1020 -> 5.p810
+edge 20 0.p1018 -> 5.target
+edge 21 0.p1021 -> 6.left
+edge 22 5.p811 -> 6.right
+edge 23 6.result -> 7.condition
+edge 24 0.p1021 -> 7.true
+edge 25 5.p811 -> 7.false
+edge 26 4.value -> 8.p39
+edge 27 8.p40 -> 9.left
+edge 28 7.result -> 9.right
+edge 29 9.result -> 10.value
+edge 30 4.value -> 11.value
+edge 31 11.result -> 12.p816
+edge 32 0.p1021 -> 12.p817
+edge 33 0.p1019 -> 12.target
+edge 34 12.p818 -> 13.condition
+edge 35 0.p1018 -> 15.p579
+edge 36 0.p1020 -> 15.p580
+edge 37 0.p1021 -> 15.p581
+edge 38 0.p1019 -> 15.p582
+edge 39 14.value -> 15.p583
+edge 40 15.p584 -> 16.value
+edge 41 0.p1018 -> 19.p579
+edge 42 0.p1020 -> 19.p580
+edge 43 0.p1021 -> 19.p581
+edge 44 17.value -> 19.p582
+edge 45 18.value -> 19.p583
+edge 46 19.p584 -> 20.value
+edge 47 21.value -> 22.left
+edge 48 22.result -> 23.condition
+edge 49 24.result -> 25.value
+edge 50 25.p504 -> 26.p569
+edge 51 21.value -> 27.left
+edge 52 27.result -> 28.condition
+edge 53 28.result -> 29.p565
+edge 54 30.value -> 31.p1022
+layout
+place 0 80 120
+place 1 520 0
+place 2 780 0
+place 3 1040 0
+place 4 1300 0
+place 5 1560 0
+place 6 1820 0
+place 7 260 180
+place 8 520 180
+place 9 780 180
+place 10 1040 180
+place 11 1300 180
+place 12 1560 180
+place 13 1820 180
+place 14 260 360
+place 15 520 360
+place 16 780 360
+place 17 1040 360
+place 18 1300 360
+place 19 1560 360
+place 20 1820 360
+place 21 260 540
+place 22 520 540
+place 23 780 540
+place 24 1040 540
+place 25 1300 540
+place 26 1560 540
+place 27 1820 540
+place 28 260 720
+place 29 520 720
+place 30 780 720
+place 31 1040 720
 end graph
 end document

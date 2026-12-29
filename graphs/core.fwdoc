@@ -3042,7 +3042,7 @@ place 3 780 0
 place 4 1040 0
 end graph
 graph 42 "save_key"
-counters nodes=11 edges=14 frames=0
+counters nodes=12 edges=17 frames=0
 node 0 entry=362 character
 node 1 call=366 character
 node 2 call=291 character
@@ -3050,10 +3050,9 @@ node 3 call=344 character with p342  name "world_state"
 node 4 cast:30:266 character
 node 5 get=268 character
 node 6 show:name character
-node 7 concatenate:string character with right  string "/"
-node 8 concatenate:string character
 node 9 return=362 character
 node 10 fail character with message  string "world: no WorldState is in the tree, so no save key can be built"
+node 11 text-of:2 character with value  string "{0}/{1}"
 edge 1 0.p363 -> 2.target
 edge 2 0.p363 -> 1.target
 edge 3 2.p290 -> 3.target
@@ -3062,12 +3061,11 @@ edge 5 3.next -> 4.enter
 edge 6 3.p343 -> 4.value
 edge 7 4.result -> 5.target
 edge 8 1.p365 -> 6.value
-edge 9 5.value -> 7.left
-edge 10 7.result -> 8.left
-edge 11 6.result -> 8.right
 edge 12 4.next -> 9.enter
-edge 13 8.result -> 9.p364
 edge 14 4.false -> 10.enter
+edge 15 5.value -> 11.#0
+edge 16 6.result -> 11.#1
+edge 17 11.result -> 9.p364
 layout
 place 0 80 120
 place 1 450 350
@@ -3076,9 +3074,8 @@ place 3 450 0
 place 4 700 0
 place 5 900 200
 place 6 700 350
-place 7 1100 200
-place 8 1300 250
 place 9 1500 0
 place 10 900 400
+place 11 1300 250
 end graph
 end document

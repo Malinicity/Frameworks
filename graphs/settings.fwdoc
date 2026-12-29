@@ -1493,7 +1493,7 @@ place 36 1050 1450
 place 37 1200 1300
 end graph
 graph 14 "GameSettings.binding_text"
-counters nodes=15 edges=22 frames=0
+counters nodes=16 edges=25 frames=0
 node 0 entry=63 character
 node 1 set=425 character with value  string ""
 node 2 call=56 character
@@ -1501,14 +1501,13 @@ node 3 for-each:list:object=0 character
 node 4 call=60 character
 node 5 get=425 character
 node 6 same:string character
-node 7 concatenate:string character with right  string " / "
-node 8 concatenate:string character
 node 9 select:string character
 node 10 set=425 character
 node 11 get=425 character
 node 12 same:string character
 node 13 select:string character with true  string "-"
 node 14 return=63 character
+node 15 text-of:2 character with value  string "{0} / {1}"
 edge 1 0.next -> 1.enter
 edge 2 1.next -> 2.enter
 edge 3 0.p64 -> 2.p57
@@ -1519,18 +1518,17 @@ edge 7 3.body -> 4.enter
 edge 8 3.item -> 4.p61
 edge 9 4.next -> 10.enter
 edge 10 5.value -> 6.left
-edge 11 5.value -> 7.left
-edge 12 7.result -> 8.left
-edge 13 4.p62 -> 8.right
 edge 14 6.result -> 9.condition
 edge 15 4.p62 -> 9.true
-edge 16 8.result -> 9.false
 edge 17 9.result -> 10.value
 edge 18 11.value -> 12.left
 edge 19 12.result -> 13.condition
 edge 20 11.value -> 13.false
 edge 21 3.completed -> 14.enter
 edge 22 13.result -> 14.p66
+edge 23 5.value -> 15.#0
+edge 24 4.p62 -> 15.#1
+edge 25 15.result -> 9.false
 layout
 place 0 80 120
 place 1 200 0
@@ -1539,14 +1537,13 @@ place 3 650 0
 place 4 900 0
 place 5 900 200
 place 6 1100 200
-place 7 1100 350
-place 8 1300 350
 place 9 1500 250
 place 10 1500 0
 place 11 700 500
 place 12 900 500
 place 13 1100 500
 place 14 1300 -150
+place 15 1300 350
 end graph
 graph 15 "GameSettings.clean_event"
 counters nodes=33 edges=58 frames=0

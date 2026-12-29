@@ -1,8 +1,8 @@
 frameworks-document 20
 catalog core 1
 document f0d773176ca4c1c91042c9b23dcd3d7f
-graphs next=39
-symbols next=669
+graphs next=40
+symbols next=686
 library "SkillsEcho"
 variable 251 class=244 mutable "life_left" f64 0
 variable 252 class=244 mutable "attacks_left" i64 0
@@ -181,6 +181,10 @@ end function
 function 373 graph=37 owner=22
 end function
 function 566 graph=38 owner=22
+end function
+function 683 graph=39
+input 684 "key" string ""
+output 685 "value" f64 0
 end function
 struct 62 "HitId" document=65369ea0dc2fb1da697105d5dba04d94 symbol=41
 field 63 "emitter" object=0 none origin=42
@@ -1115,54 +1119,41 @@ place 57 1300 0
 place 58 1500 150
 end graph
 graph 8 "EchoKit.tune"
-counters nodes=58 edges=87 frames=0
+counters nodes=60 edges=97 frames=0
 node 0 entry=295 character
-node 43 row=109 character
-node 44 branch character
-node 45 break=105 character
 node 46 return=295 character
-node 47 concatenate:string character with left  string "SkillTuning has no row "
-node 51 fail character
 node 52 get=567 character
 node 53 element:map:string:f64 character
 node 54 branch character
 node 55 return=295 character
 node 56 insert:map:string:f64 character
 node 57 set=567 character
-edge 65 0.p296 -> 43.value
-edge 66 43.#0 -> 44.condition
-edge 67 43.result -> 45.value
-edge 68 45.p108 -> 46.p297
-edge 69 0.p296 -> 47.right
-edge 73 44.false -> 51.enter
-edge 74 47.result -> 51.message
+node 59 call=683 character
 edge 75 52.value -> 53.value
 edge 76 0.p296 -> 53.key
 edge 77 0.next -> 54.enter
 edge 78 53.found -> 54.condition
 edge 79 54.true -> 55.enter
 edge 80 53.item -> 55.p297
-edge 81 54.false -> 44.enter
-edge 82 44.true -> 57.enter
 edge 83 52.value -> 56.value
 edge 84 0.p296 -> 56.key
-edge 85 45.p108 -> 56.item
 edge 86 56.result -> 57.value
 edge 87 57.next -> 46.enter
+edge 93 54.false -> 59.enter
+edge 94 0.p296 -> 59.p684
+edge 95 59.next -> 57.enter
+edge 96 59.p685 -> 56.item
+edge 97 59.p685 -> 46.p297
 layout
 place 0 80 120
-place 43 260 0
-place 44 520 0
-place 45 780 0
 place 46 1040 0
-place 47 1300 0
-place 51 900 250
 place 52 0 -300
 place 53 260 -300
 place 54 520 -400
 place 55 780 -400
 place 56 780 300
 place 57 1040 100
+place 59 780 0
 end graph
 graph 9 "TimeEcho._ready"
 counters nodes=239 edges=350 frames=0
@@ -3269,5 +3260,32 @@ place 5 1300 0
 place 6 1560 0
 place 7 1820 0
 place 8 260 180
+end graph
+graph 39 "tuning_value"
+counters nodes=7 edges=9 frames=0
+node 0 entry=683 character
+node 1 row=109 character
+node 2 branch character
+node 3 break=105 character
+node 4 return=683 character
+node 5 concatenate:string character with left  string "SkillTuning has no row "
+node 6 fail character
+edge 1 0.next -> 2.enter
+edge 2 0.p684 -> 1.value
+edge 3 1.#0 -> 2.condition
+edge 4 1.result -> 3.value
+edge 5 2.true -> 4.enter
+edge 6 3.p108 -> 4.p685
+edge 7 2.false -> 6.enter
+edge 8 0.p684 -> 5.right
+edge 9 5.result -> 6.message
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 120
+place 3 780 0
+place 4 1040 0
+place 5 520 300
+place 6 780 250
 end graph
 end document

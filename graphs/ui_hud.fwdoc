@@ -1,8 +1,8 @@
 frameworks-document 20
 catalog core 1
 document 4108ccd4339ddea36cb0de1edac56998
-graphs next=45
-symbols next=1389
+graphs next=49
+symbols next=1403
 library "UiHud"
 variable 244 class=239 mutable "show_numbers" bool true
 export 244 "show_numbers" plain
@@ -219,6 +219,24 @@ end function
 function 898 graph=44 owner=243
 input 899 "action" string ""
 output 900 "text" string ""
+end function
+function 1389 graph=45 owner=243 private
+input 1390 "target" object=853 none
+input 1391 "a" f64 0
+input 1392 "a_2" f64 0
+end function
+function 1393 graph=46 owner=243 private
+input 1394 "target" object=853 none
+input 1395 "a" i64 0
+input 1396 "a_2" bool false
+end function
+function 1397 graph=47 owner=243 private
+input 1398 "target" object=853 none
+input 1399 "a" f64 0
+end function
+function 1400 graph=48 owner=243 private
+input 1401 "target" object=853 none
+input 1402 "a" f64 0
 end function
 struct 6 "HitId" document=65369ea0dc2fb1da697105d5dba04d94 symbol=41
 field 7 "emitter" object=5 none origin=42
@@ -4345,14 +4363,12 @@ place 99 1300 360
 place 100 1560 360
 end graph
 graph 38 "Hud.show_skill_faces"
-counters nodes=227 edges=249 frames=0
+counters nodes=227 edges=250 frames=0
 node 0 entry=832 character
 node 169 rows=827 character
 node 170 for-each:list:string character
 node 171 row=827 character
 node 172 break=824 character
-node 173 to-name:string character
-node 174 call=689 character with p687  name ""
 node 175 concatenate:string character with left  string "Skill"
 node 176 concatenate:string character with right  string "/Key"
 node 177 to-path:string character
@@ -4413,14 +4429,11 @@ edge 183 202.false -> 210.enter
 edge 184 169.result -> 170.in
 edge 185 170.item -> 171.value
 edge 186 171.result -> 172.value
-edge 187 172.p825 -> 173.value
-edge 188 173.result -> 174.p686
 edge 189 170.item -> 175.right
 edge 190 175.result -> 176.left
 edge 191 176.result -> 177.value
 edge 192 177.result -> 178.p382
 edge 193 178.p383 -> 179.value
-edge 194 174.p688 -> 180.value
 edge 195 179.result -> 180.target
 edge 207 191.result -> 192.in
 edge 208 192.item -> 193.value
@@ -4465,14 +4478,13 @@ edge 246 225.next -> 179.enter
 edge 247 222.false -> 179.enter
 edge 248 221.p889 -> 226.target
 edge 249 226.value -> 190.value
+edge 250 172.p825 -> 180.value
 layout
 place 0 80 120
 place 169 260 0
 place 170 520 0
 place 171 780 0
 place 172 1040 0
-place 173 1300 0
-place 174 1560 0
 place 175 1820 0
 place 176 260 180
 place 177 520 180
@@ -4740,7 +4752,7 @@ place 44 780 800
 place 45 1040 800
 end graph
 graph 42 "Hud.show_face"
-counters nodes=110 edges=170 frames=0
+counters nodes=116 edges=191 frames=0
 node 0 entry=890 character
 node 1 get=828 character
 node 2 get=830 character
@@ -4766,29 +4778,6 @@ node 21 call=852 character
 node 22 set=909 character
 node 23 get=908 character
 node 24 get=909 character
-node 25 relate:greater:f64 character with right  f64 0
-node 26 relate:greater:f64 character with right  f64 0
-node 27 and character
-node 28 get=856 character
-node 29 set=414 character
-node 30 branch character
-node 31 get=454 character
-node 32 decompose:vector2 character
-node 33 divide-or-f64 character with fallback  f64 0
-node 34 multiply character
-node 35 compose:vector2 character
-node 36 set=454 character
-node 37 add character with right  f64 0.49
-node 38 round-f64 character
-node 39 select:i64 character with false  i64 -1
-node 40 get=863 character
-node 41 relate:equal:i64 character
-node 42 branch character
-node 43 set=863 character
-node 44 show:i64 character
-node 45 select:string character with false  string ""
-node 46 get=857 character
-node 47 set=353 character
 node 48 set=904 character with value  bool false
 node 49 set=905 character with value  i64 0
 node 50 set=906 character with value  f64 0
@@ -4804,72 +4793,18 @@ node 59 set=906 character
 node 60 set=907 character
 node 61 get=904 character
 node 62 get=905 character
-node 63 relate:greater-equal:i64 character with right  i64 0
-node 64 same:enum=702 character with right  enum=702 @706
-node 65 not character
-node 66 and character
-node 67 and character
-node 68 select:i64 character with false  i64 -1
-node 69 get=864 character
-node 70 relate:equal:i64 character
-node 71 branch character
-node 72 set=864 character
-node 73 relate:greater-equal:i64 character with right  i64 0
-node 74 show:i64 character
-node 75 select:string character with false  string ""
-node 76 get=858 character
-node 77 set=353 character
 node 78 get=906 character
-node 79 relate:greater:f64 character with right  f64 0
-node 80 add character with right  f64 0.49
-node 81 round-f64 character
-node 82 select:i64 character with false  i64 -1
-node 83 get=865 character
-node 84 relate:equal:i64 character
-node 85 branch character
-node 86 set=865 character
-node 87 relate:greater-equal:i64 character with right  i64 0
-node 88 show:i64 character
-node 89 call=689 character with p686  name "skills.hud.window"
-node 90 substitute:string character with left  string "{n}"
-node 91 select:string character with false  string ""
-node 92 get=859 character
-node 93 set=353 character
 node 94 get=907 character
-node 95 relate:greater:f64 character with right  f64 0
-node 96 multiply character with right  f64 100
-node 97 round-f64 character
-node 98 select:i64 character with false  i64 -1
-node 99 get=866 character
-node 100 relate:equal:i64 character
-node 101 branch character
-node 102 set=866 character
-node 103 relate:greater-equal:i64 character with right  i64 0
-node 104 show:i64 character
-node 105 call=689 character with p686  name "skills.hud.health"
-node 106 substitute:string character with left  string "{n}"
-node 107 select:string character with false  string ""
-node 108 get=860 character
-node 109 set=353 character
+node 112 call=1389 character
+node 113 call=1393 character
+node 114 call=1397 character
+node 115 call=1400 character
 edge 1 0.p891 -> 3.target
 edge 2 0.p891 -> 15.target
 edge 3 0.p891 -> 18.target
-edge 4 0.p891 -> 28.target
-edge 5 0.p891 -> 40.target
-edge 6 0.p891 -> 46.target
 edge 7 0.p891 -> 7.target
-edge 8 0.p891 -> 69.target
-edge 9 0.p891 -> 76.target
-edge 10 0.p891 -> 83.target
-edge 11 0.p891 -> 92.target
-edge 12 0.p891 -> 99.target
-edge 13 0.p891 -> 108.target
 edge 14 0.p891 -> 10.target
 edge 15 0.p891 -> 12.target
-edge 16 0.p891 -> 43.target
-edge 17 0.p891 -> 72.target
-edge 18 0.p891 -> 86.target
-edge 19 0.p891 -> 102.target
 edge 20 1.value -> 4.target
 edge 21 3.value -> 4.p803
 edge 22 4.p804 -> 5.value
@@ -4899,45 +4834,6 @@ edge 45 20.next -> 22.enter
 edge 46 2.value -> 21.target
 edge 47 18.value -> 21.p850
 edge 48 21.p851 -> 22.value
-edge 49 22.next -> 29.enter
-edge 50 23.value -> 25.left
-edge 51 24.value -> 26.left
-edge 52 25.result -> 27.left
-edge 53 26.result -> 27.right
-edge 54 27.result -> 29.value
-edge 55 28.value -> 29.target
-edge 56 29.next -> 30.enter
-edge 57 27.result -> 30.condition
-edge 58 15.value -> 31.target
-edge 59 31.value -> 32.value
-edge 60 23.value -> 33.left
-edge 61 24.value -> 33.right
-edge 62 32.#1 -> 34.left
-edge 63 33.result -> 34.right
-edge 64 32.#0 -> 35.#0
-edge 65 34.result -> 35.#1
-edge 66 35.value -> 36.value
-edge 67 28.value -> 36.target
-edge 68 30.true -> 36.enter
-edge 69 36.next -> 42.enter
-edge 70 30.false -> 42.enter
-edge 71 23.value -> 37.left
-edge 72 37.result -> 38.value
-edge 73 27.result -> 39.condition
-edge 74 38.result -> 39.true
-edge 75 39.result -> 41.left
-edge 76 40.value -> 41.right
-edge 77 41.result -> 42.condition
-edge 78 42.false -> 43.enter
-edge 79 39.result -> 43.value
-edge 80 43.next -> 47.enter
-edge 81 39.result -> 44.value
-edge 82 27.result -> 45.condition
-edge 83 44.result -> 45.true
-edge 84 45.result -> 47.value
-edge 85 46.value -> 47.target
-edge 86 47.next -> 48.enter
-edge 87 42.true -> 48.enter
 edge 88 48.next -> 49.enter
 edge 89 49.next -> 50.enter
 edge 90 50.next -> 51.enter
@@ -4957,70 +4853,21 @@ edge 103 58.next -> 59.enter
 edge 104 55.p822 -> 59.value
 edge 105 59.next -> 60.enter
 edge 106 55.p823 -> 60.value
-edge 107 62.value -> 63.left
-edge 108 3.value -> 64.left
-edge 109 64.result -> 65.value
-edge 110 63.result -> 66.left
-edge 111 65.result -> 66.right
-edge 112 61.value -> 67.left
-edge 113 66.result -> 67.right
-edge 114 67.result -> 68.condition
-edge 115 62.value -> 68.true
-edge 116 68.result -> 70.left
-edge 117 69.value -> 70.right
-edge 118 70.result -> 71.condition
-edge 119 53.completed -> 71.enter
-edge 120 71.false -> 72.enter
-edge 121 68.result -> 72.value
-edge 122 72.next -> 77.enter
-edge 123 68.result -> 73.left
-edge 124 73.result -> 75.condition
-edge 125 68.result -> 74.value
-edge 126 74.result -> 75.true
-edge 127 75.result -> 77.value
-edge 128 76.value -> 77.target
-edge 129 78.value -> 79.left
-edge 130 78.value -> 80.left
-edge 131 80.result -> 81.value
-edge 132 79.result -> 82.condition
-edge 133 81.result -> 82.true
-edge 134 82.result -> 84.left
-edge 135 83.value -> 84.right
-edge 136 84.result -> 85.condition
-edge 137 77.next -> 85.enter
-edge 138 71.true -> 85.enter
-edge 139 85.false -> 86.enter
-edge 140 82.result -> 86.value
-edge 141 86.next -> 93.enter
-edge 142 82.result -> 87.left
-edge 143 87.result -> 91.condition
-edge 144 82.result -> 88.value
-edge 145 89.p688 -> 90.value
-edge 146 88.result -> 90.right
-edge 147 90.result -> 91.true
-edge 148 91.result -> 93.value
-edge 149 92.value -> 93.target
-edge 150 94.value -> 95.left
-edge 151 94.value -> 96.left
-edge 152 96.result -> 97.value
-edge 153 95.result -> 98.condition
-edge 154 97.result -> 98.true
-edge 155 98.result -> 100.left
-edge 156 99.value -> 100.right
-edge 157 100.result -> 101.condition
-edge 158 93.next -> 101.enter
-edge 159 85.true -> 101.enter
-edge 160 101.false -> 102.enter
-edge 161 98.result -> 102.value
-edge 162 102.next -> 109.enter
-edge 163 98.result -> 103.left
-edge 164 103.result -> 107.condition
-edge 165 98.result -> 104.value
-edge 166 105.p688 -> 106.value
-edge 167 104.result -> 106.right
-edge 168 106.result -> 107.true
-edge 169 107.result -> 109.value
-edge 170 108.value -> 109.target
+edge 175 0.p891 -> 112.p1390
+edge 176 22.next -> 112.enter
+edge 177 23.value -> 112.p1391
+edge 178 24.value -> 112.p1392
+edge 179 112.next -> 48.enter
+edge 180 0.p891 -> 113.p1394
+edge 181 62.value -> 113.p1395
+edge 182 61.value -> 113.p1396
+edge 183 53.completed -> 113.enter
+edge 185 0.p891 -> 114.p1398
+edge 186 78.value -> 114.p1399
+edge 187 113.next -> 114.enter
+edge 189 0.p891 -> 115.p1401
+edge 190 94.value -> 115.p1402
+edge 191 114.next -> 115.enter
 layout
 place 0 80 120
 place 1 0 0
@@ -5047,29 +4894,6 @@ place 21 1040 340
 place 22 1300 340
 place 23 1560 340
 place 24 1820 340
-place 25 0 510
-place 26 260 510
-place 27 520 510
-place 28 780 510
-place 29 1040 510
-place 30 1300 510
-place 31 1560 510
-place 32 1820 510
-place 33 0 680
-place 34 260 680
-place 35 520 680
-place 36 780 680
-place 37 1040 680
-place 38 1300 680
-place 39 1560 680
-place 40 1820 680
-place 41 0 850
-place 42 260 850
-place 43 520 850
-place 44 780 850
-place 45 1040 850
-place 46 1300 850
-place 47 1560 850
 place 48 1820 850
 place 49 0 1020
 place 50 260 1020
@@ -5085,53 +4909,302 @@ place 59 520 1190
 place 60 780 1190
 place 61 1040 1190
 place 62 1300 1190
-place 63 1560 1190
-place 64 1820 1190
-place 65 0 1360
-place 66 260 1360
-place 67 520 1360
-place 68 780 1360
-place 69 1040 1360
-place 70 1300 1360
-place 71 1560 1360
-place 72 1820 1360
-place 73 0 1530
-place 74 260 1530
-place 75 520 1530
-place 76 780 1530
-place 77 1040 1530
 place 78 1300 1530
-place 79 1560 1530
-place 80 1820 1530
-place 81 0 1700
-place 82 260 1700
-place 83 520 1700
-place 84 780 1700
-place 85 1040 1700
-place 86 1300 1700
-place 87 1560 1700
-place 88 1820 1700
-place 89 0 1870
-place 90 260 1870
-place 91 520 1870
-place 92 780 1870
-place 93 1040 1870
 place 94 1300 1870
-place 95 1560 1870
-place 96 1820 1870
-place 97 0 2040
-place 98 260 2040
-place 99 520 2040
-place 100 780 2040
-place 101 1040 2040
-place 102 1300 2040
-place 103 1560 2040
-place 104 1820 2040
-place 105 0 2210
-place 106 260 2210
-place 107 520 2210
-place 108 780 2210
-place 109 1040 2210
+place 112 910 680
+place 113 1000 1360
+place 114 910 1700
+place 115 910 2040
+end graph
+graph 48 "Hud.show_face_life"
+counters nodes=17 edges=23 frames=0
+node 0 relate:greater:f64 character with right  f64 0
+node 1 multiply character with right  f64 100
+node 2 round-f64 character
+node 3 select:i64 character with false  i64 -1
+node 4 get=866 character
+node 5 relate:equal:i64 character
+node 6 branch character
+node 7 set=866 character
+node 8 relate:greater-equal:i64 character with right  i64 0
+node 9 show:i64 character
+node 10 call=689 character with p686  name "skills.hud.health"
+node 11 substitute:string character with left  string "{n}"
+node 12 select:string character with false  string ""
+node 13 get=860 character
+node 14 set=353 character
+node 15 entry=1400 character
+edge 1 1.result -> 2.value
+edge 2 0.result -> 3.condition
+edge 3 2.result -> 3.true
+edge 4 3.result -> 5.left
+edge 5 4.value -> 5.right
+edge 6 5.result -> 6.condition
+edge 7 6.false -> 7.enter
+edge 8 3.result -> 7.value
+edge 9 7.next -> 14.enter
+edge 10 3.result -> 8.left
+edge 11 8.result -> 12.condition
+edge 12 3.result -> 9.value
+edge 13 10.p688 -> 11.value
+edge 14 9.result -> 11.right
+edge 15 11.result -> 12.true
+edge 16 12.result -> 14.value
+edge 17 13.value -> 14.target
+edge 18 15.p1401 -> 4.target
+edge 19 15.p1401 -> 13.target
+edge 20 15.p1401 -> 7.target
+edge 21 15.p1402 -> 0.left
+edge 22 15.p1402 -> 1.left
+edge 23 15.next -> 6.enter
+layout
+place 0 1560 1870
+place 1 1820 1870
+place 2 0 2040
+place 3 260 2040
+place 4 520 2040
+place 5 780 2040
+place 6 1040 2040
+place 7 1300 2040
+place 8 1560 2040
+place 9 1820 2040
+place 10 0 2210
+place 11 260 2210
+place 12 520 2210
+place 13 780 2210
+place 14 1040 2210
+place 15 -280 2040
+end graph
+graph 47 "Hud.show_face_window"
+counters nodes=17 edges=25 frames=0
+node 0 relate:greater:f64 character with right  f64 0
+node 1 add character with right  f64 0.49
+node 2 round-f64 character
+node 3 select:i64 character with false  i64 -1
+node 4 get=865 character
+node 5 relate:equal:i64 character
+node 6 branch character
+node 7 set=865 character
+node 8 relate:greater-equal:i64 character with right  i64 0
+node 9 show:i64 character
+node 10 call=689 character with p686  name "skills.hud.window"
+node 11 substitute:string character with left  string "{n}"
+node 12 select:string character with false  string ""
+node 13 get=859 character
+node 14 set=353 character
+node 15 entry=1397 character
+node 16 return=1397 character
+edge 1 1.result -> 2.value
+edge 2 0.result -> 3.condition
+edge 3 2.result -> 3.true
+edge 4 3.result -> 5.left
+edge 5 4.value -> 5.right
+edge 6 5.result -> 6.condition
+edge 7 6.false -> 7.enter
+edge 8 3.result -> 7.value
+edge 9 7.next -> 14.enter
+edge 10 3.result -> 8.left
+edge 11 8.result -> 12.condition
+edge 12 3.result -> 9.value
+edge 13 10.p688 -> 11.value
+edge 14 9.result -> 11.right
+edge 15 11.result -> 12.true
+edge 16 12.result -> 14.value
+edge 17 13.value -> 14.target
+edge 18 15.p1398 -> 4.target
+edge 19 15.p1398 -> 13.target
+edge 20 15.p1398 -> 7.target
+edge 21 15.p1399 -> 0.left
+edge 22 15.p1399 -> 1.left
+edge 23 15.next -> 6.enter
+edge 24 14.next -> 16.enter
+edge 25 6.true -> 16.enter
+layout
+place 0 1560 1530
+place 1 1820 1530
+place 2 0 1700
+place 3 260 1700
+place 4 520 1700
+place 5 780 1700
+place 6 1040 1700
+place 7 1300 1700
+place 8 1560 1700
+place 9 1820 1700
+place 10 0 1870
+place 11 260 1870
+place 12 520 1870
+place 13 780 1870
+place 14 1040 1870
+place 15 -280 1700
+place 16 2100 1700
+end graph
+graph 46 "Hud.show_face_stock"
+counters nodes=18 edges=28 frames=0
+node 0 relate:greater-equal:i64 character with right  i64 0
+node 1 same:enum=702 character with right  enum=702 @706
+node 2 not character
+node 3 and character
+node 4 and character
+node 5 select:i64 character with false  i64 -1
+node 6 get=864 character
+node 7 relate:equal:i64 character
+node 8 branch character
+node 9 set=864 character
+node 10 relate:greater-equal:i64 character with right  i64 0
+node 11 show:i64 character
+node 12 select:string character with false  string ""
+node 13 get=858 character
+node 14 set=353 character
+node 15 get=854 character
+node 16 entry=1393 character
+node 17 return=1393 character
+edge 1 1.result -> 2.value
+edge 2 0.result -> 3.left
+edge 3 2.result -> 3.right
+edge 4 3.result -> 4.right
+edge 5 4.result -> 5.condition
+edge 6 5.result -> 7.left
+edge 7 6.value -> 7.right
+edge 8 7.result -> 8.condition
+edge 9 8.false -> 9.enter
+edge 10 5.result -> 9.value
+edge 11 9.next -> 14.enter
+edge 12 5.result -> 10.left
+edge 13 10.result -> 12.condition
+edge 14 5.result -> 11.value
+edge 15 11.result -> 12.true
+edge 16 12.result -> 14.value
+edge 17 13.value -> 14.target
+edge 18 15.value -> 1.left
+edge 19 16.p1394 -> 6.target
+edge 20 16.p1394 -> 13.target
+edge 21 16.p1394 -> 9.target
+edge 22 16.p1394 -> 15.target
+edge 23 16.p1395 -> 0.left
+edge 24 16.p1395 -> 5.true
+edge 25 16.p1396 -> 4.left
+edge 26 16.next -> 8.enter
+edge 27 14.next -> 17.enter
+edge 28 8.true -> 17.enter
+layout
+place 0 1560 1190
+place 1 1820 1190
+place 2 0 1360
+place 3 260 1360
+place 4 520 1360
+place 5 780 1360
+place 6 1040 1360
+place 7 1300 1360
+place 8 1560 1360
+place 9 1820 1360
+place 10 0 1530
+place 11 260 1530
+place 12 520 1530
+place 13 780 1530
+place 14 1040 1530
+place 15 2000 1400
+place 16 -280 1360
+place 17 2280 1360
+end graph
+graph 45 "Hud.show_face_cooldown"
+counters nodes=26 edges=44 frames=0
+node 0 relate:greater:f64 character with right  f64 0
+node 1 relate:greater:f64 character with right  f64 0
+node 2 and character
+node 3 get=856 character
+node 4 set=414 character
+node 5 branch character
+node 6 get=454 character
+node 7 decompose:vector2 character
+node 8 divide-or-f64 character with fallback  f64 0
+node 9 multiply character
+node 10 compose:vector2 character
+node 11 set=454 character
+node 12 add character with right  f64 0.49
+node 13 round-f64 character
+node 14 select:i64 character with false  i64 -1
+node 15 get=863 character
+node 16 relate:equal:i64 character
+node 17 branch character
+node 18 set=863 character
+node 19 show:i64 character
+node 20 select:string character with false  string ""
+node 21 get=857 character
+node 22 set=353 character
+node 23 get=855 character
+node 24 entry=1389 character
+node 25 return=1389 character
+edge 1 0.result -> 2.left
+edge 2 1.result -> 2.right
+edge 3 2.result -> 4.value
+edge 4 3.value -> 4.target
+edge 5 4.next -> 5.enter
+edge 6 2.result -> 5.condition
+edge 7 6.value -> 7.value
+edge 8 7.#1 -> 9.left
+edge 9 8.result -> 9.right
+edge 10 7.#0 -> 10.#0
+edge 11 9.result -> 10.#1
+edge 12 10.value -> 11.value
+edge 13 3.value -> 11.target
+edge 14 5.true -> 11.enter
+edge 15 11.next -> 17.enter
+edge 16 5.false -> 17.enter
+edge 17 12.result -> 13.value
+edge 18 2.result -> 14.condition
+edge 19 13.result -> 14.true
+edge 20 14.result -> 16.left
+edge 21 15.value -> 16.right
+edge 22 16.result -> 17.condition
+edge 23 17.false -> 18.enter
+edge 24 14.result -> 18.value
+edge 25 18.next -> 22.enter
+edge 26 14.result -> 19.value
+edge 27 2.result -> 20.condition
+edge 28 19.result -> 20.true
+edge 29 20.result -> 22.value
+edge 30 21.value -> 22.target
+edge 31 23.value -> 6.target
+edge 32 24.p1390 -> 3.target
+edge 33 24.p1390 -> 15.target
+edge 34 24.p1390 -> 21.target
+edge 35 24.p1390 -> 18.target
+edge 36 24.p1390 -> 23.target
+edge 37 24.next -> 4.enter
+edge 38 24.p1391 -> 0.left
+edge 39 24.p1391 -> 8.left
+edge 40 24.p1391 -> 12.left
+edge 41 24.p1392 -> 1.left
+edge 42 24.p1392 -> 8.right
+edge 43 22.next -> 25.enter
+edge 44 17.true -> 25.enter
+layout
+place 0 0 510
+place 1 260 510
+place 2 520 510
+place 3 780 510
+place 4 1040 510
+place 5 1300 510
+place 6 1560 510
+place 7 1820 510
+place 8 0 680
+place 9 260 680
+place 10 520 680
+place 11 780 680
+place 12 1040 680
+place 13 1300 680
+place 14 1560 680
+place 15 1820 680
+place 16 0 850
+place 17 260 850
+place 18 520 850
+place 19 780 850
+place 20 1040 850
+place 21 1300 850
+place 22 1560 850
+place 23 1100 700
+place 24 -280 680
+place 25 2100 680
 end graph
 graph 43 "Hud.show_buff"
 counters nodes=13 edges=23 frames=0

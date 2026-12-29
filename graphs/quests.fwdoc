@@ -2387,7 +2387,7 @@ place 54 0 900
 place 55 240 900
 end graph
 graph 23 "QuestUi.journal_text"
-counters nodes=180 edges=250 frames=0
+counters nodes=181 edges=254 frames=0
 node 0 entry=167 character
 node 131 get=142 character
 node 132 set=319 character with value  string ""
@@ -2421,8 +2421,6 @@ node 159 branch character
 node 160 text-of:2 character with value  string "[img]{0}[/img]  [color=#f2c14e]{1}[/color]\n"
 node 161 get=319 character
 node 162 text-of:2 character with value  string "{0}\n{1}\n"
-node 163 concatenate:string character
-node 164 concatenate:string character
 node 165 set=319 character
 node 166 do:error character with #0  string "quests: a quest has no QuestInfo row"
 node 167 get=319 character
@@ -2438,6 +2436,7 @@ node 176 to-name:string character
 node 177 call=292 character
 node 178 to-name:string character
 node 179 call=292 character
+node 180 text-of:3 character with value  string "{0}{1}{2}"
 edge 182 0.next -> 132.enter
 edge 183 132.next -> 133.enter
 edge 184 133.true -> 135.enter
@@ -2486,11 +2485,6 @@ edge 227 157.result -> 158.value
 edge 228 157.#0 -> 159.condition
 edge 229 158.p40 -> 160.#0
 edge 232 156.p164 -> 162.#1
-edge 233 161.value -> 163.left
-edge 234 160.result -> 163.right
-edge 235 163.result -> 164.left
-edge 236 162.result -> 164.right
-edge 237 164.result -> 165.value
 edge 238 167.value -> 168.left
 edge 239 168.result -> 169.condition
 edge 240 170.p291 -> 171.value
@@ -2504,6 +2498,10 @@ edge 247 177.p291 -> 160.#1
 edge 248 155.p321 -> 178.value
 edge 249 178.result -> 179.p289
 edge 250 179.p291 -> 162.#0
+edge 251 161.value -> 180.#0
+edge 252 160.result -> 180.#1
+edge 253 162.result -> 180.#2
+edge 254 180.result -> 165.value
 layout
 place 0 80 120
 place 131 260 0
@@ -2538,8 +2536,6 @@ place 159 260 720
 place 160 520 720
 place 161 780 720
 place 162 1040 720
-place 163 1300 720
-place 164 1560 720
 place 165 1820 720
 place 166 260 900
 place 167 520 900
@@ -2555,6 +2551,7 @@ place 176 0 900
 place 177 240 900
 place 178 0 900
 place 179 240 900
+place 180 1560 720
 end graph
 graph 24 "QuestUi.refresh"
 counters nodes=46 edges=60 frames=0

@@ -1,8 +1,8 @@
 frameworks-document 20
 catalog core 1
 document 9c9505cf3e57ad450a7b249c9c7f246d
-graphs next=29
-symbols next=582
+graphs next=30
+symbols next=585
 library "UiSkills"
 variable 461 class=402 mutable "who" object=27 null
 variable 462 class=402 mutable "book" object=66 null
@@ -107,6 +107,10 @@ function 455 graph=26 owner=402
 end function
 function 459 graph=27 owner=402 overrides=457
 input 458 "delta" f64 0
+end function
+function 582 graph=29 owner=402 private
+input 583 "control" string ""
+input 584 "words" string ""
 end function
 struct 28 "HitId" document=65369ea0dc2fb1da697105d5dba04d94 symbol=41
 field 29 "emitter" object=27 none origin=42
@@ -1921,7 +1925,7 @@ place 235 900 900
 place 236 700 1000
 end graph
 graph 18 "SkillTree.place"
-counters nodes=250 edges=354 frames=0
+counters nodes=251 edges=357 frames=0
 node 0 entry=445 character
 node 159 rows=377 character
 node 160 for-each:list:string character
@@ -1938,11 +1942,6 @@ node 170 compose:vector2 character
 node 171 set=318 character
 node 172 call=473 character with p472  string "The skill tree has no label for a group"
 node 173 call=423 character with p424  string "skills.tree_title"
-node 174 to-path:string character with value  string "Title"
-node 175 call=305 character
-node 176 cast:27:275 character
-node 177 set=357 character
-node 178 call=473 character with p472  string "The skill tree has no control Title"
 node 179 call=423 character with p424  string "skills.close"
 node 180 to-path:string character with value  string "Close"
 node 181 call=305 character
@@ -2014,6 +2013,7 @@ node 246 call=305 character
 node 247 cast:27:273 character
 node 248 call=332 character with p330  bool false
 node 249 call=473 character with p472  string "The skill tree has no place for its lines"
+node 250 call=582 character with p583  string "Title"
 edge 225 0.next -> 160.enter
 edge 226 160.body -> 165.enter
 edge 227 165.next -> 166.enter
@@ -2021,11 +2021,6 @@ edge 228 166.next -> 167.enter
 edge 229 167.next -> 171.enter
 edge 230 165.false -> 172.enter
 edge 231 160.completed -> 173.enter
-edge 232 173.next -> 176.enter
-edge 233 176.next -> 177.enter
-edge 234 176.false -> 178.enter
-edge 235 177.next -> 179.enter
-edge 236 178.next -> 179.enter
 edge 237 179.next -> 182.enter
 edge 238 182.next -> 183.enter
 edge 239 182.false -> 184.enter
@@ -2072,10 +2067,6 @@ edge 279 162.p376 -> 170.#0
 edge 280 169.p387 -> 170.#1
 edge 281 170.value -> 171.value
 edge 282 165.result -> 171.target
-edge 283 174.result -> 175.p303
-edge 284 175.p304 -> 176.value
-edge 285 173.p425 -> 177.value
-edge 286 176.result -> 177.target
 edge 287 180.result -> 181.p303
 edge 288 181.p304 -> 182.value
 edge 289 179.p425 -> 183.value
@@ -2144,6 +2135,9 @@ edge 351 245.result -> 246.p303
 edge 352 246.p304 -> 247.value
 edge 353 223.#0 -> 248.p329
 edge 354 247.result -> 248.target
+edge 355 173.next -> 250.enter
+edge 356 250.next -> 179.enter
+edge 357 173.p425 -> 250.p584
 layout
 place 0 80 120
 place 159 260 0
@@ -2161,11 +2155,6 @@ place 170 1300 180
 place 171 1560 180
 place 172 1820 180
 place 173 260 360
-place 174 520 360
-place 175 780 360
-place 176 1040 360
-place 177 1300 360
-place 178 1560 360
 place 179 1820 360
 place 180 260 540
 place 181 520 540
@@ -2237,9 +2226,10 @@ place 246 1040 2160
 place 247 1300 2160
 place 248 1560 2160
 place 249 1820 2160
+place 250 1800 1400
 end graph
 graph 19 "SkillTree.refresh"
-counters nodes=199 edges=245 frames=0
+counters nodes=201 edges=251 frames=0
 node 0 entry=446 character
 node 131 get=467 character
 node 132 branch character
@@ -2247,21 +2237,11 @@ node 133 get=462 character
 node 134 call=81 character
 node 135 show:i64 character
 node 136 call=426 character with p427  string "skills.points" with p428  string "{n}"
-node 137 to-path:string character with value  string "Points"
-node 138 call=305 character
-node 139 cast:27:275 character
-node 140 set=357 character
-node 141 call=473 character with p472  string "The skill tree has no control Points"
 node 142 get=462 character
 node 143 call=110 character
 node 144 round-f64 character
 node 145 show:i64 character
 node 146 call=426 character with p427  string "skills.gold" with p428  string "{n}"
-node 147 to-path:string character with value  string "Gold"
-node 148 call=305 character
-node 149 cast:27:275 character
-node 150 set=357 character
-node 151 call=473 character with p472  string "The skill tree has no control Gold"
 node 152 rows=244 character
 node 153 for-each:list:string character
 node 154 call=411 character
@@ -2306,18 +2286,10 @@ node 195 call=447 character
 node 196 call=495 character
 node 197 get=462 character
 node 198 get=501 character
+node 199 call=582 character with p583  string "Points"
+node 200 call=582 character with p583  string "Gold"
 edge 161 0.next -> 132.enter
 edge 162 132.true -> 136.enter
-edge 163 136.next -> 139.enter
-edge 164 139.next -> 140.enter
-edge 165 139.false -> 141.enter
-edge 166 140.next -> 146.enter
-edge 167 141.next -> 146.enter
-edge 168 146.next -> 149.enter
-edge 169 149.next -> 150.enter
-edge 170 149.false -> 151.enter
-edge 171 150.next -> 153.enter
-edge 172 151.next -> 153.enter
 edge 173 153.body -> 154.enter
 edge 174 154.next -> 155.enter
 edge 175 155.next -> 157.enter
@@ -2334,18 +2306,10 @@ edge 187 131.value -> 132.condition
 edge 188 133.value -> 134.target
 edge 189 134.p82 -> 135.value
 edge 190 135.result -> 136.p429
-edge 191 137.result -> 138.p303
-edge 192 138.p304 -> 139.value
-edge 193 136.p430 -> 140.value
-edge 194 139.result -> 140.target
 edge 195 142.value -> 143.target
 edge 196 143.p111 -> 144.value
 edge 197 144.result -> 145.value
 edge 198 145.result -> 146.p429
-edge 199 147.result -> 148.p303
-edge 200 148.p304 -> 149.value
-edge 201 146.p430 -> 150.value
-edge 202 149.result -> 150.target
 edge 203 152.result -> 153.in
 edge 204 153.item -> 154.p412
 edge 205 154.p413 -> 155.value
@@ -2386,6 +2350,12 @@ edge 242 196.next -> 192.enter
 edge 243 197.value -> 196.p496
 edge 244 196.p497 -> 191.value
 edge 245 198.value -> 190.condition
+edge 246 136.next -> 199.enter
+edge 247 199.next -> 146.enter
+edge 248 136.p430 -> 199.p584
+edge 249 146.next -> 200.enter
+edge 250 200.next -> 153.enter
+edge 251 146.p430 -> 200.p584
 layout
 place 0 80 120
 place 131 260 0
@@ -2394,21 +2364,11 @@ place 133 780 0
 place 134 1040 0
 place 135 1300 0
 place 136 1560 0
-place 137 1820 0
-place 138 260 180
-place 139 520 180
-place 140 780 180
-place 141 1040 180
 place 142 1300 180
 place 143 1560 180
 place 144 1820 180
 place 145 260 360
 place 146 520 360
-place 147 780 360
-place 148 1040 360
-place 149 1300 360
-place 150 1560 360
-place 151 1820 360
 place 152 260 540
 place 153 520 540
 place 154 780 540
@@ -2453,9 +2413,11 @@ place 195 520 1620
 place 196 900 900
 place 197 700 1000
 place 198 500 1100
+place 199 300 1400
+place 200 600 1400
 end graph
 graph 20 "SkillTree.describe"
-counters nodes=136 edges=195 frames=0
+counters nodes=140 edges=207 frames=0
 node 0 entry=447 character
 node 91 get=467 character
 node 92 get=468 character
@@ -2465,11 +2427,6 @@ node 95 and character
 node 96 branch character
 node 97 get=468 character
 node 98 call=420 character
-node 99 to-path:string character with value  string "Name"
-node 100 call=305 character
-node 101 cast:27:275 character
-node 102 set=357 character
-node 103 call=473 character with p472  string "The skill tree has no control Name"
 node 104 row=244 character
 node 105 break=231 character
 node 106 call=423 character
@@ -2483,48 +2440,25 @@ node 113 break=231 character
 node 114 show:i64 character
 node 115 call=426 character with p427  string "skills.cost" with p428  string "{n}"
 node 116 call=439 character
-node 117 concatenate:string character with right  string "     "
-node 118 concatenate:string character
-node 119 to-path:string character with value  string "Figures"
-node 120 call=305 character
-node 121 cast:27:275 character
-node 122 set=357 character
-node 123 call=473 character with p472  string "The skill tree has no control Figures"
 node 124 call=436 character
-node 125 to-path:string character with value  string "Damage"
-node 126 call=305 character
-node 127 cast:27:275 character
-node 128 set=357 character
-node 129 call=473 character with p472  string "The skill tree has no control Damage"
 node 130 call=442 character
 node 131 to-path:string character with value  string "State"
 node 132 call=305 character
 node 133 cast:27:276 character
 node 134 set=358 character
 node 135 call=473 character with p472  string "The skill tree has no control State"
+node 136 call=582 character with p583  string "Name"
+node 137 call=582 character with p583  string "Figures"
+node 138 call=582 character with p583  string "Damage"
+node 139 text-of:2 character with value  string "{0}     {1}"
 edge 131 0.next -> 96.enter
 edge 132 96.true -> 98.enter
-edge 133 98.next -> 101.enter
-edge 134 101.next -> 102.enter
-edge 135 101.false -> 103.enter
-edge 136 102.next -> 106.enter
-edge 137 103.next -> 106.enter
 edge 138 106.next -> 109.enter
 edge 139 109.next -> 110.enter
 edge 140 109.false -> 111.enter
 edge 141 110.next -> 115.enter
 edge 142 111.next -> 115.enter
 edge 143 115.next -> 116.enter
-edge 144 116.next -> 121.enter
-edge 145 121.next -> 122.enter
-edge 146 121.false -> 123.enter
-edge 147 122.next -> 124.enter
-edge 148 123.next -> 124.enter
-edge 149 124.next -> 127.enter
-edge 150 127.next -> 128.enter
-edge 151 127.false -> 129.enter
-edge 152 128.next -> 130.enter
-edge 153 129.next -> 130.enter
 edge 154 130.next -> 133.enter
 edge 155 133.next -> 134.enter
 edge 156 133.false -> 135.enter
@@ -2534,10 +2468,6 @@ edge 159 91.value -> 95.left
 edge 160 94.result -> 95.right
 edge 161 95.result -> 96.condition
 edge 162 97.value -> 98.p421
-edge 163 99.result -> 100.p303
-edge 164 100.p304 -> 101.value
-edge 165 98.p422 -> 102.value
-edge 166 101.result -> 102.target
 edge 167 97.value -> 104.value
 edge 168 104.result -> 105.value
 edge 169 105.p240 -> 106.p424
@@ -2550,23 +2480,23 @@ edge 175 112.result -> 113.value
 edge 176 113.p233 -> 114.value
 edge 177 114.result -> 115.p429
 edge 178 97.value -> 116.p440
-edge 179 115.p430 -> 117.left
-edge 180 117.result -> 118.left
-edge 181 116.p441 -> 118.right
-edge 182 119.result -> 120.p303
-edge 183 120.p304 -> 121.value
-edge 184 118.result -> 122.value
-edge 185 121.result -> 122.target
 edge 186 97.value -> 124.p437
-edge 187 125.result -> 126.p303
-edge 188 126.p304 -> 127.value
-edge 189 124.p438 -> 128.value
-edge 190 127.result -> 128.target
 edge 191 97.value -> 130.p443
 edge 192 131.result -> 132.p303
 edge 193 132.p304 -> 133.value
 edge 194 130.p444 -> 134.value
 edge 195 133.result -> 134.target
+edge 196 98.next -> 136.enter
+edge 197 136.next -> 106.enter
+edge 198 98.p422 -> 136.p584
+edge 199 116.next -> 137.enter
+edge 200 137.next -> 124.enter
+edge 202 124.next -> 138.enter
+edge 203 138.next -> 130.enter
+edge 204 124.p438 -> 138.p584
+edge 205 115.p430 -> 139.#0
+edge 206 116.p441 -> 139.#1
+edge 207 139.result -> 137.p584
 layout
 place 0 80 120
 place 91 260 0
@@ -2577,11 +2507,6 @@ place 95 1300 0
 place 96 1560 0
 place 97 1820 0
 place 98 260 180
-place 99 520 180
-place 100 780 180
-place 101 1040 180
-place 102 1300 180
-place 103 1560 180
 place 104 1820 180
 place 105 260 360
 place 106 520 360
@@ -2595,25 +2520,17 @@ place 113 520 540
 place 114 780 540
 place 115 1040 540
 place 116 1300 540
-place 117 1560 540
-place 118 1820 540
-place 119 260 720
-place 120 520 720
-place 121 780 720
-place 122 1040 720
-place 123 1300 720
 place 124 1560 720
-place 125 1820 720
-place 126 260 900
-place 127 520 900
-place 128 780 900
-place 129 1040 900
 place 130 1300 900
 place 131 1560 900
 place 132 1820 900
 place 133 260 1080
 place 134 520 1080
 place 135 780 1080
+place 136 900 1400
+place 137 1200 1400
+place 138 1500 1400
+place 139 1820 540
 end graph
 graph 21 "SkillTree.act"
 counters nodes=167 edges=231 frames=0
@@ -3253,5 +3170,33 @@ place 101 500 1100
 place 102 500 1100
 place 103 2000 500
 place 104 2000 400
+end graph
+graph 29 "SkillTree.write_label"
+counters nodes=7 edges=10 frames=0
+node 0 entry=582 character
+node 1 to-path:string character
+node 2 call=305 character
+node 3 cast:27:275 character
+node 4 set=357 character
+node 5 concatenate:string character with left  string "The skill tree has no control "
+node 6 call=473 character
+edge 1 0.p583 -> 1.value
+edge 2 1.result -> 2.p303
+edge 3 2.p304 -> 3.value
+edge 4 0.next -> 3.enter
+edge 5 3.next -> 4.enter
+edge 6 3.result -> 4.target
+edge 7 0.p584 -> 4.value
+edge 8 3.false -> 6.enter
+edge 9 0.p583 -> 5.right
+edge 10 5.result -> 6.p472
+layout
+place 0 80 120
+place 1 0 300
+place 2 260 300
+place 3 260 120
+place 4 520 120
+place 5 260 440
+place 6 520 260
 end graph
 end document

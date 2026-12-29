@@ -1,8 +1,8 @@
 frameworks-document 20
 catalog core 1
 document 3bac5a91c28c1487c617c071d34df9fa
-graphs next=24
-symbols next=193
+graphs next=25
+symbols next=196
 library "Skills"
 variable 50 class=43 mutable "asc" object=49 null
 variable 51 class=43 mutable "held" list:string [ ]

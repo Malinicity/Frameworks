@@ -2,7 +2,7 @@ frameworks-document 20
 catalog core 1
 document 38c526e5de66453f8f29b6d617aab543
 graphs next=5
-symbols next=427
+symbols next=428
 library "Tips"
 variable 64 class=63 mutable "panel" object=61 null
 variable 65 class=63 mutable "label" object=62 null
@@ -453,6 +453,7 @@ variable 111 revision=3884487462019556347 mutable single index=2 "offset_right" 
 variable 112 revision=8204113449670524384 mutable single index=3 "offset_bottom" "get_offset" "set_offset" f64 0
 variable 113 revision=14585430591252484483 mutable variant "anchor_right" "" "_set_anchor" f64 0
 variable 114 revision=1244300031814862284 mutable variant "anchor_bottom" "" "_set_anchor" f64 0
+variable 427 revision=10973307418296169028 mutable variant "global_position" "" "_set_global_position" vector2 ( 0 0 )
 end native
 native 61 class "Panel"
 ancestor "Control"
@@ -648,7 +649,7 @@ place 9 0 0
 place 10 0 0
 end graph
 graph 3 "TipBox.show_tip"
-counters nodes=43 edges=61 frames=0
+counters nodes=49 edges=74 frames=0
 node 0 entry=74 character
 node 1 call=86 character
 node 2 call=89 character with p87  name "world_state"
@@ -678,11 +679,6 @@ node 25 call=54 character
 node 26 to-name:string character
 node 27 call=42 character with p44  bool false
 node 28 call=42 character with p44  bool true
-node 29 concatenate:string character with right  string "  ["
-node 30 concatenate:string character
-node 31 concatenate:string character with right  string " / "
-node 32 concatenate:string character
-node 33 concatenate:string character with right  string "]"
 node 34 same:string character with right  string ""
 node 35 select:string character
 node 36 set=66 character
@@ -692,6 +688,12 @@ node 39 return=74 character with p141  bool true
 node 40 return=74 character with p141  bool false
 node 41 return=74 character with p141  bool false
 node 42 return=74 character with p141  bool false
+node 43 text-of:3 character with value  string "{0}  [{1} / {2}]"
+node 44 same:string character with right  string "craft"
+node 45 select:f64 character with true  f64 340 with false  f64 200
+node 46 select:f64 character with true  f64 24 with false  f64 56
+node 47 compose:vector2 character
+node 48 set=427 character
 edge 1 7.value -> 1.target
 edge 2 1.p85 -> 2.target
 edge 3 1.p85 -> 3.target
@@ -731,21 +733,12 @@ edge 36 9.result -> 28.target
 edge 37 23.p3 -> 26.value
 edge 38 26.result -> 4.p91
 edge 39 7.value -> 4.target
-edge 40 4.p93 -> 29.left
-edge 41 29.result -> 30.left
-edge 42 27.p45 -> 30.right
-edge 43 30.result -> 31.left
-edge 44 31.result -> 32.left
-edge 45 28.p45 -> 32.right
-edge 46 32.result -> 33.left
 edge 47 23.p4 -> 34.left
 edge 48 34.result -> 35.condition
 edge 49 4.p93 -> 35.true
-edge 50 33.result -> 35.false
 edge 51 28.next -> 5.enter
 edge 52 35.result -> 5.value
 edge 53 37.value -> 5.target
-edge 54 5.next -> 6.enter
 edge 55 38.value -> 6.target
 edge 56 6.next -> 36.enter
 edge 57 23.p5 -> 36.value
@@ -753,6 +746,19 @@ edge 58 36.next -> 39.enter
 edge 59 10.next -> 40.enter
 edge 60 11.next -> 41.enter
 edge 61 12.next -> 42.enter
+edge 62 4.p93 -> 43.#0
+edge 63 27.p45 -> 43.#1
+edge 64 28.p45 -> 43.#2
+edge 65 43.result -> 35.false
+edge 66 0.p75 -> 44.left
+edge 67 44.result -> 45.condition
+edge 68 44.result -> 46.condition
+edge 69 45.result -> 47.#0
+edge 70 46.result -> 47.#1
+edge 71 38.value -> 48.target
+edge 72 47.value -> 48.value
+edge 73 5.next -> 48.enter
+edge 74 48.next -> 6.enter
 layout
 place 0 80 120
 place 1 200 200
@@ -783,11 +789,6 @@ place 25 0 0
 place 26 0 0
 place 27 0 0
 place 28 0 0
-place 29 0 0
-place 30 0 0
-place 31 0 0
-place 32 0 0
-place 33 0 0
 place 34 0 0
 place 35 0 0
 place 36 0 0
@@ -797,6 +798,12 @@ place 39 2400 0
 place 40 2000 1000
 place 41 2000 1040
 place 42 2000 1080
+place 43 0 0
+place 44 2600 300
+place 45 2900 300
+place 46 2900 500
+place 47 3150 350
+place 48 3150 150
 end graph
 graph 4 "tip"
 counters nodes=16 edges=27 frames=0

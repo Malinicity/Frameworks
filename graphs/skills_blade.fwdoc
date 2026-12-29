@@ -1,8 +1,8 @@
 frameworks-document 20
 catalog core 1
 document 7e6aadefb9003e0ccd45f50e96933fb3
-graphs next=47
-symbols next=868
+graphs next=50
+symbols next=874
 library "SkillsBlade"
 variable 480 class=19 mutable "player" object=128 null
 variable 481 class=19 mutable "asc" object=33 null
@@ -186,6 +186,15 @@ input 594 "delta" f64 0
 end function
 function 595 graph=46 owner=479
 input 596 "animation" name ""
+end function
+function 868 graph=47 owner=479 private
+input 873 "key" string ""
+end function
+function 869 graph=48 owner=479 private
+input 870 "foe" object=60 none
+end function
+function 871 graph=49 owner=479 private
+input 872 "besides" object=60 none
 end function
 struct 69 "HitId" document=65369ea0dc2fb1da697105d5dba04d94 symbol=41
 field 70 "emitter" object=0 none origin=42
@@ -2993,50 +3002,30 @@ place 37 600 600
 place 38 300 500
 end graph
 graph 33 "ThrownSword._ready"
-counters nodes=61 edges=80 frames=0
+counters nodes=62 edges=83 frames=0
 node 0 entry=572 character
 node 49 call=608 character with p606  path "Cut"
 node 50 cast:0:61 character
 node 51 set=513 character
 node 52 call=605 character with p604  string "ThrownSword needs a Cut cast"
-node 53 get=513 character
-node 54 get=713 character
-node 55 cast:67:68 character
-node 56 get=493 character
-node 57 call=520 character with p521  string "blade.hit_radius"
-node 58 set=714 character
-node 59 call=605 character with p604  string "The edge of a ThrownSword must be a circle"
 node 60 call=595 character with p596  name "skillobjectswordspinning"
+node 61 call=868 character with p873  string "blade.hit_radius"
 edge 65 0.next -> 50.enter
 edge 66 50.next -> 51.enter
 edge 67 50.false -> 52.enter
-edge 68 51.next -> 55.enter
-edge 69 52.next -> 55.enter
-edge 70 55.next -> 58.enter
-edge 71 55.false -> 59.enter
-edge 72 58.next -> 60.enter
-edge 73 59.next -> 60.enter
 edge 74 49.p607 -> 50.value
 edge 75 50.result -> 51.value
-edge 76 53.value -> 54.target
-edge 77 54.value -> 55.value
-edge 78 56.value -> 57.target
-edge 79 57.p522 -> 58.value
-edge 80 55.result -> 58.target
+edge 81 51.next -> 61.enter
+edge 82 52.next -> 61.enter
+edge 83 61.next -> 60.enter
 layout
 place 0 80 120
 place 49 260 0
 place 50 520 0
 place 51 780 0
 place 52 1040 0
-place 53 1300 0
-place 54 1560 0
-place 55 1820 0
-place 56 260 180
-place 57 520 180
-place 58 780 180
-place 59 1040 180
 place 60 1300 180
+place 61 1600 200
 end graph
 graph 34 "ThrownSword._physics_process"
 counters nodes=106 edges=125 frames=0
@@ -3288,7 +3277,7 @@ place 129 1040 540
 place 130 1300 540
 end graph
 graph 37 "ThrownSword.impact"
-counters nodes=262 edges=333 frames=0
+counters nodes=265 edges=341 frames=0
 node 0 entry=581 character
 node 205 get=494 character
 node 206 same:enum=474 character with right  enum=474 @477
@@ -3305,13 +3294,6 @@ node 216 set=505 character
 node 217 get=494 character
 node 218 same:enum=474 character with right  enum=474 @475
 node 219 branch character
-node 220 call=583 character
-node 221 set=506 character with value  bool true
-node 222 set=507 character
-node 223 get=609 character
-node 224 get=609 character
-node 225 operate:subtract:vector2 character
-node 226 set=508 character
 node 227 get=494 character
 node 228 same:enum=474 character with right  enum=474 @476
 node 229 branch character
@@ -3321,13 +3303,6 @@ node 232 branch character
 node 233 get=504 character
 node 234 subtract-i64 character with right  i64 1
 node 235 set=504 character
-node 236 call=583 character
-node 237 set=506 character with value  bool true
-node 238 set=507 character
-node 239 get=609 character
-node 240 get=609 character
-node 241 operate:subtract:vector2 character
-node 242 set=508 character
 node 243 get=494 character
 node 244 same:enum=474 character with right  enum=474 @477
 node 245 branch character
@@ -3341,30 +3316,19 @@ node 252 truncate-f64 character
 node 253 set=511 character
 node 254 set=500 character with value  enum=473 @498
 node 255 set=512 character
-node 256 call=577 character
-node 257 branch character
-node 258 set=512 character
-node 259 call=585 character
 node 260 this:479 character
 node 261 call=768 character with p770  name "sword_pierce"
+node 262 call=869 character
+node 263 call=869 character
+node 264 call=871 character
 edge 261 0.next -> 208.enter
 edge 262 208.true -> 213.enter
 edge 263 213.next -> 216.enter
 edge 264 216.next -> 219.enter
 edge 265 208.false -> 219.enter
-edge 266 219.true -> 220.enter
-edge 267 220.next -> 221.enter
-edge 268 221.next -> 222.enter
-edge 269 222.next -> 226.enter
-edge 270 226.next -> 229.enter
 edge 271 219.false -> 229.enter
 edge 272 229.true -> 232.enter
 edge 273 232.true -> 235.enter
-edge 274 232.false -> 236.enter
-edge 275 236.next -> 237.enter
-edge 276 237.next -> 238.enter
-edge 277 238.next -> 242.enter
-edge 279 242.next -> 245.enter
 edge 280 229.false -> 245.enter
 edge 281 245.true -> 246.enter
 edge 282 246.next -> 249.enter
@@ -3372,10 +3336,6 @@ edge 283 245.false -> 249.enter
 edge 284 249.true -> 253.enter
 edge 285 253.next -> 254.enter
 edge 286 254.next -> 255.enter
-edge 287 255.next -> 256.enter
-edge 288 256.next -> 257.enter
-edge 289 257.true -> 258.enter
-edge 290 257.false -> 259.enter
 edge 291 205.value -> 206.left
 edge 292 206.result -> 207.value
 edge 293 207.result -> 208.condition
@@ -3389,22 +3349,12 @@ edge 300 0.p582 -> 215.item
 edge 301 215.result -> 216.value
 edge 302 217.value -> 218.left
 edge 303 218.result -> 219.condition
-edge 304 0.p582 -> 222.value
-edge 305 0.p582 -> 224.target
-edge 306 223.value -> 225.left
-edge 307 224.value -> 225.right
-edge 308 225.result -> 226.value
 edge 309 227.value -> 228.left
 edge 310 228.result -> 229.condition
 edge 311 230.value -> 231.left
 edge 312 231.result -> 232.condition
 edge 313 233.value -> 234.left
 edge 314 234.result -> 235.value
-edge 315 0.p582 -> 238.value
-edge 316 0.p582 -> 240.target
-edge 317 239.value -> 241.left
-edge 318 240.value -> 241.right
-edge 319 241.result -> 242.value
 edge 320 243.value -> 244.left
 edge 321 244.result -> 245.condition
 edge 322 247.value -> 248.left
@@ -3413,12 +3363,17 @@ edge 324 250.value -> 251.target
 edge 325 251.p522 -> 252.value
 edge 326 252.result -> 253.value
 edge 327 0.p582 -> 255.value
-edge 328 0.p582 -> 256.p578
-edge 329 256.p579 -> 257.condition
-edge 330 256.p580 -> 258.value
 edge 331 260.value -> 261.p769
 edge 332 235.next -> 261.enter
 edge 333 261.next -> 245.enter
+edge 334 219.true -> 262.enter
+edge 335 0.p582 -> 262.p870
+edge 336 262.next -> 229.enter
+edge 337 232.false -> 263.enter
+edge 338 0.p582 -> 263.p870
+edge 339 263.next -> 245.enter
+edge 340 255.next -> 264.enter
+edge 341 0.p582 -> 264.p872
 layout
 place 0 80 120
 place 205 260 0
@@ -3436,13 +3391,6 @@ place 216 1300 180
 place 217 1560 180
 place 218 1820 180
 place 219 260 360
-place 220 520 360
-place 221 780 360
-place 222 1040 360
-place 223 1300 360
-place 224 1560 360
-place 225 1820 360
-place 226 260 540
 place 227 520 540
 place 228 780 540
 place 229 1040 540
@@ -3452,13 +3400,6 @@ place 232 1820 540
 place 233 260 720
 place 234 520 720
 place 235 780 720
-place 236 1040 720
-place 237 1300 720
-place 238 1560 720
-place 239 1820 720
-place 240 260 900
-place 241 520 900
-place 242 780 900
 place 243 1040 900
 place 244 1300 900
 place 245 1560 900
@@ -3472,12 +3413,43 @@ place 252 1560 1080
 place 253 1820 1080
 place 254 260 1260
 place 255 520 1260
-place 256 780 1260
-place 257 1040 1260
-place 258 1300 1260
-place 259 1560 1260
 place 260 0 900
 place 261 200 900
+place 262 1040 450
+place 263 3000 500
+place 264 4000 500
+end graph
+graph 48 "ThrownSword.lodge"
+counters nodes=9 edges=10 frames=0
+node 0 call=583 character
+node 1 set=506 character with value  bool true
+node 2 set=507 character
+node 3 get=609 character
+node 4 get=609 character
+node 5 operate:subtract:vector2 character
+node 6 set=508 character
+node 7 entry=869 character
+node 8 return=869 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 3 2.next -> 6.enter
+edge 4 3.value -> 5.left
+edge 5 4.value -> 5.right
+edge 6 5.result -> 6.value
+edge 7 7.next -> 0.enter
+edge 8 7.p870 -> 2.value
+edge 9 7.p870 -> 4.target
+edge 10 6.next -> 8.enter
+layout
+place 0 520 360
+place 1 780 360
+place 2 1040 360
+place 3 1300 360
+place 4 1560 360
+place 5 1820 360
+place 6 260 540
+place 7 -20 450
+place 8 2100 450
 end graph
 graph 38 "ThrownSword.stick"
 counters nodes=13 edges=13 frames=0
@@ -3498,7 +3470,7 @@ place 11 0 400
 place 12 200 400
 end graph
 graph 39 "ThrownSword.start_spin"
-counters nodes=88 edges=98 frames=0
+counters nodes=89 edges=100 frames=0
 node 0 entry=584 character
 node 69 set=500 character with value  enum=473 @497
 node 70 get=493 character
@@ -3509,37 +3481,23 @@ node 74 multiply character
 node 75 truncate-f64 character
 node 76 set=509 character
 node 77 set=510 character with value  f64 0
-node 78 get=513 character
-node 79 get=713 character
-node 80 cast:67:68 character
-node 81 get=493 character
-node 82 call=520 character with p521  string "blade.spin_radius"
-node 83 set=714 character
-node 84 call=605 character with p604  string "The edge of a ThrownSword must be a circle"
 node 85 call=595 character with p596  name "skillobjectswordspinning"
 node 86 this:479 character
 node 87 call=768 character with p770  name "sword_spin"
+node 88 call=868 character with p873  string "blade.spin_radius"
 edge 78 69.next -> 76.enter
 edge 79 76.next -> 77.enter
-edge 80 77.next -> 80.enter
-edge 81 80.next -> 83.enter
-edge 82 80.false -> 84.enter
-edge 83 83.next -> 85.enter
-edge 84 84.next -> 85.enter
 edge 85 70.value -> 71.target
 edge 86 72.value -> 73.target
 edge 87 71.p522 -> 74.left
 edge 88 73.p522 -> 74.right
 edge 89 74.result -> 75.value
 edge 90 75.result -> 76.value
-edge 91 78.value -> 79.target
-edge 92 79.value -> 80.value
-edge 93 81.value -> 82.target
-edge 94 82.p522 -> 83.value
-edge 95 80.result -> 83.target
 edge 96 86.value -> 87.p769
 edge 97 0.next -> 87.enter
 edge 98 87.next -> 69.enter
+edge 99 77.next -> 88.enter
+edge 100 88.next -> 85.enter
 layout
 place 0 80 120
 place 69 260 0
@@ -3551,19 +3509,13 @@ place 74 1560 0
 place 75 1820 0
 place 76 260 180
 place 77 520 180
-place 78 780 180
-place 79 1040 180
-place 80 1300 180
-place 81 1560 180
-place 82 1820 180
-place 83 260 360
-place 84 520 360
 place 85 780 360
 place 86 0 600
 place 87 200 600
+place 88 1600 200
 end graph
 graph 40 "ThrownSword.recall"
-counters nodes=73 edges=83 frames=0
+counters nodes=74 edges=85 frames=0
 node 0 entry=585 character
 node 57 get=500 character
 node 58 same:enum=473 character with right  enum=473 @499
@@ -3571,34 +3523,20 @@ node 59 not character
 node 60 branch character
 node 61 set=500 character with value  enum=473 @499
 node 62 set=506 character with value  bool false
-node 63 get=513 character
-node 64 get=713 character
-node 65 cast:67:68 character
-node 66 get=493 character
-node 67 call=520 character with p521  string "blade.hit_radius"
-node 68 set=714 character
-node 69 call=605 character with p604  string "The edge of a ThrownSword must be a circle"
 node 70 call=595 character with p596  name "skillobjectswordspinning"
 node 71 this:479 character
 node 72 call=768 character with p770  name "sword_recall"
+node 73 call=868 character with p873  string "blade.hit_radius"
 edge 65 0.next -> 60.enter
 edge 67 61.next -> 62.enter
-edge 68 62.next -> 65.enter
-edge 69 65.next -> 68.enter
-edge 70 65.false -> 69.enter
-edge 71 68.next -> 70.enter
-edge 72 69.next -> 70.enter
 edge 73 57.value -> 58.left
 edge 74 58.result -> 59.value
 edge 75 59.result -> 60.condition
-edge 76 63.value -> 64.target
-edge 77 64.value -> 65.value
-edge 78 66.value -> 67.target
-edge 79 67.p522 -> 68.value
-edge 80 65.result -> 68.target
 edge 81 71.value -> 72.p769
 edge 82 60.true -> 72.enter
 edge 83 72.next -> 61.enter
+edge 84 62.next -> 73.enter
+edge 85 73.next -> 70.enter
 layout
 place 0 80 120
 place 57 260 0
@@ -3607,16 +3545,43 @@ place 59 780 0
 place 60 1040 0
 place 61 1300 0
 place 62 1560 0
-place 63 1820 0
-place 64 260 180
-place 65 520 180
-place 66 780 180
-place 67 1040 180
-place 68 1300 180
-place 69 1560 180
 place 70 1820 180
 place 71 0 600
 place 72 200 600
+place 73 1040 90
+end graph
+graph 47 "ThrownSword.set_edge_radius"
+counters nodes=9 edges=11 frames=0
+node 0 get=513 character
+node 1 get=713 character
+node 2 cast:67:68 character
+node 3 get=493 character
+node 4 call=520 character with p521  string "blade.hit_radius"
+node 5 set=714 character
+node 6 call=605 character with p604  string "The edge of a ThrownSword must be a circle"
+node 7 entry=868 character
+node 8 return=868 character
+edge 1 2.next -> 5.enter
+edge 2 2.false -> 6.enter
+edge 3 0.value -> 1.target
+edge 4 1.value -> 2.value
+edge 5 3.value -> 4.target
+edge 6 4.p522 -> 5.value
+edge 7 2.result -> 5.target
+edge 8 7.next -> 2.enter
+edge 9 5.next -> 8.enter
+edge 10 6.next -> 8.enter
+edge 11 7.p873 -> 4.p521
+layout
+place 0 1820 0
+place 1 260 180
+place 2 520 180
+place 3 780 180
+place 4 1040 180
+place 5 1300 180
+place 6 1560 180
+place 7 -20 90
+place 8 2100 90
 end graph
 graph 41 "ThrownSword.fly"
 counters nodes=505 edges=569 frames=0
@@ -4124,7 +4089,7 @@ place 131 0 600
 place 132 200 600
 end graph
 graph 44 "ThrownSword.bounce"
-counters nodes=268 edges=308 frames=0
+counters nodes=270 edges=312 frames=0
 node 0 entry=591 character
 node 213 get=512 character
 node 214 valid:60 character
@@ -4168,19 +4133,13 @@ node 251 get=511 character
 node 252 relate:greater:i64 character with right  i64 0
 node 253 branch character
 node 254 get=512 character
-node 255 call=577 character
-node 256 branch character
-node 257 set=512 character
-node 258 call=585 character
 node 259 call=585 character
 node 260 get=512 character
-node 261 call=577 character
-node 262 branch character
-node 263 set=512 character
-node 264 call=585 character
 node 265 call=585 character
 node 266 this:479 character
 node 267 call=768 character with p770  name "sword_bounce"
+node 268 call=871 character
+node 269 call=871 character
 edge 245 0.next -> 215.enter
 edge 246 215.true -> 217.enter
 edge 247 217.next -> 218.enter
@@ -4189,15 +4148,7 @@ edge 249 219.true -> 233.enter
 edge 250 233.next -> 241.enter
 edge 251 241.true -> 247.enter
 edge 253 250.next -> 253.enter
-edge 254 253.true -> 255.enter
-edge 255 255.next -> 256.enter
-edge 256 256.true -> 257.enter
-edge 257 256.false -> 258.enter
 edge 258 253.false -> 259.enter
-edge 259 219.false -> 261.enter
-edge 260 261.next -> 262.enter
-edge 261 262.true -> 263.enter
-edge 262 262.false -> 264.enter
 edge 263 215.false -> 265.enter
 edge 264 213.value -> 214.value
 edge 265 214.result -> 215.condition
@@ -4235,15 +4186,13 @@ edge 296 248.value -> 249.left
 edge 297 249.result -> 250.value
 edge 298 251.value -> 252.left
 edge 299 252.result -> 253.condition
-edge 300 254.value -> 255.p578
-edge 301 255.p579 -> 256.condition
-edge 302 255.p580 -> 257.value
-edge 303 260.value -> 261.p578
-edge 304 261.p579 -> 262.condition
-edge 305 261.p580 -> 263.value
 edge 306 266.value -> 267.p769
 edge 307 247.next -> 267.enter
 edge 308 267.next -> 250.enter
+edge 309 219.false -> 268.enter
+edge 310 260.value -> 268.p872
+edge 311 253.true -> 269.enter
+edge 312 254.value -> 269.p872
 layout
 place 0 80 120
 place 213 260 0
@@ -4288,19 +4237,38 @@ place 251 1040 900
 place 252 1300 900
 place 253 1560 900
 place 254 1820 900
-place 255 260 1080
-place 256 520 1080
-place 257 780 1080
-place 258 1040 1080
 place 259 1300 1080
 place 260 1560 1080
-place 261 1820 1080
-place 262 260 1260
-place 263 520 1260
-place 264 780 1260
 place 265 1040 1260
 place 266 0 900
 place 267 200 900
+place 268 1040 1170
+place 269 4000 500
+end graph
+graph 49 "ThrownSword.chase_after"
+counters nodes=6 edges=9 frames=0
+node 0 call=577 character
+node 1 branch character
+node 2 set=512 character
+node 3 call=585 character
+node 4 entry=871 character
+node 5 return=871 character
+edge 1 0.next -> 1.enter
+edge 2 1.true -> 2.enter
+edge 3 1.false -> 3.enter
+edge 4 0.p579 -> 1.condition
+edge 5 0.p580 -> 2.value
+edge 6 4.next -> 0.enter
+edge 7 4.p872 -> 0.p578
+edge 8 2.next -> 5.enter
+edge 9 3.next -> 5.enter
+layout
+place 0 1820 1080
+place 1 260 1260
+place 2 520 1260
+place 3 780 1260
+place 4 -20 1170
+place 5 2100 1170
 end graph
 graph 45 "ThrownSword.come_home"
 counters nodes=136 edges=145 frames=0

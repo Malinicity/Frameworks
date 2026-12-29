@@ -1,8 +1,8 @@
 frameworks-document 20
 catalog core 1
 document 2089a73a5e304e4a8565809bdf6076a0
-graphs next=26
-symbols next=484
+graphs next=27
+symbols next=488
 library "UiVault"
 variable 206 class=199 mutable "tip" object=190 null
 variable 207 class=199 mutable "player" object=0 null
@@ -77,6 +77,11 @@ input 443 "index" i64 0
 end function
 function 444 graph=25 owner=199
 input 445 "index" i64 0
+end function
+function 484 graph=26 owner=199 private
+input 485 "held" object=8 none
+input 486 "index" i64 0
+input 487 "grid" object=7 none
 end function
 struct 290 "ItemInfoRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=314
 field 291 "Kind" enum=247 none origin=315
@@ -1138,74 +1143,44 @@ place 49 0 0
 place 50 0 0
 end graph
 graph 13 "VaultScreen.vault_focused"
-counters nodes=48 edges=72 frames=0
+counters nodes=49 edges=77 frames=0
 node 0 entry=224 character
-node 39 call=397 character
 node 40 get=213 character
-node 41 get=206 character
-node 42 get=209 character
-node 43 this:199 character
 node 44 do:get-node:7 character with #0  path "Vault"
 node 45 do:error character with #0  string "UI: missing control Vault"
-node 46 this:199 character
-node 47 call=427 character
-edge 62 44.next -> 39.enter
+node 48 call=484 character
 edge 63 44.false -> 45.enter
-edge 64 41.value -> 39.p398
-edge 65 43.value -> 39.p399
-edge 66 42.value -> 39.p400
-edge 67 40.value -> 39.p401
-edge 68 0.p225 -> 39.p402
-edge 69 44.#0 -> 39.p403
-edge 70 46.value -> 47.p428
-edge 71 0.next -> 47.enter
-edge 72 47.next -> 44.enter
+edge 73 0.next -> 44.enter
+edge 74 44.next -> 48.enter
+edge 75 40.value -> 48.p485
+edge 76 0.p225 -> 48.p486
+edge 77 44.#0 -> 48.p487
 layout
 place 0 80 120
-place 39 600 700
-place 40 600 900
-place 41 600 900
-place 42 600 900
-place 43 600 900
-place 44 600 900
-place 45 600 900
-place 46 200 420
-place 47 200 300
+place 40 260 260
+place 44 260 120
+place 45 520 260
+place 48 520 120
 end graph
 graph 14 "VaultScreen.bag_focused"
-counters nodes=48 edges=72 frames=0
+counters nodes=49 edges=77 frames=0
 node 0 entry=226 character
-node 39 call=397 character
 node 40 get=208 character
-node 41 get=206 character
-node 42 get=209 character
-node 43 this:199 character
 node 44 do:get-node:7 character with #0  path "Grid"
 node 45 do:error character with #0  string "UI: missing control Grid"
-node 46 this:199 character
-node 47 call=427 character
-edge 62 44.next -> 39.enter
+node 48 call=484 character
 edge 63 44.false -> 45.enter
-edge 64 41.value -> 39.p398
-edge 65 43.value -> 39.p399
-edge 66 42.value -> 39.p400
-edge 67 40.value -> 39.p401
-edge 68 0.p227 -> 39.p402
-edge 69 44.#0 -> 39.p403
-edge 70 46.value -> 47.p428
-edge 71 0.next -> 47.enter
-edge 72 47.next -> 44.enter
+edge 73 0.next -> 44.enter
+edge 74 44.next -> 48.enter
+edge 75 40.value -> 48.p485
+edge 76 0.p227 -> 48.p486
+edge 77 44.#0 -> 48.p487
 layout
 place 0 80 120
-place 39 600 700
-place 40 600 900
-place 41 600 900
-place 42 600 900
-place 43 600 900
-place 44 600 900
-place 45 600 900
-place 46 200 420
-place 47 200 300
+place 40 260 260
+place 44 260 120
+place 45 520 260
+place 48 520 120
 end graph
 graph 15 "VaultScreen.left_grid"
 counters nodes=5 edges=4 frames=0
@@ -1503,5 +1478,30 @@ layout
 place 0 80 120
 place 1 440 120
 place 2 440 0
+end graph
+graph 26 "VaultScreen.focus_slot"
+counters nodes=6 edges=9 frames=0
+node 0 entry=484 character
+node 1 this:199 character
+node 2 call=427 character
+node 3 get=206 character
+node 4 get=209 character
+node 5 call=397 character
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.p428
+edge 3 2.next -> 5.enter
+edge 4 3.value -> 5.p398
+edge 5 1.value -> 5.p399
+edge 6 4.value -> 5.p400
+edge 7 0.p485 -> 5.p401
+edge 8 0.p486 -> 5.p402
+edge 9 0.p487 -> 5.p403
+layout
+place 0 80 120
+place 1 260 300
+place 2 260 120
+place 3 260 400
+place 4 260 500
+place 5 520 120
 end graph
 end document

@@ -1,8 +1,8 @@
 frameworks-document 20
 catalog core 1
 document 13082afa151aab7934315a316024b46f
-graphs next=64
-symbols next=504
+graphs next=66
+symbols next=513
 library "Player"
 variable 41 class=37 mutable "state" enum=0 @1
 variable 43 class=37 mutable "facing" f64 1
@@ -175,6 +175,10 @@ function 412 graph=62 owner=37
 end function
 function 439 graph=63 owner=37 private pure
 output 440 "speed" f64 0
+end function
+function 510 graph=65 owner=37 private
+input 511 "step_x" f64 0
+input 512 "step_y" f64 0
 end function
 struct 17 "BalanceRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=0
 field 18 "walk_speed" f64 256 origin=1
@@ -1303,7 +1307,7 @@ place 114 0 1600
 place 115 2000 1600
 end graph
 graph 8 "PlayerCharacter.correct_corner"
-counters nodes=90 edges=104 frames=0
+counters nodes=102 edges=136 frames=0
 node 0 entry=70 character
 node 1 call=139 character
 node 2 get=140 character
@@ -1323,21 +1327,7 @@ node 15 to-f64 character
 node 16 branch character
 node 17 not character
 node 18 call=139 character
-node 19 compose:transform2d character
-node 20 decompose:transform2d character
 node 21 get=140 character
-node 22 decompose:transform2d character
-node 23 get=140 character
-node 24 decompose:transform2d character
-node 25 get=140 character
-node 26 decompose:transform2d character
-node 27 get=140 character
-node 28 add character
-node 29 decompose:transform2d character
-node 30 get=140 character
-node 31 to-f64 character
-node 32 decompose:transform2d character
-node 33 get=140 character
 node 34 compose:vector2 character with #0  f64 0
 node 35 multiply character
 node 36 decompose:vector2 character
@@ -1346,13 +1336,6 @@ node 38 get=44 character
 node 39 branch character
 node 40 not character
 node 41 set=108 character
-node 42 compose:vector2 character
-node 43 add character
-node 44 decompose:transform2d character
-node 45 get=140 character
-node 46 to-f64 character
-node 47 decompose:transform2d character
-node 48 get=140 character
 node 49 call=139 character
 node 50 get=140 character
 node 51 compose:vector2 character with #1  f64 0
@@ -1361,22 +1344,7 @@ node 53 to-f64 character
 node 54 branch character
 node 55 not character
 node 56 call=139 character
-node 57 compose:transform2d character
-node 58 decompose:transform2d character
 node 59 get=140 character
-node 60 decompose:transform2d character
-node 61 get=140 character
-node 62 decompose:transform2d character
-node 63 get=140 character
-node 64 decompose:transform2d character
-node 65 get=140 character
-node 66 add character
-node 67 decompose:transform2d character
-node 68 get=140 character
-node 69 multiply character with right  f64 -1
-node 70 to-f64 character
-node 71 decompose:transform2d character
-node 72 get=140 character
 node 73 compose:vector2 character with #0  f64 0
 node 74 multiply character
 node 75 decompose:vector2 character
@@ -1385,15 +1353,17 @@ node 77 get=44 character
 node 78 branch character
 node 79 not character
 node 80 set=108 character
-node 81 compose:vector2 character
-node 82 add character
-node 83 decompose:transform2d character
-node 84 get=140 character
-node 85 multiply character with right  f64 -1
-node 86 to-f64 character
-node 87 decompose:transform2d character
-node 88 get=140 character
 node 89 add-i64 character with right  i64 1
+node 92 get=108 character
+node 93 operate:add:vector2 character
+node 94 get=108 character
+node 95 operate:add:vector2 character
+node 96 decompose:transform2d character
+node 97 add character
+node 98 compose:transform2d character
+node 99 decompose:transform2d character
+node 100 add character
+node 101 compose:transform2d character
 edge 1 2.value -> 1.p133
 edge 2 6.value -> 5.value
 edge 3 5.#1 -> 4.left
@@ -1413,22 +1383,6 @@ edge 17 9.body -> 12.enter
 edge 18 12.p138 -> 17.value
 edge 19 17.result -> 16.condition
 edge 20 12.next -> 16.enter
-edge 21 21.value -> 20.value
-edge 22 20.#0 -> 19.#0
-edge 23 23.value -> 22.value
-edge 24 22.#1 -> 19.#1
-edge 25 25.value -> 24.value
-edge 26 24.#2 -> 19.#2
-edge 27 27.value -> 26.value
-edge 28 26.#3 -> 19.#3
-edge 29 30.value -> 29.value
-edge 30 29.#4 -> 28.left
-edge 31 9.index -> 31.value
-edge 32 31.result -> 28.right
-edge 33 28.result -> 19.#4
-edge 34 33.value -> 32.value
-edge 35 32.#5 -> 19.#5
-edge 36 19.value -> 18.p133
 edge 37 37.value -> 36.value
 edge 38 36.#1 -> 35.left
 edge 39 38.value -> 35.right
@@ -1438,14 +1392,6 @@ edge 42 16.true -> 18.enter
 edge 43 18.p138 -> 40.value
 edge 44 40.result -> 39.condition
 edge 45 18.next -> 39.enter
-edge 46 45.value -> 44.value
-edge 47 44.#4 -> 43.left
-edge 48 9.index -> 46.value
-edge 49 46.result -> 43.right
-edge 50 43.result -> 42.#0
-edge 51 48.value -> 47.value
-edge 52 47.#5 -> 42.#1
-edge 53 42.value -> 41.value
 edge 54 39.true -> 41.enter
 edge 55 41.next -> 9.break
 edge 56 50.value -> 49.p133
@@ -1458,23 +1404,6 @@ edge 62 16.false -> 49.enter
 edge 63 49.p138 -> 55.value
 edge 64 55.result -> 54.condition
 edge 65 49.next -> 54.enter
-edge 66 59.value -> 58.value
-edge 67 58.#0 -> 57.#0
-edge 68 61.value -> 60.value
-edge 69 60.#1 -> 57.#1
-edge 70 63.value -> 62.value
-edge 71 62.#2 -> 57.#2
-edge 72 65.value -> 64.value
-edge 73 64.#3 -> 57.#3
-edge 74 68.value -> 67.value
-edge 75 67.#4 -> 66.left
-edge 76 9.index -> 70.value
-edge 77 70.result -> 69.left
-edge 78 69.result -> 66.right
-edge 79 66.result -> 57.#4
-edge 80 72.value -> 71.value
-edge 81 71.#5 -> 57.#5
-edge 82 57.value -> 56.p133
 edge 83 76.value -> 75.value
 edge 84 75.#1 -> 74.left
 edge 85 77.value -> 74.right
@@ -1484,19 +1413,36 @@ edge 88 54.true -> 56.enter
 edge 89 56.p138 -> 79.value
 edge 90 79.result -> 78.condition
 edge 91 56.next -> 78.enter
-edge 92 84.value -> 83.value
-edge 93 83.#4 -> 82.left
-edge 94 9.index -> 86.value
-edge 95 86.result -> 85.left
-edge 96 85.result -> 82.right
-edge 97 82.result -> 81.#0
-edge 98 88.value -> 87.value
-edge 99 87.#5 -> 81.#1
-edge 100 81.value -> 80.value
 edge 101 78.true -> 80.enter
 edge 102 80.next -> 9.break
 edge 103 11.p33 -> 89.left
 edge 104 89.result -> 9.last
+edge 108 92.value -> 93.left
+edge 109 14.value -> 93.right
+edge 110 93.result -> 41.value
+edge 114 94.value -> 95.left
+edge 115 51.value -> 95.right
+edge 116 95.result -> 80.value
+edge 117 21.value -> 96.value
+edge 118 96.#0 -> 98.#0
+edge 119 96.#1 -> 98.#1
+edge 120 96.#2 -> 98.#2
+edge 121 96.#3 -> 98.#3
+edge 122 96.#4 -> 97.left
+edge 123 15.result -> 97.right
+edge 124 97.result -> 98.#4
+edge 125 96.#5 -> 98.#5
+edge 126 98.value -> 18.p133
+edge 127 59.value -> 99.value
+edge 128 99.#0 -> 101.#0
+edge 129 99.#1 -> 101.#1
+edge 130 99.#2 -> 101.#2
+edge 131 99.#3 -> 101.#3
+edge 132 99.#4 -> 100.left
+edge 133 52.result -> 100.right
+edge 134 100.result -> 101.#4
+edge 135 99.#5 -> 101.#5
+edge 136 101.value -> 56.p133
 layout
 place 0 80 120
 place 1 320 0
@@ -1517,21 +1463,7 @@ place 15 1100 430
 place 16 1600 0
 place 17 1420 250
 place 18 1920 0
-place 19 1740 250
-place 20 1740 340
 place 21 1740 430
-place 22 1740 520
-place 23 1740 610
-place 24 1740 700
-place 25 1740 790
-place 26 1740 880
-place 27 1740 970
-place 28 1740 1060
-place 29 1740 1150
-place 30 1740 1240
-place 31 1740 1330
-place 32 1740 1420
-place 33 1740 1510
 place 34 1740 1600
 place 35 1740 1690
 place 36 1740 1780
@@ -1540,13 +1472,6 @@ place 38 1740 1960
 place 39 2240 0
 place 40 2060 250
 place 41 2560 0
-place 42 2380 250
-place 43 2380 340
-place 44 2380 430
-place 45 2380 520
-place 46 2380 610
-place 47 2380 700
-place 48 2380 790
 place 49 2880 0
 place 50 2700 250
 place 51 2700 340
@@ -1555,22 +1480,7 @@ place 53 2700 520
 place 54 3200 0
 place 55 3020 250
 place 56 3520 0
-place 57 3340 250
-place 58 3340 340
 place 59 3340 430
-place 60 3340 520
-place 61 3340 610
-place 62 3340 700
-place 63 3340 790
-place 64 3340 880
-place 65 3340 970
-place 66 3340 1060
-place 67 3340 1150
-place 68 3340 1240
-place 69 3340 1330
-place 70 3340 1420
-place 71 3340 1510
-place 72 3340 1600
 place 73 3340 1690
 place 74 3340 1780
 place 75 3340 1870
@@ -1579,15 +1489,17 @@ place 77 3340 2050
 place 78 3840 0
 place 79 3660 250
 place 80 4160 0
-place 81 3980 250
-place 82 3980 340
-place 83 3980 430
-place 84 3980 520
-place 85 3980 610
-place 86 3980 700
-place 87 3980 790
-place 88 3980 880
 place 89 0 0
+place 92 2200 300
+place 93 2380 340
+place 94 3800 300
+place 95 3980 340
+place 96 1740 430
+place 97 1600 250
+place 98 1740 250
+place 99 3340 430
+place 100 3200 250
+place 101 3340 250
 end graph
 graph 9 "PlayerCharacter.check_ground"
 counters nodes=32 edges=33 frames=0
@@ -1874,7 +1786,7 @@ place 10 780 250
 place 11 780 340
 end graph
 graph 13 "PlayerCharacter.idle_enter"
-counters nodes=7 edges=8 frames=0
+counters nodes=8 edges=9 frames=0
 node 0 entry=78 character
 node 2 set=128 character
 node 3 compose:vector2 character with #0  f64 0
@@ -2399,7 +2311,7 @@ place 22 0 900
 place 23 0 800
 end graph
 graph 29 "PlayerCharacter.wall_jump_process"
-counters nodes=29 edges=29 frames=0
+counters nodes=29 edges=31 frames=0
 node 0 entry=94 character
 node 1 call=68 character
 node 2 set=53 character
@@ -2425,10 +2337,6 @@ node 21 branch character
 node 22 relate:less-equal:f64 character with right  f64 0
 node 23 get=53 character
 node 24 call=73 character with p74  enum=0 @4
-node 25 branch character
-node 26 relate:less-equal:f64 character with right  f64 0
-node 27 get=53 character
-node 28 call=73 character with p74  enum=0 @4
 edge 1 0.next -> 1.enter
 edge 2 4.value -> 3.left
 edge 3 5.value -> 3.right
@@ -2454,10 +2362,7 @@ edge 22 23.value -> 22.left
 edge 23 22.result -> 21.condition
 edge 24 19.false -> 21.enter
 edge 25 21.true -> 24.enter
-edge 26 27.value -> 26.left
-edge 27 26.result -> 25.condition
-edge 28 13.false -> 25.enter
-edge 29 25.true -> 28.enter
+edge 31 13.false -> 21.enter
 layout
 place 0 80 120
 place 1 320 0
@@ -2484,10 +2389,6 @@ place 21 2880 0
 place 22 2700 250
 place 23 2700 340
 place 24 3200 0
-place 25 3520 0
-place 26 3340 250
-place 27 3340 340
-place 28 3840 0
 end graph
 graph 31 "PlayerCharacter.dash_enter"
 counters nodes=17 edges=21 frames=0
@@ -3143,7 +3044,7 @@ place 37 520 900
 place 38 780 900
 end graph
 graph 40 "PlayerCharacter.attack_enter"
-counters nodes=67 edges=76 frames=0
+counters nodes=70 edges=85 frames=0
 node 0 entry=349 character
 node 1 get=45 character
 node 2 relate:not-equal:f64 character with right  f64 0
@@ -3169,45 +3070,21 @@ node 24 relate:equal:i64 character with right  i64 0
 node 25 branch character
 node 26 row=36 character with value  string "player"
 node 27 break=17 character
-node 28 get=43 character
-node 29 multiply character
-node 30 get=340 character
-node 31 multiply character
-node 32 multiply character with right  f64 -1
-node 33 get=340 character
-node 34 multiply character
-node 35 compose:vector2 character
-node 36 set=128 character
 node 37 get=331 character
 node 38 relate:equal:i64 character with right  i64 1
 node 39 branch character
 node 40 row=36 character with value  string "player"
 node 41 break=17 character
-node 42 get=43 character
-node 43 multiply character
-node 44 get=340 character
-node 45 multiply character
-node 46 multiply character with right  f64 -1
-node 47 get=340 character
-node 48 multiply character
-node 49 compose:vector2 character
-node 50 set=128 character
 node 51 row=36 character with value  string "player"
 node 52 break=17 character
-node 53 get=43 character
-node 54 multiply character
-node 55 get=340 character
-node 56 multiply character
-node 57 multiply character with right  f64 -1
-node 58 get=340 character
-node 59 multiply character
-node 60 compose:vector2 character
-node 61 set=128 character
 node 62 call=446 character
 node 63 get=43 character
 node 64 set=450 character with value  i64 7
 node 65 call=452 character with p454  name "attack_miss"
 node 66 this:37 character
+node 67 call=510 character
+node 68 call=510 character
+node 69 call=510 character
 edge 2 3.true -> 7.enter
 edge 3 7.next -> 10.enter
 edge 4 3.false -> 10.enter
@@ -3218,10 +3095,7 @@ edge 8 12.next -> 15.enter
 edge 9 15.next -> 17.enter
 edge 10 17.next -> 18.enter
 edge 11 18.next -> 21.enter
-edge 14 25.true -> 36.enter
 edge 15 25.false -> 39.enter
-edge 16 39.true -> 50.enter
-edge 17 39.false -> 61.enter
 edge 18 1.value -> 2.left
 edge 19 2.result -> 3.condition
 edge 23 8.value -> 9.left
@@ -3235,40 +3109,10 @@ edge 30 20.p252 -> 21.value
 edge 31 23.value -> 24.left
 edge 32 24.result -> 25.condition
 edge 33 26.result -> 27.value
-edge 34 27.p146 -> 29.left
-edge 35 28.value -> 29.right
-edge 36 29.result -> 31.left
-edge 37 30.value -> 31.right
-edge 38 27.p147 -> 32.left
-edge 39 32.result -> 34.left
-edge 40 33.value -> 34.right
-edge 41 31.result -> 35.#0
-edge 42 34.result -> 35.#1
-edge 43 35.value -> 36.value
 edge 44 37.value -> 38.left
 edge 45 38.result -> 39.condition
 edge 46 40.result -> 41.value
-edge 47 41.p148 -> 43.left
-edge 48 42.value -> 43.right
-edge 49 43.result -> 45.left
-edge 50 44.value -> 45.right
-edge 51 41.p149 -> 46.left
-edge 52 46.result -> 48.left
-edge 53 47.value -> 48.right
-edge 54 45.result -> 49.#0
-edge 55 48.result -> 49.#1
-edge 56 49.value -> 50.value
 edge 57 51.result -> 52.value
-edge 58 52.p150 -> 54.left
-edge 59 53.value -> 54.right
-edge 60 54.result -> 56.left
-edge 61 55.value -> 56.right
-edge 62 52.p151 -> 57.left
-edge 63 57.result -> 59.left
-edge 64 58.value -> 59.right
-edge 65 56.result -> 60.#0
-edge 66 59.result -> 60.#1
-edge 67 60.value -> 61.value
 edge 68 4.value -> 62.p447
 edge 69 63.value -> 62.p448
 edge 70 62.p449 -> 7.value
@@ -3277,6 +3121,15 @@ edge 73 21.next -> 64.enter
 edge 74 66.value -> 65.p453
 edge 75 0.next -> 65.enter
 edge 76 65.next -> 3.enter
+edge 77 25.true -> 67.enter
+edge 78 27.p146 -> 67.p511
+edge 79 27.p147 -> 67.p512
+edge 80 39.true -> 68.enter
+edge 81 41.p148 -> 68.p511
+edge 82 41.p149 -> 68.p512
+edge 83 39.false -> 69.enter
+edge 84 52.p150 -> 69.p511
+edge 85 52.p151 -> 69.p512
 layout
 place 0 80 120
 place 1 260 0
@@ -3303,45 +3156,59 @@ place 24 780 540
 place 25 1040 540
 place 26 1300 540
 place 27 1560 540
-place 28 1820 540
-place 29 260 720
-place 30 520 720
-place 31 780 720
-place 32 1040 720
-place 33 1300 720
-place 34 1560 720
-place 35 1820 720
-place 36 260 900
 place 37 520 900
 place 38 780 900
 place 39 1040 900
 place 40 1300 900
 place 41 1560 900
-place 42 1820 900
-place 43 260 1080
-place 44 520 1080
-place 45 780 1080
-place 46 1040 1080
-place 47 1300 1080
-place 48 1560 1080
-place 49 1820 1080
-place 50 260 1260
 place 51 520 1260
 place 52 780 1260
-place 53 1040 1260
-place 54 1300 1260
-place 55 1560 1260
-place 56 1820 1260
-place 57 260 1440
-place 58 520 1440
-place 59 780 1440
-place 60 1040 1440
-place 61 1300 1440
 place 62 0 1500
 place 63 0 1400
 place 64 160 -80
 place 65 0 800
 place 66 0 900
+place 67 1040 720
+place 68 3000 400
+place 69 3000 800
+end graph
+graph 65 "PlayerCharacter.lunge"
+counters nodes=11 edges=12 frames=0
+node 0 get=43 character
+node 1 multiply character
+node 2 get=340 character
+node 3 multiply character
+node 4 multiply character with right  f64 -1
+node 5 get=340 character
+node 6 multiply character
+node 7 compose:vector2 character
+node 8 set=128 character
+node 9 entry=510 character
+node 10 return=510 character
+edge 1 0.value -> 1.right
+edge 2 1.result -> 3.left
+edge 3 2.value -> 3.right
+edge 4 4.result -> 6.left
+edge 5 5.value -> 6.right
+edge 6 3.result -> 7.#0
+edge 7 6.result -> 7.#1
+edge 8 7.value -> 8.value
+edge 9 9.next -> 8.enter
+edge 10 9.p511 -> 1.left
+edge 11 9.p512 -> 4.left
+edge 12 8.next -> 10.enter
+layout
+place 0 1820 540
+place 1 260 720
+place 2 520 720
+place 3 780 720
+place 4 1040 720
+place 5 1300 720
+place 6 1560 720
+place 7 1820 720
+place 8 260 900
+place 9 -20 720
+place 10 2100 720
 end graph
 graph 41 "PlayerCharacter.attack_process"
 counters nodes=22 edges=24 frames=0

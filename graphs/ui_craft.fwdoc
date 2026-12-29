@@ -1,8 +1,8 @@
 frameworks-document 20
 catalog core 1
 document 9f369315015304ae9452201e9c8386fd
-graphs next=15
-symbols next=453
+graphs next=17
+symbols next=457
 library "UiCraft"
 variable 206 class=199 mutable "tip" object=190 null
 variable 207 class=199 mutable "player" object=0 null
@@ -43,6 +43,12 @@ end function
 function 224 graph=13 owner=199
 end function
 function 425 graph=14 owner=199
+end function
+function 453 graph=15 owner=199 private
+end function
+function 454 graph=16 owner=199 private
+input 455 "button" object=3 none
+input 456 "made" string ""
 end function
 struct 278 "ItemInfoRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=314
 field 279 "Kind" enum=235 none origin=315
@@ -798,7 +804,7 @@ place 1 0 0
 place 2 0 0
 end graph
 graph 1 "CraftScreen.screen_opened"
-counters nodes=546 edges=750 frames=0
+counters nodes=552 edges=780 frames=0
 node 0 entry=200 character
 node 416 get=209 character
 node 417 connect=181:217 character
@@ -823,86 +829,38 @@ node 435 length:list:string character
 node 436 relate:greater:i64 character with right  i64 0
 node 437 branch character
 node 438 element:list:string character with index  i64 0
-node 439 row=356 character
-node 440 break=340 character
-node 441 this:199 character
-node 442 call=252 character
 node 443 do:get-node:3 character with #0  path "Recipe0"
 node 444 do:error character with #0  string "UI: missing control Recipe0"
-node 445 set=364 character
-node 446 do:get-node:3 character with #0  path "Recipe0"
-node 447 do:error character with #0  string "UI: missing control Recipe0"
-node 448 set=366 character with value  bool true
 node 449 length:list:string character
 node 450 relate:greater:i64 character with right  i64 1
 node 451 branch character
 node 452 element:list:string character with index  i64 1
-node 453 row=356 character
-node 454 break=340 character
-node 455 this:199 character
-node 456 call=252 character
 node 457 do:get-node:3 character with #0  path "Recipe1"
 node 458 do:error character with #0  string "UI: missing control Recipe1"
-node 459 set=364 character
-node 460 do:get-node:3 character with #0  path "Recipe1"
-node 461 do:error character with #0  string "UI: missing control Recipe1"
-node 462 set=366 character with value  bool true
 node 463 length:list:string character
 node 464 relate:greater:i64 character with right  i64 2
 node 465 branch character
 node 466 element:list:string character with index  i64 2
-node 467 row=356 character
-node 468 break=340 character
-node 469 this:199 character
-node 470 call=252 character
 node 471 do:get-node:3 character with #0  path "Recipe2"
 node 472 do:error character with #0  string "UI: missing control Recipe2"
-node 473 set=364 character
-node 474 do:get-node:3 character with #0  path "Recipe2"
-node 475 do:error character with #0  string "UI: missing control Recipe2"
-node 476 set=366 character with value  bool true
 node 477 length:list:string character
 node 478 relate:greater:i64 character with right  i64 3
 node 479 branch character
 node 480 element:list:string character with index  i64 3
-node 481 row=356 character
-node 482 break=340 character
-node 483 this:199 character
-node 484 call=252 character
 node 485 do:get-node:3 character with #0  path "Recipe3"
 node 486 do:error character with #0  string "UI: missing control Recipe3"
-node 487 set=364 character
-node 488 do:get-node:3 character with #0  path "Recipe3"
-node 489 do:error character with #0  string "UI: missing control Recipe3"
-node 490 set=366 character with value  bool true
 node 491 length:list:string character
 node 492 relate:greater:i64 character with right  i64 4
 node 493 branch character
 node 494 element:list:string character with index  i64 4
-node 495 row=356 character
-node 496 break=340 character
-node 497 this:199 character
-node 498 call=252 character
 node 499 do:get-node:3 character with #0  path "Recipe4"
 node 500 do:error character with #0  string "UI: missing control Recipe4"
-node 501 set=364 character
-node 502 do:get-node:3 character with #0  path "Recipe4"
-node 503 do:error character with #0  string "UI: missing control Recipe4"
-node 504 set=366 character with value  bool true
 node 505 length:list:string character
 node 506 relate:greater:i64 character with right  i64 5
 node 507 branch character
 node 508 element:list:string character with index  i64 5
-node 509 row=356 character
-node 510 break=340 character
-node 511 this:199 character
-node 512 call=252 character
 node 513 do:get-node:3 character with #0  path "Recipe5"
 node 514 do:error character with #0  string "UI: missing control Recipe5"
-node 515 set=364 character
-node 516 do:get-node:3 character with #0  path "Recipe5"
-node 517 do:error character with #0  string "UI: missing control Recipe5"
-node 518 set=366 character with value  bool true
 node 519 element:list:string character with index  i64 0
 node 520 set=213 character
 node 521 call=217 character
@@ -918,18 +876,12 @@ node 530 set=209 character
 node 531 branch character
 node 532 this:199 character
 node 533 call=420 character with p422  name "ui_open"
-node 534 to-name:string character
-node 535 call=417 character
-node 536 to-name:string character
-node 537 call=417 character
-node 538 to-name:string character
-node 539 call=417 character
-node 540 to-name:string character
-node 541 call=417 character
-node 542 to-name:string character
-node 543 call=417 character
-node 544 to-name:string character
-node 545 call=417 character
+node 546 call=454 character
+node 547 call=454 character
+node 548 call=454 character
+node 549 call=454 character
+node 550 call=454 character
+node 551 call=454 character
 edge 543 417.next -> 419.enter
 edge 544 419.next -> 422.enter
 edge 545 422.false -> 423.enter
@@ -941,53 +893,17 @@ edge 550 429.next -> 433.enter
 edge 551 433.true -> 434.enter
 edge 552 434.next -> 437.enter
 edge 553 433.false -> 437.enter
-edge 554 437.true -> 442.enter
-edge 555 442.next -> 443.enter
 edge 556 443.false -> 444.enter
-edge 557 443.next -> 445.enter
-edge 558 445.next -> 446.enter
-edge 559 446.false -> 447.enter
-edge 560 446.next -> 448.enter
 edge 562 437.false -> 451.enter
-edge 563 451.true -> 456.enter
-edge 564 456.next -> 457.enter
 edge 565 457.false -> 458.enter
-edge 566 457.next -> 459.enter
-edge 567 459.next -> 460.enter
-edge 568 460.false -> 461.enter
-edge 569 460.next -> 462.enter
 edge 571 451.false -> 465.enter
-edge 572 465.true -> 470.enter
-edge 573 470.next -> 471.enter
 edge 574 471.false -> 472.enter
-edge 575 471.next -> 473.enter
-edge 576 473.next -> 474.enter
-edge 577 474.false -> 475.enter
-edge 578 474.next -> 476.enter
 edge 580 465.false -> 479.enter
-edge 581 479.true -> 484.enter
-edge 582 484.next -> 485.enter
 edge 583 485.false -> 486.enter
-edge 584 485.next -> 487.enter
-edge 585 487.next -> 488.enter
-edge 586 488.false -> 489.enter
-edge 587 488.next -> 490.enter
 edge 589 479.false -> 493.enter
-edge 590 493.true -> 498.enter
-edge 591 498.next -> 499.enter
 edge 592 499.false -> 500.enter
-edge 593 499.next -> 501.enter
-edge 594 501.next -> 502.enter
-edge 595 502.false -> 503.enter
-edge 596 502.next -> 504.enter
 edge 598 493.false -> 507.enter
-edge 599 507.true -> 512.enter
-edge 600 512.next -> 513.enter
 edge 601 513.false -> 514.enter
-edge 602 513.next -> 515.enter
-edge 603 515.next -> 516.enter
-edge 604 516.false -> 517.enter
-edge 605 516.next -> 518.enter
 edge 607 507.false -> 520.enter
 edge 608 520.next -> 521.enter
 edge 609 521.next -> 522.enter
@@ -1008,68 +924,26 @@ edge 636 430.result -> 435.value
 edge 637 435.result -> 436.left
 edge 638 436.result -> 437.condition
 edge 639 430.result -> 438.value
-edge 640 438.item -> 439.value
-edge 641 439.result -> 440.value
-edge 642 441.value -> 442.p253
-edge 643 440.p341 -> 442.p254
-edge 644 442.p255 -> 445.value
-edge 645 443.#0 -> 445.target
-edge 646 446.#0 -> 448.target
 edge 647 430.result -> 449.value
 edge 648 449.result -> 450.left
 edge 649 450.result -> 451.condition
 edge 650 430.result -> 452.value
-edge 651 452.item -> 453.value
-edge 652 453.result -> 454.value
-edge 653 455.value -> 456.p253
-edge 654 454.p341 -> 456.p254
-edge 655 456.p255 -> 459.value
-edge 656 457.#0 -> 459.target
-edge 657 460.#0 -> 462.target
 edge 658 430.result -> 463.value
 edge 659 463.result -> 464.left
 edge 660 464.result -> 465.condition
 edge 661 430.result -> 466.value
-edge 662 466.item -> 467.value
-edge 663 467.result -> 468.value
-edge 664 469.value -> 470.p253
-edge 665 468.p341 -> 470.p254
-edge 666 470.p255 -> 473.value
-edge 667 471.#0 -> 473.target
-edge 668 474.#0 -> 476.target
 edge 669 430.result -> 477.value
 edge 670 477.result -> 478.left
 edge 671 478.result -> 479.condition
 edge 672 430.result -> 480.value
-edge 673 480.item -> 481.value
-edge 674 481.result -> 482.value
-edge 675 483.value -> 484.p253
-edge 676 482.p341 -> 484.p254
-edge 677 484.p255 -> 487.value
-edge 678 485.#0 -> 487.target
-edge 679 488.#0 -> 490.target
 edge 680 430.result -> 491.value
 edge 681 491.result -> 492.left
 edge 682 492.result -> 493.condition
 edge 683 430.result -> 494.value
-edge 684 494.item -> 495.value
-edge 685 495.result -> 496.value
-edge 686 497.value -> 498.p253
-edge 687 496.p341 -> 498.p254
-edge 688 498.p255 -> 501.value
-edge 689 499.#0 -> 501.target
-edge 690 502.#0 -> 504.target
 edge 691 430.result -> 505.value
 edge 692 505.result -> 506.left
 edge 693 506.result -> 507.condition
 edge 694 430.result -> 508.value
-edge 695 508.item -> 509.value
-edge 696 509.result -> 510.value
-edge 697 511.value -> 512.p253
-edge 698 510.p341 -> 512.p254
-edge 699 512.p255 -> 515.value
-edge 700 513.#0 -> 515.target
-edge 701 516.#0 -> 518.target
 edge 702 430.result -> 519.value
 edge 703 519.item -> 520.value
 edge 704 522.#0 -> 524.target
@@ -1088,36 +962,36 @@ edge 717 531.true -> 417.enter
 edge 718 532.value -> 533.p421
 edge 719 0.next -> 533.enter
 edge 720 533.next -> 525.enter
-edge 721 440.p341 -> 534.value
-edge 722 534.result -> 535.p419
-edge 723 446.#0 -> 535.p418
-edge 724 448.next -> 535.enter
-edge 725 535.next -> 451.enter
-edge 726 454.p341 -> 536.value
-edge 727 536.result -> 537.p419
-edge 728 460.#0 -> 537.p418
-edge 729 462.next -> 537.enter
-edge 730 537.next -> 465.enter
-edge 731 468.p341 -> 538.value
-edge 732 538.result -> 539.p419
-edge 733 474.#0 -> 539.p418
-edge 734 476.next -> 539.enter
-edge 735 539.next -> 479.enter
-edge 736 482.p341 -> 540.value
-edge 737 540.result -> 541.p419
-edge 738 488.#0 -> 541.p418
-edge 739 490.next -> 541.enter
-edge 740 541.next -> 493.enter
-edge 741 496.p341 -> 542.value
-edge 742 542.result -> 543.p419
-edge 743 502.#0 -> 543.p418
-edge 744 504.next -> 543.enter
-edge 745 543.next -> 507.enter
-edge 746 510.p341 -> 544.value
-edge 747 544.result -> 545.p419
-edge 748 516.#0 -> 545.p418
-edge 749 518.next -> 545.enter
-edge 750 545.next -> 520.enter
+edge 751 437.true -> 443.enter
+edge 752 443.next -> 546.enter
+edge 753 443.#0 -> 546.p455
+edge 754 438.item -> 546.p456
+edge 755 546.next -> 451.enter
+edge 756 451.true -> 457.enter
+edge 757 457.next -> 547.enter
+edge 758 457.#0 -> 547.p455
+edge 759 452.item -> 547.p456
+edge 760 547.next -> 465.enter
+edge 761 465.true -> 471.enter
+edge 762 471.next -> 548.enter
+edge 763 471.#0 -> 548.p455
+edge 764 466.item -> 548.p456
+edge 765 548.next -> 479.enter
+edge 766 479.true -> 485.enter
+edge 767 485.next -> 549.enter
+edge 768 485.#0 -> 549.p455
+edge 769 480.item -> 549.p456
+edge 770 549.next -> 493.enter
+edge 771 493.true -> 499.enter
+edge 772 499.next -> 550.enter
+edge 773 499.#0 -> 550.p455
+edge 774 494.item -> 550.p456
+edge 775 550.next -> 507.enter
+edge 776 507.true -> 513.enter
+edge 777 513.next -> 551.enter
+edge 778 513.#0 -> 551.p455
+edge 779 508.item -> 551.p456
+edge 780 551.next -> 520.enter
 layout
 place 0 80 120
 place 416 520 540
@@ -1143,86 +1017,38 @@ place 435 1820 900
 place 436 260 1080
 place 437 520 1080
 place 438 780 1080
-place 439 1040 1080
-place 440 1300 1080
-place 441 1560 1080
-place 442 1820 1080
 place 443 260 1260
 place 444 520 1260
-place 445 780 1260
-place 446 1040 1260
-place 447 1300 1260
-place 448 1560 1260
 place 449 1820 1260
 place 450 260 1440
 place 451 520 1440
 place 452 780 1440
-place 453 1040 1440
-place 454 1300 1440
-place 455 1560 1440
-place 456 1820 1440
 place 457 260 1620
 place 458 520 1620
-place 459 780 1620
-place 460 1040 1620
-place 461 1300 1620
-place 462 1560 1620
 place 463 1820 1620
 place 464 260 1800
 place 465 520 1800
 place 466 780 1800
-place 467 1040 1800
-place 468 1300 1800
-place 469 1560 1800
-place 470 1820 1800
 place 471 260 1980
 place 472 520 1980
-place 473 780 1980
-place 474 1040 1980
-place 475 1300 1980
-place 476 1560 1980
 place 477 1820 1980
 place 478 260 2160
 place 479 520 2160
 place 480 780 2160
-place 481 1040 2160
-place 482 1300 2160
-place 483 1560 2160
-place 484 1820 2160
 place 485 260 2340
 place 486 520 2340
-place 487 780 2340
-place 488 1040 2340
-place 489 1300 2340
-place 490 1560 2340
 place 491 1820 2340
 place 492 260 2520
 place 493 520 2520
 place 494 780 2520
-place 495 1040 2520
-place 496 1300 2520
-place 497 1560 2520
-place 498 1820 2520
 place 499 260 2700
 place 500 520 2700
-place 501 780 2700
-place 502 1040 2700
-place 503 1300 2700
-place 504 1560 2700
 place 505 1820 2700
 place 506 260 2880
 place 507 520 2880
 place 508 780 2880
-place 509 1040 2880
-place 510 1300 2880
-place 511 1560 2880
-place 512 1820 2880
 place 513 260 3060
 place 514 520 3060
-place 515 780 3060
-place 516 1040 3060
-place 517 1300 3060
-place 518 1560 3060
 place 519 1820 3060
 place 520 260 3240
 place 521 520 3240
@@ -1238,18 +1064,12 @@ place 530 600 900
 place 531 600 900
 place 532 0 0
 place 533 0 0
-place 534 0 0
-place 535 0 0
-place 536 0 0
-place 537 0 0
-place 538 0 0
-place 539 0 0
-place 540 0 0
-place 541 0 0
-place 542 0 0
-place 543 0 0
-place 544 0 0
-place 545 0 0
+place 546 520 1100
+place 547 780 1100
+place 548 1040 1100
+place 549 1300 1100
+place 550 1560 1100
+place 551 1820 1100
 end graph
 graph 5 "CraftScreen._ready"
 counters nodes=48 edges=72 frames=0
@@ -1314,303 +1134,184 @@ place 7 260 0
 place 8 520 0
 end graph
 graph 10 "CraftScreen.recipe_focused"
-counters nodes=155 edges=223 frames=0
+counters nodes=156 edges=224 frames=0
 node 0 entry=221 character
-node 115 rows=356 character
-node 116 do:get-node:3 character with #0  path "Recipe0"
-node 117 do:error character with #0  string "UI: missing control Recipe0"
-node 118 call=380 character with p378  bool false
-node 119 branch character
-node 120 element:list:string character with index  i64 0
-node 121 set=213 character
-node 122 do:get-node:3 character with #0  path "Recipe1"
-node 123 do:error character with #0  string "UI: missing control Recipe1"
-node 124 call=380 character with p378  bool false
-node 125 branch character
-node 126 element:list:string character with index  i64 1
-node 127 set=213 character
-node 128 do:get-node:3 character with #0  path "Recipe2"
-node 129 do:error character with #0  string "UI: missing control Recipe2"
-node 130 call=380 character with p378  bool false
-node 131 branch character
-node 132 element:list:string character with index  i64 2
-node 133 set=213 character
-node 134 do:get-node:3 character with #0  path "Recipe3"
-node 135 do:error character with #0  string "UI: missing control Recipe3"
-node 136 call=380 character with p378  bool false
-node 137 branch character
-node 138 element:list:string character with index  i64 3
-node 139 set=213 character
-node 140 do:get-node:3 character with #0  path "Recipe4"
-node 141 do:error character with #0  string "UI: missing control Recipe4"
-node 142 call=380 character with p378  bool false
-node 143 branch character
-node 144 element:list:string character with index  i64 4
-node 145 set=213 character
-node 146 do:get-node:3 character with #0  path "Recipe5"
-node 147 do:error character with #0  string "UI: missing control Recipe5"
-node 148 call=380 character with p378  bool false
-node 149 branch character
-node 150 element:list:string character with index  i64 5
-node 151 set=213 character
-node 152 call=223 character
 node 153 this:199 character
 node 154 call=423 character
-edge 167 116.false -> 117.enter
-edge 168 116.next -> 119.enter
-edge 169 119.true -> 121.enter
-edge 170 121.next -> 122.enter
-edge 171 119.false -> 122.enter
-edge 172 122.false -> 123.enter
-edge 173 122.next -> 125.enter
-edge 174 125.true -> 127.enter
-edge 175 127.next -> 128.enter
-edge 176 125.false -> 128.enter
-edge 177 128.false -> 129.enter
-edge 178 128.next -> 131.enter
-edge 179 131.true -> 133.enter
-edge 180 133.next -> 134.enter
-edge 181 131.false -> 134.enter
-edge 182 134.false -> 135.enter
-edge 183 134.next -> 137.enter
-edge 184 137.true -> 139.enter
-edge 185 139.next -> 140.enter
-edge 186 137.false -> 140.enter
-edge 187 140.false -> 141.enter
-edge 188 140.next -> 143.enter
-edge 189 143.true -> 145.enter
-edge 190 145.next -> 146.enter
-edge 191 143.false -> 146.enter
-edge 192 146.false -> 147.enter
-edge 193 146.next -> 149.enter
-edge 194 149.true -> 151.enter
-edge 195 151.next -> 152.enter
-edge 196 149.false -> 152.enter
-edge 197 116.#0 -> 118.target
-edge 198 118.p379 -> 119.condition
-edge 199 115.result -> 120.value
-edge 200 120.item -> 121.value
-edge 201 122.#0 -> 124.target
-edge 202 124.p379 -> 125.condition
-edge 203 115.result -> 126.value
-edge 204 126.item -> 127.value
-edge 205 128.#0 -> 130.target
-edge 206 130.p379 -> 131.condition
-edge 207 115.result -> 132.value
-edge 208 132.item -> 133.value
-edge 209 134.#0 -> 136.target
-edge 210 136.p379 -> 137.condition
-edge 211 115.result -> 138.value
-edge 212 138.item -> 139.value
-edge 213 140.#0 -> 142.target
-edge 214 142.p379 -> 143.condition
-edge 215 115.result -> 144.value
-edge 216 144.item -> 145.value
-edge 217 146.#0 -> 148.target
-edge 218 148.p379 -> 149.condition
-edge 219 115.result -> 150.value
-edge 220 150.item -> 151.value
+node 155 call=453 character
 edge 221 153.value -> 154.p424
 edge 222 0.next -> 154.enter
-edge 223 154.next -> 116.enter
+edge 224 154.next -> 155.enter
 layout
 place 0 80 120
-place 115 260 0
-place 116 520 0
-place 117 780 0
-place 118 1040 0
-place 119 1300 0
-place 120 1560 0
-place 121 1820 0
-place 122 260 180
-place 123 520 180
-place 124 780 180
-place 125 1040 180
-place 126 1300 180
-place 127 1560 180
-place 128 1820 180
-place 129 260 360
-place 130 520 360
-place 131 780 360
-place 132 1040 360
-place 133 1300 360
-place 134 1560 360
-place 135 1820 360
-place 136 260 540
-place 137 520 540
-place 138 780 540
-place 139 1040 540
-place 140 1300 540
-place 141 1560 540
-place 142 1820 540
-place 143 260 720
-place 144 520 720
-place 145 780 720
-place 146 1040 720
-place 147 1300 720
-place 148 1560 720
-place 149 1820 720
-place 150 260 900
-place 151 520 900
-place 152 780 900
 place 153 200 420
 place 154 200 300
+place 155 1040 450
+end graph
+graph 15 "CraftScreen.show_focused_recipe"
+counters nodes=40 edges=55 frames=0
+node 0 rows=356 character
+node 1 do:get-node:3 character with #0  path "Recipe0"
+node 2 do:error character with #0  string "UI: missing control Recipe0"
+node 3 call=380 character with p378  bool false
+node 4 branch character
+node 5 element:list:string character with index  i64 0
+node 6 set=213 character
+node 7 do:get-node:3 character with #0  path "Recipe1"
+node 8 do:error character with #0  string "UI: missing control Recipe1"
+node 9 call=380 character with p378  bool false
+node 10 branch character
+node 11 element:list:string character with index  i64 1
+node 12 set=213 character
+node 13 do:get-node:3 character with #0  path "Recipe2"
+node 14 do:error character with #0  string "UI: missing control Recipe2"
+node 15 call=380 character with p378  bool false
+node 16 branch character
+node 17 element:list:string character with index  i64 2
+node 18 set=213 character
+node 19 do:get-node:3 character with #0  path "Recipe3"
+node 20 do:error character with #0  string "UI: missing control Recipe3"
+node 21 call=380 character with p378  bool false
+node 22 branch character
+node 23 element:list:string character with index  i64 3
+node 24 set=213 character
+node 25 do:get-node:3 character with #0  path "Recipe4"
+node 26 do:error character with #0  string "UI: missing control Recipe4"
+node 27 call=380 character with p378  bool false
+node 28 branch character
+node 29 element:list:string character with index  i64 4
+node 30 set=213 character
+node 31 do:get-node:3 character with #0  path "Recipe5"
+node 32 do:error character with #0  string "UI: missing control Recipe5"
+node 33 call=380 character with p378  bool false
+node 34 branch character
+node 35 element:list:string character with index  i64 5
+node 36 set=213 character
+node 37 call=223 character
+node 38 entry=453 character
+edge 1 1.false -> 2.enter
+edge 2 1.next -> 4.enter
+edge 3 4.true -> 6.enter
+edge 4 6.next -> 7.enter
+edge 5 4.false -> 7.enter
+edge 6 7.false -> 8.enter
+edge 7 7.next -> 10.enter
+edge 8 10.true -> 12.enter
+edge 9 12.next -> 13.enter
+edge 10 10.false -> 13.enter
+edge 11 13.false -> 14.enter
+edge 12 13.next -> 16.enter
+edge 13 16.true -> 18.enter
+edge 14 18.next -> 19.enter
+edge 15 16.false -> 19.enter
+edge 16 19.false -> 20.enter
+edge 17 19.next -> 22.enter
+edge 18 22.true -> 24.enter
+edge 19 24.next -> 25.enter
+edge 20 22.false -> 25.enter
+edge 21 25.false -> 26.enter
+edge 22 25.next -> 28.enter
+edge 23 28.true -> 30.enter
+edge 24 30.next -> 31.enter
+edge 25 28.false -> 31.enter
+edge 26 31.false -> 32.enter
+edge 27 31.next -> 34.enter
+edge 28 34.true -> 36.enter
+edge 29 36.next -> 37.enter
+edge 30 34.false -> 37.enter
+edge 31 1.#0 -> 3.target
+edge 32 3.p379 -> 4.condition
+edge 33 0.result -> 5.value
+edge 34 5.item -> 6.value
+edge 35 7.#0 -> 9.target
+edge 36 9.p379 -> 10.condition
+edge 37 0.result -> 11.value
+edge 38 11.item -> 12.value
+edge 39 13.#0 -> 15.target
+edge 40 15.p379 -> 16.condition
+edge 41 0.result -> 17.value
+edge 42 17.item -> 18.value
+edge 43 19.#0 -> 21.target
+edge 44 21.p379 -> 22.condition
+edge 45 0.result -> 23.value
+edge 46 23.item -> 24.value
+edge 47 25.#0 -> 27.target
+edge 48 27.p379 -> 28.condition
+edge 49 0.result -> 29.value
+edge 50 29.item -> 30.value
+edge 51 31.#0 -> 33.target
+edge 52 33.p379 -> 34.condition
+edge 53 0.result -> 35.value
+edge 54 35.item -> 36.value
+edge 55 38.next -> 1.enter
+layout
+place 0 260 0
+place 1 520 0
+place 2 780 0
+place 3 1040 0
+place 4 1300 0
+place 5 1560 0
+place 6 1820 0
+place 7 260 180
+place 8 520 180
+place 9 780 180
+place 10 1040 180
+place 11 1300 180
+place 12 1560 180
+place 13 1820 180
+place 14 260 360
+place 15 520 360
+place 16 780 360
+place 17 1040 360
+place 18 1300 360
+place 19 1560 360
+place 20 1820 360
+place 21 260 540
+place 22 520 540
+place 23 780 540
+place 24 1040 540
+place 25 1300 540
+place 26 1560 540
+place 27 1820 540
+place 28 260 720
+place 29 520 720
+place 30 780 720
+place 31 1040 720
+place 32 1300 720
+place 33 1560 720
+place 34 1820 720
+place 35 260 900
+place 36 520 900
+place 37 780 900
+place 38 -20 450
 end graph
 graph 11 "CraftScreen.recipe_pressed"
-counters nodes=167 edges=238 frames=0
+counters nodes=168 edges=240 frames=0
 node 0 entry=222 character
-node 124 rows=356 character
-node 125 do:get-node:3 character with #0  path "Recipe0"
-node 126 do:error character with #0  string "UI: missing control Recipe0"
-node 127 call=380 character with p378  bool false
-node 128 branch character
-node 129 element:list:string character with index  i64 0
-node 130 set=213 character
-node 131 do:get-node:3 character with #0  path "Recipe1"
-node 132 do:error character with #0  string "UI: missing control Recipe1"
-node 133 call=380 character with p378  bool false
-node 134 branch character
-node 135 element:list:string character with index  i64 1
-node 136 set=213 character
-node 137 do:get-node:3 character with #0  path "Recipe2"
-node 138 do:error character with #0  string "UI: missing control Recipe2"
-node 139 call=380 character with p378  bool false
-node 140 branch character
-node 141 element:list:string character with index  i64 2
-node 142 set=213 character
-node 143 do:get-node:3 character with #0  path "Recipe3"
-node 144 do:error character with #0  string "UI: missing control Recipe3"
-node 145 call=380 character with p378  bool false
-node 146 branch character
-node 147 element:list:string character with index  i64 3
-node 148 set=213 character
-node 149 do:get-node:3 character with #0  path "Recipe4"
-node 150 do:error character with #0  string "UI: missing control Recipe4"
-node 151 call=380 character with p378  bool false
-node 152 branch character
-node 153 element:list:string character with index  i64 4
-node 154 set=213 character
-node 155 do:get-node:3 character with #0  path "Recipe5"
-node 156 do:error character with #0  string "UI: missing control Recipe5"
-node 157 call=380 character with p378  bool false
-node 158 branch character
-node 159 element:list:string character with index  i64 5
-node 160 set=213 character
-node 161 call=223 character
 node 162 do:get-node:3 character with #0  path "Craft"
 node 163 do:error character with #0  string "UI: missing control Craft"
 node 164 call=368 character with p367  bool false
 node 165 this:199 character
 node 166 call=420 character with p422  name "ui_confirm"
-edge 178 0.next -> 125.enter
-edge 179 125.false -> 126.enter
-edge 180 125.next -> 128.enter
-edge 181 128.true -> 130.enter
-edge 182 130.next -> 131.enter
-edge 183 128.false -> 131.enter
-edge 184 131.false -> 132.enter
-edge 185 131.next -> 134.enter
-edge 186 134.true -> 136.enter
-edge 187 136.next -> 137.enter
-edge 188 134.false -> 137.enter
-edge 189 137.false -> 138.enter
-edge 190 137.next -> 140.enter
-edge 191 140.true -> 142.enter
-edge 192 142.next -> 143.enter
-edge 193 140.false -> 143.enter
-edge 194 143.false -> 144.enter
-edge 195 143.next -> 146.enter
-edge 196 146.true -> 148.enter
-edge 197 148.next -> 149.enter
-edge 198 146.false -> 149.enter
-edge 199 149.false -> 150.enter
-edge 200 149.next -> 152.enter
-edge 201 152.true -> 154.enter
-edge 202 154.next -> 155.enter
-edge 203 152.false -> 155.enter
-edge 204 155.false -> 156.enter
-edge 205 155.next -> 158.enter
-edge 206 158.true -> 160.enter
-edge 207 160.next -> 161.enter
-edge 208 158.false -> 161.enter
-edge 209 161.next -> 162.enter
+node 167 call=453 character
 edge 210 162.false -> 163.enter
 edge 211 162.next -> 164.enter
-edge 212 125.#0 -> 127.target
-edge 213 127.p379 -> 128.condition
-edge 214 124.result -> 129.value
-edge 215 129.item -> 130.value
-edge 216 131.#0 -> 133.target
-edge 217 133.p379 -> 134.condition
-edge 218 124.result -> 135.value
-edge 219 135.item -> 136.value
-edge 220 137.#0 -> 139.target
-edge 221 139.p379 -> 140.condition
-edge 222 124.result -> 141.value
-edge 223 141.item -> 142.value
-edge 224 143.#0 -> 145.target
-edge 225 145.p379 -> 146.condition
-edge 226 124.result -> 147.value
-edge 227 147.item -> 148.value
-edge 228 149.#0 -> 151.target
-edge 229 151.p379 -> 152.condition
-edge 230 124.result -> 153.value
-edge 231 153.item -> 154.value
-edge 232 155.#0 -> 157.target
-edge 233 157.p379 -> 158.condition
-edge 234 124.result -> 159.value
-edge 235 159.item -> 160.value
 edge 236 162.#0 -> 164.target
 edge 237 165.value -> 166.p421
 edge 238 164.next -> 166.enter
+edge 239 0.next -> 167.enter
+edge 240 167.next -> 162.enter
 layout
 place 0 80 120
-place 124 260 0
-place 125 520 0
-place 126 780 0
-place 127 1040 0
-place 128 1300 0
-place 129 1560 0
-place 130 1820 0
-place 131 260 180
-place 132 520 180
-place 133 780 180
-place 134 1040 180
-place 135 1300 180
-place 136 1560 180
-place 137 1820 180
-place 138 260 360
-place 139 520 360
-place 140 780 360
-place 141 1040 360
-place 142 1300 360
-place 143 1560 360
-place 144 1820 360
-place 145 260 540
-place 146 520 540
-place 147 780 540
-place 148 1040 540
-place 149 1300 540
-place 150 1560 540
-place 151 1820 540
-place 152 260 720
-place 153 520 720
-place 154 780 720
-place 155 1040 720
-place 156 1300 720
-place 157 1560 720
-place 158 1820 720
-place 159 260 900
-place 160 520 900
-place 161 780 900
-place 162 1040 900
-place 163 1300 900
-place 164 1560 900
-place 165 2000 420
-place 166 2000 300
+place 162 520 120
+place 163 780 260
+place 164 780 120
+place 165 780 380
+place 166 1040 120
+place 167 260 120
 end graph
 graph 12 "CraftScreen.show_recipe"
-counters nodes=931 edges=636 frames=0
+counters nodes=938 edges=675 frames=0
 node 0 entry=223 character
 node 697 get=213 character
 node 698 row=356 character
@@ -1643,8 +1344,6 @@ node 724 this:199 character
 node 725 call=264 character
 node 726 relate:greater:i64 character with right  i64 1
 node 727 show:i64 character
-node 728 concatenate:string character with right  string "  x"
-node 729 concatenate:string character
 node 730 select:string character
 node 731 do:get-node:2 character with #0  path "ResultKind"
 node 732 do:error character with #0  string "UI: missing control ResultKind"
@@ -1673,15 +1372,6 @@ node 754 call=252 character
 node 755 get=360 character
 node 756 show:i64 character
 node 757 show:i64 character
-node 758 concatenate:string character with right  string "\n[color="
-node 759 concatenate:string character
-node 760 concatenate:string character with right  string "]"
-node 761 concatenate:string character
-node 762 concatenate:string character with right  string "  "
-node 763 concatenate:string character
-node 764 concatenate:string character with right  string " / "
-node 765 concatenate:string character
-node 766 concatenate:string character with right  string "[/color]"
 node 767 set=360 character
 node 768 same:string character with right  string ""
 node 769 branch character
@@ -1703,15 +1393,6 @@ node 784 call=252 character
 node 785 get=360 character
 node 786 show:i64 character
 node 787 show:i64 character
-node 788 concatenate:string character with right  string "\n[color="
-node 789 concatenate:string character
-node 790 concatenate:string character with right  string "]"
-node 791 concatenate:string character
-node 792 concatenate:string character with right  string "  "
-node 793 concatenate:string character
-node 794 concatenate:string character with right  string " / "
-node 795 concatenate:string character
-node 796 concatenate:string character with right  string "[/color]"
 node 797 set=360 character
 node 798 same:string character with right  string ""
 node 799 branch character
@@ -1733,15 +1414,6 @@ node 814 call=252 character
 node 815 get=360 character
 node 816 show:i64 character
 node 817 show:i64 character
-node 818 concatenate:string character with right  string "\n[color="
-node 819 concatenate:string character
-node 820 concatenate:string character with right  string "]"
-node 821 concatenate:string character
-node 822 concatenate:string character with right  string "  "
-node 823 concatenate:string character
-node 824 concatenate:string character with right  string " / "
-node 825 concatenate:string character
-node 826 concatenate:string character with right  string "[/color]"
 node 827 set=360 character
 node 828 same:string character with right  string ""
 node 829 branch character
@@ -1763,15 +1435,6 @@ node 844 call=252 character
 node 845 get=360 character
 node 846 show:i64 character
 node 847 show:i64 character
-node 848 concatenate:string character with right  string "\n[color="
-node 849 concatenate:string character
-node 850 concatenate:string character with right  string "]"
-node 851 concatenate:string character
-node 852 concatenate:string character with right  string "  "
-node 853 concatenate:string character
-node 854 concatenate:string character with right  string " / "
-node 855 concatenate:string character
-node 856 concatenate:string character with right  string "[/color]"
 node 857 set=360 character
 node 858 same:string character with right  string ""
 node 859 branch character
@@ -1793,15 +1456,6 @@ node 874 call=252 character
 node 875 get=360 character
 node 876 show:i64 character
 node 877 show:i64 character
-node 878 concatenate:string character with right  string "\n[color="
-node 879 concatenate:string character
-node 880 concatenate:string character with right  string "]"
-node 881 concatenate:string character
-node 882 concatenate:string character with right  string "  "
-node 883 concatenate:string character
-node 884 concatenate:string character with right  string " / "
-node 885 concatenate:string character
-node 886 concatenate:string character with right  string "[/color]"
 node 887 set=360 character
 node 888 same:string character with right  string ""
 node 889 branch character
@@ -1823,15 +1477,6 @@ node 904 call=252 character
 node 905 get=360 character
 node 906 show:i64 character
 node 907 show:i64 character
-node 908 concatenate:string character with right  string "\n[color="
-node 909 concatenate:string character
-node 910 concatenate:string character with right  string "]"
-node 911 concatenate:string character
-node 912 concatenate:string character with right  string "  "
-node 913 concatenate:string character
-node 914 concatenate:string character with right  string " / "
-node 915 concatenate:string character
-node 916 concatenate:string character with right  string "[/color]"
 node 917 set=360 character
 node 918 get=360 character
 node 919 do:get-node:4 character with #0  path "Body"
@@ -1846,6 +1491,13 @@ node 927 do:error character with #0  string "UI: missing control Craft"
 node 928 set=388 character
 node 929 to-name:string character
 node 930 call=417 character
+node 931 text-of:2 character with value  string "{0}  x{1}"
+node 932 text-of:5 character with value  string "{0}\n[color={1}]{2}  {3} / {4}[/color]"
+node 933 text-of:5 character with value  string "{0}\n[color={1}]{2}  {3} / {4}[/color]"
+node 934 text-of:5 character with value  string "{0}\n[color={1}]{2}  {3} / {4}[/color]"
+node 935 text-of:5 character with value  string "{0}\n[color={1}]{2}  {3} / {4}[/color]"
+node 936 text-of:5 character with value  string "{0}\n[color={1}]{2}  {3} / {4}[/color]"
+node 937 text-of:5 character with value  string "{0}\n[color={1}]{2}  {3} / {4}[/color]"
 edge 315 0.next -> 700.enter
 edge 316 700.false -> 701.enter
 edge 317 700.true -> 703.enter
@@ -1923,11 +1575,7 @@ edge 390 724.value -> 725.p265
 edge 391 723.p279 -> 725.p266
 edge 392 699.p342 -> 726.left
 edge 393 699.p342 -> 727.value
-edge 394 725.p267 -> 728.left
-edge 395 728.result -> 729.left
-edge 396 727.result -> 729.right
 edge 397 726.result -> 730.condition
-edge 398 729.result -> 730.true
 edge 399 725.p267 -> 730.false
 edge 400 730.result -> 733.value
 edge 401 731.#0 -> 733.target
@@ -1957,20 +1605,6 @@ edge 424 753.value -> 754.p253
 edge 425 699.p344 -> 754.p254
 edge 426 748.result -> 756.value
 edge 427 699.p345 -> 757.value
-edge 428 755.value -> 758.left
-edge 429 758.result -> 759.left
-edge 430 752.p358 -> 759.right
-edge 431 759.result -> 760.left
-edge 432 760.result -> 761.left
-edge 433 754.p255 -> 761.right
-edge 434 761.result -> 762.left
-edge 435 762.result -> 763.left
-edge 436 756.result -> 763.right
-edge 437 763.result -> 764.left
-edge 438 764.result -> 765.left
-edge 439 757.result -> 765.right
-edge 440 765.result -> 766.left
-edge 441 766.result -> 767.value
 edge 442 699.p346 -> 768.left
 edge 443 768.result -> 769.condition
 edge 444 699.p346 -> 770.value
@@ -1993,20 +1627,6 @@ edge 460 783.value -> 784.p253
 edge 461 699.p346 -> 784.p254
 edge 462 778.result -> 786.value
 edge 463 699.p347 -> 787.value
-edge 464 785.value -> 788.left
-edge 465 788.result -> 789.left
-edge 466 782.p358 -> 789.right
-edge 467 789.result -> 790.left
-edge 468 790.result -> 791.left
-edge 469 784.p255 -> 791.right
-edge 470 791.result -> 792.left
-edge 471 792.result -> 793.left
-edge 472 786.result -> 793.right
-edge 473 793.result -> 794.left
-edge 474 794.result -> 795.left
-edge 475 787.result -> 795.right
-edge 476 795.result -> 796.left
-edge 477 796.result -> 797.value
 edge 478 699.p348 -> 798.left
 edge 479 798.result -> 799.condition
 edge 480 699.p348 -> 800.value
@@ -2029,20 +1649,6 @@ edge 496 813.value -> 814.p253
 edge 497 699.p348 -> 814.p254
 edge 498 808.result -> 816.value
 edge 499 699.p349 -> 817.value
-edge 500 815.value -> 818.left
-edge 501 818.result -> 819.left
-edge 502 812.p358 -> 819.right
-edge 503 819.result -> 820.left
-edge 504 820.result -> 821.left
-edge 505 814.p255 -> 821.right
-edge 506 821.result -> 822.left
-edge 507 822.result -> 823.left
-edge 508 816.result -> 823.right
-edge 509 823.result -> 824.left
-edge 510 824.result -> 825.left
-edge 511 817.result -> 825.right
-edge 512 825.result -> 826.left
-edge 513 826.result -> 827.value
 edge 514 699.p350 -> 828.left
 edge 515 828.result -> 829.condition
 edge 516 699.p350 -> 830.value
@@ -2065,20 +1671,6 @@ edge 532 843.value -> 844.p253
 edge 533 699.p350 -> 844.p254
 edge 534 838.result -> 846.value
 edge 535 699.p351 -> 847.value
-edge 536 845.value -> 848.left
-edge 537 848.result -> 849.left
-edge 538 842.p358 -> 849.right
-edge 539 849.result -> 850.left
-edge 540 850.result -> 851.left
-edge 541 844.p255 -> 851.right
-edge 542 851.result -> 852.left
-edge 543 852.result -> 853.left
-edge 544 846.result -> 853.right
-edge 545 853.result -> 854.left
-edge 546 854.result -> 855.left
-edge 547 847.result -> 855.right
-edge 548 855.result -> 856.left
-edge 549 856.result -> 857.value
 edge 550 699.p352 -> 858.left
 edge 551 858.result -> 859.condition
 edge 552 699.p352 -> 860.value
@@ -2101,20 +1693,6 @@ edge 568 873.value -> 874.p253
 edge 569 699.p352 -> 874.p254
 edge 570 868.result -> 876.value
 edge 571 699.p353 -> 877.value
-edge 572 875.value -> 878.left
-edge 573 878.result -> 879.left
-edge 574 872.p358 -> 879.right
-edge 575 879.result -> 880.left
-edge 576 880.result -> 881.left
-edge 577 874.p255 -> 881.right
-edge 578 881.result -> 882.left
-edge 579 882.result -> 883.left
-edge 580 876.result -> 883.right
-edge 581 883.result -> 884.left
-edge 582 884.result -> 885.left
-edge 583 877.result -> 885.right
-edge 584 885.result -> 886.left
-edge 585 886.result -> 887.value
 edge 586 699.p354 -> 888.left
 edge 587 888.result -> 889.condition
 edge 588 699.p354 -> 890.value
@@ -2137,20 +1715,6 @@ edge 604 903.value -> 904.p253
 edge 605 699.p354 -> 904.p254
 edge 606 898.result -> 906.value
 edge 607 699.p355 -> 907.value
-edge 608 905.value -> 908.left
-edge 609 908.result -> 909.left
-edge 610 902.p358 -> 909.right
-edge 611 909.result -> 910.left
-edge 612 910.result -> 911.left
-edge 613 904.p255 -> 911.right
-edge 614 911.result -> 912.left
-edge 615 912.result -> 913.left
-edge 616 906.result -> 913.right
-edge 617 913.result -> 914.left
-edge 618 914.result -> 915.left
-edge 619 907.result -> 915.right
-edge 620 915.result -> 916.left
-edge 621 916.result -> 917.value
 edge 622 918.value -> 921.value
 edge 623 919.#0 -> 921.target
 edge 624 922.value -> 924.p75
@@ -2164,6 +1728,45 @@ edge 631 709.#0 -> 930.p418
 edge 634 721.next -> 725.enter
 edge 635 711.next -> 930.enter
 edge 636 930.next -> 713.enter
+edge 637 725.p267 -> 931.#0
+edge 638 727.result -> 931.#1
+edge 639 931.result -> 730.true
+edge 640 755.value -> 932.#0
+edge 641 752.p358 -> 932.#1
+edge 642 754.p255 -> 932.#2
+edge 643 756.result -> 932.#3
+edge 644 757.result -> 932.#4
+edge 645 932.result -> 767.value
+edge 646 785.value -> 933.#0
+edge 647 782.p358 -> 933.#1
+edge 648 784.p255 -> 933.#2
+edge 649 786.result -> 933.#3
+edge 650 787.result -> 933.#4
+edge 651 933.result -> 797.value
+edge 652 815.value -> 934.#0
+edge 653 812.p358 -> 934.#1
+edge 654 814.p255 -> 934.#2
+edge 655 816.result -> 934.#3
+edge 656 817.result -> 934.#4
+edge 657 934.result -> 827.value
+edge 658 845.value -> 935.#0
+edge 659 842.p358 -> 935.#1
+edge 660 844.p255 -> 935.#2
+edge 661 846.result -> 935.#3
+edge 662 847.result -> 935.#4
+edge 663 935.result -> 857.value
+edge 664 875.value -> 936.#0
+edge 665 872.p358 -> 936.#1
+edge 666 874.p255 -> 936.#2
+edge 667 876.result -> 936.#3
+edge 668 877.result -> 936.#4
+edge 669 936.result -> 887.value
+edge 670 905.value -> 937.#0
+edge 671 902.p358 -> 937.#1
+edge 672 904.p255 -> 937.#2
+edge 673 906.result -> 937.#3
+edge 674 907.result -> 937.#4
+edge 675 937.result -> 917.value
 layout
 place 0 80 120
 place 697 260 0
@@ -2197,8 +1800,6 @@ place 724 1820 540
 place 725 260 720
 place 726 520 720
 place 727 780 720
-place 728 1040 720
-place 729 1300 720
 place 730 1560 720
 place 731 1820 720
 place 732 260 900
@@ -2227,15 +1828,6 @@ place 754 520 1440
 place 755 780 1440
 place 756 1040 1440
 place 757 1300 1440
-place 758 1560 1440
-place 759 1820 1440
-place 760 260 1620
-place 761 520 1620
-place 762 780 1620
-place 763 1040 1620
-place 764 1300 1620
-place 765 1560 1620
-place 766 1820 1620
 place 767 260 1800
 place 768 520 1800
 place 769 780 1800
@@ -2257,15 +1849,6 @@ place 784 1040 2160
 place 785 1300 2160
 place 786 1560 2160
 place 787 1820 2160
-place 788 260 2340
-place 789 520 2340
-place 790 780 2340
-place 791 1040 2340
-place 792 1300 2340
-place 793 1560 2340
-place 794 1820 2340
-place 795 260 2520
-place 796 520 2520
 place 797 780 2520
 place 798 1040 2520
 place 799 1300 2520
@@ -2287,15 +1870,6 @@ place 814 1560 2880
 place 815 1820 2880
 place 816 260 3060
 place 817 520 3060
-place 818 780 3060
-place 819 1040 3060
-place 820 1300 3060
-place 821 1560 3060
-place 822 1820 3060
-place 823 260 3240
-place 824 520 3240
-place 825 780 3240
-place 826 1040 3240
 place 827 1300 3240
 place 828 1560 3240
 place 829 1820 3240
@@ -2317,15 +1891,6 @@ place 844 260 3780
 place 845 520 3780
 place 846 780 3780
 place 847 1040 3780
-place 848 1300 3780
-place 849 1560 3780
-place 850 1820 3780
-place 851 260 3960
-place 852 520 3960
-place 853 780 3960
-place 854 1040 3960
-place 855 1300 3960
-place 856 1560 3960
 place 857 1820 3960
 place 858 260 4140
 place 859 520 4140
@@ -2347,15 +1912,6 @@ place 874 780 4500
 place 875 1040 4500
 place 876 1300 4500
 place 877 1560 4500
-place 878 1820 4500
-place 879 260 4680
-place 880 520 4680
-place 881 780 4680
-place 882 1040 4680
-place 883 1300 4680
-place 884 1560 4680
-place 885 1820 4680
-place 886 260 4860
 place 887 520 4860
 place 888 780 4860
 place 889 1040 4860
@@ -2377,15 +1933,6 @@ place 904 1300 5220
 place 905 1560 5220
 place 906 1820 5220
 place 907 260 5400
-place 908 520 5400
-place 909 780 5400
-place 910 1040 5400
-place 911 1300 5400
-place 912 1560 5400
-place 913 1820 5400
-place 914 260 5580
-place 915 520 5580
-place 916 780 5580
 place 917 1040 5580
 place 918 1300 5580
 place 919 1560 5580
@@ -2400,6 +1947,13 @@ place 927 1820 5760
 place 928 260 5940
 place 929 0 0
 place 930 0 0
+place 931 1300 720
+place 932 1820 1620
+place 933 520 2520
+place 934 1040 3240
+place 935 1560 3960
+place 936 260 4860
+place 937 780 5580
 end graph
 graph 13 "CraftScreen.craft_selected"
 counters nodes=21 edges=26 frames=0
@@ -2457,5 +2011,41 @@ layout
 place 0 80 120
 place 1 200 160
 place 2 440 0
+end graph
+graph 16 "CraftScreen.fill_recipe_button"
+counters nodes=9 edges=14 frames=0
+node 0 entry=454 character
+node 1 row=356 character
+node 2 break=340 character
+node 3 this:199 character
+node 4 call=252 character
+node 5 set=364 character
+node 6 set=366 character with value  bool true
+node 7 to-name:string character
+node 8 call=417 character
+edge 1 0.p456 -> 1.value
+edge 2 1.result -> 2.value
+edge 3 0.next -> 4.enter
+edge 4 3.value -> 4.p253
+edge 5 2.p341 -> 4.p254
+edge 6 4.next -> 5.enter
+edge 7 0.p455 -> 5.target
+edge 8 4.p255 -> 5.value
+edge 9 5.next -> 6.enter
+edge 10 0.p455 -> 6.target
+edge 11 2.p341 -> 7.value
+edge 12 6.next -> 8.enter
+edge 13 0.p455 -> 8.p418
+edge 14 7.result -> 8.p419
+layout
+place 0 80 120
+place 1 0 300
+place 2 260 300
+place 3 260 440
+place 4 260 120
+place 5 520 120
+place 6 780 120
+place 7 780 300
+place 8 1040 120
 end graph
 end document

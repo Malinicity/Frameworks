@@ -1,8 +1,8 @@
 frameworks-document 20
 catalog core 1
 document 5b10d0166e7968e5ebc75ad525da66e9
-graphs next=60
-symbols next=1694
+graphs next=61
+symbols next=1696
 library "Save"
 variable 583 class=575 mutable "kind" string ""
 variable 584 class=575 mutable "cancellable" bool false
@@ -270,6 +270,9 @@ input 1619 "request" string ""
 output 1620 "restarted" bool false
 end function
 function 1621 graph=59 owner=0
+end function
+function 1694 graph=60 owner=0 private
+input 1695 "menu" object=575 none
 end function
 struct 7 "PersistState" document=65369ea0dc2fb1da697105d5dba04d94 symbol=78
 field 8 "done" bool false origin=79
@@ -3581,48 +3584,42 @@ place 13 1560 180
 place 14 1820 180
 end graph
 graph 18 "SaveService.path_of"
-counters nodes=6 edges=6 frames=0
+counters nodes=7 edges=9 frames=0
 node 0 entry=657 character
 node 1 get=600 character
 node 2 show:i64 character
-node 3 concatenate:string character
-node 4 concatenate:string character with right  string ".save"
 node 5 return=657 character
+node 6 text-of:2 character with value  string "{0}{1}.save"
 edge 1 0.next -> 5.enter
 edge 2 0.p658 -> 2.value
-edge 3 1.value -> 3.left
-edge 4 2.result -> 3.right
-edge 5 3.result -> 4.left
-edge 6 4.result -> 5.p659
+edge 7 6.result -> 5.p659
+edge 8 1.value -> 6.#0
+edge 9 2.result -> 6.#1
 layout
 place 0 80 120
 place 1 260 0
 place 2 520 0
-place 3 780 0
-place 4 1040 0
 place 5 1300 0
+place 6 1040 0
 end graph
 graph 19 "SaveService.previous_of"
-counters nodes=6 edges=6 frames=0
+counters nodes=7 edges=9 frames=0
 node 0 entry=660 character
 node 1 get=600 character
 node 2 show:i64 character
-node 3 concatenate:string character
-node 4 concatenate:string character with right  string "_previous.save"
 node 5 return=660 character
+node 6 text-of:2 character with value  string "{0}{1}_previous.save"
 edge 1 0.next -> 5.enter
 edge 2 0.p661 -> 2.value
-edge 3 1.value -> 3.left
-edge 4 2.result -> 3.right
-edge 5 3.result -> 4.left
-edge 6 4.result -> 5.p662
+edge 7 6.result -> 5.p662
+edge 8 1.value -> 6.#0
+edge 9 2.result -> 6.#1
 layout
 place 0 80 120
 place 1 260 0
 place 2 520 0
-place 3 780 0
-place 4 1040 0
 place 5 1300 0
+place 6 1040 0
 end graph
 graph 20 "SaveService.slot_count"
 counters nodes=4 edges=3 frames=0
@@ -4388,13 +4385,10 @@ place 26 1300 540
 place 27 1560 540
 end graph
 graph 29 "SaveService.slot_label"
-counters nodes=54 edges=58 frames=0
+counters nodes=56 edges=68 frames=0
 node 0 entry=690 character
 node 1 call=825 character with p822  name "Slot"
 node 2 show:i64 character
-node 3 concatenate:string character with right  string " "
-node 4 concatenate:string character
-node 5 concatenate:string character with right  string " - "
 node 6 set=819 character
 node 7 call=657 character
 node 8 call=665 character
@@ -4433,16 +4427,9 @@ node 40 call=825 character
 node 41 call=825 character with p822  name "min"
 node 42 show:i64 character
 node 43 call=825 character with p822  name "Gold"
-node 44 concatenate:string character
-node 45 concatenate:string character with right  string " - "
-node 46 concatenate:string character
-node 47 concatenate:string character with right  string " "
-node 48 concatenate:string character
-node 49 concatenate:string character with right  string " - "
-node 50 concatenate:string character
-node 51 concatenate:string character with right  string " "
-node 52 concatenate:string character
 node 53 return=690 character
+node 54 text-of:2 character with value  string "{0} {1} - "
+node 55 text-of:6 character with value  string "{0}{1} - {2} {3} - {4} {5}"
 edge 1 0.next -> 6.enter
 edge 2 6.next -> 8.enter
 edge 3 8.next -> 9.enter
@@ -4454,11 +4441,6 @@ edge 8 19.false -> 26.enter
 edge 9 26.true -> 30.enter
 edge 10 26.false -> 53.enter
 edge 11 0.p691 -> 2.value
-edge 12 1.p824 -> 3.left
-edge 13 3.result -> 4.left
-edge 14 2.result -> 4.right
-edge 15 4.result -> 5.left
-edge 16 5.result -> 6.value
 edge 17 0.p691 -> 7.p658
 edge 18 7.p659 -> 8.p666
 edge 19 8.p667 -> 9.value
@@ -4486,28 +4468,20 @@ edge 40 36.result -> 37.value
 edge 41 34.p829 -> 39.value
 edge 42 39.result -> 40.p822
 edge 43 32.p18 -> 42.value
-edge 44 38.value -> 44.left
-edge 45 40.p824 -> 44.right
-edge 46 44.result -> 45.left
-edge 47 45.result -> 46.left
-edge 48 37.result -> 46.right
-edge 49 46.result -> 47.left
-edge 50 47.result -> 48.left
-edge 51 41.p824 -> 48.right
-edge 52 48.result -> 49.left
-edge 53 49.result -> 50.left
-edge 54 42.result -> 50.right
-edge 55 50.result -> 51.left
-edge 56 51.result -> 52.left
-edge 57 43.p824 -> 52.right
-edge 58 52.result -> 53.p692
+edge 59 54.result -> 6.value
+edge 60 1.p824 -> 54.#0
+edge 61 2.result -> 54.#1
+edge 62 55.result -> 53.p692
+edge 63 38.value -> 55.#0
+edge 64 40.p824 -> 55.#1
+edge 65 37.result -> 55.#2
+edge 66 41.p824 -> 55.#3
+edge 67 42.result -> 55.#4
+edge 68 43.p824 -> 55.#5
 layout
 place 0 80 120
 place 1 260 0
 place 2 520 0
-place 3 780 0
-place 4 1040 0
-place 5 1300 0
 place 6 1560 0
 place 7 1820 0
 place 8 260 180
@@ -4546,16 +4520,9 @@ place 40 1300 900
 place 41 1560 900
 place 42 1820 900
 place 43 260 1080
-place 44 520 1080
-place 45 780 1080
-place 46 1040 1080
-place 47 1300 1080
-place 48 1560 1080
-place 49 1820 1080
-place 50 260 1260
-place 51 520 1260
-place 52 780 1260
 place 53 1040 1260
+place 54 1300 0
+place 55 780 1260
 end graph
 graph 30 "SaveService.report"
 counters nodes=10 edges=14 frames=0
@@ -4770,7 +4737,7 @@ place 19 0 0
 place 20 0 0
 end graph
 graph 35 "SaveService.show_slots"
-counters nodes=22 edges=26 frames=0
+counters nodes=23 edges=28 frames=0
 node 0 entry=700 character
 node 2 select:string character with true  string "New game" with false  string "Load game"
 node 3 set=915 character
@@ -4789,9 +4756,7 @@ node 15 get=917 character
 node 16 add-i64 character with right  i64 1
 node 17 set=917 character
 node 18 get=916 character
-node 19 call=592 character with p593  string "Back" with p594  enum=950 @958 with p595  i64 0 with p596  bool true
-node 20 get=916 character
-node 21 call=713 character
+node 22 call=1694 character
 edge 1 0.next -> 3.enter
 edge 2 3.next -> 5.enter
 edge 3 5.next -> 6.enter
@@ -4799,8 +4764,6 @@ edge 4 6.next -> 7.enter
 edge 5 7.next -> 11.enter
 edge 6 11.body -> 14.enter
 edge 7 14.next -> 17.enter
-edge 8 11.completed -> 19.enter
-edge 9 19.next -> 21.enter
 edge 12 2.result -> 3.value
 edge 13 4.value -> 5.p717
 edge 14 5.p719 -> 6.value
@@ -4811,10 +4774,10 @@ edge 18 12.value -> 14.p710
 edge 20 13.value -> 14.p712
 edge 21 15.value -> 16.left
 edge 22 16.result -> 17.value
-edge 23 18.value -> 19.target
-edge 24 20.value -> 21.p714
 edge 25 0.p701 -> 2.condition
 edge 26 0.p701 -> 14.p711
+edge 27 11.completed -> 22.enter
+edge 28 18.value -> 22.p1695
 layout
 place 0 80 120
 place 2 520 0
@@ -4834,31 +4797,25 @@ place 15 260 360
 place 16 520 360
 place 17 780 360
 place 18 1040 360
-place 19 1300 360
-place 20 1560 360
-place 21 1820 360
+place 22 1040 360
 end graph
 graph 36 "SaveService.show_confirm"
-counters nodes=5 edges=8 frames=0
+counters nodes=6 edges=10 frames=0
 node 0 entry=702 character
 node 1 call=715 character with p716  string "confirm" with p717  string "Overwrite this slot?" with p718  bool true
 node 2 call=592 character with p593  string "Yes, start over" with p594  enum=950 @955 with p596  bool true
-node 3 call=592 character with p593  string "Back" with p594  enum=950 @958 with p595  i64 0 with p596  bool true
-node 4 call=713 character
+node 5 call=1694 character
 edge 1 0.next -> 1.enter
 edge 2 1.next -> 2.enter
-edge 3 2.next -> 3.enter
-edge 4 3.next -> 4.enter
 edge 5 0.p703 -> 2.p595
 edge 6 1.p719 -> 2.target
-edge 7 1.p719 -> 3.target
-edge 8 1.p719 -> 4.p714
+edge 9 2.next -> 5.enter
+edge 10 1.p719 -> 5.p1695
 layout
 place 0 80 120
 place 1 260 0
 place 2 520 0
-place 3 780 0
-place 4 1040 0
+place 5 780 0
 end graph
 graph 37 "SaveService.show_pause"
 counters nodes=13 edges=27 frames=0
@@ -4951,7 +4908,7 @@ place 13 0 0
 place 14 0 0
 end graph
 graph 39 "SaveService.show_message"
-counters nodes=16 edges=22 frames=0
+counters nodes=17 edges=25 frames=0
 node 0 entry=706 character
 node 1 call=715 character with p716  string "message" with p717  string "" with p718  bool true
 node 2 set=919 character
@@ -4965,18 +4922,13 @@ node 9 relate:equal:i64 character with right  i64 0
 node 10 get=919 character
 node 11 call=592 character with p593  string "Load the previous copy" with p594  enum=950 @957
 node 12 get=919 character
-node 13 call=592 character with p593  string "Back" with p594  enum=950 @958 with p595  i64 0 with p596  bool true
-node 14 get=919 character
-node 15 call=713 character
+node 16 call=1694 character
 edge 1 0.next -> 1.enter
 edge 2 1.next -> 2.enter
 edge 3 2.next -> 4.enter
 edge 4 4.next -> 6.enter
 edge 5 6.true -> 8.enter
 edge 6 8.next -> 11.enter
-edge 7 11.next -> 13.enter
-edge 8 6.false -> 13.enter
-edge 9 13.next -> 15.enter
 edge 10 1.p719 -> 2.value
 edge 11 0.p707 -> 4.p591
 edge 12 3.value -> 4.target
@@ -4988,8 +4940,9 @@ edge 17 8.p667 -> 9.left
 edge 18 0.p708 -> 11.p595
 edge 19 9.result -> 11.p596
 edge 20 10.value -> 11.target
-edge 21 12.value -> 13.target
-edge 22 14.value -> 15.p714
+edge 23 11.next -> 16.enter
+edge 24 6.false -> 16.enter
+edge 25 12.value -> 16.p1695
 layout
 place 0 80 120
 place 1 260 0
@@ -5004,9 +4957,7 @@ place 9 520 180
 place 10 780 180
 place 11 1040 180
 place 12 1300 180
-place 13 1560 180
-place 14 1820 180
-place 15 260 360
+place 16 780 360
 end graph
 graph 40 "SaveService.add_slot_entry"
 counters nodes=12 edges=21 frames=0
@@ -5826,7 +5777,7 @@ place 9 0 0
 place 10 0 0
 end graph
 graph 56 "SaveService.show_summary"
-counters nodes=49 edges=61 frames=0
+counters nodes=53 edges=74 frames=0
 node 0 entry=1114 character
 node 1 call=1117 character with p1115  i64 3
 node 2 call=715 character with p716  string "summary" with p717  string "The Reaper has fallen" with p718  bool false
@@ -5837,11 +5788,6 @@ node 6 remainder-i64 character with right  i64 60
 node 7 call=825 character with p822  name "Time"
 node 8 show:i64 character
 node 9 show:i64 character
-node 10 concatenate:string character with right  string ": "
-node 11 concatenate:string character
-node 12 concatenate:string character with right  string " min "
-node 13 concatenate:string character
-node 14 concatenate:string character with right  string " s"
 node 15 call=590 character
 node 16 get=621 character
 node 17 call=102 character with p103  string "run.deaths"
@@ -5849,8 +5795,6 @@ node 18 break=7 character
 node 19 element:list:i64 character with index  i64 0
 node 20 call=825 character with p822  name "Deaths"
 node 21 show:i64 character
-node 22 concatenate:string character with right  string ": "
-node 23 concatenate:string character
 node 24 call=590 character
 node 25 get=624 character
 node 26 call=734 character with p732  path "Asc"
@@ -5859,16 +5803,12 @@ node 28 call=814 character with p812  name "Level"
 node 29 truncate-f64 character
 node 30 call=825 character with p822  name "Level"
 node 31 show:i64 character
-node 32 concatenate:string character with right  string ": "
-node 33 concatenate:string character
 node 34 call=590 character
 node 35 call=734 character with p732  path "Journal"
 node 36 cast:1:41 character
 node 37 length:list:string character
 node 38 call=825 character with p822  name "Quests completed"
 node 39 show:i64 character
-node 40 concatenate:string character with right  string ": "
-node 41 concatenate:string character
 node 42 call=590 character
 node 43 do:error character with #0  string "Run summary: the player has no Asc or Journal."
 node 44 call=592 character with p593  string "Continue" with p594  enum=950 @1089 with p596  bool true
@@ -5876,48 +5816,32 @@ node 45 call=713 character
 node 46 call=1048 character with p1049  name "music_victory"
 node 47 get=1080 character
 node 48 set=1162 character with value  bool true
+node 49 text-of:3 character with value  string "{0}: {1} min {2} s"
+node 50 text-of:2 character with value  string "{0}: {1}"
+node 51 text-of:2 character with value  string "{0}: {1}"
+node 52 text-of:2 character with value  string "{0}: {1}"
 edge 1 3.value -> 4.value
 edge 2 4.result -> 5.left
 edge 3 4.result -> 6.left
-edge 4 7.p824 -> 10.left
 edge 5 5.result -> 8.value
 edge 6 6.result -> 9.value
-edge 7 10.result -> 11.left
-edge 8 8.result -> 11.right
-edge 9 11.result -> 12.left
-edge 10 12.result -> 13.left
-edge 11 9.result -> 13.right
-edge 12 13.result -> 14.left
-edge 13 14.result -> 15.p591
 edge 14 2.p719 -> 15.target
 edge 15 16.value -> 17.target
 edge 16 17.p104 -> 18.value
 edge 17 18.p10 -> 19.value
-edge 18 20.p824 -> 22.left
 edge 19 19.item -> 21.value
-edge 20 22.result -> 23.left
-edge 21 21.result -> 23.right
-edge 22 23.result -> 24.p591
 edge 23 2.p719 -> 24.target
 edge 24 25.value -> 26.target
 edge 25 26.p733 -> 27.value
 edge 26 27.result -> 28.target
 edge 27 28.p813 -> 29.value
-edge 28 30.p824 -> 32.left
 edge 29 29.result -> 31.value
-edge 30 32.result -> 33.left
-edge 31 31.result -> 33.right
-edge 32 33.result -> 34.p591
 edge 33 2.p719 -> 34.target
 edge 34 25.value -> 35.target
 edge 35 35.p733 -> 36.value
 edge 36 36.result -> 1.target
 edge 37 1.p1116 -> 37.value
-edge 38 38.p824 -> 40.left
 edge 39 37.result -> 39.value
-edge 40 40.result -> 41.left
-edge 41 39.result -> 41.right
-edge 42 41.result -> 42.p591
 edge 43 2.p719 -> 42.target
 edge 44 2.p719 -> 44.target
 edge 45 2.p719 -> 45.p714
@@ -5936,6 +5860,19 @@ edge 58 0.next -> 46.enter
 edge 59 47.value -> 46.target
 edge 60 46.next -> 48.enter
 edge 61 48.next -> 2.enter
+edge 62 49.result -> 15.p591
+edge 63 7.p824 -> 49.#0
+edge 64 8.result -> 49.#1
+edge 65 9.result -> 49.#2
+edge 66 50.result -> 24.p591
+edge 67 20.p824 -> 50.#0
+edge 68 21.result -> 50.#1
+edge 69 51.result -> 34.p591
+edge 70 30.p824 -> 51.#0
+edge 71 31.result -> 51.#1
+edge 72 52.result -> 42.p591
+edge 73 38.p824 -> 52.#0
+edge 74 39.result -> 52.#1
 layout
 place 0 80 120
 place 1 0 0
@@ -5947,11 +5884,6 @@ place 6 0 0
 place 7 0 0
 place 8 0 0
 place 9 0 0
-place 10 0 0
-place 11 0 0
-place 12 0 0
-place 13 0 0
-place 14 0 0
 place 15 0 0
 place 16 0 0
 place 17 0 0
@@ -5959,8 +5891,6 @@ place 18 0 0
 place 19 0 0
 place 20 0 0
 place 21 0 0
-place 22 0 0
-place 23 0 0
 place 24 0 0
 place 25 0 0
 place 26 0 0
@@ -5969,16 +5899,12 @@ place 28 0 0
 place 29 0 0
 place 30 0 0
 place 31 0 0
-place 32 0 0
-place 33 0 0
 place 34 0 0
 place 35 0 0
 place 36 0 0
 place 37 0 0
 place 38 0 0
 place 39 0 0
-place 40 0 0
-place 41 0 0
 place 42 0 0
 place 43 0 0
 place 44 0 0
@@ -5986,17 +5912,20 @@ place 45 0 0
 place 46 200 -300
 place 47 0 -300
 place 48 400 -300
+place 49 0 0
+place 50 0 0
+place 51 0 0
+place 52 0 0
 end graph
 graph 57 "SaveService.show_character"
-counters nodes=8 edges=13 frames=0
+counters nodes=9 edges=15 frames=0
 node 0 entry=1611 character
 node 1 call=715 character with p716  string "character" with p717  string "Character" with p718  bool true
 node 2 call=592 character with p593  string "Inventory" with p594  enum=950 @959 with p595  i64 0 with p596  bool true
 node 3 call=592 character with p593  string "Skills" with p594  enum=950 @965 with p595  i64 0 with p596  bool true
 node 4 call=592 character with p593  string "Map" with p594  enum=950 @1088 with p595  i64 0 with p596  bool true
 node 5 call=592 character with p593  string "Journal" with p594  enum=950 @960 with p595  i64 0 with p596  bool true
-node 6 call=592 character with p593  string "Back" with p594  enum=950 @958 with p595  i64 0 with p596  bool true
-node 7 call=713 character
+node 8 call=1694 character
 edge 1 0.next -> 1.enter
 edge 2 1.next -> 2.enter
 edge 3 1.p719 -> 2.target
@@ -6006,10 +5935,8 @@ edge 6 3.next -> 4.enter
 edge 7 1.p719 -> 4.target
 edge 8 4.next -> 5.enter
 edge 9 1.p719 -> 5.target
-edge 10 5.next -> 6.enter
-edge 11 1.p719 -> 6.target
-edge 12 6.next -> 7.enter
-edge 13 1.p719 -> 7.p714
+edge 14 5.next -> 8.enter
+edge 15 1.p719 -> 8.p1695
 layout
 place 0 80 120
 place 1 220 0
@@ -6017,8 +5944,7 @@ place 2 440 0
 place 3 660 0
 place 4 880 0
 place 5 1100 0
-place 6 1320 0
-place 7 1540 0
+place 8 1560 0
 end graph
 graph 58 "SaveService.restart"
 counters nodes=11 edges=13 frames=0
@@ -6146,5 +6072,19 @@ place 21 2080 240
 place 22 2340 240
 place 23 2340 480
 place 24 2600 0
+end graph
+graph 60 "SaveService.add_back_and_open"
+counters nodes=3 edges=4 frames=0
+node 0 entry=1694 character
+node 1 call=592 character with p593  string "Back" with p594  enum=950 @958 with p595  i64 0 with p596  bool true
+node 2 call=713 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 3 0.p1695 -> 1.target
+edge 4 0.p1695 -> 2.p714
+layout
+place 0 80 120
+place 1 340 120
+place 2 600 120
 end graph
 end document

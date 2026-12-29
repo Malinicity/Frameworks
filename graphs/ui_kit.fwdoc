@@ -1192,7 +1192,7 @@ layout
 place 0 80 120
 end graph
 graph 12 "ItemTip.show_item"
-counters nodes=138 edges=217 frames=0
+counters nodes=139 edges=220 frames=0
 node 0 entry=116 character
 node 73 this:114 character
 node 74 call=192 character
@@ -1215,8 +1215,6 @@ node 90 call=209 character
 node 91 call=196 character
 node 92 relate:greater:i64 character with right  i64 1
 node 93 show:i64 character
-node 94 concatenate:string character with right  string "  x"
-node 95 concatenate:string character
 node 96 select:string character
 node 97 do:get-node:2 character with #0  path "Kind"
 node 98 do:error character with #0  string "UI: missing control Kind"
@@ -1259,6 +1257,7 @@ node 134 set=189 character with value  bool true
 node 135 do:get-node:6 character with #0  path "Box"
 node 136 do:error character with #0  string "UI: missing control Box"
 node 137 call=487 character
+node 138 text-of:2 character with value  string "{0}  x{1}"
 edge 113 0.next -> 77.enter
 edge 114 77.true -> 78.enter
 edge 115 78.next -> 79.enter
@@ -1305,11 +1304,7 @@ edge 155 0.p118 -> 91.p194
 edge 156 0.p117 -> 91.target
 edge 157 91.p195 -> 92.left
 edge 158 91.p195 -> 93.value
-edge 159 90.p212 -> 94.left
-edge 160 94.result -> 95.left
-edge 161 93.result -> 95.right
 edge 162 92.result -> 96.condition
-edge 163 95.result -> 96.true
 edge 164 90.p212 -> 96.false
 edge 165 96.result -> 99.value
 edge 166 97.#0 -> 99.target
@@ -1364,6 +1359,9 @@ edge 214 135.false -> 136.enter
 edge 215 135.next -> 137.enter
 edge 216 135.#0 -> 137.p488
 edge 217 74.p191 -> 137.p489
+edge 218 90.p212 -> 138.#0
+edge 219 93.result -> 138.#1
+edge 220 138.result -> 96.true
 layout
 place 0 80 120
 place 73 260 0
@@ -1387,8 +1385,6 @@ place 90 1040 360
 place 91 1300 360
 place 92 1560 360
 place 93 1820 360
-place 94 260 540
-place 95 520 540
 place 96 780 540
 place 97 1040 540
 place 98 1300 540
@@ -1431,6 +1427,7 @@ place 134 1560 1440
 place 135 1820 1600
 place 136 2080 1700
 place 137 2340 1600
+place 138 520 540
 end graph
 graph 13 "ItemTip.hide_tip"
 counters nodes=4 edges=3 frames=0
@@ -1486,7 +1483,7 @@ place 10 780 180
 place 11 1040 180
 end graph
 graph 15 "compare_line"
-counters nodes=61 edges=85 frames=0
+counters nodes=62 edges=88 frames=0
 node 0 entry=213 character
 node 30 set=219 character with value  string ""
 node 31 row=39 character
@@ -1506,8 +1503,6 @@ node 47 same:string character with right  string ""
 node 48 branch character
 node 49 call=90 character
 node 50 call=132 character with p129  name "Worn now" with p130  name ""
-node 51 concatenate:string character with right  string ": "
-node 52 concatenate:string character
 node 53 set=219 character
 node 54 get=219 character
 node 55 return=213 character
@@ -1516,6 +1511,7 @@ node 57 find:list:string character
 node 58 to-f64 character
 node 59 call=475 character with p472  f64 2
 node 60 truncate-f64 character
+node 61 text-of:2 character with value  string "{0}: {1}"
 edge 43 0.next -> 30.enter
 edge 44 30.next -> 33.enter
 edge 45 33.false -> 34.enter
@@ -1543,10 +1539,6 @@ edge 70 47.result -> 48.condition
 edge 71 0.p402 -> 49.p91
 edge 72 46.p309 -> 49.p92
 edge 73 0.p402 -> 50.target
-edge 74 50.p131 -> 51.left
-edge 75 51.result -> 52.left
-edge 76 49.p93 -> 52.right
-edge 77 52.result -> 53.value
 edge 78 54.value -> 55.p405
 edge 79 56.result -> 36.in
 edge 80 56.result -> 57.value
@@ -1555,6 +1547,9 @@ edge 82 57.index -> 58.value
 edge 83 58.result -> 59.p473
 edge 84 59.p474 -> 60.value
 edge 85 60.result -> 39.right
+edge 86 50.p131 -> 61.#0
+edge 87 49.p93 -> 61.#1
+edge 88 61.result -> 53.value
 layout
 place 0 80 120
 place 30 260 0
@@ -1575,8 +1570,6 @@ place 47 1040 360
 place 48 1300 360
 place 49 1560 360
 place 50 1820 360
-place 51 260 540
-place 52 520 540
 place 53 780 540
 place 54 1040 540
 place 55 1300 540
@@ -1585,43 +1578,35 @@ place 57 200 900
 place 58 400 900
 place 59 600 900
 place 60 800 900
+place 61 520 540
 end graph
 graph 16 "price_line"
-counters nodes=11 edges=14 frames=0
+counters nodes=12 edges=18 frames=0
 node 0 entry=220 character
 node 2 to-name:string character
 node 3 call=132 character with p130  name ""
 node 4 show:i64 character
 node 5 call=132 character with p129  name "Gold" with p130  name ""
-node 6 concatenate:string character with right  string " "
-node 7 concatenate:string character
-node 8 concatenate:string character with right  string " "
-node 9 concatenate:string character
 node 10 return=220 character
+node 11 text-of:3 character with value  string "{0} {1} {2}"
 edge 2 0.next -> 10.enter
 edge 3 0.p222 -> 2.value
 edge 4 2.result -> 3.p129
 edge 5 0.p221 -> 3.target
 edge 6 0.p223 -> 4.value
 edge 7 0.p221 -> 5.target
-edge 8 3.p131 -> 6.left
-edge 9 6.result -> 7.left
-edge 10 4.result -> 7.right
-edge 11 7.result -> 8.left
-edge 12 8.result -> 9.left
-edge 13 5.p131 -> 9.right
-edge 14 9.result -> 10.p224
+edge 15 3.p131 -> 11.#0
+edge 16 4.result -> 11.#1
+edge 17 5.p131 -> 11.#2
+edge 18 11.result -> 10.p224
 layout
 place 0 80 120
 place 2 260 0
 place 3 520 0
 place 4 780 0
 place 5 1040 0
-place 6 1300 0
-place 7 1560 0
-place 8 1820 0
-place 9 260 180
 place 10 520 180
+place 11 260 180
 end graph
 graph 17 "player_parts"
 counters nodes=23 edges=35 frames=0

@@ -1,8 +1,8 @@
 frameworks-document 20
 catalog core 1
 document 40b46368698c190d0e80cbb1dcc65866
-graphs next=12
-symbols next=319
+graphs next=14
+symbols next=323
 library "SkillsCast"
 variable 20 class=19 mutable "asc" object=1 null
 variable 52 local=30 mutable "done_now" bool false
@@ -52,6 +52,12 @@ function 240 graph=11
 input 241 "host" object=0 none
 input 242 "at" vector2 ( 0 0 )
 input 243 "id" name ""
+end function
+function 319 graph=12 owner=19 private
+input 320 "at" vector2 ( 0 0 )
+end function
+function 321 graph=13 owner=19 private
+input 322 "at" vector2 ( 0 0 )
 end function
 struct 167 "HitId" document=65369ea0dc2fb1da697105d5dba04d94 symbol=41
 field 168 "emitter" object=0 none origin=42
@@ -864,7 +870,7 @@ place 11 1040 180
 place 12 1300 180
 end graph
 graph 8 "SkillCaster.dash_started"
-counters nodes=23 edges=29 frames=0
+counters nodes=25 edges=34 frames=0
 node 0 entry=39 character
 node 1 get=20 character
 node 2 call=69 character with p67  name "Upgrade.ShardWake"
@@ -877,26 +883,11 @@ node 8 get=20 character
 node 9 call=69 character with p67  name "Upgrade.TwinStep"
 node 10 or character
 node 11 branch character
-node 12 call=59 character
-node 13 call=62 character with p60  bool false
-node 14 for-each:list:object=0 character
-node 15 cast:0:13 character
-node 16 call=14 character
 node 17 branch character
-node 18 call=59 character
-node 19 call=62 character with p60  bool false
-node 20 for-each:list:object=0 character
-node 21 cast:0:16 character
-node 22 call=17 character
+node 23 call=319 character
+node 24 call=321 character
 edge 1 0.next -> 11.enter
-edge 2 11.true -> 14.enter
-edge 3 14.body -> 15.enter
-edge 4 15.next -> 16.enter
-edge 5 14.completed -> 17.enter
 edge 6 11.false -> 17.enter
-edge 7 17.true -> 20.enter
-edge 8 20.body -> 21.enter
-edge 9 21.next -> 22.enter
 edge 10 1.value -> 2.target
 edge 11 3.value -> 4.target
 edge 12 2.p68 -> 5.left
@@ -906,17 +897,12 @@ edge 15 8.value -> 9.target
 edge 16 7.p68 -> 10.left
 edge 17 9.p68 -> 10.right
 edge 18 5.result -> 11.condition
-edge 19 12.p58 -> 13.target
-edge 20 13.p61 -> 14.in
-edge 21 14.item -> 15.value
-edge 22 0.p40 -> 16.p15
-edge 23 15.result -> 16.target
 edge 24 10.result -> 17.condition
-edge 25 18.p58 -> 19.target
-edge 26 19.p61 -> 20.in
-edge 27 20.item -> 21.value
-edge 28 0.p40 -> 22.p18
-edge 29 21.result -> 22.target
+edge 30 11.true -> 23.enter
+edge 31 0.p40 -> 23.p320
+edge 32 23.next -> 17.enter
+edge 33 17.true -> 24.enter
+edge 34 0.p40 -> 24.p322
 layout
 place 0 80 120
 place 1 260 0
@@ -930,60 +916,86 @@ place 8 260 180
 place 9 520 180
 place 10 780 180
 place 11 1040 180
-place 12 1300 180
-place 13 1560 180
-place 14 1820 180
-place 15 260 360
-place 16 520 360
 place 17 780 360
-place 18 1040 360
-place 19 1300 360
-place 20 1560 360
-place 21 1820 360
-place 22 260 540
+place 23 1040 270
+place 24 1040 450
+end graph
+graph 13 "SkillCaster.drop_echoes"
+counters nodes=7 edges=9 frames=0
+node 0 call=59 character
+node 1 call=62 character with p60  bool false
+node 2 for-each:list:object=0 character
+node 3 cast:0:16 character
+node 4 call=17 character
+node 5 entry=321 character
+node 6 return=321 character
+edge 1 2.body -> 3.enter
+edge 2 3.next -> 4.enter
+edge 3 0.p58 -> 1.target
+edge 4 1.p61 -> 2.in
+edge 5 2.item -> 3.value
+edge 6 3.result -> 4.target
+edge 7 5.next -> 2.enter
+edge 8 5.p322 -> 4.p18
+edge 9 2.completed -> 6.enter
+layout
+place 0 1040 360
+place 1 1300 360
+place 2 1560 360
+place 3 1820 360
+place 4 260 540
+place 5 -20 450
+place 6 2100 450
+end graph
+graph 12 "SkillCaster.drop_shards"
+counters nodes=7 edges=9 frames=0
+node 0 call=59 character
+node 1 call=62 character with p60  bool false
+node 2 for-each:list:object=0 character
+node 3 cast:0:13 character
+node 4 call=14 character
+node 5 entry=319 character
+node 6 return=319 character
+edge 1 2.body -> 3.enter
+edge 2 3.next -> 4.enter
+edge 3 0.p58 -> 1.target
+edge 4 1.p61 -> 2.in
+edge 5 2.item -> 3.value
+edge 6 3.result -> 4.target
+edge 7 5.next -> 2.enter
+edge 8 5.p320 -> 4.p15
+edge 9 2.completed -> 6.enter
+layout
+place 0 1300 180
+place 1 1560 180
+place 2 1820 180
+place 3 260 360
+place 4 520 360
+place 5 -20 270
+place 6 2100 270
 end graph
 graph 9 "SkillCaster.dash_ended"
-counters nodes=17 edges=23 frames=0
+counters nodes=19 edges=28 frames=0
 node 0 entry=41 character
 node 1 get=20 character
 node 2 call=69 character with p67  name "Upgrade.TwinWake"
 node 3 get=20 character
 node 4 call=69 character with p67  name "Upgrade.TwinStep"
 node 5 branch character
-node 6 call=59 character
-node 7 call=62 character with p60  bool false
-node 8 for-each:list:object=0 character
-node 9 cast:0:13 character
-node 10 call=14 character
 node 11 branch character
-node 12 call=59 character
-node 13 call=62 character with p60  bool false
-node 14 for-each:list:object=0 character
-node 15 cast:0:16 character
-node 16 call=17 character
+node 17 call=319 character
+node 18 call=321 character
 edge 1 0.next -> 5.enter
-edge 2 5.true -> 8.enter
-edge 3 8.body -> 9.enter
-edge 4 9.next -> 10.enter
-edge 5 8.completed -> 11.enter
 edge 6 5.false -> 11.enter
-edge 7 11.true -> 14.enter
-edge 8 14.body -> 15.enter
-edge 9 15.next -> 16.enter
 edge 10 1.value -> 2.target
 edge 11 3.value -> 4.target
 edge 12 2.p68 -> 5.condition
-edge 13 6.p58 -> 7.target
-edge 14 7.p61 -> 8.in
-edge 15 8.item -> 9.value
-edge 16 0.p42 -> 10.p15
-edge 17 9.result -> 10.target
 edge 18 4.p68 -> 11.condition
-edge 19 12.p58 -> 13.target
-edge 20 13.p61 -> 14.in
-edge 21 14.item -> 15.value
-edge 22 0.p42 -> 16.p18
-edge 23 15.result -> 16.target
+edge 24 5.true -> 17.enter
+edge 25 17.next -> 11.enter
+edge 26 0.p42 -> 17.p320
+edge 27 11.true -> 18.enter
+edge 28 0.p42 -> 18.p322
 layout
 place 0 80 120
 place 1 260 0
@@ -991,17 +1003,9 @@ place 2 520 0
 place 3 780 0
 place 4 1040 0
 place 5 1300 0
-place 6 1560 0
-place 7 1820 0
-place 8 260 180
-place 9 520 180
-place 10 780 180
 place 11 1040 180
-place 12 1300 180
-place 13 1560 180
-place 14 1820 180
-place 15 260 360
-place 16 520 360
+place 17 1400 0
+place 18 2200 0
 end graph
 graph 10 "kit_strike"
 counters nodes=12 edges=20 frames=0
