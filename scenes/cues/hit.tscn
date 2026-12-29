@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" uid="uid://cncd7s6v6enjn" path="res://assets/images/generated/magicaleffect/hit_effect.png" id="1_e8kvu"]
+
+[node name="HitCue" type="CueNotify"]
+destroy_delay = 0.3
+
+[node name="CueHooks" type="ImpactCue" parent="."]
+z_index = 50
+texture = ExtResource("1_e8kvu")
+vframes = 7

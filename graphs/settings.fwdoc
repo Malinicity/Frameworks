@@ -1,0 +1,1966 @@
+frameworks-document 20
+catalog core 1
+document 3903c796c8d59212f9ca95733e491660
+graphs next=22
+symbols next=453
+library "Settings"
+variable 28 class=27 mutable "path" string "user://settings.save"
+variable 29 class=27 mutable "values" map:string:i64 [ ]
+variable 30 class=27 mutable "rebound" list:string [ ]
+variable 31 class=27 mutable "loaded" struct=6 { }
+variable 32 class=27 mutable "saving" list:struct=3 [ ]
+variable 33 class=27 mutable "taken" string ""
+variable 423 local=50 mutable "upcoming" i64 0
+variable 424 local=56 mutable "picked" list:object=0 [ ]
+variable 425 local=63 mutable "joined" string ""
+function 34 graph=1 owner=27
+end function
+function 35 graph=2 owner=27
+end function
+function 36 graph=3 owner=27
+input 37 "id" string ""
+end function
+function 38 graph=4 owner=27
+end function
+function 39 graph=5 owner=27
+end function
+function 40 graph=6 owner=27 pure
+input 41 "id" string ""
+output 42 "number" i64 0
+end function
+function 43 graph=7 owner=27 pure
+output 44 "on" bool false
+end function
+function 45 graph=8 owner=27 pure
+output 46 "on" bool false
+end function
+function 47 graph=9 owner=27
+input 48 "id" string ""
+output 49 "text" string ""
+end function
+function 50 graph=10 owner=27
+input 51 "id" string ""
+input 52 "direction" i64 0
+end function
+function 53 graph=11 owner=27 pure
+input 54 "event" object=0 none
+output 55 "pad" bool false
+end function
+function 56 graph=12 owner=27
+input 57 "action" string ""
+input 58 "pad" bool false
+output 59 "events" list:object=0 [ ]
+end function
+function 60 graph=13 owner=27
+input 61 "event" object=0 none
+output 62 "text" string ""
+end function
+function 63 graph=14 owner=27
+input 64 "action" string ""
+input 65 "pad" bool false
+output 66 "text" string ""
+end function
+function 67 graph=15 owner=27
+input 68 "event" object=0 none
+output 69 "clean" object=0 none
+end function
+function 70 graph=16 owner=27
+input 71 "action" string ""
+input 72 "event" object=0 none
+output 73 "swapped" string ""
+end function
+function 74 graph=17 owner=27
+end function
+function 427 graph=18 owner=27 overrides=426
+end function
+function 435 graph=19 owner=27
+input 436 "action" string ""
+input 437 "event" object=0 none
+output 438 "stored" struct=3 { }
+end function
+function 439 graph=20 owner=27
+input 440 "stored" struct=3 { }
+output 441 "event" object=0 none
+end function
+function 447 graph=21
+input 448 "from" object=129 none
+output 449 "death_loss" f64 0
+output 450 "enemy_health" f64 0
+output 451 "enemy_damage" f64 0
+end function
+struct 3 "BindingSave" version=3
+field 4 "action" string ""
+field 428 "kind" i64 0
+field 429 "key" enum=159 @160
+field 430 "mouse" enum=356 @357
+field 431 "button" enum=369 @370
+field 432 "axis" enum=401 @402
+field 433 "sign" f64 0
+end struct
+struct 6 "SettingsData" version=3
+field 7 "values" map:string:i64 [ ]
+field 8 "bindings" list:struct=3 [ ]
+field 434 "rebound" list:string [ ]
+end struct
+struct 9 "OptionRow" version=2
+field 10 "id" string ""
+field 11 "label" string ""
+field 12 "bus" string ""
+field 13 "min" i64 0
+field 14 "max" i64 0
+field 15 "step" i64 0
+field 16 "standard" i64 0
+field 17 "names" list:string [ ]
+field 18 "suffix" string ""
+end struct
+struct 19 "ActionRow" version=2
+field 20 "action" string ""
+field 21 "label" string ""
+end struct
+struct 22 "PadRow" version=3
+field 23 "label" string ""
+field 415 "button" enum=369 @370
+field 416 "axis" enum=401 @402
+field 417 "sign" i64 0
+end struct
+struct 442 "DifficultyRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=441
+field 443 "death_loss" f64 0 origin=442
+field 444 "enemy_health" f64 0 origin=443
+field 445 "enemy_damage" f64 0 origin=444
+field 452 "title" string "" origin=451
+end struct
+enum 118 "DisplayServer.VSyncMode" next=0 native
+case 119 0 "VSYNC_DISABLED"
+case 120 1 "VSYNC_ENABLED"
+case 121 2 "VSYNC_ADAPTIVE"
+case 122 3 "VSYNC_MAILBOX"
+end enum
+enum 137 "Window.Mode" next=0 native
+case 138 0 "MODE_WINDOWED"
+case 139 1 "MODE_MINIMIZED"
+case 140 2 "MODE_MAXIMIZED"
+case 141 3 "MODE_FULLSCREEN"
+case 142 4 "MODE_EXCLUSIVE_FULLSCREEN"
+end enum
+enum 159 "Key" next=0 native
+case 160 0 "KEY_NONE"
+case 161 4194304 "KEY_SPECIAL"
+case 162 4194305 "KEY_ESCAPE"
+case 163 4194306 "KEY_TAB"
+case 164 4194307 "KEY_BACKTAB"
+case 165 4194308 "KEY_BACKSPACE"
+case 166 4194309 "KEY_ENTER"
+case 167 4194310 "KEY_KP_ENTER"
+case 168 4194311 "KEY_INSERT"
+case 169 4194312 "KEY_DELETE"
+case 170 4194313 "KEY_PAUSE"
+case 171 4194314 "KEY_PRINT"
+case 172 4194315 "KEY_SYSREQ"
+case 173 4194316 "KEY_CLEAR"
+case 174 4194317 "KEY_HOME"
+case 175 4194318 "KEY_END"
+case 176 4194319 "KEY_LEFT"
+case 177 4194320 "KEY_UP"
+case 178 4194321 "KEY_RIGHT"
+case 179 4194322 "KEY_DOWN"
+case 180 4194323 "KEY_PAGEUP"
+case 181 4194324 "KEY_PAGEDOWN"
+case 182 4194325 "KEY_SHIFT"
+case 183 4194326 "KEY_CTRL"
+case 184 4194327 "KEY_META"
+case 185 4194328 "KEY_ALT"
+case 186 4194329 "KEY_CAPSLOCK"
+case 187 4194330 "KEY_NUMLOCK"
+case 188 4194331 "KEY_SCROLLLOCK"
+case 189 4194332 "KEY_F1"
+case 190 4194333 "KEY_F2"
+case 191 4194334 "KEY_F3"
+case 192 4194335 "KEY_F4"
+case 193 4194336 "KEY_F5"
+case 194 4194337 "KEY_F6"
+case 195 4194338 "KEY_F7"
+case 196 4194339 "KEY_F8"
+case 197 4194340 "KEY_F9"
+case 198 4194341 "KEY_F10"
+case 199 4194342 "KEY_F11"
+case 200 4194343 "KEY_F12"
+case 201 4194344 "KEY_F13"
+case 202 4194345 "KEY_F14"
+case 203 4194346 "KEY_F15"
+case 204 4194347 "KEY_F16"
+case 205 4194348 "KEY_F17"
+case 206 4194349 "KEY_F18"
+case 207 4194350 "KEY_F19"
+case 208 4194351 "KEY_F20"
+case 209 4194352 "KEY_F21"
+case 210 4194353 "KEY_F22"
+case 211 4194354 "KEY_F23"
+case 212 4194355 "KEY_F24"
+case 213 4194356 "KEY_F25"
+case 214 4194357 "KEY_F26"
+case 215 4194358 "KEY_F27"
+case 216 4194359 "KEY_F28"
+case 217 4194360 "KEY_F29"
+case 218 4194361 "KEY_F30"
+case 219 4194362 "KEY_F31"
+case 220 4194363 "KEY_F32"
+case 221 4194364 "KEY_F33"
+case 222 4194365 "KEY_F34"
+case 223 4194366 "KEY_F35"
+case 224 4194433 "KEY_KP_MULTIPLY"
+case 225 4194434 "KEY_KP_DIVIDE"
+case 226 4194435 "KEY_KP_SUBTRACT"
+case 227 4194436 "KEY_KP_PERIOD"
+case 228 4194437 "KEY_KP_ADD"
+case 229 4194438 "KEY_KP_0"
+case 230 4194439 "KEY_KP_1"
+case 231 4194440 "KEY_KP_2"
+case 232 4194441 "KEY_KP_3"
+case 233 4194442 "KEY_KP_4"
+case 234 4194443 "KEY_KP_5"
+case 235 4194444 "KEY_KP_6"
+case 236 4194445 "KEY_KP_7"
+case 237 4194446 "KEY_KP_8"
+case 238 4194447 "KEY_KP_9"
+case 239 4194370 "KEY_MENU"
+case 240 4194371 "KEY_HYPER"
+case 241 4194373 "KEY_HELP"
+case 242 4194376 "KEY_BACK"
+case 243 4194377 "KEY_FORWARD"
+case 244 4194378 "KEY_STOP"
+case 245 4194379 "KEY_REFRESH"
+case 246 4194380 "KEY_VOLUMEDOWN"
+case 247 4194381 "KEY_VOLUMEMUTE"
+case 248 4194382 "KEY_VOLUMEUP"
+case 249 4194388 "KEY_MEDIAPLAY"
+case 250 4194389 "KEY_MEDIASTOP"
+case 251 4194390 "KEY_MEDIAPREVIOUS"
+case 252 4194391 "KEY_MEDIANEXT"
+case 253 4194392 "KEY_MEDIARECORD"
+case 254 4194393 "KEY_HOMEPAGE"
+case 255 4194394 "KEY_FAVORITES"
+case 256 4194395 "KEY_SEARCH"
+case 257 4194396 "KEY_STANDBY"
+case 258 4194397 "KEY_OPENURL"
+case 259 4194398 "KEY_LAUNCHMAIL"
+case 260 4194399 "KEY_LAUNCHMEDIA"
+case 261 4194400 "KEY_LAUNCH0"
+case 262 4194401 "KEY_LAUNCH1"
+case 263 4194402 "KEY_LAUNCH2"
+case 264 4194403 "KEY_LAUNCH3"
+case 265 4194404 "KEY_LAUNCH4"
+case 266 4194405 "KEY_LAUNCH5"
+case 267 4194406 "KEY_LAUNCH6"
+case 268 4194407 "KEY_LAUNCH7"
+case 269 4194408 "KEY_LAUNCH8"
+case 270 4194409 "KEY_LAUNCH9"
+case 271 4194410 "KEY_LAUNCHA"
+case 272 4194411 "KEY_LAUNCHB"
+case 273 4194412 "KEY_LAUNCHC"
+case 274 4194413 "KEY_LAUNCHD"
+case 275 4194414 "KEY_LAUNCHE"
+case 276 4194415 "KEY_LAUNCHF"
+case 277 4194416 "KEY_GLOBE"
+case 278 4194417 "KEY_KEYBOARD"
+case 279 4194418 "KEY_JIS_EISU"
+case 280 4194419 "KEY_JIS_KANA"
+case 281 8388607 "KEY_UNKNOWN"
+case 282 32 "KEY_SPACE"
+case 283 33 "KEY_EXCLAM"
+case 284 34 "KEY_QUOTEDBL"
+case 285 35 "KEY_NUMBERSIGN"
+case 286 36 "KEY_DOLLAR"
+case 287 37 "KEY_PERCENT"
+case 288 38 "KEY_AMPERSAND"
+case 289 39 "KEY_APOSTROPHE"
+case 290 40 "KEY_PARENLEFT"
+case 291 41 "KEY_PARENRIGHT"
+case 292 42 "KEY_ASTERISK"
+case 293 43 "KEY_PLUS"
+case 294 44 "KEY_COMMA"
+case 295 45 "KEY_MINUS"
+case 296 46 "KEY_PERIOD"
+case 297 47 "KEY_SLASH"
+case 298 48 "KEY_0"
+case 299 49 "KEY_1"
+case 300 50 "KEY_2"
+case 301 51 "KEY_3"
+case 302 52 "KEY_4"
+case 303 53 "KEY_5"
+case 304 54 "KEY_6"
+case 305 55 "KEY_7"
+case 306 56 "KEY_8"
+case 307 57 "KEY_9"
+case 308 58 "KEY_COLON"
+case 309 59 "KEY_SEMICOLON"
+case 310 60 "KEY_LESS"
+case 311 61 "KEY_EQUAL"
+case 312 62 "KEY_GREATER"
+case 313 63 "KEY_QUESTION"
+case 314 64 "KEY_AT"
+case 315 65 "KEY_A"
+case 316 66 "KEY_B"
+case 317 67 "KEY_C"
+case 318 68 "KEY_D"
+case 319 69 "KEY_E"
+case 320 70 "KEY_F"
+case 321 71 "KEY_G"
+case 322 72 "KEY_H"
+case 323 73 "KEY_I"
+case 324 74 "KEY_J"
+case 325 75 "KEY_K"
+case 326 76 "KEY_L"
+case 327 77 "KEY_M"
+case 328 78 "KEY_N"
+case 329 79 "KEY_O"
+case 330 80 "KEY_P"
+case 331 81 "KEY_Q"
+case 332 82 "KEY_R"
+case 333 83 "KEY_S"
+case 334 84 "KEY_T"
+case 335 85 "KEY_U"
+case 336 86 "KEY_V"
+case 337 87 "KEY_W"
+case 338 88 "KEY_X"
+case 339 89 "KEY_Y"
+case 340 90 "KEY_Z"
+case 341 91 "KEY_BRACKETLEFT"
+case 342 92 "KEY_BACKSLASH"
+case 343 93 "KEY_BRACKETRIGHT"
+case 344 94 "KEY_ASCIICIRCUM"
+case 345 95 "KEY_UNDERSCORE"
+case 346 96 "KEY_QUOTELEFT"
+case 347 123 "KEY_BRACELEFT"
+case 348 124 "KEY_BAR"
+case 349 125 "KEY_BRACERIGHT"
+case 350 126 "KEY_ASCIITILDE"
+case 351 165 "KEY_YEN"
+case 352 167 "KEY_SECTION"
+end enum
+enum 356 "MouseButton" next=0 native
+case 357 0 "MOUSE_BUTTON_NONE"
+case 358 1 "MOUSE_BUTTON_LEFT"
+case 359 2 "MOUSE_BUTTON_RIGHT"
+case 360 3 "MOUSE_BUTTON_MIDDLE"
+case 361 4 "MOUSE_BUTTON_WHEEL_UP"
+case 362 5 "MOUSE_BUTTON_WHEEL_DOWN"
+case 363 6 "MOUSE_BUTTON_WHEEL_LEFT"
+case 364 7 "MOUSE_BUTTON_WHEEL_RIGHT"
+case 365 8 "MOUSE_BUTTON_XBUTTON1"
+case 366 9 "MOUSE_BUTTON_XBUTTON2"
+end enum
+enum 369 "JoyButton" next=0 native
+case 370 -1 "JOY_BUTTON_INVALID"
+case 371 0 "JOY_BUTTON_A"
+case 372 1 "JOY_BUTTON_B"
+case 373 2 "JOY_BUTTON_X"
+case 374 3 "JOY_BUTTON_Y"
+case 375 4 "JOY_BUTTON_BACK"
+case 376 5 "JOY_BUTTON_GUIDE"
+case 377 6 "JOY_BUTTON_START"
+case 378 7 "JOY_BUTTON_LEFT_STICK"
+case 379 8 "JOY_BUTTON_RIGHT_STICK"
+case 380 9 "JOY_BUTTON_LEFT_SHOULDER"
+case 381 10 "JOY_BUTTON_RIGHT_SHOULDER"
+case 382 11 "JOY_BUTTON_DPAD_UP"
+case 383 12 "JOY_BUTTON_DPAD_DOWN"
+case 384 13 "JOY_BUTTON_DPAD_LEFT"
+case 385 14 "JOY_BUTTON_DPAD_RIGHT"
+case 386 15 "JOY_BUTTON_MISC1"
+case 387 16 "JOY_BUTTON_PADDLE1"
+case 388 17 "JOY_BUTTON_PADDLE2"
+case 389 18 "JOY_BUTTON_PADDLE3"
+case 390 19 "JOY_BUTTON_PADDLE4"
+case 391 20 "JOY_BUTTON_TOUCHPAD"
+case 392 21 "JOY_BUTTON_MISC2"
+case 393 22 "JOY_BUTTON_MISC3"
+case 394 23 "JOY_BUTTON_MISC4"
+case 395 24 "JOY_BUTTON_MISC5"
+case 396 25 "JOY_BUTTON_MISC6"
+case 397 26 "JOY_BUTTON_SDL_MAX"
+case 398 128 "JOY_BUTTON_MAX"
+end enum
+enum 401 "JoyAxis" next=0 native
+case 402 -1 "JOY_AXIS_INVALID"
+case 403 0 "JOY_AXIS_LEFT_X"
+case 404 1 "JOY_AXIS_LEFT_Y"
+case 405 2 "JOY_AXIS_RIGHT_X"
+case 406 3 "JOY_AXIS_RIGHT_Y"
+case 407 4 "JOY_AXIS_TRIGGER_LEFT"
+case 408 5 "JOY_AXIS_TRIGGER_RIGHT"
+case 409 6 "JOY_AXIS_SDL_MAX"
+case 410 10 "JOY_AXIS_MAX"
+end enum
+class 27 "GameSettings"
+table 24 "Options" of=9
+row "master" struct=9 { 10 string "master" 11 string "Master volume" 12 string "Master" 13 i64 0 14 i64 100 15 i64 10 16 i64 100 17 list:string [ ] 18 string "%" }
+row "music" struct=9 { 10 string "music" 11 string "Music volume" 12 string "Music" 13 i64 0 14 i64 100 15 i64 10 16 i64 80 17 list:string [ ] 18 string "%" }
+row "ambient" struct=9 { 10 string "ambient" 11 string "Ambient volume" 12 string "Ambient" 13 i64 0 14 i64 100 15 i64 10 16 i64 80 17 list:string [ ] 18 string "%" }
+row "sfx" struct=9 { 10 string "sfx" 11 string "Effects volume" 12 string "SFX" 13 i64 0 14 i64 100 15 i64 10 16 i64 100 17 list:string [ ] 18 string "%" }
+row "ui" struct=9 { 10 string "ui" 11 string "Interface volume" 12 string "UI" 13 i64 0 14 i64 100 15 i64 10 16 i64 100 17 list:string [ ] 18 string "%" }
+row "fullscreen" struct=9 { 10 string "fullscreen" 11 string "Fullscreen" 12 string "" 13 i64 0 14 i64 1 15 i64 1 16 i64 0 17 list:string [ "Off" "On" ] 18 string "" }
+row "scale" struct=9 { 10 string "scale" 11 string "Window size" 12 string "" 13 i64 1 14 i64 4 15 i64 1 16 i64 1 17 list:string [ ] 18 string "x" }
+row "vsync" struct=9 { 10 string "vsync" 11 string "V-Sync" 12 string "" 13 i64 0 14 i64 1 15 i64 1 16 i64 1 17 list:string [ "Off" "On" ] 18 string "" }
+row "language" struct=9 { 10 string "language" 11 string "Language" 12 string "" 13 i64 0 14 i64 1 15 i64 1 16 i64 0 17 list:string [ "English" "Español" ] 18 string "" }
+row "difficulty" struct=9 { 10 string "difficulty" 11 string "Difficulty" 12 string "" 13 i64 0 14 i64 0 15 i64 1 16 i64 1 17 list:string [ ] 18 string "" }
+row "text_size" struct=9 { 10 string "text_size" 11 string "Text size" 12 string "" 13 i64 0 14 i64 2 15 i64 1 16 i64 1 17 list:string [ "Small" "Normal" "Large" ] 18 string "" }
+row "shake" struct=9 { 10 string "shake" 11 string "Screen shake" 12 string "" 13 i64 0 14 i64 1 15 i64 1 16 i64 1 17 list:string [ "Off" "On" ] 18 string "" }
+row "flashes" struct=9 { 10 string "flashes" 11 string "Flashes" 12 string "" 13 i64 0 14 i64 1 15 i64 1 16 i64 1 17 list:string [ "Off" "On" ] 18 string "" }
+end table
+table 25 "Actions" of=19
+row "a1" struct=19 { 20 string "move_left" 21 string "Move left" }
+row "a2" struct=19 { 20 string "move_right" 21 string "Move right" }
+row "a3" struct=19 { 20 string "move_up" 21 string "Move up" }
+row "a4" struct=19 { 20 string "move_down" 21 string "Move down" }
+row "a5" struct=19 { 20 string "jump" 21 string "Jump" }
+row "a6" struct=19 { 20 string "dash" 21 string "Dash" }
+row "a7" struct=19 { 20 string "attack" 21 string "Attack" }
+row "a8" struct=19 { 20 string "parry" 21 string "Parry" }
+row "a9" struct=19 { 20 string "spell" 21 string "Spell" }
+row "a10" struct=19 { 20 string "throw" 21 string "Throw" }
+row "a11" struct=19 { 20 string "ultimate" 21 string "Ultimate" }
+row "a12" struct=19 { 20 string "interact" 21 string "Interact" }
+row "a13" struct=19 { 20 string "quick_1" 21 string "Quick slot 1" }
+row "a14" struct=19 { 20 string "quick_2" 21 string "Quick slot 2" }
+row "a15" struct=19 { 20 string "inventory" 21 string "Inventory" }
+row "a16" struct=19 { 20 string "skills" 21 string "Skills" }
+row "a17" struct=19 { 20 string "quests" 21 string "Journal" }
+end table
+table 26 "PadNames" of=22
+row "b0" struct=22 { 23 string "A" 415 enum=369 @371 417 i64 0 }
+row "b1" struct=22 { 23 string "B" 415 enum=369 @372 417 i64 0 }
+row "b2" struct=22 { 23 string "X" 415 enum=369 @373 417 i64 0 }
+row "b3" struct=22 { 23 string "Y" 415 enum=369 @374 417 i64 0 }
+row "b4" struct=22 { 23 string "Select" 415 enum=369 @375 417 i64 0 }
+row "b5" struct=22 { 23 string "Guide" 415 enum=369 @376 417 i64 0 }
+row "b6" struct=22 { 23 string "Start" 415 enum=369 @377 417 i64 0 }
+row "b7" struct=22 { 23 string "L3" 415 enum=369 @378 417 i64 0 }
+row "b8" struct=22 { 23 string "R3" 415 enum=369 @379 417 i64 0 }
+row "b9" struct=22 { 23 string "LB" 415 enum=369 @380 417 i64 0 }
+row "b10" struct=22 { 23 string "RB" 415 enum=369 @381 417 i64 0 }
+row "b11" struct=22 { 23 string "D-pad up" 415 enum=369 @382 417 i64 0 }
+row "b12" struct=22 { 23 string "D-pad down" 415 enum=369 @383 417 i64 0 }
+row "b13" struct=22 { 23 string "D-pad left" 415 enum=369 @384 417 i64 0 }
+row "b14" struct=22 { 23 string "D-pad right" 415 enum=369 @385 417 i64 0 }
+row "x15" struct=22 { 23 string "Left stick left" 416 enum=401 @403 417 i64 -1 }
+row "x16" struct=22 { 23 string "Left stick right" 416 enum=401 @403 417 i64 1 }
+row "x17" struct=22 { 23 string "Left stick up" 416 enum=401 @404 417 i64 -1 }
+row "x18" struct=22 { 23 string "Left stick down" 416 enum=401 @404 417 i64 1 }
+row "x19" struct=22 { 23 string "Right stick left" 416 enum=401 @405 417 i64 -1 }
+row "x20" struct=22 { 23 string "Right stick right" 416 enum=401 @405 417 i64 1 }
+row "x21" struct=22 { 23 string "Right stick up" 416 enum=401 @406 417 i64 -1 }
+row "x22" struct=22 { 23 string "Right stick down" 416 enum=401 @406 417 i64 1 }
+row "x23" struct=22 { 23 string "LT" 416 enum=401 @407 417 i64 1 }
+row "x24" struct=22 { 23 string "RT" 416 enum=401 @408 417 i64 1 }
+end table
+table 446 "Difficulty" of=442 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=445
+end table
+native 0 class counted "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+function 2 revision=7354505444694071469 pure "as_text"
+output 1 1 "result" string ""
+end function
+variable 158 revision=3679675351270659140 mutable i32 "device" "get_device" "set_device" i64 0
+end native
+native 75 class counted "InputEventKey"
+ancestor "InputEventWithModifiers"
+ancestor "InputEventFromWindow"
+ancestor "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+variable 353 revision=14115185958502083184 mutable "physical_keycode" "get_physical_keycode" "set_physical_keycode" enum=159 none
+variable 354 revision=6363025154409152662 mutable "pressed" "is_pressed" "set_pressed" bool false
+variable 355 revision=11454122986026123412 mutable "echo" "is_echo" "set_echo" bool false
+function 414 revision=16935220699776228941 pure "as_text_physical_keycode"
+output 413 413 "result" string ""
+end function
+end native
+native 76 class counted "InputEventMouseButton"
+ancestor "InputEventMouse"
+ancestor "InputEventWithModifiers"
+ancestor "InputEventFromWindow"
+ancestor "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+variable 367 revision=5365570298519647763 mutable "button_index" "get_button_index" "set_button_index" enum=356 none
+variable 368 revision=6363025154409152662 mutable "pressed" "is_pressed" "set_pressed" bool false
+end native
+native 77 class counted "InputEventJoypadButton"
+ancestor "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+variable 399 revision=5365570298519647763 mutable "button_index" "get_button_index" "set_button_index" enum=369 none
+variable 400 revision=6363025154409152662 mutable "pressed" "is_pressed" "set_pressed" bool false
+end native
+native 78 class counted "InputEventJoypadMotion"
+ancestor "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+variable 411 revision=11026913877488801341 mutable "axis" "get_axis" "set_axis" enum=401 none
+variable 412 revision=5592085288996958996 mutable single "axis_value" "get_axis_value" "set_axis_value" f64 0
+end native
+native 79 class "Window"
+ancestor "Viewport"
+ancestor "Node"
+ancestor "Object"
+variable 143 revision=6300912595332845671 mutable "mode" "get_mode" "set_mode" enum=137 none
+variable 144 revision=14368542920928931601 mutable "size" "get_size" "set_size" vector2i ( 0 0 )
+function 145 revision=12505144081846120933 "move_to_center"
+end function
+end native
+native 80 class "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 152 revision=15342243167877298504 mutable "theme" "get_theme" "set_theme" object=81 none
+end native
+native 81 class counted "Theme"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+variable 153 revision=15302074610423509162 mutable i32 "default_font_size" "get_default_font_size" "set_default_font_size" i64 0
+function 157 revision=1766559012491718240 "set_font_size"
+input 154 154 "name" name ""
+input 155 155 "theme_type" name ""
+input 156 156 "font_size" i64 0 i32
+end function
+end native
+native 82 class "SceneTree"
+ancestor "MainLoop"
+ancestor "Object"
+function 148 revision=4341465477243667072 "get_first_node_in_group"
+input 146 146 "group" name ""
+output 147 147 "result" object=129 none
+end function
+end native
+native 83 singleton "InputMap"
+ancestor "Object"
+function 86 revision=15316062343592283881 "action_get_events"
+input 84 84 "action" name ""
+output 85 85 "result" list:object=0 [ ]
+end function
+function 89 revision=16514318116230033944 "action_erase_event"
+input 87 87 "action" name ""
+input 88 88 "event" object=0 none required
+end function
+function 92 revision=7198460243050201865 "action_add_event"
+input 90 90 "action" name ""
+input 91 91 "event" object=0 none required
+end function
+function 94 revision=3463993793692967041 "action_erase_events"
+input 93 93 "action" name ""
+end function
+function 97 revision=3072007592122697760 pure "has_action"
+input 95 95 "action" name ""
+output 96 96 "result" bool false
+end function
+function 98 revision=12957985484993681677 "load_from_project_settings"
+end function
+function 102 revision=11318173105652965002 "action_has_event"
+input 99 99 "action" name ""
+input 100 100 "event" object=0 none required
+output 101 101 "result" bool false
+end function
+end native
+native 103 singleton "AudioServer"
+ancestor "Object"
+function 106 revision=17256869207491343735 pure "get_bus_index"
+input 104 104 "bus_name" name ""
+output 105 105 "result" i64 0 i32
+end function
+function 109 revision=7179429918236673052 "set_bus_volume_db"
+input 107 107 "bus_idx" i64 0 i32
+input 108 108 "volume_db" f64 0 single
+end function
+function 112 revision=4853303692485197501 "set_bus_mute"
+input 110 110 "bus_idx" i64 0 i32
+input 111 111 "enable" bool false
+end function
+end native
+native 113 utility "@GlobalScope"
+function 116 revision=17822629510990783720 pure static "linear_to_db"
+input 114 114 "lin" f64 0
+output 115 115 "result" f64 0
+end function
+end native
+native 117 singleton "DisplayServer"
+ancestor "Object"
+function 125 revision=11884869190311962434 "window_set_vsync_mode"
+input 123 123 "vsync_mode" enum=118 none
+input 124 124 "window_id" i64 0 i32 optional
+end function
+function 128 revision=10101062191363731539 pure "screen_get_size"
+input 126 126 "screen" i64 -1 i32 optional
+output 127 127 "result" vector2i ( 0 0 )
+end function
+end native
+native 129 class "Node"
+ancestor "Object"
+function 131 revision=16504316144489789084 pure "get_window"
+output 130 130 "result" object=79 none
+end function
+function 133 revision=4813322188633476242 pure "get_tree"
+output 132 132 "result" object=82 none
+end function
+function 136 revision=12075781991161081412 "add_to_group"
+input 134 134 "group" name ""
+input 135 135 "persistent" bool false optional
+end function
+function 426 revision=10794396973797252549 virtual "_ready"
+end function
+end native
+native 149 singleton "TranslationServer"
+ancestor "Object"
+function 151 revision=14010653234428353623 "set_locale"
+input 150 150 "locale" string ""
+end function
+end native
+native 418 class "Object"
+function 422 revision=16042628876366826087 pure "tr"
+input 419 419 "message" name ""
+input 420 420 "context" name "" optional
+output 421 421 "result" string ""
+end function
+end native
+graph 0 "Event Graph"
+counters nodes=66 edges=0 frames=0
+layout
+end graph
+graph 1 "GameSettings.load_file"
+counters nodes=52 edges=74 frames=0
+node 0 entry=34 character
+node 1 for-each:list:string character
+node 2 rows=24 character
+node 3 row=24 character
+node 4 break=9 character
+node 5 get=29 character
+node 6 insert:map:string:i64 character
+node 7 set=29 character
+node 8 do:restore:6 character
+node 9 get=28 character
+node 10 set=31 character
+node 11 get=31 character
+node 12 break=6 character
+node 13 keys:map:string:i64 character
+node 14 for-each:list:string character
+node 15 get=29 character
+node 16 contains:map:string:i64 character
+node 17 branch character
+node 18 element:map:string:i64 character
+node 19 insert:map:string:i64 character
+node 20 set=29 character
+node 33 do:error character with #0  string "Settings: user://settings.save is damaged; the defaults are used."
+node 34 do:error character with #0  string "Settings: user://settings.save could not be restored (another version or unreadable); the defaults are used."
+node 36 for-each:list:string character
+node 37 to-name:string character
+node 38 call=97 character
+node 39 branch character
+node 40 call=94 character
+node 41 get=30 character
+node 42 append:list:string character
+node 43 set=30 character
+node 44 do:warn character with #0  string "Settings: a saved binding names an input action the project no longer has; it was skipped."
+node 45 for-each:list:struct=3 character
+node 46 break=3 character
+node 47 to-name:string character
+node 48 call=97 character
+node 49 branch character
+node 50 call=439 character
+node 51 call=92 character
+edge 1 0.next -> 1.enter
+edge 2 2.result -> 1.in
+edge 3 1.item -> 3.value
+edge 4 3.result -> 4.value
+edge 5 1.body -> 7.enter
+edge 6 5.value -> 6.value
+edge 7 1.item -> 6.key
+edge 8 4.p16 -> 6.item
+edge 9 6.result -> 7.value
+edge 10 1.completed -> 8.enter
+edge 11 9.value -> 8.#0
+edge 12 8.next -> 10.enter
+edge 13 8.#0 -> 10.value
+edge 14 11.value -> 12.value
+edge 15 12.p7 -> 13.value
+edge 16 13.result -> 14.in
+edge 17 10.next -> 14.enter
+edge 18 14.body -> 17.enter
+edge 19 15.value -> 16.value
+edge 20 14.item -> 16.key
+edge 21 16.result -> 17.condition
+edge 22 17.true -> 20.enter
+edge 23 12.p7 -> 18.value
+edge 24 14.item -> 18.key
+edge 25 15.value -> 19.value
+edge 26 14.item -> 19.key
+edge 27 18.item -> 19.item
+edge 28 19.result -> 20.value
+edge 48 8.#11 -> 33.enter
+edge 49 8.#12 -> 34.enter
+edge 50 14.completed -> 36.enter
+edge 51 12.p434 -> 36.in
+edge 52 36.item -> 37.value
+edge 53 37.result -> 38.p95
+edge 54 36.body -> 39.enter
+edge 55 38.p96 -> 39.condition
+edge 56 39.true -> 40.enter
+edge 57 37.result -> 40.p93
+edge 58 40.next -> 43.enter
+edge 59 41.value -> 42.value
+edge 60 36.item -> 42.item
+edge 61 42.result -> 43.value
+edge 62 39.false -> 44.enter
+edge 63 36.completed -> 45.enter
+edge 64 12.p8 -> 45.in
+edge 65 45.item -> 46.value
+edge 66 46.p4 -> 47.value
+edge 67 47.result -> 48.p95
+edge 68 45.body -> 49.enter
+edge 69 48.p96 -> 49.condition
+edge 70 49.true -> 50.enter
+edge 71 45.item -> 50.p440
+edge 72 50.next -> 51.enter
+edge 73 47.result -> 51.p90
+edge 74 50.p441 -> 51.p91
+layout
+place 0 80 120
+place 1 250 0
+place 2 0 150
+place 3 250 150
+place 4 500 150
+place 5 500 300
+place 6 750 200
+place 7 1000 0
+place 8 250 500
+place 9 0 600
+place 10 500 500
+place 11 500 800
+place 12 750 800
+place 13 1000 800
+place 14 1000 500
+place 15 1000 900
+place 16 1250 700
+place 17 1250 500
+place 18 1500 700
+place 19 1750 700
+place 20 2000 500
+place 33 500 1600
+place 34 800 1600
+place 36 0 0
+place 37 0 0
+place 38 0 0
+place 39 0 0
+place 40 0 0
+place 41 0 0
+place 42 0 0
+place 43 0 0
+place 44 0 0
+place 45 0 0
+place 46 0 0
+place 47 0 0
+place 48 0 0
+place 49 0 0
+place 50 0 0
+place 51 0 0
+end graph
+graph 2 "GameSettings.store"
+counters nodes=24 edges=34 frames=0
+node 0 entry=35 character
+node 1 set=32 character with value  list:struct=3 [ ]
+node 2 get=30 character
+node 10 do:save:6 character
+node 11 make=6 character
+node 12 get=29 character
+node 13 get=32 character
+node 14 get=28 character
+node 15 do:error character with #0  string "Settings: user://settings.save could not be written."
+node 16 for-each:list:string character
+node 17 to-name:string character
+node 18 call=86 character
+node 19 for-each:list:object=0 character
+node 20 call=435 character
+node 21 get=32 character
+node 22 append:list:struct=3 character
+node 23 set=32 character
+edge 1 0.next -> 1.enter
+edge 14 12.value -> 11.p7
+edge 15 13.value -> 11.p8
+edge 16 11.value -> 10.#0
+edge 17 14.value -> 10.#1
+edge 18 10.false -> 15.enter
+edge 19 1.next -> 16.enter
+edge 20 2.value -> 16.in
+edge 21 16.item -> 17.value
+edge 22 16.body -> 18.enter
+edge 23 17.result -> 18.p84
+edge 24 18.next -> 19.enter
+edge 25 18.p85 -> 19.in
+edge 26 19.body -> 20.enter
+edge 27 16.item -> 20.p436
+edge 28 19.item -> 20.p437
+edge 29 20.next -> 23.enter
+edge 30 21.value -> 22.value
+edge 31 20.p438 -> 22.item
+edge 32 22.result -> 23.value
+edge 33 16.completed -> 10.enter
+edge 34 2.value -> 11.p434
+layout
+place 0 80 120
+place 1 250 0
+place 2 250 200
+place 10 750 500
+place 11 500 600
+place 12 250 600
+place 13 250 700
+place 14 250 800
+place 15 1000 500
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 19 0 0
+place 20 0 0
+place 21 0 0
+place 22 0 0
+place 23 0 0
+end graph
+graph 3 "GameSettings.apply"
+counters nodes=26 edges=35 frames=0
+node 0 entry=36 character
+node 1 row=24 character
+node 2 break=9 character
+node 3 same:string character
+node 4 branch character
+node 5 to-name:string character
+node 6 call=106 character
+node 7 relate:greater-equal:i64 character with right  i64 0
+node 8 branch character
+node 9 call=40 character
+node 10 to-f64 character
+node 11 divide-f64 character with right  f64 100
+node 12 call=116 character
+node 13 call=109 character
+node 14 relate:equal:i64 character with right  i64 0
+node 15 call=112 character
+node 16 do:error character with #0  string "Settings: an audio bus is missing; its volume was not applied."
+node 17 match:5:string character with #0  string "fullscreen" with #1  string "scale" with #2  string "vsync" with #3  string "language" with #4  string "text_size"
+node 18 call=38 character
+node 19 relate:equal:i64 character with right  i64 1
+node 20 select:enum=118 character with true  enum=118 @120 with false  enum=118 @119
+node 21 call=125 character with p124  i64 0
+node 22 select:string character with true  string "es" with false  string "en"
+node 23 call=151 character
+node 24 call=39 character
+node 25 return=36 character
+edge 1 0.next -> 4.enter
+edge 2 0.p37 -> 1.value
+edge 3 1.result -> 2.value
+edge 4 2.p12 -> 3.left
+edge 5 3.result -> 4.condition
+edge 6 2.p12 -> 5.value
+edge 7 5.result -> 6.p104
+edge 8 6.p105 -> 7.left
+edge 9 7.result -> 8.condition
+edge 10 4.false -> 8.enter
+edge 11 0.p37 -> 9.p41
+edge 12 9.p42 -> 10.value
+edge 13 10.result -> 11.left
+edge 14 11.result -> 12.p114
+edge 15 8.true -> 13.enter
+edge 16 6.p105 -> 13.p107
+edge 17 12.p115 -> 13.p108
+edge 18 13.next -> 15.enter
+edge 19 6.p105 -> 15.p110
+edge 20 9.p42 -> 14.left
+edge 21 14.result -> 15.p111
+edge 22 8.false -> 16.enter
+edge 23 4.true -> 17.enter
+edge 24 0.p37 -> 17.value
+edge 25 17.#0 -> 18.enter
+edge 26 17.#1 -> 18.enter
+edge 27 9.p42 -> 19.left
+edge 28 19.result -> 20.condition
+edge 29 17.#2 -> 21.enter
+edge 30 20.result -> 21.p123
+edge 31 19.result -> 22.condition
+edge 32 17.#3 -> 23.enter
+edge 33 22.result -> 23.p150
+edge 34 17.#4 -> 24.enter
+edge 35 17.fallback -> 25.enter
+layout
+place 0 80 120
+place 1 0 150
+place 2 200 150
+place 3 400 150
+place 4 300 0
+place 5 500 300
+place 6 700 300
+place 7 900 300
+place 8 900 400
+place 9 700 550
+place 10 900 550
+place 11 1100 550
+place 12 1300 550
+place 13 1200 400
+place 14 1300 700
+place 15 1500 400
+place 16 1200 800
+place 17 500 -300
+place 18 800 -400
+place 19 700 -200
+place 20 900 -200
+place 21 1100 -300
+place 22 900 -100
+place 23 1100 -150
+place 24 800 -50
+place 25 800 60
+end graph
+graph 4 "GameSettings.apply_window"
+counters nodes=13 edges=16 frames=0
+node 0 entry=38 character
+node 1 call=131 character
+node 2 call=40 character with p41  string "fullscreen"
+node 3 relate:equal:i64 character with right  i64 1
+node 4 branch character
+node 5 set=143 character with value  enum=137 @141
+node 6 set=143 character with value  enum=137 @138
+node 7 call=40 character with p41  string "scale"
+node 8 multiply-i64 character with left  i64 960
+node 9 multiply-i64 character with left  i64 540
+node 10 compose:vector2i character
+node 11 set=144 character
+node 12 call=145 character
+edge 1 0.next -> 4.enter
+edge 2 2.p42 -> 3.left
+edge 3 3.result -> 4.condition
+edge 4 4.true -> 5.enter
+edge 5 4.false -> 6.enter
+edge 6 1.p130 -> 5.target
+edge 7 1.p130 -> 6.target
+edge 8 6.next -> 11.enter
+edge 9 7.p42 -> 8.right
+edge 10 7.p42 -> 9.right
+edge 11 8.result -> 10.#0
+edge 12 9.result -> 10.#1
+edge 13 10.value -> 11.value
+edge 14 1.p130 -> 11.target
+edge 15 11.next -> 12.enter
+edge 16 1.p130 -> 12.target
+layout
+place 0 80 120
+place 1 0 150
+place 2 0 300
+place 3 200 300
+place 4 300 0
+place 5 600 -150
+place 6 600 0
+place 7 300 450
+place 8 500 400
+place 9 500 520
+place 10 700 450
+place 11 900 0
+place 12 1100 0
+end graph
+graph 5 "GameSettings.apply_text"
+counters nodes=15 edges=22 frames=0
+node 0 entry=39 character
+node 1 call=133 character
+node 2 call=148 character with p146  name "screen_stack"
+node 3 cast:129:80 character
+node 4 get=152 character
+node 5 valid:81 character
+node 6 branch character
+node 7 call=40 character with p41  string "text_size"
+node 8 element:list:i64 character with value  list:i64 [ 16 18 22 ]
+node 9 element:list:i64 character with value  list:i64 [ 28 30 36 ]
+node 10 element:list:i64 character with value  list:i64 [ 15 17 21 ]
+node 11 set=153 character
+node 12 call=157 character with p154  name "font_size" with p155  name "Title"
+node 13 call=157 character with p154  name "normal_font_size" with p155  name "RichTextLabel"
+node 14 do:error character with #0  string "Settings: the screen stack has no theme; the text size was not applied."
+edge 1 0.next -> 2.enter
+edge 2 1.p132 -> 2.target
+edge 3 2.next -> 3.enter
+edge 4 2.p147 -> 3.value
+edge 5 3.result -> 4.target
+edge 6 4.value -> 5.value
+edge 7 3.next -> 6.enter
+edge 8 3.false -> 14.enter
+edge 9 5.result -> 6.condition
+edge 10 6.false -> 14.enter
+edge 11 7.p42 -> 8.index
+edge 12 7.p42 -> 9.index
+edge 13 7.p42 -> 10.index
+edge 14 6.true -> 11.enter
+edge 15 4.value -> 11.target
+edge 16 8.item -> 11.value
+edge 17 11.next -> 12.enter
+edge 18 4.value -> 12.target
+edge 19 9.item -> 12.p156
+edge 20 12.next -> 13.enter
+edge 21 4.value -> 13.target
+edge 22 10.item -> 13.p156
+layout
+place 0 80 120
+place 1 0 150
+place 2 250 0
+place 3 500 0
+place 4 700 200
+place 5 900 200
+place 6 900 0
+place 7 900 350
+place 8 1200 350
+place 9 1200 500
+place 10 1200 650
+place 11 1200 0
+place 12 1500 0
+place 13 1800 0
+place 14 900 -200
+end graph
+graph 6 "GameSettings.value"
+counters nodes=4 edges=4 frames=0
+node 0 entry=40 character
+node 1 return=40 character
+node 2 get=29 character
+node 3 element:map:string:i64 character
+edge 1 0.next -> 1.enter
+edge 2 2.value -> 3.value
+edge 3 0.p41 -> 3.key
+edge 4 3.item -> 1.p42
+layout
+place 0 80 120
+place 1 500 0
+place 2 0 150
+place 3 250 150
+end graph
+graph 7 "GameSettings.shake_enabled"
+counters nodes=4 edges=3 frames=0
+node 0 entry=43 character
+node 1 return=43 character
+node 2 call=40 character with p41  string "shake"
+node 3 relate:equal:i64 character with right  i64 1
+edge 1 0.next -> 1.enter
+edge 2 2.p42 -> 3.left
+edge 3 3.result -> 1.p44
+layout
+place 0 80 120
+place 1 500 0
+place 2 0 150
+place 3 250 150
+end graph
+graph 8 "GameSettings.flashes_enabled"
+counters nodes=4 edges=3 frames=0
+node 0 entry=45 character
+node 1 return=45 character
+node 2 call=40 character with p41  string "flashes"
+node 3 relate:equal:i64 character with right  i64 1
+edge 1 0.next -> 1.enter
+edge 2 2.p42 -> 3.left
+edge 3 3.result -> 1.p46
+layout
+place 0 80 120
+place 1 500 0
+place 2 0 150
+place 3 250 150
+end graph
+graph 9 "GameSettings.text_of"
+counters nodes=23 edges=31 frames=0
+node 0 entry=47 character
+node 1 return=47 character
+node 2 row=24 character
+node 3 break=9 character
+node 4 call=40 character
+node 5 length:list:string character
+node 6 relate:greater:i64 character
+node 7 subtract-i64 character
+node 8 element:list:string character
+node 9 call=422 character
+node 10 show:i64 character
+node 11 concatenate:string character
+node 12 to-name:string character
+node 13 select:string character
+node 14 same:string character with right  string "difficulty"
+node 15 branch character
+node 16 rows=446 character
+node 17 element:list:string character
+node 18 row=446 character
+node 19 break=442 character
+node 20 to-name:string character
+node 21 call=422 character
+node 22 return=47 character
+edge 2 0.p48 -> 2.value
+edge 3 2.result -> 3.value
+edge 4 0.p48 -> 4.p41
+edge 5 3.p17 -> 5.value
+edge 6 5.result -> 6.left
+edge 7 4.p42 -> 7.left
+edge 8 3.p13 -> 7.right
+edge 9 3.p17 -> 8.value
+edge 10 7.result -> 8.index
+edge 11 4.p42 -> 10.value
+edge 12 10.result -> 11.left
+edge 13 3.p18 -> 11.right
+edge 14 8.item -> 12.value
+edge 15 6.result -> 13.condition
+edge 16 11.result -> 13.false
+edge 17 13.result -> 1.p49
+edge 18 9.p421 -> 13.true
+edge 19 12.result -> 9.p419
+edge 20 0.next -> 15.enter
+edge 21 0.p48 -> 14.left
+edge 22 14.result -> 15.condition
+edge 23 15.false -> 1.enter
+edge 24 15.true -> 22.enter
+edge 25 16.result -> 17.value
+edge 26 4.p42 -> 17.index
+edge 27 17.item -> 18.value
+edge 28 18.result -> 19.value
+edge 29 19.p452 -> 20.value
+edge 30 20.result -> 21.p419
+edge 31 21.p421 -> 22.p49
+layout
+place 0 80 120
+place 1 1200 0
+place 2 0 150
+place 3 250 150
+place 4 0 350
+place 5 500 150
+place 6 750 150
+place 7 500 350
+place 8 750 350
+place 9 900 350
+place 10 500 500
+place 11 750 500
+place 12 800 400
+place 13 1000 250
+place 14 -200 -500
+place 15 0 -600
+place 16 0 -400
+place 17 200 -400
+place 18 400 -400
+place 19 600 -400
+place 20 800 -400
+place 21 1000 -400
+place 22 1200 -600
+end graph
+graph 10 "GameSettings.step"
+counters nodes=36 edges=59 frames=0
+node 0 entry=50 character
+node 1 row=24 character
+node 2 break=9 character
+node 3 call=40 character
+node 4 multiply-i64 character
+node 5 add-i64 character
+node 6 set=423 character
+node 7 call=128 character
+node 8 decompose:vector2i character
+node 9 divide-i64 character with right  i64 960
+node 10 divide-i64 character with right  i64 540
+node 11 relate:less:i64 character
+node 12 select:i64 character
+node 13 relate:less:i64 character
+node 14 select:i64 character
+node 15 relate:less:i64 character with right  i64 1
+node 16 select:i64 character with true  i64 1
+node 17 same:string character with right  string "scale"
+node 18 select:i64 character
+node 19 get=423 character
+node 20 relate:greater:i64 character
+node 21 branch character
+node 22 set=423 character
+node 23 relate:less:i64 character
+node 24 branch character
+node 25 set=423 character
+node 26 get=29 character
+node 27 insert:map:string:i64 character
+node 28 set=29 character
+node 29 call=36 character
+node 30 call=35 character
+node 31 same:string character with right  string "difficulty"
+node 32 rows=446 character
+node 33 length:list:string character
+node 34 subtract-i64 character with right  i64 1
+node 35 select:i64 character
+edge 1 0.p51 -> 1.value
+edge 2 1.result -> 2.value
+edge 3 0.p51 -> 3.p41
+edge 4 0.p52 -> 4.left
+edge 5 2.p15 -> 4.right
+edge 6 3.p42 -> 5.left
+edge 7 4.result -> 5.right
+edge 8 5.result -> 6.value
+edge 9 7.p127 -> 8.value
+edge 10 8.#0 -> 9.left
+edge 11 8.#1 -> 10.left
+edge 12 9.result -> 11.left
+edge 13 10.result -> 11.right
+edge 14 11.result -> 12.condition
+edge 15 9.result -> 12.true
+edge 16 10.result -> 12.false
+edge 17 12.result -> 13.left
+edge 18 2.p14 -> 13.right
+edge 19 13.result -> 14.condition
+edge 20 12.result -> 14.true
+edge 21 2.p14 -> 14.false
+edge 22 14.result -> 15.left
+edge 23 15.result -> 16.condition
+edge 24 14.result -> 16.false
+edge 25 0.p51 -> 17.left
+edge 26 17.result -> 18.condition
+edge 27 16.result -> 18.true
+edge 28 2.p14 -> 18.false
+edge 29 0.next -> 6.enter
+edge 30 6.next -> 21.enter
+edge 31 19.value -> 20.left
+edge 33 20.result -> 21.condition
+edge 34 21.true -> 22.enter
+edge 35 2.p13 -> 22.value
+edge 36 21.false -> 24.enter
+edge 37 19.value -> 23.left
+edge 38 2.p13 -> 23.right
+edge 39 23.result -> 24.condition
+edge 40 24.true -> 25.enter
+edge 42 22.next -> 28.enter
+edge 43 25.next -> 28.enter
+edge 44 24.false -> 28.enter
+edge 45 26.value -> 27.value
+edge 46 0.p51 -> 27.key
+edge 47 19.value -> 27.item
+edge 48 27.result -> 28.value
+edge 49 28.next -> 29.enter
+edge 50 0.p51 -> 29.p37
+edge 51 29.next -> 30.enter
+edge 52 0.p51 -> 31.left
+edge 53 31.result -> 35.condition
+edge 54 32.result -> 33.value
+edge 55 33.result -> 34.left
+edge 56 34.result -> 35.true
+edge 57 18.result -> 35.false
+edge 58 35.result -> 20.right
+edge 59 35.result -> 25.value
+layout
+place 0 80 120
+place 1 0 150
+place 2 200 150
+place 3 0 350
+place 4 400 350
+place 5 600 300
+place 6 300 0
+place 7 0 600
+place 8 200 600
+place 9 400 600
+place 10 400 720
+place 11 600 600
+place 12 800 600
+place 13 1000 600
+place 14 1200 600
+place 15 1400 600
+place 16 1600 600
+place 17 1400 750
+place 18 1800 600
+place 19 600 200
+place 20 800 200
+place 21 600 0
+place 22 800 -150
+place 23 1000 200
+place 24 900 0
+place 25 1100 -150
+place 26 1200 200
+place 27 1400 200
+place 28 1400 0
+place 29 1600 0
+place 30 1800 0
+place 31 1200 600
+place 32 1000 800
+place 33 1200 800
+place 34 1400 800
+place 35 1600 600
+end graph
+graph 11 "GameSettings.is_pad"
+counters nodes=5 edges=6 frames=0
+node 0 entry=53 character
+node 1 return=53 character
+node 2 is:0:77 character
+node 3 is:0:78 character
+node 4 or character
+edge 1 0.next -> 1.enter
+edge 2 0.p54 -> 2.value
+edge 3 0.p54 -> 3.value
+edge 4 2.result -> 4.left
+edge 5 3.result -> 4.right
+edge 6 4.result -> 1.p55
+layout
+place 0 80 120
+place 1 700 0
+place 2 100 150
+place 3 100 300
+place 4 400 200
+end graph
+graph 12 "GameSettings.events_of"
+counters nodes=13 edges=17 frames=0
+node 0 entry=56 character
+node 1 set=424 character with value  list:object=0 [ ]
+node 2 to-name:string character
+node 3 call=86 character
+node 4 for-each:list:object=0 character
+node 5 call=53 character
+node 6 same:bool character
+node 7 branch character
+node 8 get=424 character
+node 9 append:list:object=0 character
+node 10 set=424 character
+node 11 return=56 character
+node 12 get=424 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 3.enter
+edge 3 0.p57 -> 2.value
+edge 4 2.result -> 3.p84
+edge 5 3.next -> 4.enter
+edge 6 3.p85 -> 4.in
+edge 7 4.item -> 5.p54
+edge 8 5.p55 -> 6.left
+edge 9 0.p58 -> 6.right
+edge 10 4.body -> 7.enter
+edge 11 6.result -> 7.condition
+edge 12 7.true -> 10.enter
+edge 13 8.value -> 9.value
+edge 14 4.item -> 9.item
+edge 15 9.result -> 10.value
+edge 16 4.completed -> 11.enter
+edge 17 12.value -> 11.p59
+layout
+place 0 80 120
+place 1 200 0
+place 2 200 150
+place 3 450 0
+place 4 700 0
+place 5 700 200
+place 6 900 200
+place 7 950 0
+place 8 900 350
+place 9 1150 250
+place 10 1200 0
+place 11 1200 -150
+place 12 1000 -150
+end graph
+graph 13 "GameSettings.event_name"
+counters nodes=38 edges=56 frames=0
+node 0 entry=60 character
+node 1 cast:0:75 character
+node 2 call=414 character
+node 3 return=60 character
+node 4 cast:0:76 character
+node 5 call=2 character
+node 6 to-name:string character
+node 7 call=422 character
+node 8 return=60 character
+node 9 return=60 character
+node 10 cast:0:77 character
+node 11 rows=26 character
+node 12 for-each:list:string character
+node 13 row=26 character
+node 14 break=22 character
+node 15 get=399 character
+node 16 equal=369 character
+node 17 relate:equal:i64 character with right  i64 0
+node 18 and character
+node 19 branch character
+node 20 to-name:string character
+node 21 call=422 character
+node 22 return=60 character
+node 23 cast:0:78 character
+node 24 for-each:list:string character
+node 25 row=26 character
+node 26 break=22 character
+node 27 get=411 character
+node 28 get=412 character
+node 29 equal=401 character
+node 30 to-f64 character
+node 31 multiply character
+node 32 relate:greater:f64 character with right  f64 0
+node 33 and character
+node 34 branch character
+node 35 to-name:string character
+node 36 call=422 character
+node 37 return=60 character
+edge 1 0.next -> 1.enter
+edge 2 0.p61 -> 1.value
+edge 3 1.next -> 3.enter
+edge 4 1.result -> 2.target
+edge 5 2.p413 -> 3.p62
+edge 6 1.false -> 4.enter
+edge 7 0.p61 -> 4.value
+edge 8 0.p61 -> 5.target
+edge 9 5.p1 -> 6.value
+edge 10 6.result -> 7.p419
+edge 11 4.next -> 8.enter
+edge 12 7.p421 -> 8.p62
+edge 13 5.p1 -> 9.p62
+edge 14 4.false -> 10.enter
+edge 15 0.p61 -> 10.value
+edge 16 10.next -> 12.enter
+edge 17 11.result -> 12.in
+edge 18 12.item -> 13.value
+edge 19 13.result -> 14.value
+edge 20 10.result -> 15.target
+edge 21 14.p415 -> 16.left
+edge 22 15.value -> 16.right
+edge 23 14.p417 -> 17.left
+edge 24 16.result -> 18.left
+edge 25 17.result -> 18.right
+edge 26 12.body -> 19.enter
+edge 27 18.result -> 19.condition
+edge 28 19.true -> 22.enter
+edge 29 14.p23 -> 20.value
+edge 30 20.result -> 21.p419
+edge 31 21.p421 -> 22.p62
+edge 32 12.completed -> 9.enter
+edge 33 10.false -> 23.enter
+edge 34 0.p61 -> 23.value
+edge 35 23.next -> 24.enter
+edge 36 11.result -> 24.in
+edge 37 24.item -> 25.value
+edge 38 25.result -> 26.value
+edge 39 23.result -> 27.target
+edge 40 23.result -> 28.target
+edge 41 26.p416 -> 29.left
+edge 42 27.value -> 29.right
+edge 43 26.p417 -> 30.value
+edge 44 30.result -> 31.left
+edge 45 28.value -> 31.right
+edge 46 31.result -> 32.left
+edge 47 29.result -> 33.left
+edge 48 32.result -> 33.right
+edge 49 24.body -> 34.enter
+edge 50 33.result -> 34.condition
+edge 51 34.true -> 37.enter
+edge 52 26.p23 -> 35.value
+edge 53 35.result -> 36.p419
+edge 54 36.p421 -> 37.p62
+edge 55 24.completed -> 9.enter
+edge 56 23.false -> 9.enter
+layout
+place 0 80 120
+place 1 200 0
+place 2 400 100
+place 3 600 0
+place 4 200 300
+place 5 200 500
+place 6 300 500
+place 7 400 500
+place 8 600 300
+place 9 1400 1200
+place 10 200 700
+place 11 200 900
+place 12 450 700
+place 13 450 900
+place 14 650 900
+place 15 650 1050
+place 16 850 950
+place 17 850 1100
+place 18 1050 1000
+place 19 850 700
+place 20 900 850
+place 21 1050 850
+place 22 1200 700
+place 23 200 1300
+place 24 450 1300
+place 25 450 1500
+place 26 650 1500
+place 27 650 1650
+place 28 650 1750
+place 29 850 1550
+place 30 850 1700
+place 31 1000 1750
+place 32 1150 1750
+place 33 1300 1600
+place 34 850 1300
+place 35 900 1450
+place 36 1050 1450
+place 37 1200 1300
+end graph
+graph 14 "GameSettings.binding_text"
+counters nodes=15 edges=22 frames=0
+node 0 entry=63 character
+node 1 set=425 character with value  string ""
+node 2 call=56 character
+node 3 for-each:list:object=0 character
+node 4 call=60 character
+node 5 get=425 character
+node 6 same:string character
+node 7 concatenate:string character with right  string " / "
+node 8 concatenate:string character
+node 9 select:string character
+node 10 set=425 character
+node 11 get=425 character
+node 12 same:string character
+node 13 select:string character with true  string "-"
+node 14 return=63 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 3 0.p64 -> 2.p57
+edge 4 0.p65 -> 2.p58
+edge 5 2.next -> 3.enter
+edge 6 2.p59 -> 3.in
+edge 7 3.body -> 4.enter
+edge 8 3.item -> 4.p61
+edge 9 4.next -> 10.enter
+edge 10 5.value -> 6.left
+edge 11 5.value -> 7.left
+edge 12 7.result -> 8.left
+edge 13 4.p62 -> 8.right
+edge 14 6.result -> 9.condition
+edge 15 4.p62 -> 9.true
+edge 16 8.result -> 9.false
+edge 17 9.result -> 10.value
+edge 18 11.value -> 12.left
+edge 19 12.result -> 13.condition
+edge 20 11.value -> 13.false
+edge 21 3.completed -> 14.enter
+edge 22 13.result -> 14.p66
+layout
+place 0 80 120
+place 1 200 0
+place 2 400 0
+place 3 650 0
+place 4 900 0
+place 5 900 200
+place 6 1100 200
+place 7 1100 350
+place 8 1300 350
+place 9 1500 250
+place 10 1500 0
+place 11 700 500
+place 12 900 500
+place 13 1100 500
+place 14 1300 -150
+end graph
+graph 15 "GameSettings.clean_event"
+counters nodes=33 edges=58 frames=0
+node 0 entry=67 character
+node 30 call=435 character with p436  string ""
+node 31 call=439 character
+node 32 return=67 character
+edge 53 0.next -> 30.enter
+edge 54 0.p68 -> 30.p437
+edge 55 30.next -> 31.enter
+edge 56 30.p438 -> 31.p440
+edge 57 31.next -> 32.enter
+edge 58 31.p441 -> 32.p69
+layout
+place 0 80 120
+place 30 0 0
+place 31 0 0
+place 32 0 0
+end graph
+graph 16 "GameSettings.rebind"
+counters nodes=37 edges=63 frames=0
+node 0 entry=70 character
+node 1 call=67 character
+node 2 call=53 character
+node 3 call=56 character
+node 4 set=33 character with value  string ""
+node 5 for-each:list:string character
+node 6 rows=25 character
+node 7 row=25 character
+node 8 break=19 character
+node 9 same:string character
+node 10 branch character
+node 11 to-name:string character
+node 12 call=102 character
+node 13 branch character
+node 14 call=89 character
+node 15 for-each:list:object=0 character
+node 16 call=92 character
+node 17 get=30 character
+node 18 contains:list:string character
+node 19 branch character
+node 20 append:list:string character
+node 21 set=30 character
+node 22 to-name:string character
+node 23 call=422 character
+node 24 set=33 character
+node 25 for-each:list:object=0 character
+node 26 to-name:string character
+node 27 call=89 character
+node 28 call=92 character
+node 29 get=30 character
+node 30 contains:list:string character
+node 31 branch character
+node 32 append:list:string character
+node 33 set=30 character
+node 34 call=35 character
+node 35 get=33 character
+node 36 return=70 character
+edge 1 0.next -> 1.enter
+edge 2 0.p72 -> 1.p68
+edge 3 1.p69 -> 2.p54
+edge 4 1.next -> 3.enter
+edge 5 0.p71 -> 3.p57
+edge 6 2.p55 -> 3.p58
+edge 7 3.next -> 4.enter
+edge 8 4.next -> 5.enter
+edge 9 6.result -> 5.in
+edge 10 5.item -> 7.value
+edge 11 7.result -> 8.value
+edge 12 8.p20 -> 9.left
+edge 13 0.p71 -> 9.right
+edge 14 5.body -> 10.enter
+edge 15 9.result -> 10.condition
+edge 16 8.p20 -> 11.value
+edge 17 10.false -> 12.enter
+edge 18 11.result -> 12.p99
+edge 19 1.p69 -> 12.p100
+edge 20 12.next -> 13.enter
+edge 21 12.p101 -> 13.condition
+edge 22 13.true -> 14.enter
+edge 23 11.result -> 14.p87
+edge 24 1.p69 -> 14.p88
+edge 25 14.next -> 15.enter
+edge 26 3.p59 -> 15.in
+edge 27 15.body -> 16.enter
+edge 28 11.result -> 16.p90
+edge 29 15.item -> 16.p91
+edge 30 17.value -> 18.value
+edge 31 8.p20 -> 18.item
+edge 32 15.completed -> 19.enter
+edge 33 18.result -> 19.condition
+edge 34 19.false -> 21.enter
+edge 35 17.value -> 20.value
+edge 36 8.p20 -> 20.item
+edge 37 20.result -> 21.value
+edge 38 21.next -> 24.enter
+edge 39 19.true -> 24.enter
+edge 40 8.p21 -> 22.value
+edge 41 22.result -> 23.p419
+edge 42 23.p421 -> 24.value
+edge 43 5.completed -> 25.enter
+edge 44 3.p59 -> 25.in
+edge 45 0.p71 -> 26.value
+edge 46 25.body -> 27.enter
+edge 47 26.result -> 27.p87
+edge 48 25.item -> 27.p88
+edge 49 25.completed -> 28.enter
+edge 50 26.result -> 28.p90
+edge 51 1.p69 -> 28.p91
+edge 52 28.next -> 31.enter
+edge 53 29.value -> 30.value
+edge 54 0.p71 -> 30.item
+edge 55 30.result -> 31.condition
+edge 56 31.false -> 33.enter
+edge 57 29.value -> 32.value
+edge 58 0.p71 -> 32.item
+edge 59 32.result -> 33.value
+edge 60 33.next -> 34.enter
+edge 61 31.true -> 34.enter
+edge 62 34.next -> 36.enter
+edge 63 35.value -> 36.p73
+layout
+place 0 80 120
+place 1 200 0
+place 2 200 200
+place 3 450 0
+place 4 700 0
+place 5 900 0
+place 6 700 200
+place 7 900 200
+place 8 1100 200
+place 9 1300 200
+place 10 1200 0
+place 11 1300 350
+place 12 1500 0
+place 13 1750 0
+place 14 2000 0
+place 15 2250 0
+place 16 2500 0
+place 17 2500 300
+place 18 2700 300
+place 19 2750 150
+place 20 2900 350
+place 21 3000 150
+place 22 3000 350
+place 23 3100 350
+place 24 3300 0
+place 25 1200 600
+place 26 1200 800
+place 27 1500 600
+place 28 1750 600
+place 29 1750 900
+place 30 1900 900
+place 31 2000 600
+place 32 2100 900
+place 33 2200 750
+place 34 2400 600
+place 35 2400 800
+place 36 2600 600
+end graph
+graph 17 "GameSettings.reset_bindings"
+counters nodes=4 edges=3 frames=0
+node 0 entry=74 character
+node 1 call=98 character
+node 2 set=30 character with value  list:string [ ]
+node 3 call=35 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 3 2.next -> 3.enter
+layout
+place 0 80 120
+place 1 200 0
+place 2 400 0
+place 3 600 0
+end graph
+graph 18 "GameSettings._ready"
+counters nodes=6 edges=6 frames=0
+node 0 entry=427 character
+node 1 call=136 character with p134  name "settings"
+node 2 call=34 character
+node 3 for-each:list:string character
+node 4 rows=24 character
+node 5 call=36 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 3 2.next -> 3.enter
+edge 4 4.result -> 3.in
+edge 5 3.body -> 5.enter
+edge 6 3.item -> 5.p37
+layout
+place 0 80 120
+place 1 200 0
+place 2 450 0
+place 3 700 0
+place 4 450 150
+place 5 950 0
+end graph
+graph 19 "GameSettings.pack"
+counters nodes=22 edges=35 frames=0
+node 0 entry=435 character
+node 1 cast:0:75 character
+node 2 get=353 character
+node 3 make=3 character with p428  i64 0
+node 4 return=435 character
+node 5 cast:0:76 character
+node 6 get=367 character
+node 7 make=3 character with p428  i64 1
+node 8 return=435 character
+node 9 cast:0:77 character
+node 10 get=399 character
+node 11 make=3 character with p428  i64 2
+node 12 return=435 character
+node 13 cast:0:78 character
+node 14 get=411 character
+node 15 get=412 character
+node 16 relate:greater:f64 character with right  f64 0
+node 17 select:f64 character with true  f64 1 with false  f64 -1
+node 18 make=3 character with p428  i64 3
+node 19 return=435 character
+node 20 make=3 character with p428  i64 -1
+node 21 return=435 character
+edge 1 0.next -> 1.enter
+edge 2 0.p437 -> 1.value
+edge 3 1.next -> 4.enter
+edge 4 1.result -> 2.target
+edge 5 2.value -> 3.p429
+edge 6 0.p436 -> 3.p4
+edge 7 3.value -> 4.p438
+edge 8 1.false -> 5.enter
+edge 9 0.p437 -> 5.value
+edge 10 5.next -> 8.enter
+edge 11 5.result -> 6.target
+edge 12 6.value -> 7.p430
+edge 13 0.p436 -> 7.p4
+edge 14 7.value -> 8.p438
+edge 15 5.false -> 9.enter
+edge 16 0.p437 -> 9.value
+edge 17 9.next -> 12.enter
+edge 18 9.result -> 10.target
+edge 19 10.value -> 11.p431
+edge 20 0.p436 -> 11.p4
+edge 21 11.value -> 12.p438
+edge 22 9.false -> 13.enter
+edge 23 0.p437 -> 13.value
+edge 24 13.next -> 19.enter
+edge 25 13.result -> 14.target
+edge 26 13.result -> 15.target
+edge 27 15.value -> 16.left
+edge 28 16.result -> 17.condition
+edge 29 14.value -> 18.p432
+edge 30 17.result -> 18.p433
+edge 31 0.p436 -> 18.p4
+edge 32 18.value -> 19.p438
+edge 33 13.false -> 21.enter
+edge 34 0.p436 -> 20.p4
+edge 35 20.value -> 21.p438
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+place 11 0 0
+place 12 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 19 0 0
+place 20 0 0
+place 21 0 0
+end graph
+graph 20 "GameSettings.unpack"
+counters nodes=20 edges=38 frames=0
+node 0 entry=439 character
+node 1 break=3 character
+node 2 match:3:i64 character with #0  i64 0 with #1  i64 1 with #2  i64 2
+node 3 do:create:75 character
+node 4 set=353 character
+node 5 set=158 character with value  i64 -1
+node 6 return=439 character
+node 7 do:create:76 character
+node 8 set=367 character
+node 9 set=158 character with value  i64 -1
+node 10 return=439 character
+node 11 do:create:77 character
+node 12 set=399 character
+node 13 set=158 character with value  i64 -1
+node 14 return=439 character
+node 15 do:create:78 character
+node 16 set=411 character
+node 17 set=412 character
+node 18 set=158 character with value  i64 -1
+node 19 return=439 character
+edge 1 0.p440 -> 1.value
+edge 2 0.next -> 2.enter
+edge 3 1.p428 -> 2.value
+edge 4 2.#0 -> 3.enter
+edge 5 3.next -> 4.enter
+edge 6 1.p429 -> 4.value
+edge 7 3.#0 -> 4.target
+edge 8 4.next -> 5.enter
+edge 9 3.#0 -> 5.target
+edge 10 5.next -> 6.enter
+edge 11 3.#0 -> 6.p441
+edge 12 2.#1 -> 7.enter
+edge 13 7.next -> 8.enter
+edge 14 1.p430 -> 8.value
+edge 15 7.#0 -> 8.target
+edge 16 8.next -> 9.enter
+edge 17 7.#0 -> 9.target
+edge 18 9.next -> 10.enter
+edge 19 7.#0 -> 10.p441
+edge 20 2.#2 -> 11.enter
+edge 21 11.next -> 12.enter
+edge 22 1.p431 -> 12.value
+edge 23 11.#0 -> 12.target
+edge 24 12.next -> 13.enter
+edge 25 11.#0 -> 13.target
+edge 26 13.next -> 14.enter
+edge 27 11.#0 -> 14.p441
+edge 28 2.fallback -> 15.enter
+edge 29 15.next -> 16.enter
+edge 30 1.p432 -> 16.value
+edge 31 15.#0 -> 16.target
+edge 32 16.next -> 17.enter
+edge 33 1.p433 -> 17.value
+edge 34 15.#0 -> 17.target
+edge 35 17.next -> 18.enter
+edge 36 15.#0 -> 18.target
+edge 37 18.next -> 19.enter
+edge 38 15.#0 -> 19.p441
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+place 11 0 0
+place 12 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 19 0 0
+end graph
+graph 21 "difficulty_of"
+counters nodes=17 edges=24 frames=0
+node 0 entry=447 character
+node 1 call=133 character
+node 2 call=148 character with p146  name "settings"
+node 3 cast:129:27 character
+node 4 do:error character with #0  string "Difficulty: there is no GameSettings in group settings; normal is used."
+node 5 call=40 character with p41  string "difficulty"
+node 6 rows=446 character
+node 7 element:list:string character
+node 8 row=446 character
+node 9 break=442 character
+node 10 return=447 character
+node 11 row=446 character
+node 12 break=442 character
+node 13 return=447 character
+node 14 row=24 character with value  string "difficulty"
+node 15 break=9 character
+node 16 element:list:string character
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 3.next -> 10.enter
+edge 4 3.false -> 4.enter
+edge 5 4.next -> 13.enter
+edge 6 0.p448 -> 1.target
+edge 7 1.p132 -> 2.target
+edge 8 2.p147 -> 3.value
+edge 9 3.result -> 5.target
+edge 10 6.result -> 7.value
+edge 11 5.p42 -> 7.index
+edge 12 7.item -> 8.value
+edge 13 8.result -> 9.value
+edge 14 9.p443 -> 10.p449
+edge 15 9.p444 -> 10.p450
+edge 16 9.p445 -> 10.p451
+edge 17 11.result -> 12.value
+edge 18 12.p443 -> 13.p449
+edge 19 12.p444 -> 13.p450
+edge 20 12.p445 -> 13.p451
+edge 21 14.result -> 15.value
+edge 22 6.result -> 16.value
+edge 23 15.p16 -> 16.index
+edge 24 16.item -> 11.value
+layout
+place 0 80 120
+place 1 200 200
+place 2 400 0
+place 3 600 0
+place 4 800 250
+place 5 800 0
+place 6 800 120
+place 7 1000 120
+place 8 1200 120
+place 9 1400 120
+place 10 1600 0
+place 11 1000 350
+place 12 1200 350
+place 13 1600 350
+place 14 0 600
+place 15 200 600
+place 16 400 600
+end graph
+end document

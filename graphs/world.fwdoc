@@ -1,0 +1,216 @@
+frameworks-document 8
+catalog core 1
+document dd1f5090f0af49379d3924888069bae7
+graphs next=5
+symbols next=61
+library "World"
+variable 11 class=5 mutable "kind" enum=0 @3
+export 11 "kind" plain help "Which arrival this marker answers."
+variable 12 class=7 mutable "camera_limits" rect2i ( 0 0 960 540 )
+export 12 "camera_limits" plain help "World rectangle the camera may show."
+variable 13 class=7 mutable "music_id" name ""
+export 13 "music_id" plain help "Music the level asks for."
+variable 14 class=7 mutable "ambient_id" name ""
+export 14 "ambient_id" plain help "Ambient loop the level asks for."
+variable 15 class=9 mutable "destination" string ""
+export 15 "destination" file "*.tscn" help "Scene path of the level to travel to."
+variable 16 class=9 mutable "arrival" enum=0 @1
+export 16 "arrival" plain help "Spawn kind used to place the player there."
+variable 40 class=9 mutable "size" vector2 ( 32 96 )
+export 40 "size" plain help "Extent of the area that asks to travel, centred on the node."
+variable 45 local=41 mutable "fallback" object=5 null
+function 41 graph=2 owner=7
+input 42 "arrival" enum=0 none
+output 43 "spawn" object=5 none
+end function
+function 44 graph=3 owner=9
+end function
+enum 0 "SpawnKind" next=4 document=65369ea0dc2fb1da697105d5dba04d94 symbol=28
+case 1 0 "Enter" origin=29
+case 2 1 "Exit" origin=30
+case 3 2 "Any" origin=31
+case 4 3 "Portal" origin=32
+end enum
+enum 30 "PackedScene.GenEditState" next=0 native
+case 31 0 "GEN_EDIT_STATE_DISABLED"
+case 32 1 "GEN_EDIT_STATE_INSTANCE"
+case 33 2 "GEN_EDIT_STATE_MAIN"
+case 34 3 "GEN_EDIT_STATE_MAIN_INHERITED"
+end enum
+enum 51 "Node.InternalMode" next=0 native
+case 52 0 "INTERNAL_MODE_DISABLED"
+case 53 1 "INTERNAL_MODE_FRONT"
+case 54 2 "INTERNAL_MODE_BACK"
+end enum
+signal 17 "travel_requested" owner=9
+input 18 "body" object=8 none
+input 19 "destination" string ""
+input 20 "arrival" enum=0 none
+end signal
+class 5 "SpawnPoint" base=6
+class 7 "Level" base=8
+class 9 "TravelPoint" base=10
+native 6 class "Marker2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 8 class "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 10 class "Area2D"
+ancestor "CollisionObject2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+signal 60 revision=8078060777270309471 "body_entered"
+input 59 59 "body" object=8 none
+end signal
+end native
+native 22 class "Node"
+ancestor "Object"
+function 28 revision=6662607003563282656 pure "find_children"
+input 23 23 "pattern" string ""
+input 24 24 "type" string "" optional
+input 25 25 "recursive" bool true optional
+input 26 26 "owned" bool true optional
+output 27 27 "result" list:object=22 [ ]
+end function
+signal 47 revision=11875475743496330606 "ready"
+end signal
+function 58 revision=5540005163254110405 "add_child"
+input 55 55 "node" object=22 none required
+input 56 56 "force_readable_name" bool false optional
+input 57 57 "internal" enum=51 @52 optional
+end function
+end native
+native 29 class counted "PackedScene"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+function 37 revision=10570345039749454118 pure "instantiate"
+input 35 35 "edit_state" enum=30 @31 optional
+output 36 36 "result" object=22 none
+end function
+end native
+native 38 class counted "RectangleShape2D"
+ancestor "Shape2D"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+variable 48 revision=17159147905624687099 mutable "size" "get_size" "set_size" vector2 ( 0 0 )
+end native
+native 39 class "CollisionShape2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 50 revision=9522165264191522909 mutable "shape" "get_shape" "set_shape" object=49 none
+end native
+native 49 class counted "Shape2D"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 2 "Level.find_spawn"
+counters nodes=17 edges=19 frames=0
+node 0 entry=41 character
+node 1 call=28 character with p23  string "*" with p24  string "SpawnPoint" with p25  bool true with p26  bool false
+node 2 for-each:list:object=22 character
+node 3 cast:22:5 character
+node 4 get=11 character
+node 5 equal=0 character
+node 6 branch character
+node 7 return=41 character
+node 8 literal:enum=0 character value @3
+node 9 equal=0 character
+node 10 branch character
+node 11 set=45 character
+node 12 get=45 character
+node 13 return=41 character
+edge 1 1.p27 -> 2.in
+edge 2 2.item -> 3.value
+edge 3 3.result -> 4.target
+edge 4 4.value -> 5.left
+edge 5 0.p42 -> 5.right
+edge 6 5.result -> 6.condition
+edge 7 3.result -> 7.p43
+edge 8 4.value -> 9.left
+edge 9 8.value -> 9.right
+edge 10 9.result -> 10.condition
+edge 11 3.result -> 11.value
+edge 12 12.value -> 13.p43
+edge 13 0.next -> 2.enter
+edge 14 2.body -> 3.enter
+edge 15 3.next -> 6.enter
+edge 16 6.true -> 7.enter
+edge 17 6.false -> 10.enter
+edge 18 10.true -> 11.enter
+edge 19 2.completed -> 13.enter
+layout
+place 0 80 120
+place 1 220 0
+place 2 440 0
+place 3 660 0
+place 4 880 0
+place 5 1100 0
+place 6 1320 0
+place 7 1540 0
+place 8 1760 160
+place 9 1980 160
+place 10 2200 160
+place 11 2420 160
+place 12 2640 320
+place 13 2860 320
+end graph
+graph 3 "TravelPoint.events"
+counters nodes=12 edges=14 frames=0
+node 0 entry=44 character
+node 1 handler=47 character
+node 2 do:create:38 character
+node 3 get=40 character
+node 4 set=48 character
+node 5 do:create:39 character
+node 6 set=50 character
+node 7 call=58 character
+node 8 handler=60 character
+node 9 get=15 character
+node 10 get=16 character
+node 11 emit=17 character
+edge 1 2.#0 -> 4.target
+edge 2 3.value -> 4.value
+edge 3 5.#0 -> 6.target
+edge 4 2.#0 -> 6.value
+edge 5 5.#0 -> 7.p55
+edge 6 1.next -> 2.enter
+edge 7 2.next -> 4.enter
+edge 8 4.next -> 5.enter
+edge 9 5.next -> 6.enter
+edge 10 6.next -> 7.enter
+edge 11 8.p59 -> 11.p18
+edge 12 9.value -> 11.p19
+edge 13 10.value -> 11.p20
+edge 14 8.next -> 11.enter
+layout
+place 0 80 120
+place 1 220 0
+place 2 440 0
+place 3 660 0
+place 4 880 0
+place 5 1100 0
+place 6 1320 0
+place 7 1540 0
+place 8 1760 320
+place 9 1980 320
+place 10 2200 320
+place 11 2420 320
+end graph
+end document

@@ -1,0 +1,2460 @@
+frameworks-document 20
+catalog core 1
+document 9f369315015304ae9452201e9c8386fd
+graphs next=15
+symbols next=453
+library "UiCraft"
+variable 206 class=199 mutable "tip" object=190 null
+variable 207 class=199 mutable "player" object=0 null
+variable 208 class=199 mutable "bag" object=8 null
+variable 209 class=199 mutable "service" object=22 null
+variable 210 class=199 mutable "asc" object=9 null
+variable 211 class=199 mutable "stash" object=8 null
+variable 212 class=199 mutable "storage" object=8 null
+variable 213 class=199 mutable "selected" string ""
+variable 360 local=223 mutable "lines" string ""
+function 200 graph=1 owner=199
+end function
+function 201 graph=2 owner=199
+end function
+function 203 graph=3 owner=199
+output 202 "can" bool false
+end function
+function 205 graph=4 owner=199
+output 204 "action" string ""
+end function
+function 215 graph=5 owner=199 overrides=214
+end function
+function 216 graph=6 owner=199
+end function
+function 217 graph=7 owner=199
+end function
+function 218 graph=8 owner=199
+input 219 "text" string ""
+end function
+function 220 graph=9 owner=199
+end function
+function 221 graph=10 owner=199
+end function
+function 222 graph=11 owner=199
+end function
+function 223 graph=12 owner=199
+end function
+function 224 graph=13 owner=199
+end function
+function 425 graph=14 owner=199
+end function
+struct 278 "ItemInfoRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=314
+field 279 "Kind" enum=235 none origin=315
+field 280 "Title" string "" origin=316
+field 281 "Description" string "" origin=317
+field 282 "Price" i64 0 origin=318
+field 283 "Rarity" i64 0 origin=319
+field 284 "MaxChance" f64 0 origin=320
+field 285 "UniqueTag" string "" origin=321
+end struct
+struct 287 "Item" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=268
+field 288 "Width" i64 1 origin=269
+field 289 "Height" i64 1 origin=270
+field 290 "Mass" i64 0 origin=271
+field 291 "MaxStack" i64 1 origin=272
+field 292 "Slots" i64 0 origin=273
+field 293 "Fills" i64 0 origin=274
+field 294 "State" list:i64 [ ] origin=275
+field 295 "Icon" string "" origin=276
+end struct
+struct 297 "MenuRow" document=ca59b83d4231c0a91da7c3444efe95f6 symbol=55
+field 298 "inventory" string "" origin=56
+field 299 "shop" string "" origin=57
+field 300 "storage" string "" origin=58
+field 301 "craft" string "" origin=59
+field 302 "tip" string "" origin=60
+field 303 "tip_gap" f64 0 origin=61
+field 304 "edge" f64 0 origin=62
+field 305 "portal_item" string "" origin=63
+end struct
+struct 340 "RecipeRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=344
+field 341 "Result" string "" origin=345
+field 342 "ResultCount" i64 0 origin=346
+field 343 "Category" enum=235 none origin=347
+field 344 "Item1" string "" origin=348
+field 345 "Count1" i64 0 origin=349
+field 346 "Item2" string "" origin=350
+field 347 "Count2" i64 0 origin=351
+field 348 "Item3" string "" origin=352
+field 349 "Count3" i64 0 origin=353
+field 350 "Item4" string "" origin=354
+field 351 "Count4" i64 0 origin=355
+field 352 "Item5" string "" origin=356
+field 353 "Count5" i64 0 origin=357
+field 354 "Item6" string "" origin=358
+field 355 "Count6" i64 0 origin=359
+end struct
+struct 357 "CraftColorRow" document=ca59b83d4231c0a91da7c3444efe95f6 symbol=225
+field 358 "hex" string "" origin=226
+end struct
+enum 235 "ItemType" next=5 document=65369ea0dc2fb1da697105d5dba04d94 symbol=5
+case 236 0 "Material" origin=6
+case 237 1 "Weapon" origin=7
+case 238 2 "Armor" origin=8
+case 239 3 "Trinket" origin=9
+case 240 4 "Consumable" origin=10
+end enum
+enum 308 "ResourceLoader.CacheMode" next=0 native
+case 309 0 "CACHE_MODE_IGNORE"
+case 310 1 "CACHE_MODE_REUSE"
+case 311 2 "CACHE_MODE_REPLACE"
+case 312 3 "CACHE_MODE_IGNORE_DEEP"
+case 313 4 "CACHE_MODE_REPLACE_DEEP"
+end enum
+enum 319 "PackedScene.GenEditState" next=0 native
+case 320 0 "GEN_EDIT_STATE_DISABLED"
+case 321 1 "GEN_EDIT_STATE_INSTANCE"
+case 322 2 "GEN_EDIT_STATE_MAIN"
+case 323 3 "GEN_EDIT_STATE_MAIN_INHERITED"
+end enum
+enum 327 "Node.InternalMode" next=0 native
+case 328 0 "INTERNAL_MODE_DISABLED"
+case 329 1 "INTERNAL_MODE_FRONT"
+case 330 2 "INTERNAL_MODE_BACK"
+end enum
+enum 432 "SpawnKind" next=4 document=65369ea0dc2fb1da697105d5dba04d94 symbol=28
+case 433 0 "Enter" origin=29
+case 434 1 "Exit" origin=30
+case 435 2 "Any" origin=31
+case 436 3 "Portal" origin=32
+end enum
+class 199 "CraftScreen" base=1
+implements 15
+import 15 "ModalScreen" document=65369ea0dc2fb1da697105d5dba04d94 symbol=96 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=96
+function 16 document=65369ea0dc2fb1da697105d5dba04d94 symbol=97 "screen_opened"
+end function
+function 17 document=65369ea0dc2fb1da697105d5dba04d94 symbol=98 "screen_closed"
+end function
+function 18 document=65369ea0dc2fb1da697105d5dba04d94 symbol=99 "can_cancel"
+output 100 19 "can" bool false
+end function
+function 20 document=65369ea0dc2fb1da697105d5dba04d94 symbol=101 "close_action"
+output 102 21 "action" string ""
+end function
+end import
+import 22 "InventoryService" document=931a5232d60d882e0717c0a572310322 symbol=7 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=103
+engine "Node"
+engine "Object"
+variable 438 document=931a5232d60d882e0717c0a572310322 symbol=521 mutable "body" object=426 null
+variable 23 document=931a5232d60d882e0717c0a572310322 symbol=522 mutable "asc" object=9 null
+variable 24 document=931a5232d60d882e0717c0a572310322 symbol=523 mutable "bag" object=8 null
+variable 25 document=931a5232d60d882e0717c0a572310322 symbol=524 mutable "stash" object=8 null
+variable 26 document=931a5232d60d882e0717c0a572310322 symbol=525 mutable "storage" object=8 null
+variable 27 document=931a5232d60d882e0717c0a572310322 symbol=526 mutable "scratch" object=8 null
+variable 439 document=931a5232d60d882e0717c0a572310322 symbol=527 mutable "pipeline" object=430 null
+variable 440 document=931a5232d60d882e0717c0a572310322 symbol=528 mutable "world" object=431 null
+variable 441 document=931a5232d60d882e0717c0a572310322 symbol=529 mutable "voice" object=429 null
+variable 442 document=931a5232d60d882e0717c0a572310322 symbol=530 mutable "frost_area" object=427 null
+variable 443 document=931a5232d60d882e0717c0a572310322 symbol=531 mutable "burst_fx" object=426 null
+variable 444 document=931a5232d60d882e0717c0a572310322 symbol=532 mutable "rng" object=428 null
+variable 28 document=931a5232d60d882e0717c0a572310322 symbol=533 mutable "quick" list:string [ ]
+variable 29 document=931a5232d60d882e0717c0a572310322 symbol=534 mutable "queued_tables" list:string [ ]
+variable 30 document=931a5232d60d882e0717c0a572310322 symbol=535 mutable "queued_points" list:vector2 [ ]
+variable 31 document=931a5232d60d882e0717c0a572310322 symbol=536 mutable "death_pending" bool false
+variable 32 document=931a5232d60d882e0717c0a572310322 symbol=537 mutable "frost_pending" bool false
+variable 226 document=931a5232d60d882e0717c0a572310322 symbol=835 mutable "no_bag" object=8 null
+function 33 document=931a5232d60d882e0717c0a572310322 symbol=10 "drop_loot"
+input 8 34 "table" string ""
+input 9 35 "at" vector2 ( 0 0 )
+end function
+function 36 document=931a5232d60d882e0717c0a572310322 symbol=18 "_ready"
+end function
+function 37 document=931a5232d60d882e0717c0a572310322 symbol=22 "use_item"
+input 23 38 "index" i64 0
+output 24 39 "used" bool false
+end function
+function 40 document=931a5232d60d882e0717c0a572310322 symbol=25 "equip_item"
+input 26 41 "index" i64 0
+output 27 42 "worn" bool false
+end function
+function 43 document=931a5232d60d882e0717c0a572310322 symbol=28 "unequip"
+input 29 44 "slot" string ""
+output 30 45 "removed" bool false
+end function
+function 46 document=931a5232d60d882e0717c0a572310322 symbol=31 "discard"
+input 32 47 "index" i64 0
+input 33 48 "count" i64 0
+output 34 49 "discarded" bool false
+end function
+function 50 document=931a5232d60d882e0717c0a572310322 symbol=35 pure "buy_price"
+input 36 51 "item" string ""
+output 37 52 "gold" i64 0
+end function
+function 53 document=931a5232d60d882e0717c0a572310322 symbol=38 pure "sell_price"
+input 39 54 "item" string ""
+output 40 55 "gold" i64 0
+end function
+function 56 document=931a5232d60d882e0717c0a572310322 symbol=41 "stock_shop"
+input 42 57 "shop" object=8 none
+end function
+function 58 document=931a5232d60d882e0717c0a572310322 symbol=43 "buy"
+input 44 59 "shop" object=8 none
+input 45 60 "index" i64 0
+input 46 61 "count" i64 0
+output 47 62 "code" i64 0
+end function
+function 63 document=931a5232d60d882e0717c0a572310322 symbol=48 "sell"
+input 49 64 "shop" object=8 none
+input 50 65 "index" i64 0
+input 51 66 "count" i64 0
+output 52 67 "code" i64 0
+end function
+function 68 document=931a5232d60d882e0717c0a572310322 symbol=53 "move_stack"
+input 54 69 "source" object=8 none
+input 55 70 "index" i64 0
+input 56 71 "count" i64 0
+input 57 72 "destination" object=8 none
+output 58 73 "code" i64 0
+end function
+function 74 document=931a5232d60d882e0717c0a572310322 symbol=59 pure "can_craft"
+input 60 75 "recipe" string ""
+output 61 76 "possible" bool false
+end function
+function 77 document=931a5232d60d882e0717c0a572310322 symbol=62 "craft"
+input 63 78 "recipe" string ""
+output 64 79 "code" i64 0
+end function
+function 80 document=931a5232d60d882e0717c0a572310322 symbol=65 "set_quick"
+input 66 81 "slot" i64 0
+input 67 82 "item" string ""
+end function
+function 83 document=931a5232d60d882e0717c0a572310322 symbol=68 pure "quick_item"
+input 69 84 "slot" i64 0
+output 70 85 "item" string ""
+end function
+function 86 document=931a5232d60d882e0717c0a572310322 symbol=71 pure "quick_count"
+input 72 87 "slot" i64 0
+output 73 88 "count" i64 0
+end function
+function 89 document=931a5232d60d882e0717c0a572310322 symbol=74 "use_quick"
+input 75 90 "slot" i64 0
+output 76 91 "used" bool false
+end function
+function 92 document=931a5232d60d882e0717c0a572310322 symbol=538 "receive"
+input 539 93 "item" string ""
+input 540 94 "count" i64 0
+output 541 95 "taken" bool false
+end function
+function 96 document=931a5232d60d882e0717c0a572310322 symbol=542 "can_receive"
+input 543 97 "item" string ""
+input 544 98 "count" i64 0
+output 545 99 "possible" bool false
+end function
+function 100 document=931a5232d60d882e0717c0a572310322 symbol=546 "worn_item"
+input 547 101 "slot" string ""
+output 548 102 "item" string ""
+end function
+function 103 document=931a5232d60d882e0717c0a572310322 symbol=549 "icon_of"
+input 550 104 "item" string ""
+output 551 105 "path" string ""
+end function
+function 106 document=931a5232d60d882e0717c0a572310322 symbol=552 "item_color"
+input 553 107 "item" string ""
+output 554 108 "tint" color ( 0 0 0 1 )
+end function
+function 109 document=931a5232d60d882e0717c0a572310322 symbol=555 "sell_stored"
+input 556 110 "shop" object=8 none
+input 557 111 "index" i64 0
+input 558 112 "count" i64 0
+output 559 113 "code" i64 0
+end function
+function 114 document=931a5232d60d882e0717c0a572310322 symbol=564 "say"
+input 565 115 "key" string ""
+input 566 116 "item" string ""
+input 567 117 "count" i64 0
+end function
+function 118 document=931a5232d60d882e0717c0a572310322 symbol=568 "play"
+input 569 119 "sound" string ""
+end function
+function 120 document=931a5232d60d882e0717c0a572310322 symbol=570 "home_bag"
+input 571 121 "item" string ""
+output 572 122 "home" object=8 none
+end function
+function 445 document=931a5232d60d882e0717c0a572310322 symbol=573 "world_ref"
+output 574 446 "found" object=431 none
+end function
+function 123 document=931a5232d60d882e0717c0a572310322 symbol=575 "pay_gold"
+input 576 124 "delta" i64 0
+output 577 125 "code" i64 0
+end function
+function 126 document=931a5232d60d882e0717c0a572310322 symbol=578 "shift"
+input 579 127 "from" object=8 none
+input 580 128 "index" i64 0
+input 581 129 "count" i64 0
+input 582 130 "to" object=8 none
+input 583 131 "delta" i64 0
+output 584 132 "code" i64 0
+end function
+function 133 document=931a5232d60d882e0717c0a572310322 symbol=585 pure "held"
+input 586 134 "item" string ""
+output 587 135 "count" i64 0
+end function
+function 136 document=931a5232d60d882e0717c0a572310322 symbol=588 "free_key"
+input 589 137 "number" i64 0
+output 590 138 "key" string ""
+end function
+function 139 document=931a5232d60d882e0717c0a572310322 symbol=591 "drop"
+input 592 140 "item" string ""
+input 593 141 "count" i64 0
+input 594 142 "point" vector2 ( 0 0 )
+input 595 143 "death" bool false
+input 596 144 "armed" bool false
+end function
+function 145 document=931a5232d60d882e0717c0a572310322 symbol=597 "show_drop"
+input 865 389 "item" string ""
+input 866 390 "count" i64 0
+input 867 391 "point" vector2 ( 0 0 )
+input 868 392 "key" string ""
+input 869 393 "armed" bool false
+end function
+function 148 document=931a5232d60d882e0717c0a572310322 symbol=603 "respawn_drops"
+end function
+function 149 document=931a5232d60d882e0717c0a572310322 symbol=604 "expire_death_drops"
+end function
+function 150 document=931a5232d60d882e0717c0a572310322 symbol=605 "roll_loot"
+input 606 151 "table" string ""
+input 607 152 "point" vector2 ( 0 0 )
+end function
+function 153 document=931a5232d60d882e0717c0a572310322 symbol=608 "scatter"
+end function
+function 154 document=931a5232d60d882e0717c0a572310322 symbol=609 "strip"
+input 610 155 "slot" string ""
+end function
+function 156 document=931a5232d60d882e0717c0a572310322 symbol=611 "load_copy"
+end function
+function 157 document=931a5232d60d882e0717c0a572310322 symbol=612 "empty_bag"
+input 613 158 "target" object=8 none
+end function
+function 159 document=931a5232d60d882e0717c0a572310322 symbol=614 "frost_burst"
+end function
+function 160 document=931a5232d60d882e0717c0a572310322 symbol=615 "frost_hit"
+input 616 161 "victim" object=0 none
+end function
+function 162 document=931a5232d60d882e0717c0a572310322 symbol=617 "adopt"
+input 618 163 "node" object=0 none
+end function
+function 164 document=931a5232d60d882e0717c0a572310322 symbol=623 "on_items_changed"
+end function
+function 165 document=931a5232d60d882e0717c0a572310322 symbol=624 "on_attribute"
+input 625 166 "attribute" name ""
+input 626 167 "old" f64 0
+input 627 168 "new" f64 0
+input 628 169 "notice_" object=14 none
+end function
+function 170 document=931a5232d60d882e0717c0a572310322 symbol=629 "on_died"
+end function
+function 171 document=931a5232d60d882e0717c0a572310322 symbol=630 "on_node_added"
+input 631 172 "node" object=0 none
+end function
+function 173 document=931a5232d60d882e0717c0a572310322 symbol=632 "on_damaged"
+input 633 174 "physical" f64 0
+input 634 175 "elemental" f64 0
+input 635 176 "heavy" bool false
+input 636 177 "lethal" bool false
+end function
+function 447 document=931a5232d60d882e0717c0a572310322 symbol=637 "on_travel_asked"
+input 638 448 "destination" string ""
+input 639 449 "arrival" enum=432 none
+end function
+function 178 document=931a5232d60d882e0717c0a572310322 symbol=640 "on_travel_finished"
+input 641 179 "destination" string ""
+input 642 180 "arrived" bool false
+end function
+function 450 document=931a5232d60d882e0717c0a572310322 symbol=756 "tend"
+input 757 451 "lying" object=437 none
+input 758 452 "delta" f64 0
+end function
+function 232 document=931a5232d60d882e0717c0a572310322 symbol=767 "_physics_process"
+input 766 233 "delta" f64 0
+end function
+function 394 document=931a5232d60d882e0717c0a572310322 symbol=925 "unlearn"
+input 926 395 "index" i64 0
+input 927 396 "item" string ""
+output 928 397 "used" bool false
+end function
+signal 181 document=931a5232d60d882e0717c0a572310322 symbol=11 "changed"
+end signal
+signal 182 document=931a5232d60d882e0717c0a572310322 symbol=12 "quick_changed"
+end signal
+signal 183 document=931a5232d60d882e0717c0a572310322 symbol=13 "item_used"
+input 14 184 "item" string ""
+end signal
+signal 185 document=931a5232d60d882e0717c0a572310322 symbol=15 "notice"
+input 16 186 "text" string ""
+end signal
+signal 187 document=931a5232d60d882e0717c0a572310322 symbol=643 "picked"
+input 644 188 "item" string ""
+input 645 189 "count" i64 0
+end signal
+end import
+import 190 "ItemTip" document=ca59b83d4231c0a91da7c3444efe95f6 symbol=114 taken
+engine "Control"
+engine "CanvasItem"
+engine "Node"
+engine "Object"
+function 191 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=115 "laid_out"
+end function
+function 192 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=116 "show_item"
+input 117 193 "bag" object=8 none
+input 118 194 "index" i64 0
+input 119 195 "price" string ""
+input 120 196 "compare" string ""
+input 121 197 "anchor" rect2 ( 0 0 0 0 )
+input 406 234 "tint" color ( 0 0 0 1 )
+end function
+function 198 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=122 "hide_tip"
+end function
+end import
+import 241 "UiKit" document=ca59b83d4231c0a91da7c3444efe95f6 library taken
+function 242 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=75 "player_of"
+input 76 243 "from" object=0 none
+output 77 244 "player" object=0 none
+end function
+function 245 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=83 "say"
+input 84 246 "screen" object=0 none
+input 85 247 "text" string ""
+end function
+function 248 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=86 "trade_text"
+input 87 249 "from" object=0 none
+input 88 250 "code" i64 0
+output 89 251 "text" string ""
+end function
+function 252 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=90 "title_of"
+input 91 253 "from" object=0 none
+input 92 254 "item_name" string ""
+output 93 255 "title" string ""
+end function
+function 256 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=97 "alt_held"
+output 98 257 "held" bool false
+end function
+function 258 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=99 "close_screen"
+input 100 259 "from" object=0 none
+end function
+function 260 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=110 "cell_rect"
+input 111 261 "grid" object=7 none
+input 112 262 "index" i64 0
+output 113 263 "area" rect2 ( 0 0 0 0 )
+end function
+function 264 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=209 "kind_word"
+input 210 265 "from" object=0 none
+input 211 266 "kind" enum=235 none
+output 212 267 "word" string ""
+end function
+function 268 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=213 "compare_line"
+input 402 269 "from" object=0 none
+input 403 270 "service" object=22 none
+input 404 271 "item_name" string ""
+output 405 272 "line" string ""
+end function
+function 273 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=220 "price_line"
+input 221 274 "from" object=0 none
+input 222 275 "label" string ""
+input 223 276 "gold" i64 0
+output 224 277 "line" string ""
+end function
+function 398 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=416 "player_parts"
+input 417 399 "screen" object=0 none
+output 418 400 "player" object=0 none
+output 419 401 "bag" object=8 none
+output 420 402 "asc" object=9 none
+output 421 403 "service" object=22 none
+output 422 404 "found" bool false
+end function
+function 405 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=426 "make_tip"
+input 427 406 "screen" object=0 none
+output 428 407 "tip" object=190 none
+end function
+function 408 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=430 "focus_item"
+input 431 409 "tip" object=190 none
+input 432 410 "screen" object=0 none
+input 433 411 "service" object=22 none
+input 434 412 "held" object=8 none
+input 435 413 "index" i64 0
+input 436 414 "grid" object=7 none
+input 437 415 "buying" bool false
+input 438 416 "selling" bool false
+end function
+function 417 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=487 "mark_rarity"
+input 488 418 "target" object=1 none
+input 489 419 "item_name" name ""
+end function
+function 420 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=490 "ui_sound"
+input 491 421 "from" object=0 none
+input 492 422 "id" name ""
+end function
+function 423 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=575 "nav_sound"
+input 576 424 "from" object=0 none
+end function
+end import
+import 430 "DamagePipeline" document=14036bf0a87ab2920426d47544bd1ff6 symbol=70
+import 431 "WorldState" document=6e02c488f361775533de7740148d0b58 symbol=266
+import 437 "Pickup" document=31a74219837317a6ab6f307ba3c9456a symbol=33
+widget 225 "CraftLayout"
+node 1 root Control "Root"
+anchors 0 0 1 1
+on resized 216
+node 2 under=1 Panel "Dim"
+anchors 0 0 1 1
+variation "Dim"
+node 3 under=1 Panel "Window"
+offsets 30 16 930 524
+mouse ignore
+node 4 under=1 NinePatchRect "Frame"
+offsets 26 12 934 528
+texture "" "res://scenes/ui/frame.png"
+mouse ignore
+margins 56 56 56 56
+node 5 under=1 Label "Title"
+offsets 64 30 460 68
+text "Joe's Forge"
+variation "Title"
+node 6 under=1 Label "RecipesTitle"
+offsets 60 80 380 104
+text "Recipes"
+node 7 under=1 Button "Recipe0"
+offsets 60 108 390 150
+hidden
+clip
+on focus_entered 221
+on pressed 222
+node 8 under=1 Button "Recipe1"
+offsets 60 156 390 198
+hidden
+clip
+on focus_entered 221
+on pressed 222
+node 9 under=1 Button "Recipe2"
+offsets 60 204 390 246
+hidden
+clip
+on focus_entered 221
+on pressed 222
+node 10 under=1 Button "Recipe3"
+offsets 60 252 390 294
+hidden
+clip
+on focus_entered 221
+on pressed 222
+node 11 under=1 Button "Recipe4"
+offsets 60 300 390 342
+hidden
+clip
+on focus_entered 221
+on pressed 222
+node 12 under=1 Button "Recipe5"
+offsets 60 348 390 390
+hidden
+clip
+on focus_entered 221
+on pressed 222
+node 13 under=1 TextureRect "ResultIcon"
+offsets 420 108 484 172
+mouse ignore
+node 14 under=1 Label "ResultName"
+offsets 498 112 900 140
+clip
+node 15 under=1 Label "ResultKind"
+offsets 498 142 900 168
+clip
+node 16 under=1 RichTextLabel "Body"
+offsets 420 188 892 370
+mouse ignore
+focus_mode none
+node 17 under=1 Button "Craft"
+offsets 420 384 600 424
+text "Craft"
+on focus_entered 425
+on pressed 224
+node 18 under=1 Button "Close"
+offsets 60 430 180 466
+text "Close"
+focus top 7
+on focus_entered 425
+on pressed 220
+node 19 under=1 Label "Notice"
+offsets 220 476 900 504
+clip
+ids 19
+end widget
+table 286 "ItemInfo" of=278 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=322
+end table
+table 296 "Items" of=287 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=277
+end table
+table 306 "Menus" of=297 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=64
+end table
+table 356 "Recipes" of=340 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=360
+end table
+table 359 "CraftColors" of=357 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=227
+end table
+native 0 class "Node"
+ancestor "Object"
+function 214 revision=10794396973797252549 virtual "_ready"
+end function
+function 334 revision=5540005163254110405 "add_child"
+input 331 331 "node" object=0 none required
+input 332 332 "force_readable_name" bool false optional
+input 333 333 "internal" enum=327 @328 optional
+end function
+function 363 revision=16982952530072454995 pure "get_node_or_null"
+input 361 361 "path" path ""
+output 362 362 "result" object=0 none
+end function
+end native
+native 1 class "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 368 revision=7167197599170756736 "grab_focus"
+input 367 367 "hide_focus" bool false optional
+end function
+function 380 revision=14443515218256169987 pure "has_focus"
+input 378 378 "ignore_hidden_focus" bool false optional
+output 379 379 "result" bool false
+end function
+end native
+native 2 class "Label"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 377 revision=5191575881123329058 mutable "text" "get_text" "set_text" string ""
+end native
+native 3 class "Button"
+ancestor "BaseButton"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 364 revision=5191575881123329058 mutable "text" "get_text" "set_text" string ""
+end native
+native 4 class "RichTextLabel"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 386 revision=5191575881123329058 mutable "text" "get_text" "set_text" string ""
+end native
+native 5 class "TextureRect"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 381 revision=7137407198061874656 mutable "texture" "get_texture" "set_texture" object=13 none
+end native
+native 6 class "Panel"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 7 script "ItemGrid" "" "" "Control"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 8 script "ItemBag" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 385 revision=14137503450952330474 pure "count_of"
+input 383 383 "name" name ""
+output 384 384 "result" i64 0
+end function
+end native
+native 9 script "AbilitySystemComponent" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 371 revision=4384967352864494274 pure "get_attribute"
+input 369 369 "name" name ""
+output 370 370 "result" f64 0
+end function
+end native
+native 10 class "SceneTree"
+ancestor "MainLoop"
+ancestor "Object"
+end native
+native 11 class counted "PackedScene"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+function 326 revision=10570345039749454118 "instantiate"
+input 324 324 "edit_state" enum=319 @320 optional
+output 325 325 "result" object=0 none
+end function
+end native
+native 12 class counted "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 13 class counted "Texture2D"
+ancestor "Texture"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+requires readonly "_get_height"
+requires readonly "_get_width"
+end native
+native 14 script counted "GasNotice" "" "" "RefCounted"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 307 singleton "ResourceLoader"
+ancestor "Object"
+function 318 revision=16506022907175941136 "load"
+input 314 314 "path" string ""
+input 315 315 "type_hint" string "" optional
+input 316 316 "cache_mode" enum=308 @310 optional
+output 317 317 "result" object=12 none
+end function
+end native
+native 335 class "Object"
+function 339 revision=16042628876366826087 pure "tr"
+input 336 336 "message" name ""
+input 337 337 "context" name "" optional
+output 338 338 "result" string ""
+end function
+end native
+native 365 class "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 366 revision=11095226073150509194 mutable "visible" "is_visible" "set_visible" bool false
+variable 382 revision=17125499450230949597 mutable "self_modulate" "get_self_modulate" "set_self_modulate" color ( 0 0 0 1 )
+end native
+native 372 builtin "String"
+function 376 revision=10387111195442801184 static "num"
+input 373 373 "number" f64 0
+input 374 374 "decimals" i64 -1 optional
+output 375 375 "result" string ""
+end function
+end native
+native 387 class "BaseButton"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 388 revision=17275801821921966765 mutable "disabled" "is_disabled" "set_disabled" bool false
+end native
+native 426 class "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 427 class "Area2D"
+ancestor "CollisionObject2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 428 class counted "RandomNumberGenerator"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 429 class "AudioStreamPlayer"
+ancestor "Node"
+ancestor "Object"
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 4 "CraftScreen.close_action"
+counters nodes=3 edges=1 frames=0
+node 0 entry=205 character
+node 2 return=205 character with p204  string ""
+edge 1 0.next -> 2.enter
+layout
+place 0 80 120
+place 2 260 0
+end graph
+graph 3 "CraftScreen.can_cancel"
+counters nodes=3 edges=1 frames=0
+node 0 entry=203 character
+node 2 return=203 character with p202  bool true
+edge 1 0.next -> 2.enter
+layout
+place 0 80 120
+place 2 260 0
+end graph
+graph 2 "CraftScreen.screen_closed"
+counters nodes=3 edges=2 frames=0
+node 0 entry=201 character
+node 1 this:199 character
+node 2 call=420 character with p422  name "ui_close"
+edge 1 1.value -> 2.p421
+edge 2 0.next -> 2.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+end graph
+graph 1 "CraftScreen.screen_opened"
+counters nodes=546 edges=750 frames=0
+node 0 entry=200 character
+node 416 get=209 character
+node 417 connect=181:217 character
+node 418 get=209 character
+node 419 connect=185:218 character
+node 420 get=207 character
+node 421 call=363 character with p361  path "Stash/Bag"
+node 422 cast:0:8 character
+node 423 do:error character with #0  string "UI: not found: player Stash/Bag"
+node 424 set=211 character
+node 425 get=207 character
+node 426 call=363 character with p361  path "Storage/Bag"
+node 427 cast:0:8 character
+node 428 do:error character with #0  string "UI: not found: player Storage/Bag"
+node 429 set=212 character
+node 430 rows=356 character
+node 431 length:list:string character
+node 432 relate:greater:i64 character with right  i64 6
+node 433 branch character
+node 434 do:error character with #0  string "UI: there are more recipes than buttons to show them"
+node 435 length:list:string character
+node 436 relate:greater:i64 character with right  i64 0
+node 437 branch character
+node 438 element:list:string character with index  i64 0
+node 439 row=356 character
+node 440 break=340 character
+node 441 this:199 character
+node 442 call=252 character
+node 443 do:get-node:3 character with #0  path "Recipe0"
+node 444 do:error character with #0  string "UI: missing control Recipe0"
+node 445 set=364 character
+node 446 do:get-node:3 character with #0  path "Recipe0"
+node 447 do:error character with #0  string "UI: missing control Recipe0"
+node 448 set=366 character with value  bool true
+node 449 length:list:string character
+node 450 relate:greater:i64 character with right  i64 1
+node 451 branch character
+node 452 element:list:string character with index  i64 1
+node 453 row=356 character
+node 454 break=340 character
+node 455 this:199 character
+node 456 call=252 character
+node 457 do:get-node:3 character with #0  path "Recipe1"
+node 458 do:error character with #0  string "UI: missing control Recipe1"
+node 459 set=364 character
+node 460 do:get-node:3 character with #0  path "Recipe1"
+node 461 do:error character with #0  string "UI: missing control Recipe1"
+node 462 set=366 character with value  bool true
+node 463 length:list:string character
+node 464 relate:greater:i64 character with right  i64 2
+node 465 branch character
+node 466 element:list:string character with index  i64 2
+node 467 row=356 character
+node 468 break=340 character
+node 469 this:199 character
+node 470 call=252 character
+node 471 do:get-node:3 character with #0  path "Recipe2"
+node 472 do:error character with #0  string "UI: missing control Recipe2"
+node 473 set=364 character
+node 474 do:get-node:3 character with #0  path "Recipe2"
+node 475 do:error character with #0  string "UI: missing control Recipe2"
+node 476 set=366 character with value  bool true
+node 477 length:list:string character
+node 478 relate:greater:i64 character with right  i64 3
+node 479 branch character
+node 480 element:list:string character with index  i64 3
+node 481 row=356 character
+node 482 break=340 character
+node 483 this:199 character
+node 484 call=252 character
+node 485 do:get-node:3 character with #0  path "Recipe3"
+node 486 do:error character with #0  string "UI: missing control Recipe3"
+node 487 set=364 character
+node 488 do:get-node:3 character with #0  path "Recipe3"
+node 489 do:error character with #0  string "UI: missing control Recipe3"
+node 490 set=366 character with value  bool true
+node 491 length:list:string character
+node 492 relate:greater:i64 character with right  i64 4
+node 493 branch character
+node 494 element:list:string character with index  i64 4
+node 495 row=356 character
+node 496 break=340 character
+node 497 this:199 character
+node 498 call=252 character
+node 499 do:get-node:3 character with #0  path "Recipe4"
+node 500 do:error character with #0  string "UI: missing control Recipe4"
+node 501 set=364 character
+node 502 do:get-node:3 character with #0  path "Recipe4"
+node 503 do:error character with #0  string "UI: missing control Recipe4"
+node 504 set=366 character with value  bool true
+node 505 length:list:string character
+node 506 relate:greater:i64 character with right  i64 5
+node 507 branch character
+node 508 element:list:string character with index  i64 5
+node 509 row=356 character
+node 510 break=340 character
+node 511 this:199 character
+node 512 call=252 character
+node 513 do:get-node:3 character with #0  path "Recipe5"
+node 514 do:error character with #0  string "UI: missing control Recipe5"
+node 515 set=364 character
+node 516 do:get-node:3 character with #0  path "Recipe5"
+node 517 do:error character with #0  string "UI: missing control Recipe5"
+node 518 set=366 character with value  bool true
+node 519 element:list:string character with index  i64 0
+node 520 set=213 character
+node 521 call=217 character
+node 522 do:get-node:3 character with #0  path "Recipe0"
+node 523 do:error character with #0  string "UI: missing control Recipe0"
+node 524 call=368 character with p367  bool false
+node 525 call=398 character
+node 526 this:199 character
+node 527 set=207 character
+node 528 set=208 character
+node 529 set=210 character
+node 530 set=209 character
+node 531 branch character
+node 532 this:199 character
+node 533 call=420 character with p422  name "ui_open"
+node 534 to-name:string character
+node 535 call=417 character
+node 536 to-name:string character
+node 537 call=417 character
+node 538 to-name:string character
+node 539 call=417 character
+node 540 to-name:string character
+node 541 call=417 character
+node 542 to-name:string character
+node 543 call=417 character
+node 544 to-name:string character
+node 545 call=417 character
+edge 543 417.next -> 419.enter
+edge 544 419.next -> 422.enter
+edge 545 422.false -> 423.enter
+edge 546 422.next -> 424.enter
+edge 547 424.next -> 427.enter
+edge 548 427.false -> 428.enter
+edge 549 427.next -> 429.enter
+edge 550 429.next -> 433.enter
+edge 551 433.true -> 434.enter
+edge 552 434.next -> 437.enter
+edge 553 433.false -> 437.enter
+edge 554 437.true -> 442.enter
+edge 555 442.next -> 443.enter
+edge 556 443.false -> 444.enter
+edge 557 443.next -> 445.enter
+edge 558 445.next -> 446.enter
+edge 559 446.false -> 447.enter
+edge 560 446.next -> 448.enter
+edge 562 437.false -> 451.enter
+edge 563 451.true -> 456.enter
+edge 564 456.next -> 457.enter
+edge 565 457.false -> 458.enter
+edge 566 457.next -> 459.enter
+edge 567 459.next -> 460.enter
+edge 568 460.false -> 461.enter
+edge 569 460.next -> 462.enter
+edge 571 451.false -> 465.enter
+edge 572 465.true -> 470.enter
+edge 573 470.next -> 471.enter
+edge 574 471.false -> 472.enter
+edge 575 471.next -> 473.enter
+edge 576 473.next -> 474.enter
+edge 577 474.false -> 475.enter
+edge 578 474.next -> 476.enter
+edge 580 465.false -> 479.enter
+edge 581 479.true -> 484.enter
+edge 582 484.next -> 485.enter
+edge 583 485.false -> 486.enter
+edge 584 485.next -> 487.enter
+edge 585 487.next -> 488.enter
+edge 586 488.false -> 489.enter
+edge 587 488.next -> 490.enter
+edge 589 479.false -> 493.enter
+edge 590 493.true -> 498.enter
+edge 591 498.next -> 499.enter
+edge 592 499.false -> 500.enter
+edge 593 499.next -> 501.enter
+edge 594 501.next -> 502.enter
+edge 595 502.false -> 503.enter
+edge 596 502.next -> 504.enter
+edge 598 493.false -> 507.enter
+edge 599 507.true -> 512.enter
+edge 600 512.next -> 513.enter
+edge 601 513.false -> 514.enter
+edge 602 513.next -> 515.enter
+edge 603 515.next -> 516.enter
+edge 604 516.false -> 517.enter
+edge 605 516.next -> 518.enter
+edge 607 507.false -> 520.enter
+edge 608 520.next -> 521.enter
+edge 609 521.next -> 522.enter
+edge 610 522.false -> 523.enter
+edge 611 522.next -> 524.enter
+edge 625 416.value -> 417.target
+edge 626 418.value -> 419.target
+edge 627 420.value -> 421.target
+edge 628 421.p362 -> 422.value
+edge 629 422.result -> 424.value
+edge 630 425.value -> 426.target
+edge 631 426.p362 -> 427.value
+edge 632 427.result -> 429.value
+edge 633 430.result -> 431.value
+edge 634 431.result -> 432.left
+edge 635 432.result -> 433.condition
+edge 636 430.result -> 435.value
+edge 637 435.result -> 436.left
+edge 638 436.result -> 437.condition
+edge 639 430.result -> 438.value
+edge 640 438.item -> 439.value
+edge 641 439.result -> 440.value
+edge 642 441.value -> 442.p253
+edge 643 440.p341 -> 442.p254
+edge 644 442.p255 -> 445.value
+edge 645 443.#0 -> 445.target
+edge 646 446.#0 -> 448.target
+edge 647 430.result -> 449.value
+edge 648 449.result -> 450.left
+edge 649 450.result -> 451.condition
+edge 650 430.result -> 452.value
+edge 651 452.item -> 453.value
+edge 652 453.result -> 454.value
+edge 653 455.value -> 456.p253
+edge 654 454.p341 -> 456.p254
+edge 655 456.p255 -> 459.value
+edge 656 457.#0 -> 459.target
+edge 657 460.#0 -> 462.target
+edge 658 430.result -> 463.value
+edge 659 463.result -> 464.left
+edge 660 464.result -> 465.condition
+edge 661 430.result -> 466.value
+edge 662 466.item -> 467.value
+edge 663 467.result -> 468.value
+edge 664 469.value -> 470.p253
+edge 665 468.p341 -> 470.p254
+edge 666 470.p255 -> 473.value
+edge 667 471.#0 -> 473.target
+edge 668 474.#0 -> 476.target
+edge 669 430.result -> 477.value
+edge 670 477.result -> 478.left
+edge 671 478.result -> 479.condition
+edge 672 430.result -> 480.value
+edge 673 480.item -> 481.value
+edge 674 481.result -> 482.value
+edge 675 483.value -> 484.p253
+edge 676 482.p341 -> 484.p254
+edge 677 484.p255 -> 487.value
+edge 678 485.#0 -> 487.target
+edge 679 488.#0 -> 490.target
+edge 680 430.result -> 491.value
+edge 681 491.result -> 492.left
+edge 682 492.result -> 493.condition
+edge 683 430.result -> 494.value
+edge 684 494.item -> 495.value
+edge 685 495.result -> 496.value
+edge 686 497.value -> 498.p253
+edge 687 496.p341 -> 498.p254
+edge 688 498.p255 -> 501.value
+edge 689 499.#0 -> 501.target
+edge 690 502.#0 -> 504.target
+edge 691 430.result -> 505.value
+edge 692 505.result -> 506.left
+edge 693 506.result -> 507.condition
+edge 694 430.result -> 508.value
+edge 695 508.item -> 509.value
+edge 696 509.result -> 510.value
+edge 697 511.value -> 512.p253
+edge 698 510.p341 -> 512.p254
+edge 699 512.p255 -> 515.value
+edge 700 513.#0 -> 515.target
+edge 701 516.#0 -> 518.target
+edge 702 430.result -> 519.value
+edge 703 519.item -> 520.value
+edge 704 522.#0 -> 524.target
+edge 706 526.value -> 525.p399
+edge 707 525.next -> 527.enter
+edge 708 525.p400 -> 527.value
+edge 709 527.next -> 528.enter
+edge 710 525.p401 -> 528.value
+edge 711 528.next -> 529.enter
+edge 712 525.p402 -> 529.value
+edge 713 529.next -> 530.enter
+edge 714 525.p403 -> 530.value
+edge 715 530.next -> 531.enter
+edge 716 525.p404 -> 531.condition
+edge 717 531.true -> 417.enter
+edge 718 532.value -> 533.p421
+edge 719 0.next -> 533.enter
+edge 720 533.next -> 525.enter
+edge 721 440.p341 -> 534.value
+edge 722 534.result -> 535.p419
+edge 723 446.#0 -> 535.p418
+edge 724 448.next -> 535.enter
+edge 725 535.next -> 451.enter
+edge 726 454.p341 -> 536.value
+edge 727 536.result -> 537.p419
+edge 728 460.#0 -> 537.p418
+edge 729 462.next -> 537.enter
+edge 730 537.next -> 465.enter
+edge 731 468.p341 -> 538.value
+edge 732 538.result -> 539.p419
+edge 733 474.#0 -> 539.p418
+edge 734 476.next -> 539.enter
+edge 735 539.next -> 479.enter
+edge 736 482.p341 -> 540.value
+edge 737 540.result -> 541.p419
+edge 738 488.#0 -> 541.p418
+edge 739 490.next -> 541.enter
+edge 740 541.next -> 493.enter
+edge 741 496.p341 -> 542.value
+edge 742 542.result -> 543.p419
+edge 743 502.#0 -> 543.p418
+edge 744 504.next -> 543.enter
+edge 745 543.next -> 507.enter
+edge 746 510.p341 -> 544.value
+edge 747 544.result -> 545.p419
+edge 748 516.#0 -> 545.p418
+edge 749 518.next -> 545.enter
+edge 750 545.next -> 520.enter
+layout
+place 0 80 120
+place 416 520 540
+place 417 780 540
+place 418 1040 540
+place 419 1300 540
+place 420 1560 540
+place 421 1820 540
+place 422 260 720
+place 423 520 720
+place 424 780 720
+place 425 1040 720
+place 426 1300 720
+place 427 1560 720
+place 428 1820 720
+place 429 260 900
+place 430 520 900
+place 431 780 900
+place 432 1040 900
+place 433 1300 900
+place 434 1560 900
+place 435 1820 900
+place 436 260 1080
+place 437 520 1080
+place 438 780 1080
+place 439 1040 1080
+place 440 1300 1080
+place 441 1560 1080
+place 442 1820 1080
+place 443 260 1260
+place 444 520 1260
+place 445 780 1260
+place 446 1040 1260
+place 447 1300 1260
+place 448 1560 1260
+place 449 1820 1260
+place 450 260 1440
+place 451 520 1440
+place 452 780 1440
+place 453 1040 1440
+place 454 1300 1440
+place 455 1560 1440
+place 456 1820 1440
+place 457 260 1620
+place 458 520 1620
+place 459 780 1620
+place 460 1040 1620
+place 461 1300 1620
+place 462 1560 1620
+place 463 1820 1620
+place 464 260 1800
+place 465 520 1800
+place 466 780 1800
+place 467 1040 1800
+place 468 1300 1800
+place 469 1560 1800
+place 470 1820 1800
+place 471 260 1980
+place 472 520 1980
+place 473 780 1980
+place 474 1040 1980
+place 475 1300 1980
+place 476 1560 1980
+place 477 1820 1980
+place 478 260 2160
+place 479 520 2160
+place 480 780 2160
+place 481 1040 2160
+place 482 1300 2160
+place 483 1560 2160
+place 484 1820 2160
+place 485 260 2340
+place 486 520 2340
+place 487 780 2340
+place 488 1040 2340
+place 489 1300 2340
+place 490 1560 2340
+place 491 1820 2340
+place 492 260 2520
+place 493 520 2520
+place 494 780 2520
+place 495 1040 2520
+place 496 1300 2520
+place 497 1560 2520
+place 498 1820 2520
+place 499 260 2700
+place 500 520 2700
+place 501 780 2700
+place 502 1040 2700
+place 503 1300 2700
+place 504 1560 2700
+place 505 1820 2700
+place 506 260 2880
+place 507 520 2880
+place 508 780 2880
+place 509 1040 2880
+place 510 1300 2880
+place 511 1560 2880
+place 512 1820 2880
+place 513 260 3060
+place 514 520 3060
+place 515 780 3060
+place 516 1040 3060
+place 517 1300 3060
+place 518 1560 3060
+place 519 1820 3060
+place 520 260 3240
+place 521 520 3240
+place 522 780 3240
+place 523 1040 3240
+place 524 1300 3240
+place 525 600 700
+place 526 600 900
+place 527 600 900
+place 528 600 900
+place 529 600 900
+place 530 600 900
+place 531 600 900
+place 532 0 0
+place 533 0 0
+place 534 0 0
+place 535 0 0
+place 536 0 0
+place 537 0 0
+place 538 0 0
+place 539 0 0
+place 540 0 0
+place 541 0 0
+place 542 0 0
+place 543 0 0
+place 544 0 0
+place 545 0 0
+end graph
+graph 5 "CraftScreen._ready"
+counters nodes=48 edges=72 frames=0
+node 0 entry=215 character
+node 45 call=405 character
+node 46 this:199 character
+node 47 set=206 character
+edge 69 0.next -> 45.enter
+edge 70 46.value -> 45.p406
+edge 71 45.next -> 47.enter
+edge 72 45.p407 -> 47.value
+layout
+place 0 80 120
+place 45 600 700
+place 46 600 900
+place 47 600 900
+end graph
+graph 6 "CraftScreen.laid_out"
+counters nodes=1 edges=0 frames=0
+node 0 entry=216 character
+layout
+place 0 80 120
+end graph
+graph 7 "CraftScreen.refresh"
+counters nodes=32 edges=37 frames=0
+node 0 entry=217 character
+node 31 call=223 character
+edge 37 0.next -> 31.enter
+layout
+place 0 80 120
+place 31 260 0
+end graph
+graph 8 "CraftScreen.on_notice"
+counters nodes=17 edges=20 frames=0
+node 0 entry=218 character
+node 13 to-name:string character
+node 14 call=339 character with p337  name ""
+node 15 this:199 character
+node 16 call=245 character
+edge 16 0.next -> 16.enter
+edge 17 0.p219 -> 13.value
+edge 18 13.result -> 14.p336
+edge 19 15.value -> 16.p246
+edge 20 14.p338 -> 16.p247
+layout
+place 0 80 120
+place 13 260 0
+place 14 520 0
+place 15 780 0
+place 16 1040 0
+end graph
+graph 9 "CraftScreen.close"
+counters nodes=9 edges=8 frames=0
+node 0 entry=220 character
+node 7 this:199 character
+node 8 call=258 character
+edge 7 0.next -> 8.enter
+edge 8 7.value -> 8.p259
+layout
+place 0 80 120
+place 7 260 0
+place 8 520 0
+end graph
+graph 10 "CraftScreen.recipe_focused"
+counters nodes=155 edges=223 frames=0
+node 0 entry=221 character
+node 115 rows=356 character
+node 116 do:get-node:3 character with #0  path "Recipe0"
+node 117 do:error character with #0  string "UI: missing control Recipe0"
+node 118 call=380 character with p378  bool false
+node 119 branch character
+node 120 element:list:string character with index  i64 0
+node 121 set=213 character
+node 122 do:get-node:3 character with #0  path "Recipe1"
+node 123 do:error character with #0  string "UI: missing control Recipe1"
+node 124 call=380 character with p378  bool false
+node 125 branch character
+node 126 element:list:string character with index  i64 1
+node 127 set=213 character
+node 128 do:get-node:3 character with #0  path "Recipe2"
+node 129 do:error character with #0  string "UI: missing control Recipe2"
+node 130 call=380 character with p378  bool false
+node 131 branch character
+node 132 element:list:string character with index  i64 2
+node 133 set=213 character
+node 134 do:get-node:3 character with #0  path "Recipe3"
+node 135 do:error character with #0  string "UI: missing control Recipe3"
+node 136 call=380 character with p378  bool false
+node 137 branch character
+node 138 element:list:string character with index  i64 3
+node 139 set=213 character
+node 140 do:get-node:3 character with #0  path "Recipe4"
+node 141 do:error character with #0  string "UI: missing control Recipe4"
+node 142 call=380 character with p378  bool false
+node 143 branch character
+node 144 element:list:string character with index  i64 4
+node 145 set=213 character
+node 146 do:get-node:3 character with #0  path "Recipe5"
+node 147 do:error character with #0  string "UI: missing control Recipe5"
+node 148 call=380 character with p378  bool false
+node 149 branch character
+node 150 element:list:string character with index  i64 5
+node 151 set=213 character
+node 152 call=223 character
+node 153 this:199 character
+node 154 call=423 character
+edge 167 116.false -> 117.enter
+edge 168 116.next -> 119.enter
+edge 169 119.true -> 121.enter
+edge 170 121.next -> 122.enter
+edge 171 119.false -> 122.enter
+edge 172 122.false -> 123.enter
+edge 173 122.next -> 125.enter
+edge 174 125.true -> 127.enter
+edge 175 127.next -> 128.enter
+edge 176 125.false -> 128.enter
+edge 177 128.false -> 129.enter
+edge 178 128.next -> 131.enter
+edge 179 131.true -> 133.enter
+edge 180 133.next -> 134.enter
+edge 181 131.false -> 134.enter
+edge 182 134.false -> 135.enter
+edge 183 134.next -> 137.enter
+edge 184 137.true -> 139.enter
+edge 185 139.next -> 140.enter
+edge 186 137.false -> 140.enter
+edge 187 140.false -> 141.enter
+edge 188 140.next -> 143.enter
+edge 189 143.true -> 145.enter
+edge 190 145.next -> 146.enter
+edge 191 143.false -> 146.enter
+edge 192 146.false -> 147.enter
+edge 193 146.next -> 149.enter
+edge 194 149.true -> 151.enter
+edge 195 151.next -> 152.enter
+edge 196 149.false -> 152.enter
+edge 197 116.#0 -> 118.target
+edge 198 118.p379 -> 119.condition
+edge 199 115.result -> 120.value
+edge 200 120.item -> 121.value
+edge 201 122.#0 -> 124.target
+edge 202 124.p379 -> 125.condition
+edge 203 115.result -> 126.value
+edge 204 126.item -> 127.value
+edge 205 128.#0 -> 130.target
+edge 206 130.p379 -> 131.condition
+edge 207 115.result -> 132.value
+edge 208 132.item -> 133.value
+edge 209 134.#0 -> 136.target
+edge 210 136.p379 -> 137.condition
+edge 211 115.result -> 138.value
+edge 212 138.item -> 139.value
+edge 213 140.#0 -> 142.target
+edge 214 142.p379 -> 143.condition
+edge 215 115.result -> 144.value
+edge 216 144.item -> 145.value
+edge 217 146.#0 -> 148.target
+edge 218 148.p379 -> 149.condition
+edge 219 115.result -> 150.value
+edge 220 150.item -> 151.value
+edge 221 153.value -> 154.p424
+edge 222 0.next -> 154.enter
+edge 223 154.next -> 116.enter
+layout
+place 0 80 120
+place 115 260 0
+place 116 520 0
+place 117 780 0
+place 118 1040 0
+place 119 1300 0
+place 120 1560 0
+place 121 1820 0
+place 122 260 180
+place 123 520 180
+place 124 780 180
+place 125 1040 180
+place 126 1300 180
+place 127 1560 180
+place 128 1820 180
+place 129 260 360
+place 130 520 360
+place 131 780 360
+place 132 1040 360
+place 133 1300 360
+place 134 1560 360
+place 135 1820 360
+place 136 260 540
+place 137 520 540
+place 138 780 540
+place 139 1040 540
+place 140 1300 540
+place 141 1560 540
+place 142 1820 540
+place 143 260 720
+place 144 520 720
+place 145 780 720
+place 146 1040 720
+place 147 1300 720
+place 148 1560 720
+place 149 1820 720
+place 150 260 900
+place 151 520 900
+place 152 780 900
+place 153 200 420
+place 154 200 300
+end graph
+graph 11 "CraftScreen.recipe_pressed"
+counters nodes=167 edges=238 frames=0
+node 0 entry=222 character
+node 124 rows=356 character
+node 125 do:get-node:3 character with #0  path "Recipe0"
+node 126 do:error character with #0  string "UI: missing control Recipe0"
+node 127 call=380 character with p378  bool false
+node 128 branch character
+node 129 element:list:string character with index  i64 0
+node 130 set=213 character
+node 131 do:get-node:3 character with #0  path "Recipe1"
+node 132 do:error character with #0  string "UI: missing control Recipe1"
+node 133 call=380 character with p378  bool false
+node 134 branch character
+node 135 element:list:string character with index  i64 1
+node 136 set=213 character
+node 137 do:get-node:3 character with #0  path "Recipe2"
+node 138 do:error character with #0  string "UI: missing control Recipe2"
+node 139 call=380 character with p378  bool false
+node 140 branch character
+node 141 element:list:string character with index  i64 2
+node 142 set=213 character
+node 143 do:get-node:3 character with #0  path "Recipe3"
+node 144 do:error character with #0  string "UI: missing control Recipe3"
+node 145 call=380 character with p378  bool false
+node 146 branch character
+node 147 element:list:string character with index  i64 3
+node 148 set=213 character
+node 149 do:get-node:3 character with #0  path "Recipe4"
+node 150 do:error character with #0  string "UI: missing control Recipe4"
+node 151 call=380 character with p378  bool false
+node 152 branch character
+node 153 element:list:string character with index  i64 4
+node 154 set=213 character
+node 155 do:get-node:3 character with #0  path "Recipe5"
+node 156 do:error character with #0  string "UI: missing control Recipe5"
+node 157 call=380 character with p378  bool false
+node 158 branch character
+node 159 element:list:string character with index  i64 5
+node 160 set=213 character
+node 161 call=223 character
+node 162 do:get-node:3 character with #0  path "Craft"
+node 163 do:error character with #0  string "UI: missing control Craft"
+node 164 call=368 character with p367  bool false
+node 165 this:199 character
+node 166 call=420 character with p422  name "ui_confirm"
+edge 178 0.next -> 125.enter
+edge 179 125.false -> 126.enter
+edge 180 125.next -> 128.enter
+edge 181 128.true -> 130.enter
+edge 182 130.next -> 131.enter
+edge 183 128.false -> 131.enter
+edge 184 131.false -> 132.enter
+edge 185 131.next -> 134.enter
+edge 186 134.true -> 136.enter
+edge 187 136.next -> 137.enter
+edge 188 134.false -> 137.enter
+edge 189 137.false -> 138.enter
+edge 190 137.next -> 140.enter
+edge 191 140.true -> 142.enter
+edge 192 142.next -> 143.enter
+edge 193 140.false -> 143.enter
+edge 194 143.false -> 144.enter
+edge 195 143.next -> 146.enter
+edge 196 146.true -> 148.enter
+edge 197 148.next -> 149.enter
+edge 198 146.false -> 149.enter
+edge 199 149.false -> 150.enter
+edge 200 149.next -> 152.enter
+edge 201 152.true -> 154.enter
+edge 202 154.next -> 155.enter
+edge 203 152.false -> 155.enter
+edge 204 155.false -> 156.enter
+edge 205 155.next -> 158.enter
+edge 206 158.true -> 160.enter
+edge 207 160.next -> 161.enter
+edge 208 158.false -> 161.enter
+edge 209 161.next -> 162.enter
+edge 210 162.false -> 163.enter
+edge 211 162.next -> 164.enter
+edge 212 125.#0 -> 127.target
+edge 213 127.p379 -> 128.condition
+edge 214 124.result -> 129.value
+edge 215 129.item -> 130.value
+edge 216 131.#0 -> 133.target
+edge 217 133.p379 -> 134.condition
+edge 218 124.result -> 135.value
+edge 219 135.item -> 136.value
+edge 220 137.#0 -> 139.target
+edge 221 139.p379 -> 140.condition
+edge 222 124.result -> 141.value
+edge 223 141.item -> 142.value
+edge 224 143.#0 -> 145.target
+edge 225 145.p379 -> 146.condition
+edge 226 124.result -> 147.value
+edge 227 147.item -> 148.value
+edge 228 149.#0 -> 151.target
+edge 229 151.p379 -> 152.condition
+edge 230 124.result -> 153.value
+edge 231 153.item -> 154.value
+edge 232 155.#0 -> 157.target
+edge 233 157.p379 -> 158.condition
+edge 234 124.result -> 159.value
+edge 235 159.item -> 160.value
+edge 236 162.#0 -> 164.target
+edge 237 165.value -> 166.p421
+edge 238 164.next -> 166.enter
+layout
+place 0 80 120
+place 124 260 0
+place 125 520 0
+place 126 780 0
+place 127 1040 0
+place 128 1300 0
+place 129 1560 0
+place 130 1820 0
+place 131 260 180
+place 132 520 180
+place 133 780 180
+place 134 1040 180
+place 135 1300 180
+place 136 1560 180
+place 137 1820 180
+place 138 260 360
+place 139 520 360
+place 140 780 360
+place 141 1040 360
+place 142 1300 360
+place 143 1560 360
+place 144 1820 360
+place 145 260 540
+place 146 520 540
+place 147 780 540
+place 148 1040 540
+place 149 1300 540
+place 150 1560 540
+place 151 1820 540
+place 152 260 720
+place 153 520 720
+place 154 780 720
+place 155 1040 720
+place 156 1300 720
+place 157 1560 720
+place 158 1820 720
+place 159 260 900
+place 160 520 900
+place 161 780 900
+place 162 1040 900
+place 163 1300 900
+place 164 1560 900
+place 165 2000 420
+place 166 2000 300
+end graph
+graph 12 "CraftScreen.show_recipe"
+counters nodes=931 edges=636 frames=0
+node 0 entry=223 character
+node 697 get=213 character
+node 698 row=356 character
+node 699 break=340 character
+node 700 branch character
+node 701 return=223 character
+node 702 get=209 character
+node 703 call=103 character
+node 704 same:string character with right  string ""
+node 705 branch character
+node 706 call=318 character with p315  string ""
+node 707 cast:12:13 character
+node 708 do:error character with #0  string "UI: not found: item picture"
+node 709 do:get-node:5 character with #0  path "ResultIcon"
+node 710 do:error character with #0  string "UI: missing control ResultIcon"
+node 711 set=381 character
+node 712 this:199 character
+node 713 call=252 character
+node 714 do:get-node:2 character with #0  path "ResultName"
+node 715 do:error character with #0  string "UI: missing control ResultName"
+node 716 set=377 character
+node 717 get=209 character
+node 718 call=106 character
+node 719 do:get-node:2 character with #0  path "ResultName"
+node 720 do:error character with #0  string "UI: missing control ResultName"
+node 721 set=382 character
+node 722 row=286 character
+node 723 break=278 character
+node 724 this:199 character
+node 725 call=264 character
+node 726 relate:greater:i64 character with right  i64 1
+node 727 show:i64 character
+node 728 concatenate:string character with right  string "  x"
+node 729 concatenate:string character
+node 730 select:string character
+node 731 do:get-node:2 character with #0  path "ResultKind"
+node 732 do:error character with #0  string "UI: missing control ResultKind"
+node 733 set=377 character
+node 734 to-name:string character
+node 735 call=339 character with p337  name ""
+node 736 concatenate:string character with right  string "\n"
+node 737 set=360 character
+node 738 same:string character with right  string ""
+node 739 branch character
+node 740 to-name:string character
+node 741 get=208 character
+node 742 call=385 character
+node 743 get=211 character
+node 744 call=385 character
+node 745 add-i64 character
+node 746 get=212 character
+node 747 call=385 character
+node 748 add-i64 character
+node 749 relate:greater-equal:i64 character
+node 750 select:string character with true  string "enough" with false  string "short"
+node 751 row=359 character
+node 752 break=357 character
+node 753 this:199 character
+node 754 call=252 character
+node 755 get=360 character
+node 756 show:i64 character
+node 757 show:i64 character
+node 758 concatenate:string character with right  string "\n[color="
+node 759 concatenate:string character
+node 760 concatenate:string character with right  string "]"
+node 761 concatenate:string character
+node 762 concatenate:string character with right  string "  "
+node 763 concatenate:string character
+node 764 concatenate:string character with right  string " / "
+node 765 concatenate:string character
+node 766 concatenate:string character with right  string "[/color]"
+node 767 set=360 character
+node 768 same:string character with right  string ""
+node 769 branch character
+node 770 to-name:string character
+node 771 get=208 character
+node 772 call=385 character
+node 773 get=211 character
+node 774 call=385 character
+node 775 add-i64 character
+node 776 get=212 character
+node 777 call=385 character
+node 778 add-i64 character
+node 779 relate:greater-equal:i64 character
+node 780 select:string character with true  string "enough" with false  string "short"
+node 781 row=359 character
+node 782 break=357 character
+node 783 this:199 character
+node 784 call=252 character
+node 785 get=360 character
+node 786 show:i64 character
+node 787 show:i64 character
+node 788 concatenate:string character with right  string "\n[color="
+node 789 concatenate:string character
+node 790 concatenate:string character with right  string "]"
+node 791 concatenate:string character
+node 792 concatenate:string character with right  string "  "
+node 793 concatenate:string character
+node 794 concatenate:string character with right  string " / "
+node 795 concatenate:string character
+node 796 concatenate:string character with right  string "[/color]"
+node 797 set=360 character
+node 798 same:string character with right  string ""
+node 799 branch character
+node 800 to-name:string character
+node 801 get=208 character
+node 802 call=385 character
+node 803 get=211 character
+node 804 call=385 character
+node 805 add-i64 character
+node 806 get=212 character
+node 807 call=385 character
+node 808 add-i64 character
+node 809 relate:greater-equal:i64 character
+node 810 select:string character with true  string "enough" with false  string "short"
+node 811 row=359 character
+node 812 break=357 character
+node 813 this:199 character
+node 814 call=252 character
+node 815 get=360 character
+node 816 show:i64 character
+node 817 show:i64 character
+node 818 concatenate:string character with right  string "\n[color="
+node 819 concatenate:string character
+node 820 concatenate:string character with right  string "]"
+node 821 concatenate:string character
+node 822 concatenate:string character with right  string "  "
+node 823 concatenate:string character
+node 824 concatenate:string character with right  string " / "
+node 825 concatenate:string character
+node 826 concatenate:string character with right  string "[/color]"
+node 827 set=360 character
+node 828 same:string character with right  string ""
+node 829 branch character
+node 830 to-name:string character
+node 831 get=208 character
+node 832 call=385 character
+node 833 get=211 character
+node 834 call=385 character
+node 835 add-i64 character
+node 836 get=212 character
+node 837 call=385 character
+node 838 add-i64 character
+node 839 relate:greater-equal:i64 character
+node 840 select:string character with true  string "enough" with false  string "short"
+node 841 row=359 character
+node 842 break=357 character
+node 843 this:199 character
+node 844 call=252 character
+node 845 get=360 character
+node 846 show:i64 character
+node 847 show:i64 character
+node 848 concatenate:string character with right  string "\n[color="
+node 849 concatenate:string character
+node 850 concatenate:string character with right  string "]"
+node 851 concatenate:string character
+node 852 concatenate:string character with right  string "  "
+node 853 concatenate:string character
+node 854 concatenate:string character with right  string " / "
+node 855 concatenate:string character
+node 856 concatenate:string character with right  string "[/color]"
+node 857 set=360 character
+node 858 same:string character with right  string ""
+node 859 branch character
+node 860 to-name:string character
+node 861 get=208 character
+node 862 call=385 character
+node 863 get=211 character
+node 864 call=385 character
+node 865 add-i64 character
+node 866 get=212 character
+node 867 call=385 character
+node 868 add-i64 character
+node 869 relate:greater-equal:i64 character
+node 870 select:string character with true  string "enough" with false  string "short"
+node 871 row=359 character
+node 872 break=357 character
+node 873 this:199 character
+node 874 call=252 character
+node 875 get=360 character
+node 876 show:i64 character
+node 877 show:i64 character
+node 878 concatenate:string character with right  string "\n[color="
+node 879 concatenate:string character
+node 880 concatenate:string character with right  string "]"
+node 881 concatenate:string character
+node 882 concatenate:string character with right  string "  "
+node 883 concatenate:string character
+node 884 concatenate:string character with right  string " / "
+node 885 concatenate:string character
+node 886 concatenate:string character with right  string "[/color]"
+node 887 set=360 character
+node 888 same:string character with right  string ""
+node 889 branch character
+node 890 to-name:string character
+node 891 get=208 character
+node 892 call=385 character
+node 893 get=211 character
+node 894 call=385 character
+node 895 add-i64 character
+node 896 get=212 character
+node 897 call=385 character
+node 898 add-i64 character
+node 899 relate:greater-equal:i64 character
+node 900 select:string character with true  string "enough" with false  string "short"
+node 901 row=359 character
+node 902 break=357 character
+node 903 this:199 character
+node 904 call=252 character
+node 905 get=360 character
+node 906 show:i64 character
+node 907 show:i64 character
+node 908 concatenate:string character with right  string "\n[color="
+node 909 concatenate:string character
+node 910 concatenate:string character with right  string "]"
+node 911 concatenate:string character
+node 912 concatenate:string character with right  string "  "
+node 913 concatenate:string character
+node 914 concatenate:string character with right  string " / "
+node 915 concatenate:string character
+node 916 concatenate:string character with right  string "[/color]"
+node 917 set=360 character
+node 918 get=360 character
+node 919 do:get-node:4 character with #0  path "Body"
+node 920 do:error character with #0  string "UI: missing control Body"
+node 921 set=386 character
+node 922 get=213 character
+node 923 get=209 character
+node 924 call=74 character
+node 925 not character
+node 926 do:get-node:3 character with #0  path "Craft"
+node 927 do:error character with #0  string "UI: missing control Craft"
+node 928 set=388 character
+node 929 to-name:string character
+node 930 call=417 character
+edge 315 0.next -> 700.enter
+edge 316 700.false -> 701.enter
+edge 317 700.true -> 703.enter
+edge 318 703.next -> 705.enter
+edge 319 705.false -> 706.enter
+edge 320 706.next -> 707.enter
+edge 321 707.false -> 708.enter
+edge 322 707.next -> 709.enter
+edge 323 709.false -> 710.enter
+edge 324 709.next -> 711.enter
+edge 325 705.true -> 713.enter
+edge 327 713.next -> 714.enter
+edge 328 714.false -> 715.enter
+edge 329 714.next -> 716.enter
+edge 330 716.next -> 718.enter
+edge 331 718.next -> 719.enter
+edge 332 719.false -> 720.enter
+edge 333 719.next -> 721.enter
+edge 335 725.next -> 731.enter
+edge 336 731.false -> 732.enter
+edge 337 731.next -> 733.enter
+edge 338 733.next -> 737.enter
+edge 339 737.next -> 739.enter
+edge 340 739.false -> 754.enter
+edge 341 754.next -> 767.enter
+edge 342 739.true -> 769.enter
+edge 343 767.next -> 769.enter
+edge 344 769.false -> 784.enter
+edge 345 784.next -> 797.enter
+edge 346 769.true -> 799.enter
+edge 347 797.next -> 799.enter
+edge 348 799.false -> 814.enter
+edge 349 814.next -> 827.enter
+edge 350 799.true -> 829.enter
+edge 351 827.next -> 829.enter
+edge 352 829.false -> 844.enter
+edge 353 844.next -> 857.enter
+edge 354 829.true -> 859.enter
+edge 355 857.next -> 859.enter
+edge 356 859.false -> 874.enter
+edge 357 874.next -> 887.enter
+edge 358 859.true -> 889.enter
+edge 359 887.next -> 889.enter
+edge 360 889.false -> 904.enter
+edge 361 904.next -> 917.enter
+edge 362 889.true -> 919.enter
+edge 363 917.next -> 919.enter
+edge 364 919.false -> 920.enter
+edge 365 919.next -> 921.enter
+edge 366 921.next -> 926.enter
+edge 367 926.false -> 927.enter
+edge 368 926.next -> 928.enter
+edge 369 697.value -> 698.value
+edge 370 698.result -> 699.value
+edge 371 698.#0 -> 700.condition
+edge 372 699.p341 -> 703.p104
+edge 373 702.value -> 703.target
+edge 374 703.p105 -> 704.left
+edge 375 704.result -> 705.condition
+edge 376 703.p105 -> 706.p314
+edge 377 706.p317 -> 707.value
+edge 378 707.result -> 711.value
+edge 379 709.#0 -> 711.target
+edge 380 712.value -> 713.p253
+edge 381 699.p341 -> 713.p254
+edge 382 713.p255 -> 716.value
+edge 383 714.#0 -> 716.target
+edge 384 699.p341 -> 718.p107
+edge 385 717.value -> 718.target
+edge 386 718.p108 -> 721.value
+edge 387 719.#0 -> 721.target
+edge 388 699.p341 -> 722.value
+edge 389 722.result -> 723.value
+edge 390 724.value -> 725.p265
+edge 391 723.p279 -> 725.p266
+edge 392 699.p342 -> 726.left
+edge 393 699.p342 -> 727.value
+edge 394 725.p267 -> 728.left
+edge 395 728.result -> 729.left
+edge 396 727.result -> 729.right
+edge 397 726.result -> 730.condition
+edge 398 729.result -> 730.true
+edge 399 725.p267 -> 730.false
+edge 400 730.result -> 733.value
+edge 401 731.#0 -> 733.target
+edge 402 723.p281 -> 734.value
+edge 403 734.result -> 735.p336
+edge 404 735.p338 -> 736.left
+edge 405 736.result -> 737.value
+edge 406 699.p344 -> 738.left
+edge 407 738.result -> 739.condition
+edge 408 699.p344 -> 740.value
+edge 409 740.result -> 742.p383
+edge 410 741.value -> 742.target
+edge 411 740.result -> 744.p383
+edge 412 743.value -> 744.target
+edge 413 742.p384 -> 745.left
+edge 414 744.p384 -> 745.right
+edge 415 740.result -> 747.p383
+edge 416 746.value -> 747.target
+edge 417 745.result -> 748.left
+edge 418 747.p384 -> 748.right
+edge 419 748.result -> 749.left
+edge 420 699.p345 -> 749.right
+edge 421 749.result -> 750.condition
+edge 422 750.result -> 751.value
+edge 423 751.result -> 752.value
+edge 424 753.value -> 754.p253
+edge 425 699.p344 -> 754.p254
+edge 426 748.result -> 756.value
+edge 427 699.p345 -> 757.value
+edge 428 755.value -> 758.left
+edge 429 758.result -> 759.left
+edge 430 752.p358 -> 759.right
+edge 431 759.result -> 760.left
+edge 432 760.result -> 761.left
+edge 433 754.p255 -> 761.right
+edge 434 761.result -> 762.left
+edge 435 762.result -> 763.left
+edge 436 756.result -> 763.right
+edge 437 763.result -> 764.left
+edge 438 764.result -> 765.left
+edge 439 757.result -> 765.right
+edge 440 765.result -> 766.left
+edge 441 766.result -> 767.value
+edge 442 699.p346 -> 768.left
+edge 443 768.result -> 769.condition
+edge 444 699.p346 -> 770.value
+edge 445 770.result -> 772.p383
+edge 446 771.value -> 772.target
+edge 447 770.result -> 774.p383
+edge 448 773.value -> 774.target
+edge 449 772.p384 -> 775.left
+edge 450 774.p384 -> 775.right
+edge 451 770.result -> 777.p383
+edge 452 776.value -> 777.target
+edge 453 775.result -> 778.left
+edge 454 777.p384 -> 778.right
+edge 455 778.result -> 779.left
+edge 456 699.p347 -> 779.right
+edge 457 779.result -> 780.condition
+edge 458 780.result -> 781.value
+edge 459 781.result -> 782.value
+edge 460 783.value -> 784.p253
+edge 461 699.p346 -> 784.p254
+edge 462 778.result -> 786.value
+edge 463 699.p347 -> 787.value
+edge 464 785.value -> 788.left
+edge 465 788.result -> 789.left
+edge 466 782.p358 -> 789.right
+edge 467 789.result -> 790.left
+edge 468 790.result -> 791.left
+edge 469 784.p255 -> 791.right
+edge 470 791.result -> 792.left
+edge 471 792.result -> 793.left
+edge 472 786.result -> 793.right
+edge 473 793.result -> 794.left
+edge 474 794.result -> 795.left
+edge 475 787.result -> 795.right
+edge 476 795.result -> 796.left
+edge 477 796.result -> 797.value
+edge 478 699.p348 -> 798.left
+edge 479 798.result -> 799.condition
+edge 480 699.p348 -> 800.value
+edge 481 800.result -> 802.p383
+edge 482 801.value -> 802.target
+edge 483 800.result -> 804.p383
+edge 484 803.value -> 804.target
+edge 485 802.p384 -> 805.left
+edge 486 804.p384 -> 805.right
+edge 487 800.result -> 807.p383
+edge 488 806.value -> 807.target
+edge 489 805.result -> 808.left
+edge 490 807.p384 -> 808.right
+edge 491 808.result -> 809.left
+edge 492 699.p349 -> 809.right
+edge 493 809.result -> 810.condition
+edge 494 810.result -> 811.value
+edge 495 811.result -> 812.value
+edge 496 813.value -> 814.p253
+edge 497 699.p348 -> 814.p254
+edge 498 808.result -> 816.value
+edge 499 699.p349 -> 817.value
+edge 500 815.value -> 818.left
+edge 501 818.result -> 819.left
+edge 502 812.p358 -> 819.right
+edge 503 819.result -> 820.left
+edge 504 820.result -> 821.left
+edge 505 814.p255 -> 821.right
+edge 506 821.result -> 822.left
+edge 507 822.result -> 823.left
+edge 508 816.result -> 823.right
+edge 509 823.result -> 824.left
+edge 510 824.result -> 825.left
+edge 511 817.result -> 825.right
+edge 512 825.result -> 826.left
+edge 513 826.result -> 827.value
+edge 514 699.p350 -> 828.left
+edge 515 828.result -> 829.condition
+edge 516 699.p350 -> 830.value
+edge 517 830.result -> 832.p383
+edge 518 831.value -> 832.target
+edge 519 830.result -> 834.p383
+edge 520 833.value -> 834.target
+edge 521 832.p384 -> 835.left
+edge 522 834.p384 -> 835.right
+edge 523 830.result -> 837.p383
+edge 524 836.value -> 837.target
+edge 525 835.result -> 838.left
+edge 526 837.p384 -> 838.right
+edge 527 838.result -> 839.left
+edge 528 699.p351 -> 839.right
+edge 529 839.result -> 840.condition
+edge 530 840.result -> 841.value
+edge 531 841.result -> 842.value
+edge 532 843.value -> 844.p253
+edge 533 699.p350 -> 844.p254
+edge 534 838.result -> 846.value
+edge 535 699.p351 -> 847.value
+edge 536 845.value -> 848.left
+edge 537 848.result -> 849.left
+edge 538 842.p358 -> 849.right
+edge 539 849.result -> 850.left
+edge 540 850.result -> 851.left
+edge 541 844.p255 -> 851.right
+edge 542 851.result -> 852.left
+edge 543 852.result -> 853.left
+edge 544 846.result -> 853.right
+edge 545 853.result -> 854.left
+edge 546 854.result -> 855.left
+edge 547 847.result -> 855.right
+edge 548 855.result -> 856.left
+edge 549 856.result -> 857.value
+edge 550 699.p352 -> 858.left
+edge 551 858.result -> 859.condition
+edge 552 699.p352 -> 860.value
+edge 553 860.result -> 862.p383
+edge 554 861.value -> 862.target
+edge 555 860.result -> 864.p383
+edge 556 863.value -> 864.target
+edge 557 862.p384 -> 865.left
+edge 558 864.p384 -> 865.right
+edge 559 860.result -> 867.p383
+edge 560 866.value -> 867.target
+edge 561 865.result -> 868.left
+edge 562 867.p384 -> 868.right
+edge 563 868.result -> 869.left
+edge 564 699.p353 -> 869.right
+edge 565 869.result -> 870.condition
+edge 566 870.result -> 871.value
+edge 567 871.result -> 872.value
+edge 568 873.value -> 874.p253
+edge 569 699.p352 -> 874.p254
+edge 570 868.result -> 876.value
+edge 571 699.p353 -> 877.value
+edge 572 875.value -> 878.left
+edge 573 878.result -> 879.left
+edge 574 872.p358 -> 879.right
+edge 575 879.result -> 880.left
+edge 576 880.result -> 881.left
+edge 577 874.p255 -> 881.right
+edge 578 881.result -> 882.left
+edge 579 882.result -> 883.left
+edge 580 876.result -> 883.right
+edge 581 883.result -> 884.left
+edge 582 884.result -> 885.left
+edge 583 877.result -> 885.right
+edge 584 885.result -> 886.left
+edge 585 886.result -> 887.value
+edge 586 699.p354 -> 888.left
+edge 587 888.result -> 889.condition
+edge 588 699.p354 -> 890.value
+edge 589 890.result -> 892.p383
+edge 590 891.value -> 892.target
+edge 591 890.result -> 894.p383
+edge 592 893.value -> 894.target
+edge 593 892.p384 -> 895.left
+edge 594 894.p384 -> 895.right
+edge 595 890.result -> 897.p383
+edge 596 896.value -> 897.target
+edge 597 895.result -> 898.left
+edge 598 897.p384 -> 898.right
+edge 599 898.result -> 899.left
+edge 600 699.p355 -> 899.right
+edge 601 899.result -> 900.condition
+edge 602 900.result -> 901.value
+edge 603 901.result -> 902.value
+edge 604 903.value -> 904.p253
+edge 605 699.p354 -> 904.p254
+edge 606 898.result -> 906.value
+edge 607 699.p355 -> 907.value
+edge 608 905.value -> 908.left
+edge 609 908.result -> 909.left
+edge 610 902.p358 -> 909.right
+edge 611 909.result -> 910.left
+edge 612 910.result -> 911.left
+edge 613 904.p255 -> 911.right
+edge 614 911.result -> 912.left
+edge 615 912.result -> 913.left
+edge 616 906.result -> 913.right
+edge 617 913.result -> 914.left
+edge 618 914.result -> 915.left
+edge 619 907.result -> 915.right
+edge 620 915.result -> 916.left
+edge 621 916.result -> 917.value
+edge 622 918.value -> 921.value
+edge 623 919.#0 -> 921.target
+edge 624 922.value -> 924.p75
+edge 625 923.value -> 924.target
+edge 626 924.p76 -> 925.value
+edge 627 925.result -> 928.value
+edge 628 926.#0 -> 928.target
+edge 629 699.p341 -> 929.value
+edge 630 929.result -> 930.p419
+edge 631 709.#0 -> 930.p418
+edge 634 721.next -> 725.enter
+edge 635 711.next -> 930.enter
+edge 636 930.next -> 713.enter
+layout
+place 0 80 120
+place 697 260 0
+place 698 520 0
+place 699 780 0
+place 700 1040 0
+place 701 1300 0
+place 702 1560 0
+place 703 1820 0
+place 704 260 180
+place 705 520 180
+place 706 780 180
+place 707 1040 180
+place 708 1300 180
+place 709 1560 180
+place 710 1820 180
+place 711 260 360
+place 712 520 360
+place 713 780 360
+place 714 1040 360
+place 715 1300 360
+place 716 1560 360
+place 717 1820 360
+place 718 260 540
+place 719 520 540
+place 720 780 540
+place 721 1040 540
+place 722 1300 540
+place 723 1560 540
+place 724 1820 540
+place 725 260 720
+place 726 520 720
+place 727 780 720
+place 728 1040 720
+place 729 1300 720
+place 730 1560 720
+place 731 1820 720
+place 732 260 900
+place 733 520 900
+place 734 780 900
+place 735 1040 900
+place 736 1300 900
+place 737 1560 900
+place 738 1820 900
+place 739 260 1080
+place 740 520 1080
+place 741 780 1080
+place 742 1040 1080
+place 743 1300 1080
+place 744 1560 1080
+place 745 1820 1080
+place 746 260 1260
+place 747 520 1260
+place 748 780 1260
+place 749 1040 1260
+place 750 1300 1260
+place 751 1560 1260
+place 752 1820 1260
+place 753 260 1440
+place 754 520 1440
+place 755 780 1440
+place 756 1040 1440
+place 757 1300 1440
+place 758 1560 1440
+place 759 1820 1440
+place 760 260 1620
+place 761 520 1620
+place 762 780 1620
+place 763 1040 1620
+place 764 1300 1620
+place 765 1560 1620
+place 766 1820 1620
+place 767 260 1800
+place 768 520 1800
+place 769 780 1800
+place 770 1040 1800
+place 771 1300 1800
+place 772 1560 1800
+place 773 1820 1800
+place 774 260 1980
+place 775 520 1980
+place 776 780 1980
+place 777 1040 1980
+place 778 1300 1980
+place 779 1560 1980
+place 780 1820 1980
+place 781 260 2160
+place 782 520 2160
+place 783 780 2160
+place 784 1040 2160
+place 785 1300 2160
+place 786 1560 2160
+place 787 1820 2160
+place 788 260 2340
+place 789 520 2340
+place 790 780 2340
+place 791 1040 2340
+place 792 1300 2340
+place 793 1560 2340
+place 794 1820 2340
+place 795 260 2520
+place 796 520 2520
+place 797 780 2520
+place 798 1040 2520
+place 799 1300 2520
+place 800 1560 2520
+place 801 1820 2520
+place 802 260 2700
+place 803 520 2700
+place 804 780 2700
+place 805 1040 2700
+place 806 1300 2700
+place 807 1560 2700
+place 808 1820 2700
+place 809 260 2880
+place 810 520 2880
+place 811 780 2880
+place 812 1040 2880
+place 813 1300 2880
+place 814 1560 2880
+place 815 1820 2880
+place 816 260 3060
+place 817 520 3060
+place 818 780 3060
+place 819 1040 3060
+place 820 1300 3060
+place 821 1560 3060
+place 822 1820 3060
+place 823 260 3240
+place 824 520 3240
+place 825 780 3240
+place 826 1040 3240
+place 827 1300 3240
+place 828 1560 3240
+place 829 1820 3240
+place 830 260 3420
+place 831 520 3420
+place 832 780 3420
+place 833 1040 3420
+place 834 1300 3420
+place 835 1560 3420
+place 836 1820 3420
+place 837 260 3600
+place 838 520 3600
+place 839 780 3600
+place 840 1040 3600
+place 841 1300 3600
+place 842 1560 3600
+place 843 1820 3600
+place 844 260 3780
+place 845 520 3780
+place 846 780 3780
+place 847 1040 3780
+place 848 1300 3780
+place 849 1560 3780
+place 850 1820 3780
+place 851 260 3960
+place 852 520 3960
+place 853 780 3960
+place 854 1040 3960
+place 855 1300 3960
+place 856 1560 3960
+place 857 1820 3960
+place 858 260 4140
+place 859 520 4140
+place 860 780 4140
+place 861 1040 4140
+place 862 1300 4140
+place 863 1560 4140
+place 864 1820 4140
+place 865 260 4320
+place 866 520 4320
+place 867 780 4320
+place 868 1040 4320
+place 869 1300 4320
+place 870 1560 4320
+place 871 1820 4320
+place 872 260 4500
+place 873 520 4500
+place 874 780 4500
+place 875 1040 4500
+place 876 1300 4500
+place 877 1560 4500
+place 878 1820 4500
+place 879 260 4680
+place 880 520 4680
+place 881 780 4680
+place 882 1040 4680
+place 883 1300 4680
+place 884 1560 4680
+place 885 1820 4680
+place 886 260 4860
+place 887 520 4860
+place 888 780 4860
+place 889 1040 4860
+place 890 1300 4860
+place 891 1560 4860
+place 892 1820 4860
+place 893 260 5040
+place 894 520 5040
+place 895 780 5040
+place 896 1040 5040
+place 897 1300 5040
+place 898 1560 5040
+place 899 1820 5040
+place 900 260 5220
+place 901 520 5220
+place 902 780 5220
+place 903 1040 5220
+place 904 1300 5220
+place 905 1560 5220
+place 906 1820 5220
+place 907 260 5400
+place 908 520 5400
+place 909 780 5400
+place 910 1040 5400
+place 911 1300 5400
+place 912 1560 5400
+place 913 1820 5400
+place 914 260 5580
+place 915 520 5580
+place 916 780 5580
+place 917 1040 5580
+place 918 1300 5580
+place 919 1560 5580
+place 920 1820 5580
+place 921 260 5760
+place 922 520 5760
+place 923 780 5760
+place 924 1040 5760
+place 925 1300 5760
+place 926 1560 5760
+place 927 1820 5760
+place 928 260 5940
+place 929 0 0
+place 930 0 0
+end graph
+graph 13 "CraftScreen.craft_selected"
+counters nodes=21 edges=26 frames=0
+node 0 entry=224 character
+node 9 get=213 character
+node 10 get=209 character
+node 11 call=77 character
+node 12 this:199 character
+node 13 call=248 character
+node 14 this:199 character
+node 15 call=245 character
+node 16 call=217 character
+node 17 this:199 character
+node 18 call=420 character
+node 19 relate:equal:i64 character with right  i64 0
+node 20 select:name character with true  name "craft" with false  name "ui_denied"
+edge 11 0.next -> 11.enter
+edge 12 11.next -> 13.enter
+edge 13 13.next -> 15.enter
+edge 15 9.value -> 11.p78
+edge 16 10.value -> 11.target
+edge 17 12.value -> 13.p249
+edge 18 11.p79 -> 13.p250
+edge 19 14.value -> 15.p246
+edge 20 13.p251 -> 15.p247
+edge 21 11.p79 -> 19.left
+edge 22 19.result -> 20.condition
+edge 23 20.result -> 18.p422
+edge 24 17.value -> 18.p421
+edge 25 15.next -> 18.enter
+edge 26 18.next -> 16.enter
+layout
+place 0 80 120
+place 9 260 0
+place 10 520 0
+place 11 780 0
+place 12 1040 0
+place 13 1300 0
+place 14 1560 0
+place 15 1820 0
+place 16 260 180
+place 17 0 0
+place 18 0 0
+place 19 0 0
+place 20 0 0
+end graph
+graph 14 "CraftScreen.moved"
+counters nodes=3 edges=2 frames=0
+node 0 entry=425 character
+node 1 this:199 character
+node 2 call=423 character
+edge 1 1.value -> 2.p424
+edge 2 0.next -> 2.enter
+layout
+place 0 80 120
+place 1 200 160
+place 2 440 0
+end graph
+end document

@@ -1,0 +1,2269 @@
+frameworks-document 20
+catalog core 1
+document 14036bf0a87ab2920426d47544bd1ff6
+graphs next=38
+symbols next=291
+library "Combat"
+variable 77 class=70 mutable private "asc" object=68 null
+variable 78 class=70 mutable private "rng" object=69 null
+variable 79 class=70 mutable private "hit_ledger" list:struct=6 [ ]
+variable 80 class=70 mutable private "activations" i64 0
+variable 81 class=70 mutable private "resolving" bool false
+variable 82 class=70 mutable "invulnerable_after_hit" bool false
+export 82 "invulnerable_after_hit" plain
+variable 83 class=76 mutable private "view_asc" object=68 null
+variable 232 local=176 mutable "health_before" f64 0
+variable 245 local=73 mutable "resisted" f64 0
+variable 246 local=73 mutable "physical_hit" f64 0
+variable 247 local=73 mutable "elemental_hit" f64 0
+variable 248 local=73 mutable "health_lost" f64 0
+variable 249 local=73 mutable "physical_done" f64 0
+variable 250 local=73 mutable "elemental_done" f64 0
+variable 251 local=73 mutable "heavy_hit" bool false
+variable 252 local=73 mutable "lethal" bool false
+variable 253 local=73 mutable "resolution" struct=17 { }
+function 73 graph=1 owner=70
+input 71 "info" struct=24 { }
+output 72 "result" struct=17 { }
+end function
+function 75 graph=2 owner=70
+output 74 "targetable" bool false
+end function
+function 102 graph=4 owner=70 pure
+input 103 "damage" f64 0
+input 104 "strength" f64 0
+input 105 "crit" bool false
+input 106 "crit_power" f64 0
+output 107 "amount" f64 0
+end function
+function 108 graph=5 owner=70 pure
+input 109 "chance" f64 0
+input 110 "agility" f64 0
+output 111 "percent" f64 0
+end function
+function 112 graph=6 owner=70 pure
+input 113 "evasion" f64 0
+input 114 "agility" f64 0
+output 115 "percent" f64 0
+end function
+function 116 graph=7 owner=70 pure
+input 117 "points" f64 0
+input 118 "intelligence" f64 0
+output 119 "fraction" f64 0
+end function
+function 120 graph=8 owner=70 pure
+input 121 "armor" f64 0
+input 122 "vitality" f64 0
+input 123 "reduction" f64 0
+output 124 "fraction" f64 0
+end function
+function 125 graph=9 owner=70 pure
+input 126 "fire" f64 0
+input 127 "ice" f64 0
+input 128 "lightning" f64 0
+input 129 "intelligence" f64 0
+output 130 "amount" f64 0
+output 131 "dominant" enum=0 none
+output 132 "power" f64 0
+end function
+function 133 graph=10 owner=70 pure
+input 134 "physical" f64 0
+input 135 "max_health" f64 0
+output 136 "heavy" bool false
+end function
+function 137 graph=11 owner=70 pure
+input 138 "base" f64 0
+input 139 "vitality" f64 0
+output 140 "max_health" f64 0
+end function
+function 141 graph=12 owner=70 pure
+input 142 "attribute" name ""
+output 143 "value" f64 0
+end function
+function 144 graph=13 owner=70 pure
+output 145 "dead" bool false
+end function
+function 146 graph=14 owner=70 pure
+input 147 "tag" name ""
+output 148 "held" bool false
+end function
+function 149 graph=15 owner=70 pure
+input 150 "dominant" enum=0 none
+output 151 "fraction" f64 0
+end function
+function 152 graph=16 owner=70 pure
+input 153 "info" struct=24 { }
+output 154 "valid" bool false
+end function
+function 155 graph=17 owner=70 pure
+input 156 "info" struct=24 { }
+input 157 "outcome" enum=10 none
+output 158 "result" struct=17 { }
+end function
+function 159 graph=18 owner=70
+end function
+function 160 graph=19 owner=70
+end function
+function 161 graph=20 owner=70 private
+end function
+function 162 graph=21 owner=70
+end function
+function 163 graph=22 owner=70
+output 164 "activation" i64 0
+end function
+function 167 graph=24 owner=70
+input 168 "activation" i64 0
+input 169 "index" i64 0
+input 170 "scale" f64 0
+input 171 "evadable" bool false
+input 172 "push" vector2 ( 0 0 )
+output 173 "info" struct=24 { }
+end function
+function 174 graph=25 owner=70 private
+input 175 "hit_id" struct=6 { }
+end function
+function 176 graph=26 owner=70 private
+input 177 "effect" name ""
+input 178 "amount" f64 0
+output 179 "dealt" f64 0
+output 286 "applied" bool false
+end function
+function 180 graph=27 owner=70 private
+input 181 "info" struct=24 { }
+input 182 "resisted" f64 0
+output 183 "strike" f64 0
+end function
+function 184 graph=28 owner=70 private
+input 185 "push" vector2 ( 0 0 )
+input 186 "heavy" bool false
+end function
+function 187 graph=29 owner=70 private
+input 188 "attribute" name ""
+input 189 "old" f64 0
+input 190 "new" f64 0
+input 191 "notice" object=94 none
+end function
+function 192 graph=30 owner=70 private
+input 193 "tag" name ""
+end function
+function 259 graph=31 owner=70 overrides=258
+end function
+function 261 graph=32 owner=70 overrides=260
+end function
+function 266 graph=33 owner=76 pure
+output 267 "dominant" enum=0 none
+end function
+function 268 graph=34 owner=76 pure
+output 269 "seconds" f64 0
+end function
+function 270 graph=35 owner=76 pure
+output 271 "scale" f64 0
+end function
+function 272 graph=36 owner=76 pure
+output 273 "charge" f64 0
+end function
+function 277 graph=37 owner=76 overrides=258
+end function
+struct 6 "HitId" document=65369ea0dc2fb1da697105d5dba04d94 symbol=41
+field 7 "emitter" object=5 none origin=42
+field 8 "activation" i64 0 origin=43
+field 9 "index" i64 0 origin=44
+end struct
+struct 17 "DamageResult" document=65369ea0dc2fb1da697105d5dba04d94 symbol=58
+field 18 "hit_id" struct=6 { } origin=59
+field 19 "outcome" enum=10 none origin=60
+field 20 "heavy" bool false origin=61
+field 21 "killed" bool false origin=62
+field 22 "physical_dealt" f64 0 origin=63
+field 23 "elemental_dealt" f64 0 origin=64
+end struct
+struct 24 "DamageInfo" document=65369ea0dc2fb1da697105d5dba04d94 symbol=45
+field 25 "hit_id" struct=6 { } origin=46
+field 26 "physical" f64 0 origin=47
+field 27 "elemental" f64 0 origin=48
+field 28 "element" enum=0 none origin=49
+field 29 "scale" f64 0 origin=50
+field 30 "crit" bool false origin=51
+field 31 "evadable" bool false origin=52
+field 32 "knockback" vector2 ( 0 0 ) origin=53
+field 33 "status_time" f64 0 origin=54
+field 34 "status_power" f64 0 origin=55
+field 35 "armor_reduction" f64 0 origin=56
+field 36 "source" object=5 none origin=57
+end struct
+struct 43 "CombatRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=28
+field 44 "percent" f64 0 origin=29
+field 45 "crit_power_per_strength" f64 0 origin=30
+field 46 "crit_chance_per_agility" f64 0 origin=31
+field 47 "elemental_secondary" f64 0 origin=32
+field 48 "resistance_per_intelligence" f64 0 origin=33
+field 49 "resistance_max" f64 0 origin=34
+field 50 "armor_scale" f64 0 origin=35
+field 51 "armor_cap" f64 0 origin=36
+field 52 "evasion_per_agility" f64 0 origin=37
+field 53 "evasion_max" f64 0 origin=38
+field 54 "health_per_vitality" f64 0 origin=39
+field 55 "heavy_fraction" f64 0 origin=40
+field 56 "heavy_push_x" f64 0 origin=41
+field 57 "heavy_push_y" f64 0 origin=42
+field 58 "heavy_push_time" f64 0 origin=43
+field 59 "light_push_x" f64 0 origin=44
+field 60 "light_push_y" f64 0 origin=45
+field 61 "light_push_time" f64 0 origin=46
+field 62 "status_time" f64 0 origin=47
+field 63 "burn_period" f64 0 origin=48
+field 64 "shock_charge" f64 0 origin=49
+field 65 "shock_threshold" f64 0 origin=50
+field 66 "hit_memory" i64 0 origin=51
+end struct
+enum 0 "Element" next=4 document=65369ea0dc2fb1da697105d5dba04d94 symbol=0
+case 1 0 "None" origin=1
+case 2 1 "Fire" origin=2
+case 3 2 "Ice" origin=3
+case 4 3 "Lightning" origin=4
+end enum
+enum 10 "HitOutcome" next=6 document=65369ea0dc2fb1da697105d5dba04d94 symbol=34
+case 11 0 "Applied" origin=35
+case 12 1 "Blocked" origin=36
+case 13 2 "Missed" origin=37
+case 14 3 "Duplicate" origin=38
+case 15 4 "Untargetable" origin=39
+case 16 5 "Invalid" origin=40
+end enum
+signal 84 "damaged" owner=70
+input 85 "physical" f64 0
+input 86 "elemental" f64 0
+input 87 "heavy" bool false
+input 88 "killed" bool false
+end signal
+signal 89 "knocked_back" owner=70
+input 90 "velocity" vector2 ( 0 0 )
+input 91 "seconds" f64 0
+end signal
+signal 92 "died" owner=70
+end signal
+class 70 "DamagePipeline"
+implements 37
+class 76 "StatusView"
+import 37 "Damageable" document=65369ea0dc2fb1da697105d5dba04d94 symbol=65 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=65
+function 38 document=65369ea0dc2fb1da697105d5dba04d94 symbol=66 "take_damage"
+input 67 39 "info" struct=24 { }
+output 68 40 "result" struct=17 { }
+end function
+function 41 document=65369ea0dc2fb1da697105d5dba04d94 symbol=69 "is_targetable"
+output 70 42 "targetable" bool false
+end function
+end import
+import 287 "Audio" document=e5be668b98b331940a220cbb4f031215 library taken
+function 288 document=e5be668b98b331940a220cbb4f031215 symbol=367 "sfx"
+input 368 289 "from" object=5 none
+input 369 290 "id" name ""
+end function
+end import
+table 67 "CombatBalance" of=43 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=52
+end table
+native 5 class "Node"
+ancestor "Object"
+function 258 revision=10794396973797252549 virtual "_ready"
+end function
+function 260 revision=17784838960253727438 virtual "_enter_tree"
+end function
+end native
+native 68 script "AbilitySystemComponent" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+signal 99 revision=12433580640546811139 "attribute_changed"
+input 95 95 "name" name ""
+input 96 96 "old" f64 0
+input 97 97 "new" f64 0
+input 98 98 "notice" object=94 none
+end signal
+signal 101 revision=15012094040921981050 "tag_removed"
+input 100 100 "tag" name ""
+end signal
+function 210 revision=4384967352864494274 pure "get_attribute"
+input 208 208 "name" name ""
+output 209 209 "result" f64 0
+end function
+function 213 revision=5670694374777023061 pure "has_tag"
+input 211 211 "tag" name ""
+output 212 212 "result" bool false
+end function
+function 220 revision=4105427612764234607 "set_base_attribute"
+input 217 217 "name" name ""
+input 218 218 "value" f64 0
+output 219 219 "result" bool false
+end function
+function 223 revision=4239487118187156505 "add_loose_tag"
+input 221 221 "tag" name ""
+output 222 222 "result" bool false
+end function
+function 225 revision=1995632118796654847 "cancel_all_abilities"
+output 224 224 "result" bool false
+end function
+function 228 revision=1140814781895757355 "remove_loose_tag"
+input 226 226 "tag" name ""
+output 227 227 "result" bool false
+end function
+function 240 revision=5073696762384572259 "apply_effect_with"
+input 233 233 "name" name ""
+input 234 234 "level" f64 0
+input 235 235 "tag" name "" optional
+input 236 236 "value" f64 0 optional
+input 237 237 "second_tag" name "" optional
+input 238 238 "second_value" f64 0 optional
+output 239 239 "result" bool false
+end function
+function 244 revision=7418564629626699949 "apply_effect"
+input 241 241 "name" name ""
+input 242 242 "level" f64 0
+output 243 243 "result" bool false
+end function
+function 257 revision=17210297121407148638 "send_gameplay_event"
+input 254 254 "tag" name ""
+input 255 255 "magnitude" f64 0
+output 256 256 "result" bool false
+end function
+function 276 revision=8086378397879578272 pure "cooldown_remaining"
+input 274 274 "ability" name ""
+output 275 275 "result" f64 0
+end function
+function 280 revision=6304094971179930425 "grant_ability"
+input 278 278 "name" name ""
+output 279 279 "result" bool false
+end function
+variable 281 revision=15126550190364819238 mutable "attribute_sets" "" "attribute_sets" list:string [ ]
+function 284 revision=1741640591453843025 pure "tag_time_remaining"
+input 282 282 "tag" name ""
+output 283 283 "result" f64 0
+end function
+end native
+native 69 class counted "RandomNumberGenerator"
+ancestor "RefCounted"
+ancestor "Object"
+variable 229 revision=11303426832167430005 mutable u64 "seed" "get_seed" "set_seed" i64 0
+function 231 revision=14780312889996720773 "randf"
+output 230 230 "result" f64 0 single
+end function
+end native
+native 94 script counted "GasNotice" "" "" "RefCounted"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 194 utility "@GlobalScope"
+function 198 revision=10883632050061928868 pure static "minf"
+input 195 195 "a" f64 0
+input 196 196 "b" f64 0
+output 197 197 "result" f64 0
+end function
+function 203 revision=10406292661550638440 pure static "clampf"
+input 199 199 "value" f64 0
+input 200 200 "min" f64 0
+input 201 201 "max" f64 0
+output 202 202 "result" f64 0
+end function
+function 207 revision=513607888325368702 pure static "maxf"
+input 204 204 "a" f64 0
+input 205 205 "b" f64 0
+output 206 206 "result" f64 0
+end function
+function 216 revision=7797506711000498832 pure static "is_finite"
+input 214 214 "x" f64 0
+output 215 215 "result" bool false
+end function
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 2 "DamagePipeline.is_targetable"
+counters nodes=11 edges=9 frames=0
+node 0 entry=75 character
+node 2 get=77 character
+node 3 valid:68 character
+node 4 call=144 character
+node 5 not character
+node 6 call=141 character with p142  name "Health"
+node 7 relate:greater:f64 character with right  f64 0
+node 8 and character
+node 9 and character
+node 10 return=75 character
+edge 1 0.next -> 10.enter
+edge 2 2.value -> 3.value
+edge 3 4.p145 -> 5.value
+edge 4 6.p143 -> 7.left
+edge 5 5.result -> 8.left
+edge 6 7.result -> 8.right
+edge 7 3.result -> 9.left
+edge 8 8.result -> 9.right
+edge 9 9.result -> 10.p74
+layout
+place 0 80 120
+place 2 260 0
+place 3 520 0
+place 4 780 0
+place 5 1040 0
+place 6 1300 0
+place 7 1560 0
+place 8 1820 0
+place 9 260 180
+place 10 520 180
+end graph
+graph 1 "DamagePipeline.take_damage"
+counters nodes=159 edges=203 frames=0
+node 0 entry=73 character
+node 2 call=75 character
+node 3 branch character
+node 4 call=155 character with p157  enum=10 @15
+node 5 return=73 character
+node 6 call=152 character
+node 7 branch character
+node 8 call=155 character with p157  enum=10 @16
+node 9 return=73 character
+node 10 get=79 character
+node 11 break=24 character
+node 12 contains:list:struct=6 character
+node 13 branch character
+node 14 call=155 character with p157  enum=10 @14
+node 15 return=73 character
+node 16 break=24 character
+node 17 call=174 character
+node 18 call=146 character with p147  name "State.Invulnerable"
+node 19 branch character
+node 20 call=155 character with p157  enum=10 @12
+node 21 return=73 character
+node 22 break=24 character
+node 23 branch character
+node 24 get=78 character
+node 25 call=231 character
+node 26 row=67 character with value  string "combat"
+node 27 break=43 character
+node 28 multiply character
+node 29 call=141 character with p142  name "Evasion"
+node 30 call=141 character with p142  name "Agility"
+node 31 call=112 character
+node 32 relate:less:f64 character
+node 33 branch character
+node 34 call=155 character with p157  enum=10 @13
+node 35 return=73 character
+node 36 break=24 character
+node 37 call=149 character
+node 38 set=245 character
+node 39 break=24 character
+node 40 call=207 character with p205  f64 0
+node 41 break=24 character
+node 42 multiply character
+node 43 call=141 character with p142  name "Armor"
+node 44 call=141 character with p142  name "Vitality"
+node 45 break=24 character
+node 46 call=120 character
+node 47 subtract character with left  f64 1
+node 48 multiply character
+node 49 set=246 character
+node 50 break=24 character
+node 51 call=207 character with p205  f64 0
+node 52 break=24 character
+node 53 multiply character
+node 54 get=245 character
+node 55 subtract character with left  f64 1
+node 56 multiply character
+node 57 set=247 character
+node 58 get=246 character
+node 59 call=141 character with p142  name "MaxHealth"
+node 60 call=133 character
+node 61 set=251 character
+node 62 set=81 character with value  bool true
+node 63 set=248 character with value  f64 0
+node 64 get=246 character
+node 65 get=247 character
+node 66 add character
+node 67 relate:greater:f64 character with right  f64 0
+node 68 branch character
+node 69 get=246 character
+node 70 get=247 character
+node 71 add character
+node 72 call=176 character with p177  name "Damage"
+node 73 set=248 character
+node 74 get=246 character
+node 75 get=248 character
+node 76 call=198 character
+node 77 set=249 character
+node 78 get=248 character
+node 79 get=249 character
+node 80 subtract character
+node 81 set=250 character
+node 82 get=251 character
+node 83 get=248 character
+node 84 relate:greater:f64 character with right  f64 0
+node 85 and character
+node 86 set=251 character
+node 87 get=248 character
+node 88 relate:greater:f64 character with right  f64 0
+node 89 call=141 character with p142  name "Health"
+node 90 relate:greater:f64 character with right  f64 0
+node 91 and character
+node 92 branch character
+node 93 get=82 character
+node 94 branch character
+node 95 get=77 character
+node 96 call=244 character with p241  name "Invulnerable" with p242  f64 1
+node 97 get=245 character
+node 98 call=180 character
+node 99 get=250 character
+node 100 add character
+node 101 set=250 character
+node 102 call=141 character with p142  name "Health"
+node 103 relate:greater:f64 character with right  f64 0
+node 104 branch character
+node 105 break=24 character
+node 106 get=251 character
+node 107 call=184 character
+node 108 get=248 character
+node 109 relate:greater:f64 character with right  f64 0
+node 110 call=141 character with p142  name "Health"
+node 111 relate:less-equal:f64 character with right  f64 0
+node 112 and character
+node 113 set=252 character
+node 114 set=81 character with value  bool false
+node 115 break=24 character
+node 116 get=251 character
+node 117 get=252 character
+node 118 get=249 character
+node 119 get=250 character
+node 120 make=17 character with p19  enum=10 @11
+node 121 set=253 character
+node 122 get=248 character
+node 123 relate:greater:f64 character with right  f64 0
+node 124 branch character
+node 125 get=249 character
+node 126 get=250 character
+node 127 add character
+node 128 get=77 character
+node 129 call=257 character with p254  name "Event.Damage.Taken"
+node 130 break=24 character
+node 131 valid:5 character
+node 132 branch character
+node 133 break=24 character
+node 134 cast:5:70 character
+node 135 get=77 character
+node 136 call=257 character with p254  name "Event.Damage.Dealt"
+node 137 get=249 character
+node 138 get=250 character
+node 139 get=251 character
+node 140 get=252 character
+node 141 emit=84 character
+node 142 get=252 character
+node 143 branch character
+node 144 call=161 character
+node 145 get=253 character
+node 146 return=73 character
+node 151 branch character
+node 152 set=81 character with value  bool false
+node 153 call=155 character with p157  enum=10 @16
+node 154 return=73 character
+node 155 this:70 character
+node 156 call=288 character with p290  name "evade"
+node 157 branch character
+node 158 call=288 character with p290  name "crit"
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 3.false -> 5.enter
+edge 4 3.true -> 7.enter
+edge 5 7.false -> 9.enter
+edge 6 7.true -> 13.enter
+edge 7 13.true -> 15.enter
+edge 8 13.false -> 17.enter
+edge 9 17.next -> 19.enter
+edge 10 19.true -> 21.enter
+edge 11 19.false -> 23.enter
+edge 12 23.true -> 25.enter
+edge 13 25.next -> 33.enter
+edge 15 33.false -> 38.enter
+edge 16 23.false -> 38.enter
+edge 17 38.next -> 49.enter
+edge 18 49.next -> 57.enter
+edge 19 57.next -> 61.enter
+edge 20 61.next -> 62.enter
+edge 21 62.next -> 63.enter
+edge 22 63.next -> 68.enter
+edge 23 68.true -> 72.enter
+edge 25 73.next -> 77.enter
+edge 26 68.false -> 77.enter
+edge 27 77.next -> 81.enter
+edge 28 81.next -> 86.enter
+edge 29 86.next -> 92.enter
+edge 30 92.true -> 94.enter
+edge 31 94.true -> 96.enter
+edge 32 96.next -> 98.enter
+edge 33 94.false -> 98.enter
+edge 34 98.next -> 101.enter
+edge 35 101.next -> 104.enter
+edge 36 104.true -> 107.enter
+edge 37 107.next -> 113.enter
+edge 38 104.false -> 113.enter
+edge 39 92.false -> 113.enter
+edge 40 113.next -> 114.enter
+edge 41 114.next -> 121.enter
+edge 42 121.next -> 124.enter
+edge 43 124.true -> 129.enter
+edge 44 129.next -> 132.enter
+edge 45 132.true -> 134.enter
+edge 46 134.next -> 136.enter
+edge 47 136.next -> 141.enter
+edge 48 134.false -> 141.enter
+edge 49 132.false -> 141.enter
+edge 51 124.false -> 143.enter
+edge 52 143.true -> 144.enter
+edge 53 144.next -> 146.enter
+edge 54 143.false -> 146.enter
+edge 55 2.p74 -> 3.condition
+edge 56 0.p71 -> 4.p156
+edge 57 4.p158 -> 5.p72
+edge 58 0.p71 -> 6.p153
+edge 59 6.p154 -> 7.condition
+edge 60 0.p71 -> 8.p156
+edge 61 8.p158 -> 9.p72
+edge 62 0.p71 -> 11.value
+edge 63 10.value -> 12.value
+edge 64 11.p25 -> 12.item
+edge 65 12.result -> 13.condition
+edge 66 0.p71 -> 14.p156
+edge 67 14.p158 -> 15.p72
+edge 68 0.p71 -> 16.value
+edge 69 16.p25 -> 17.p175
+edge 70 18.p148 -> 19.condition
+edge 71 0.p71 -> 20.p156
+edge 72 20.p158 -> 21.p72
+edge 73 0.p71 -> 22.value
+edge 74 22.p31 -> 23.condition
+edge 75 24.value -> 25.target
+edge 76 26.result -> 27.value
+edge 77 25.p230 -> 28.left
+edge 78 27.p44 -> 28.right
+edge 79 29.p143 -> 31.p113
+edge 80 30.p143 -> 31.p114
+edge 81 28.result -> 32.left
+edge 82 31.p115 -> 32.right
+edge 83 32.result -> 33.condition
+edge 84 0.p71 -> 34.p156
+edge 85 34.p158 -> 35.p72
+edge 86 0.p71 -> 36.value
+edge 87 36.p28 -> 37.p150
+edge 88 37.p151 -> 38.value
+edge 89 0.p71 -> 39.value
+edge 90 39.p26 -> 40.p204
+edge 91 0.p71 -> 41.value
+edge 92 40.p206 -> 42.left
+edge 93 41.p29 -> 42.right
+edge 94 0.p71 -> 45.value
+edge 95 43.p143 -> 46.p121
+edge 96 44.p143 -> 46.p122
+edge 97 45.p35 -> 46.p123
+edge 98 46.p124 -> 47.right
+edge 99 42.result -> 48.left
+edge 100 47.result -> 48.right
+edge 101 48.result -> 49.value
+edge 102 0.p71 -> 50.value
+edge 103 50.p27 -> 51.p204
+edge 104 0.p71 -> 52.value
+edge 105 51.p206 -> 53.left
+edge 106 52.p29 -> 53.right
+edge 107 54.value -> 55.right
+edge 108 53.result -> 56.left
+edge 109 55.result -> 56.right
+edge 110 56.result -> 57.value
+edge 111 58.value -> 60.p134
+edge 112 59.p143 -> 60.p135
+edge 113 60.p136 -> 61.value
+edge 114 64.value -> 66.left
+edge 115 65.value -> 66.right
+edge 116 66.result -> 67.left
+edge 117 67.result -> 68.condition
+edge 118 69.value -> 71.left
+edge 119 70.value -> 71.right
+edge 120 71.result -> 72.p178
+edge 121 72.p179 -> 73.value
+edge 122 74.value -> 76.p195
+edge 123 75.value -> 76.p196
+edge 124 76.p197 -> 77.value
+edge 125 78.value -> 80.left
+edge 126 79.value -> 80.right
+edge 127 80.result -> 81.value
+edge 128 83.value -> 84.left
+edge 129 82.value -> 85.left
+edge 130 84.result -> 85.right
+edge 131 85.result -> 86.value
+edge 132 87.value -> 88.left
+edge 133 89.p143 -> 90.left
+edge 134 88.result -> 91.left
+edge 135 90.result -> 91.right
+edge 136 91.result -> 92.condition
+edge 137 93.value -> 94.condition
+edge 138 95.value -> 96.target
+edge 139 0.p71 -> 98.p181
+edge 140 97.value -> 98.p182
+edge 141 99.value -> 100.left
+edge 142 98.p183 -> 100.right
+edge 143 100.result -> 101.value
+edge 144 102.p143 -> 103.left
+edge 145 103.result -> 104.condition
+edge 146 0.p71 -> 105.value
+edge 147 105.p32 -> 107.p185
+edge 148 106.value -> 107.p186
+edge 149 108.value -> 109.left
+edge 150 110.p143 -> 111.left
+edge 151 109.result -> 112.left
+edge 152 111.result -> 112.right
+edge 153 112.result -> 113.value
+edge 154 0.p71 -> 115.value
+edge 155 115.p25 -> 120.p18
+edge 156 116.value -> 120.p20
+edge 157 117.value -> 120.p21
+edge 158 118.value -> 120.p22
+edge 159 119.value -> 120.p23
+edge 160 120.value -> 121.value
+edge 161 122.value -> 123.left
+edge 162 123.result -> 124.condition
+edge 163 125.value -> 127.left
+edge 164 126.value -> 127.right
+edge 165 127.result -> 129.p255
+edge 166 128.value -> 129.target
+edge 167 0.p71 -> 130.value
+edge 168 130.p36 -> 131.value
+edge 169 131.result -> 132.condition
+edge 170 0.p71 -> 133.value
+edge 171 133.p36 -> 134.value
+edge 172 134.result -> 135.target
+edge 173 127.result -> 136.p255
+edge 174 135.value -> 136.target
+edge 175 137.value -> 141.p85
+edge 176 138.value -> 141.p86
+edge 177 139.value -> 141.p87
+edge 178 140.value -> 141.p88
+edge 179 142.value -> 143.condition
+edge 180 145.value -> 146.p72
+edge 188 0.p71 -> 153.p156
+edge 189 72.next -> 151.enter
+edge 190 72.p286 -> 151.condition
+edge 191 151.true -> 73.enter
+edge 192 151.false -> 152.enter
+edge 193 152.next -> 154.enter
+edge 194 153.p158 -> 154.p72
+edge 195 155.value -> 156.p289
+edge 196 33.true -> 156.enter
+edge 197 156.next -> 35.enter
+edge 198 11.p30 -> 157.condition
+edge 199 141.next -> 157.enter
+edge 200 157.true -> 158.enter
+edge 201 157.false -> 143.enter
+edge 202 158.next -> 143.enter
+edge 203 155.value -> 158.p289
+layout
+place 0 80 120
+place 2 260 0
+place 3 520 0
+place 4 780 0
+place 5 1040 0
+place 6 1300 0
+place 7 1560 0
+place 8 1820 0
+place 9 260 180
+place 10 520 180
+place 11 780 180
+place 12 1040 180
+place 13 1300 180
+place 14 1560 180
+place 15 1820 180
+place 16 260 360
+place 17 520 360
+place 18 780 360
+place 19 1040 360
+place 20 1300 360
+place 21 1560 360
+place 22 1820 360
+place 23 260 540
+place 24 520 540
+place 25 780 540
+place 26 1040 540
+place 27 1300 540
+place 28 1560 540
+place 29 1820 540
+place 30 260 720
+place 31 520 720
+place 32 780 720
+place 33 1040 720
+place 34 1300 720
+place 35 1560 720
+place 36 1820 720
+place 37 260 900
+place 38 520 900
+place 39 780 900
+place 40 1040 900
+place 41 1300 900
+place 42 1560 900
+place 43 1820 900
+place 44 260 1080
+place 45 520 1080
+place 46 780 1080
+place 47 1040 1080
+place 48 1300 1080
+place 49 1560 1080
+place 50 1820 1080
+place 51 260 1260
+place 52 520 1260
+place 53 780 1260
+place 54 1040 1260
+place 55 1300 1260
+place 56 1560 1260
+place 57 1820 1260
+place 58 260 1440
+place 59 520 1440
+place 60 780 1440
+place 61 1040 1440
+place 62 1300 1440
+place 63 1560 1440
+place 64 1820 1440
+place 65 260 1620
+place 66 520 1620
+place 67 780 1620
+place 68 1040 1620
+place 69 1300 1620
+place 70 1560 1620
+place 71 1820 1620
+place 72 260 1800
+place 73 520 1800
+place 74 780 1800
+place 75 1040 1800
+place 76 1300 1800
+place 77 1560 1800
+place 78 1820 1800
+place 79 260 1980
+place 80 520 1980
+place 81 780 1980
+place 82 1040 1980
+place 83 1300 1980
+place 84 1560 1980
+place 85 1820 1980
+place 86 260 2160
+place 87 520 2160
+place 88 780 2160
+place 89 1040 2160
+place 90 1300 2160
+place 91 1560 2160
+place 92 1820 2160
+place 93 260 2340
+place 94 520 2340
+place 95 780 2340
+place 96 1040 2340
+place 97 1300 2340
+place 98 1560 2340
+place 99 1820 2340
+place 100 260 2520
+place 101 520 2520
+place 102 780 2520
+place 103 1040 2520
+place 104 1300 2520
+place 105 1560 2520
+place 106 1820 2520
+place 107 260 2700
+place 108 520 2700
+place 109 780 2700
+place 110 1040 2700
+place 111 1300 2700
+place 112 1560 2700
+place 113 1820 2700
+place 114 260 2880
+place 115 520 2880
+place 116 780 2880
+place 117 1040 2880
+place 118 1300 2880
+place 119 1560 2880
+place 120 1820 2880
+place 121 260 3060
+place 122 520 3060
+place 123 780 3060
+place 124 1040 3060
+place 125 1300 3060
+place 126 1560 3060
+place 127 1820 3060
+place 128 260 3240
+place 129 520 3240
+place 130 780 3240
+place 131 1040 3240
+place 132 1300 3240
+place 133 1560 3240
+place 134 1820 3240
+place 135 260 3420
+place 136 520 3420
+place 137 780 3420
+place 138 1040 3420
+place 139 1300 3420
+place 140 1560 3420
+place 141 1820 3420
+place 142 260 3600
+place 143 520 3600
+place 144 780 3600
+place 145 1040 3600
+place 146 1300 3600
+place 151 400 1800
+place 152 400 1950
+place 153 600 2100
+place 154 850 1950
+place 155 0 1500
+place 156 200 1500
+place 157 400 1500
+place 158 600 1500
+end graph
+graph 4 "DamagePipeline.physical_raw"
+counters nodes=12 edges=16 frames=0
+node 0 entry=102 character
+node 1 row=67 character with value  string "combat"
+node 2 break=43 character
+node 3 multiply character
+node 4 add character
+node 5 row=67 character with value  string "combat"
+node 6 break=43 character
+node 7 divide-f64 character
+node 8 select:f64 character with false  f64 1
+node 9 add character
+node 10 multiply character
+node 11 return=102 character
+edge 1 0.next -> 11.enter
+edge 2 1.result -> 2.value
+edge 3 2.p45 -> 3.left
+edge 4 0.p104 -> 3.right
+edge 5 0.p106 -> 4.left
+edge 6 3.result -> 4.right
+edge 7 5.result -> 6.value
+edge 8 4.result -> 7.left
+edge 9 6.p44 -> 7.right
+edge 10 0.p105 -> 8.condition
+edge 11 7.result -> 8.true
+edge 12 0.p103 -> 9.left
+edge 13 0.p104 -> 9.right
+edge 14 9.result -> 10.left
+edge 15 8.result -> 10.right
+edge 16 10.result -> 11.p107
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+end graph
+graph 5 "DamagePipeline.crit_chance"
+counters nodes=6 edges=7 frames=0
+node 0 entry=108 character
+node 1 row=67 character with value  string "combat"
+node 2 break=43 character
+node 3 multiply character
+node 4 add character
+node 5 return=108 character
+edge 1 0.next -> 5.enter
+edge 2 1.result -> 2.value
+edge 3 2.p46 -> 3.left
+edge 4 0.p110 -> 3.right
+edge 5 0.p109 -> 4.left
+edge 6 3.result -> 4.right
+edge 7 4.result -> 5.p111
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+end graph
+graph 6 "DamagePipeline.evasion_chance"
+counters nodes=9 edges=10 frames=0
+node 0 entry=112 character
+node 1 row=67 character with value  string "combat"
+node 2 break=43 character
+node 3 multiply character
+node 4 add character
+node 5 row=67 character with value  string "combat"
+node 6 break=43 character
+node 7 call=198 character
+node 8 return=112 character
+edge 1 0.next -> 8.enter
+edge 2 1.result -> 2.value
+edge 3 2.p52 -> 3.left
+edge 4 0.p114 -> 3.right
+edge 5 0.p113 -> 4.left
+edge 6 3.result -> 4.right
+edge 7 5.result -> 6.value
+edge 8 4.result -> 7.p195
+edge 9 6.p53 -> 7.p196
+edge 10 7.p197 -> 8.p115
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+end graph
+graph 7 "DamagePipeline.resistance"
+counters nodes=12 edges=13 frames=0
+node 0 entry=116 character
+node 1 row=67 character with value  string "combat"
+node 2 break=43 character
+node 3 multiply character
+node 4 add character
+node 5 row=67 character with value  string "combat"
+node 6 break=43 character
+node 7 call=203 character with p200  f64 0
+node 8 row=67 character with value  string "combat"
+node 9 break=43 character
+node 10 divide-f64 character
+node 11 return=116 character
+edge 1 0.next -> 11.enter
+edge 2 1.result -> 2.value
+edge 3 2.p48 -> 3.left
+edge 4 0.p118 -> 3.right
+edge 5 0.p117 -> 4.left
+edge 6 3.result -> 4.right
+edge 7 5.result -> 6.value
+edge 8 4.result -> 7.p199
+edge 9 6.p49 -> 7.p201
+edge 10 8.result -> 9.value
+edge 11 7.p202 -> 10.left
+edge 12 9.p44 -> 10.right
+edge 13 10.result -> 11.p119
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+end graph
+graph 8 "DamagePipeline.mitigation"
+counters nodes=17 edges=20 frames=0
+node 0 entry=120 character
+node 1 row=67 character with value  string "combat"
+node 2 break=43 character
+node 3 divide-f64 character
+node 4 subtract character with left  f64 1
+node 5 call=203 character with p200  f64 0 with p201  f64 1
+node 6 add character
+node 7 multiply character
+node 8 call=207 character with p205  f64 0
+node 9 row=67 character with value  string "combat"
+node 10 break=43 character
+node 11 add character
+node 12 divide-f64 character
+node 13 row=67 character with value  string "combat"
+node 14 break=43 character
+node 15 call=198 character
+node 16 return=120 character
+edge 1 0.next -> 16.enter
+edge 2 1.result -> 2.value
+edge 3 0.p123 -> 3.left
+edge 4 2.p44 -> 3.right
+edge 5 3.result -> 4.right
+edge 6 4.result -> 5.p199
+edge 7 0.p121 -> 6.left
+edge 8 0.p122 -> 6.right
+edge 9 6.result -> 7.left
+edge 10 5.p202 -> 7.right
+edge 11 7.result -> 8.p204
+edge 12 9.result -> 10.value
+edge 13 8.p206 -> 11.left
+edge 14 10.p50 -> 11.right
+edge 15 8.p206 -> 12.left
+edge 16 11.result -> 12.right
+edge 17 13.result -> 14.value
+edge 18 12.result -> 15.p195
+edge 19 14.p51 -> 15.p196
+edge 20 15.p197 -> 16.p124
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+end graph
+graph 9 "DamagePipeline.elemental_raw"
+counters nodes=24 edges=41 frames=0
+node 0 entry=125 character
+node 1 call=207 character with p205  f64 0
+node 2 call=207 character with p205  f64 0
+node 3 call=207 character with p205  f64 0
+node 4 call=207 character
+node 5 call=207 character
+node 6 row=67 character with value  string "combat"
+node 7 break=43 character
+node 8 add character
+node 9 add character
+node 10 subtract character
+node 11 multiply character
+node 12 add character
+node 13 add character
+node 14 relate:less-equal:f64 character with right  f64 0
+node 15 branch character
+node 16 return=125 character with p130  f64 0 with p131  enum=0 @1 with p132  f64 0
+node 17 relate:greater-equal:f64 character
+node 18 branch character
+node 19 return=125 character with p131  enum=0 @2
+node 20 relate:greater-equal:f64 character
+node 21 branch character
+node 22 return=125 character with p131  enum=0 @3
+node 23 return=125 character with p131  enum=0 @4
+edge 1 0.next -> 15.enter
+edge 2 15.true -> 16.enter
+edge 3 15.false -> 18.enter
+edge 4 18.true -> 19.enter
+edge 5 18.false -> 21.enter
+edge 6 21.true -> 22.enter
+edge 7 21.false -> 23.enter
+edge 8 0.p126 -> 1.p204
+edge 9 0.p127 -> 2.p204
+edge 10 0.p128 -> 3.p204
+edge 11 1.p206 -> 4.p204
+edge 12 2.p206 -> 4.p205
+edge 13 4.p206 -> 5.p204
+edge 14 3.p206 -> 5.p205
+edge 15 6.result -> 7.value
+edge 16 1.p206 -> 8.left
+edge 17 2.p206 -> 8.right
+edge 18 8.result -> 9.left
+edge 19 3.p206 -> 9.right
+edge 20 9.result -> 10.left
+edge 21 5.p206 -> 10.right
+edge 22 7.p47 -> 11.left
+edge 23 10.result -> 11.right
+edge 24 5.p206 -> 12.left
+edge 25 11.result -> 12.right
+edge 26 12.result -> 13.left
+edge 27 0.p129 -> 13.right
+edge 28 5.p206 -> 14.left
+edge 29 14.result -> 15.condition
+edge 30 1.p206 -> 17.left
+edge 31 5.p206 -> 17.right
+edge 32 17.result -> 18.condition
+edge 33 13.result -> 19.p130
+edge 34 5.p206 -> 19.p132
+edge 35 2.p206 -> 20.left
+edge 36 5.p206 -> 20.right
+edge 37 20.result -> 21.condition
+edge 38 13.result -> 22.p130
+edge 39 5.p206 -> 22.p132
+edge 40 13.result -> 23.p130
+edge 41 5.p206 -> 23.p132
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+end graph
+graph 10 "DamagePipeline.is_heavy"
+counters nodes=6 edges=7 frames=0
+node 0 entry=133 character
+node 1 row=67 character with value  string "combat"
+node 2 break=43 character
+node 3 multiply character
+node 4 relate:greater:f64 character
+node 5 return=133 character
+edge 1 0.next -> 5.enter
+edge 2 1.result -> 2.value
+edge 3 2.p55 -> 3.left
+edge 4 0.p135 -> 3.right
+edge 5 0.p134 -> 4.left
+edge 6 3.result -> 4.right
+edge 7 4.result -> 5.p136
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+end graph
+graph 11 "DamagePipeline.max_health_of"
+counters nodes=6 edges=7 frames=0
+node 0 entry=137 character
+node 1 row=67 character with value  string "combat"
+node 2 break=43 character
+node 3 multiply character
+node 4 add character
+node 5 return=137 character
+edge 1 0.next -> 5.enter
+edge 2 1.result -> 2.value
+edge 3 2.p54 -> 3.left
+edge 4 0.p139 -> 3.right
+edge 5 0.p138 -> 4.left
+edge 6 3.result -> 4.right
+edge 7 4.result -> 5.p140
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+end graph
+graph 12 "DamagePipeline.stat"
+counters nodes=4 edges=4 frames=0
+node 0 entry=141 character
+node 1 get=77 character
+node 2 call=210 character
+node 3 return=141 character
+edge 1 0.next -> 3.enter
+edge 2 0.p142 -> 2.p208
+edge 3 1.value -> 2.target
+edge 4 2.p209 -> 3.p143
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+end graph
+graph 13 "DamagePipeline.is_dead"
+counters nodes=3 edges=2 frames=0
+node 0 entry=144 character
+node 1 call=146 character with p147  name "State.Dead"
+node 2 return=144 character
+edge 1 0.next -> 2.enter
+edge 2 1.p148 -> 2.p145
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+end graph
+graph 14 "DamagePipeline.has_tag"
+counters nodes=4 edges=4 frames=0
+node 0 entry=146 character
+node 1 get=77 character
+node 2 call=213 character
+node 3 return=146 character
+edge 1 0.next -> 3.enter
+edge 2 0.p147 -> 2.p211
+edge 3 1.value -> 2.target
+edge 4 2.p212 -> 3.p148
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+end graph
+graph 15 "DamagePipeline.resistance_against"
+counters nodes=15 edges=15 frames=0
+node 0 entry=149 character
+node 1 switch=0 character
+node 2 return=149 character with p151  f64 0
+node 3 call=141 character with p142  name "FireRes"
+node 4 call=141 character with p142  name "Intelligence"
+node 5 call=116 character
+node 6 return=149 character
+node 7 call=141 character with p142  name "IceRes"
+node 8 call=141 character with p142  name "Intelligence"
+node 9 call=116 character
+node 10 return=149 character
+node 11 call=141 character with p142  name "LightningRes"
+node 12 call=141 character with p142  name "Intelligence"
+node 13 call=116 character
+node 14 return=149 character
+edge 1 0.next -> 1.enter
+edge 2 1.p1 -> 2.enter
+edge 3 1.p2 -> 6.enter
+edge 4 1.p3 -> 10.enter
+edge 5 1.p4 -> 14.enter
+edge 6 0.p150 -> 1.value
+edge 7 3.p143 -> 5.p117
+edge 8 4.p143 -> 5.p118
+edge 9 5.p119 -> 6.p151
+edge 10 7.p143 -> 9.p117
+edge 11 8.p143 -> 9.p118
+edge 12 9.p119 -> 10.p151
+edge 13 11.p143 -> 13.p117
+edge 14 12.p143 -> 13.p118
+edge 15 13.p119 -> 14.p151
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+end graph
+graph 16 "DamagePipeline.well_formed"
+counters nodes=28 edges=36 frames=0
+node 0 entry=152 character
+node 1 break=24 character
+node 2 decompose:vector2 character
+node 3 break=24 character
+node 4 relate:greater:f64 character with right  f64 0
+node 5 break=24 character
+node 6 call=216 character
+node 7 and character
+node 8 break=24 character
+node 9 break=24 character
+node 10 break=24 character
+node 11 break=24 character
+node 12 break=24 character
+node 13 call=216 character
+node 14 and character
+node 15 call=216 character
+node 16 and character
+node 17 call=216 character
+node 18 and character
+node 19 call=216 character
+node 20 and character
+node 21 call=216 character
+node 22 and character
+node 23 call=216 character
+node 24 and character
+node 25 call=216 character
+node 26 and character
+node 27 return=152 character
+edge 1 0.next -> 27.enter
+edge 2 0.p153 -> 1.value
+edge 3 1.p32 -> 2.value
+edge 4 0.p153 -> 3.value
+edge 5 3.p29 -> 4.left
+edge 6 0.p153 -> 5.value
+edge 7 5.p29 -> 6.p214
+edge 8 4.result -> 7.left
+edge 9 6.p215 -> 7.right
+edge 10 0.p153 -> 8.value
+edge 11 0.p153 -> 9.value
+edge 12 0.p153 -> 10.value
+edge 13 0.p153 -> 11.value
+edge 14 0.p153 -> 12.value
+edge 15 8.p26 -> 13.p214
+edge 16 7.result -> 14.left
+edge 17 13.p215 -> 14.right
+edge 18 9.p27 -> 15.p214
+edge 19 14.result -> 16.left
+edge 20 15.p215 -> 16.right
+edge 21 10.p33 -> 17.p214
+edge 22 16.result -> 18.left
+edge 23 17.p215 -> 18.right
+edge 24 11.p34 -> 19.p214
+edge 25 18.result -> 20.left
+edge 26 19.p215 -> 20.right
+edge 27 12.p35 -> 21.p214
+edge 28 20.result -> 22.left
+edge 29 21.p215 -> 22.right
+edge 30 2.#0 -> 23.p214
+edge 31 22.result -> 24.left
+edge 32 23.p215 -> 24.right
+edge 33 2.#1 -> 25.p214
+edge 34 24.result -> 26.left
+edge 35 25.p215 -> 26.right
+edge 36 26.result -> 27.p154
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+end graph
+graph 17 "DamagePipeline.refused"
+counters nodes=4 edges=5 frames=0
+node 0 entry=155 character
+node 1 break=24 character
+node 2 make=17 character with p20  bool false with p21  bool false with p22  f64 0 with p23  f64 0
+node 3 return=155 character
+edge 1 0.next -> 3.enter
+edge 2 0.p156 -> 1.value
+edge 3 1.p25 -> 2.p18
+edge 4 0.p157 -> 2.p19
+edge 5 2.value -> 3.p158
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+end graph
+graph 18 "DamagePipeline.refresh_max_health"
+counters nodes=6 edges=5 frames=0
+node 0 entry=159 character
+node 1 call=141 character with p142  name "MaxHealthBase"
+node 2 call=141 character with p142  name "Vitality"
+node 3 call=137 character
+node 4 get=77 character
+node 5 call=220 character with p217  name "MaxHealth"
+edge 1 0.next -> 5.enter
+edge 2 1.p143 -> 3.p138
+edge 3 2.p143 -> 3.p139
+edge 4 3.p140 -> 5.p218
+edge 5 4.value -> 5.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+end graph
+graph 19 "DamagePipeline.restore_health"
+counters nodes=4 edges=3 frames=0
+node 0 entry=160 character
+node 1 call=141 character with p142  name "MaxHealth"
+node 2 get=77 character
+node 3 call=220 character with p217  name "Health"
+edge 1 0.next -> 3.enter
+edge 2 1.p143 -> 3.p218
+edge 3 2.value -> 3.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+end graph
+graph 20 "DamagePipeline.check_death"
+counters nodes=12 edges=11 frames=0
+node 0 entry=161 character
+node 1 call=144 character
+node 2 not character
+node 3 call=141 character with p142  name "Health"
+node 4 relate:less-equal:f64 character with right  f64 0
+node 5 and character
+node 6 branch character
+node 7 get=77 character
+node 8 call=223 character with p221  name "State.Dead"
+node 9 get=77 character
+node 10 call=225 character
+node 11 emit=92 character
+edge 1 0.next -> 6.enter
+edge 2 6.true -> 8.enter
+edge 3 8.next -> 10.enter
+edge 4 10.next -> 11.enter
+edge 5 1.p145 -> 2.value
+edge 6 3.p143 -> 4.left
+edge 7 2.result -> 5.left
+edge 8 4.result -> 5.right
+edge 9 5.result -> 6.condition
+edge 10 7.value -> 8.target
+edge 11 9.value -> 10.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+end graph
+graph 21 "DamagePipeline.revive"
+counters nodes=7 edges=6 frames=0
+node 0 entry=162 character
+node 1 get=77 character
+node 2 call=228 character with p226  name "State.Dead"
+node 3 set=79 character with value  list:struct=6 [ ]
+node 4 get=77 character
+node 5 call=220 character with p217  name "ShockCharge" with p218  f64 0
+node 6 call=160 character
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 3.next -> 5.enter
+edge 4 5.next -> 6.enter
+edge 5 1.value -> 2.target
+edge 6 4.value -> 5.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+end graph
+graph 22 "DamagePipeline.new_activation"
+counters nodes=6 edges=5 frames=0
+node 0 entry=163 character
+node 1 get=80 character
+node 2 add-i64 character with right  i64 1
+node 3 set=80 character
+node 4 get=80 character
+node 5 return=163 character
+edge 1 0.next -> 3.enter
+edge 2 3.next -> 5.enter
+edge 3 1.value -> 2.left
+edge 4 2.result -> 3.value
+edge 5 4.value -> 5.p164
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+end graph
+graph 24 "DamagePipeline.build_hit"
+counters nodes=26 edges=35 frames=0
+node 0 entry=167 character
+node 1 get=78 character
+node 2 call=231 character
+node 3 row=67 character with value  string "combat"
+node 4 break=43 character
+node 5 multiply character
+node 6 call=141 character with p142  name "CritChance"
+node 7 call=141 character with p142  name "Agility"
+node 8 call=108 character
+node 9 relate:less:f64 character
+node 10 call=141 character with p142  name "FireDamage"
+node 11 call=141 character with p142  name "IceDamage"
+node 12 call=141 character with p142  name "LightningDamage"
+node 13 call=141 character with p142  name "Intelligence"
+node 14 call=125 character
+node 15 this:70 character
+node 16 make=6 character
+node 17 call=141 character with p142  name "Damage"
+node 18 call=141 character with p142  name "Strength"
+node 19 call=141 character with p142  name "CritPower"
+node 20 call=102 character
+node 21 row=67 character with value  string "combat"
+node 22 break=43 character
+node 23 call=141 character with p142  name "ArmorReduction"
+node 24 make=24 character
+node 25 return=167 character
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 25.enter
+edge 3 1.value -> 2.target
+edge 4 3.result -> 4.value
+edge 5 2.p230 -> 5.left
+edge 6 4.p44 -> 5.right
+edge 7 6.p143 -> 8.p109
+edge 8 7.p143 -> 8.p110
+edge 9 5.result -> 9.left
+edge 10 8.p111 -> 9.right
+edge 11 10.p143 -> 14.p126
+edge 12 11.p143 -> 14.p127
+edge 13 12.p143 -> 14.p128
+edge 14 13.p143 -> 14.p129
+edge 15 15.value -> 16.p7
+edge 16 0.p168 -> 16.p8
+edge 17 0.p169 -> 16.p9
+edge 18 17.p143 -> 20.p103
+edge 19 18.p143 -> 20.p104
+edge 20 9.result -> 20.p105
+edge 21 19.p143 -> 20.p106
+edge 22 21.result -> 22.value
+edge 23 16.value -> 24.p25
+edge 24 20.p107 -> 24.p26
+edge 25 14.p130 -> 24.p27
+edge 26 14.p131 -> 24.p28
+edge 27 0.p170 -> 24.p29
+edge 28 9.result -> 24.p30
+edge 29 0.p171 -> 24.p31
+edge 30 0.p172 -> 24.p32
+edge 31 22.p62 -> 24.p33
+edge 32 14.p132 -> 24.p34
+edge 33 23.p143 -> 24.p35
+edge 34 15.value -> 24.p36
+edge 35 24.value -> 25.p173
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+end graph
+graph 25 "DamagePipeline.reserve"
+counters nodes=13 edges=13 frames=0
+node 0 entry=174 character
+node 1 get=79 character
+node 2 append:list:struct=6 character
+node 3 set=79 character
+node 4 get=79 character
+node 5 length:list:struct=6 character
+node 6 row=67 character with value  string "combat"
+node 7 break=43 character
+node 8 relate:greater:i64 character
+node 9 branch character
+node 10 get=79 character
+node 11 remove:list:struct=6 character with index  i64 0
+node 12 set=79 character
+edge 1 0.next -> 3.enter
+edge 2 3.next -> 9.enter
+edge 3 9.true -> 12.enter
+edge 4 1.value -> 2.value
+edge 5 0.p175 -> 2.item
+edge 6 2.result -> 3.value
+edge 7 4.value -> 5.value
+edge 8 6.result -> 7.value
+edge 9 5.result -> 8.left
+edge 10 7.p66 -> 8.right
+edge 11 8.result -> 9.condition
+edge 12 10.value -> 11.value
+edge 13 11.result -> 12.value
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+end graph
+graph 26 "DamagePipeline.apply_damage"
+counters nodes=13 edges=22 frames=0
+node 0 entry=176 character
+node 1 call=141 character with p142  name "Health"
+node 2 set=232 character
+node 3 get=77 character
+node 4 call=240 character with p234  f64 1 with p235  name "Caller.Damage" with p237  name "" with p238  f64 0
+node 5 get=232 character
+node 6 call=141 character with p142  name "Health"
+node 7 subtract character
+node 8 return=176 character
+node 11 branch character
+node 12 do:error character with #0  string "combat: the damage effect was refused"
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 4.enter
+edge 4 1.p143 -> 2.value
+edge 5 0.p177 -> 4.p233
+edge 6 0.p178 -> 4.p236
+edge 7 3.value -> 4.target
+edge 8 5.value -> 7.left
+edge 9 6.p143 -> 7.right
+edge 10 7.result -> 8.p179
+edge 17 4.p239 -> 8.p286
+edge 18 4.next -> 11.enter
+edge 19 4.p239 -> 11.condition
+edge 20 11.true -> 8.enter
+edge 21 11.false -> 12.enter
+edge 22 12.next -> 8.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 11 1200 0
+place 12 1400 150
+end graph
+graph 27 "DamagePipeline.apply_status"
+counters nodes=48 edges=67 frames=0
+node 0 entry=180 character
+node 1 subtract character with left  f64 1
+node 2 break=24 character
+node 3 relate:greater:f64 character with right  f64 0
+node 4 break=24 character
+node 5 row=67 character with value  string "combat"
+node 6 break=43 character
+node 7 select:f64 character
+node 8 break=24 character
+node 9 break=24 character
+node 10 multiply character
+node 11 break=24 character
+node 12 switch=0 character
+node 13 return=180 character with p183  f64 0
+node 14 multiply character
+node 15 row=67 character with value  string "combat"
+node 16 break=43 character
+node 17 multiply character
+node 18 divide-f64 character
+node 19 get=77 character
+node 20 call=240 character with p233  name "Burn" with p234  f64 1 with p235  name "Caller.StatusTime" with p237  name "Caller.BurnPulse"
+node 21 return=180 character with p183  f64 0
+node 22 multiply character
+node 23 get=77 character
+node 24 call=240 character with p233  name "Chill" with p234  f64 1 with p235  name "Caller.StatusTime" with p237  name "" with p238  f64 0
+node 25 return=180 character with p183  f64 0
+node 26 get=77 character
+node 27 call=240 character with p233  name "Shock" with p234  f64 1 with p235  name "Caller.StatusTime" with p237  name "" with p238  f64 0
+node 28 row=67 character with value  string "combat"
+node 29 break=43 character
+node 30 multiply character
+node 31 get=77 character
+node 32 call=240 character with p233  name "ShockCharge" with p234  f64 1 with p235  name "Caller.ShockCharge" with p237  name "" with p238  f64 0
+node 33 call=141 character with p142  name "ShockCharge"
+node 34 row=67 character with value  string "combat"
+node 35 break=43 character
+node 36 relate:greater-equal:f64 character
+node 37 branch character
+node 38 get=77 character
+node 39 call=244 character with p241  name "ShockSpend" with p242  f64 1
+node 40 call=176 character with p177  name "ShockBolt"
+node 41 return=180 character
+node 42 return=180 character with p183  f64 0
+node 43 call=288 character with p290  name "burn"
+node 44 this:70 character
+node 45 call=288 character with p290  name "chill"
+node 46 call=288 character with p290  name "shock"
+node 47 call=288 character with p290  name "lightning"
+edge 1 0.next -> 12.enter
+edge 2 12.p1 -> 13.enter
+edge 3 12.p2 -> 20.enter
+edge 5 12.p3 -> 24.enter
+edge 7 12.p4 -> 27.enter
+edge 9 32.next -> 37.enter
+edge 10 37.true -> 39.enter
+edge 12 40.next -> 41.enter
+edge 13 37.false -> 42.enter
+edge 14 0.p182 -> 1.right
+edge 15 0.p181 -> 2.value
+edge 16 2.p33 -> 3.left
+edge 17 0.p181 -> 4.value
+edge 18 5.result -> 6.value
+edge 19 3.result -> 7.condition
+edge 20 4.p33 -> 7.true
+edge 21 6.p62 -> 7.false
+edge 22 0.p181 -> 8.value
+edge 23 0.p181 -> 9.value
+edge 24 8.p34 -> 10.left
+edge 25 9.p29 -> 10.right
+edge 26 0.p181 -> 11.value
+edge 27 11.p28 -> 12.value
+edge 28 10.result -> 14.left
+edge 29 1.result -> 14.right
+edge 30 15.result -> 16.value
+edge 31 14.result -> 17.left
+edge 32 16.p63 -> 17.right
+edge 33 17.result -> 18.left
+edge 34 7.result -> 18.right
+edge 35 7.result -> 20.p236
+edge 36 18.result -> 20.p238
+edge 37 19.value -> 20.target
+edge 38 7.result -> 22.left
+edge 39 1.result -> 22.right
+edge 40 22.result -> 24.p236
+edge 41 23.value -> 24.target
+edge 42 7.result -> 27.p236
+edge 43 26.value -> 27.target
+edge 44 28.result -> 29.value
+edge 45 29.p64 -> 30.left
+edge 46 1.result -> 30.right
+edge 47 30.result -> 32.p236
+edge 48 31.value -> 32.target
+edge 49 34.result -> 35.value
+edge 50 33.p143 -> 36.left
+edge 51 35.p65 -> 36.right
+edge 52 36.result -> 37.condition
+edge 53 38.value -> 39.target
+edge 54 10.result -> 40.p178
+edge 55 40.p179 -> 41.p183
+edge 56 44.value -> 43.p289
+edge 57 20.next -> 43.enter
+edge 58 43.next -> 21.enter
+edge 59 44.value -> 45.p289
+edge 60 24.next -> 45.enter
+edge 61 45.next -> 25.enter
+edge 62 44.value -> 46.p289
+edge 63 27.next -> 46.enter
+edge 64 46.next -> 32.enter
+edge 65 44.value -> 47.p289
+edge 66 39.next -> 47.enter
+edge 67 47.next -> 40.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 33 1300 720
+place 34 1560 720
+place 35 1820 720
+place 36 260 900
+place 37 520 900
+place 38 780 900
+place 39 1040 900
+place 40 1300 900
+place 41 1560 900
+place 42 1820 900
+place 43 0 900
+place 44 0 1000
+place 45 200 1100
+place 46 400 1200
+place 47 600 1300
+end graph
+graph 28 "DamagePipeline.apply_knockback"
+counters nodes=26 edges=31 frames=0
+node 0 entry=184 character
+node 1 decompose:vector2 character
+node 2 same:vector2 character with right  vector2 ( 0 0 )
+node 3 not character
+node 4 branch character
+node 5 branch character
+node 6 row=67 character with value  string "combat"
+node 7 break=43 character
+node 8 multiply character
+node 9 row=67 character with value  string "combat"
+node 10 break=43 character
+node 11 multiply character
+node 12 compose:vector2 character
+node 13 row=67 character with value  string "combat"
+node 14 break=43 character
+node 15 emit=89 character
+node 16 row=67 character with value  string "combat"
+node 17 break=43 character
+node 18 multiply character
+node 19 row=67 character with value  string "combat"
+node 20 break=43 character
+node 21 multiply character
+node 22 compose:vector2 character
+node 23 row=67 character with value  string "combat"
+node 24 break=43 character
+node 25 emit=89 character
+edge 1 0.next -> 4.enter
+edge 2 4.true -> 5.enter
+edge 3 5.true -> 15.enter
+edge 4 5.false -> 25.enter
+edge 5 0.p185 -> 1.value
+edge 6 0.p185 -> 2.left
+edge 7 2.result -> 3.value
+edge 8 3.result -> 4.condition
+edge 9 0.p186 -> 5.condition
+edge 10 6.result -> 7.value
+edge 11 1.#0 -> 8.left
+edge 12 7.p56 -> 8.right
+edge 13 9.result -> 10.value
+edge 14 1.#1 -> 11.left
+edge 15 10.p57 -> 11.right
+edge 16 8.result -> 12.#0
+edge 17 11.result -> 12.#1
+edge 18 13.result -> 14.value
+edge 19 12.value -> 15.p90
+edge 20 14.p58 -> 15.p91
+edge 21 16.result -> 17.value
+edge 22 1.#0 -> 18.left
+edge 23 17.p59 -> 18.right
+edge 24 19.result -> 20.value
+edge 25 1.#1 -> 21.left
+edge 26 20.p60 -> 21.right
+edge 27 18.result -> 22.#0
+edge 28 21.result -> 22.#1
+edge 29 23.result -> 24.value
+edge 30 22.value -> 25.p90
+edge 31 24.p61 -> 25.p91
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+end graph
+graph 29 "DamagePipeline.on_attribute"
+counters nodes=14 edges=18 frames=0
+node 0 entry=187 character
+node 1 same:name character with right  name "Vitality"
+node 2 same:name character with right  name "MaxHealthBase"
+node 3 or character
+node 4 branch character
+node 5 call=159 character
+node 6 same:name character with right  name "Health"
+node 7 relate:less-equal:f64 character with right  f64 0
+node 8 get=81 character
+node 9 not character
+node 10 and character
+node 11 and character
+node 12 branch character
+node 13 call=161 character
+edge 1 0.next -> 4.enter
+edge 2 4.true -> 5.enter
+edge 3 5.next -> 12.enter
+edge 4 4.false -> 12.enter
+edge 5 12.true -> 13.enter
+edge 6 0.p188 -> 1.left
+edge 7 0.p188 -> 2.left
+edge 8 1.result -> 3.left
+edge 9 2.result -> 3.right
+edge 10 3.result -> 4.condition
+edge 11 0.p188 -> 6.left
+edge 12 0.p190 -> 7.left
+edge 13 8.value -> 9.value
+edge 14 7.result -> 10.left
+edge 15 9.result -> 10.right
+edge 16 6.result -> 11.left
+edge 17 10.result -> 11.right
+edge 18 11.result -> 12.condition
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+end graph
+graph 30 "DamagePipeline.on_tag_removed"
+counters nodes=5 edges=5 frames=0
+node 0 entry=192 character
+node 1 same:name character with right  name "Status.Shock"
+node 2 branch character
+node 3 get=77 character
+node 4 call=220 character with p217  name "ShockCharge" with p218  f64 0
+edge 1 0.next -> 2.enter
+edge 2 2.true -> 4.enter
+edge 3 0.p193 -> 1.left
+edge 4 1.result -> 2.condition
+edge 5 3.value -> 4.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+end graph
+graph 31 "DamagePipeline._ready"
+counters nodes=14 edges=15 frames=0
+node 0 entry=259 character
+node 1 do:get-node:68 character with #0  path "../Asc"
+node 2 set=77 character
+node 3 do:create:69 character
+node 4 set=78 character
+node 5 get=77 character
+node 6 connect=99:187 character
+node 7 get=77 character
+node 8 connect=101:192 character
+node 9 call=159 character
+node 10 call=160 character
+node 11 get=77 character
+node 12 call=244 character with p241  name "Regen" with p242  f64 1
+node 13 do:error character with #0  string "DamagePipeline needs a sibling AbilitySystemComponent named Asc"
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 3 2.next -> 3.enter
+edge 4 3.next -> 4.enter
+edge 5 4.next -> 6.enter
+edge 6 6.next -> 8.enter
+edge 7 8.next -> 9.enter
+edge 8 9.next -> 10.enter
+edge 9 10.next -> 12.enter
+edge 10 1.false -> 13.enter
+edge 11 1.#0 -> 2.value
+edge 12 3.#0 -> 4.value
+edge 13 5.value -> 6.target
+edge 14 7.value -> 8.target
+edge 15 11.value -> 12.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+end graph
+graph 32 "DamagePipeline._enter_tree"
+counters nodes=8 edges=10 frames=0
+node 0 entry=261 character
+node 1 do:get-node:68 character with #0  path "../Asc"
+node 3 get=281 character
+node 4 length:list:string character
+node 5 relate:equal:i64 character
+node 6 branch character
+node 7 set=281 character with value  list:string [ "Attributes" ]
+edge 1 0.next -> 1.enter
+edge 4 1.#0 -> 3.target
+edge 5 1.#0 -> 7.target
+edge 6 3.value -> 4.value
+edge 7 4.result -> 5.left
+edge 8 5.result -> 6.condition
+edge 9 1.next -> 6.enter
+edge 10 6.true -> 7.enter
+layout
+place 0 80 120
+place 1 260 0
+place 3 520 160
+place 4 780 160
+place 5 1040 160
+place 6 1300 0
+place 7 1560 0
+end graph
+graph 33 "StatusView.status"
+counters nodes=14 edges=13 frames=0
+node 0 entry=266 character
+node 1 get=83 character
+node 2 call=213 character with p211  name "Status.Burn"
+node 3 branch character
+node 4 return=266 character with p267  enum=0 @2
+node 5 get=83 character
+node 6 call=213 character with p211  name "Status.Chill"
+node 7 branch character
+node 8 return=266 character with p267  enum=0 @3
+node 9 get=83 character
+node 10 call=213 character with p211  name "Status.Shock"
+node 11 branch character
+node 12 return=266 character with p267  enum=0 @4
+node 13 return=266 character with p267  enum=0 @1
+edge 1 0.next -> 3.enter
+edge 2 3.true -> 4.enter
+edge 3 3.false -> 7.enter
+edge 4 7.true -> 8.enter
+edge 5 7.false -> 11.enter
+edge 6 11.true -> 12.enter
+edge 7 11.false -> 13.enter
+edge 8 1.value -> 2.target
+edge 9 2.p212 -> 3.condition
+edge 10 5.value -> 6.target
+edge 11 6.p212 -> 7.condition
+edge 12 9.value -> 10.target
+edge 13 10.p212 -> 11.condition
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+end graph
+graph 34 "StatusView.remaining"
+counters nodes=13 edges=15 frames=0
+node 0 entry=268 character
+node 1 get=83 character
+node 3 get=83 character
+node 5 call=207 character
+node 6 get=83 character
+node 8 call=207 character
+node 9 return=268 character
+node 10 call=284 character with p282  name "Status.Burn"
+node 11 call=284 character with p282  name "Status.Chill"
+node 12 call=284 character with p282  name "Status.Shock"
+edge 1 0.next -> 9.enter
+edge 7 5.p206 -> 8.p204
+edge 9 8.p206 -> 9.p269
+edge 10 1.value -> 10.target
+edge 11 10.p283 -> 5.p204
+edge 12 3.value -> 11.target
+edge 13 11.p283 -> 5.p205
+edge 14 6.value -> 12.target
+edge 15 12.p283 -> 8.p205
+layout
+place 0 80 120
+place 1 260 0
+place 3 780 0
+place 5 1300 0
+place 6 1560 0
+place 8 260 180
+place 9 520 180
+place 10 520 160
+place 11 1040 160
+place 12 1560 160
+end graph
+graph 35 "StatusView.move_scale"
+counters nodes=4 edges=3 frames=0
+node 0 entry=270 character
+node 1 get=83 character
+node 2 call=210 character with p208  name "MoveScale"
+node 3 return=270 character
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.target
+edge 3 2.p209 -> 3.p271
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+end graph
+graph 36 "StatusView.shock_charge"
+counters nodes=4 edges=3 frames=0
+node 0 entry=272 character
+node 1 get=83 character
+node 2 call=210 character with p208  name "ShockCharge"
+node 3 return=272 character
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.target
+edge 3 2.p209 -> 3.p273
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+end graph
+graph 37 "StatusView._ready"
+counters nodes=9 edges=9 frames=0
+node 0 entry=277 character
+node 1 do:get-node:68 character with #0  path "../Asc"
+node 2 set=83 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 6 1.#0 -> 2.value
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+end graph
+end document

@@ -1,0 +1,441 @@
+frameworks-document 8
+catalog core 1
+document 65369ea0dc2fb1da697105d5dba04d94
+graphs next=30
+symbols next=177
+library "Types"
+function 66 graph=1 owner=65
+input 67 "info" struct=45 { }
+output 68 "result" struct=58 { }
+end function
+function 69 graph=2 owner=65
+output 70 "targetable" bool false
+end function
+function 72 graph=3 owner=71
+output 73 "open" bool false
+end function
+function 74 graph=4 owner=71
+input 75 "by" object=33 none
+end function
+function 77 graph=5 owner=76
+end function
+function 84 graph=6 owner=83
+output 85 "text" string ""
+end function
+function 86 graph=7 owner=83
+input 87 "player" object=33 none
+end function
+function 89 graph=8 owner=88
+output 90 "id" string ""
+end function
+function 91 graph=9 owner=88
+output 92 "state" struct=78 { }
+end function
+function 93 graph=10 owner=88
+input 94 "state" struct=78 { }
+output 95 "restored" bool false
+end function
+function 97 graph=11 owner=96
+end function
+function 98 graph=12 owner=96
+end function
+function 99 graph=13 owner=96
+output 100 "can" bool false
+end function
+function 101 graph=14 owner=96
+output 102 "action" string ""
+end function
+function 104 graph=15 owner=103
+input 105 "table" string ""
+input 106 "at" vector2 ( 0 0 )
+end function
+function 131 graph=16 owner=130
+output 132 "unlocked" list:string [ ]
+end function
+function 133 graph=17 owner=130
+input 134 "unlocked" list:string [ ]
+output 135 "restored" bool false
+end function
+function 137 graph=18 owner=136
+input 138 "slot" enum=108 none
+output 139 "taken" bool false
+end function
+function 140 graph=19 owner=136
+input 141 "slot" enum=108 none
+end function
+function 143 graph=20 owner=142
+input 144 "slot" enum=108 none
+output 145 "shown" bool false
+output 146 "charges" i64 0
+output 147 "window" f64 0
+output 148 "health" f64 0
+end function
+function 150 graph=21 owner=149
+input 151 "at" vector2 ( 0 0 )
+end function
+function 153 graph=22 owner=152
+input 154 "at" vector2 ( 0 0 )
+end function
+function 156 graph=23 owner=155
+input 157 "prey" object=107 none
+end function
+function 158 graph=24 owner=155
+input 159 "prey" object=107 none
+end function
+function 161 graph=25 owner=160
+input 162 "title" string ""
+input 163 "boss" object=33 none
+end function
+function 164 graph=26 owner=160
+input 165 "current" f64 0
+input 166 "maximum" f64 0
+end function
+function 167 graph=27 owner=160
+input 168 "defeated" bool false
+end function
+function 169 graph=28 pure
+input 170 "buffer" f64 0
+input 171 "coyote" f64 0
+output 172 "ready" bool false
+end function
+function 173 graph=29 pure
+input 174 "input" f64 0
+input 175 "current" f64 0
+output 176 "facing" f64 0
+end function
+struct 41 "HitId" version=2
+field 42 "emitter" object=33 none
+field 43 "activation" i64 0
+field 44 "index" i64 0
+end struct
+struct 45 "DamageInfo" version=2
+field 46 "hit_id" struct=41 { }
+field 47 "physical" f64 0
+field 48 "elemental" f64 0
+field 49 "element" enum=0 none
+field 50 "scale" f64 0
+field 51 "crit" bool false
+field 52 "evadable" bool false
+field 53 "knockback" vector2 ( 0 0 )
+field 54 "status_time" f64 0
+field 55 "status_power" f64 0
+field 56 "armor_reduction" f64 0
+field 57 "source" object=33 none
+end struct
+struct 58 "DamageResult" version=2
+field 59 "hit_id" struct=41 { }
+field 60 "outcome" enum=34 none
+field 61 "heavy" bool false
+field 62 "killed" bool false
+field 63 "physical_dealt" f64 0
+field 64 "elemental_dealt" f64 0
+end struct
+struct 78 "PersistState" version=2
+field 79 "done" bool false
+field 80 "names" list:string [ ]
+field 81 "counts" list:i64 [ ]
+field 82 "points" list:vector2 [ ]
+end struct
+enum 0 "Element" next=4
+case 1 0 "None"
+case 2 1 "Fire"
+case 3 2 "Ice"
+case 4 3 "Lightning"
+end enum
+enum 5 "ItemType" next=5
+case 6 0 "Material"
+case 7 1 "Weapon"
+case 8 2 "Armor"
+case 9 3 "Trinket"
+case 10 4 "Consumable"
+end enum
+enum 11 "PlayerState" next=16
+case 12 0 "Idle"
+case 13 1 "Move"
+case 14 2 "Jump"
+case 15 3 "Fall"
+case 16 4 "WallSlide"
+case 17 5 "WallJump"
+case 18 6 "Dash"
+case 19 7 "Attack"
+case 20 8 "JumpAttack"
+case 21 9 "Counter"
+case 22 10 "CounterHit"
+case 23 11 "ThrowAim"
+case 24 12 "Throw"
+case 25 13 "DomainRise"
+case 26 14 "DomainHover"
+case 27 15 "Dead"
+end enum
+enum 28 "SpawnKind" next=4
+case 29 0 "Enter"
+case 30 1 "Exit"
+case 31 2 "Any"
+case 32 3 "Portal"
+end enum
+enum 34 "HitOutcome" next=6
+case 35 0 "Applied"
+case 36 1 "Blocked"
+case 37 2 "Missed"
+case 38 3 "Duplicate"
+case 39 4 "Untargetable"
+case 40 5 "Invalid"
+end enum
+enum 108 "SkillSlot" next=4
+case 109 0 "Dash"
+case 110 1 "Spell"
+case 111 2 "Throw"
+case 112 3 "Ultimate"
+end enum
+enum 113 "SkillGroup" next=5
+case 114 0 "Dash"
+case 115 1 "Shard"
+case 116 2 "Blade"
+case 117 3 "Echo"
+case 118 4 "Domain"
+end enum
+enum 119 "SkillResult" next=10
+case 120 0 "Done"
+case 121 1 "Unknown"
+case 122 2 "Owned"
+case 123 3 "Missing"
+case 124 4 "Excluded"
+case 125 5 "Poor"
+case 126 6 "NotLeaf"
+case 127 7 "Locked"
+case 128 8 "Fixed"
+case 129 9 "NoGold"
+end enum
+class 65 "Damageable" interface
+class 71 "Counterable" interface
+class 76 "PressKeeper" interface
+class 83 "Interactable" interface
+class 88 "Persistent" interface
+class 96 "ModalScreen" interface
+class 103 "LootSink" interface
+class 130 "SkillStore" interface
+class 136 "SkillReceiver" interface
+class 142 "SkillGauge" interface
+class 149 "ShardSpawner" interface
+class 152 "EchoSpawner" interface
+class 155 "Alertable" interface
+class 160 "BossListener" interface
+native 33 class "Node"
+ancestor "Object"
+end native
+native 107 class "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 1 "Damageable.take_damage"
+counters nodes=1 edges=0 frames=0
+node 0 entry=66 character
+layout
+place 0 80 120
+end graph
+graph 2 "Damageable.is_targetable"
+counters nodes=1 edges=0 frames=0
+node 0 entry=69 character
+layout
+place 0 80 120
+end graph
+graph 3 "Counterable.can_be_countered"
+counters nodes=1 edges=0 frames=0
+node 0 entry=72 character
+layout
+place 0 80 120
+end graph
+graph 4 "Counterable.on_countered"
+counters nodes=1 edges=0 frames=0
+node 0 entry=74 character
+layout
+place 0 80 120
+end graph
+graph 5 "PressKeeper.keep_presses"
+counters nodes=1 edges=0 frames=0
+node 0 entry=77 character
+layout
+place 0 80 120
+end graph
+graph 6 "Interactable.prompt"
+counters nodes=1 edges=0 frames=0
+node 0 entry=84 character
+layout
+place 0 80 120
+end graph
+graph 7 "Interactable.interact"
+counters nodes=1 edges=0 frames=0
+node 0 entry=86 character
+layout
+place 0 80 120
+end graph
+graph 8 "Persistent.persist_id"
+counters nodes=1 edges=0 frames=0
+node 0 entry=89 character
+layout
+place 0 80 120
+end graph
+graph 9 "Persistent.capture"
+counters nodes=1 edges=0 frames=0
+node 0 entry=91 character
+layout
+place 0 80 120
+end graph
+graph 10 "Persistent.restore"
+counters nodes=1 edges=0 frames=0
+node 0 entry=93 character
+layout
+place 0 80 120
+end graph
+graph 11 "ModalScreen.screen_opened"
+counters nodes=1 edges=0 frames=0
+node 0 entry=97 character
+layout
+place 0 80 120
+end graph
+graph 12 "ModalScreen.screen_closed"
+counters nodes=1 edges=0 frames=0
+node 0 entry=98 character
+layout
+place 0 80 120
+end graph
+graph 13 "ModalScreen.can_cancel"
+counters nodes=1 edges=0 frames=0
+node 0 entry=99 character
+layout
+place 0 80 120
+end graph
+graph 14 "ModalScreen.close_action"
+counters nodes=1 edges=0 frames=0
+node 0 entry=101 character
+layout
+place 0 80 120
+end graph
+graph 15 "LootSink.drop_loot"
+counters nodes=1 edges=0 frames=0
+node 0 entry=104 character
+layout
+place 0 80 120
+end graph
+graph 16 "SkillStore.save_state"
+counters nodes=1 edges=0 frames=0
+node 0 entry=131 character
+layout
+place 0 80 120
+end graph
+graph 17 "SkillStore.restore_state"
+counters nodes=1 edges=0 frames=0
+node 0 entry=133 character
+layout
+place 0 80 120
+end graph
+graph 18 "SkillReceiver.pressed"
+counters nodes=1 edges=0 frames=0
+node 0 entry=137 character
+layout
+place 0 80 120
+end graph
+graph 19 "SkillReceiver.released"
+counters nodes=1 edges=0 frames=0
+node 0 entry=140 character
+layout
+place 0 80 120
+end graph
+graph 20 "SkillGauge.gauge"
+counters nodes=1 edges=0 frames=0
+node 0 entry=143 character
+layout
+place 0 80 120
+end graph
+graph 21 "ShardSpawner.drop_shard"
+counters nodes=1 edges=0 frames=0
+node 0 entry=150 character
+layout
+place 0 80 120
+end graph
+graph 22 "EchoSpawner.drop_echo"
+counters nodes=1 edges=0 frames=0
+node 0 entry=153 character
+layout
+place 0 80 120
+end graph
+graph 23 "Alertable.alert"
+counters nodes=1 edges=0 frames=0
+node 0 entry=156 character
+layout
+place 0 80 120
+end graph
+graph 24 "Alertable.lure"
+counters nodes=1 edges=0 frames=0
+node 0 entry=158 character
+layout
+place 0 80 120
+end graph
+graph 25 "BossListener.boss_engaged"
+counters nodes=1 edges=0 frames=0
+node 0 entry=161 character
+layout
+place 0 80 120
+end graph
+graph 26 "BossListener.boss_health"
+counters nodes=1 edges=0 frames=0
+node 0 entry=164 character
+layout
+place 0 80 120
+end graph
+graph 27 "BossListener.boss_ended"
+counters nodes=1 edges=0 frames=0
+node 0 entry=167 character
+layout
+place 0 80 120
+end graph
+graph 28 "jump_ready"
+counters nodes=5 edges=6 frames=0
+node 0 entry=169 character
+node 1 relate:greater:f64 character with right  f64 0
+node 2 relate:greater:f64 character with right  f64 0
+node 3 and character
+node 4 return=169 character
+edge 1 0.p170 -> 1.left
+edge 2 0.p171 -> 2.left
+edge 3 1.result -> 3.left
+edge 4 2.result -> 3.right
+edge 5 3.result -> 4.p172
+edge 6 0.next -> 4.enter
+layout
+place 0 80 120
+place 1 300 200
+place 2 300 400
+place 3 600 300
+place 4 900 0
+end graph
+graph 29 "input_facing"
+counters nodes=6 edges=8 frames=0
+node 0 entry=173 character
+node 1 relate:greater:f64 character with right  f64 0
+node 2 select:f64 character with true  f64 1 with false  f64 -1
+node 3 relate:not-equal:f64 character with right  f64 0
+node 4 select:f64 character
+node 5 return=173 character
+edge 1 0.p174 -> 1.left
+edge 2 1.result -> 2.condition
+edge 3 0.p174 -> 3.left
+edge 4 3.result -> 4.condition
+edge 5 2.result -> 4.true
+edge 6 0.p175 -> 4.false
+edge 7 4.result -> 5.p176
+edge 8 0.next -> 5.enter
+layout
+place 0 80 120
+place 1 300 200
+place 2 600 200
+place 3 300 400
+place 4 900 300
+place 5 1200 0
+end graph
+end document

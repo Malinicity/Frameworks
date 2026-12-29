@@ -1,0 +1,1829 @@
+frameworks-document 20
+catalog core 1
+document 3bac5a91c28c1487c617c071d34df9fa
+graphs next=24
+symbols next=193
+library "Skills"
+variable 50 class=43 mutable "asc" object=49 null
+variable 51 class=43 mutable "held" list:string [ ]
+variable 52 class=43 mutable "base_node" string "rush"
+variable 85 local=59 mutable "wanted" list:string [ ]
+variable 119 local=48 mutable "sound" bool false
+variable 124 local=121 mutable "walk" list:string [ ]
+variable 125 local=121 mutable "reached" i64 0
+variable 129 local=126 mutable "shut" string ""
+variable 133 local=130 mutable "lacking" string ""
+variable 137 local=134 mutable "upper" string ""
+variable 158 local=67 mutable "verdict" enum=11 none
+variable 166 local=70 mutable "verdict" enum=11 none
+variable 167 local=74 mutable "verdict" enum=11 none
+variable 168 local=48 mutable "wholes" list:string [ ]
+variable 182 local=48 mutable "previous" list:string [ ]
+variable 186 local=183 mutable "sum" i64 0
+function 45 graph=1 owner=43
+output 44 "unlocked" list:string [ ]
+end function
+function 48 graph=2 owner=43
+input 46 "unlocked" list:string [ ]
+output 47 "restored" bool false
+end function
+function 55 graph=3 owner=43 overrides=54
+end function
+function 56 graph=4 owner=43 pure
+input 57 "node" string ""
+output 58 "owned" bool false
+end function
+function 59 graph=5 owner=43
+end function
+function 60 graph=6 owner=43
+output 61 "total" i64 0
+end function
+function 62 graph=7 owner=43 pure
+output 63 "free" i64 0
+end function
+function 64 graph=8 owner=43
+input 65 "node" string ""
+output 66 "result" enum=11 none
+end function
+function 67 graph=9 owner=43
+input 68 "node" string ""
+output 69 "result" enum=11 none
+end function
+function 70 graph=10 owner=43
+input 71 "node" string ""
+input 72 "price" i64 0
+output 73 "result" enum=11 none
+end function
+function 74 graph=11 owner=43
+input 75 "price" i64 0
+output 76 "result" enum=11 none
+end function
+function 121 graph=12 owner=43
+input 122 "node" string ""
+output 123 "line" list:string [ ]
+end function
+function 126 graph=13 owner=43
+input 127 "node" string ""
+output 128 "by" string ""
+end function
+function 130 graph=14 owner=43
+input 131 "node" string ""
+output 132 "needed" string ""
+end function
+function 134 graph=15 owner=43
+input 135 "node" string ""
+output 136 "holder" string ""
+end function
+function 138 graph=16 owner=43 pure
+output 139 "still" bool false
+end function
+function 140 graph=17 owner=43 pure
+output 141 "balance" f64 0
+end function
+function 142 graph=18 owner=43
+input 143 "price" i64 0
+output 144 "paid" bool false
+end function
+function 159 graph=19 owner=43
+input 160 "node" string ""
+input 161 "price" i64 0
+output 162 "result" enum=11 none
+end function
+function 163 graph=20 owner=43
+input 164 "price" i64 0
+output 165 "result" enum=11 none
+end function
+function 175 graph=21
+input 177 "book" object=43 none
+input 178 "node" string ""
+output 179 "price" i64 0
+end function
+function 176 graph=22
+input 180 "book" object=43 none
+output 181 "price" i64 0
+end function
+function 183 graph=23 pure
+input 184 "names" list:string [ ]
+output 185 "total" i64 0
+end function
+struct 23 "SkillNodeRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=402
+field 24 "Group" enum=5 none origin=403
+field 25 "Cost" i64 0 origin=404
+field 26 "Requires" string "" origin=405
+field 27 "Excludes" string "" origin=406
+field 28 "Ability" string "" origin=407
+field 29 "Tag" string "" origin=408
+field 30 "Effect" string "" origin=409
+field 31 "Title" string "" origin=410
+field 32 "Description" string "" origin=411
+field 33 "Icon" string "" origin=412
+field 34 "Column" i64 0 origin=413
+field 35 "Row" i64 0 origin=414
+field 187 "Slot" enum=0 none origin=437
+field 188 "Rank" i64 0 origin=438
+end struct
+struct 170 "SkillTuningRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=416
+field 171 "Skill" string "" origin=417
+field 172 "Key" string "" origin=418
+field 173 "Value" f64 0 origin=419
+end struct
+enum 0 "SkillSlot" next=4 document=65369ea0dc2fb1da697105d5dba04d94 symbol=108
+case 1 0 "Dash" origin=109
+case 2 1 "Spell" origin=110
+case 3 2 "Throw" origin=111
+case 4 3 "Ultimate" origin=112
+end enum
+enum 5 "SkillGroup" next=5 document=65369ea0dc2fb1da697105d5dba04d94 symbol=113
+case 6 0 "Dash" origin=114
+case 7 1 "Shard" origin=115
+case 8 2 "Blade" origin=116
+case 9 3 "Echo" origin=117
+case 10 4 "Domain" origin=118
+end enum
+enum 11 "SkillResult" next=10 document=65369ea0dc2fb1da697105d5dba04d94 symbol=119
+case 12 0 "Done" origin=120
+case 13 1 "Unknown" origin=121
+case 14 2 "Owned" origin=122
+case 15 3 "Missing" origin=123
+case 16 4 "Excluded" origin=124
+case 17 5 "Poor" origin=125
+case 18 6 "NotLeaf" origin=126
+case 19 7 "Locked" origin=127
+case 20 8 "Fixed" origin=128
+case 21 9 "NoGold" origin=129
+end enum
+signal 53 "changed" owner=43
+end signal
+class 43 "SkillBook" base=37
+implements 22
+import 22 "SkillStore" document=65369ea0dc2fb1da697105d5dba04d94 symbol=130 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=130
+function 38 document=65369ea0dc2fb1da697105d5dba04d94 symbol=131 "save_state"
+output 132 39 "unlocked" list:string [ ]
+end function
+function 40 document=65369ea0dc2fb1da697105d5dba04d94 symbol=133 "restore_state"
+input 134 41 "unlocked" list:string [ ]
+output 135 42 "restored" bool false
+end function
+end import
+import 189 "Audio" document=e5be668b98b331940a220cbb4f031215 library taken
+function 190 document=e5be668b98b331940a220cbb4f031215 symbol=367 "sfx"
+input 368 191 "from" object=37 none
+input 369 192 "id" name ""
+end function
+end import
+table 36 "SkillNodes" of=23 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=415
+end table
+table 174 "SkillTuning" of=170 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=420
+end table
+native 37 class "Node"
+ancestor "Object"
+function 54 revision=10794396973797252549 virtual "_ready"
+end function
+function 116 revision=16982952530072454995 pure "get_node_or_null"
+input 114 114 "path" path ""
+output 115 115 "result" object=37 none
+end function
+end native
+native 49 script "AbilitySystemComponent" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 79 revision=4384967352864494274 pure "get_attribute"
+input 77 77 "name" name ""
+output 78 78 "result" f64 0
+end function
+function 88 revision=1584851863339907149 pure "has_ability"
+input 86 86 "name" name ""
+output 87 87 "result" bool false
+end function
+function 91 revision=6304094971179930425 "grant_ability"
+input 89 89 "name" name ""
+output 90 90 "result" bool false
+end function
+function 94 revision=17231728367673247804 "remove_ability"
+input 92 92 "name" name ""
+output 93 93 "result" bool false
+end function
+function 97 revision=5670694374777023061 pure "has_tag"
+input 95 95 "tag" name ""
+output 96 96 "result" bool false
+end function
+function 100 revision=4239487118187156505 "add_loose_tag"
+input 98 98 "tag" name ""
+output 99 99 "result" bool false
+end function
+function 103 revision=1140814781895757355 "remove_loose_tag"
+input 101 101 "tag" name ""
+output 102 102 "result" bool false
+end function
+function 106 revision=5934257496783788767 pure "effect_time_remaining"
+input 104 104 "effect" name ""
+output 105 105 "result" f64 0
+end function
+function 110 revision=7418564629626699949 "apply_effect"
+input 107 107 "name" name ""
+input 108 108 "level" f64 0
+output 109 109 "result" bool false
+end function
+function 113 revision=14956400980519190610 "remove_effect"
+input 111 111 "name" name ""
+output 112 112 "result" i64 0
+end function
+end native
+native 80 utility "@GlobalScope"
+function 83 revision=773468938271685482 pure static "roundi"
+input 81 81 "x" f64 0
+output 82 82 "result" i64 0
+end function
+function 118 revision=7234393027164643320 static dynamic "push_error"
+input 117 117 "arg1" string "" variant
+end function
+end native
+native 120 script "ItemBag" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 157 revision=4910288249750974343 "trade"
+input 145 145 "owner" object=49 none
+input 146 146 "attribute" name ""
+input 147 147 "delta" i64 0
+input 148 148 "others" list:object=120 [ ] untyped
+input 149 149 "revisions" list:i64 [ ] packed
+input 150 150 "take_names" list:string [ ] packed
+input 151 151 "take_counts" list:i64 [ ] packed
+input 152 152 "give_names" list:string [ ] packed
+input 153 153 "give_counts" list:i64 [ ] packed
+input 154 154 "give_into" i64 0
+input 155 155 "moves" list:i64 [ ] packed
+output 156 156 "result" i64 0
+end function
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 2 "SkillBook.restore_state"
+counters nodes=93 edges=116 frames=0
+node 0 entry=48 character
+node 27 set=119 character with value  bool true
+node 28 set=168 character
+node 29 get=168 character
+node 30 get=52 character
+node 31 contains:list:string character
+node 32 not character
+node 33 branch character
+node 34 get=168 character
+node 35 get=52 character
+node 36 append:list:string character
+node 37 set=168 character
+node 38 get=168 character
+node 39 for-each:list:string character
+node 40 rows=36 character
+node 41 contains:list:string character
+node 42 branch character
+node 43 get=168 character
+node 44 find:list:string character
+node 45 relate:not-equal:i64 character
+node 46 branch character
+node 47 set=119 character with value  bool false
+node 59 set=119 character with value  bool false
+node 68 set=119 character with value  bool false
+node 69 get=119 character
+node 70 not character
+node 71 branch character
+node 72 call=118 character with p117  string "The saved skills break the rules of this game's tree"
+node 73 return=48 character with p47  bool false
+node 76 call=59 character
+node 77 emit=53 character
+node 78 return=48 character with p47  bool true
+node 79 call=130 character
+node 80 call=126 character
+node 81 same:string character with right  string ""
+node 82 same:string character with right  string ""
+node 83 not character
+node 84 not character
+node 85 or character
+node 86 branch character
+node 87 get=51 character
+node 88 set=182 character
+node 89 set=51 character
+node 90 get=168 character
+node 91 get=182 character
+node 92 set=51 character
+edge 30 0.next -> 27.enter
+edge 31 27.next -> 28.enter
+edge 32 28.next -> 33.enter
+edge 33 33.true -> 37.enter
+edge 36 39.body -> 42.enter
+edge 37 42.true -> 46.enter
+edge 38 46.true -> 47.enter
+edge 46 42.false -> 68.enter
+edge 47 39.completed -> 71.enter
+edge 48 71.true -> 72.enter
+edge 52 76.next -> 77.enter
+edge 53 77.next -> 78.enter
+edge 54 0.p46 -> 28.value
+edge 55 29.value -> 31.value
+edge 56 30.value -> 31.item
+edge 57 31.result -> 32.value
+edge 58 32.result -> 33.condition
+edge 59 34.value -> 36.value
+edge 60 35.value -> 36.item
+edge 61 36.result -> 37.value
+edge 62 38.value -> 39.in
+edge 63 40.result -> 41.value
+edge 64 39.item -> 41.item
+edge 65 41.result -> 42.condition
+edge 66 43.value -> 44.value
+edge 67 39.item -> 44.item
+edge 68 44.index -> 45.left
+edge 69 39.index -> 45.right
+edge 70 45.result -> 46.condition
+edge 90 69.value -> 70.value
+edge 91 70.result -> 71.condition
+edge 93 39.item -> 79.p131
+edge 94 39.item -> 80.p127
+edge 95 79.p132 -> 81.left
+edge 96 80.p128 -> 82.left
+edge 97 81.result -> 83.value
+edge 98 82.result -> 84.value
+edge 99 83.result -> 85.left
+edge 100 84.result -> 85.right
+edge 101 46.false -> 79.enter
+edge 102 47.next -> 79.enter
+edge 103 79.next -> 80.enter
+edge 104 80.next -> 86.enter
+edge 105 85.result -> 86.condition
+edge 106 86.true -> 59.enter
+edge 107 87.value -> 88.value
+edge 108 88.next -> 89.enter
+edge 109 90.value -> 89.value
+edge 110 33.false -> 88.enter
+edge 111 37.next -> 88.enter
+edge 112 89.next -> 39.enter
+edge 113 91.value -> 92.value
+edge 114 72.next -> 92.enter
+edge 115 92.next -> 73.enter
+edge 116 71.false -> 76.enter
+layout
+place 0 80 120
+place 27 260 0
+place 28 520 0
+place 29 780 0
+place 30 1040 0
+place 31 1300 0
+place 32 1560 0
+place 33 1820 0
+place 34 260 180
+place 35 520 180
+place 36 780 180
+place 37 1040 180
+place 38 1300 180
+place 39 1560 180
+place 40 1820 180
+place 41 260 360
+place 42 520 360
+place 43 780 360
+place 44 1040 360
+place 45 1300 360
+place 46 1560 360
+place 47 1820 360
+place 59 1300 720
+place 68 1820 900
+place 69 260 1080
+place 70 520 1080
+place 71 780 1080
+place 72 1040 1080
+place 73 1300 1080
+place 76 260 1260
+place 77 520 1260
+place 78 780 1260
+place 79 3000 0
+place 80 3200 0
+place 81 3050 200
+place 82 3250 200
+place 83 3150 200
+place 84 3350 200
+place 85 3450 200
+place 86 3600 0
+place 87 1800 500
+place 88 2000 400
+place 89 2200 400
+place 90 2000 600
+place 91 4600 600
+place 92 4800 500
+end graph
+graph 1 "SkillBook.save_state"
+counters nodes=13 edges=2 frames=0
+node 0 entry=45 character
+node 8 get=51 character
+node 9 return=45 character
+edge 1 0.next -> 9.enter
+edge 2 8.value -> 9.p44
+layout
+place 0 80 120
+place 8 260 0
+place 9 520 0
+end graph
+graph 3 "SkillBook._ready"
+counters nodes=15 edges=17 frames=0
+node 0 entry=55 character
+node 1 call=116 character with p114  path "../Asc"
+node 2 cast:37:49 character
+node 3 set=50 character
+node 4 call=118 character with p117  string "SkillBook needs an Asc beside it"
+node 5 get=51 character
+node 6 get=52 character
+node 7 contains:list:string character
+node 8 not character
+node 9 branch character
+node 10 get=51 character
+node 11 get=52 character
+node 12 append:list:string character
+node 13 set=51 character
+node 14 call=59 character
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 2.false -> 4.enter
+edge 4 3.next -> 9.enter
+edge 5 4.next -> 9.enter
+edge 6 9.true -> 13.enter
+edge 7 13.next -> 14.enter
+edge 8 9.false -> 14.enter
+edge 9 1.p115 -> 2.value
+edge 10 2.result -> 3.value
+edge 11 5.value -> 7.value
+edge 12 6.value -> 7.item
+edge 13 7.result -> 8.value
+edge 14 8.result -> 9.condition
+edge 15 10.value -> 12.value
+edge 16 11.value -> 12.item
+edge 17 12.result -> 13.value
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+end graph
+graph 4 "SkillBook.has"
+counters nodes=4 edges=4 frames=0
+node 0 entry=56 character
+node 1 get=51 character
+node 2 contains:list:string character
+node 3 return=56 character
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.value
+edge 3 0.p57 -> 2.item
+edge 4 2.result -> 3.p58
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+end graph
+graph 5 "SkillBook.reconcile"
+counters nodes=76 edges=114 frames=0
+node 0 entry=59 character
+node 1 set=85 character with value  list:string [ ]
+node 2 rows=36 character
+node 3 for-each:list:string character
+node 4 get=51 character
+node 5 contains:list:string character
+node 6 branch character
+node 7 row=36 character
+node 8 break=23 character
+node 9 get=85 character
+node 10 append:list:string character
+node 11 set=85 character
+node 12 rows=36 character
+node 13 for-each:list:string character
+node 14 row=36 character
+node 15 break=23 character
+node 16 get=51 character
+node 17 contains:list:string character
+node 18 to-name:string character
+node 19 get=85 character
+node 20 contains:list:string character
+node 21 get=50 character
+node 22 call=88 character
+node 23 not character
+node 24 and character
+node 25 branch character
+node 26 get=50 character
+node 27 call=91 character
+node 28 not character
+node 29 and character
+node 30 branch character
+node 31 get=50 character
+node 32 call=94 character
+node 33 to-name:string character
+node 34 get=50 character
+node 35 call=97 character
+node 36 not character
+node 37 and character
+node 38 branch character
+node 39 get=50 character
+node 40 call=100 character
+node 41 not character
+node 42 and character
+node 43 branch character
+node 44 get=50 character
+node 45 call=103 character
+node 46 same:string character with right  string ""
+node 47 not character
+node 48 branch character
+node 49 to-name:string character
+node 50 get=50 character
+node 51 call=106 character
+node 52 relate:not-equal:f64 character with right  f64 0
+node 53 not character
+node 54 and character
+node 55 branch character
+node 56 get=50 character
+node 57 call=110 character with p108  f64 1
+node 58 not character
+node 59 and character
+node 60 branch character
+node 61 get=50 character
+node 62 call=113 character
+node 63 branch character
+node 64 do:error character with #0  string "skills: a skill ability could not be granted"
+node 65 branch character
+node 66 do:error character with #0  string "skills: a skill ability could not be removed"
+node 67 branch character
+node 68 do:error character with #0  string "skills: a skill tag could not be added"
+node 69 branch character
+node 70 do:error character with #0  string "skills: a skill tag could not be removed"
+node 71 branch character
+node 72 do:error character with #0  string "skills: a skill effect could not be applied"
+node 73 branch character
+node 74 do:error character with #0  string "skills: a skill effect could not be removed"
+node 75 relate:greater:i64 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 3.enter
+edge 3 3.body -> 6.enter
+edge 4 6.true -> 11.enter
+edge 5 3.completed -> 13.enter
+edge 6 13.body -> 25.enter
+edge 7 25.true -> 27.enter
+edge 8 25.false -> 30.enter
+edge 9 30.true -> 32.enter
+edge 12 30.false -> 38.enter
+edge 13 38.true -> 40.enter
+edge 14 38.false -> 43.enter
+edge 15 43.true -> 45.enter
+edge 18 43.false -> 48.enter
+edge 19 48.true -> 55.enter
+edge 20 55.true -> 57.enter
+edge 21 55.false -> 60.enter
+edge 22 60.true -> 62.enter
+edge 23 2.result -> 3.in
+edge 24 4.value -> 5.value
+edge 25 3.item -> 5.item
+edge 26 5.result -> 6.condition
+edge 27 3.item -> 7.value
+edge 28 7.result -> 8.value
+edge 29 9.value -> 10.value
+edge 30 8.p28 -> 10.item
+edge 31 10.result -> 11.value
+edge 32 12.result -> 13.in
+edge 33 13.item -> 14.value
+edge 34 14.result -> 15.value
+edge 35 16.value -> 17.value
+edge 36 13.item -> 17.item
+edge 37 15.p28 -> 18.value
+edge 38 19.value -> 20.value
+edge 39 15.p28 -> 20.item
+edge 40 18.result -> 22.p86
+edge 41 21.value -> 22.target
+edge 42 22.p87 -> 23.value
+edge 43 20.result -> 24.left
+edge 44 23.result -> 24.right
+edge 45 24.result -> 25.condition
+edge 46 18.result -> 27.p89
+edge 47 26.value -> 27.target
+edge 48 20.result -> 28.value
+edge 49 28.result -> 29.left
+edge 50 22.p87 -> 29.right
+edge 51 29.result -> 30.condition
+edge 52 18.result -> 32.p92
+edge 53 31.value -> 32.target
+edge 54 15.p29 -> 33.value
+edge 55 33.result -> 35.p95
+edge 56 34.value -> 35.target
+edge 57 35.p96 -> 36.value
+edge 58 17.result -> 37.left
+edge 59 36.result -> 37.right
+edge 60 37.result -> 38.condition
+edge 61 33.result -> 40.p98
+edge 62 39.value -> 40.target
+edge 63 17.result -> 41.value
+edge 64 41.result -> 42.left
+edge 65 35.p96 -> 42.right
+edge 66 42.result -> 43.condition
+edge 67 33.result -> 45.p101
+edge 68 44.value -> 45.target
+edge 69 15.p30 -> 46.left
+edge 70 46.result -> 47.value
+edge 71 47.result -> 48.condition
+edge 72 15.p30 -> 49.value
+edge 73 49.result -> 51.p104
+edge 74 50.value -> 51.target
+edge 75 51.p105 -> 52.left
+edge 76 52.result -> 53.value
+edge 77 17.result -> 54.left
+edge 78 53.result -> 54.right
+edge 79 54.result -> 55.condition
+edge 80 49.result -> 57.p107
+edge 81 56.value -> 57.target
+edge 82 17.result -> 58.value
+edge 83 58.result -> 59.left
+edge 84 52.result -> 59.right
+edge 85 59.result -> 60.condition
+edge 86 49.result -> 62.p111
+edge 87 61.value -> 62.target
+edge 88 63.true -> 38.enter
+edge 89 64.next -> 38.enter
+edge 90 27.next -> 63.enter
+edge 91 27.p90 -> 63.condition
+edge 92 63.false -> 64.enter
+edge 93 65.true -> 38.enter
+edge 94 66.next -> 38.enter
+edge 95 32.next -> 65.enter
+edge 96 32.p93 -> 65.condition
+edge 97 65.false -> 66.enter
+edge 98 67.true -> 48.enter
+edge 99 68.next -> 48.enter
+edge 100 40.next -> 67.enter
+edge 101 40.p99 -> 67.condition
+edge 102 67.false -> 68.enter
+edge 103 69.true -> 48.enter
+edge 104 70.next -> 48.enter
+edge 105 45.next -> 69.enter
+edge 106 45.p102 -> 69.condition
+edge 107 69.false -> 70.enter
+edge 108 57.next -> 71.enter
+edge 109 57.p109 -> 71.condition
+edge 110 71.false -> 72.enter
+edge 111 62.next -> 73.enter
+edge 112 62.p112 -> 75.left
+edge 113 75.result -> 73.condition
+edge 114 73.false -> 74.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 33 1300 720
+place 34 1560 720
+place 35 1820 720
+place 36 260 900
+place 37 520 900
+place 38 780 900
+place 39 1040 900
+place 40 1300 900
+place 41 1560 900
+place 42 1820 900
+place 43 260 1080
+place 44 520 1080
+place 45 780 1080
+place 46 1040 1080
+place 47 1300 1080
+place 48 1560 1080
+place 49 1820 1080
+place 50 260 1260
+place 51 520 1260
+place 52 780 1260
+place 53 1040 1260
+place 54 1300 1260
+place 55 1560 1260
+place 56 1820 1260
+place 57 260 1440
+place 58 520 1440
+place 59 780 1440
+place 60 1040 1440
+place 61 1300 1440
+place 62 1560 1440
+place 63 1380 1500
+place 64 1530 1700
+place 65 1580 1500
+place 66 1730 1700
+place 67 1900 1500
+place 68 2050 1700
+place 69 2100 1500
+place 70 2250 1700
+place 71 2580 1500
+place 72 2730 1700
+place 73 2780 1500
+place 74 2930 1700
+place 75 2700 1900
+end graph
+graph 6 "SkillBook.spent"
+counters nodes=13 edges=14 frames=0
+node 0 entry=60 character
+node 10 return=60 character
+node 11 get=51 character
+node 12 call=183 character
+edge 12 11.value -> 12.p184
+edge 13 12.p185 -> 10.p61
+edge 14 0.next -> 10.enter
+layout
+place 0 80 120
+place 10 780 180
+place 11 200 150
+place 12 450 0
+end graph
+graph 7 "SkillBook.points"
+counters nodes=28 edges=33 frames=0
+node 0 entry=62 character
+node 11 get=50 character
+node 12 call=79 character with p77  name "SkillPoints"
+node 13 round-f64 character
+node 23 return=62 character
+node 25 subtract-i64 character
+node 26 get=51 character
+node 27 call=183 character
+edge 16 11.value -> 12.target
+edge 17 12.p78 -> 13.value
+edge 28 13.result -> 25.left
+edge 30 25.result -> 23.p63
+edge 31 26.value -> 27.p184
+edge 32 27.p185 -> 25.right
+edge 33 0.next -> 23.enter
+layout
+place 0 80 120
+place 11 260 0
+place 12 520 0
+place 13 780 0
+place 23 1560 180
+place 25 850 150
+place 26 400 300
+place 27 600 300
+end graph
+graph 8 "SkillBook.can_unlock"
+counters nodes=79 edges=66 frames=0
+node 0 entry=64 character
+node 41 rows=36 character
+node 42 contains:list:string character
+node 43 not character
+node 44 branch character
+node 45 return=64 character with p66  enum=11 @13
+node 46 call=56 character
+node 47 branch character
+node 48 return=64 character with p66  enum=11 @14
+node 49 call=126 character
+node 50 same:string character with right  string ""
+node 51 not character
+node 52 branch character
+node 53 return=64 character with p66  enum=11 @16
+node 54 call=130 character
+node 55 same:string character with right  string ""
+node 56 not character
+node 57 branch character
+node 58 return=64 character with p66  enum=11 @15
+node 59 call=62 character
+node 60 row=36 character
+node 61 break=23 character
+node 62 relate:less:i64 character
+node 63 branch character
+node 64 return=64 character with p66  enum=11 @17
+node 65 return=64 character with p66  enum=11 @12
+edge 35 0.next -> 44.enter
+edge 36 44.true -> 45.enter
+edge 37 44.false -> 47.enter
+edge 38 47.true -> 48.enter
+edge 39 47.false -> 49.enter
+edge 40 49.next -> 52.enter
+edge 41 52.true -> 53.enter
+edge 42 52.false -> 54.enter
+edge 43 54.next -> 57.enter
+edge 44 57.true -> 58.enter
+edge 45 57.false -> 63.enter
+edge 46 63.true -> 64.enter
+edge 47 63.false -> 65.enter
+edge 48 41.result -> 42.value
+edge 49 0.p65 -> 42.item
+edge 50 42.result -> 43.value
+edge 51 43.result -> 44.condition
+edge 52 0.p65 -> 46.p57
+edge 53 46.p58 -> 47.condition
+edge 54 0.p65 -> 49.p127
+edge 55 49.p128 -> 50.left
+edge 56 50.result -> 51.value
+edge 57 51.result -> 52.condition
+edge 58 0.p65 -> 54.p131
+edge 59 54.p132 -> 55.left
+edge 60 55.result -> 56.value
+edge 61 56.result -> 57.condition
+edge 62 0.p65 -> 60.value
+edge 63 60.result -> 61.value
+edge 64 59.p63 -> 62.left
+edge 65 61.p25 -> 62.right
+edge 66 62.result -> 63.condition
+layout
+place 0 80 120
+place 41 260 0
+place 42 520 0
+place 43 780 0
+place 44 1040 0
+place 45 1300 0
+place 46 1560 0
+place 47 1820 0
+place 48 260 180
+place 49 520 180
+place 50 780 180
+place 51 1040 180
+place 52 1300 180
+place 53 1560 180
+place 54 1820 180
+place 55 260 360
+place 56 520 360
+place 57 780 360
+place 58 1040 360
+place 59 1300 360
+place 60 1560 360
+place 61 1820 360
+place 62 260 540
+place 63 520 540
+place 64 780 540
+place 65 1040 540
+end graph
+graph 9 "SkillBook.unlock"
+counters nodes=18 edges=24 frames=0
+node 0 entry=67 character
+node 3 call=64 character
+node 4 set=158 character
+node 5 get=158 character
+node 6 same:enum=11 character with right  enum=11 @12
+node 7 branch character
+node 8 get=51 character
+node 9 append:list:string character
+node 10 set=51 character
+node 11 call=59 character
+node 12 emit=53 character
+node 13 get=158 character
+node 14 return=67 character
+node 15 this:43 character
+node 16 call=190 character with p192  name "skill_unlock"
+node 17 call=190 character with p192  name "skill_denied"
+edge 3 0.next -> 3.enter
+edge 4 3.next -> 4.enter
+edge 5 4.next -> 7.enter
+edge 6 7.true -> 10.enter
+edge 7 10.next -> 11.enter
+edge 8 11.next -> 12.enter
+edge 11 0.p68 -> 3.p65
+edge 12 3.p66 -> 4.value
+edge 13 5.value -> 6.left
+edge 14 6.result -> 7.condition
+edge 15 8.value -> 9.value
+edge 16 0.p68 -> 9.item
+edge 17 9.result -> 10.value
+edge 18 13.value -> 14.p69
+edge 19 15.value -> 16.p191
+edge 20 12.next -> 16.enter
+edge 21 16.next -> 14.enter
+edge 22 15.value -> 17.p191
+edge 23 7.false -> 17.enter
+edge 24 17.next -> 14.enter
+layout
+place 0 80 120
+place 3 260 0
+place 4 520 0
+place 5 780 0
+place 6 1040 0
+place 7 1300 0
+place 8 1560 0
+place 9 1820 0
+place 10 260 180
+place 11 520 180
+place 12 780 180
+place 13 1040 180
+place 14 1300 180
+place 15 0 600
+place 16 200 600
+place 17 400 700
+end graph
+graph 10 "SkillBook.refund"
+counters nodes=26 edges=34 frames=0
+node 0 entry=70 character
+node 3 call=159 character
+node 4 set=166 character
+node 5 get=166 character
+node 6 same:enum=11 character with right  enum=11 @12
+node 7 not character
+node 8 branch character
+node 9 get=166 character
+node 10 return=70 character
+node 11 call=142 character
+node 12 not character
+node 13 branch character
+node 14 return=70 character with p73  enum=11 @21
+node 15 get=51 character
+node 16 get=51 character
+node 17 find:list:string character
+node 18 remove:list:string character
+node 19 set=51 character
+node 20 call=59 character
+node 21 emit=53 character
+node 22 return=70 character with p73  enum=11 @12
+node 23 this:43 character
+node 24 call=190 character with p192  name "skill_refund"
+node 25 call=190 character with p192  name "skill_denied"
+edge 3 0.next -> 3.enter
+edge 4 3.next -> 4.enter
+edge 5 4.next -> 8.enter
+edge 7 8.false -> 11.enter
+edge 8 11.next -> 13.enter
+edge 9 13.true -> 14.enter
+edge 10 13.false -> 19.enter
+edge 11 19.next -> 20.enter
+edge 12 20.next -> 21.enter
+edge 14 0.p71 -> 3.p160
+edge 15 0.p72 -> 3.p161
+edge 16 3.p162 -> 4.value
+edge 17 5.value -> 6.left
+edge 18 6.result -> 7.value
+edge 19 7.result -> 8.condition
+edge 20 9.value -> 10.p73
+edge 21 0.p72 -> 11.p143
+edge 22 11.p144 -> 12.value
+edge 23 12.result -> 13.condition
+edge 24 16.value -> 17.value
+edge 25 0.p71 -> 17.item
+edge 26 15.value -> 18.value
+edge 27 17.index -> 18.index
+edge 28 18.result -> 19.value
+edge 29 23.value -> 24.p191
+edge 30 21.next -> 24.enter
+edge 31 24.next -> 22.enter
+edge 32 23.value -> 25.p191
+edge 33 8.true -> 25.enter
+edge 34 25.next -> 10.enter
+layout
+place 0 80 120
+place 3 260 0
+place 4 520 0
+place 5 780 0
+place 6 1040 0
+place 7 1300 0
+place 8 1560 0
+place 9 1820 0
+place 10 260 180
+place 11 520 180
+place 12 780 180
+place 13 1040 180
+place 14 1300 180
+place 15 1560 180
+place 16 1820 180
+place 17 260 360
+place 18 520 360
+place 19 780 360
+place 20 1040 360
+place 21 1300 360
+place 22 1560 360
+place 23 0 600
+place 24 200 600
+place 25 400 700
+end graph
+graph 11 "SkillBook.refund_all"
+counters nodes=26 edges=32 frames=0
+node 0 entry=74 character
+node 3 call=163 character
+node 4 set=167 character
+node 5 get=167 character
+node 6 same:enum=11 character with right  enum=11 @12
+node 7 not character
+node 8 branch character
+node 9 get=167 character
+node 10 return=74 character
+node 11 call=142 character
+node 12 not character
+node 13 branch character
+node 14 return=74 character with p76  enum=11 @21
+node 15 set=51 character with value  list:string [ ]
+node 16 get=51 character
+node 17 get=52 character
+node 18 append:list:string character
+node 19 set=51 character
+node 20 call=59 character
+node 21 emit=53 character
+node 22 return=74 character with p76  enum=11 @12
+node 23 this:43 character
+node 24 call=190 character with p192  name "skill_refund"
+node 25 call=190 character with p192  name "skill_denied"
+edge 3 0.next -> 3.enter
+edge 4 3.next -> 4.enter
+edge 5 4.next -> 8.enter
+edge 7 8.false -> 11.enter
+edge 8 11.next -> 13.enter
+edge 9 13.true -> 14.enter
+edge 10 13.false -> 15.enter
+edge 11 15.next -> 19.enter
+edge 12 19.next -> 20.enter
+edge 13 20.next -> 21.enter
+edge 15 0.p75 -> 3.p164
+edge 16 3.p165 -> 4.value
+edge 17 5.value -> 6.left
+edge 18 6.result -> 7.value
+edge 19 7.result -> 8.condition
+edge 20 9.value -> 10.p76
+edge 21 0.p75 -> 11.p143
+edge 22 11.p144 -> 12.value
+edge 23 12.result -> 13.condition
+edge 24 16.value -> 18.value
+edge 25 17.value -> 18.item
+edge 26 18.result -> 19.value
+edge 27 23.value -> 24.p191
+edge 28 21.next -> 24.enter
+edge 29 24.next -> 22.enter
+edge 30 23.value -> 25.p191
+edge 31 8.true -> 25.enter
+edge 32 25.next -> 10.enter
+layout
+place 0 80 120
+place 3 260 0
+place 4 520 0
+place 5 780 0
+place 6 1040 0
+place 7 1300 0
+place 8 1560 0
+place 9 1820 0
+place 10 260 180
+place 11 520 180
+place 12 780 180
+place 13 1040 180
+place 14 1300 180
+place 15 1560 180
+place 16 1820 180
+place 17 260 360
+place 18 520 360
+place 19 780 360
+place 20 1040 360
+place 21 1300 360
+place 22 1560 360
+place 23 0 600
+place 24 200 600
+place 25 400 700
+end graph
+graph 12 "SkillBook.line_of"
+counters nodes=97 edges=108 frames=0
+node 0 entry=121 character
+node 65 set=124 character with value  list:string [ ]
+node 66 get=124 character
+node 67 append:list:string character
+node 68 set=124 character
+node 69 set=125 character with value  i64 0
+node 70 get=125 character
+node 71 get=124 character
+node 72 length:list:string character
+node 73 relate:less:i64 character
+node 74 while character
+node 75 get=124 character
+node 76 get=125 character
+node 77 element:list:string character
+node 78 row=36 character
+node 79 break=23 character
+node 80 split:string character with key  string ","
+node 81 for-each:list:string character
+node 82 same:string character with right  string ""
+node 83 not character
+node 84 get=124 character
+node 85 contains:list:string character
+node 86 not character
+node 87 and character
+node 88 branch character
+node 89 get=124 character
+node 90 append:list:string character
+node 91 set=124 character
+node 92 get=125 character
+node 93 add-i64 character with right  i64 1
+node 94 set=125 character
+node 95 get=124 character
+node 96 return=121 character
+edge 73 0.next -> 65.enter
+edge 74 65.next -> 68.enter
+edge 75 68.next -> 69.enter
+edge 76 69.next -> 74.enter
+edge 77 74.body -> 81.enter
+edge 78 81.body -> 88.enter
+edge 79 88.true -> 91.enter
+edge 80 81.completed -> 94.enter
+edge 81 74.completed -> 96.enter
+edge 82 66.value -> 67.value
+edge 83 0.p122 -> 67.item
+edge 84 67.result -> 68.value
+edge 85 71.value -> 72.value
+edge 86 70.value -> 73.left
+edge 87 72.result -> 73.right
+edge 88 73.result -> 74.condition
+edge 89 75.value -> 77.value
+edge 90 76.value -> 77.index
+edge 91 77.item -> 78.value
+edge 92 78.result -> 79.value
+edge 93 79.p26 -> 80.value
+edge 94 80.result -> 81.in
+edge 95 81.item -> 82.left
+edge 96 82.result -> 83.value
+edge 97 84.value -> 85.value
+edge 98 81.item -> 85.item
+edge 99 85.result -> 86.value
+edge 100 83.result -> 87.left
+edge 101 86.result -> 87.right
+edge 102 87.result -> 88.condition
+edge 103 89.value -> 90.value
+edge 104 81.item -> 90.item
+edge 105 90.result -> 91.value
+edge 106 92.value -> 93.left
+edge 107 93.result -> 94.value
+edge 108 95.value -> 96.p123
+layout
+place 0 80 120
+place 65 260 0
+place 66 520 0
+place 67 780 0
+place 68 1040 0
+place 69 1300 0
+place 70 1560 0
+place 71 1820 0
+place 72 260 180
+place 73 520 180
+place 74 780 180
+place 75 1040 180
+place 76 1300 180
+place 77 1560 180
+place 78 1820 180
+place 79 260 360
+place 80 520 360
+place 81 780 360
+place 82 1040 360
+place 83 1300 360
+place 84 1560 360
+place 85 1820 360
+place 86 260 540
+place 87 520 540
+place 88 780 540
+place 89 1040 540
+place 90 1300 540
+place 91 1560 540
+place 92 1820 540
+place 93 260 720
+place 94 520 720
+place 95 780 720
+place 96 1040 720
+end graph
+graph 13 "SkillBook.blocker"
+counters nodes=55 edges=75 frames=0
+node 0 entry=126 character
+node 37 set=129 character with value  string ""
+node 38 call=121 character
+node 39 for-each:list:string character
+node 40 get=51 character
+node 41 for-each:list:string character
+node 42 row=36 character
+node 43 break=23 character
+node 44 split:string character with key  string ","
+node 45 contains:list:string character
+node 46 row=36 character
+node 47 break=23 character
+node 48 split:string character with key  string ","
+node 49 contains:list:string character
+node 50 or character
+node 51 branch character
+node 52 set=129 character
+node 53 get=129 character
+node 54 return=126 character
+edge 51 0.next -> 37.enter
+edge 52 37.next -> 38.enter
+edge 53 38.next -> 39.enter
+edge 54 39.body -> 41.enter
+edge 55 41.body -> 51.enter
+edge 56 51.true -> 52.enter
+edge 57 39.completed -> 54.enter
+edge 58 0.p127 -> 38.p122
+edge 59 38.p123 -> 39.in
+edge 60 40.value -> 41.in
+edge 61 39.item -> 42.value
+edge 62 42.result -> 43.value
+edge 63 43.p27 -> 44.value
+edge 64 44.result -> 45.value
+edge 65 41.item -> 45.item
+edge 66 41.item -> 46.value
+edge 67 46.result -> 47.value
+edge 68 47.p27 -> 48.value
+edge 69 48.result -> 49.value
+edge 70 39.item -> 49.item
+edge 71 45.result -> 50.left
+edge 72 49.result -> 50.right
+edge 73 50.result -> 51.condition
+edge 74 41.item -> 52.value
+edge 75 53.value -> 54.p128
+layout
+place 0 80 120
+place 37 260 0
+place 38 520 0
+place 39 780 0
+place 40 1040 0
+place 41 1300 0
+place 42 1560 0
+place 43 1820 0
+place 44 260 180
+place 45 520 180
+place 46 780 180
+place 47 1040 180
+place 48 1300 180
+place 49 1560 180
+place 50 1820 180
+place 51 260 360
+place 52 520 360
+place 53 780 360
+place 54 1040 360
+end graph
+graph 14 "SkillBook.missing_of"
+counters nodes=55 edges=66 frames=0
+node 0 entry=130 character
+node 37 set=133 character with value  string ""
+node 38 row=36 character
+node 39 break=23 character
+node 40 split:string character with key  string ","
+node 41 for-each:list:string character
+node 42 same:string character with right  string ""
+node 43 not character
+node 44 get=133 character
+node 45 same:string character with right  string ""
+node 46 and character
+node 47 get=51 character
+node 48 contains:list:string character
+node 49 not character
+node 50 and character
+node 51 branch character
+node 52 set=133 character
+node 53 get=133 character
+node 54 return=130 character
+edge 45 0.next -> 37.enter
+edge 46 37.next -> 41.enter
+edge 47 41.body -> 51.enter
+edge 48 51.true -> 52.enter
+edge 49 41.completed -> 54.enter
+edge 50 0.p131 -> 38.value
+edge 51 38.result -> 39.value
+edge 52 39.p26 -> 40.value
+edge 53 40.result -> 41.in
+edge 54 41.item -> 42.left
+edge 55 42.result -> 43.value
+edge 56 44.value -> 45.left
+edge 57 43.result -> 46.left
+edge 58 45.result -> 46.right
+edge 59 47.value -> 48.value
+edge 60 41.item -> 48.item
+edge 61 48.result -> 49.value
+edge 62 46.result -> 50.left
+edge 63 49.result -> 50.right
+edge 64 50.result -> 51.condition
+edge 65 41.item -> 52.value
+edge 66 53.value -> 54.p132
+layout
+place 0 80 120
+place 37 260 0
+place 38 520 0
+place 39 780 0
+place 40 1040 0
+place 41 1300 0
+place 42 1560 0
+place 43 1820 0
+place 44 260 180
+place 45 520 180
+place 46 780 180
+place 47 1040 180
+place 48 1300 180
+place 49 1560 180
+place 50 1820 180
+place 51 260 360
+place 52 520 360
+place 53 780 360
+place 54 1040 360
+end graph
+graph 15 "SkillBook.required_by"
+counters nodes=34 edges=42 frames=0
+node 0 entry=134 character
+node 23 set=137 character with value  string ""
+node 24 get=51 character
+node 25 for-each:list:string character
+node 26 row=36 character
+node 27 break=23 character
+node 28 split:string character with key  string ","
+node 29 contains:list:string character
+node 30 branch character
+node 31 set=137 character
+node 32 get=137 character
+node 33 return=134 character
+edge 29 0.next -> 23.enter
+edge 30 23.next -> 25.enter
+edge 31 25.body -> 30.enter
+edge 32 30.true -> 31.enter
+edge 33 25.completed -> 33.enter
+edge 34 24.value -> 25.in
+edge 35 25.item -> 26.value
+edge 36 26.result -> 27.value
+edge 37 27.p26 -> 28.value
+edge 38 28.result -> 29.value
+edge 39 0.p135 -> 29.item
+edge 40 29.result -> 30.condition
+edge 41 25.item -> 31.value
+edge 42 32.value -> 33.p136
+layout
+place 0 80 120
+place 23 260 0
+place 24 520 0
+place 25 780 0
+place 26 1040 0
+place 27 1300 0
+place 28 1560 0
+place 29 1820 0
+place 30 260 180
+place 31 520 180
+place 32 780 180
+place 33 1040 180
+end graph
+graph 16 "SkillBook.steady"
+counters nodes=31 edges=30 frames=0
+node 0 entry=138 character
+node 21 get=50 character
+node 22 call=97 character with p95  name "State.Dead"
+node 23 get=50 character
+node 24 call=97 character with p95  name "State.Channeling"
+node 25 or character
+node 26 get=50 character
+node 27 call=97 character with p95  name "State.Aiming"
+node 28 or character
+node 29 not character
+node 30 return=138 character
+edge 21 0.next -> 30.enter
+edge 22 21.value -> 22.target
+edge 23 23.value -> 24.target
+edge 24 22.p96 -> 25.left
+edge 25 24.p96 -> 25.right
+edge 26 26.value -> 27.target
+edge 27 25.result -> 28.left
+edge 28 27.p96 -> 28.right
+edge 29 28.result -> 29.value
+edge 30 29.result -> 30.p139
+layout
+place 0 80 120
+place 21 260 0
+place 22 520 0
+place 23 780 0
+place 24 1040 0
+place 25 1300 0
+place 26 1560 0
+place 27 1820 0
+place 28 260 180
+place 29 520 180
+place 30 780 180
+end graph
+graph 17 "SkillBook.gold"
+counters nodes=7 edges=6 frames=0
+node 0 entry=140 character
+node 4 get=50 character
+node 5 call=79 character with p77  name "Gold"
+node 6 return=140 character
+edge 4 0.next -> 6.enter
+edge 5 4.value -> 5.target
+edge 6 5.p78 -> 6.p141
+layout
+place 0 80 120
+place 4 260 0
+place 5 520 0
+place 6 780 0
+end graph
+graph 18 "SkillBook.charge"
+counters nodes=29 edges=38 frames=0
+node 0 entry=142 character
+node 15 relate:equal:i64 character with right  i64 0
+node 16 branch character
+node 17 return=142 character with p144  bool true
+node 18 call=116 character with p114  path "../Bag"
+node 19 cast:37:120 character
+node 20 get=50 character
+node 21 subtract-i64 character with left  i64 0
+node 22 call=157 character with p146  name "Gold" with p148  list:object=120 [ ] with p149  list:i64 [ ] with p150  list:string [ ] with p154  i64 0
+node 23 relate:equal:i64 character with right  i64 0
+node 24 branch character
+node 25 return=142 character with p144  bool true
+node 26 call=118 character with p117  string "SkillBook needs a Bag beside it to take gold"
+node 27 call=118 character with p117  string "SkillBook could not take the gold of a refund"
+node 28 return=142 character with p144  bool false
+edge 20 0.next -> 16.enter
+edge 21 16.true -> 17.enter
+edge 22 16.false -> 19.enter
+edge 23 19.next -> 22.enter
+edge 24 22.next -> 24.enter
+edge 25 24.true -> 25.enter
+edge 26 19.false -> 26.enter
+edge 27 24.false -> 27.enter
+edge 28 26.next -> 27.enter
+edge 29 27.next -> 28.enter
+edge 30 0.p143 -> 15.left
+edge 31 15.result -> 16.condition
+edge 32 18.p115 -> 19.value
+edge 33 0.p143 -> 21.right
+edge 34 20.value -> 22.p145
+edge 35 21.result -> 22.p147
+edge 36 19.result -> 22.target
+edge 37 22.p156 -> 23.left
+edge 38 23.result -> 24.condition
+layout
+place 0 80 120
+place 15 260 0
+place 16 520 0
+place 17 780 0
+place 18 1040 0
+place 19 1300 0
+place 20 1560 0
+place 21 1820 0
+place 22 260 180
+place 23 520 180
+place 24 780 180
+place 25 1040 180
+place 26 1300 180
+place 27 1560 180
+place 28 1820 180
+end graph
+graph 19 "SkillBook.can_refund"
+counters nodes=39 edges=49 frames=0
+node 0 entry=159 character
+node 1 relate:less:i64 character with right  i64 0
+node 2 branch character
+node 3 call=118 character with p117  string "A refund cannot have a negative price"
+node 4 return=159 character with p162  enum=11 @19
+node 5 rows=36 character
+node 6 contains:list:string character
+node 7 not character
+node 8 branch character
+node 9 return=159 character with p162  enum=11 @13
+node 10 get=52 character
+node 11 same:string character
+node 12 branch character
+node 13 return=159 character with p162  enum=11 @20
+node 14 call=56 character
+node 15 not character
+node 16 branch character
+node 17 return=159 character with p162  enum=11 @15
+node 18 call=134 character
+node 19 same:string character with right  string ""
+node 20 not character
+node 21 branch character
+node 22 return=159 character with p162  enum=11 @18
+node 23 call=138 character
+node 24 not character
+node 25 branch character
+node 26 return=159 character with p162  enum=11 @19
+node 27 to-f64 character
+node 28 call=140 character
+node 29 relate:greater:f64 character
+node 30 branch character
+node 31 return=159 character with p162  enum=11 @21
+node 32 return=159 character with p162  enum=11 @12
+node 33 call=175 character
+node 34 this:43 character
+node 35 relate:not-equal:i64 character
+node 36 branch character
+node 37 call=118 character with p117  string "A refund was asked at a price the book does not charge"
+node 38 return=159 character with p162  enum=11 @19
+edge 1 0.next -> 2.enter
+edge 2 2.true -> 3.enter
+edge 3 3.next -> 4.enter
+edge 4 2.false -> 8.enter
+edge 5 8.true -> 9.enter
+edge 6 8.false -> 12.enter
+edge 7 12.true -> 13.enter
+edge 8 12.false -> 16.enter
+edge 9 16.true -> 17.enter
+edge 10 16.false -> 18.enter
+edge 11 18.next -> 21.enter
+edge 12 21.true -> 22.enter
+edge 13 21.false -> 25.enter
+edge 14 25.true -> 26.enter
+edge 16 30.true -> 31.enter
+edge 17 30.false -> 32.enter
+edge 18 0.p161 -> 1.left
+edge 19 1.result -> 2.condition
+edge 20 5.result -> 6.value
+edge 21 0.p160 -> 6.item
+edge 22 6.result -> 7.value
+edge 23 7.result -> 8.condition
+edge 24 0.p160 -> 11.left
+edge 25 10.value -> 11.right
+edge 26 11.result -> 12.condition
+edge 27 0.p160 -> 14.p57
+edge 28 14.p58 -> 15.value
+edge 29 15.result -> 16.condition
+edge 30 0.p160 -> 18.p135
+edge 31 18.p136 -> 19.left
+edge 32 19.result -> 20.value
+edge 33 20.result -> 21.condition
+edge 34 23.p139 -> 24.value
+edge 35 24.result -> 25.condition
+edge 36 0.p161 -> 27.value
+edge 37 27.result -> 29.left
+edge 38 28.p141 -> 29.right
+edge 39 29.result -> 30.condition
+edge 40 34.value -> 33.p177
+edge 41 0.p160 -> 33.p178
+edge 42 25.false -> 33.enter
+edge 43 33.next -> 36.enter
+edge 44 0.p161 -> 35.left
+edge 45 33.p179 -> 35.right
+edge 46 35.result -> 36.condition
+edge 47 36.false -> 30.enter
+edge 48 36.true -> 37.enter
+edge 49 37.next -> 38.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 33 2800 400
+place 34 2700 500
+place 35 3000 400
+place 36 3200 200
+place 37 3400 350
+place 38 3600 350
+end graph
+graph 20 "SkillBook.can_refund_all"
+counters nodes=26 edges=30 frames=0
+node 0 entry=163 character
+node 1 relate:less:i64 character with right  i64 0
+node 2 branch character
+node 3 call=118 character with p117  string "A refund cannot have a negative price"
+node 4 return=163 character with p165  enum=11 @19
+node 5 get=51 character
+node 6 length:list:string character
+node 7 relate:less-equal:i64 character with right  i64 1
+node 8 branch character
+node 9 return=163 character with p165  enum=11 @15
+node 10 call=138 character
+node 11 not character
+node 12 branch character
+node 13 return=163 character with p165  enum=11 @19
+node 14 to-f64 character
+node 15 call=140 character
+node 16 relate:greater:f64 character
+node 17 branch character
+node 18 return=163 character with p165  enum=11 @21
+node 19 return=163 character with p165  enum=11 @12
+node 20 call=176 character
+node 21 this:43 character
+node 22 relate:not-equal:i64 character
+node 23 branch character
+node 24 call=118 character with p117  string "A refund was asked at a price the book does not charge"
+node 25 return=163 character with p165  enum=11 @19
+edge 1 0.next -> 2.enter
+edge 2 2.true -> 3.enter
+edge 3 3.next -> 4.enter
+edge 4 2.false -> 8.enter
+edge 5 8.true -> 9.enter
+edge 6 8.false -> 12.enter
+edge 7 12.true -> 13.enter
+edge 9 17.true -> 18.enter
+edge 10 17.false -> 19.enter
+edge 11 0.p164 -> 1.left
+edge 12 1.result -> 2.condition
+edge 13 5.value -> 6.value
+edge 14 6.result -> 7.left
+edge 15 7.result -> 8.condition
+edge 16 10.p139 -> 11.value
+edge 17 11.result -> 12.condition
+edge 18 0.p164 -> 14.value
+edge 19 14.result -> 16.left
+edge 20 15.p141 -> 16.right
+edge 21 16.result -> 17.condition
+edge 22 21.value -> 20.p180
+edge 23 12.false -> 20.enter
+edge 24 20.next -> 23.enter
+edge 25 0.p164 -> 22.left
+edge 26 20.p181 -> 22.right
+edge 27 22.result -> 23.condition
+edge 28 23.false -> 17.enter
+edge 29 23.true -> 24.enter
+edge 30 24.next -> 25.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 2000 400
+place 21 2700 500
+place 22 3000 400
+place 23 3200 200
+place 24 3400 350
+place 25 3600 350
+end graph
+graph 21 "refund_price"
+counters nodes=13 edges=15 frames=0
+node 0 entry=175 character
+node 1 row=36 character
+node 2 row=174 character with value  string "refund.price_point"
+node 3 row=174 character with value  string "refund.price_minimum"
+node 4 break=170 character
+node 5 break=170 character
+node 6 break=23 character
+node 7 truncate-f64 character
+node 8 truncate-f64 character
+node 9 multiply-i64 character
+node 10 relate:less:i64 character
+node 11 select:i64 character
+node 12 return=175 character
+edge 1 0.p178 -> 1.value
+edge 2 1.result -> 6.value
+edge 3 2.result -> 4.value
+edge 4 3.result -> 5.value
+edge 5 4.p173 -> 7.value
+edge 6 5.p173 -> 8.value
+edge 7 6.p25 -> 9.left
+edge 8 7.result -> 9.right
+edge 9 9.result -> 10.left
+edge 10 8.result -> 10.right
+edge 11 10.result -> 11.condition
+edge 12 8.result -> 11.true
+edge 13 9.result -> 11.false
+edge 14 0.next -> 12.enter
+edge 15 11.result -> 12.p179
+layout
+place 0 80 120
+place 1 200 150
+place 2 200 350
+place 3 200 500
+place 4 420 350
+place 5 420 500
+place 6 420 150
+place 7 640 350
+place 8 640 500
+place 9 820 200
+place 10 1000 200
+place 11 1200 200
+place 12 1400 0
+end graph
+graph 22 "refund_all_price"
+counters nodes=12 edges=15 frames=0
+node 0 entry=176 character
+node 1 call=60 character
+node 2 row=174 character with value  string "refund.price_point"
+node 3 row=174 character with value  string "refund.price_minimum"
+node 4 break=170 character
+node 5 break=170 character
+node 6 truncate-f64 character
+node 7 truncate-f64 character
+node 8 multiply-i64 character
+node 9 relate:less:i64 character
+node 10 select:i64 character
+node 11 return=176 character
+edge 1 2.result -> 4.value
+edge 2 3.result -> 5.value
+edge 3 4.p173 -> 6.value
+edge 4 5.p173 -> 7.value
+edge 5 6.result -> 8.right
+edge 6 0.next -> 1.enter
+edge 7 0.p180 -> 1.target
+edge 8 1.p61 -> 8.left
+edge 9 8.result -> 9.left
+edge 10 7.result -> 9.right
+edge 11 9.result -> 10.condition
+edge 12 7.result -> 10.true
+edge 13 8.result -> 10.false
+edge 14 10.result -> 11.p181
+edge 15 1.next -> 11.enter
+layout
+place 0 80 120
+place 1 200 0
+place 2 200 350
+place 3 200 500
+place 4 420 350
+place 5 420 500
+place 6 640 350
+place 7 640 500
+place 8 820 200
+place 9 1000 200
+place 10 1200 200
+place 11 1400 0
+end graph
+graph 23 "cost_of"
+counters nodes=10 edges=11 frames=0
+node 0 entry=183 character
+node 1 set=186 character with value  i64 0
+node 2 for-each:list:string character
+node 3 row=36 character
+node 4 break=23 character
+node 5 get=186 character
+node 6 add-i64 character
+node 7 set=186 character
+node 8 get=186 character
+node 9 return=183 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 3 0.p184 -> 2.in
+edge 4 2.item -> 3.value
+edge 5 3.result -> 4.value
+edge 6 5.value -> 6.left
+edge 7 4.p25 -> 6.right
+edge 8 6.result -> 7.value
+edge 9 2.body -> 7.enter
+edge 10 2.completed -> 9.enter
+edge 11 8.value -> 9.p185
+layout
+place 0 80 120
+place 1 200 0
+place 2 450 0
+place 3 700 150
+place 4 900 150
+place 5 900 300
+place 6 1100 200
+place 7 1300 0
+place 8 700 500
+place 9 1500 0
+end graph
+end document

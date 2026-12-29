@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[node name="InventoryKit" type="Node"]
+
+[node name="Asc" type="AbilitySystemComponent" parent="."]
+attribute_sets = Array[String](["Attributes"])
+process_callback = 1
+
+[node name="Bag" type="ItemBag" parent="."]
+definition = &"backpack"
+
+[node name="Voice" type="AudioStreamPlayer" parent="."]

@@ -1,0 +1,84 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" uid="uid://c7oln7a34yohn" path="res://assets/images/generated/characters/reaper/enemy_reaper.png" id="1"]
+
+[sub_resource type="Animation" id="Animation_dkep5"]
+resource_name = "reaper_spell"
+length = 1.3333334
+loop_mode = 1
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666, 0.5, 0.5833333, 0.6666667, 0.75, 0.8333333, 0.9166667, 1, 1.0833334, 1.1666666, 1.25),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666, 0.5, 0.5833333, 0.6666667, 0.75, 0.8333333, 0.9166667, 1, 1.0833334, 1.1666666, 1.25),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 558, 140, 93), Rect2(140, 558, 140, 93), Rect2(280, 558, 140, 93), Rect2(420, 558, 140, 93), Rect2(560, 558, 140, 93), Rect2(700, 558, 140, 93), Rect2(840, 558, 140, 93), Rect2(980, 558, 140, 93), Rect2(0, 651, 140, 93), Rect2(140, 651, 140, 93), Rect2(280, 651, 140, 93), Rect2(420, 651, 140, 93), Rect2(560, 651, 140, 93), Rect2(700, 651, 140, 93), Rect2(841, 651, 140, 93), Rect2(980, 651, 140, 93)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666, 0.5, 0.5833333, 0.6666667, 0.75, 0.8333333, 0.9166667, 1, 1.0833334, 1.1666666, 1.25),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(4.2, -13.95), Vector2(4.2, -13.95), Vector2(4.2, -13.95), Vector2(4.2, -13.95), Vector2(4.2, -13.95), Vector2(4.2, -13.95), Vector2(4.2, -13.95), Vector2(4.2, -13.95), Vector2(4.2, -13.95), Vector2(4.2, -13.95), Vector2(4.2, -13.95), Vector2(4.2, -13.95), Vector2(4.2, -13.95), Vector2(4.2, -13.95), Vector2(4.2, -13.95), Vector2(3.5, -13.95)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_ifj22"]
+_data = {
+&"reaper_spell": SubResource("Animation_dkep5")
+}
+
+[sub_resource type="RectangleShape2D" id="3"]
+size = Vector2(52, 96)
+
+[node name="BossSpell" type="BossSpell"]
+z_index = 4
+
+[node name="Mark" type="ColorRect" parent="."]
+offset_left = -28.0
+offset_top = -6.0
+offset_right = 28.0
+mouse_filter = 2
+color = Color(0.9, 0.08, 0.08, 0.85)
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+visible = false
+texture_filter = 1
+position = Vector2(0, -65)
+scale = Vector2(2, 2)
+texture = ExtResource("1")
+offset = Vector2(4.2, -13.95)
+region_enabled = true
+region_rect = Rect2(0, 558, 140, 93)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("AnimationLibrary_ifj22")
+
+[node name="Zone" type="Area2D" parent="."]
+position = Vector2(0, -48)
+collision_layer = 0
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape2D" parent="Zone"]
+shape = SubResource("3")

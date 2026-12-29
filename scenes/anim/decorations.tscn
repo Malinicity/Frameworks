@@ -1,0 +1,645 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" uid="uid://cx00embrp6un4" path="res://assets/images/generated/decorations/animated_decorations/candelabrum_small/candelabrum_small_1.png" id="1_g6hdo"]
+[ext_resource type="Texture2D" uid="uid://bohup75gu0i5r" path="res://assets/images/generated/decorations/animated_decorations/candelabrum_small/candelabrum_small_2.png" id="2_7ohrs"]
+[ext_resource type="Texture2D" uid="uid://va3hk4nxjwbk" path="res://assets/images/generated/decorations/animated_decorations/candelabrum_small/candelabrum_small_3.png" id="3_odx1n"]
+[ext_resource type="Texture2D" uid="uid://bnxfuv3ad62p2" path="res://assets/images/generated/decorations/animated_decorations/candelabrum_small/candelabrum_small_4.png" id="4_r0f5l"]
+[ext_resource type="Texture2D" uid="uid://bun4abw062et4" path="res://assets/images/generated/decorations/animated_decorations/candelabrum_small/candelabrum_small_5.png" id="5_a24tq"]
+[ext_resource type="Texture2D" uid="uid://blvh7tgcd7fmc" path="res://assets/images/generated/decorations/animated_decorations/candelabrum_small/candelabrum_small_6.png" id="6_k0nhb"]
+[ext_resource type="Texture2D" uid="uid://bpmi5l8vllsrl" path="res://assets/images/generated/decorations/animated_decorations/candle_1/candle_1_1.png" id="7_6akce"]
+[ext_resource type="Texture2D" uid="uid://cfc7gb3mg307j" path="res://assets/images/generated/decorations/animated_decorations/candle_1/candle_1_2.png" id="8_4fesj"]
+[ext_resource type="Texture2D" uid="uid://3nk0pa8n80xf" path="res://assets/images/generated/decorations/animated_decorations/candle_1/candle_1_3.png" id="9_swr3c"]
+[ext_resource type="Texture2D" uid="uid://d1al0tet4nd6b" path="res://assets/images/generated/decorations/animated_decorations/candle_1/candle_1_4.png" id="10_vi4qy"]
+[ext_resource type="Texture2D" uid="uid://saw5ban0n57q" path="res://assets/images/generated/decorations/animated_decorations/candle_1/candle_1_5.png" id="11_issou"]
+[ext_resource type="Texture2D" uid="uid://dkee3t8676o0h" path="res://assets/images/generated/decorations/animated_decorations/candle_1/candle_1_6.png" id="12_djdhk"]
+[ext_resource type="Texture2D" uid="uid://cda2fhw3ofy4x" path="res://assets/images/generated/decorations/animated_decorations/candle_2/candle_2_1.png" id="13_e3cjy"]
+[ext_resource type="Texture2D" uid="uid://uq2ajerhelmu" path="res://assets/images/generated/decorations/animated_decorations/candle_2/candle_2_2.png" id="14_qh1xt"]
+[ext_resource type="Texture2D" uid="uid://hn5bteb147ne" path="res://assets/images/generated/decorations/animated_decorations/candle_2/candle_2_3.png" id="15_uda10"]
+[ext_resource type="Texture2D" uid="uid://dcofxuuod6dsu" path="res://assets/images/generated/decorations/animated_decorations/candle_2/candle_2_4.png" id="16_qtdtq"]
+[ext_resource type="Texture2D" uid="uid://dri3d4b6add2f" path="res://assets/images/generated/decorations/animated_decorations/candle_2/candle_2_5.png" id="17_vhjj1"]
+[ext_resource type="Texture2D" uid="uid://bnweo5kpsl4ad" path="res://assets/images/generated/decorations/animated_decorations/candle_2/candle_2_6.png" id="18_d6ndq"]
+[ext_resource type="Texture2D" uid="uid://c75e2rn70rvs3" path="res://assets/images/generated/decorations/animated_decorations/candle_3/candle_3_1.png" id="19_p0brn"]
+[ext_resource type="Texture2D" uid="uid://dw1huxgxjx22l" path="res://assets/images/generated/decorations/animated_decorations/candle_3/candle_3_2.png" id="20_dji4q"]
+[ext_resource type="Texture2D" uid="uid://ci6afhctytv4y" path="res://assets/images/generated/decorations/animated_decorations/candle_3/candle_3_3.png" id="21_7shl6"]
+[ext_resource type="Texture2D" uid="uid://cosdlqhdfsyta" path="res://assets/images/generated/decorations/animated_decorations/candle_3/candle_3_4.png" id="22_7euff"]
+[ext_resource type="Texture2D" uid="uid://x7t2jacs2way" path="res://assets/images/generated/decorations/animated_decorations/candle_3/candle_3_5.png" id="23_p0ai7"]
+[ext_resource type="Texture2D" uid="uid://bver3a7avii7u" path="res://assets/images/generated/decorations/animated_decorations/candle_3/candle_3_6.png" id="24_0u3rr"]
+[ext_resource type="Texture2D" uid="uid://tlp8fgv1w4i4" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_1/candle_blue_1_1.png" id="25_q115i"]
+[ext_resource type="Texture2D" uid="uid://dq3tug8okuj3o" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_1/candle_blue_1_2.png" id="26_n1bom"]
+[ext_resource type="Texture2D" uid="uid://bp3ho2fwg00so" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_1/candle_blue_1_3.png" id="27_x3dva"]
+[ext_resource type="Texture2D" uid="uid://d0tgi7p27h0ed" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_1/candle_blue_1_4.png" id="28_476qq"]
+[ext_resource type="Texture2D" uid="uid://bmhswbjynybu6" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_1/candle_blue_1_5.png" id="29_v6oas"]
+[ext_resource type="Texture2D" uid="uid://dl7gk8d42337y" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_1/candle_blue_1_6.png" id="30_iia5e"]
+[ext_resource type="Texture2D" uid="uid://c4e6pkq6dd5d3" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_2/candle_blue_2_1.png" id="31_b8du3"]
+[ext_resource type="Texture2D" uid="uid://dvsj70gowajwj" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_2/candle_blue_2_2.png" id="32_i81ol"]
+[ext_resource type="Texture2D" uid="uid://cvfidfmx7d1fh" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_2/candle_blue_2_3.png" id="33_xt7jn"]
+[ext_resource type="Texture2D" uid="uid://dba1qnroqquby" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_2/candle_blue_2_4.png" id="34_yymqe"]
+[ext_resource type="Texture2D" uid="uid://bq878xvcuk2th" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_2/candle_blue_2_5.png" id="35_a61a6"]
+[ext_resource type="Texture2D" uid="uid://bwep1plsdbx4g" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_2/candle_blue_2_6.png" id="36_h1myh"]
+[ext_resource type="Texture2D" uid="uid://boem6htjidf3p" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_3/candle_blue_3_1.png" id="37_vc04u"]
+[ext_resource type="Texture2D" uid="uid://dx5k8i5gsqrhs" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_3/candle_blue_3_2.png" id="38_7pijw"]
+[ext_resource type="Texture2D" uid="uid://bqod7gr0pobvk" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_3/candle_blue_3_3.png" id="39_tn30x"]
+[ext_resource type="Texture2D" uid="uid://buc4rqf3mcukw" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_3/candle_blue_3_4.png" id="40_gegr6"]
+[ext_resource type="Texture2D" uid="uid://bxubidi4qcfl2" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_3/candle_blue_3_5.png" id="41_6pwrt"]
+[ext_resource type="Texture2D" uid="uid://cn3tugjl2ctgd" path="res://assets/images/generated/decorations/animated_decorations/candle_blue_3/candle_blue_3_6.png" id="42_23u3w"]
+[ext_resource type="Texture2D" uid="uid://dbcjg7w1j7myp" path="res://assets/images/generated/decorations/animated_decorations/lever_floor/lever_floor_1.png" id="43_1vapl"]
+[ext_resource type="Texture2D" uid="uid://b6goiodlkkfog" path="res://assets/images/generated/decorations/animated_decorations/lever_floor/lever_floor_2.png" id="44_as158"]
+[ext_resource type="Texture2D" uid="uid://1ks18y8v6muv" path="res://assets/images/generated/decorations/animated_decorations/lever_floor/lever_floor_3.png" id="45_kpqi2"]
+[ext_resource type="Texture2D" uid="uid://bogu54d14f1vg" path="res://assets/images/generated/decorations/animated_decorations/lever_floor/lever_floor_4.png" id="46_mei1h"]
+[ext_resource type="Texture2D" uid="uid://bprtusrloe6es" path="res://assets/images/generated/decorations/animated_decorations/lever_floor/lever_floor_5.png" id="47_lngtd"]
+[ext_resource type="Texture2D" uid="uid://bc64w4wn4bacp" path="res://assets/images/generated/decorations/animated_decorations/lever_floor/lever_floor_6.png" id="48_ek727"]
+[ext_resource type="Texture2D" uid="uid://wupfwsngrinj" path="res://assets/images/generated/decorations/animated_decorations/lever_floor/lever_floor_7.png" id="49_hlcy4"]
+[ext_resource type="Texture2D" uid="uid://dmu0jtl3tr8j2" path="res://assets/images/generated/decorations/animated_decorations/lever_wall/lever_wall_1.png" id="50_nf3b5"]
+[ext_resource type="Texture2D" uid="uid://bt416bdh75jil" path="res://assets/images/generated/decorations/animated_decorations/lever_wall/lever_wall_2.png" id="51_k0ptq"]
+[ext_resource type="Texture2D" uid="uid://du2u74k4karpi" path="res://assets/images/generated/decorations/animated_decorations/lever_wall/lever_wall_3.png" id="52_6hn2x"]
+[ext_resource type="Texture2D" uid="uid://pclmpi4m01hu" path="res://assets/images/generated/decorations/animated_decorations/lever_wall/lever_wall_4.png" id="53_0jc0c"]
+[ext_resource type="Texture2D" uid="uid://m07237ycmhdh" path="res://assets/images/generated/decorations/animated_decorations/lever_wall/lever_wall_5.png" id="54_12qjd"]
+[ext_resource type="Texture2D" uid="uid://dl0nnlr5tfa8o" path="res://assets/images/generated/decorations/animated_decorations/lever_wall/lever_wall_6.png" id="55_dk56t"]
+[ext_resource type="Texture2D" uid="uid://7ug5aeqr8gun" path="res://assets/images/generated/decorations/animated_decorations/torch_big/torch_big_1.png" id="56_2s2iq"]
+[ext_resource type="Texture2D" uid="uid://b7xketiqynafs" path="res://assets/images/generated/decorations/animated_decorations/torch_big/torch_big_2.png" id="57_ksjs3"]
+[ext_resource type="Texture2D" uid="uid://cvvldxaq08wjr" path="res://assets/images/generated/decorations/animated_decorations/torch_big/torch_big_3.png" id="58_8vh0s"]
+[ext_resource type="Texture2D" uid="uid://gup0li728161" path="res://assets/images/generated/decorations/animated_decorations/torch_big/torch_big_4.png" id="59_pq7yk"]
+[ext_resource type="Texture2D" uid="uid://b4iipoxh2vs0g" path="res://assets/images/generated/decorations/animated_decorations/torch_big/torch_big_5.png" id="60_cktqs"]
+[ext_resource type="Texture2D" uid="uid://c41r6xdot27jg" path="res://assets/images/generated/decorations/animated_decorations/torch_big/torch_big_6.png" id="61_afkpv"]
+[ext_resource type="Texture2D" uid="uid://b4gya4t4nvqed" path="res://assets/images/generated/decorations/animated_decorations/torch_big_blue/torch_big_blue_1.png" id="62_lllvy"]
+[ext_resource type="Texture2D" uid="uid://csbhgq42ulvm4" path="res://assets/images/generated/decorations/animated_decorations/torch_big_blue/torch_big_blue_2.png" id="63_odq8a"]
+[ext_resource type="Texture2D" uid="uid://k1jsfmfce2pl" path="res://assets/images/generated/decorations/animated_decorations/torch_big_blue/torch_big_blue_3.png" id="64_jvvda"]
+[ext_resource type="Texture2D" uid="uid://bgnuanatlu6wu" path="res://assets/images/generated/decorations/animated_decorations/torch_big_blue/torch_big_blue_4.png" id="65_0a7km"]
+[ext_resource type="Texture2D" uid="uid://f51vyyv0fpp7" path="res://assets/images/generated/decorations/animated_decorations/torch_big_blue/torch_big_blue_5.png" id="66_2k62e"]
+[ext_resource type="Texture2D" uid="uid://dpa11uu7hlji" path="res://assets/images/generated/decorations/animated_decorations/torch_big_blue/torch_big_blue_6.png" id="67_11lgd"]
+[ext_resource type="Texture2D" uid="uid://cal1e51wiyvxj" path="res://assets/images/generated/decorations/animated_decorations/torch_small/torch_small_1.png" id="68_vmb0e"]
+[ext_resource type="Texture2D" uid="uid://cj5vjic5iq737" path="res://assets/images/generated/decorations/animated_decorations/torch_small/torch_small_2.png" id="69_bbiaj"]
+[ext_resource type="Texture2D" uid="uid://dcvitf0oud77v" path="res://assets/images/generated/decorations/animated_decorations/torch_small/torch_small_3.png" id="70_ionq8"]
+[ext_resource type="Texture2D" uid="uid://cdg3db5mek0as" path="res://assets/images/generated/decorations/animated_decorations/torch_small/torch_small_4.png" id="71_00si6"]
+[ext_resource type="Texture2D" uid="uid://cc5naosrutsqr" path="res://assets/images/generated/decorations/animated_decorations/torch_small/torch_small_5.png" id="72_054cd"]
+[ext_resource type="Texture2D" uid="uid://8804ly30g4q3" path="res://assets/images/generated/decorations/animated_decorations/torch_small/torch_small_6.png" id="73_6jnh7"]
+[ext_resource type="Texture2D" uid="uid://0rmnehx7lqoe" path="res://assets/images/generated/decorations/animated_decorations/torch_small_blue/torch_small_blue_1.png" id="74_1te7v"]
+[ext_resource type="Texture2D" uid="uid://bq2di1u26a82c" path="res://assets/images/generated/decorations/animated_decorations/torch_small_blue/torch_small_blue_2.png" id="75_upabb"]
+[ext_resource type="Texture2D" uid="uid://ipli7hf84kli" path="res://assets/images/generated/decorations/animated_decorations/torch_small_blue/torch_small_blue_3.png" id="76_i4jpf"]
+[ext_resource type="Texture2D" uid="uid://brelv6vunka4e" path="res://assets/images/generated/decorations/animated_decorations/torch_small_blue/torch_small_blue_4.png" id="77_s22qv"]
+[ext_resource type="Texture2D" uid="uid://0fi15bjyhdh2" path="res://assets/images/generated/decorations/animated_decorations/torch_small_blue/torch_small_blue_5.png" id="78_p4icy"]
+[ext_resource type="Texture2D" uid="uid://douvlkl4cfn0f" path="res://assets/images/generated/decorations/animated_decorations/torch_small_blue/torch_small_blue_6.png" id="79_tju1s"]
+
+[sub_resource type="Animation" id="Animation_jk1bk"]
+resource_name = "candelabrum_small"
+length = 0.5
+loop_mode = 1
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("1_g6hdo"), ExtResource("2_7ohrs"), ExtResource("3_odx1n"), ExtResource("4_r0f5l"), ExtResource("5_a24tq"), ExtResource("6_k0nhb")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 3, 16, 38), Rect2(0, 1, 16, 40), Rect2(0, 2, 16, 39), Rect2(0, 1, 16, 40), Rect2(0, 0, 16, 41), Rect2(0, 0, 16, 41)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_c33f6"]
+resource_name = "candle_1"
+length = 0.5
+loop_mode = 1
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("7_6akce"), ExtResource("8_4fesj"), ExtResource("9_swr3c"), ExtResource("10_vi4qy"), ExtResource("11_issou"), ExtResource("12_djdhk")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 6, 22), Rect2(0, 4, 6, 18), Rect2(0, 3, 6, 19), Rect2(0, 2, 6, 20), Rect2(0, 1, 6, 21), Rect2(0, 0, 6, 22)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_3a34p"]
+resource_name = "candle_2"
+length = 0.5
+loop_mode = 1
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("13_e3cjy"), ExtResource("14_qh1xt"), ExtResource("15_uda10"), ExtResource("16_qtdtq"), ExtResource("17_vhjj1"), ExtResource("18_d6ndq")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 6, 23), Rect2(0, 4, 6, 19), Rect2(0, 3, 6, 20), Rect2(0, 2, 6, 21), Rect2(0, 1, 6, 22), Rect2(0, 0, 6, 23)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_pv381"]
+resource_name = "candle_3"
+length = 0.5
+loop_mode = 1
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("19_p0brn"), ExtResource("20_dji4q"), ExtResource("21_7shl6"), ExtResource("22_7euff"), ExtResource("23_p0ai7"), ExtResource("24_0u3rr")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 1, 6, 22), Rect2(0, 0, 6, 23), Rect2(0, 5, 6, 18), Rect2(0, 3, 6, 20), Rect2(0, 2, 6, 21), Rect2(0, 2, 6, 21)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_i2ryx"]
+resource_name = "candle_blue_1"
+length = 0.5
+loop_mode = 1
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("25_q115i"), ExtResource("26_n1bom"), ExtResource("27_x3dva"), ExtResource("28_476qq"), ExtResource("29_v6oas"), ExtResource("30_iia5e")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 6, 22), Rect2(0, 0, 6, 22), Rect2(0, 0, 6, 22), Rect2(0, 0, 6, 22), Rect2(0, 0, 6, 22), Rect2(0, 0, 6, 22)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_7ykx4"]
+resource_name = "candle_blue_2"
+length = 0.5
+loop_mode = 1
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("31_b8du3"), ExtResource("32_i81ol"), ExtResource("33_xt7jn"), ExtResource("34_yymqe"), ExtResource("35_a61a6"), ExtResource("36_h1myh")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 6, 23), Rect2(0, 4, 6, 19), Rect2(0, 3, 6, 20), Rect2(0, 2, 6, 21), Rect2(0, 1, 6, 22), Rect2(0, 0, 6, 23)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_tqske"]
+resource_name = "candle_blue_3"
+length = 0.5
+loop_mode = 1
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("37_vc04u"), ExtResource("38_7pijw"), ExtResource("39_tn30x"), ExtResource("40_gegr6"), ExtResource("41_6pwrt"), ExtResource("42_23u3w")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 1, 6, 22), Rect2(0, 0, 6, 23), Rect2(0, 5, 6, 18), Rect2(0, 3, 6, 20), Rect2(0, 2, 6, 21), Rect2(0, 2, 6, 21)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_lgy41"]
+resource_name = "lever_floor"
+length = 0.5833333333333334
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("43_1vapl"), ExtResource("44_as158"), ExtResource("45_kpqi2"), ExtResource("46_mei1h"), ExtResource("47_lngtd"), ExtResource("48_ek727"), ExtResource("49_hlcy4")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(9, 13, 37, 16), Rect2(9, 6, 34, 23), Rect2(9, 1, 30, 28), Rect2(9, 0, 30, 29), Rect2(9, 1, 30, 28), Rect2(3, 6, 36, 23), Rect2(0, 13, 39, 16)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_gn4uv"]
+resource_name = "lever_wall"
+length = 0.5
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("50_nf3b5"), ExtResource("51_k0ptq"), ExtResource("52_6hn2x"), ExtResource("53_0jc0c"), ExtResource("54_12qjd"), ExtResource("55_dk56t")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(1, 0, 14, 15), Rect2(1, 1, 14, 14), Rect2(1, 2, 14, 13), Rect2(1, 2, 14, 13), Rect2(1, 2, 14, 14), Rect2(1, 2, 14, 15)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_dx40y"]
+resource_name = "torch_big"
+length = 0.5
+loop_mode = 1
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("56_2s2iq"), ExtResource("57_ksjs3"), ExtResource("58_8vh0s"), ExtResource("59_pq7yk"), ExtResource("60_cktqs"), ExtResource("61_afkpv")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 3, 13, 39), Rect2(0, 2, 13, 40), Rect2(0, 1, 13, 41), Rect2(0, 1, 13, 41), Rect2(0, 1, 13, 41), Rect2(0, 0, 13, 42)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_lctny"]
+resource_name = "torch_big_blue"
+length = 0.5
+loop_mode = 1
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("62_lllvy"), ExtResource("63_odq8a"), ExtResource("64_jvvda"), ExtResource("65_0a7km"), ExtResource("66_2k62e"), ExtResource("67_11lgd")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 3, 13, 39), Rect2(0, 2, 13, 40), Rect2(0, 1, 13, 41), Rect2(0, 1, 13, 41), Rect2(0, 1, 13, 41), Rect2(0, 0, 13, 42)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_jd7st"]
+resource_name = "torch_small"
+length = 0.5
+loop_mode = 1
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("68_vmb0e"), ExtResource("69_bbiaj"), ExtResource("70_ionq8"), ExtResource("71_00si6"), ExtResource("72_054cd"), ExtResource("73_6jnh7")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 3, 8, 37), Rect2(0, 0, 8, 40), Rect2(0, 0, 8, 40), Rect2(0, 6, 8, 34), Rect2(0, 5, 8, 35), Rect2(0, 4, 8, 36)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_itnrw"]
+resource_name = "torch_small_blue"
+length = 0.5
+loop_mode = 1
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("74_1te7v"), ExtResource("75_upabb"), ExtResource("76_i4jpf"), ExtResource("77_s22qv"), ExtResource("78_p4icy"), ExtResource("79_tju1s")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 3, 8, 37), Rect2(0, 0, 8, 40), Rect2(0, 0, 8, 40), Rect2(0, 6, 8, 34), Rect2(0, 5, 8, 35), Rect2(0, 4, 8, 36)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_uxrlo"]
+_data = {
+&"candelabrum_small": SubResource("Animation_jk1bk"),
+&"candle_1": SubResource("Animation_c33f6"),
+&"candle_2": SubResource("Animation_3a34p"),
+&"candle_3": SubResource("Animation_pv381"),
+&"candle_blue_1": SubResource("Animation_i2ryx"),
+&"candle_blue_2": SubResource("Animation_7ykx4"),
+&"candle_blue_3": SubResource("Animation_tqske"),
+&"lever_floor": SubResource("Animation_lgy41"),
+&"lever_wall": SubResource("Animation_gn4uv"),
+&"torch_big": SubResource("Animation_dx40y"),
+&"torch_big_blue": SubResource("Animation_lctny"),
+&"torch_small": SubResource("Animation_jd7st"),
+&"torch_small_blue": SubResource("Animation_itnrw")
+}
+
+[node name="AnimationPlayer" type="AnimationPlayer"]
+libraries/ = SubResource("AnimationLibrary_uxrlo")

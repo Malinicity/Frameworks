@@ -1,0 +1,3887 @@
+frameworks-document 20
+catalog core 1
+document df094cc24642c19b4c838665d11d4370
+graphs next=64
+symbols next=769
+library "Quests"
+variable 141 class=0 mutable "player" object=2 null
+variable 142 class=0 mutable "journal" object=112 null
+variable 143 class=0 mutable "dialogue" object=113 null
+variable 144 class=0 mutable "asc" object=114 null
+variable 145 class=0 mutable "stack" object=36 null
+variable 146 class=0 mutable "talking" object=134 null
+variable 147 class=0 mutable "dirty" bool false
+variable 177 class=9 mutable "speaker" string ""
+export 177 "speaker" plain
+variable 178 class=9 mutable "talk_event" name ""
+export 178 "talk_event" plain
+variable 179 class=9 mutable "actor" object=2 null
+variable 180 class=9 mutable "journal" object=112 null
+variable 181 class=127 mutable "ui" object=0 null
+variable 182 class=134 mutable "ui" object=0 null
+variable 183 class=134 mutable "runner" object=113 null
+variable 184 class=134 mutable "speaker" string ""
+variable 185 class=134 mutable "shown" f64 0
+variable 186 class=134 mutable "pending" i64 -1
+variable 187 class=134 mutable "leaving" bool false
+variable 188 class=134 mutable "opened_frame" i64 0
+variable 189 class=134 mutable "speed" f64 0
+variable 190 class=134 mutable "choosing" bool false
+variable 293 local=162 mutable "lines" string ""
+variable 312 local=165 mutable "out" string ""
+variable 319 local=167 mutable "out" string ""
+variable 337 local=333 mutable "can_pay" bool false
+variable 338 local=333 mutable "can_offer" bool false
+variable 339 local=333 mutable "waits" bool false
+variable 392 local=194 mutable "focused" bool false
+variable 405 local=361 mutable "key" i64 0
+variable 678 class=134 mutable "number_keys" list:enum=416 [ @556 @557 @558 @559 @560 @561 @562 @563 @564 ]
+variable 679 class=9 mutable "stale" bool true
+function 4 graph=1 owner=0 overrides=3
+end function
+function 8 graph=2 owner=0
+end function
+function 72 graph=3 owner=9
+output 71 "text" string ""
+end function
+function 74 graph=4 owner=9
+input 73 "player" object=2 none
+end function
+function 76 graph=5 owner=9
+output 75 "id" string ""
+end function
+function 78 graph=6 owner=9
+output 77 "state" struct=11 { }
+end function
+function 81 graph=7 owner=9
+input 79 "state" struct=11 { }
+output 80 "restored" bool false
+end function
+function 128 graph=8 owner=127
+end function
+function 129 graph=9 owner=127
+end function
+function 131 graph=10 owner=127
+output 130 "can" bool false
+end function
+function 133 graph=11 owner=127
+output 132 "action" string ""
+end function
+function 135 graph=12 owner=134
+end function
+function 136 graph=13 owner=134
+end function
+function 138 graph=14 owner=134
+output 137 "can" bool false
+end function
+function 140 graph=15 owner=134
+output 139 "action" string ""
+end function
+function 148 graph=16 owner=0
+output 149 "bound" bool false
+end function
+function 150 graph=17 owner=0
+input 151 "notice" object=124 none
+end function
+function 152 graph=18 owner=0
+input 153 "quest" name ""
+input 154 "state" i64 0
+end function
+function 155 graph=19 owner=0
+input 156 "quest" name ""
+input 157 "objective" i64 0
+input 158 "count" i64 0
+end function
+function 159 graph=20 owner=0
+input 160 "speaker" string ""
+output 161 "name" string ""
+end function
+function 162 graph=21 owner=0
+input 163 "quest" string ""
+output 164 "text" string ""
+end function
+function 165 graph=22 owner=0
+output 166 "text" string ""
+end function
+function 167 graph=23 owner=0
+input 168 "finished" bool false
+output 169 "text" string ""
+end function
+function 170 graph=24 owner=0
+end function
+function 171 graph=25 owner=0
+input 172 "speaker" string ""
+output 173 "started" bool false
+end function
+function 174 graph=26 owner=0
+input 175 "quest" string ""
+output 176 "paid" bool false
+end function
+function 191 graph=27 owner=134
+input 192 "who" i64 0
+input 193 "text" string ""
+end function
+function 194 graph=28 owner=134
+input 195 "count" i64 0
+end function
+function 196 graph=29 owner=134
+input 197 "key" i64 0
+end function
+function 198 graph=30 owner=134
+end function
+function 199 graph=31 owner=134
+end function
+function 200 graph=32 owner=134
+end function
+function 201 graph=33 owner=134
+input 202 "option" i64 0
+end function
+function 203 graph=34 owner=134
+end function
+function 204 graph=35 owner=134
+end function
+function 205 graph=36 owner=134
+end function
+function 206 graph=37 owner=134
+end function
+function 207 graph=38 owner=134
+end function
+function 208 graph=39 owner=134
+end function
+function 209 graph=40 owner=127
+end function
+function 249 graph=46 owner=0 overrides=247
+input 248 "delta" f64 0
+end function
+function 331 graph=50 owner=9 overrides=3
+end function
+function 333 graph=51 owner=9 overrides=247
+input 332 "delta" f64 0
+end function
+function 361 graph=52 owner=134 overrides=247
+input 360 "delta" f64 0
+end function
+function 365 graph=53 owner=134 overrides=363
+input 364 "event" object=121 none
+end function
+function 366 graph=54 owner=134
+end function
+function 367 graph=55 owner=134
+input 368 "key" i64 0
+end function
+function 680 graph=60 owner=9
+input 681 "quest" name ""
+input 682 "state" i64 0
+end function
+function 683 graph=61 owner=9
+input 684 "quest" name ""
+input 685 "objective" i64 0
+input 686 "count" i64 0
+end function
+function 691 graph=62 owner=0 private
+input 692 "quest" name ""
+end function
+function 727 graph=63 owner=134
+end function
+struct 11 "PersistState" document=65369ea0dc2fb1da697105d5dba04d94 symbol=78
+field 12 "done" bool false origin=79
+field 13 "names" list:string [ ] origin=80
+field 14 "counts" list:i64 [ ] origin=81
+field 15 "points" list:vector2 [ ] origin=82
+end struct
+struct 37 "QuestInfoRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=361
+field 38 "Giver" string "" origin=362
+field 39 "TurnIn" string "" origin=363
+field 40 "Icon" string "" origin=364
+end struct
+struct 42 "SpeakerRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=366
+field 43 "Number" i64 0 origin=367
+field 44 "Name" string "" origin=368
+field 45 "Portrait" string "" origin=369
+field 46 "Region" rect2 ( 0 0 0 0 ) origin=370
+end struct
+struct 48 "RpgBalanceRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=372
+field 49 "start_gold" i64 0 origin=373
+field 50 "start_skill_points" i64 0 origin=374
+field 51 "sell_ratio" f64 0 origin=375
+field 55 "lifesteal_fraction" f64 0 origin=379
+field 56 "frost_burst_threshold" f64 0 origin=380
+field 57 "frost_burst_damage" f64 0 origin=381
+field 58 "frost_burst_radius" f64 0 origin=382
+field 59 "frost_burst_slow_time" f64 0 origin=383
+field 60 "pickup_impulse_x" f64 0 origin=384
+field 61 "pickup_impulse_y" f64 0 origin=385
+field 62 "chest_hop_speed" f64 0 origin=386
+field 63 "save_slots" i64 0 origin=387
+field 64 "dialogue_chars_per_second" f64 0 origin=388
+field 65 "resume_delay_ticks" i64 0 origin=389
+end struct
+struct 67 "TalkStepRow" version=2
+field 68 "Key" i64 0
+field 69 "Quest" string ""
+end struct
+struct 237 "QuestLooksRow" version=3
+field 238 "Region" rect2 ( 0 0 0 0 )
+field 353 "Size" i64 0
+end struct
+enum 220 "ResourceLoader.CacheMode" next=0 native
+case 221 0 "CACHE_MODE_IGNORE"
+case 222 1 "CACHE_MODE_REUSE"
+case 223 2 "CACHE_MODE_REPLACE"
+case 224 3 "CACHE_MODE_IGNORE_DEEP"
+case 225 4 "CACHE_MODE_REPLACE_DEEP"
+end enum
+enum 416 "Key" next=0 native
+case 417 0 "KEY_NONE"
+case 418 4194304 "KEY_SPECIAL"
+case 419 4194305 "KEY_ESCAPE"
+case 420 4194306 "KEY_TAB"
+case 421 4194307 "KEY_BACKTAB"
+case 422 4194308 "KEY_BACKSPACE"
+case 423 4194309 "KEY_ENTER"
+case 424 4194310 "KEY_KP_ENTER"
+case 425 4194311 "KEY_INSERT"
+case 426 4194312 "KEY_DELETE"
+case 427 4194313 "KEY_PAUSE"
+case 428 4194314 "KEY_PRINT"
+case 429 4194315 "KEY_SYSREQ"
+case 430 4194316 "KEY_CLEAR"
+case 431 4194317 "KEY_HOME"
+case 432 4194318 "KEY_END"
+case 433 4194319 "KEY_LEFT"
+case 434 4194320 "KEY_UP"
+case 435 4194321 "KEY_RIGHT"
+case 436 4194322 "KEY_DOWN"
+case 437 4194323 "KEY_PAGEUP"
+case 438 4194324 "KEY_PAGEDOWN"
+case 439 4194325 "KEY_SHIFT"
+case 440 4194326 "KEY_CTRL"
+case 441 4194327 "KEY_META"
+case 442 4194328 "KEY_ALT"
+case 443 4194329 "KEY_CAPSLOCK"
+case 444 4194330 "KEY_NUMLOCK"
+case 445 4194331 "KEY_SCROLLLOCK"
+case 446 4194332 "KEY_F1"
+case 447 4194333 "KEY_F2"
+case 448 4194334 "KEY_F3"
+case 449 4194335 "KEY_F4"
+case 450 4194336 "KEY_F5"
+case 451 4194337 "KEY_F6"
+case 452 4194338 "KEY_F7"
+case 453 4194339 "KEY_F8"
+case 454 4194340 "KEY_F9"
+case 455 4194341 "KEY_F10"
+case 456 4194342 "KEY_F11"
+case 457 4194343 "KEY_F12"
+case 458 4194344 "KEY_F13"
+case 459 4194345 "KEY_F14"
+case 460 4194346 "KEY_F15"
+case 461 4194347 "KEY_F16"
+case 462 4194348 "KEY_F17"
+case 463 4194349 "KEY_F18"
+case 464 4194350 "KEY_F19"
+case 465 4194351 "KEY_F20"
+case 466 4194352 "KEY_F21"
+case 467 4194353 "KEY_F22"
+case 468 4194354 "KEY_F23"
+case 469 4194355 "KEY_F24"
+case 470 4194356 "KEY_F25"
+case 471 4194357 "KEY_F26"
+case 472 4194358 "KEY_F27"
+case 473 4194359 "KEY_F28"
+case 474 4194360 "KEY_F29"
+case 475 4194361 "KEY_F30"
+case 476 4194362 "KEY_F31"
+case 477 4194363 "KEY_F32"
+case 478 4194364 "KEY_F33"
+case 479 4194365 "KEY_F34"
+case 480 4194366 "KEY_F35"
+case 481 4194433 "KEY_KP_MULTIPLY"
+case 482 4194434 "KEY_KP_DIVIDE"
+case 483 4194435 "KEY_KP_SUBTRACT"
+case 484 4194436 "KEY_KP_PERIOD"
+case 485 4194437 "KEY_KP_ADD"
+case 486 4194438 "KEY_KP_0"
+case 487 4194439 "KEY_KP_1"
+case 488 4194440 "KEY_KP_2"
+case 489 4194441 "KEY_KP_3"
+case 490 4194442 "KEY_KP_4"
+case 491 4194443 "KEY_KP_5"
+case 492 4194444 "KEY_KP_6"
+case 493 4194445 "KEY_KP_7"
+case 494 4194446 "KEY_KP_8"
+case 495 4194447 "KEY_KP_9"
+case 496 4194370 "KEY_MENU"
+case 497 4194371 "KEY_HYPER"
+case 498 4194373 "KEY_HELP"
+case 499 4194376 "KEY_BACK"
+case 500 4194377 "KEY_FORWARD"
+case 501 4194378 "KEY_STOP"
+case 502 4194379 "KEY_REFRESH"
+case 503 4194380 "KEY_VOLUMEDOWN"
+case 504 4194381 "KEY_VOLUMEMUTE"
+case 505 4194382 "KEY_VOLUMEUP"
+case 506 4194388 "KEY_MEDIAPLAY"
+case 507 4194389 "KEY_MEDIASTOP"
+case 508 4194390 "KEY_MEDIAPREVIOUS"
+case 509 4194391 "KEY_MEDIANEXT"
+case 510 4194392 "KEY_MEDIARECORD"
+case 511 4194393 "KEY_HOMEPAGE"
+case 512 4194394 "KEY_FAVORITES"
+case 513 4194395 "KEY_SEARCH"
+case 514 4194396 "KEY_STANDBY"
+case 515 4194397 "KEY_OPENURL"
+case 516 4194398 "KEY_LAUNCHMAIL"
+case 517 4194399 "KEY_LAUNCHMEDIA"
+case 518 4194400 "KEY_LAUNCH0"
+case 519 4194401 "KEY_LAUNCH1"
+case 520 4194402 "KEY_LAUNCH2"
+case 521 4194403 "KEY_LAUNCH3"
+case 522 4194404 "KEY_LAUNCH4"
+case 523 4194405 "KEY_LAUNCH5"
+case 524 4194406 "KEY_LAUNCH6"
+case 525 4194407 "KEY_LAUNCH7"
+case 526 4194408 "KEY_LAUNCH8"
+case 527 4194409 "KEY_LAUNCH9"
+case 528 4194410 "KEY_LAUNCHA"
+case 529 4194411 "KEY_LAUNCHB"
+case 530 4194412 "KEY_LAUNCHC"
+case 531 4194413 "KEY_LAUNCHD"
+case 532 4194414 "KEY_LAUNCHE"
+case 533 4194415 "KEY_LAUNCHF"
+case 534 4194416 "KEY_GLOBE"
+case 535 4194417 "KEY_KEYBOARD"
+case 536 4194418 "KEY_JIS_EISU"
+case 537 4194419 "KEY_JIS_KANA"
+case 538 8388607 "KEY_UNKNOWN"
+case 539 32 "KEY_SPACE"
+case 540 33 "KEY_EXCLAM"
+case 541 34 "KEY_QUOTEDBL"
+case 542 35 "KEY_NUMBERSIGN"
+case 543 36 "KEY_DOLLAR"
+case 544 37 "KEY_PERCENT"
+case 545 38 "KEY_AMPERSAND"
+case 546 39 "KEY_APOSTROPHE"
+case 547 40 "KEY_PARENLEFT"
+case 548 41 "KEY_PARENRIGHT"
+case 549 42 "KEY_ASTERISK"
+case 550 43 "KEY_PLUS"
+case 551 44 "KEY_COMMA"
+case 552 45 "KEY_MINUS"
+case 553 46 "KEY_PERIOD"
+case 554 47 "KEY_SLASH"
+case 555 48 "KEY_0"
+case 556 49 "KEY_1"
+case 557 50 "KEY_2"
+case 558 51 "KEY_3"
+case 559 52 "KEY_4"
+case 560 53 "KEY_5"
+case 561 54 "KEY_6"
+case 562 55 "KEY_7"
+case 563 56 "KEY_8"
+case 564 57 "KEY_9"
+case 565 58 "KEY_COLON"
+case 566 59 "KEY_SEMICOLON"
+case 567 60 "KEY_LESS"
+case 568 61 "KEY_EQUAL"
+case 569 62 "KEY_GREATER"
+case 570 63 "KEY_QUESTION"
+case 571 64 "KEY_AT"
+case 572 65 "KEY_A"
+case 573 66 "KEY_B"
+case 574 67 "KEY_C"
+case 575 68 "KEY_D"
+case 576 69 "KEY_E"
+case 577 70 "KEY_F"
+case 578 71 "KEY_G"
+case 579 72 "KEY_H"
+case 580 73 "KEY_I"
+case 581 74 "KEY_J"
+case 582 75 "KEY_K"
+case 583 76 "KEY_L"
+case 584 77 "KEY_M"
+case 585 78 "KEY_N"
+case 586 79 "KEY_O"
+case 587 80 "KEY_P"
+case 588 81 "KEY_Q"
+case 589 82 "KEY_R"
+case 590 83 "KEY_S"
+case 591 84 "KEY_T"
+case 592 85 "KEY_U"
+case 593 86 "KEY_V"
+case 594 87 "KEY_W"
+case 595 88 "KEY_X"
+case 596 89 "KEY_Y"
+case 597 90 "KEY_Z"
+case 598 91 "KEY_BRACKETLEFT"
+case 599 92 "KEY_BACKSLASH"
+case 600 93 "KEY_BRACKETRIGHT"
+case 601 94 "KEY_ASCIICIRCUM"
+case 602 95 "KEY_UNDERSCORE"
+case 603 96 "KEY_QUOTELEFT"
+case 604 123 "KEY_BRACELEFT"
+case 605 124 "KEY_BAR"
+case 606 125 "KEY_BRACERIGHT"
+case 607 126 "KEY_ASCIITILDE"
+case 608 165 "KEY_YEN"
+case 609 167 "KEY_SECTION"
+end enum
+enum 646 "MouseButton" next=0 native
+case 647 0 "MOUSE_BUTTON_NONE"
+case 648 1 "MOUSE_BUTTON_LEFT"
+case 649 2 "MOUSE_BUTTON_RIGHT"
+case 650 3 "MOUSE_BUTTON_MIDDLE"
+case 651 4 "MOUSE_BUTTON_WHEEL_UP"
+case 652 5 "MOUSE_BUTTON_WHEEL_DOWN"
+case 653 6 "MOUSE_BUTTON_WHEEL_LEFT"
+case 654 7 "MOUSE_BUTTON_WHEEL_RIGHT"
+case 655 8 "MOUSE_BUTTON_XBUTTON1"
+case 656 9 "MOUSE_BUTTON_XBUTTON2"
+end enum
+enum 661 "Node.InternalMode" next=0 native
+case 662 0 "INTERNAL_MODE_DISABLED"
+case 663 1 "INTERNAL_MODE_FRONT"
+case 664 2 "INTERNAL_MODE_BACK"
+end enum
+enum 729 "ItemType" next=5 document=65369ea0dc2fb1da697105d5dba04d94 symbol=5
+case 730 0 "Material" origin=6
+case 731 1 "Weapon" origin=7
+case 732 2 "Armor" origin=8
+case 733 3 "Trinket" origin=9
+case 734 4 "Consumable" origin=10
+end enum
+class 0 "QuestUi" base=1
+class 9 "Npc" base=10
+implements 16
+implements 24
+class 127 "JournalScreen" base=1
+implements 29
+class 134 "DialogueScreen" base=1
+implements 29
+import 16 "Persistent" document=65369ea0dc2fb1da697105d5dba04d94 symbol=88 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=88
+function 17 document=65369ea0dc2fb1da697105d5dba04d94 symbol=89 "persist_id"
+output 90 18 "id" string ""
+end function
+function 19 document=65369ea0dc2fb1da697105d5dba04d94 symbol=91 "capture"
+output 92 20 "state" struct=11 { }
+end function
+function 21 document=65369ea0dc2fb1da697105d5dba04d94 symbol=93 "restore"
+input 94 22 "state" struct=11 { }
+output 95 23 "restored" bool false
+end function
+end import
+import 24 "Interactable" document=65369ea0dc2fb1da697105d5dba04d94 symbol=83 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=83
+function 25 document=65369ea0dc2fb1da697105d5dba04d94 symbol=84 "prompt"
+output 85 26 "text" string ""
+end function
+function 27 document=65369ea0dc2fb1da697105d5dba04d94 symbol=86 "interact"
+input 87 28 "player" object=2 none
+end function
+end import
+import 29 "ModalScreen" document=65369ea0dc2fb1da697105d5dba04d94 symbol=96 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=96
+function 30 document=65369ea0dc2fb1da697105d5dba04d94 symbol=97 "screen_opened"
+end function
+function 31 document=65369ea0dc2fb1da697105d5dba04d94 symbol=98 "screen_closed"
+end function
+function 32 document=65369ea0dc2fb1da697105d5dba04d94 symbol=99 "can_cancel"
+output 100 33 "can" bool false
+end function
+function 34 document=65369ea0dc2fb1da697105d5dba04d94 symbol=101 "close_action"
+output 102 35 "action" string ""
+end function
+end import
+import 36 "ScreenStack" document=6e02c488f361775533de7740148d0b58 symbol=295 taken
+engine "Control"
+engine "CanvasItem"
+engine "Node"
+engine "Object"
+variable 82 document=6e02c488f361775533de7740148d0b58 symbol=296 mutable "screens" list:object=1 [ ]
+variable 84 document=6e02c488f361775533de7740148d0b58 symbol=298 mutable "resume_left" i64 0
+variable 85 document=6e02c488f361775533de7740148d0b58 symbol=299 mutable "pushed_frame" i64 0
+variable 86 document=6e02c488f361775533de7740148d0b58 symbol=329 mutable "unloaded" object=1 null
+variable 87 document=6e02c488f361775533de7740148d0b58 symbol=330 mutable "leaving" object=1 null
+function 88 document=6e02c488f361775533de7740148d0b58 symbol=303 "_ready"
+end function
+function 89 document=6e02c488f361775533de7740148d0b58 symbol=307 "_process"
+input 306 90 "delta" f64 0
+end function
+function 91 document=6e02c488f361775533de7740148d0b58 symbol=309 "_physics_process"
+input 308 92 "delta" f64 0
+end function
+function 93 document=6e02c488f361775533de7740148d0b58 symbol=310 pure "depth"
+output 311 94 "count" i64 0
+end function
+function 95 document=6e02c488f361775533de7740148d0b58 symbol=312 pure "is_open"
+output 313 96 "shown" bool false
+end function
+function 97 document=6e02c488f361775533de7740148d0b58 symbol=314 pure "top"
+output 315 98 "screen" object=1 none
+end function
+function 99 document=6e02c488f361775533de7740148d0b58 symbol=316 "push"
+input 317 100 "screen" object=1 none
+output 318 101 "pushed" bool false
+end function
+function 102 document=6e02c488f361775533de7740148d0b58 symbol=319 "open"
+input 320 103 "path" string ""
+output 321 104 "screen" object=1 none
+end function
+function 105 document=6e02c488f361775533de7740148d0b58 symbol=322 "pop"
+output 323 106 "popped" bool false
+end function
+function 107 document=6e02c488f361775533de7740148d0b58 symbol=324 "clear"
+end function
+signal 108 document=6e02c488f361775533de7740148d0b58 symbol=300 "changed"
+input 301 109 "depth" i64 0
+end signal
+signal 110 document=6e02c488f361775533de7740148d0b58 symbol=302 "pause_asked"
+end signal
+end import
+import 687 "Audio" document=e5be668b98b331940a220cbb4f031215 library taken
+function 688 document=e5be668b98b331940a220cbb4f031215 symbol=367 "sfx"
+input 368 689 "from" object=2 none
+input 369 690 "id" name ""
+end function
+end import
+import 695 "UiKit" document=ca59b83d4231c0a91da7c3444efe95f6 library taken
+function 696 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=75 "player_of"
+input 76 697 "from" object=2 none
+output 77 698 "player" object=2 none
+end function
+function 699 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=83 "say"
+input 84 700 "screen" object=2 none
+input 85 701 "text" string ""
+end function
+function 702 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=86 "trade_text"
+input 87 703 "from" object=2 none
+input 88 704 "code" i64 0
+output 89 705 "text" string ""
+end function
+function 706 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=90 "title_of"
+input 91 707 "from" object=2 none
+input 92 708 "item_name" string ""
+output 93 709 "title" string ""
+end function
+function 710 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=97 "alt_held"
+output 98 711 "held" bool false
+end function
+function 712 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=99 "close_screen"
+input 100 713 "from" object=2 none
+end function
+function 737 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=110 "cell_rect"
+input 111 738 "grid" object=728 none
+input 112 739 "index" i64 0
+output 113 740 "area" rect2 ( 0 0 0 0 )
+end function
+function 741 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=209 "kind_word"
+input 210 742 "from" object=2 none
+input 211 743 "kind" enum=729 none
+output 212 744 "word" string ""
+end function
+function 745 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=213 "compare_line"
+input 402 746 "from" object=2 none
+input 403 747 "service" object=735 none
+input 404 748 "item_name" string ""
+output 405 749 "line" string ""
+end function
+function 714 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=220 "price_line"
+input 221 715 "from" object=2 none
+input 222 716 "label" string ""
+input 223 717 "gold" i64 0
+output 224 718 "line" string ""
+end function
+function 750 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=416 "player_parts"
+input 417 751 "screen" object=2 none
+output 418 752 "player" object=2 none
+output 419 753 "bag" object=111 none
+output 420 754 "asc" object=114 none
+output 421 755 "service" object=735 none
+output 422 756 "found" bool false
+end function
+function 757 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=426 "make_tip"
+input 427 758 "screen" object=2 none
+output 428 759 "tip" object=736 none
+end function
+function 760 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=430 "focus_item"
+input 431 761 "tip" object=736 none
+input 432 762 "screen" object=2 none
+input 433 763 "service" object=735 none
+input 434 764 "held" object=111 none
+input 435 765 "index" i64 0
+input 436 766 "grid" object=728 none
+input 437 767 "buying" bool false
+input 438 768 "selling" bool false
+end function
+function 719 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=487 "mark_rarity"
+input 488 720 "target" object=1 none
+input 489 721 "item_name" name ""
+end function
+function 722 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=490 "ui_sound"
+input 491 723 "from" object=2 none
+input 492 724 "id" name ""
+end function
+function 725 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=575 "nav_sound"
+input 576 726 "from" object=2 none
+end function
+end import
+import 735 "InventoryService" document=931a5232d60d882e0717c0a572310322 symbol=7
+import 736 "ItemTip" document=ca59b83d4231c0a91da7c3444efe95f6 symbol=114
+table 41 "QuestInfo" of=37 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=365
+end table
+table 47 "Speakers" of=42 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=371
+end table
+table 66 "RpgBalance" of=48 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=390
+end table
+table 70 "TalkSteps" of=67
+row "close" struct=67 { 68 i64 100 69 string "" }
+row "bones" struct=67 { 68 i64 1 69 string "quest_bones" }
+row "smith" struct=67 { 68 i64 2 69 string "quest_smith" }
+row "tonics" struct=67 { 68 i64 3 69 string "quest_tonics" }
+end table
+widget 210 "QuestTracker"
+node 1 root Control "Root"
+anchors 0 0 1 1
+mouse ignore
+on resized 170
+node 2 under=1 RichTextLabel "Text"
+anchors 1 0 1 0
+offsets -300 8 -8 300
+mouse ignore
+ids 2
+end widget
+widget 211 "JournalLayout"
+node 1 root Control "Root"
+anchors 0 0 1 1
+mouse ignore
+node 2 under=1 Panel "Box"
+offsets 110 30 850 510
+mouse ignore
+node 3 under=1 NinePatchRect "Frame"
+offsets 110 30 850 510
+texture "" "res://assets/images/generated/ui/artdecoui_pipo_wb.png"
+mouse ignore
+margins 64 64 64 64
+node 4 under=1 Label "Title"
+offsets 180 52 700 92
+text "Quest Journal"
+mouse ignore
+node 5 under=1 Label "ActiveTitle"
+offsets 150 104 500 128
+text "Under way"
+mouse ignore
+node 6 under=1 Label "DoneTitle"
+offsets 560 104 810 128
+text "Finished"
+mouse ignore
+node 7 under=1 RichTextLabel "Active"
+offsets 150 134 530 470
+node 8 under=1 RichTextLabel "Done"
+offsets 560 134 810 470
+node 9 under=1 Button "Close"
+offsets 700 56 800 88
+text "Close"
+focus_mode all
+on pressed 209
+ids 9
+end widget
+widget 212 "DialogueLayout"
+node 1 root Control "Root"
+anchors 0 0 1 1
+mouse ignore
+node 2 under=1 Panel "Box"
+offsets 60 330 900 532
+mouse ignore
+node 3 under=1 NinePatchRect "Frame"
+offsets 60 330 900 532
+texture "" "res://assets/images/generated/ui/artdecoui_pipo_wb.png"
+mouse ignore
+margins 64 64 64 64
+node 4 under=1 TextureRect "Portrait"
+offsets 86 362 182 458
+mouse ignore
+node 5 under=1 Label "Name"
+offsets 86 462 182 490
+mouse ignore
+node 6 under=1 Label "Before"
+offsets 204 346 870 368
+mouse ignore
+node 7 under=1 RichTextLabel "Line"
+offsets 204 376 870 478
+mouse ignore
+node 8 under=1 Label "Hint"
+offsets 204 494 760 518
+text "Space/A: go on   Ctrl/LT: read again   1-6: answer"
+mouse ignore
+node 9 under=1 Button "Again"
+offsets 766 488 872 518
+text "Read again"
+focus_mode none
+on focus_entered 727
+on pressed 200
+node 10 under=1 VBoxContainer "Options"
+offsets 400 96 900 326
+mouse ignore
+node 11 under=10 Button "Option0"
+hidden
+on focus_entered 727
+on pressed 203
+node 12 under=10 Button "Option1"
+hidden
+on focus_entered 727
+on pressed 204
+node 13 under=10 Button "Option2"
+hidden
+on focus_entered 727
+on pressed 205
+node 14 under=10 Button "Option3"
+hidden
+on focus_entered 727
+on pressed 206
+node 15 under=10 Button "Option4"
+hidden
+on focus_entered 727
+on pressed 207
+node 16 under=10 Button "Option5"
+hidden
+on focus_entered 727
+on pressed 208
+ids 16
+end widget
+table 239 "QuestLooks" of=237
+row "frame" struct=237 { 238 rect2 ( 27 43 224 214 ) 353 i64 0 }
+row "title" struct=237 { 238 rect2 ( 0 0 0 0 ) 353 i64 30 }
+row "name" struct=237 { 238 rect2 ( 0 0 0 0 ) 353 i64 20 }
+end table
+dialogue 625 "talk_bob"
+random 4
+way 1 1
+way 1 2
+way 1 3
+way 1 4
+say 1 "Welcome, traveller. Sit by the wagon a moment. {key bob.greet.1}" 5
+say 1 "Back again? Good to see you in one piece. {key bob.greet.2}" 5
+say 1 "Careful out there. The road has grown unfriendly. {key bob.greet.3}" 5
+say 1 "Coin in your purse, I hope? Have a look. {key bob.greet.4}" 5
+offer 5
+option "Show me your wares. {key bob.menu.shop}" plain always always 30
+option "Got any work for me? {key bob.menu.work}" plain always always 6
+option "Two skeletons are at rest. {key bob.menu.bones}" plain quest "quest_bones" 6 always 23
+option "I brought your tonics. {key bob.menu.tonics}" plain quest "quest_tonics" 6 always 26
+option "Goodbye. {key bob.menu.bye}" plain always always 32
+branch quest "quest_bones" 1 9 7
+branch quest "quest_smith" 1 9 8
+branch quest "quest_tonics" 1 9 22
+offer 4
+option "Tell me about the skeletons. {key bob.job.bones}" plain quest "quest_bones" 1 always 10
+option "Who else is around here? {key bob.job.smith}" plain quest "quest_smith" 1 always 14
+option "Running short of anything? {key bob.job.tonics}" plain quest "quest_tonics" 1 always 18
+option "Not now. {key bob.job.none}" plain always always 5
+say 1 "Two skeletons prowl the road past the village. Put them to rest and I will pay you well. {key bob.bones.offer}" 11
+offer 2
+option "I will deal with them. {key bob.bones.yes}" plain always always 12
+option "Maybe later. {key bob.bones.no}" plain always always 5
+do start "quest_bones" 13
+say 1 "Thank you. Watch your back out there. {key bob.bones.accept}" 5
+say 1 "You should not travel unarmed. Joe, at the forge, has something for you. Go and see him. {key bob.smith.offer}" 15
+offer 2
+option "I will pay him a visit. {key bob.smith.yes}" plain always always 16
+option "Maybe later. {key bob.smith.no}" plain always always 5
+do start "quest_smith" 17
+say 1 "Good. He is gruff, but he is fair. {key bob.smith.accept}" 5
+say 1 "I am out of tonics and my knees know it. Bring me four Minor Tonics. {key bob.tonics.offer}" 19
+offer 2
+option "Four tonics. You will have them. {key bob.tonics.yes}" plain always always 20
+option "Maybe later. {key bob.tonics.no}" plain always always 5
+do start "quest_tonics" 21
+say 1 "Bless you. I will be right here. {key bob.tonics.accept}" 5
+say 1 "Nothing else for now. {key bob.nowork}" 5
+event 1 24
+branch quest "quest_bones" 3 25 29
+say 1 "Rest at last. Here, you have earned all of this. {key bob.bones.done}" 5
+event 3 27
+branch quest "quest_tonics" 3 28 29
+say 1 "Just what I needed. This tome is yours. {key bob.tonics.done}" 5
+say 1 "Your pack is full. Free some space to claim your reward. {key bob.full}" 5
+event 100 31
+do send "UI.Open.Shop" end
+say 1 "Safe roads, friend. {key bob.bye}" end
+end dialogue
+dialogue 626 "talk_joe"
+random 4
+way 1 1
+way 1 2
+way 1 3
+way 1 4
+say 2 "The forge is hot. Speak up. {key joe.greet.1}" 5
+say 2 "You again. Break something? {key joe.greet.2}" 5
+say 2 "Good steel does not hurry. Neither do I. {key joe.greet.3}" 5
+say 2 "Mind the sparks and state your business. {key joe.greet.4}" 5
+offer 4
+option "Open my storage. {key joe.menu.storage}" plain always always 10
+option "Let us make something. {key joe.menu.craft}" plain always always 12
+option "Bob sent me. He says I should not travel unarmed. {key joe.menu.smith}" plain quest "quest_smith" 6 always 6
+option "Goodbye. {key joe.menu.bye}" plain always always 14
+event 2 7
+branch quest "quest_smith" 3 8 9
+say 2 "He is right. Take this wooden sword and do not lose it. {key joe.smith.done}" 5
+say 2 "Your pack is full. Free some space to claim your reward. {key joe.full}" 5
+event 100 11
+do send "UI.Open.Storage" end
+event 100 13
+do send "UI.Open.Craft" end
+say 2 "Off you go. {key joe.bye}" end
+end dialogue
+native 1 class "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 236 revision=2725039491924087353 "add_theme_font_override"
+input 234 234 "name" name ""
+input 235 235 "font" object=233 none required
+end function
+function 357 revision=16650970989148906454 "add_theme_font_size_override"
+input 355 355 "name" name ""
+input 356 356 "font_size" i64 0 i32
+end function
+function 359 revision=7167197599170756736 "grab_focus"
+input 358 358 "hide_focus" bool false optional
+end function
+function 660 revision=8281317267802482677 pure "get_global_rect"
+output 659 659 "result" rect2 ( 0 0 0 0 )
+end function
+end native
+native 2 class "Node"
+ancestor "Object"
+function 3 revision=10794396973797252549 virtual "_ready"
+end function
+function 7 revision=12075781991161081412 "add_to_group"
+input 5 5 "group" name ""
+input 6 6 "persistent" bool false optional
+end function
+function 232 revision=4813322188633476242 pure "get_tree"
+output 231 231 "result" object=115 none
+end function
+function 247 revision=16816771830551571194 virtual "_process"
+input 246 246 "delta" f64 0
+end function
+function 267 revision=16982952530072454995 pure "get_node_or_null"
+input 265 265 "path" path ""
+output 266 266 "result" object=2 none
+end function
+function 336 revision=11110506218020909297 pure "has_node"
+input 334 334 "path" path ""
+output 335 335 "result" bool false
+end function
+function 363 revision=402214022026855757 virtual "_unhandled_input"
+input 362 362 "event" object=121 none required
+end function
+function 380 revision=9235719929475787392 pure "get_child_count"
+input 378 378 "include_internal" bool false optional
+output 379 379 "result" i64 0 i32
+end function
+function 618 revision=8994761394394881562 pure "get_viewport"
+output 617 617 "result" object=243 none
+end function
+function 668 revision=5540005163254110405 "add_child"
+input 665 665 "node" object=2 none required
+input 666 666 "force_readable_name" bool false optional
+input 667 667 "internal" enum=661 @662 optional
+end function
+end native
+native 10 class "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 674 revision=9018559119464894000 mutable "global_position" "get_global_position" "set_global_position" vector2 ( 0 0 )
+end native
+native 111 script "ItemBag" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 349 revision=6596151458384790071 "save_bytes"
+output 348 348 "result" list:i64 [ ] bytes
+end function
+function 352 revision=12233310364018890326 "load_bytes"
+input 350 350 "bytes" list:i64 [ ] bytes
+output 351 351 "result" bool false
+end function
+function 631 revision=3177795950142915656 "add_item"
+input 628 628 "name" name ""
+input 629 629 "count" i64 0
+output 630 630 "result" bool false
+end function
+function 634 revision=14137503450952330474 pure "count_of"
+input 632 632 "name" name ""
+output 633 633 "result" i64 0
+end function
+function 637 revision=4045301503247892896 "remove_item"
+input 635 635 "index" i64 0
+output 636 636 "result" bool false
+end function
+end native
+native 112 script "QuestJournal" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+signal 256 revision=15178176267422357350 "quest_state_changed"
+input 254 254 "quest" name ""
+input 255 255 "state" i64 0
+end signal
+signal 261 revision=8812492758433238820 "objective_progressed"
+input 258 258 "quest" name ""
+input 259 259 "objective" i64 0
+input 260 260 "count" i64 0
+end signal
+variable 268 revision=1348169514898916474 mutable "extra_bags" "" "extra_bags" list:path [ ]
+function 296 revision=3958758872624716260 pure "is_quest_ready"
+input 294 294 "name" name ""
+output 295 295 "result" bool false
+end function
+function 299 revision=14364784624558367905 pure "objective_count"
+input 297 297 "name" name ""
+output 298 298 "result" i64 0
+end function
+function 303 revision=7062327696735061197 pure "objective_text"
+input 300 300 "name" name ""
+input 301 301 "objective" i64 0
+output 302 302 "result" string ""
+end function
+function 307 revision=10497140574656022471 pure "quest_progress"
+input 304 304 "name" name ""
+input 305 305 "objective" i64 0
+output 306 306 "result" i64 0
+end function
+function 311 revision=17858421532316584778 pure "objective_target"
+input 308 308 "name" name ""
+input 309 309 "objective" i64 0
+output 310 310 "result" i64 0
+end function
+function 315 revision=5646845038518077461 pure "quest_names"
+input 313 313 "state" i64 0
+output 314 314 "result" list:string [ ] packed
+end function
+function 318 revision=11250286208346454136 pure "quest_title"
+input 316 316 "name" name ""
+output 317 317 "result" string ""
+end function
+function 322 revision=11449326712024338110 pure "quest_description"
+input 320 320 "name" name ""
+output 321 321 "result" string ""
+end function
+function 330 revision=5281979583718521172 "turn_in_quest"
+input 328 328 "name" name ""
+output 329 329 "result" bool false
+end function
+function 342 revision=17225494283254213880 pure "quest_state"
+input 340 340 "name" name ""
+output 341 341 "result" i64 0
+end function
+function 673 revision=12233310364018890326 "load_bytes"
+input 671 671 "bytes" list:i64 [ ] bytes
+output 672 672 "result" bool false
+end function
+signal 694 revision=16794614419525903719 "quest_ready"
+input 693 693 "quest" name ""
+end signal
+end native
+native 113 script "DialogueRunner" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+signal 216 revision=5673608641359919966 "event_awaited"
+input 215 215 "key" i64 0
+end signal
+variable 269 revision=7150835731495757927 mutable variant "journal" "" "journal" path ""
+variable 270 revision=1488844008278719058 mutable variant "bag" "" "bag" path ""
+function 272 revision=5001502385533083430 pure "get_dialogue_seed"
+output 271 271 "result" i64 0
+end function
+function 278 revision=1693834329034103671 "set_dialogue_seed"
+input 276 276 "seed" i64 0
+output 277 277 "result" bool false
+end function
+function 324 revision=14189674079991859422 pure "is_running"
+output 323 323 "result" bool false
+end function
+function 327 revision=9701018779624121526 "start_dialogue"
+input 325 325 "name" name ""
+output 326 326 "result" bool false
+end function
+signal 372 revision=5374634277412919999 "line_shown"
+input 370 370 "speaker" i64 0
+input 371 371 "text" string ""
+end signal
+signal 375 revision=11834987349490307074 "choices_shown"
+input 374 374 "count" i64 0
+end signal
+signal 377 revision=10532389643299128884 "dialogue_ended"
+end signal
+function 389 revision=4819052067107236676 "cancel_dialogue"
+output 388 388 "result" bool false
+end function
+function 395 revision=7922501275967129208 pure "choice_text"
+input 393 393 "n" i64 0
+output 394 394 "result" string ""
+end function
+function 399 revision=15904373131522449644 pure "choice_enabled"
+input 397 397 "n" i64 0
+output 398 398 "result" bool false
+end function
+function 404 revision=13764388204655098565 "hear_event"
+input 402 402 "key" i64 0
+output 403 403 "result" bool false
+end function
+function 409 revision=8452860341056530859 "continue_dialogue"
+output 408 408 "result" bool false
+end function
+function 412 revision=1537910509614256660 "choose"
+input 410 410 "n" i64 0
+output 411 411 "result" bool false
+end function
+function 616 revision=17213121020797070437 pure "choice_count"
+output 615 615 "result" i64 0
+end function
+function 670 revision=17254639863118381775 pure "current_line"
+output 669 669 "result" string ""
+end function
+end native
+native 114 script "AbilitySystemComponent" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+signal 252 revision=7909365251036958025 "gameplay_event_received"
+input 251 251 "notice" object=124 none
+end signal
+function 347 revision=17210297121407148638 "send_gameplay_event"
+input 344 344 "tag" name ""
+input 345 345 "magnitude" f64 0
+output 346 346 "result" bool false
+end function
+end native
+native 115 class "SceneTree"
+ancestor "MainLoop"
+ancestor "Object"
+function 264 revision=4341465477243667072 "get_first_node_in_group"
+input 262 262 "group" name ""
+output 263 263 "result" object=2 none
+end function
+function 676 revision=4666731136141159414 "quit"
+input 675 675 "exit_code" i64 0 i32 optional
+end function
+end native
+native 116 class "Label"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 387 revision=5191575881123329058 mutable "text" "get_text" "set_text" string ""
+variable 390 revision=16106589816500819274 mutable "clip_text" "is_clipping_text" "set_clip_text" bool false
+end native
+native 117 class "RichTextLabel"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 279 revision=3824361760163427871 mutable "bbcode_enabled" "is_using_bbcode" "set_use_bbcode" bool false
+variable 285 revision=5191575881123329058 mutable "text" "get_text" "set_text" string ""
+variable 391 revision=2689412546460853789 mutable i32 "visible_characters" "get_visible_characters" "set_visible_characters" i64 0
+function 407 revision=11713274125233958958 pure "get_total_character_count"
+output 406 406 "result" i64 0 i32
+end function
+end native
+native 118 class "Button"
+ancestor "BaseButton"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 396 revision=5191575881123329058 mutable "text" "get_text" "set_text" string ""
+end native
+native 119 class "TextureRect"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 386 revision=7137407198061874656 mutable "texture" "get_texture" "set_texture" object=240 none
+end native
+native 120 class counted "AtlasTexture"
+ancestor "Texture2D"
+ancestor "Texture"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+requires readonly "_get_height"
+requires readonly "_get_width"
+variable 384 revision=8793949364584255302 mutable "atlas" "get_atlas" "set_atlas" object=240 none
+variable 385 revision=9517257764949215293 mutable "region" "get_region" "set_region" rect2 ( 0 0 0 0 )
+end native
+native 121 class counted "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+function 415 revision=5188109818981725227 pure "is_echo"
+output 414 414 "result" bool false
+end function
+function 624 revision=12352420699146156355 pure "is_action_pressed"
+input 620 620 "action" name ""
+input 621 621 "allow_echo" bool false optional
+input 622 622 "exact_match" bool false optional
+output 623 623 "result" bool false
+end function
+end native
+native 122 class counted "InputEventKey"
+ancestor "InputEventWithModifiers"
+ancestor "InputEventFromWindow"
+ancestor "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+variable 413 revision=6363025154409152662 mutable "pressed" "is_pressed" "set_pressed" bool false
+variable 610 revision=14115185958502083184 mutable "physical_keycode" "get_physical_keycode" "set_physical_keycode" enum=416 none
+variable 645 revision=11305145457706402233 mutable "keycode" "get_keycode" "set_keycode" enum=416 none
+end native
+native 123 class counted "InputEventMouseButton"
+ancestor "InputEventMouse"
+ancestor "InputEventWithModifiers"
+ancestor "InputEventFromWindow"
+ancestor "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+variable 657 revision=5365570298519647763 mutable "button_index" "get_button_index" "set_button_index" enum=646 none
+variable 658 revision=6363025154409152662 mutable "pressed" "is_pressed" "set_pressed" bool false
+end native
+native 124 script counted "GasNotice" "" "" "RefCounted"
+ancestor "RefCounted"
+ancestor "Object"
+function 287 revision=6610827761969305492 pure "event_tag"
+output 286 286 "result" name ""
+end function
+end native
+native 125 class "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 343 revision=11095226073150509194 mutable "visible" "is_visible" "set_visible" bool false
+end native
+native 126 class "Area2D"
+ancestor "CollisionObject2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 218 singleton "ResourceLoader"
+ancestor "Object"
+function 230 revision=16506022907175941136 "load"
+input 226 226 "path" string ""
+input 227 227 "type_hint" string "" optional
+input 228 228 "cache_mode" enum=220 @222 optional
+output 229 229 "result" object=219 none
+end function
+end native
+native 219 class counted "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 233 class counted "Font"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 240 class counted "Texture2D"
+ancestor "Texture"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+requires readonly "_get_height"
+requires readonly "_get_width"
+end native
+native 241 class "NinePatchRect"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 354 revision=8141430562826451903 mutable "region_rect" "get_region_rect" "set_region_rect" rect2 ( 0 0 0 0 )
+end native
+native 242 class "VBoxContainer"
+ancestor "BoxContainer"
+ancestor "Container"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 243 class "Viewport"
+ancestor "Node"
+ancestor "Object"
+function 619 revision=13128503600277384323 "set_input_as_handled"
+end function
+end native
+native 273 utility "@GlobalScope"
+function 275 revision=16968550341282185642 static "randi"
+output 274 274 "result" i64 0
+end function
+end native
+native 280 singleton "Input"
+ancestor "Object"
+function 284 revision=10723485044623718590 pure "is_action_just_pressed"
+input 281 281 "action" name ""
+input 282 282 "exact_match" bool false optional
+output 283 283 "result" bool false
+end function
+function 639 revision=3501544482286167625 "parse_input_event"
+input 638 638 "event" object=121 none required
+end function
+function 642 revision=1458732678028079147 "action_press"
+input 640 640 "action" name ""
+input 641 641 "strength" f64 1 single optional
+end function
+function 644 revision=5471912279788346947 "action_release"
+input 643 643 "action" name ""
+end function
+function 677 revision=1332975063208981293 "flush_buffered_events"
+end function
+end native
+native 288 class "Object"
+function 292 revision=16042628876366826087 pure "tr"
+input 289 289 "message" name ""
+input 290 290 "context" name "" optional
+output 291 291 "result" string ""
+end function
+end native
+native 381 singleton "Engine"
+ancestor "Object"
+function 383 revision=6455966094144229006 pure "get_process_frames"
+output 382 382 "result" i64 0 u64
+end function
+end native
+native 400 class "BaseButton"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 401 revision=17275801821921966765 mutable "disabled" "is_disabled" "set_disabled" bool false
+end native
+native 611 singleton "OS"
+ancestor "Object"
+function 614 revision=5814843777106861545 pure "get_keycode_string"
+input 612 612 "code" enum=416 none
+output 613 613 "result" string ""
+end function
+end native
+native 728 script "ItemGrid" "" "" "Control"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 1 "QuestUi._ready"
+counters nodes=44 edges=43 frames=0
+node 0 entry=4 character
+node 38 call=7 character with p5  name "quest_ui" with p6  bool false
+node 39 call=267 character with p265  path "Text"
+node 40 cast:2:117 character
+node 41 do:error character with #0  string "quests: a node is missing: Text"
+node 42 set=279 character with value  bool true
+node 43 call=148 character
+edge 37 0.next -> 38.enter
+edge 38 38.next -> 40.enter
+edge 39 40.false -> 41.enter
+edge 40 40.next -> 42.enter
+edge 41 42.next -> 43.enter
+edge 42 39.p266 -> 40.value
+edge 43 40.result -> 42.target
+layout
+place 0 80 120
+place 38 260 0
+place 39 520 0
+place 40 780 0
+place 41 1040 0
+place 42 1300 0
+place 43 1560 0
+end graph
+graph 2 "QuestUi.open_journal"
+counters nodes=53 edges=76 frames=0
+node 0 entry=8 character
+node 40 call=148 character
+node 41 branch character
+node 42 do:error character with #0  string "quests: the journal needs a player and a screen stack"
+node 43 return=8 character
+node 44 get=145 character
+node 45 call=97 character
+node 46 valid:1 character
+node 47 branch character
+node 48 cast:1:127 character
+node 49 do:create:127 character
+node 50 this:0 character
+node 51 set=181 character
+node 52 call=99 character
+edge 58 0.next -> 40.enter
+edge 59 40.next -> 41.enter
+edge 60 41.false -> 42.enter
+edge 61 42.next -> 43.enter
+edge 62 41.true -> 47.enter
+edge 63 47.true -> 48.enter
+edge 64 48.false -> 49.enter
+edge 65 47.false -> 49.enter
+edge 66 49.next -> 51.enter
+edge 67 51.next -> 52.enter
+edge 68 40.p149 -> 41.condition
+edge 69 44.value -> 45.target
+edge 70 45.p98 -> 46.value
+edge 71 46.result -> 47.condition
+edge 72 45.p98 -> 48.value
+edge 73 50.value -> 51.value
+edge 74 49.#0 -> 51.target
+edge 75 49.#0 -> 52.p100
+edge 76 44.value -> 52.target
+layout
+place 0 80 120
+place 40 260 0
+place 41 520 0
+place 42 780 0
+place 43 1040 0
+place 44 1300 0
+place 45 1560 0
+place 46 1820 0
+place 47 260 180
+place 48 520 180
+place 49 780 180
+place 50 1040 180
+place 51 1300 180
+place 52 1560 180
+end graph
+graph 4 "Npc.interact"
+counters nodes=12 edges=15 frames=0
+node 0 entry=74 character
+node 1 call=267 character with p265  path "Asc"
+node 2 cast:2:114 character
+node 3 do:error character with #0  string "quests: the player has no Asc"
+node 4 get=178 character
+node 5 call=347 character with p345  f64 1
+node 6 call=232 character
+node 7 call=264 character with p262  name "quest_ui"
+node 8 cast:2:0 character
+node 9 do:error character with #0  string "quests: there is no quest screen to talk on"
+node 10 get=177 character
+node 11 call=171 character
+edge 1 0.next -> 2.enter
+edge 2 2.false -> 3.enter
+edge 3 2.next -> 5.enter
+edge 4 5.next -> 7.enter
+edge 5 7.next -> 8.enter
+edge 6 8.false -> 9.enter
+edge 7 8.next -> 11.enter
+edge 8 0.p73 -> 1.target
+edge 9 1.p266 -> 2.value
+edge 10 4.value -> 5.p344
+edge 11 2.result -> 5.target
+edge 12 6.p231 -> 7.target
+edge 13 7.p263 -> 8.value
+edge 14 10.value -> 11.p172
+edge 15 8.result -> 11.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+end graph
+graph 3 "Npc.prompt"
+counters nodes=15 edges=14 frames=0
+node 0 entry=72 character
+node 3 get=177 character
+node 4 row=47 character
+node 5 break=42 character
+node 6 branch character
+node 7 call=292 character with p289  name "Talk to {0}"
+node 8 to-name:string character
+node 9 call=292 character
+node 10 list-of:1:string character
+node 11 fill:string character
+node 12 return=72 character
+node 13 do:error character with #0  string "quests: unknown speaker"
+node 14 return=72 character with p71  string ""
+edge 2 0.next -> 6.enter
+edge 3 6.true -> 12.enter
+edge 4 6.false -> 13.enter
+edge 5 13.next -> 14.enter
+edge 6 3.value -> 4.value
+edge 7 4.result -> 5.value
+edge 8 4.#0 -> 6.condition
+edge 9 5.p44 -> 8.value
+edge 10 8.result -> 9.p289
+edge 11 9.p291 -> 10.#0
+edge 12 7.p291 -> 11.value
+edge 13 10.result -> 11.item
+edge 14 11.result -> 12.p71
+layout
+place 0 80 120
+place 3 260 0
+place 4 520 0
+place 5 780 0
+place 6 1040 0
+place 7 1300 0
+place 8 1560 0
+place 9 1820 0
+place 10 260 180
+place 11 520 180
+place 12 780 180
+place 13 1040 180
+place 14 1300 180
+end graph
+graph 7 "Npc.restore"
+counters nodes=10 edges=11 frames=0
+node 0 entry=81 character
+node 3 call=267 character with p265  path "Bag"
+node 4 cast:2:111 character
+node 5 do:error character with #0  string "quests: the shop has no Bag"
+node 6 return=81 character with p80  bool false
+node 7 break=11 character
+node 8 call=352 character
+node 9 return=81 character
+edge 2 0.next -> 4.enter
+edge 3 4.false -> 5.enter
+edge 4 5.next -> 6.enter
+edge 5 4.next -> 8.enter
+edge 6 8.next -> 9.enter
+edge 7 3.p266 -> 4.value
+edge 8 0.p79 -> 7.value
+edge 9 7.p14 -> 8.p350
+edge 10 4.result -> 8.target
+edge 11 8.p351 -> 9.p80
+layout
+place 0 80 120
+place 3 260 0
+place 4 520 0
+place 5 780 0
+place 6 1040 0
+place 7 1300 0
+place 8 1560 0
+place 9 1820 0
+end graph
+graph 6 "Npc.capture"
+counters nodes=16 edges=16 frames=0
+node 0 entry=78 character
+node 4 call=336 character with p334  path "Bag"
+node 5 branch character
+node 6 make=11 character with p12  bool false
+node 7 return=78 character
+node 8 call=267 character with p265  path "Bag"
+node 9 cast:2:111 character
+node 10 do:error character with #0  string "quests: the shop has no Bag"
+node 11 make=11 character with p12  bool false
+node 12 return=78 character
+node 13 call=349 character
+node 14 make=11 character with p12  bool true
+node 15 return=78 character
+edge 3 0.next -> 5.enter
+edge 4 5.false -> 7.enter
+edge 5 5.true -> 9.enter
+edge 6 9.false -> 10.enter
+edge 7 10.next -> 12.enter
+edge 8 9.next -> 13.enter
+edge 9 13.next -> 15.enter
+edge 10 4.p335 -> 5.condition
+edge 11 6.value -> 7.p77
+edge 12 8.p266 -> 9.value
+edge 13 11.value -> 12.p77
+edge 14 9.result -> 13.target
+edge 15 13.p348 -> 14.p14
+edge 16 14.value -> 15.p77
+layout
+place 0 80 120
+place 4 260 0
+place 5 520 0
+place 6 780 0
+place 7 1040 0
+place 8 1300 0
+place 9 1560 0
+place 10 1820 0
+place 11 260 180
+place 12 520 180
+place 13 780 180
+place 14 1040 180
+place 15 1300 180
+end graph
+graph 5 "Npc.persist_id"
+counters nodes=9 edges=7 frames=0
+node 0 entry=76 character
+node 3 call=336 character with p334  path "Bag"
+node 4 branch character
+node 5 get=177 character
+node 6 concatenate:string character with left  string "shop/"
+node 7 return=76 character
+node 8 return=76 character with p75  string ""
+edge 2 0.next -> 4.enter
+edge 3 4.true -> 7.enter
+edge 4 4.false -> 8.enter
+edge 5 3.p335 -> 4.condition
+edge 6 5.value -> 6.right
+edge 7 6.result -> 7.p75
+layout
+place 0 80 120
+place 3 260 0
+place 4 520 0
+place 5 780 0
+place 6 1040 0
+place 7 1300 0
+place 8 1560 0
+end graph
+graph 11 "JournalScreen.close_action"
+counters nodes=3 edges=1 frames=0
+node 0 entry=133 character
+node 2 return=133 character with p132  string "quests"
+edge 1 0.next -> 2.enter
+layout
+place 0 80 120
+place 2 260 0
+end graph
+graph 10 "JournalScreen.can_cancel"
+counters nodes=3 edges=1 frames=0
+node 0 entry=131 character
+node 2 return=131 character with p130  bool true
+edge 1 0.next -> 2.enter
+layout
+place 0 80 120
+place 2 260 0
+end graph
+graph 9 "JournalScreen.screen_closed"
+counters nodes=3 edges=2 frames=0
+node 0 entry=129 character
+node 1 call=722 character with p724  name "ui_cancel"
+node 2 this:127 character
+edge 1 2.value -> 1.p723
+edge 2 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 500 0
+place 2 260 160
+end graph
+graph 8 "JournalScreen.screen_opened"
+counters nodes=55 edges=77 frames=0
+node 0 entry=128 character
+node 1 call=267 character with p265  path "Frame"
+node 2 cast:2:241 character
+node 3 do:error character with #0  string "quests: a node is missing: Frame"
+node 4 row=239 character with value  string "frame"
+node 5 break=237 character
+node 6 set=354 character
+node 7 call=267 character with p265  path "Title"
+node 8 cast:2:116 character
+node 9 do:error character with #0  string "quests: a node is missing: Title"
+node 14 row=239 character with value  string "title"
+node 15 break=237 character
+node 16 call=357 character with p355  name "font_size"
+node 17 call=267 character with p265  path "ActiveTitle"
+node 18 cast:2:116 character
+node 19 do:error character with #0  string "quests: a node is missing: ActiveTitle"
+node 24 row=239 character with value  string "name"
+node 25 break=237 character
+node 26 call=357 character with p355  name "font_size"
+node 27 call=267 character with p265  path "DoneTitle"
+node 28 cast:2:116 character
+node 29 do:error character with #0  string "quests: a node is missing: DoneTitle"
+node 34 row=239 character with value  string "name"
+node 35 break=237 character
+node 36 call=357 character with p355  name "font_size"
+node 37 call=267 character with p265  path "Active"
+node 38 cast:2:117 character
+node 39 do:error character with #0  string "quests: a node is missing: Active"
+node 40 set=279 character with value  bool true
+node 41 get=181 character
+node 42 call=167 character with p168  bool false
+node 43 set=285 character
+node 44 call=267 character with p265  path "Done"
+node 45 cast:2:117 character
+node 46 do:error character with #0  string "quests: a node is missing: Done"
+node 47 set=279 character with value  bool true
+node 48 get=181 character
+node 49 call=167 character with p168  bool true
+node 50 set=285 character
+node 51 call=267 character with p265  path "Close"
+node 52 cast:2:118 character
+node 53 do:error character with #0  string "quests: a node is missing: Close"
+node 54 call=359 character with p358  bool false
+edge 1 0.next -> 2.enter
+edge 2 2.false -> 3.enter
+edge 3 2.next -> 6.enter
+edge 4 6.next -> 8.enter
+edge 5 8.false -> 9.enter
+edge 11 16.next -> 18.enter
+edge 12 18.false -> 19.enter
+edge 18 26.next -> 28.enter
+edge 19 28.false -> 29.enter
+edge 25 36.next -> 38.enter
+edge 26 38.false -> 39.enter
+edge 27 38.next -> 40.enter
+edge 28 40.next -> 42.enter
+edge 29 42.next -> 43.enter
+edge 30 43.next -> 45.enter
+edge 31 45.false -> 46.enter
+edge 32 45.next -> 47.enter
+edge 33 47.next -> 49.enter
+edge 34 49.next -> 50.enter
+edge 35 50.next -> 52.enter
+edge 36 52.false -> 53.enter
+edge 37 52.next -> 54.enter
+edge 38 1.p266 -> 2.value
+edge 39 4.result -> 5.value
+edge 40 5.p238 -> 6.value
+edge 41 2.result -> 6.target
+edge 42 7.p266 -> 8.value
+edge 46 14.result -> 15.value
+edge 47 15.p353 -> 16.p356
+edge 48 8.result -> 16.target
+edge 49 17.p266 -> 18.value
+edge 53 24.result -> 25.value
+edge 54 25.p353 -> 26.p356
+edge 55 18.result -> 26.target
+edge 56 27.p266 -> 28.value
+edge 60 34.result -> 35.value
+edge 61 35.p353 -> 36.p356
+edge 62 28.result -> 36.target
+edge 63 37.p266 -> 38.value
+edge 64 38.result -> 40.target
+edge 65 41.value -> 42.target
+edge 66 42.p169 -> 43.value
+edge 67 38.result -> 43.target
+edge 68 44.p266 -> 45.value
+edge 69 45.result -> 47.target
+edge 70 48.value -> 49.target
+edge 71 49.p169 -> 50.value
+edge 72 45.result -> 50.target
+edge 73 51.p266 -> 52.value
+edge 74 52.result -> 54.target
+edge 75 8.next -> 16.enter
+edge 76 18.next -> 26.enter
+edge 77 28.next -> 36.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 34 1560 720
+place 35 1820 720
+place 36 260 900
+place 37 520 900
+place 38 780 900
+place 39 1040 900
+place 40 1300 900
+place 41 1560 900
+place 42 1820 900
+place 43 260 1080
+place 44 520 1080
+place 45 780 1080
+place 46 1040 1080
+place 47 1300 1080
+place 48 1560 1080
+place 49 1820 1080
+place 50 260 1260
+place 51 520 1260
+place 52 780 1260
+place 53 1040 1260
+place 54 1300 1260
+end graph
+graph 15 "DialogueScreen.close_action"
+counters nodes=3 edges=1 frames=0
+node 0 entry=140 character
+node 2 return=140 character with p139  string ""
+edge 1 0.next -> 2.enter
+layout
+place 0 80 120
+place 2 260 0
+end graph
+graph 14 "DialogueScreen.can_cancel"
+counters nodes=3 edges=1 frames=0
+node 0 entry=138 character
+node 2 return=138 character with p137  bool true
+edge 1 0.next -> 2.enter
+layout
+place 0 80 120
+place 2 260 0
+end graph
+graph 13 "DialogueScreen.screen_closed"
+counters nodes=12 edges=12 frames=0
+node 0 entry=136 character
+node 1 get=187 character
+node 2 branch character
+node 3 return=136 character
+node 4 set=187 character with value  bool true
+node 5 get=183 character
+node 6 call=324 character
+node 7 branch character
+node 8 get=183 character
+node 9 call=389 character
+node 10 this:134 character
+node 11 call=722 character with p724  name "ui_cancel"
+edge 1 0.next -> 2.enter
+edge 2 2.true -> 3.enter
+edge 3 2.false -> 4.enter
+edge 5 7.true -> 9.enter
+edge 6 1.value -> 2.condition
+edge 7 5.value -> 6.target
+edge 8 6.p323 -> 7.condition
+edge 9 8.value -> 9.target
+edge 10 10.value -> 11.p723
+edge 11 4.next -> 11.enter
+edge 12 11.next -> 7.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 900 -80
+place 11 900 -200
+end graph
+graph 12 "DialogueScreen.screen_opened"
+counters nodes=52 edges=70 frames=0
+node 0 entry=135 character
+node 1 call=383 character
+node 2 set=188 character
+node 3 row=66 character with value  string "rpg"
+node 4 break=48 character
+node 5 set=189 character
+node 6 get=183 character
+node 7 this:134 character
+node 8 connect=372:191 character
+node 9 this:134 character
+node 10 connect=375:194 character
+node 11 this:134 character
+node 12 connect=216:196 character
+node 13 this:134 character
+node 14 connect=377:198 character
+node 15 call=267 character with p265  path "Frame"
+node 16 cast:2:241 character
+node 17 do:error character with #0  string "quests: a node is missing: Frame"
+node 18 row=239 character with value  string "frame"
+node 19 break=237 character
+node 20 set=354 character
+node 21 call=267 character with p265  path "Name"
+node 22 cast:2:116 character
+node 23 do:error character with #0  string "quests: a node is missing: Name"
+node 28 row=239 character with value  string "name"
+node 29 break=237 character
+node 30 call=357 character with p355  name "font_size"
+node 31 call=267 character with p265  path "Portrait"
+node 32 cast:2:119 character
+node 33 do:error character with #0  string "quests: a node is missing: Portrait"
+node 34 call=267 character with p265  path "Name"
+node 35 cast:2:116 character
+node 36 do:error character with #0  string "quests: a node is missing: Name"
+node 37 get=184 character
+node 38 row=47 character
+node 39 break=42 character
+node 40 branch character
+node 41 call=230 character with p227  string ""
+node 42 cast:219:240 character
+node 43 do:error character with #0  string "quests: a portrait is missing"
+node 44 do:create:120 character
+node 45 set=384 character
+node 46 set=385 character
+node 47 set=386 character
+node 48 to-name:string character
+node 49 call=292 character
+node 50 set=387 character
+node 51 do:error character with #0  string "quests: unknown speaker"
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 5.enter
+edge 3 5.next -> 8.enter
+edge 4 8.next -> 10.enter
+edge 5 10.next -> 12.enter
+edge 6 12.next -> 14.enter
+edge 7 14.next -> 16.enter
+edge 8 16.false -> 17.enter
+edge 9 16.next -> 20.enter
+edge 10 20.next -> 22.enter
+edge 11 22.false -> 23.enter
+edge 17 30.next -> 32.enter
+edge 18 32.false -> 33.enter
+edge 19 32.next -> 35.enter
+edge 20 35.false -> 36.enter
+edge 21 35.next -> 40.enter
+edge 22 40.true -> 41.enter
+edge 23 41.next -> 42.enter
+edge 24 42.false -> 43.enter
+edge 25 42.next -> 44.enter
+edge 26 44.next -> 45.enter
+edge 27 45.next -> 46.enter
+edge 28 46.next -> 47.enter
+edge 29 47.next -> 50.enter
+edge 30 40.false -> 51.enter
+edge 31 1.p382 -> 2.value
+edge 32 3.result -> 4.value
+edge 33 4.p64 -> 5.value
+edge 34 6.value -> 8.target
+edge 35 7.value -> 8.value
+edge 36 6.value -> 10.target
+edge 37 9.value -> 10.value
+edge 38 6.value -> 12.target
+edge 39 11.value -> 12.value
+edge 40 6.value -> 14.target
+edge 41 13.value -> 14.value
+edge 42 15.p266 -> 16.value
+edge 43 18.result -> 19.value
+edge 44 19.p238 -> 20.value
+edge 45 16.result -> 20.target
+edge 46 21.p266 -> 22.value
+edge 50 28.result -> 29.value
+edge 51 29.p353 -> 30.p356
+edge 52 22.result -> 30.target
+edge 53 31.p266 -> 32.value
+edge 54 34.p266 -> 35.value
+edge 55 37.value -> 38.value
+edge 56 38.result -> 39.value
+edge 57 38.#0 -> 40.condition
+edge 58 39.p45 -> 41.p226
+edge 59 41.p229 -> 42.value
+edge 60 42.result -> 45.value
+edge 61 44.#0 -> 45.target
+edge 62 39.p46 -> 46.value
+edge 63 44.#0 -> 46.target
+edge 64 44.#0 -> 47.value
+edge 65 32.result -> 47.target
+edge 66 39.p44 -> 48.value
+edge 67 48.result -> 49.p289
+edge 68 49.p291 -> 50.value
+edge 69 35.result -> 50.target
+edge 70 22.next -> 30.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 33 1300 720
+place 34 1560 720
+place 35 1820 720
+place 36 260 900
+place 37 520 900
+place 38 780 900
+place 39 1040 900
+place 40 1300 900
+place 41 1560 900
+place 42 1820 900
+place 43 260 1080
+place 44 520 1080
+place 45 780 1080
+place 46 1040 1080
+place 47 1300 1080
+place 48 1560 1080
+place 49 1820 1080
+place 50 260 1260
+place 51 520 1260
+end graph
+graph 16 "QuestUi.bind"
+counters nodes=348 edges=489 frames=0
+node 0 entry=148 character
+node 293 get=141 character
+node 294 valid:2 character
+node 295 branch character
+node 296 return=148 character with p149  bool true
+node 297 call=232 character
+node 298 call=264 character with p262  name "player"
+node 299 valid:2 character
+node 300 branch character
+node 301 return=148 character with p149  bool false
+node 302 call=232 character
+node 303 call=264 character with p262  name "screen_stack"
+node 304 valid:2 character
+node 305 branch character
+node 306 return=148 character with p149  bool false
+node 307 call=232 character
+node 308 call=264 character with p262  name "screen_stack"
+node 309 cast:2:36 character
+node 310 do:error character with #0  string "quests: screen_stack is no ScreenStack"
+node 311 return=148 character with p149  bool false
+node 312 set=145 character
+node 313 call=267 character with p265  path "Journal"
+node 314 cast:2:112 character
+node 315 do:error character with #0  string "quests: the player has no Journal"
+node 316 return=148 character with p149  bool false
+node 317 call=267 character with p265  path "Dialogue"
+node 318 cast:2:113 character
+node 319 do:error character with #0  string "quests: the player has no Dialogue"
+node 320 return=148 character with p149  bool false
+node 321 call=267 character with p265  path "Asc"
+node 322 cast:2:114 character
+node 323 do:error character with #0  string "quests: the player has no Asc"
+node 324 return=148 character with p149  bool false
+node 325 set=141 character
+node 326 set=142 character
+node 327 set=143 character
+node 328 set=144 character
+node 329 set=268 character with value  list:path [ "../Stash/Bag" ]
+node 330 set=269 character with value  path "../Journal"
+node 331 set=270 character with value  path "../Bag"
+node 332 call=272 character
+node 333 relate:equal:i64 character with right  i64 0
+node 334 branch character
+node 335 call=275 character
+node 336 call=278 character
+node 337 this:0 character
+node 338 connect=252:150 character
+node 339 this:0 character
+node 340 connect=256:152 character
+node 341 this:0 character
+node 342 connect=261:155 character
+node 343 set=147 character with value  bool true
+node 344 return=148 character with p149  bool true
+node 346 connect=694:691 character
+node 347 this:0 character
+edge 413 0.next -> 295.enter
+edge 414 295.true -> 296.enter
+edge 415 295.false -> 298.enter
+edge 416 298.next -> 300.enter
+edge 417 300.false -> 301.enter
+edge 418 300.true -> 303.enter
+edge 419 303.next -> 305.enter
+edge 420 305.false -> 306.enter
+edge 421 305.true -> 308.enter
+edge 422 308.next -> 309.enter
+edge 423 309.false -> 310.enter
+edge 424 310.next -> 311.enter
+edge 425 309.next -> 312.enter
+edge 426 312.next -> 314.enter
+edge 427 314.false -> 315.enter
+edge 428 315.next -> 316.enter
+edge 429 314.next -> 318.enter
+edge 430 318.false -> 319.enter
+edge 431 319.next -> 320.enter
+edge 432 318.next -> 322.enter
+edge 433 322.false -> 323.enter
+edge 434 323.next -> 324.enter
+edge 435 322.next -> 325.enter
+edge 436 325.next -> 326.enter
+edge 437 326.next -> 327.enter
+edge 438 327.next -> 328.enter
+edge 439 328.next -> 329.enter
+edge 440 329.next -> 330.enter
+edge 441 330.next -> 331.enter
+edge 442 331.next -> 334.enter
+edge 443 334.true -> 335.enter
+edge 444 335.next -> 336.enter
+edge 445 336.next -> 338.enter
+edge 446 334.false -> 338.enter
+edge 447 338.next -> 340.enter
+edge 449 342.next -> 343.enter
+edge 450 343.next -> 344.enter
+edge 451 293.value -> 294.value
+edge 452 294.result -> 295.condition
+edge 453 297.p231 -> 298.target
+edge 454 298.p263 -> 299.value
+edge 455 299.result -> 300.condition
+edge 456 302.p231 -> 303.target
+edge 457 303.p263 -> 304.value
+edge 458 304.result -> 305.condition
+edge 459 307.p231 -> 308.target
+edge 460 308.p263 -> 309.value
+edge 461 309.result -> 312.value
+edge 462 298.p263 -> 313.target
+edge 463 313.p266 -> 314.value
+edge 464 298.p263 -> 317.target
+edge 465 317.p266 -> 318.value
+edge 466 298.p263 -> 321.target
+edge 467 321.p266 -> 322.value
+edge 468 298.p263 -> 325.value
+edge 469 314.result -> 326.value
+edge 470 318.result -> 327.value
+edge 471 322.result -> 328.value
+edge 472 314.result -> 329.target
+edge 473 318.result -> 330.target
+edge 474 318.result -> 331.target
+edge 475 318.result -> 332.target
+edge 476 332.p271 -> 333.left
+edge 477 333.result -> 334.condition
+edge 478 335.p274 -> 336.p276
+edge 479 318.result -> 336.target
+edge 480 322.result -> 338.target
+edge 481 337.value -> 338.value
+edge 482 314.result -> 340.target
+edge 483 339.value -> 340.value
+edge 484 314.result -> 342.target
+edge 485 341.value -> 342.value
+edge 486 314.result -> 346.target
+edge 487 347.value -> 346.value
+edge 488 340.next -> 346.enter
+edge 489 346.next -> 342.enter
+layout
+place 0 80 120
+place 293 260 0
+place 294 520 0
+place 295 780 0
+place 296 1040 0
+place 297 1300 0
+place 298 1560 0
+place 299 1820 0
+place 300 260 180
+place 301 520 180
+place 302 780 180
+place 303 1040 180
+place 304 1300 180
+place 305 1560 180
+place 306 1820 180
+place 307 260 360
+place 308 520 360
+place 309 780 360
+place 310 1040 360
+place 311 1300 360
+place 312 1560 360
+place 313 1820 360
+place 314 260 540
+place 315 520 540
+place 316 780 540
+place 317 1040 540
+place 318 1300 540
+place 319 1560 540
+place 320 1820 540
+place 321 260 720
+place 322 520 720
+place 323 780 720
+place 324 1040 720
+place 325 1300 720
+place 326 1560 720
+place 327 1820 720
+place 328 260 900
+place 329 520 900
+place 330 780 900
+place 331 1040 900
+place 332 1300 900
+place 333 1560 900
+place 334 1820 900
+place 335 260 1080
+place 336 520 1080
+place 337 780 1080
+place 338 1040 1080
+place 339 1300 1080
+place 340 1560 1080
+place 341 1820 1080
+place 342 260 1260
+place 343 520 1260
+place 344 780 1260
+place 346 4000 800
+place 347 3800 900
+end graph
+graph 17 "QuestUi.on_event"
+counters nodes=21 edges=25 frames=0
+node 0 entry=150 character
+node 17 call=287 character
+node 18 same:name character with right  name "UI.Open.Quests"
+node 19 branch character
+node 20 call=8 character
+edge 21 0.next -> 19.enter
+edge 22 19.true -> 20.enter
+edge 23 0.p151 -> 17.target
+edge 24 17.p286 -> 18.left
+edge 25 18.result -> 19.condition
+layout
+place 0 80 120
+place 17 260 0
+place 18 520 0
+place 19 780 0
+place 20 1040 0
+end graph
+graph 18 "QuestUi.on_quest_state"
+counters nodes=13 edges=15 frames=0
+node 0 entry=152 character
+node 5 set=147 character with value  bool true
+node 6 relate:equal:i64 character with right  i64 2
+node 7 relate:equal:i64 character with right  i64 3
+node 8 branch character
+node 9 branch character
+node 10 this:0 character
+node 11 call=688 character with p690  name "quest_accept"
+node 12 call=688 character with p690  name "quest_claim"
+edge 5 0.next -> 5.enter
+edge 6 0.p154 -> 6.left
+edge 7 0.p154 -> 7.left
+edge 8 5.next -> 8.enter
+edge 9 6.result -> 8.condition
+edge 10 8.true -> 11.enter
+edge 11 8.false -> 9.enter
+edge 12 7.result -> 9.condition
+edge 13 9.true -> 12.enter
+edge 14 10.value -> 11.p689
+edge 15 10.value -> 12.p689
+layout
+place 0 80 120
+place 5 260 0
+place 6 300 200
+place 7 300 400
+place 8 500 0
+place 9 700 200
+place 10 700 500
+place 11 900 0
+place 12 900 200
+end graph
+graph 19 "QuestUi.on_objective"
+counters nodes=6 edges=5 frames=0
+node 0 entry=155 character
+node 5 set=147 character with value  bool true
+edge 5 0.next -> 5.enter
+layout
+place 0 80 120
+place 5 260 0
+end graph
+graph 20 "QuestUi.speaker_name"
+counters nodes=42 edges=56 frames=0
+node 0 entry=159 character
+node 34 row=47 character
+node 35 break=42 character
+node 36 branch character
+node 37 to-name:string character
+node 38 call=292 character
+node 39 return=159 character
+node 40 do:error character with #0  string "quests: unknown speaker"
+node 41 return=159 character
+edge 46 0.next -> 36.enter
+edge 47 36.true -> 39.enter
+edge 48 36.false -> 40.enter
+edge 49 40.next -> 41.enter
+edge 50 0.p160 -> 34.value
+edge 51 34.result -> 35.value
+edge 52 34.#0 -> 36.condition
+edge 53 35.p44 -> 37.value
+edge 54 37.result -> 38.p289
+edge 55 38.p291 -> 39.p161
+edge 56 0.p160 -> 41.p161
+layout
+place 0 80 120
+place 34 260 0
+place 35 520 0
+place 36 780 0
+place 37 1040 0
+place 38 1300 0
+place 39 1560 0
+place 40 1820 0
+place 41 260 180
+end graph
+graph 21 "QuestUi.objective_lines"
+counters nodes=151 edges=185 frames=0
+node 0 entry=162 character
+node 118 to-name:string character
+node 119 get=142 character
+node 120 call=296 character
+node 121 branch character
+node 122 row=41 character
+node 123 break=37 character
+node 124 branch character
+node 125 call=159 character
+node 126 call=292 character with p289  name "Return to {0}"
+node 127 list-of:1:string character
+node 128 fill:string character
+node 129 return=162 character
+node 130 do:error character with #0  string "quests: a quest has no QuestInfo row"
+node 131 return=162 character
+node 132 set=293 character with value  string ""
+node 133 call=299 character
+node 135 for character with first  i64 0 with step  i64 1
+node 136 call=303 character
+node 137 call=307 character
+node 138 show:i64 character
+node 139 call=311 character
+node 140 show:i64 character
+node 141 get=293 character
+node 142 text-of:3 character with value  string "  {0}  {1}/{2}\n"
+node 143 concatenate:string character
+node 144 set=293 character
+node 145 get=293 character
+node 146 return=162 character
+node 149 to-name:string character
+node 150 call=292 character
+edge 137 0.next -> 121.enter
+edge 138 121.true -> 124.enter
+edge 139 124.true -> 125.enter
+edge 140 125.next -> 129.enter
+edge 141 124.false -> 130.enter
+edge 142 130.next -> 131.enter
+edge 143 121.false -> 132.enter
+edge 144 132.next -> 135.enter
+edge 145 135.body -> 144.enter
+edge 146 135.completed -> 146.enter
+edge 147 0.p163 -> 118.value
+edge 148 118.result -> 120.p294
+edge 149 119.value -> 120.target
+edge 150 120.p295 -> 121.condition
+edge 151 0.p163 -> 122.value
+edge 152 122.result -> 123.value
+edge 153 122.#0 -> 124.condition
+edge 154 123.p39 -> 125.p160
+edge 155 125.p161 -> 127.#0
+edge 156 126.p291 -> 128.value
+edge 157 127.result -> 128.item
+edge 158 128.result -> 129.p164
+edge 159 0.p163 -> 131.p164
+edge 160 118.result -> 133.p297
+edge 161 119.value -> 133.target
+edge 164 118.result -> 136.p300
+edge 165 135.index -> 136.p301
+edge 166 119.value -> 136.target
+edge 167 118.result -> 137.p304
+edge 168 135.index -> 137.p305
+edge 169 119.value -> 137.target
+edge 170 137.p306 -> 138.value
+edge 171 118.result -> 139.p308
+edge 172 135.index -> 139.p309
+edge 173 119.value -> 139.target
+edge 174 139.p310 -> 140.value
+edge 176 138.result -> 142.#1
+edge 177 140.result -> 142.#2
+edge 178 141.value -> 143.left
+edge 179 142.result -> 143.right
+edge 180 143.result -> 144.value
+edge 181 145.value -> 146.p164
+edge 182 136.p302 -> 149.value
+edge 183 149.result -> 150.p289
+edge 184 150.p291 -> 142.#0
+edge 185 133.p298 -> 135.last
+layout
+place 0 80 120
+place 118 260 0
+place 119 520 0
+place 120 780 0
+place 121 1040 0
+place 122 1300 0
+place 123 1560 0
+place 124 1820 0
+place 125 260 180
+place 126 520 180
+place 127 780 180
+place 128 1040 180
+place 129 1300 180
+place 130 1560 180
+place 131 1820 180
+place 132 260 360
+place 133 520 360
+place 135 1040 360
+place 136 1300 360
+place 137 1560 360
+place 138 1820 360
+place 139 260 540
+place 140 520 540
+place 141 780 540
+place 142 1040 540
+place 143 1300 540
+place 144 1560 540
+place 145 1820 540
+place 146 260 720
+place 149 0 900
+place 150 240 900
+end graph
+graph 22 "QuestUi.tracker_text"
+counters nodes=56 edges=72 frames=0
+node 0 entry=165 character
+node 41 get=142 character
+node 42 set=312 character with value  string ""
+node 43 call=315 character with p313  i64 2
+node 44 for-each:list:string character
+node 45 to-name:string character
+node 46 call=318 character
+node 47 call=162 character
+node 48 get=312 character
+node 49 text-of:2 character with value  string "[right][color=#f2c14e]{0}[/color]\n{1}[/right]"
+node 50 concatenate:string character
+node 51 set=312 character
+node 52 get=312 character
+node 53 return=165 character
+node 54 to-name:string character
+node 55 call=292 character
+edge 53 0.next -> 42.enter
+edge 54 42.next -> 44.enter
+edge 55 44.body -> 47.enter
+edge 56 47.next -> 51.enter
+edge 57 44.completed -> 53.enter
+edge 58 41.value -> 43.target
+edge 59 43.p314 -> 44.in
+edge 60 44.item -> 45.value
+edge 61 45.result -> 46.p316
+edge 62 41.value -> 46.target
+edge 63 44.item -> 47.p163
+edge 65 47.p164 -> 49.#1
+edge 66 48.value -> 50.left
+edge 67 49.result -> 50.right
+edge 68 50.result -> 51.value
+edge 69 52.value -> 53.p166
+edge 70 46.p317 -> 54.value
+edge 71 54.result -> 55.p289
+edge 72 55.p291 -> 49.#0
+layout
+place 0 80 120
+place 41 260 0
+place 42 520 0
+place 43 780 0
+place 44 1040 0
+place 45 1300 0
+place 46 1560 0
+place 47 1820 0
+place 48 260 180
+place 49 520 180
+place 50 780 180
+place 51 1040 180
+place 52 1300 180
+place 53 1560 180
+place 54 0 900
+place 55 240 900
+end graph
+graph 23 "QuestUi.journal_text"
+counters nodes=180 edges=250 frames=0
+node 0 entry=167 character
+node 131 get=142 character
+node 132 set=319 character with value  string ""
+node 133 branch character
+node 134 call=315 character with p313  i64 3
+node 135 for-each:list:string character
+node 136 to-name:string character
+node 137 call=318 character
+node 138 row=41 character
+node 139 break=37 character
+node 140 branch character
+node 141 get=319 character
+node 142 text-of:2 character with value  string "[img]{0}[/img]  {1}\n\n"
+node 143 concatenate:string character
+node 144 set=319 character
+node 145 do:error character with #0  string "quests: a quest has no QuestInfo row"
+node 146 get=319 character
+node 147 same:string character with right  string ""
+node 148 branch character
+node 149 call=292 character with p289  name "Nothing finished yet."
+node 150 set=319 character
+node 151 call=315 character with p313  i64 2
+node 152 for-each:list:string character
+node 153 to-name:string character
+node 154 call=318 character
+node 155 call=322 character
+node 156 call=162 character
+node 157 row=41 character
+node 158 break=37 character
+node 159 branch character
+node 160 text-of:2 character with value  string "[img]{0}[/img]  [color=#f2c14e]{1}[/color]\n"
+node 161 get=319 character
+node 162 text-of:2 character with value  string "{0}\n{1}\n"
+node 163 concatenate:string character
+node 164 concatenate:string character
+node 165 set=319 character
+node 166 do:error character with #0  string "quests: a quest has no QuestInfo row"
+node 167 get=319 character
+node 168 same:string character with right  string ""
+node 169 branch character
+node 170 call=292 character with p289  name "No quest under way."
+node 171 set=319 character
+node 172 get=319 character
+node 173 return=167 character
+node 174 to-name:string character
+node 175 call=292 character
+node 176 to-name:string character
+node 177 call=292 character
+node 178 to-name:string character
+node 179 call=292 character
+edge 182 0.next -> 132.enter
+edge 183 132.next -> 133.enter
+edge 184 133.true -> 135.enter
+edge 185 135.body -> 140.enter
+edge 186 140.true -> 144.enter
+edge 187 140.false -> 145.enter
+edge 188 135.completed -> 148.enter
+edge 189 148.true -> 150.enter
+edge 190 133.false -> 152.enter
+edge 191 152.body -> 156.enter
+edge 192 156.next -> 159.enter
+edge 193 159.true -> 165.enter
+edge 194 159.false -> 166.enter
+edge 195 152.completed -> 169.enter
+edge 196 169.true -> 171.enter
+edge 197 150.next -> 173.enter
+edge 198 148.false -> 173.enter
+edge 199 171.next -> 173.enter
+edge 200 169.false -> 173.enter
+edge 201 0.p168 -> 133.condition
+edge 202 131.value -> 134.target
+edge 203 134.p314 -> 135.in
+edge 204 135.item -> 136.value
+edge 205 136.result -> 137.p316
+edge 206 131.value -> 137.target
+edge 207 135.item -> 138.value
+edge 208 138.result -> 139.value
+edge 209 138.#0 -> 140.condition
+edge 210 139.p40 -> 142.#0
+edge 212 141.value -> 143.left
+edge 213 142.result -> 143.right
+edge 214 143.result -> 144.value
+edge 215 146.value -> 147.left
+edge 216 147.result -> 148.condition
+edge 217 149.p291 -> 150.value
+edge 218 131.value -> 151.target
+edge 219 151.p314 -> 152.in
+edge 220 152.item -> 153.value
+edge 221 153.result -> 154.p316
+edge 222 131.value -> 154.target
+edge 223 153.result -> 155.p320
+edge 224 131.value -> 155.target
+edge 225 152.item -> 156.p163
+edge 226 152.item -> 157.value
+edge 227 157.result -> 158.value
+edge 228 157.#0 -> 159.condition
+edge 229 158.p40 -> 160.#0
+edge 232 156.p164 -> 162.#1
+edge 233 161.value -> 163.left
+edge 234 160.result -> 163.right
+edge 235 163.result -> 164.left
+edge 236 162.result -> 164.right
+edge 237 164.result -> 165.value
+edge 238 167.value -> 168.left
+edge 239 168.result -> 169.condition
+edge 240 170.p291 -> 171.value
+edge 241 172.value -> 173.p169
+edge 242 137.p317 -> 174.value
+edge 243 174.result -> 175.p289
+edge 244 175.p291 -> 142.#1
+edge 245 154.p317 -> 176.value
+edge 246 176.result -> 177.p289
+edge 247 177.p291 -> 160.#1
+edge 248 155.p321 -> 178.value
+edge 249 178.result -> 179.p289
+edge 250 179.p291 -> 162.#0
+layout
+place 0 80 120
+place 131 260 0
+place 132 520 0
+place 133 780 0
+place 134 1040 0
+place 135 1300 0
+place 136 1560 0
+place 137 1820 0
+place 138 260 180
+place 139 520 180
+place 140 780 180
+place 141 1040 180
+place 142 1300 180
+place 143 1560 180
+place 144 1820 180
+place 145 260 360
+place 146 520 360
+place 147 780 360
+place 148 1040 360
+place 149 1300 360
+place 150 1560 360
+place 151 1820 360
+place 152 260 540
+place 153 520 540
+place 154 780 540
+place 155 1040 540
+place 156 1300 540
+place 157 1560 540
+place 158 1820 540
+place 159 260 720
+place 160 520 720
+place 161 780 720
+place 162 1040 720
+place 163 1300 720
+place 164 1560 720
+place 165 1820 720
+place 166 260 900
+place 167 520 900
+place 168 780 900
+place 169 1040 900
+place 170 1300 900
+place 171 1560 900
+place 172 1820 900
+place 173 260 1080
+place 174 0 900
+place 175 240 900
+place 176 0 900
+place 177 240 900
+place 178 0 900
+place 179 240 900
+end graph
+graph 24 "QuestUi.refresh"
+counters nodes=46 edges=60 frames=0
+node 0 entry=170 character
+node 37 call=148 character
+node 38 branch character
+node 39 return=170 character
+node 40 set=147 character with value  bool false
+node 41 call=267 character with p265  path "Text"
+node 42 cast:2:117 character
+node 43 do:error character with #0  string "quests: a node is missing: Text"
+node 44 call=165 character
+node 45 set=285 character
+edge 49 0.next -> 37.enter
+edge 50 37.next -> 38.enter
+edge 51 38.false -> 39.enter
+edge 52 38.true -> 40.enter
+edge 53 40.next -> 42.enter
+edge 54 42.false -> 43.enter
+edge 55 42.next -> 44.enter
+edge 56 44.next -> 45.enter
+edge 57 37.p149 -> 38.condition
+edge 58 41.p266 -> 42.value
+edge 59 44.p166 -> 45.value
+edge 60 42.result -> 45.target
+layout
+place 0 80 120
+place 37 260 0
+place 38 520 0
+place 39 780 0
+place 40 1040 0
+place 41 1300 0
+place 42 1560 0
+place 43 1820 0
+place 44 260 180
+place 45 520 180
+end graph
+graph 25 "QuestUi.talk"
+counters nodes=98 edges=149 frames=0
+node 0 entry=171 character
+node 74 call=148 character
+node 75 branch character
+node 76 do:error character with #0  string "quests: talking needs a player and a screen stack"
+node 77 return=171 character with p173  bool false
+node 78 get=143 character
+node 79 call=324 character
+node 80 branch character
+node 81 return=171 character with p173  bool false
+node 82 do:create:134 character
+node 83 this:0 character
+node 84 set=182 character
+node 85 set=183 character
+node 86 set=184 character
+node 87 set=146 character
+node 88 get=145 character
+node 89 call=99 character
+node 90 concatenate:string character with left  string "talk_"
+node 91 to-name:string character
+node 92 call=327 character
+node 93 branch character
+node 94 do:error character with #0  string "quests: the dialogue did not start"
+node 95 get=145 character
+node 96 call=105 character
+node 97 return=171 character
+edge 113 0.next -> 74.enter
+edge 114 74.next -> 75.enter
+edge 115 75.false -> 76.enter
+edge 116 76.next -> 77.enter
+edge 117 75.true -> 80.enter
+edge 118 80.true -> 81.enter
+edge 119 80.false -> 82.enter
+edge 120 82.next -> 84.enter
+edge 121 84.next -> 85.enter
+edge 122 85.next -> 86.enter
+edge 123 86.next -> 87.enter
+edge 124 87.next -> 89.enter
+edge 125 89.next -> 92.enter
+edge 126 92.next -> 93.enter
+edge 127 93.false -> 94.enter
+edge 128 94.next -> 96.enter
+edge 129 93.true -> 97.enter
+edge 130 96.next -> 97.enter
+edge 131 74.p149 -> 75.condition
+edge 132 78.value -> 79.target
+edge 133 79.p323 -> 80.condition
+edge 134 83.value -> 84.value
+edge 135 82.#0 -> 84.target
+edge 136 78.value -> 85.value
+edge 137 82.#0 -> 85.target
+edge 138 0.p172 -> 86.value
+edge 139 82.#0 -> 86.target
+edge 140 82.#0 -> 87.value
+edge 141 82.#0 -> 89.p100
+edge 142 88.value -> 89.target
+edge 143 0.p172 -> 90.right
+edge 144 90.result -> 91.value
+edge 145 91.result -> 92.p325
+edge 146 78.value -> 92.target
+edge 147 92.p326 -> 93.condition
+edge 148 95.value -> 96.target
+edge 149 92.p326 -> 97.p173
+layout
+place 0 80 120
+place 74 260 0
+place 75 520 0
+place 76 780 0
+place 77 1040 0
+place 78 1300 0
+place 79 1560 0
+place 80 1820 0
+place 81 260 180
+place 82 520 180
+place 83 780 180
+place 84 1040 180
+place 85 1300 180
+place 86 1560 180
+place 87 1820 180
+place 88 260 360
+place 89 520 360
+place 90 780 360
+place 91 1040 360
+place 92 1300 360
+place 93 1560 360
+place 94 1820 360
+place 95 260 540
+place 96 520 540
+place 97 780 540
+end graph
+graph 26 "QuestUi.hand_in"
+counters nodes=70 edges=89 frames=0
+node 0 entry=174 character
+node 53 get=146 character
+node 54 valid:1 character
+node 55 branch character
+node 56 return=174 character with p176  bool false
+node 57 row=41 character
+node 58 break=37 character
+node 59 branch character
+node 60 get=184 character
+node 61 same:string character
+node 62 branch character
+node 63 return=174 character with p176  bool false
+node 64 to-name:string character
+node 65 get=142 character
+node 66 call=330 character
+node 67 return=174 character
+node 68 do:error character with #0  string "quests: a quest has no QuestInfo row"
+node 69 return=174 character with p176  bool false
+edge 68 0.next -> 55.enter
+edge 69 55.false -> 56.enter
+edge 70 55.true -> 59.enter
+edge 71 59.true -> 62.enter
+edge 72 62.false -> 63.enter
+edge 73 62.true -> 66.enter
+edge 74 66.next -> 67.enter
+edge 75 59.false -> 68.enter
+edge 76 68.next -> 69.enter
+edge 77 53.value -> 54.value
+edge 78 54.result -> 55.condition
+edge 79 0.p175 -> 57.value
+edge 80 57.result -> 58.value
+edge 81 57.#0 -> 59.condition
+edge 82 53.value -> 60.target
+edge 83 60.value -> 61.left
+edge 84 58.p39 -> 61.right
+edge 85 61.result -> 62.condition
+edge 86 0.p175 -> 64.value
+edge 87 64.result -> 66.p328
+edge 88 65.value -> 66.target
+edge 89 66.p329 -> 67.p176
+layout
+place 0 80 120
+place 53 260 0
+place 54 520 0
+place 55 780 0
+place 56 1040 0
+place 57 1300 0
+place 58 1560 0
+place 59 1820 0
+place 60 260 180
+place 61 520 180
+place 62 780 180
+place 63 1040 180
+place 64 1300 180
+place 65 1560 180
+place 66 1820 180
+place 67 260 360
+place 68 520 360
+place 69 780 360
+end graph
+graph 27 "DialogueScreen.show_line"
+counters nodes=15 edges=20 frames=0
+node 0 entry=191 character
+node 1 call=267 character with p265  path "Line"
+node 2 cast:2:117 character
+node 3 do:error character with #0  string "quests: a node is missing: Line"
+node 4 call=267 character with p265  path "Before"
+node 5 cast:2:116 character
+node 6 do:error character with #0  string "quests: a node is missing: Before"
+node 7 set=390 character with value  bool true
+node 8 get=285 character
+node 9 set=387 character
+node 10 set=285 character
+node 11 set=391 character with value  i64 0
+node 12 set=185 character with value  f64 0
+node 13 set=190 character with value  bool false
+node 14 call=366 character
+edge 1 0.next -> 2.enter
+edge 2 2.false -> 3.enter
+edge 3 2.next -> 5.enter
+edge 4 5.false -> 6.enter
+edge 5 5.next -> 7.enter
+edge 6 7.next -> 9.enter
+edge 7 9.next -> 10.enter
+edge 8 10.next -> 11.enter
+edge 9 11.next -> 12.enter
+edge 10 12.next -> 13.enter
+edge 11 13.next -> 14.enter
+edge 12 1.p266 -> 2.value
+edge 13 4.p266 -> 5.value
+edge 14 5.result -> 7.target
+edge 15 2.result -> 8.target
+edge 16 8.value -> 9.value
+edge 17 5.result -> 9.target
+edge 18 0.p193 -> 10.value
+edge 19 2.result -> 10.target
+edge 20 2.result -> 11.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+end graph
+graph 28 "DialogueScreen.show_choices"
+counters nodes=39 edges=56 frames=0
+node 0 entry=194 character
+node 1 set=190 character with value  bool true
+node 2 set=392 character with value  bool false
+node 3 call=267 character with p265  path "Options"
+node 4 cast:2:242 character
+node 5 do:error character with #0  string "quests: a node is missing: Options"
+node 6 call=380 character with p378  bool false
+node 9 relate:greater:i64 character
+node 10 branch character
+node 11 do:error character with #0  string "quests: more answers than buttons"
+node 12 for character with first  i64 0 with step  i64 1
+node 13 show:i64 character
+node 14 concatenate:string character with left  string "Options/Option"
+node 15 to-path:string character
+node 16 call=267 character
+node 17 cast:2:118 character
+node 18 do:error character with #0  string "quests: a node is missing: by path"
+node 19 relate:less:i64 character
+node 20 branch character
+node 21 get=183 character
+node 22 call=395 character
+node 23 add-i64 character with right  i64 1
+node 24 show:i64 character
+node 25 text-of:2 character with value  string "{0}. {1}"
+node 26 set=396 character
+node 27 get=183 character
+node 28 call=399 character
+node 29 not character
+node 30 set=401 character
+node 31 set=343 character with value  bool true
+node 32 get=392 character
+node 33 not character
+node 34 and character
+node 35 branch character
+node 36 call=359 character with p358  bool false
+node 37 set=392 character with value  bool true
+node 38 set=343 character with value  bool false
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 3 2.next -> 4.enter
+edge 4 4.false -> 5.enter
+edge 5 4.next -> 10.enter
+edge 6 10.true -> 11.enter
+edge 7 11.next -> 12.enter
+edge 8 10.false -> 12.enter
+edge 9 12.body -> 17.enter
+edge 10 17.false -> 18.enter
+edge 11 17.next -> 20.enter
+edge 12 20.true -> 26.enter
+edge 13 26.next -> 30.enter
+edge 14 30.next -> 31.enter
+edge 15 31.next -> 35.enter
+edge 16 35.true -> 36.enter
+edge 17 36.next -> 37.enter
+edge 18 20.false -> 38.enter
+edge 19 3.p266 -> 4.value
+edge 20 4.result -> 6.target
+edge 23 0.p195 -> 9.left
+edge 25 9.result -> 10.condition
+edge 27 12.index -> 13.value
+edge 28 13.result -> 14.right
+edge 29 14.result -> 15.value
+edge 30 15.result -> 16.p265
+edge 31 16.p266 -> 17.value
+edge 32 12.index -> 19.left
+edge 33 0.p195 -> 19.right
+edge 34 19.result -> 20.condition
+edge 35 12.index -> 22.p393
+edge 36 21.value -> 22.target
+edge 37 12.index -> 23.left
+edge 38 23.result -> 24.value
+edge 39 24.result -> 25.#0
+edge 40 22.p394 -> 25.#1
+edge 41 25.result -> 26.value
+edge 42 17.result -> 26.target
+edge 43 12.index -> 28.p397
+edge 44 27.value -> 28.target
+edge 45 28.p398 -> 29.value
+edge 46 29.result -> 30.value
+edge 47 17.result -> 30.target
+edge 48 17.result -> 31.target
+edge 49 32.value -> 33.value
+edge 50 28.p398 -> 34.left
+edge 51 33.result -> 34.right
+edge 52 34.result -> 35.condition
+edge 53 17.result -> 36.target
+edge 54 17.result -> 38.target
+edge 55 6.p379 -> 12.last
+edge 56 6.p379 -> 9.right
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 33 1300 720
+place 34 1560 720
+place 35 1820 720
+place 36 260 900
+place 37 520 900
+place 38 780 900
+end graph
+graph 29 "DialogueScreen.on_waiting"
+counters nodes=2 edges=2 frames=0
+node 0 entry=196 character
+node 1 set=186 character
+edge 1 0.next -> 1.enter
+edge 2 0.p197 -> 1.value
+layout
+place 0 80 120
+place 1 260 0
+end graph
+graph 30 "DialogueScreen.ended"
+counters nodes=12 edges=12 frames=0
+node 0 entry=198 character
+node 1 get=187 character
+node 2 branch character
+node 3 return=198 character
+node 4 set=187 character with value  bool true
+node 5 get=182 character
+node 6 get=145 character
+node 7 call=97 character
+node 8 this:134 character
+node 9 same:object=1 character
+node 10 branch character
+node 11 call=105 character
+edge 1 0.next -> 2.enter
+edge 2 2.true -> 3.enter
+edge 3 2.false -> 4.enter
+edge 4 4.next -> 10.enter
+edge 5 10.true -> 11.enter
+edge 6 1.value -> 2.condition
+edge 7 5.value -> 6.target
+edge 8 6.value -> 7.target
+edge 9 7.p98 -> 9.left
+edge 10 8.value -> 9.right
+edge 11 9.result -> 10.condition
+edge 12 6.value -> 11.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+end graph
+graph 31 "DialogueScreen.advance"
+counters nodes=24 edges=30 frames=0
+node 0 entry=199 character
+node 1 get=190 character
+node 2 branch character
+node 3 return=199 character
+node 4 call=267 character with p265  path "Line"
+node 5 cast:2:117 character
+node 6 do:error character with #0  string "quests: a node is missing: Line"
+node 7 get=391 character
+node 8 call=407 character
+node 9 relate:greater-equal:i64 character with right  i64 0
+node 10 relate:less:i64 character
+node 11 and character
+node 12 branch character
+node 13 set=391 character with value  i64 -1
+node 14 return=199 character
+node 15 get=183 character
+node 16 call=324 character
+node 17 branch character
+node 18 get=183 character
+node 19 call=409 character
+node 20 this:134 character
+node 21 call=722 character with p724  name "ui_confirm"
+node 22 this:134 character
+node 23 call=722 character with p724  name "ui_confirm"
+edge 1 0.next -> 2.enter
+edge 2 2.true -> 3.enter
+edge 3 2.false -> 5.enter
+edge 4 5.false -> 6.enter
+edge 5 5.next -> 12.enter
+edge 7 13.next -> 14.enter
+edge 8 12.false -> 17.enter
+edge 10 1.value -> 2.condition
+edge 11 4.p266 -> 5.value
+edge 12 5.result -> 7.target
+edge 13 5.result -> 8.target
+edge 14 7.value -> 9.left
+edge 15 7.value -> 10.left
+edge 16 8.p406 -> 10.right
+edge 17 9.result -> 11.left
+edge 18 10.result -> 11.right
+edge 19 11.result -> 12.condition
+edge 20 5.result -> 13.target
+edge 21 15.value -> 16.target
+edge 22 16.p323 -> 17.condition
+edge 23 18.value -> 19.target
+edge 24 20.value -> 21.p723
+edge 25 12.true -> 21.enter
+edge 26 21.next -> 13.enter
+edge 27 22.value -> 23.p723
+edge 29 17.true -> 23.enter
+edge 30 23.next -> 19.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1500 -80
+place 21 1500 -200
+place 22 2200 -80
+place 23 2200 -200
+end graph
+graph 32 "DialogueScreen.reread"
+counters nodes=6 edges=6 frames=0
+node 0 entry=200 character
+node 1 call=267 character with p265  path "Line"
+node 2 cast:2:117 character
+node 3 do:error character with #0  string "quests: a node is missing: Line"
+node 4 set=391 character with value  i64 0
+node 5 set=185 character with value  f64 0
+edge 1 0.next -> 2.enter
+edge 2 2.false -> 3.enter
+edge 3 2.next -> 4.enter
+edge 4 4.next -> 5.enter
+edge 5 1.p266 -> 2.value
+edge 6 2.result -> 4.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+end graph
+graph 33 "DialogueScreen.take"
+counters nodes=13 edges=15 frames=0
+node 0 entry=201 character
+node 1 get=190 character
+node 2 get=183 character
+node 3 call=399 character
+node 4 and character
+node 5 branch character
+node 6 return=201 character
+node 7 set=190 character with value  bool false
+node 8 call=366 character
+node 9 get=183 character
+node 10 call=412 character
+node 11 this:134 character
+node 12 call=722 character with p724  name "ui_confirm"
+edge 1 0.next -> 5.enter
+edge 2 5.false -> 6.enter
+edge 3 5.true -> 7.enter
+edge 5 8.next -> 10.enter
+edge 6 0.p202 -> 3.p397
+edge 7 2.value -> 3.target
+edge 8 1.value -> 4.left
+edge 9 3.p398 -> 4.right
+edge 10 4.result -> 5.condition
+edge 11 0.p202 -> 10.p410
+edge 12 9.value -> 10.target
+edge 13 11.value -> 12.p723
+edge 14 7.next -> 12.enter
+edge 15 12.next -> 8.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1400 -80
+place 12 1400 -200
+end graph
+graph 34 "DialogueScreen.pick0"
+counters nodes=2 edges=1 frames=0
+node 0 entry=203 character
+node 1 call=201 character with p202  i64 0
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 260 0
+end graph
+graph 35 "DialogueScreen.pick1"
+counters nodes=2 edges=1 frames=0
+node 0 entry=204 character
+node 1 call=201 character with p202  i64 1
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 260 0
+end graph
+graph 36 "DialogueScreen.pick2"
+counters nodes=2 edges=1 frames=0
+node 0 entry=205 character
+node 1 call=201 character with p202  i64 2
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 260 0
+end graph
+graph 37 "DialogueScreen.pick3"
+counters nodes=2 edges=1 frames=0
+node 0 entry=206 character
+node 1 call=201 character with p202  i64 3
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 260 0
+end graph
+graph 38 "DialogueScreen.pick4"
+counters nodes=2 edges=1 frames=0
+node 0 entry=207 character
+node 1 call=201 character with p202  i64 4
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 260 0
+end graph
+graph 39 "DialogueScreen.pick5"
+counters nodes=2 edges=1 frames=0
+node 0 entry=208 character
+node 1 call=201 character with p202  i64 5
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 260 0
+end graph
+graph 40 "JournalScreen.close"
+counters nodes=4 edges=3 frames=0
+node 0 entry=209 character
+node 1 get=181 character
+node 2 get=145 character
+node 3 call=105 character
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.target
+edge 3 2.value -> 3.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+end graph
+graph 46 "QuestUi._process"
+counters nodes=61 edges=70 frames=0
+node 0 entry=249 character
+node 49 call=148 character
+node 50 branch character
+node 51 return=249 character
+node 52 get=147 character
+node 53 branch character
+node 54 call=170 character
+node 55 call=284 character with p281  name "quests" with p282  bool false
+node 56 branch character
+node 57 get=145 character
+node 58 call=95 character
+node 59 branch character
+node 60 call=8 character
+edge 57 0.next -> 49.enter
+edge 58 49.next -> 50.enter
+edge 59 50.false -> 51.enter
+edge 60 50.true -> 53.enter
+edge 61 53.true -> 54.enter
+edge 62 54.next -> 56.enter
+edge 63 53.false -> 56.enter
+edge 64 56.true -> 59.enter
+edge 65 59.false -> 60.enter
+edge 66 49.p149 -> 50.condition
+edge 67 52.value -> 53.condition
+edge 68 55.p283 -> 56.condition
+edge 69 57.value -> 58.target
+edge 70 58.p96 -> 59.condition
+layout
+place 0 80 120
+place 49 260 0
+place 50 520 0
+place 51 780 0
+place 52 1040 0
+place 53 1300 0
+place 54 1560 0
+place 55 1820 0
+place 56 260 180
+place 57 520 180
+place 58 780 180
+place 59 1040 180
+place 60 1300 180
+end graph
+graph 50 "Npc._ready"
+counters nodes=5 edges=4 frames=0
+node 0 entry=331 character
+node 1 call=336 character with p334  path "Bag"
+node 2 branch character
+node 3 call=7 character with p5  name "shop_keeper" with p6  bool false
+node 4 call=7 character with p5  name "persistent" with p6  bool false
+edge 1 0.next -> 2.enter
+edge 2 2.true -> 3.enter
+edge 3 3.next -> 4.enter
+edge 4 1.p335 -> 2.condition
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+end graph
+graph 51 "Npc._process"
+counters nodes=68 edges=90 frames=0
+node 0 entry=333 character
+node 1 get=179 character
+node 2 valid:2 character
+node 3 branch character
+node 4 call=232 character
+node 5 call=264 character with p262  name "player"
+node 6 valid:2 character
+node 7 branch character
+node 8 return=333 character
+node 9 call=267 character with p265  path "Journal"
+node 10 cast:2:112 character
+node 11 do:error character with #0  string "quests: the player has no Journal"
+node 12 set=180 character
+node 13 set=179 character
+node 14 get=180 character
+node 15 set=337 character with value  bool false
+node 16 set=338 character with value  bool false
+node 17 set=339 character with value  bool false
+node 18 rows=41 character
+node 19 for-each:list:string character
+node 20 to-name:string character
+node 21 call=342 character
+node 22 get=177 character
+node 23 row=41 character
+node 24 break=37 character
+node 25 branch character
+node 26 same:string character
+node 27 relate:equal:i64 character with right  i64 2
+node 28 and character
+node 29 branch character
+node 30 call=296 character
+node 31 branch character
+node 32 set=337 character with value  bool true
+node 33 set=339 character with value  bool true
+node 34 same:string character
+node 35 relate:equal:i64 character with right  i64 1
+node 36 and character
+node 37 branch character
+node 38 set=338 character with value  bool true
+node 39 get=337 character
+node 40 call=267 character with p265  path "Ready"
+node 41 cast:2:116 character
+node 42 do:error character with #0  string "quests: an NPC has no mark"
+node 43 set=343 character
+node 44 get=338 character
+node 45 get=337 character
+node 46 not character
+node 47 and character
+node 48 call=267 character with p265  path "Offer"
+node 49 cast:2:116 character
+node 50 do:error character with #0  string "quests: an NPC has no mark"
+node 51 set=343 character
+node 52 get=339 character
+node 53 get=337 character
+node 54 get=338 character
+node 55 or character
+node 56 not character
+node 57 and character
+node 58 call=267 character with p265  path "Pending"
+node 59 cast:2:116 character
+node 60 do:error character with #0  string "quests: an NPC has no mark"
+node 61 set=343 character
+node 62 connect=256:680 character
+node 63 connect=261:683 character
+node 64 get=679 character
+node 65 branch character
+node 66 set=679 character with value  bool false
+node 67 set=679 character with value  bool true
+edge 1 0.next -> 3.enter
+edge 2 3.false -> 5.enter
+edge 3 5.next -> 7.enter
+edge 4 7.false -> 8.enter
+edge 5 7.true -> 10.enter
+edge 6 10.false -> 11.enter
+edge 7 10.next -> 12.enter
+edge 8 12.next -> 13.enter
+edge 11 15.next -> 16.enter
+edge 12 16.next -> 17.enter
+edge 13 17.next -> 19.enter
+edge 14 19.body -> 25.enter
+edge 15 25.true -> 29.enter
+edge 16 29.true -> 31.enter
+edge 17 31.true -> 32.enter
+edge 18 31.false -> 33.enter
+edge 19 32.next -> 37.enter
+edge 20 33.next -> 37.enter
+edge 21 29.false -> 37.enter
+edge 22 37.true -> 38.enter
+edge 23 19.completed -> 41.enter
+edge 24 41.false -> 42.enter
+edge 25 41.next -> 43.enter
+edge 26 43.next -> 49.enter
+edge 27 49.false -> 50.enter
+edge 28 49.next -> 51.enter
+edge 29 51.next -> 59.enter
+edge 30 59.false -> 60.enter
+edge 31 59.next -> 61.enter
+edge 32 1.value -> 2.value
+edge 33 2.result -> 3.condition
+edge 34 4.p231 -> 5.target
+edge 35 5.p263 -> 6.value
+edge 36 6.result -> 7.condition
+edge 37 5.p263 -> 9.target
+edge 38 9.p266 -> 10.value
+edge 39 10.result -> 12.value
+edge 40 5.p263 -> 13.value
+edge 41 18.result -> 19.in
+edge 42 19.item -> 20.value
+edge 43 20.result -> 21.p340
+edge 44 14.value -> 21.target
+edge 45 19.item -> 23.value
+edge 46 23.result -> 24.value
+edge 47 23.#0 -> 25.condition
+edge 48 24.p39 -> 26.left
+edge 49 22.value -> 26.right
+edge 50 21.p341 -> 27.left
+edge 51 26.result -> 28.left
+edge 52 27.result -> 28.right
+edge 53 28.result -> 29.condition
+edge 54 20.result -> 30.p294
+edge 55 14.value -> 30.target
+edge 56 30.p295 -> 31.condition
+edge 57 24.p38 -> 34.left
+edge 58 22.value -> 34.right
+edge 59 21.p341 -> 35.left
+edge 60 34.result -> 36.left
+edge 61 35.result -> 36.right
+edge 62 36.result -> 37.condition
+edge 63 40.p266 -> 41.value
+edge 64 39.value -> 43.value
+edge 65 41.result -> 43.target
+edge 66 45.value -> 46.value
+edge 67 44.value -> 47.left
+edge 68 46.result -> 47.right
+edge 69 48.p266 -> 49.value
+edge 70 47.result -> 51.value
+edge 71 49.result -> 51.target
+edge 72 53.value -> 55.left
+edge 73 54.value -> 55.right
+edge 74 55.result -> 56.value
+edge 75 52.value -> 57.left
+edge 76 56.result -> 57.right
+edge 77 58.p266 -> 59.value
+edge 78 57.result -> 61.value
+edge 79 59.result -> 61.target
+edge 80 13.next -> 62.enter
+edge 81 10.result -> 62.target
+edge 82 62.next -> 63.enter
+edge 83 10.result -> 63.target
+edge 84 3.true -> 65.enter
+edge 86 64.value -> 65.condition
+edge 87 65.true -> 66.enter
+edge 88 66.next -> 15.enter
+edge 89 63.next -> 67.enter
+edge 90 67.next -> 65.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 33 1300 720
+place 34 1560 720
+place 35 1820 720
+place 36 260 900
+place 37 520 900
+place 38 780 900
+place 39 1040 900
+place 40 1300 900
+place 41 1560 900
+place 42 1820 900
+place 43 260 1080
+place 44 520 1080
+place 45 780 1080
+place 46 1040 1080
+place 47 1300 1080
+place 48 1560 1080
+place 49 1820 1080
+place 50 260 1260
+place 51 520 1260
+place 52 780 1260
+place 53 1040 1260
+place 54 1300 1260
+place 55 1560 1260
+place 56 1820 1260
+place 57 260 1440
+place 58 520 1440
+place 59 780 1440
+place 60 1040 1440
+place 61 1300 1440
+place 62 100 900
+place 63 100 900
+place 64 100 900
+place 65 100 900
+place 66 100 900
+place 67 900 900
+end graph
+graph 52 "DialogueScreen._process"
+counters nodes=47 edges=58 frames=0
+node 0 entry=361 character
+node 1 get=186 character
+node 2 relate:greater-equal:i64 character with right  i64 0
+node 3 branch character
+node 4 get=186 character
+node 5 set=405 character
+node 6 set=186 character with value  i64 -1
+node 7 get=405 character
+node 8 call=367 character
+node 9 return=361 character
+node 10 call=267 character with p265  path "Line"
+node 11 cast:2:117 character
+node 12 do:error character with #0  string "quests: a node is missing: Line"
+node 13 get=391 character
+node 14 call=407 character
+node 15 relate:greater-equal:i64 character with right  i64 0
+node 16 relate:less:i64 character
+node 17 and character
+node 18 branch character
+node 19 get=185 character
+node 20 get=189 character
+node 21 multiply character
+node 22 add character
+node 23 set=185 character
+node 24 get=185 character
+node 25 floor-f64 character
+node 26 set=391 character
+node 27 call=383 character
+node 28 get=188 character
+node 29 relate:greater:i64 character
+node 30 branch character
+node 31 return=361 character
+node 32 call=284 character with p281  name "ui_accept" with p282  bool false
+node 33 call=284 character with p281  name "interact" with p282  bool false
+node 34 or character
+node 35 branch character
+node 36 call=199 character
+node 37 call=284 character with p281  name "ui_alt" with p282  bool false
+node 38 branch character
+node 39 call=200 character
+node 40 remainder-i64 character with right  i64 3
+node 41 relate:equal:i64 character with right  i64 0
+node 42 relate:greater:i64 character
+node 43 and character
+node 44 branch character
+node 45 this:134 character
+node 46 call=688 character with p690  name "dialogue_letter"
+edge 1 0.next -> 3.enter
+edge 2 3.true -> 5.enter
+edge 3 5.next -> 6.enter
+edge 4 6.next -> 8.enter
+edge 5 8.next -> 9.enter
+edge 6 3.false -> 11.enter
+edge 7 11.false -> 12.enter
+edge 8 11.next -> 18.enter
+edge 9 18.true -> 23.enter
+edge 11 26.next -> 30.enter
+edge 12 18.false -> 30.enter
+edge 13 30.false -> 31.enter
+edge 14 30.true -> 35.enter
+edge 15 35.true -> 36.enter
+edge 16 36.next -> 38.enter
+edge 17 35.false -> 38.enter
+edge 18 38.true -> 39.enter
+edge 19 1.value -> 2.left
+edge 20 2.result -> 3.condition
+edge 21 4.value -> 5.value
+edge 22 7.value -> 8.p368
+edge 23 10.p266 -> 11.value
+edge 24 11.result -> 13.target
+edge 25 11.result -> 14.target
+edge 26 13.value -> 15.left
+edge 27 13.value -> 16.left
+edge 28 14.p406 -> 16.right
+edge 29 15.result -> 17.left
+edge 30 16.result -> 17.right
+edge 31 17.result -> 18.condition
+edge 32 0.p360 -> 21.left
+edge 33 20.value -> 21.right
+edge 34 19.value -> 22.left
+edge 35 21.result -> 22.right
+edge 36 22.result -> 23.value
+edge 37 24.value -> 25.value
+edge 38 25.result -> 26.value
+edge 39 11.result -> 26.target
+edge 40 27.p382 -> 29.left
+edge 41 28.value -> 29.right
+edge 42 29.result -> 30.condition
+edge 43 32.p283 -> 34.left
+edge 44 33.p283 -> 34.right
+edge 45 34.result -> 35.condition
+edge 46 37.p283 -> 38.condition
+edge 47 25.result -> 40.left
+edge 48 40.result -> 41.left
+edge 49 25.result -> 42.left
+edge 50 13.value -> 42.right
+edge 51 41.result -> 43.left
+edge 52 42.result -> 43.right
+edge 53 43.result -> 44.condition
+edge 54 23.next -> 44.enter
+edge 55 44.true -> 46.enter
+edge 56 44.false -> 26.enter
+edge 57 46.next -> 26.enter
+edge 58 45.value -> 46.p689
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 33 1300 720
+place 34 1560 720
+place 35 1820 720
+place 36 260 900
+place 37 520 900
+place 38 780 900
+place 39 1040 900
+place 40 2000 700
+place 41 2200 700
+place 42 2000 850
+place 43 2400 700
+place 44 2500 500
+place 45 2500 900
+place 46 2700 500
+end graph
+graph 53 "DialogueScreen._unhandled_input"
+counters nodes=30 edges=41 frames=0
+node 0 entry=365 character
+node 1 cast:121:122 character
+node 2 get=413 character
+node 3 call=415 character
+node 4 not character
+node 5 and character
+node 6 branch character
+node 7 return=365 character
+node 8 get=610 character
+node 12 relate:greater-equal:i64 character with right  i64 0
+node 13 get=183 character
+node 14 call=616 character
+node 15 relate:less:i64 character
+node 16 and character
+node 17 get=190 character
+node 18 and character
+node 19 and character
+node 20 branch character
+node 21 return=365 character
+node 22 call=618 character
+node 23 call=619 character
+node 24 call=201 character
+node 25 call=624 character with p620  name "attack" with p621  bool false with p622  bool false
+node 26 branch character
+node 27 call=199 character
+node 28 get=678 character
+node 29 find:list:enum=416 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 6.enter
+edge 3 6.false -> 7.enter
+edge 4 6.true -> 20.enter
+edge 5 20.false -> 21.enter
+edge 6 20.true -> 23.enter
+edge 7 23.next -> 24.enter
+edge 8 1.false -> 26.enter
+edge 9 26.true -> 27.enter
+edge 10 0.p364 -> 1.value
+edge 11 1.result -> 2.target
+edge 12 1.result -> 3.target
+edge 13 3.p414 -> 4.value
+edge 14 2.value -> 5.left
+edge 15 4.result -> 5.right
+edge 16 5.result -> 6.condition
+edge 17 1.result -> 8.target
+edge 22 13.value -> 14.target
+edge 24 14.p615 -> 15.right
+edge 25 12.result -> 16.left
+edge 26 15.result -> 16.right
+edge 27 17.value -> 18.left
+edge 28 16.result -> 18.right
+edge 30 18.result -> 19.right
+edge 31 19.result -> 20.condition
+edge 32 22.p617 -> 23.target
+edge 34 0.p364 -> 25.target
+edge 35 25.p623 -> 26.condition
+edge 36 28.value -> 29.value
+edge 37 8.value -> 29.item
+edge 38 29.found -> 19.left
+edge 39 29.index -> 12.left
+edge 40 29.index -> 15.left
+edge 41 29.index -> 24.p202
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 100 900
+place 29 100 900
+end graph
+graph 54 "DialogueScreen.hide_answers"
+counters nodes=14 edges=17 frames=0
+node 0 entry=366 character
+node 1 call=267 character with p265  path "Options"
+node 2 cast:2:242 character
+node 3 do:error character with #0  string "quests: a node is missing: Options"
+node 4 call=380 character with p378  bool false
+node 6 for character with first  i64 0 with step  i64 1
+node 7 show:i64 character
+node 8 concatenate:string character with left  string "Options/Option"
+node 9 to-path:string character
+node 10 call=267 character
+node 11 cast:2:118 character
+node 12 do:error character with #0  string "quests: a node is missing: by path"
+node 13 set=343 character with value  bool false
+edge 1 0.next -> 2.enter
+edge 2 2.false -> 3.enter
+edge 3 2.next -> 6.enter
+edge 4 6.body -> 11.enter
+edge 5 11.false -> 12.enter
+edge 6 11.next -> 13.enter
+edge 7 1.p266 -> 2.value
+edge 8 2.result -> 4.target
+edge 11 6.index -> 7.value
+edge 12 7.result -> 8.right
+edge 13 8.result -> 9.value
+edge 14 9.result -> 10.p265
+edge 15 10.p266 -> 11.value
+edge 16 11.result -> 13.target
+edge 17 4.p379 -> 6.last
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+end graph
+graph 55 "DialogueScreen.step"
+counters nodes=21 edges=29 frames=0
+node 0 entry=367 character
+node 1 rows=70 character
+node 2 for-each:list:string character
+node 3 row=70 character
+node 4 break=67 character
+node 5 relate:equal:i64 character
+node 6 branch character
+node 7 get=183 character
+node 8 same:string character with right  string ""
+node 9 branch character
+node 10 set=187 character with value  bool true
+node 11 get=182 character
+node 12 get=145 character
+node 13 call=105 character
+node 14 get=182 character
+node 15 call=174 character
+node 16 call=404 character
+node 17 return=367 character
+node 18 do:error character with #0  string "quests: a dialogue waits for a step nobody knows"
+node 19 branch character
+node 20 do:warn character with #0  string "quests: the quest was not turned in"
+edge 1 0.next -> 2.enter
+edge 2 2.body -> 6.enter
+edge 3 6.true -> 9.enter
+edge 4 9.true -> 10.enter
+edge 5 10.next -> 13.enter
+edge 6 9.false -> 15.enter
+edge 7 13.next -> 16.enter
+edge 9 16.next -> 17.enter
+edge 10 2.completed -> 18.enter
+edge 11 1.result -> 2.in
+edge 12 2.item -> 3.value
+edge 13 3.result -> 4.value
+edge 14 4.p68 -> 5.left
+edge 15 0.p368 -> 5.right
+edge 16 5.result -> 6.condition
+edge 17 4.p69 -> 8.left
+edge 18 8.result -> 9.condition
+edge 19 11.value -> 12.target
+edge 20 12.value -> 13.target
+edge 21 4.p69 -> 15.p175
+edge 22 14.value -> 15.target
+edge 23 0.p368 -> 16.p402
+edge 24 7.value -> 16.target
+edge 25 15.next -> 19.enter
+edge 26 15.p176 -> 19.condition
+edge 27 19.true -> 16.enter
+edge 28 19.false -> 20.enter
+edge 29 20.next -> 16.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 900 500
+place 20 1200 600
+end graph
+graph 60 "Npc.on_quest_change"
+counters nodes=2 edges=1 frames=0
+node 0 entry=680 character
+node 1 set=679 character with value  bool true
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 100 900
+end graph
+graph 61 "Npc.on_progress"
+counters nodes=2 edges=1 frames=0
+node 0 entry=683 character
+node 1 set=679 character with value  bool true
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 100 900
+end graph
+graph 62 "QuestUi.on_quest_ready"
+counters nodes=3 edges=2 frames=0
+node 0 entry=691 character
+node 1 this:0 character
+node 2 call=688 character with p690  name "quest_ready"
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.p689
+layout
+place 0 80 120
+place 1 0 300
+place 2 300 0
+end graph
+graph 63 "DialogueScreen.moved"
+counters nodes=3 edges=2 frames=0
+node 0 entry=727 character
+node 1 this:134 character
+node 2 call=725 character
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.p726
+layout
+place 0 80 120
+place 1 200 160
+place 2 440 0
+end graph
+end document

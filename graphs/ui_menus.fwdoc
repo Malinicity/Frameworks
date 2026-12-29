@@ -1,0 +1,513 @@
+frameworks-document 20
+catalog core 1
+document 3b7d6790de638c030e25784a2a73dd6d
+graphs next=68
+symbols next=535
+library "UiMenus"
+variable 446 class=0 mutable "asc" object=16 null
+variable 447 class=0 mutable "pending" string ""
+function 4 graph=1 owner=0 overrides=3
+end function
+function 8 graph=2 owner=0
+end function
+function 449 graph=64 owner=0 overrides=348
+input 448 "delta" f64 0
+end function
+function 450 graph=65 owner=0
+input 451 "notice" object=21 none
+end function
+function 452 graph=66 owner=0
+input 453 "path" string ""
+end function
+function 529 graph=67 owner=0
+end function
+struct 484 "OpeningRow" document=ca59b83d4231c0a91da7c3444efe95f6 symbol=65
+field 485 "scene" string "" origin=66
+end struct
+struct 487 "MenuRow" document=ca59b83d4231c0a91da7c3444efe95f6 symbol=55
+field 488 "inventory" string "" origin=56
+field 489 "shop" string "" origin=57
+field 490 "storage" string "" origin=58
+field 491 "craft" string "" origin=59
+field 492 "tip" string "" origin=60
+field 493 "tip_gap" f64 0 origin=61
+field 494 "edge" f64 0 origin=62
+field 495 "portal_item" string "" origin=63
+end struct
+struct 509 "SkillScreenRow" document=9c9505cf3e57ad450a7b249c9c7f246d symbol=382
+field 510 "cell" f64 0 origin=383
+field 511 "row_height" f64 0 origin=384
+field 512 "top" f64 0 origin=385
+field 513 "button" f64 0 origin=386
+field 514 "label_y" f64 0 origin=387
+field 515 "line_width" f64 0 origin=388
+field 518 "owned" color ( 0 0 0 1 ) origin=391
+field 519 "available" color ( 0 0 0 1 ) origin=392
+field 520 "missing" color ( 0 0 0 1 ) origin=393
+field 521 "excluded" color ( 0 0 0 1 ) origin=394
+field 522 "line" color ( 0 0 0 1 ) origin=395
+field 523 "path" string "" origin=396
+field 524 "action" string "" origin=397
+field 525 "unlock_sound" string "" origin=398
+field 526 "refund_sound" string "" origin=399
+field 527 "denied_sound" string "" origin=400
+end struct
+enum 229 "ItemType" next=5 document=65369ea0dc2fb1da697105d5dba04d94 symbol=5
+case 230 0 "Material" origin=6
+case 231 1 "Weapon" origin=7
+case 232 2 "Armor" origin=8
+case 233 3 "Trinket" origin=9
+case 234 4 "Consumable" origin=10
+end enum
+class 0 "MenuRouter" base=1
+import 454 "ScreenStack" document=6e02c488f361775533de7740148d0b58 symbol=295 taken
+engine "Control"
+engine "CanvasItem"
+engine "Node"
+engine "Object"
+variable 455 document=6e02c488f361775533de7740148d0b58 symbol=296 mutable "screens" list:object=1 [ ]
+variable 457 document=6e02c488f361775533de7740148d0b58 symbol=298 mutable "resume_left" i64 0
+variable 458 document=6e02c488f361775533de7740148d0b58 symbol=299 mutable "pushed_frame" i64 0
+variable 459 document=6e02c488f361775533de7740148d0b58 symbol=329 mutable "unloaded" object=1 null
+variable 460 document=6e02c488f361775533de7740148d0b58 symbol=330 mutable "leaving" object=1 null
+function 461 document=6e02c488f361775533de7740148d0b58 symbol=303 "_ready"
+end function
+function 462 document=6e02c488f361775533de7740148d0b58 symbol=307 "_process"
+input 306 463 "delta" f64 0
+end function
+function 464 document=6e02c488f361775533de7740148d0b58 symbol=309 "_physics_process"
+input 308 465 "delta" f64 0
+end function
+function 466 document=6e02c488f361775533de7740148d0b58 symbol=310 pure "depth"
+output 311 467 "count" i64 0
+end function
+function 468 document=6e02c488f361775533de7740148d0b58 symbol=312 pure "is_open"
+output 313 469 "shown" bool false
+end function
+function 470 document=6e02c488f361775533de7740148d0b58 symbol=314 pure "top"
+output 315 471 "screen" object=1 none
+end function
+function 472 document=6e02c488f361775533de7740148d0b58 symbol=316 "push"
+input 317 473 "screen" object=1 none
+output 318 474 "pushed" bool false
+end function
+function 475 document=6e02c488f361775533de7740148d0b58 symbol=319 "open"
+input 320 476 "path" string ""
+output 321 477 "screen" object=1 none
+end function
+function 478 document=6e02c488f361775533de7740148d0b58 symbol=322 "pop"
+output 323 479 "popped" bool false
+end function
+function 480 document=6e02c488f361775533de7740148d0b58 symbol=324 "clear"
+end function
+signal 481 document=6e02c488f361775533de7740148d0b58 symbol=300 "changed"
+input 301 482 "depth" i64 0
+end signal
+signal 483 document=6e02c488f361775533de7740148d0b58 symbol=302 "pause_asked"
+end signal
+end import
+import 530 "Tips" document=38c526e5de66453f8f29b6d617aab543 library taken
+function 531 document=38c526e5de66453f8f29b6d617aab543 symbol=76 "tip"
+input 77 532 "from" object=2 none
+input 78 533 "id" string ""
+output 142 534 "known" bool false
+end function
+end import
+table 486 "Openings" of=484 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=67
+end table
+table 496 "Menus" of=487 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=64
+end table
+table 528 "SkillScreen" of=509 document=9c9505cf3e57ad450a7b249c9c7f246d symbol=401
+end table
+native 1 class "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 2 class "Node"
+ancestor "Object"
+function 3 revision=10794396973797252549 virtual "_ready"
+end function
+function 7 revision=12075781991161081412 "add_to_group"
+input 5 5 "group" name ""
+input 6 6 "persistent" bool false optional
+end function
+function 326 revision=4813322188633476242 pure "get_tree"
+output 325 325 "result" object=17 none
+end function
+function 348 revision=16816771830551571194 virtual "_process"
+input 347 347 "delta" f64 0
+end function
+function 503 revision=16982952530072454995 pure "get_node_or_null"
+input 501 501 "path" path ""
+output 502 502 "result" object=2 none
+end function
+end native
+native 9 class "Label"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 10 class "Button"
+ancestor "BaseButton"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 11 class "RichTextLabel"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 12 class "TextureRect"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 13 class "Panel"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 14 script "ItemGrid" "" "" "Control"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 15 script "ItemBag" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+end native
+native 16 script "AbilitySystemComponent" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+signal 500 revision=7909365251036958025 "gameplay_event_received"
+input 499 499 "notice" object=21 none
+end signal
+end native
+native 17 class "SceneTree"
+ancestor "MainLoop"
+ancestor "Object"
+function 329 revision=4341465477243667072 "get_first_node_in_group"
+input 327 327 "group" name ""
+output 328 328 "result" object=2 none
+end function
+end native
+native 18 class counted "PackedScene"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 19 class counted "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 20 class counted "Texture2D"
+ancestor "Texture"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+requires readonly "_get_height"
+requires readonly "_get_width"
+end native
+native 21 script counted "GasNotice" "" "" "RefCounted"
+ancestor "RefCounted"
+ancestor "Object"
+function 498 revision=6610827761969305492 pure "event_tag"
+output 497 497 "result" name ""
+end function
+end native
+native 22 class counted "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 23 class counted "InputEventAction"
+ancestor "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 504 singleton "Input"
+ancestor "Object"
+function 508 revision=10723485044623718590 pure "is_action_just_pressed"
+input 505 505 "action" name ""
+input 506 506 "exact_match" bool false optional
+output 507 507 "result" bool false
+end function
+end native
+graph 0 "Event Graph"
+counters nodes=1 edges=0 frames=0
+layout
+end graph
+graph 1 "MenuRouter._ready"
+counters nodes=2 edges=1 frames=0
+node 0 entry=4 character
+node 1 call=7 character with p5  name "menu_router" with p6  bool false
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 260 0
+end graph
+graph 2 "MenuRouter.open_inventory"
+counters nodes=7 edges=6 frames=0
+node 0 entry=8 character
+node 4 row=496 character with value  string "menus"
+node 5 break=487 character
+node 6 call=452 character
+edge 4 0.next -> 6.enter
+edge 5 4.result -> 5.value
+edge 6 5.p488 -> 6.p453
+layout
+place 0 80 120
+place 4 260 0
+place 5 520 0
+place 6 780 0
+end graph
+graph 64 "MenuRouter._process"
+counters nodes=38 edges=45 frames=0
+node 0 entry=449 character
+node 1 get=446 character
+node 2 valid:16 character
+node 3 branch character
+node 4 call=326 character
+node 5 call=329 character with p327  name "player"
+node 6 valid:2 character
+node 7 branch character
+node 8 call=503 character with p501  path "Asc"
+node 9 cast:2:16 character
+node 10 do:error character with #0  string "UI: not found: player Asc"
+node 11 set=446 character
+node 12 get=446 character
+node 13 connect=500:450 character
+node 14 call=326 character
+node 15 call=329 character with p327  name "screen_stack"
+node 16 cast:2:454 character
+node 17 do:error character with #0  string "UI: not found: screen stack"
+node 18 call=468 character
+node 19 branch character
+node 20 return=449 character
+node 21 get=447 character
+node 22 same:string character with right  string ""
+node 23 branch character
+node 24 get=447 character
+node 25 call=452 character
+node 26 set=447 character with value  string ""
+node 27 return=449 character
+node 28 call=508 character with p505  name "inventory" with p506  bool false
+node 29 branch character
+node 30 call=8 character
+node 31 literal-string character value "screen"
+node 32 row=528 character
+node 33 break=509 character
+node 34 to-name:string character
+node 35 call=508 character
+node 36 branch character
+node 37 call=452 character
+edge 1 0.next -> 3.enter
+edge 2 3.false -> 5.enter
+edge 3 5.next -> 7.enter
+edge 4 7.true -> 9.enter
+edge 5 9.false -> 10.enter
+edge 6 9.next -> 11.enter
+edge 7 11.next -> 13.enter
+edge 8 3.true -> 15.enter
+edge 9 13.next -> 15.enter
+edge 10 7.false -> 15.enter
+edge 11 15.next -> 16.enter
+edge 12 16.false -> 17.enter
+edge 13 16.next -> 19.enter
+edge 14 19.true -> 20.enter
+edge 15 19.false -> 23.enter
+edge 16 23.false -> 25.enter
+edge 17 25.next -> 26.enter
+edge 18 26.next -> 27.enter
+edge 19 23.true -> 29.enter
+edge 20 29.true -> 30.enter
+edge 21 1.value -> 2.value
+edge 22 2.result -> 3.condition
+edge 23 4.p325 -> 5.target
+edge 24 5.p328 -> 6.value
+edge 25 6.result -> 7.condition
+edge 26 5.p328 -> 8.target
+edge 27 8.p502 -> 9.value
+edge 28 9.result -> 11.value
+edge 29 12.value -> 13.target
+edge 30 14.p325 -> 15.target
+edge 31 15.p328 -> 16.value
+edge 32 16.result -> 18.target
+edge 33 18.p469 -> 19.condition
+edge 34 21.value -> 22.left
+edge 35 22.result -> 23.condition
+edge 36 24.value -> 25.p453
+edge 37 28.p507 -> 29.condition
+edge 38 31.value -> 32.value
+edge 39 32.result -> 33.value
+edge 40 33.p524 -> 34.value
+edge 41 34.result -> 35.p505
+edge 42 29.false -> 36.enter
+edge 43 35.p507 -> 36.condition
+edge 44 36.true -> 37.enter
+edge 45 33.p523 -> 37.p453
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 1800 900
+place 32 2000 900
+place 33 2200 900
+place 34 2400 900
+place 35 2600 900
+place 36 2800 800
+place 37 3000 800
+end graph
+graph 65 "MenuRouter.on_event"
+counters nodes=17 edges=23 frames=0
+node 0 entry=450 character
+node 7 call=498 character
+node 8 show:name character
+node 9 row=486 character
+node 10 break=484 character
+node 11 branch character
+node 12 set=447 character
+node 13 same:string character with right  string "Event.Damage.Taken"
+node 14 branch character
+node 15 call=531 character with p533  string "dash"
+node 16 this:0 character
+edge 10 11.true -> 12.enter
+edge 11 0.p451 -> 7.target
+edge 12 7.p497 -> 8.value
+edge 13 8.result -> 9.value
+edge 14 9.result -> 10.value
+edge 15 9.#0 -> 11.condition
+edge 16 10.p485 -> 12.value
+edge 17 0.next -> 14.enter
+edge 18 8.result -> 13.left
+edge 19 13.result -> 14.condition
+edge 20 14.true -> 15.enter
+edge 21 15.next -> 11.enter
+edge 22 14.false -> 11.enter
+edge 23 16.value -> 15.p532
+layout
+place 0 80 120
+place 7 260 0
+place 8 520 0
+place 9 780 0
+place 10 1040 0
+place 11 1300 0
+place 12 1560 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+end graph
+graph 66 "MenuRouter.open_screen"
+counters nodes=22 edges=30 frames=0
+node 0 entry=452 character
+node 6 call=326 character
+node 7 call=329 character with p327  name "screen_stack"
+node 8 cast:2:454 character
+node 9 do:error character with #0  string "UI: not found: screen stack"
+node 10 call=475 character
+node 11 row=496 character with value  string "menus"
+node 12 break=487 character
+node 13 same:string character
+node 14 branch character
+node 15 call=531 character with p533  string "craft"
+node 16 row=528 character with value  string "screen"
+node 17 break=509 character
+node 18 same:string character
+node 19 branch character
+node 20 call=531 character with p533  string "tree"
+node 21 this:0 character
+edge 9 0.next -> 7.enter
+edge 10 7.next -> 8.enter
+edge 11 8.false -> 9.enter
+edge 12 8.next -> 10.enter
+edge 13 6.p325 -> 7.target
+edge 14 7.p328 -> 8.value
+edge 15 0.p453 -> 10.p476
+edge 16 8.result -> 10.target
+edge 17 11.result -> 12.value
+edge 18 16.result -> 17.value
+edge 19 0.p453 -> 13.left
+edge 20 12.p491 -> 13.right
+edge 21 13.result -> 14.condition
+edge 22 10.next -> 14.enter
+edge 23 14.true -> 15.enter
+edge 24 14.false -> 19.enter
+edge 25 0.p453 -> 18.left
+edge 26 17.p523 -> 18.right
+edge 27 18.result -> 19.condition
+edge 28 19.true -> 20.enter
+edge 29 21.value -> 15.p532
+edge 30 21.value -> 20.p532
+layout
+place 0 80 120
+place 6 260 0
+place 7 520 0
+place 8 780 0
+place 9 1040 0
+place 10 1300 0
+place 11 0 0
+place 12 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 19 0 0
+place 20 0 0
+place 21 0 0
+end graph
+graph 67 "MenuRouter.open_skills"
+counters nodes=4 edges=3 frames=0
+node 0 entry=529 character
+node 1 row=528 character with value  string "screen"
+node 2 break=509 character
+node 3 call=452 character
+edge 1 0.next -> 3.enter
+edge 2 1.result -> 2.value
+edge 3 2.p523 -> 3.p453
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+end graph
+end document

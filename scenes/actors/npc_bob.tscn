@@ -1,0 +1,83 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" uid="uid://dj2mn57i47mjb" path="res://assets/images/generated/characters/brothers_graphics.png" id="1_art"]
+[ext_resource type="FontFile" uid="uid://itl5vj5u55pb" path="res://assets/fonts/NerkoOne-Regular.ttf" id="3_font"]
+[ext_resource type="PackedScene" path="res://scenes/anim/npc.tscn" id="3_q6o07"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_talk"]
+size = Vector2(151, 76)
+
+[node name="Bob" type="Npc"]
+speaker = "bob"
+talk_event = &"Event.Talk.Bob"
+
+[node name="Asc" type="AbilitySystemComponent" parent="."]
+process_callback = 1
+
+[node name="Bag" type="ItemBag" parent="."]
+definition = &"shop"
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+texture_filter = 1
+scale = Vector2(1.5, 1.5)
+texture = ExtResource("1_art")
+offset = Vector2(0, -48.64)
+region_enabled = true
+region_rect = Rect2(0, 0, 128, 128)
+
+[node name="Area" type="Area2D" parent="."]
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" type="CollisionShape2D" parent="Area"]
+position = Vector2(1, -15)
+shape = SubResource("RectangleShape2D_talk")
+
+[node name="Offer" type="Label" parent="."]
+visible = false
+offset_left = -20.0
+offset_top = -84.0
+offset_right = 20.0
+offset_bottom = -40.0
+theme_override_fonts/font = ExtResource("3_font")
+theme_override_font_sizes/font_size = 40
+theme_override_colors/font_color = Color(1, 0.82, 0.25, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.06, 0.05, 1)
+theme_override_constants/outline_size = 8
+text = "!"
+horizontal_alignment = 1
+vertical_alignment = 2
+
+[node name="Ready" type="Label" parent="."]
+visible = false
+offset_left = -20.0
+offset_top = -84.0
+offset_right = 20.0
+offset_bottom = -40.0
+theme_override_fonts/font = ExtResource("3_font")
+theme_override_font_sizes/font_size = 40
+theme_override_colors/font_color = Color(1, 0.82, 0.25, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.06, 0.05, 1)
+theme_override_constants/outline_size = 8
+text = "?"
+horizontal_alignment = 1
+vertical_alignment = 2
+
+[node name="Pending" type="Label" parent="."]
+visible = false
+offset_left = -20.0
+offset_top = -84.0
+offset_right = 20.0
+offset_bottom = -40.0
+theme_override_fonts/font = ExtResource("3_font")
+theme_override_font_sizes/font_size = 40
+theme_override_colors/font_color = Color(0.72, 0.72, 0.72, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.06, 0.05, 1)
+theme_override_constants/outline_size = 8
+text = "?"
+horizontal_alignment = 1
+vertical_alignment = 2
+
+[node name="AnimationPlayer" parent="." instance=ExtResource("3_q6o07")]
+autoplay = &"npcmerchantidle"

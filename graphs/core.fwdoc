@@ -1,0 +1,3084 @@
+frameworks-document 20
+catalog core 1
+document 6e02c488f361775533de7740148d0b58
+graphs next=43
+symbols next=708
+library "Core"
+variable 34 class=26 mutable "fade_seconds" f64 0.25
+export 34 "fade_seconds" plain help "Time of each half of a level transition."
+variable 35 class=3 mutable "look_ahead_distance" f64 80
+export 35 "look_ahead_distance" plain help "Pixels the camera leads toward the facing side."
+variable 36 class=3 mutable "look_ahead_rate" f64 3
+export 36 "look_ahead_rate" plain help "How fast the lead follows a turn, per second."
+variable 37 class=3 mutable "smoothing_speed" f64 6
+export 37 "smoothing_speed" plain help "Camera2D position smoothing speed."
+variable 38 class=3 mutable "drag_margin_horizontal" f64 0.1
+export 38 "drag_margin_horizontal" plain help "Horizontal dead zone, as a fraction of half the view."
+variable 39 class=3 mutable "drag_margin_vertical" f64 0.1
+export 39 "drag_margin_vertical" plain help "Vertical dead zone, as a fraction of half the view."
+variable 40 class=3 mutable "facing_min_speed" f64 1
+export 40 "facing_min_speed" plain help "Slowest horizontal speed that turns the facing side."
+variable 41 class=3 mutable "target" object=31 null
+variable 42 class=3 mutable "facing" f64 1
+variable 43 class=3 mutable "look_ahead" f64 0
+variable 44 class=3 mutable "shake_strength" f64 0
+variable 45 class=3 mutable "shake_duration" f64 0
+variable 46 class=3 mutable "shake_remaining" f64 0
+variable 47 class=29 mutable "start_level" string "res://scenes/levels/village.tscn"
+export 47 "start_level" file "*.tscn" help "Level shown when there is no saved game."
+variable 48 class=29 mutable "start_spawn" enum=11 @12
+export 48 "start_spawn" plain help "Spawn kind used in the start level."
+variable 49 class=29 mutable "error_seconds" f64 4
+export 49 "error_seconds" plain help "How long a failed travel stays on screen."
+variable 50 class=29 mutable "level_host" object=21 null
+variable 51 class=29 mutable "player" object=31 null
+variable 52 class=29 mutable "camera" object=3 null
+variable 53 class=29 mutable "fade" object=26 null
+variable 54 class=29 mutable "error_label" object=32 null
+variable 55 class=29 mutable "current_level" object=1 null
+variable 56 class=29 mutable "current_path" string ""
+variable 57 class=29 mutable "busy" bool false
+variable 58 class=29 mutable "arrived" bool false
+variable 152 class=29 mutable "candidate" object=30 null
+variable 189 class=188 mutable "actor" object=30 null
+variable 190 class=188 mutable "time_left" f64 0
+variable 191 class=188 mutable "holds_body" bool false
+variable 192 class=188 mutable "was_physics" bool false
+variable 193 class=188 mutable "was_process" bool false
+variable 194 class=188 mutable "animations" list:object=186 [ ]
+variable 195 class=188 mutable "animation_speeds" list:f64 [ ]
+variable 196 class=188 mutable "sprites" list:object=187 [ ]
+variable 197 class=188 mutable "sprite_speeds" list:f64 [ ]
+variable 267 class=266 mutable "entries" map:string:struct=227 [ ]
+variable 268 class=266 mutable "level_id" string ""
+variable 296 class=295 mutable "screens" list:object=225 [ ]
+variable 298 class=295 mutable "resume_left" i64 0
+variable 299 class=295 mutable "pushed_frame" i64 0
+variable 329 class=295 mutable "unloaded" object=225 null
+variable 330 class=295 mutable "leaving" object=225 null
+variable 336 class=29 mutable "fresh" bool false
+variable 368 class=295 mutable private "close_text" string ""
+variable 369 class=295 mutable private "close_id" name ""
+function 66 graph=2 owner=3
+input 67 "body" object=31 none
+end function
+function 68 graph=3 owner=3
+input 69 "area" rect2i ( 0 0 0 0 )
+end function
+function 70 graph=4 owner=3
+end function
+function 71 graph=5 owner=3
+input 72 "strength" f64 0
+input 73 "seconds" f64 0
+end function
+function 74 graph=6 owner=29
+input 75 "host" object=21 none
+input 76 "body" object=31 none
+input 77 "rig" object=3 none
+input 78 "screen" object=26 none
+input 79 "label" object=32 none
+end function
+function 80 graph=7 owner=29
+input 81 "destination" string ""
+input 82 "arrival" enum=11 none
+end function
+function 83 graph=8 owner=29 private
+input 84 "body" object=21 none
+input 85 "destination" string ""
+input 86 "arrival" enum=11 none
+end function
+function 87 graph=9 owner=29
+input 88 "next_level" object=1 none
+input 89 "arrival_point" object=0 none
+input 90 "destination" string ""
+end function
+function 91 graph=10 owner=29 private
+input 92 "destination" string ""
+end function
+function 93 graph=11 owner=29
+end function
+function 98 graph=12 owner=3 overrides=96
+input 97 "delta" f64 0
+end function
+function 198 graph=13 owner=188
+input 199 "seconds" f64 0
+input 200 "body" bool false
+end function
+function 201 graph=14 owner=188
+end function
+function 220 graph=15 owner=188 overrides=96
+input 219 "delta" f64 0
+end function
+function 222 graph=16 owner=188 overrides=221
+end function
+function 270 graph=17 owner=266 overrides=269
+end function
+function 271 graph=18 owner=266
+input 272 "id" string ""
+input 273 "state" struct=227 { }
+end function
+function 274 graph=19 owner=266 pure
+input 275 "id" string ""
+output 276 "found" bool false
+end function
+function 277 graph=20 owner=266 pure
+input 278 "id" string ""
+output 279 "state" struct=227 { }
+end function
+function 280 graph=21 owner=266
+input 281 "id" string ""
+end function
+function 282 graph=22 owner=266 pure
+output 283 "ids" list:string [ ]
+end function
+function 284 graph=23 owner=266
+end function
+function 285 graph=24 owner=266
+end function
+function 286 graph=25 owner=266
+end function
+function 303 graph=26 owner=295 overrides=269
+end function
+function 307 graph=27 owner=295 overrides=305
+input 306 "delta" f64 0
+end function
+function 309 graph=28 owner=295 overrides=96
+input 308 "delta" f64 0
+end function
+function 310 graph=29 owner=295 pure
+output 311 "count" i64 0
+end function
+function 312 graph=30 owner=295 pure
+output 313 "shown" bool false
+end function
+function 314 graph=31 owner=295 pure
+output 315 "screen" object=225 none
+end function
+function 316 graph=32 owner=295
+input 317 "screen" object=225 none
+output 318 "pushed" bool false
+end function
+function 319 graph=33 owner=295
+input 320 "path" string ""
+output 321 "screen" object=225 none
+end function
+function 322 graph=34 owner=295
+output 323 "popped" bool false
+end function
+function 324 graph=35 owner=295
+end function
+function 337 graph=36 owner=29
+end function
+function 338 graph=37 owner=29
+end function
+function 339 graph=38 owner=29
+input 340 "destination" string ""
+input 341 "arrival" enum=11 none
+end function
+function 362 graph=42
+input 363 "node" object=30 none
+output 364 "key" string ""
+end function
+struct 227 "PersistState" document=65369ea0dc2fb1da697105d5dba04d94 symbol=78
+field 228 "done" bool false origin=79
+field 229 "names" list:string [ ] origin=80
+field 230 "counts" list:i64 [ ] origin=81
+field 231 "points" list:vector2 [ ] origin=82
+end struct
+struct 247 "RpgBalanceRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=372
+field 248 "start_gold" i64 0 origin=373
+field 249 "start_skill_points" i64 0 origin=374
+field 250 "sell_ratio" f64 0 origin=375
+field 254 "lifesteal_fraction" f64 0 origin=379
+field 255 "frost_burst_threshold" f64 0 origin=380
+field 256 "frost_burst_damage" f64 0 origin=381
+field 257 "frost_burst_radius" f64 0 origin=382
+field 258 "frost_burst_slow_time" f64 0 origin=383
+field 259 "pickup_impulse_x" f64 0 origin=384
+field 260 "pickup_impulse_y" f64 0 origin=385
+field 261 "chest_hop_speed" f64 0 origin=386
+field 262 "save_slots" i64 0 origin=387
+field 263 "dialogue_chars_per_second" f64 0 origin=388
+field 264 "resume_delay_ticks" i64 0 origin=389
+end struct
+struct 670 "BindingSave" document=3903c796c8d59212f9ca95733e491660 symbol=3
+field 671 "action" string "" origin=4
+field 672 "kind" i64 0 origin=428
+field 673 "key" enum=424 @425 origin=429
+field 674 "mouse" enum=618 @619 origin=430
+field 675 "button" enum=629 @630 origin=431
+field 676 "axis" enum=659 @660 origin=432
+field 677 "sign" f64 0 origin=433
+end struct
+struct 678 "SettingsData" document=3903c796c8d59212f9ca95733e491660 symbol=6
+field 679 "values" map:string:i64 [ ] origin=7
+field 680 "bindings" list:struct=670 [ ] origin=8
+field 681 "rebound" list:string [ ] origin=434
+end struct
+enum 11 "SpawnKind" next=4 document=65369ea0dc2fb1da697105d5dba04d94 symbol=28
+case 12 0 "Enter" origin=29
+case 13 1 "Exit" origin=30
+case 14 2 "Any" origin=31
+case 15 3 "Portal" origin=32
+end enum
+enum 99 "Camera2D.Camera2DProcessCallback" next=0 native
+case 100 0 "CAMERA2D_PROCESS_PHYSICS"
+case 101 1 "CAMERA2D_PROCESS_IDLE"
+end enum
+enum 127 "CollisionObject2D.DisableMode" next=0 native
+case 128 0 "DISABLE_MODE_REMOVE"
+case 129 1 "DISABLE_MODE_MAKE_STATIC"
+case 130 2 "DISABLE_MODE_KEEP_ACTIVE"
+end enum
+enum 138 "Node.InternalMode" next=0 native
+case 139 0 "INTERNAL_MODE_DISABLED"
+case 140 1 "INTERNAL_MODE_FRONT"
+case 141 2 "INTERNAL_MODE_BACK"
+end enum
+enum 153 "Node.ProcessMode" next=0 native
+case 154 0 "PROCESS_MODE_INHERIT"
+case 155 1 "PROCESS_MODE_PAUSABLE"
+case 156 2 "PROCESS_MODE_WHEN_PAUSED"
+case 157 3 "PROCESS_MODE_ALWAYS"
+case 158 4 "PROCESS_MODE_DISABLED"
+end enum
+enum 165 "ResourceLoader.CacheMode" next=0 native
+case 166 0 "CACHE_MODE_IGNORE"
+case 167 1 "CACHE_MODE_REUSE"
+case 168 2 "CACHE_MODE_REPLACE"
+case 169 3 "CACHE_MODE_IGNORE_DEEP"
+case 170 4 "CACHE_MODE_REPLACE_DEEP"
+end enum
+enum 178 "PackedScene.GenEditState" next=0 native
+case 179 0 "GEN_EDIT_STATE_DISABLED"
+case 180 1 "GEN_EDIT_STATE_INSTANCE"
+case 181 2 "GEN_EDIT_STATE_MAIN"
+case 182 3 "GEN_EDIT_STATE_MAIN_INHERITED"
+end enum
+enum 424 "Key" next=0 native
+case 425 0 "KEY_NONE"
+case 426 4194304 "KEY_SPECIAL"
+case 427 4194305 "KEY_ESCAPE"
+case 428 4194306 "KEY_TAB"
+case 429 4194307 "KEY_BACKTAB"
+case 430 4194308 "KEY_BACKSPACE"
+case 431 4194309 "KEY_ENTER"
+case 432 4194310 "KEY_KP_ENTER"
+case 433 4194311 "KEY_INSERT"
+case 434 4194312 "KEY_DELETE"
+case 435 4194313 "KEY_PAUSE"
+case 436 4194314 "KEY_PRINT"
+case 437 4194315 "KEY_SYSREQ"
+case 438 4194316 "KEY_CLEAR"
+case 439 4194317 "KEY_HOME"
+case 440 4194318 "KEY_END"
+case 441 4194319 "KEY_LEFT"
+case 442 4194320 "KEY_UP"
+case 443 4194321 "KEY_RIGHT"
+case 444 4194322 "KEY_DOWN"
+case 445 4194323 "KEY_PAGEUP"
+case 446 4194324 "KEY_PAGEDOWN"
+case 447 4194325 "KEY_SHIFT"
+case 448 4194326 "KEY_CTRL"
+case 449 4194327 "KEY_META"
+case 450 4194328 "KEY_ALT"
+case 451 4194329 "KEY_CAPSLOCK"
+case 452 4194330 "KEY_NUMLOCK"
+case 453 4194331 "KEY_SCROLLLOCK"
+case 454 4194332 "KEY_F1"
+case 455 4194333 "KEY_F2"
+case 456 4194334 "KEY_F3"
+case 457 4194335 "KEY_F4"
+case 458 4194336 "KEY_F5"
+case 459 4194337 "KEY_F6"
+case 460 4194338 "KEY_F7"
+case 461 4194339 "KEY_F8"
+case 462 4194340 "KEY_F9"
+case 463 4194341 "KEY_F10"
+case 464 4194342 "KEY_F11"
+case 465 4194343 "KEY_F12"
+case 466 4194344 "KEY_F13"
+case 467 4194345 "KEY_F14"
+case 468 4194346 "KEY_F15"
+case 469 4194347 "KEY_F16"
+case 470 4194348 "KEY_F17"
+case 471 4194349 "KEY_F18"
+case 472 4194350 "KEY_F19"
+case 473 4194351 "KEY_F20"
+case 474 4194352 "KEY_F21"
+case 475 4194353 "KEY_F22"
+case 476 4194354 "KEY_F23"
+case 477 4194355 "KEY_F24"
+case 478 4194356 "KEY_F25"
+case 479 4194357 "KEY_F26"
+case 480 4194358 "KEY_F27"
+case 481 4194359 "KEY_F28"
+case 482 4194360 "KEY_F29"
+case 483 4194361 "KEY_F30"
+case 484 4194362 "KEY_F31"
+case 485 4194363 "KEY_F32"
+case 486 4194364 "KEY_F33"
+case 487 4194365 "KEY_F34"
+case 488 4194366 "KEY_F35"
+case 489 4194433 "KEY_KP_MULTIPLY"
+case 490 4194434 "KEY_KP_DIVIDE"
+case 491 4194435 "KEY_KP_SUBTRACT"
+case 492 4194436 "KEY_KP_PERIOD"
+case 493 4194437 "KEY_KP_ADD"
+case 494 4194438 "KEY_KP_0"
+case 495 4194439 "KEY_KP_1"
+case 496 4194440 "KEY_KP_2"
+case 497 4194441 "KEY_KP_3"
+case 498 4194442 "KEY_KP_4"
+case 499 4194443 "KEY_KP_5"
+case 500 4194444 "KEY_KP_6"
+case 501 4194445 "KEY_KP_7"
+case 502 4194446 "KEY_KP_8"
+case 503 4194447 "KEY_KP_9"
+case 504 4194370 "KEY_MENU"
+case 505 4194371 "KEY_HYPER"
+case 506 4194373 "KEY_HELP"
+case 507 4194376 "KEY_BACK"
+case 508 4194377 "KEY_FORWARD"
+case 509 4194378 "KEY_STOP"
+case 510 4194379 "KEY_REFRESH"
+case 511 4194380 "KEY_VOLUMEDOWN"
+case 512 4194381 "KEY_VOLUMEMUTE"
+case 513 4194382 "KEY_VOLUMEUP"
+case 514 4194388 "KEY_MEDIAPLAY"
+case 515 4194389 "KEY_MEDIASTOP"
+case 516 4194390 "KEY_MEDIAPREVIOUS"
+case 517 4194391 "KEY_MEDIANEXT"
+case 518 4194392 "KEY_MEDIARECORD"
+case 519 4194393 "KEY_HOMEPAGE"
+case 520 4194394 "KEY_FAVORITES"
+case 521 4194395 "KEY_SEARCH"
+case 522 4194396 "KEY_STANDBY"
+case 523 4194397 "KEY_OPENURL"
+case 524 4194398 "KEY_LAUNCHMAIL"
+case 525 4194399 "KEY_LAUNCHMEDIA"
+case 526 4194400 "KEY_LAUNCH0"
+case 527 4194401 "KEY_LAUNCH1"
+case 528 4194402 "KEY_LAUNCH2"
+case 529 4194403 "KEY_LAUNCH3"
+case 530 4194404 "KEY_LAUNCH4"
+case 531 4194405 "KEY_LAUNCH5"
+case 532 4194406 "KEY_LAUNCH6"
+case 533 4194407 "KEY_LAUNCH7"
+case 534 4194408 "KEY_LAUNCH8"
+case 535 4194409 "KEY_LAUNCH9"
+case 536 4194410 "KEY_LAUNCHA"
+case 537 4194411 "KEY_LAUNCHB"
+case 538 4194412 "KEY_LAUNCHC"
+case 539 4194413 "KEY_LAUNCHD"
+case 540 4194414 "KEY_LAUNCHE"
+case 541 4194415 "KEY_LAUNCHF"
+case 542 4194416 "KEY_GLOBE"
+case 543 4194417 "KEY_KEYBOARD"
+case 544 4194418 "KEY_JIS_EISU"
+case 545 4194419 "KEY_JIS_KANA"
+case 546 8388607 "KEY_UNKNOWN"
+case 547 32 "KEY_SPACE"
+case 548 33 "KEY_EXCLAM"
+case 549 34 "KEY_QUOTEDBL"
+case 550 35 "KEY_NUMBERSIGN"
+case 551 36 "KEY_DOLLAR"
+case 552 37 "KEY_PERCENT"
+case 553 38 "KEY_AMPERSAND"
+case 554 39 "KEY_APOSTROPHE"
+case 555 40 "KEY_PARENLEFT"
+case 556 41 "KEY_PARENRIGHT"
+case 557 42 "KEY_ASTERISK"
+case 558 43 "KEY_PLUS"
+case 559 44 "KEY_COMMA"
+case 560 45 "KEY_MINUS"
+case 561 46 "KEY_PERIOD"
+case 562 47 "KEY_SLASH"
+case 563 48 "KEY_0"
+case 564 49 "KEY_1"
+case 565 50 "KEY_2"
+case 566 51 "KEY_3"
+case 567 52 "KEY_4"
+case 568 53 "KEY_5"
+case 569 54 "KEY_6"
+case 570 55 "KEY_7"
+case 571 56 "KEY_8"
+case 572 57 "KEY_9"
+case 573 58 "KEY_COLON"
+case 574 59 "KEY_SEMICOLON"
+case 575 60 "KEY_LESS"
+case 576 61 "KEY_EQUAL"
+case 577 62 "KEY_GREATER"
+case 578 63 "KEY_QUESTION"
+case 579 64 "KEY_AT"
+case 580 65 "KEY_A"
+case 581 66 "KEY_B"
+case 582 67 "KEY_C"
+case 583 68 "KEY_D"
+case 584 69 "KEY_E"
+case 585 70 "KEY_F"
+case 586 71 "KEY_G"
+case 587 72 "KEY_H"
+case 588 73 "KEY_I"
+case 589 74 "KEY_J"
+case 590 75 "KEY_K"
+case 591 76 "KEY_L"
+case 592 77 "KEY_M"
+case 593 78 "KEY_N"
+case 594 79 "KEY_O"
+case 595 80 "KEY_P"
+case 596 81 "KEY_Q"
+case 597 82 "KEY_R"
+case 598 83 "KEY_S"
+case 599 84 "KEY_T"
+case 600 85 "KEY_U"
+case 601 86 "KEY_V"
+case 602 87 "KEY_W"
+case 603 88 "KEY_X"
+case 604 89 "KEY_Y"
+case 605 90 "KEY_Z"
+case 606 91 "KEY_BRACKETLEFT"
+case 607 92 "KEY_BACKSLASH"
+case 608 93 "KEY_BRACKETRIGHT"
+case 609 94 "KEY_ASCIICIRCUM"
+case 610 95 "KEY_UNDERSCORE"
+case 611 96 "KEY_QUOTELEFT"
+case 612 123 "KEY_BRACELEFT"
+case 613 124 "KEY_BAR"
+case 614 125 "KEY_BRACERIGHT"
+case 615 126 "KEY_ASCIITILDE"
+case 616 165 "KEY_YEN"
+case 617 167 "KEY_SECTION"
+end enum
+enum 618 "MouseButton" next=0 native
+case 619 0 "MOUSE_BUTTON_NONE"
+case 620 1 "MOUSE_BUTTON_LEFT"
+case 621 2 "MOUSE_BUTTON_RIGHT"
+case 622 3 "MOUSE_BUTTON_MIDDLE"
+case 623 4 "MOUSE_BUTTON_WHEEL_UP"
+case 624 5 "MOUSE_BUTTON_WHEEL_DOWN"
+case 625 6 "MOUSE_BUTTON_WHEEL_LEFT"
+case 626 7 "MOUSE_BUTTON_WHEEL_RIGHT"
+case 627 8 "MOUSE_BUTTON_XBUTTON1"
+case 628 9 "MOUSE_BUTTON_XBUTTON2"
+end enum
+enum 629 "JoyButton" next=0 native
+case 630 -1 "JOY_BUTTON_INVALID"
+case 631 0 "JOY_BUTTON_A"
+case 632 1 "JOY_BUTTON_B"
+case 633 2 "JOY_BUTTON_X"
+case 634 3 "JOY_BUTTON_Y"
+case 635 4 "JOY_BUTTON_BACK"
+case 636 5 "JOY_BUTTON_GUIDE"
+case 637 6 "JOY_BUTTON_START"
+case 638 7 "JOY_BUTTON_LEFT_STICK"
+case 639 8 "JOY_BUTTON_RIGHT_STICK"
+case 640 9 "JOY_BUTTON_LEFT_SHOULDER"
+case 641 10 "JOY_BUTTON_RIGHT_SHOULDER"
+case 642 11 "JOY_BUTTON_DPAD_UP"
+case 643 12 "JOY_BUTTON_DPAD_DOWN"
+case 644 13 "JOY_BUTTON_DPAD_LEFT"
+case 645 14 "JOY_BUTTON_DPAD_RIGHT"
+case 646 15 "JOY_BUTTON_MISC1"
+case 647 16 "JOY_BUTTON_PADDLE1"
+case 648 17 "JOY_BUTTON_PADDLE2"
+case 649 18 "JOY_BUTTON_PADDLE3"
+case 650 19 "JOY_BUTTON_PADDLE4"
+case 651 20 "JOY_BUTTON_TOUCHPAD"
+case 652 21 "JOY_BUTTON_MISC2"
+case 653 22 "JOY_BUTTON_MISC3"
+case 654 23 "JOY_BUTTON_MISC4"
+case 655 24 "JOY_BUTTON_MISC5"
+case 656 25 "JOY_BUTTON_MISC6"
+case 657 26 "JOY_BUTTON_SDL_MAX"
+case 658 128 "JOY_BUTTON_MAX"
+end enum
+enum 659 "JoyAxis" next=0 native
+case 660 -1 "JOY_AXIS_INVALID"
+case 661 0 "JOY_AXIS_LEFT_X"
+case 662 1 "JOY_AXIS_LEFT_Y"
+case 663 2 "JOY_AXIS_RIGHT_X"
+case 664 3 "JOY_AXIS_RIGHT_Y"
+case 665 4 "JOY_AXIS_TRIGGER_LEFT"
+case 666 5 "JOY_AXIS_TRIGGER_RIGHT"
+case 667 6 "JOY_AXIS_SDL_MAX"
+case 668 10 "JOY_AXIS_MAX"
+end enum
+signal 59 "travel_asked" owner=29
+input 60 "destination" string ""
+input 61 "arrival" enum=11 none
+end signal
+signal 62 "travel_finished" owner=29
+input 63 "destination" string ""
+input 64 "success" bool false
+end signal
+signal 65 "error_raised" owner=29
+end signal
+signal 300 "changed" owner=295
+input 301 "depth" i64 0
+end signal
+signal 302 "pause_asked" owner=295
+end signal
+class 3 "CameraRig" base=28
+class 26 "ScreenFade" base=27
+class 29 "LevelDirector" base=30
+class 188 "HitStop" base=30
+class 266 "WorldState" base=30
+class 295 "ScreenStack" base=225
+import 0 "SpawnPoint" document=dd1f5090f0af49379d3924888069bae7 symbol=5 taken
+engine "Marker2D"
+engine "Node2D"
+engine "CanvasItem"
+engine "Node"
+engine "Object"
+variable 16 document=dd1f5090f0af49379d3924888069bae7 symbol=11 mutable "kind" enum=11 @14
+end import
+import 1 "Level" document=dd1f5090f0af49379d3924888069bae7 symbol=7 taken
+engine "Node2D"
+engine "CanvasItem"
+engine "Node"
+engine "Object"
+variable 5 document=dd1f5090f0af49379d3924888069bae7 symbol=12 mutable "camera_limits" rect2i ( 0 0 960 540 )
+variable 6 document=dd1f5090f0af49379d3924888069bae7 symbol=13 mutable "music_id" name ""
+variable 7 document=dd1f5090f0af49379d3924888069bae7 symbol=14 mutable "ambient_id" name ""
+function 17 document=dd1f5090f0af49379d3924888069bae7 symbol=41 "find_spawn"
+input 42 18 "arrival" enum=11 none
+output 43 19 "spawn" object=0 none
+end function
+end import
+import 2 "TravelPoint" document=dd1f5090f0af49379d3924888069bae7 symbol=9 taken
+engine "Area2D"
+engine "CollisionObject2D"
+engine "Node2D"
+engine "CanvasItem"
+engine "Node"
+engine "Object"
+variable 8 document=dd1f5090f0af49379d3924888069bae7 symbol=15 mutable "destination" string ""
+variable 20 document=dd1f5090f0af49379d3924888069bae7 symbol=16 mutable "arrival" enum=11 @12
+variable 9 document=dd1f5090f0af49379d3924888069bae7 symbol=40 mutable "size" vector2 ( 32 96 )
+function 10 document=dd1f5090f0af49379d3924888069bae7 symbol=44 "events"
+end function
+signal 22 document=dd1f5090f0af49379d3924888069bae7 symbol=17 "travel_requested"
+input 18 23 "body" object=21 none
+input 19 24 "destination" string ""
+input 20 25 "arrival" enum=11 none
+end signal
+end import
+import 223 "PressKeeper" document=65369ea0dc2fb1da697105d5dba04d94 symbol=76 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=76
+function 224 document=65369ea0dc2fb1da697105d5dba04d94 symbol=77 "keep_presses"
+end function
+end import
+import 232 "Persistent" document=65369ea0dc2fb1da697105d5dba04d94 symbol=88 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=88
+function 234 document=65369ea0dc2fb1da697105d5dba04d94 symbol=89 "persist_id"
+output 90 235 "id" string ""
+end function
+function 236 document=65369ea0dc2fb1da697105d5dba04d94 symbol=91 "capture"
+output 92 237 "state" struct=227 { }
+end function
+function 238 document=65369ea0dc2fb1da697105d5dba04d94 symbol=93 "restore"
+input 94 239 "state" struct=227 { }
+output 95 240 "restored" bool false
+end function
+end import
+import 233 "ModalScreen" document=65369ea0dc2fb1da697105d5dba04d94 symbol=96 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=96
+function 241 document=65369ea0dc2fb1da697105d5dba04d94 symbol=97 "screen_opened"
+end function
+function 242 document=65369ea0dc2fb1da697105d5dba04d94 symbol=98 "screen_closed"
+end function
+function 243 document=65369ea0dc2fb1da697105d5dba04d94 symbol=99 "can_cancel"
+output 100 244 "can" bool false
+end function
+function 245 document=65369ea0dc2fb1da697105d5dba04d94 symbol=101 "close_action"
+output 102 246 "action" string ""
+end function
+end import
+import 371 "GameSettings" document=3903c796c8d59212f9ca95733e491660 symbol=27 taken
+variable 373 document=3903c796c8d59212f9ca95733e491660 symbol=28 mutable "path" string "user://settings.save"
+variable 374 document=3903c796c8d59212f9ca95733e491660 symbol=29 mutable "values" map:string:i64 [ ]
+variable 375 document=3903c796c8d59212f9ca95733e491660 symbol=30 mutable "rebound" list:string [ ]
+variable 682 document=3903c796c8d59212f9ca95733e491660 symbol=31 mutable "loaded" struct=678 { }
+variable 683 document=3903c796c8d59212f9ca95733e491660 symbol=32 mutable "saving" list:struct=670 [ ]
+variable 376 document=3903c796c8d59212f9ca95733e491660 symbol=33 mutable "taken" string ""
+function 377 document=3903c796c8d59212f9ca95733e491660 symbol=34 "load_file"
+end function
+function 378 document=3903c796c8d59212f9ca95733e491660 symbol=35 "store"
+end function
+function 379 document=3903c796c8d59212f9ca95733e491660 symbol=36 "apply"
+input 37 380 "id" string ""
+end function
+function 381 document=3903c796c8d59212f9ca95733e491660 symbol=38 "apply_window"
+end function
+function 382 document=3903c796c8d59212f9ca95733e491660 symbol=39 "apply_text"
+end function
+function 383 document=3903c796c8d59212f9ca95733e491660 symbol=40 pure "value"
+input 41 384 "id" string ""
+output 42 385 "number" i64 0
+end function
+function 386 document=3903c796c8d59212f9ca95733e491660 symbol=43 pure "shake_enabled"
+output 44 387 "on" bool false
+end function
+function 388 document=3903c796c8d59212f9ca95733e491660 symbol=45 pure "flashes_enabled"
+output 46 389 "on" bool false
+end function
+function 390 document=3903c796c8d59212f9ca95733e491660 symbol=47 "text_of"
+input 48 391 "id" string ""
+output 49 392 "text" string ""
+end function
+function 393 document=3903c796c8d59212f9ca95733e491660 symbol=50 "step"
+input 51 394 "id" string ""
+input 52 395 "direction" i64 0
+end function
+function 684 document=3903c796c8d59212f9ca95733e491660 symbol=53 pure "is_pad"
+input 54 685 "event" object=669 none
+output 55 686 "pad" bool false
+end function
+function 687 document=3903c796c8d59212f9ca95733e491660 symbol=56 "events_of"
+input 57 688 "action" string ""
+input 58 689 "pad" bool false
+output 59 690 "events" list:object=669 [ ]
+end function
+function 691 document=3903c796c8d59212f9ca95733e491660 symbol=60 "event_name"
+input 61 692 "event" object=669 none
+output 62 693 "text" string ""
+end function
+function 396 document=3903c796c8d59212f9ca95733e491660 symbol=63 "binding_text"
+input 64 397 "action" string ""
+input 65 398 "pad" bool false
+output 66 399 "text" string ""
+end function
+function 694 document=3903c796c8d59212f9ca95733e491660 symbol=67 "clean_event"
+input 68 695 "event" object=669 none
+output 69 696 "clean" object=669 none
+end function
+function 697 document=3903c796c8d59212f9ca95733e491660 symbol=70 "rebind"
+input 71 698 "action" string ""
+input 72 699 "event" object=669 none
+output 73 700 "swapped" string ""
+end function
+function 400 document=3903c796c8d59212f9ca95733e491660 symbol=74 "reset_bindings"
+end function
+function 401 document=3903c796c8d59212f9ca95733e491660 symbol=427 "_ready"
+end function
+function 701 document=3903c796c8d59212f9ca95733e491660 symbol=435 "pack"
+input 436 702 "action" string ""
+input 437 703 "event" object=669 none
+output 438 704 "stored" struct=670 { }
+end function
+function 705 document=3903c796c8d59212f9ca95733e491660 symbol=439 "unpack"
+input 440 706 "stored" struct=670 { }
+output 441 707 "event" object=669 none
+end function
+end import
+table 265 "RpgBalance" of=247 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=390
+end table
+native 21 class "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 116 revision=9018559119464894000 mutable "global_position" "get_global_position" "set_global_position" vector2 ( 0 0 )
+end native
+native 27 class "ColorRect"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 28 class "Camera2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 102 revision=14173814516169437637 mutable "process_callback" "get_process_callback" "set_process_callback" enum=99 none
+variable 103 revision=833895933088047579 mutable "position_smoothing_enabled" "is_position_smoothing_enabled" "set_position_smoothing_enabled" bool false
+variable 104 revision=5775036859034954619 mutable single "position_smoothing_speed" "get_position_smoothing_speed" "set_position_smoothing_speed" f64 0
+variable 105 revision=8549224452044432447 mutable "drag_horizontal_enabled" "is_drag_horizontal_enabled" "set_drag_horizontal_enabled" bool false
+variable 106 revision=5419622549846405819 mutable "drag_vertical_enabled" "is_drag_vertical_enabled" "set_drag_vertical_enabled" bool false
+variable 107 revision=15358577104777687946 mutable single index=0 "drag_left_margin" "get_drag_margin" "set_drag_margin" f64 0
+variable 108 revision=13434880166985196002 mutable single index=2 "drag_right_margin" "get_drag_margin" "set_drag_margin" f64 0
+variable 109 revision=2467396793057684826 mutable single index=1 "drag_top_margin" "get_drag_margin" "set_drag_margin" f64 0
+variable 110 revision=6869169975455877839 mutable single index=3 "drag_bottom_margin" "get_drag_margin" "set_drag_margin" f64 0
+function 111 revision=13046740282571137538 "make_current"
+end function
+variable 112 revision=2208986388055941661 mutable i32 index=0 "limit_left" "get_limit" "set_limit" i64 0
+variable 113 revision=8501536804231368057 mutable i32 index=1 "limit_top" "get_limit" "set_limit" i64 0
+variable 114 revision=8449503147903370287 mutable i32 index=2 "limit_right" "get_limit" "set_limit" i64 0
+variable 115 revision=3821718014552422152 mutable i32 index=3 "limit_bottom" "get_limit" "set_limit" i64 0
+variable 117 revision=10395095724007903543 mutable "offset" "get_offset" "set_offset" vector2 ( 0 0 )
+function 118 revision=6285197437306625164 "align"
+end function
+function 119 revision=17100962175580589133 "reset_smoothing"
+end function
+end native
+native 30 class "Node"
+ancestor "Object"
+function 96 revision=5581187842667577596 virtual "_physics_process"
+input 95 95 "delta" f64 0
+end function
+function 136 revision=7806746418934511245 "remove_child"
+input 135 135 "node" object=30 none required
+end function
+function 137 revision=18050076014811929898 "queue_free"
+end function
+function 145 revision=5540005163254110405 "add_child"
+input 142 142 "node" object=30 none required
+input 143 143 "force_readable_name" bool false optional
+input 144 144 "internal" enum=138 @139 optional
+end function
+function 151 revision=6662607003563282656 pure "find_children"
+input 146 146 "pattern" string ""
+input 147 147 "type" string "" optional
+input 148 148 "recursive" bool true optional
+input 149 149 "owned" bool true optional
+output 150 150 "result" list:object=30 [ ]
+end function
+variable 159 revision=10139833698969503761 mutable "process_mode" "get_process_mode" "set_process_mode" enum=153 none
+function 203 revision=16274129210689067851 "set_physics_process"
+input 202 202 "enable" bool false
+end function
+function 205 revision=6143381081223066509 "set_process"
+input 204 204 "enable" bool false
+end function
+function 210 revision=62139909339393833 pure "get_children"
+input 208 208 "include_internal" bool false optional
+output 209 209 "result" list:object=30 [ ]
+end function
+function 212 revision=12144817280927690681 pure "is_physics_processing"
+output 211 211 "result" bool false
+end function
+function 214 revision=16644559040397847955 pure "is_processing"
+output 213 213 "result" bool false
+end function
+function 221 revision=17276775740043639871 virtual "_exit_tree"
+end function
+function 269 revision=10794396973797252549 virtual "_ready"
+end function
+function 289 revision=12075781991161081412 "add_to_group"
+input 287 287 "group" name ""
+input 288 288 "persistent" bool false optional
+end function
+function 291 revision=4813322188633476242 pure "get_tree"
+output 290 290 "result" object=226 none
+end function
+function 305 revision=16816771830551571194 virtual "_process"
+input 304 304 "delta" f64 0
+end function
+function 366 revision=8560407443897909027 pure "get_name"
+output 365 365 "result" name ""
+end function
+variable 370 revision=1551204771280536457 mutable "scene_file_path" "get_scene_file_path" "set_scene_file_path" string ""
+function 404 revision=8994761394394881562 pure "get_viewport"
+output 403 403 "result" object=402 none
+end function
+end native
+native 31 class "CharacterBody2D"
+ancestor "PhysicsBody2D"
+ancestor "CollisionObject2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 120 revision=468497837626627557 mutable "velocity" "get_velocity" "set_velocity" vector2 ( 0 0 )
+end native
+native 32 class "Label"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 132 revision=5191575881123329058 mutable "text" "get_text" "set_text" string ""
+end native
+native 33 class counted "PackedScene"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+function 177 revision=6475434665808041392 pure "can_instantiate"
+output 176 176 "result" bool false
+end function
+function 185 revision=10570345039749454118 "instantiate"
+input 183 183 "edit_state" enum=178 @179 optional
+output 184 184 "result" object=30 none
+end function
+end native
+native 94 class counted "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 121 utility "@GlobalScope"
+function 125 revision=431952763216898401 static "randf_range"
+input 122 122 "from" f64 0
+input 123 123 "to" f64 0
+output 124 124 "result" f64 0
+end function
+function 218 revision=513607888325368702 pure static "maxf"
+input 215 215 "a" f64 0
+input 216 216 "b" f64 0
+output 217 217 "result" f64 0
+end function
+end native
+native 126 class "CollisionObject2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 131 revision=4997127435099549470 mutable "disable_mode" "get_disable_mode" "set_disable_mode" enum=127 none
+end native
+native 133 class "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 134 revision=11095226073150509194 mutable "visible" "is_visible" "set_visible" bool false
+function 419 revision=1780207158617169508 pure "is_visible_in_tree"
+output 418 418 "result" bool false
+end function
+end native
+native 160 singleton "ResourceLoader"
+ancestor "Object"
+function 164 revision=15496693504663216676 "exists"
+input 161 161 "path" string ""
+input 162 162 "type_hint" string "" optional
+output 163 163 "result" bool false
+end function
+function 175 revision=16506022907175941136 "load"
+input 171 171 "path" string ""
+input 172 172 "type_hint" string "" optional
+input 173 173 "cache_mode" enum=165 @167 optional
+output 174 174 "result" object=94 none
+end function
+end native
+native 186 class "AnimationPlayer"
+ancestor "AnimationMixer"
+ancestor "Node"
+ancestor "Object"
+variable 206 revision=5938827414150761442 mutable single "speed_scale" "get_speed_scale" "set_speed_scale" f64 0
+end native
+native 187 class "AnimatedSprite2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 207 revision=5938827414150761442 mutable single "speed_scale" "get_speed_scale" "set_speed_scale" f64 0
+end native
+native 225 class "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 421 revision=7167197599170756736 "grab_focus"
+input 420 420 "hide_focus" bool false optional
+end function
+function 423 revision=6084134867287206840 pure "find_next_valid_focus"
+output 422 422 "result" object=225 none
+end function
+end native
+native 226 class "SceneTree"
+ancestor "MainLoop"
+ancestor "Object"
+function 294 revision=8654710069864331115 "get_nodes_in_group"
+input 292 292 "group" name ""
+output 293 293 "result" list:object=30 [ ]
+end function
+variable 328 revision=12170775171216983678 mutable "paused" "is_paused" "set_pause" bool false
+function 344 revision=4341465477243667072 "get_first_node_in_group"
+input 342 342 "group" name ""
+output 343 343 "result" object=30 none
+end function
+end native
+native 325 singleton "Engine"
+ancestor "Object"
+function 327 revision=6455966094144229006 pure "get_process_frames"
+output 326 326 "result" i64 0 u64
+end function
+end native
+native 331 singleton "Input"
+ancestor "Object"
+function 335 revision=10723485044623718590 pure "is_action_just_pressed"
+input 332 332 "action" name ""
+input 333 333 "exact_match" bool false optional
+output 334 334 "result" bool false
+end function
+end native
+native 345 builtin "String"
+function 347 revision=7466135589440552823 pure "get_file"
+output 346 346 "result" string ""
+end function
+function 349 revision=610254635957277067 pure "get_basename"
+output 348 348 "result" string ""
+end function
+end native
+native 402 class "Viewport"
+ancestor "Node"
+ancestor "Object"
+function 406 revision=4120159038372547078 pure "gui_get_focus_owner"
+output 405 405 "result" object=225 none
+end function
+end native
+native 407 class "Object"
+function 410 revision=4821413039379307552 "set_meta"
+input 408 408 "name" name ""
+input 409 409 "value" object=225 none variant
+end function
+function 413 revision=6995947172226417230 pure "has_meta"
+input 411 411 "name" name ""
+output 412 412 "result" bool false
+end function
+function 417 revision=11634226497777837684 pure "get_meta"
+input 414 414 "name" name ""
+input 415 415 "default" object=225 none variant optional
+output 416 416 "result" object=225 none variant
+end function
+end native
+native 669 class counted "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 2 "CameraRig.follow"
+counters nodes=15 edges=17 frames=0
+node 0 entry=66 character
+node 1 set=41 character
+node 2 get=37 character
+node 3 get=38 character
+node 4 get=39 character
+node 5 set=102 character with value  enum=99 @100
+node 6 set=103 character with value  bool true
+node 7 set=104 character
+node 8 set=105 character with value  bool true
+node 9 set=106 character with value  bool true
+node 10 set=107 character
+node 11 set=108 character
+node 12 set=109 character
+node 13 set=110 character
+node 14 call=111 character
+edge 1 0.p67 -> 1.value
+edge 2 2.value -> 7.value
+edge 3 3.value -> 10.value
+edge 4 3.value -> 11.value
+edge 5 4.value -> 12.value
+edge 6 4.value -> 13.value
+edge 7 0.next -> 1.enter
+edge 8 1.next -> 5.enter
+edge 9 5.next -> 6.enter
+edge 10 6.next -> 7.enter
+edge 11 7.next -> 8.enter
+edge 12 8.next -> 9.enter
+edge 13 9.next -> 10.enter
+edge 14 10.next -> 11.enter
+edge 15 11.next -> 12.enter
+edge 16 12.next -> 13.enter
+edge 17 13.next -> 14.enter
+layout
+place 0 80 120
+place 1 220 0
+place 2 440 0
+place 3 660 0
+place 4 880 0
+place 5 1100 0
+place 6 1320 0
+place 7 1540 0
+place 8 1760 0
+place 9 1980 0
+place 10 2200 0
+place 11 2420 0
+place 12 2640 0
+place 13 2860 0
+place 14 3080 0
+end graph
+graph 3 "CameraRig.apply_limits"
+counters nodes=17 edges=13 frames=0
+node 0 entry=68 character
+node 10 decompose:rect2i character
+node 11 add-i64 character
+node 12 add-i64 character
+node 13 set=112 character
+node 14 set=113 character
+node 15 set=114 character
+node 16 set=115 character
+edge 1 0.p69 -> 10.value
+edge 2 10.#0 -> 11.left
+edge 3 10.#2 -> 11.right
+edge 4 10.#1 -> 12.left
+edge 5 10.#3 -> 12.right
+edge 6 10.#0 -> 13.value
+edge 7 10.#1 -> 14.value
+edge 8 11.result -> 15.value
+edge 9 12.result -> 16.value
+edge 10 0.next -> 13.enter
+edge 11 13.next -> 14.enter
+edge 12 14.next -> 15.enter
+edge 13 15.next -> 16.enter
+layout
+place 0 80 120
+place 10 220 0
+place 11 440 0
+place 12 660 0
+place 13 880 0
+place 14 1100 0
+place 15 1320 0
+place 16 1540 0
+end graph
+graph 4 "CameraRig.snap"
+counters nodes=16 edges=17 frames=0
+node 0 entry=70 character
+node 1 get=41 character
+node 2 valid:31 character
+node 3 branch character
+node 4 multiply character
+node 5 get=42 character
+node 6 get=35 character
+node 7 set=43 character
+node 8 get=116 character
+node 9 compose:vector2 character
+node 10 operate:add:vector2 character
+node 11 set=116 character
+node 12 set=46 character with value  f64 0
+node 13 set=117 character with value  vector2 ( 0 0 )
+node 14 call=118 character
+node 15 call=119 character
+edge 1 1.value -> 2.value
+edge 2 2.result -> 3.condition
+edge 3 5.value -> 4.left
+edge 4 6.value -> 4.right
+edge 5 4.result -> 7.value
+edge 6 1.value -> 8.target
+edge 7 4.result -> 9.#0
+edge 8 8.value -> 10.left
+edge 9 9.value -> 10.right
+edge 10 10.result -> 11.value
+edge 11 0.next -> 3.enter
+edge 12 3.true -> 7.enter
+edge 13 7.next -> 11.enter
+edge 14 11.next -> 13.enter
+edge 15 13.next -> 12.enter
+edge 16 12.next -> 14.enter
+edge 17 14.next -> 15.enter
+layout
+place 0 80 120
+place 1 220 0
+place 2 440 0
+place 3 660 0
+place 4 880 0
+place 5 1100 0
+place 6 1320 0
+place 7 1540 0
+place 8 1760 0
+place 9 1980 0
+place 10 2200 0
+place 11 2420 0
+place 12 2640 0
+place 13 2860 0
+place 14 3080 0
+place 15 3300 0
+end graph
+graph 5 "CameraRig.shake"
+counters nodes=12 edges=18 frames=0
+node 0 entry=71 character
+node 1 relate:greater:f64 character with right  f64 0
+node 2 branch character
+node 3 set=44 character
+node 4 set=45 character
+node 5 set=46 character
+node 6 call=291 character
+node 7 call=344 character with p342  name "settings"
+node 8 cast:30:371 character
+node 9 call=386 character
+node 10 branch character
+node 11 do:error character with #0  string "CameraRig: there is no GameSettings in group settings, so the screen does not shake."
+edge 1 0.p73 -> 1.left
+edge 2 1.result -> 2.condition
+edge 3 0.next -> 2.enter
+edge 4 0.p72 -> 3.value
+edge 5 0.p73 -> 4.value
+edge 6 0.p73 -> 5.value
+edge 8 3.next -> 4.enter
+edge 9 4.next -> 5.enter
+edge 10 2.true -> 7.enter
+edge 11 7.next -> 8.enter
+edge 12 8.next -> 10.enter
+edge 13 10.true -> 3.enter
+edge 14 8.false -> 11.enter
+edge 15 6.p290 -> 7.target
+edge 16 7.p343 -> 8.value
+edge 17 8.result -> 9.target
+edge 18 9.p387 -> 10.condition
+layout
+place 0 80 120
+place 1 220 0
+place 2 440 0
+place 3 660 0
+place 4 880 0
+place 5 1100 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+place 11 0 0
+end graph
+graph 6 "LevelDirector.setup"
+counters nodes=11 edges=18 frames=0
+node 0 entry=74 character
+node 1 set=50 character
+node 2 set=51 character
+node 3 set=52 character
+node 4 set=53 character
+node 5 set=54 character
+node 6 set=131 character with value  enum=127 @130
+node 7 call=66 character
+node 8 get=47 character
+node 9 get=48 character
+node 10 call=80 character
+edge 1 0.p75 -> 1.value
+edge 2 0.p76 -> 2.value
+edge 3 0.p77 -> 3.value
+edge 4 0.p78 -> 4.value
+edge 5 0.p79 -> 5.value
+edge 6 0.p76 -> 6.target
+edge 7 0.p77 -> 7.target
+edge 8 0.p76 -> 7.p67
+edge 9 8.value -> 10.p81
+edge 10 9.value -> 10.p82
+edge 11 0.next -> 1.enter
+edge 12 1.next -> 2.enter
+edge 13 2.next -> 3.enter
+edge 14 3.next -> 4.enter
+edge 15 4.next -> 5.enter
+edge 16 5.next -> 6.enter
+edge 17 6.next -> 7.enter
+edge 18 7.next -> 10.enter
+layout
+place 0 80 120
+place 1 220 0
+place 2 440 0
+place 3 660 0
+place 4 880 0
+place 5 1100 0
+place 6 1320 0
+place 7 1540 0
+place 8 1760 0
+place 9 1980 0
+place 10 2200 0
+end graph
+graph 7 "LevelDirector.request_travel"
+counters nodes=5 edges=6 frames=0
+node 0 entry=80 character
+node 1 get=57 character
+node 2 branch character
+node 3 set=57 character with value  bool true
+node 4 emit=59 character
+edge 1 1.value -> 2.condition
+edge 2 0.p81 -> 4.p60
+edge 3 0.p82 -> 4.p61
+edge 4 0.next -> 2.enter
+edge 5 2.false -> 3.enter
+edge 6 3.next -> 4.enter
+layout
+place 0 80 120
+place 1 220 0
+place 2 440 0
+place 3 660 0
+place 4 880 0
+end graph
+graph 8 "LevelDirector.on_travel_point"
+counters nodes=5 edges=7 frames=0
+node 0 entry=83 character
+node 1 same:object=21 character
+node 2 get=51 character
+node 3 branch character
+node 4 call=80 character
+edge 1 0.p84 -> 1.left
+edge 2 2.value -> 1.right
+edge 3 1.result -> 3.condition
+edge 4 0.p85 -> 4.p81
+edge 5 0.p86 -> 4.p82
+edge 6 0.next -> 3.enter
+edge 7 3.true -> 4.enter
+layout
+place 0 80 120
+place 1 220 0
+place 2 440 0
+place 3 660 0
+place 4 880 0
+end graph
+graph 9 "LevelDirector.swap_level"
+counters nodes=53 edges=39 frames=0
+node 0 entry=87 character
+node 26 get=55 character
+node 27 valid:1 character
+node 28 branch character
+node 29 get=50 character
+node 30 call=136 character
+node 31 call=137 character
+node 32 merge character
+node 33 get=50 character
+node 34 call=145 character
+node 35 set=55 character
+node 36 set=56 character
+node 37 get=116 character
+node 38 get=51 character
+node 39 set=116 character
+node 40 get=51 character
+node 41 set=120 character with value  vector2 ( 0 0 )
+node 42 get=5 character
+node 43 get=52 character
+node 44 call=68 character
+node 45 get=52 character
+node 46 call=70 character
+node 47 call=151 character with p146  string "*" with p147  string "TravelPoint" with p148  bool true with p149  bool false
+node 48 for-each:list:object=30 character
+node 49 cast:30:2 character
+node 50 connect_deferred=22:83 character
+node 51 call=337 character
+node 52 call=338 character
+edge 1 26.value -> 27.value
+edge 2 27.result -> 28.condition
+edge 3 29.value -> 30.target
+edge 4 26.value -> 30.p135
+edge 5 26.value -> 31.target
+edge 6 33.value -> 34.target
+edge 7 0.p88 -> 34.p142
+edge 8 0.p88 -> 35.value
+edge 9 0.p90 -> 36.value
+edge 10 0.p89 -> 37.target
+edge 11 38.value -> 39.target
+edge 12 37.value -> 39.value
+edge 13 40.value -> 41.target
+edge 14 0.p88 -> 42.target
+edge 15 43.value -> 44.target
+edge 16 42.value -> 44.p69
+edge 17 45.value -> 46.target
+edge 18 0.p88 -> 47.target
+edge 19 47.p150 -> 48.in
+edge 20 48.item -> 49.value
+edge 21 49.result -> 50.target
+edge 23 28.true -> 30.enter
+edge 24 30.next -> 31.enter
+edge 25 31.next -> 32.left
+edge 26 28.false -> 32.right
+edge 27 32.next -> 34.enter
+edge 28 34.next -> 35.enter
+edge 29 35.next -> 36.enter
+edge 30 36.next -> 39.enter
+edge 31 39.next -> 41.enter
+edge 32 41.next -> 44.enter
+edge 33 44.next -> 46.enter
+edge 34 46.next -> 48.enter
+edge 35 48.body -> 49.enter
+edge 36 49.next -> 50.enter
+edge 37 0.next -> 51.enter
+edge 38 51.next -> 28.enter
+edge 39 48.completed -> 52.enter
+layout
+place 0 80 120
+place 26 220 0
+place 27 440 0
+place 28 660 0
+place 29 880 0
+place 30 1100 0
+place 31 1320 0
+place 32 1540 0
+place 33 1760 0
+place 34 1980 0
+place 35 2200 0
+place 36 2420 0
+place 37 2640 0
+place 38 2860 0
+place 39 3080 0
+place 40 3300 0
+place 41 3520 0
+place 42 3740 0
+place 43 3960 0
+place 44 4180 0
+place 45 4400 0
+place 46 4620 0
+place 47 4840 0
+place 48 5060 160
+place 49 5280 160
+place 50 5500 160
+place 51 0 600
+place 52 2600 600
+end graph
+graph 10 "LevelDirector.show_error"
+counters nodes=9 edges=11 frames=0
+node 0 entry=91 character
+node 1 concatenate:string character with left  string "Could not load "
+node 2 get=54 character
+node 3 set=132 character
+node 4 get=54 character
+node 5 set=134 character with value  bool true
+node 6 do:error character
+node 7 emit=65 character
+node 8 set=336 character with value  bool false
+edge 1 0.p92 -> 1.right
+edge 2 2.value -> 3.target
+edge 3 1.result -> 3.value
+edge 4 4.value -> 5.target
+edge 5 1.result -> 6.#0
+edge 7 3.next -> 5.enter
+edge 8 5.next -> 6.enter
+edge 9 6.next -> 7.enter
+edge 10 0.next -> 8.enter
+edge 11 8.next -> 3.enter
+layout
+place 0 80 120
+place 1 220 0
+place 2 440 0
+place 3 660 0
+place 4 880 0
+place 5 1100 0
+place 6 1320 0
+place 7 1540 0
+place 8 0 300
+end graph
+graph 11 "LevelDirector.events"
+counters nodes=52 edges=75 frames=0
+node 0 entry=93 character
+node 1 handler=59 character
+node 2 get=51 character
+node 3 set=159 character with value  enum=153 @158
+node 4 get=51 character
+node 5 set=120 character with value  vector2 ( 0 0 )
+node 6 get=53 character
+node 7 get=34 character
+node 8 do:tween-number-wait:26 character with #1  path "modulate:a" with #2  f64 1
+node 9 merge character
+node 10 call=164 character
+node 11 branch character
+node 12 call=175 character
+node 13 cast:94:33 character
+node 14 call=177 character
+node 15 branch character
+node 16 call=185 character
+node 17 set=152 character
+node 18 get=152 character
+node 19 cast:30:1 character
+node 20 call=17 character
+node 21 valid:0 character
+node 22 branch character
+node 23 call=87 character
+node 24 set=58 character with value  bool true
+node 25 get=152 character
+node 26 call=137 character
+node 27 merge character
+node 28 merge character
+node 29 merge character
+node 30 merge character
+node 31 call=91 character
+node 32 set=58 character with value  bool false
+node 33 merge character
+node 34 get=53 character
+node 35 get=34 character
+node 36 do:tween-number-wait:26 character with #1  path "modulate:a" with #2  f64 0
+node 37 merge character
+node 38 get=55 character
+node 39 valid:1 character
+node 40 branch character
+node 41 get=51 character
+node 42 set=159 character with value  enum=153 @154
+node 43 merge character
+node 44 set=57 character with value  bool false
+node 45 get=58 character
+node 46 emit=62 character
+node 47 handler=65 character
+node 48 get=49 character
+node 49 retriggerable-delay character
+node 50 get=54 character
+node 51 set=134 character with value  bool false
+edge 1 2.value -> 3.target
+edge 2 4.value -> 5.target
+edge 3 6.value -> 7.target
+edge 4 6.value -> 8.#0
+edge 5 7.value -> 8.#3
+edge 6 8.completed -> 9.left
+edge 7 8.false -> 9.right
+edge 8 1.next -> 3.enter
+edge 9 3.next -> 5.enter
+edge 10 5.next -> 8.enter
+edge 11 1.p60 -> 10.p161
+edge 12 10.p163 -> 11.condition
+edge 13 1.p60 -> 12.p171
+edge 14 12.p174 -> 13.value
+edge 15 13.result -> 14.target
+edge 16 14.p176 -> 15.condition
+edge 17 13.result -> 16.target
+edge 18 16.p184 -> 17.value
+edge 19 18.value -> 19.value
+edge 20 19.result -> 20.target
+edge 21 1.p61 -> 20.p18
+edge 22 20.p19 -> 21.value
+edge 23 21.result -> 22.condition
+edge 24 19.result -> 23.p88
+edge 25 20.p19 -> 23.p89
+edge 26 1.p60 -> 23.p90
+edge 27 9.next -> 10.enter
+edge 28 10.next -> 11.enter
+edge 29 11.true -> 12.enter
+edge 30 12.next -> 13.enter
+edge 31 13.next -> 15.enter
+edge 33 17.next -> 19.enter
+edge 34 19.next -> 20.enter
+edge 35 20.next -> 22.enter
+edge 36 22.true -> 23.enter
+edge 37 23.next -> 24.enter
+edge 38 25.value -> 26.target
+edge 39 19.false -> 27.left
+edge 40 22.false -> 27.right
+edge 41 27.next -> 26.enter
+edge 42 11.false -> 28.left
+edge 43 13.false -> 28.right
+edge 44 28.next -> 29.left
+edge 45 15.false -> 29.right
+edge 46 29.next -> 30.left
+edge 47 26.next -> 30.right
+edge 48 1.p60 -> 31.p92
+edge 49 30.next -> 31.enter
+edge 50 31.next -> 32.enter
+edge 51 24.next -> 33.left
+edge 52 32.next -> 33.right
+edge 53 34.value -> 35.target
+edge 54 34.value -> 36.#0
+edge 55 35.value -> 36.#3
+edge 56 36.completed -> 37.left
+edge 57 36.false -> 37.right
+edge 58 33.next -> 36.enter
+edge 59 38.value -> 39.value
+edge 60 39.result -> 40.condition
+edge 61 41.value -> 42.target
+edge 62 1.p60 -> 46.p63
+edge 63 45.value -> 46.p64
+edge 64 37.next -> 40.enter
+edge 65 40.true -> 42.enter
+edge 66 42.next -> 43.left
+edge 67 40.false -> 43.right
+edge 68 43.next -> 44.enter
+edge 69 44.next -> 46.enter
+edge 70 48.value -> 49.seconds
+edge 71 50.value -> 51.target
+edge 72 47.next -> 49.enter
+edge 73 49.completed -> 51.enter
+edge 74 15.true -> 16.enter
+edge 75 16.next -> 17.enter
+layout
+place 0 80 120
+place 1 220 0
+place 2 440 0
+place 3 660 0
+place 4 880 0
+place 5 1100 0
+place 6 1320 0
+place 7 1540 0
+place 8 1760 0
+place 9 1980 0
+place 10 2200 160
+place 11 2420 160
+place 12 2640 160
+place 13 2860 160
+place 14 3080 160
+place 15 3300 160
+place 16 3520 160
+place 17 3740 160
+place 18 3960 0
+place 19 4180 160
+place 20 4400 160
+place 21 4620 160
+place 22 4840 160
+place 23 5060 160
+place 24 5280 160
+place 25 5500 0
+place 26 5720 320
+place 27 5940 320
+place 28 6160 320
+place 29 6380 320
+place 30 6600 320
+place 31 6820 320
+place 32 7040 320
+place 33 7260 320
+place 34 7480 0
+place 35 7700 0
+place 36 7920 0
+place 37 8140 0
+place 38 8360 0
+place 39 8580 0
+place 40 8800 0
+place 41 9020 0
+place 42 9240 0
+place 43 9460 0
+place 44 9680 0
+place 45 9900 0
+place 46 10120 0
+place 47 10340 640
+place 48 10560 0
+place 49 10780 640
+place 50 11000 0
+place 51 11220 640
+end graph
+graph 12 "CameraRig._physics_process"
+counters nodes=101 edges=64 frames=0
+node 0 entry=98 character
+node 51 get=41 character
+node 52 valid:31 character
+node 53 branch character
+node 54 get=120 character
+node 55 decompose:vector2 character
+node 56 sequence:3 character
+node 57 get=40 character
+node 58 relate:greater:f64 character
+node 59 subtract character with left  f64 0
+node 60 relate:less:f64 character
+node 61 branch character
+node 62 set=42 character with value  f64 1
+node 63 branch character
+node 64 set=42 character with value  f64 -1
+node 65 get=36 character
+node 66 multiply character
+node 67 relate:less:f64 character with right  f64 1
+node 68 select:f64 character with false  f64 1
+node 69 get=42 character
+node 70 get=35 character
+node 71 multiply character
+node 72 get=43 character
+node 73 subtract character
+node 74 multiply character
+node 75 add character
+node 76 set=43 character
+node 77 get=116 character
+node 78 get=43 character
+node 79 compose:vector2 character
+node 80 operate:add:vector2 character
+node 81 set=116 character
+node 82 get=46 character
+node 83 relate:greater:f64 character with right  f64 0
+node 84 branch character
+node 85 get=46 character
+node 86 subtract character
+node 87 relate:greater:f64 character with right  f64 0
+node 88 select:f64 character with false  f64 0
+node 89 set=46 character
+node 90 get=46 character
+node 91 get=45 character
+node 92 divide-or-f64 character
+node 93 get=44 character
+node 94 multiply character
+node 95 subtract character with left  f64 0
+node 96 call=125 character
+node 97 call=125 character
+node 98 compose:vector2 character
+node 99 set=117 character
+node 100 set=117 character with value  vector2 ( 0 0 )
+edge 1 51.value -> 52.value
+edge 2 52.result -> 53.condition
+edge 3 51.value -> 54.target
+edge 4 54.value -> 55.value
+edge 5 55.#0 -> 58.left
+edge 6 57.value -> 58.right
+edge 7 57.value -> 59.right
+edge 8 55.#0 -> 60.left
+edge 9 59.result -> 60.right
+edge 10 58.result -> 61.condition
+edge 11 60.result -> 63.condition
+edge 12 65.value -> 66.left
+edge 13 0.p97 -> 66.right
+edge 14 66.result -> 67.left
+edge 15 67.result -> 68.condition
+edge 16 66.result -> 68.true
+edge 17 69.value -> 71.left
+edge 18 70.value -> 71.right
+edge 19 71.result -> 73.left
+edge 20 72.value -> 73.right
+edge 21 73.result -> 74.left
+edge 22 68.result -> 74.right
+edge 23 72.value -> 75.left
+edge 24 74.result -> 75.right
+edge 25 75.result -> 76.value
+edge 26 51.value -> 77.target
+edge 27 78.value -> 79.#0
+edge 28 77.value -> 80.left
+edge 29 79.value -> 80.right
+edge 30 80.result -> 81.value
+edge 31 0.next -> 53.enter
+edge 32 53.true -> 56.enter
+edge 33 56.#0 -> 61.enter
+edge 34 61.true -> 62.enter
+edge 35 61.false -> 63.enter
+edge 36 63.true -> 64.enter
+edge 37 56.#1 -> 76.enter
+edge 38 76.next -> 81.enter
+edge 39 82.value -> 83.left
+edge 40 83.result -> 84.condition
+edge 41 85.value -> 86.left
+edge 42 0.p97 -> 86.right
+edge 43 86.result -> 87.left
+edge 44 87.result -> 88.condition
+edge 45 86.result -> 88.true
+edge 46 88.result -> 89.value
+edge 47 90.value -> 92.left
+edge 48 91.value -> 92.right
+edge 49 93.value -> 94.left
+edge 50 92.result -> 94.right
+edge 51 94.result -> 95.right
+edge 52 95.result -> 96.p122
+edge 53 94.result -> 96.p123
+edge 54 95.result -> 97.p122
+edge 55 94.result -> 97.p123
+edge 56 96.p124 -> 98.#0
+edge 57 97.p124 -> 98.#1
+edge 58 98.value -> 99.value
+edge 59 56.#2 -> 84.enter
+edge 60 84.true -> 89.enter
+edge 61 89.next -> 96.enter
+edge 62 96.next -> 97.enter
+edge 63 97.next -> 99.enter
+edge 64 84.false -> 100.enter
+layout
+place 0 80 120
+place 51 220 0
+place 52 440 0
+place 53 660 0
+place 54 880 0
+place 55 1100 0
+place 56 1320 0
+place 57 1540 0
+place 58 1760 0
+place 59 1980 0
+place 60 2200 0
+place 61 2420 160
+place 62 2640 160
+place 63 2860 160
+place 64 3080 320
+place 65 3300 0
+place 66 3520 0
+place 67 3740 0
+place 68 3960 0
+place 69 4180 0
+place 70 4400 0
+place 71 4620 0
+place 72 4840 0
+place 73 5060 0
+place 74 5280 0
+place 75 5500 0
+place 76 5720 320
+place 77 5940 0
+place 78 6160 0
+place 79 6380 0
+place 80 6600 0
+place 81 6820 320
+place 82 7040 0
+place 83 7260 0
+place 84 7480 480
+place 85 7700 0
+place 86 7920 0
+place 87 8140 0
+place 88 8360 0
+place 89 8580 480
+place 90 8800 0
+place 91 9020 0
+place 92 9240 0
+place 93 9460 0
+place 94 9680 0
+place 95 9900 0
+place 96 10120 480
+place 97 10340 480
+place 98 10560 0
+place 99 10780 480
+place 100 11000 640
+end graph
+graph 13 "HitStop.hold"
+counters nodes=52 edges=64 frames=0
+node 0 entry=198 character
+node 1 relate:greater:f64 character with right  f64 0
+node 2 get=189 character
+node 3 valid:30 character
+node 4 and character
+node 5 branch character
+node 6 get=190 character
+node 7 relate:greater:f64 character with right  f64 0
+node 8 branch character
+node 9 set=194 character with value  list:object=186 [ ]
+node 10 set=195 character with value  list:f64 [ ]
+node 11 set=196 character with value  list:object=187 [ ]
+node 12 set=197 character with value  list:f64 [ ]
+node 13 get=189 character
+node 14 call=210 character with p208  bool false
+node 15 for-each:list:object=30 character
+node 16 cast:30:186 character
+node 17 get=194 character
+node 18 append:list:object=186 character
+node 19 set=194 character
+node 20 get=195 character
+node 21 get=206 character
+node 22 append:list:f64 character
+node 23 set=195 character
+node 24 set=206 character with value  f64 0
+node 25 cast:30:187 character
+node 26 get=196 character
+node 27 append:list:object=187 character
+node 28 set=196 character
+node 29 get=197 character
+node 30 get=207 character
+node 31 append:list:f64 character
+node 32 set=197 character
+node 33 set=207 character with value  f64 0
+node 34 get=191 character
+node 35 not character
+node 36 and character
+node 37 branch character
+node 38 set=191 character with value  bool true
+node 39 get=189 character
+node 40 call=212 character
+node 41 set=192 character
+node 42 get=189 character
+node 43 call=214 character
+node 44 set=193 character
+node 45 get=189 character
+node 46 call=203 character with p202  bool false
+node 47 get=189 character
+node 48 call=205 character with p204  bool false
+node 49 get=190 character
+node 50 call=218 character
+node 51 set=190 character
+edge 1 0.next -> 5.enter
+edge 2 5.true -> 8.enter
+edge 3 8.false -> 9.enter
+edge 4 9.next -> 10.enter
+edge 5 10.next -> 11.enter
+edge 6 11.next -> 12.enter
+edge 7 12.next -> 15.enter
+edge 8 15.body -> 16.enter
+edge 9 16.next -> 19.enter
+edge 10 19.next -> 23.enter
+edge 11 23.next -> 24.enter
+edge 12 16.false -> 25.enter
+edge 13 25.next -> 28.enter
+edge 14 28.next -> 32.enter
+edge 15 32.next -> 33.enter
+edge 16 8.true -> 37.enter
+edge 17 15.completed -> 37.enter
+edge 18 37.true -> 38.enter
+edge 19 38.next -> 41.enter
+edge 20 41.next -> 44.enter
+edge 21 44.next -> 46.enter
+edge 22 46.next -> 48.enter
+edge 23 48.next -> 51.enter
+edge 24 37.false -> 51.enter
+edge 25 0.p199 -> 1.left
+edge 26 2.value -> 3.value
+edge 27 1.result -> 4.left
+edge 28 3.result -> 4.right
+edge 29 4.result -> 5.condition
+edge 30 6.value -> 7.left
+edge 31 7.result -> 8.condition
+edge 32 13.value -> 14.target
+edge 33 14.p209 -> 15.in
+edge 34 15.item -> 16.value
+edge 35 17.value -> 18.value
+edge 36 16.result -> 18.item
+edge 37 18.result -> 19.value
+edge 38 16.result -> 21.target
+edge 39 20.value -> 22.value
+edge 40 21.value -> 22.item
+edge 41 22.result -> 23.value
+edge 42 16.result -> 24.target
+edge 43 15.item -> 25.value
+edge 44 26.value -> 27.value
+edge 45 25.result -> 27.item
+edge 46 27.result -> 28.value
+edge 47 25.result -> 30.target
+edge 48 29.value -> 31.value
+edge 49 30.value -> 31.item
+edge 50 31.result -> 32.value
+edge 51 25.result -> 33.target
+edge 52 34.value -> 35.value
+edge 53 0.p200 -> 36.left
+edge 54 35.result -> 36.right
+edge 55 36.result -> 37.condition
+edge 56 39.value -> 40.target
+edge 57 40.p211 -> 41.value
+edge 58 42.value -> 43.target
+edge 59 43.p213 -> 44.value
+edge 60 45.value -> 46.target
+edge 61 47.value -> 48.target
+edge 62 49.value -> 50.p215
+edge 63 0.p199 -> 50.p216
+edge 64 50.p217 -> 51.value
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 33 1300 720
+place 34 1560 720
+place 35 1820 720
+place 36 260 900
+place 37 520 900
+place 38 780 900
+place 39 1040 900
+place 40 1300 900
+place 41 1560 900
+place 42 1820 900
+place 43 260 1080
+place 44 520 1080
+place 45 780 1080
+place 46 1040 1080
+place 47 1300 1080
+place 48 1560 1080
+place 49 1820 1080
+place 50 260 1260
+place 51 520 1260
+end graph
+graph 14 "HitStop.release"
+counters nodes=31 edges=38 frames=0
+node 0 entry=201 character
+node 1 get=190 character
+node 2 relate:greater:f64 character with right  f64 0
+node 3 branch character
+node 4 set=190 character with value  f64 0
+node 5 get=189 character
+node 6 valid:30 character
+node 7 branch character
+node 8 get=191 character
+node 9 branch character
+node 10 get=192 character
+node 11 get=189 character
+node 12 call=203 character
+node 13 get=193 character
+node 14 get=189 character
+node 15 call=205 character
+node 16 get=194 character
+node 17 for-each:list:object=186 character
+node 18 valid:186 character
+node 19 branch character
+node 20 get=195 character
+node 21 element:list:f64 character
+node 22 set=206 character
+node 23 get=196 character
+node 24 for-each:list:object=187 character
+node 25 valid:187 character
+node 26 branch character
+node 27 get=197 character
+node 28 element:list:f64 character
+node 29 set=207 character
+node 30 set=191 character with value  bool false
+edge 1 0.next -> 3.enter
+edge 2 3.true -> 4.enter
+edge 3 4.next -> 7.enter
+edge 4 7.true -> 9.enter
+edge 5 9.true -> 12.enter
+edge 6 12.next -> 15.enter
+edge 7 15.next -> 17.enter
+edge 8 9.false -> 17.enter
+edge 9 7.false -> 17.enter
+edge 10 17.body -> 19.enter
+edge 11 19.true -> 22.enter
+edge 12 17.completed -> 24.enter
+edge 13 24.body -> 26.enter
+edge 14 26.true -> 29.enter
+edge 15 24.completed -> 30.enter
+edge 16 1.value -> 2.left
+edge 17 2.result -> 3.condition
+edge 18 5.value -> 6.value
+edge 19 6.result -> 7.condition
+edge 20 8.value -> 9.condition
+edge 21 10.value -> 12.p202
+edge 22 11.value -> 12.target
+edge 23 13.value -> 15.p204
+edge 24 14.value -> 15.target
+edge 25 16.value -> 17.in
+edge 26 17.item -> 18.value
+edge 27 18.result -> 19.condition
+edge 28 20.value -> 21.value
+edge 29 17.index -> 21.index
+edge 30 21.item -> 22.value
+edge 31 17.item -> 22.target
+edge 32 23.value -> 24.in
+edge 33 24.item -> 25.value
+edge 34 25.result -> 26.condition
+edge 35 27.value -> 28.value
+edge 36 24.index -> 28.index
+edge 37 28.item -> 29.value
+edge 38 24.item -> 29.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+end graph
+graph 15 "HitStop._physics_process"
+counters nodes=18 edges=23 frames=0
+node 0 entry=220 character
+node 1 get=190 character
+node 2 relate:greater:f64 character with right  f64 0
+node 3 branch character
+node 4 get=190 character
+node 5 subtract character
+node 6 relate:greater:f64 character with right  f64 0
+node 7 branch character
+node 8 get=190 character
+node 9 subtract character
+node 10 set=190 character
+node 11 this:188 character
+node 12 call=201 character
+node 13 branch character
+node 14 get=191 character
+node 15 get=189 character
+node 16 cast:30:223 character
+node 17 call=224 character
+edge 1 0.next -> 3.enter
+edge 3 7.true -> 10.enter
+edge 4 7.false -> 12.enter
+edge 5 1.value -> 2.left
+edge 6 2.result -> 3.condition
+edge 7 4.value -> 5.left
+edge 8 0.p219 -> 5.right
+edge 9 5.result -> 6.left
+edge 10 6.result -> 7.condition
+edge 11 8.value -> 9.left
+edge 12 0.p219 -> 9.right
+edge 13 9.result -> 10.value
+edge 14 11.value -> 12.target
+edge 15 3.true -> 13.enter
+edge 16 14.value -> 13.condition
+edge 17 13.true -> 16.enter
+edge 18 15.value -> 16.value
+edge 19 16.next -> 17.enter
+edge 20 16.result -> 17.target
+edge 21 17.next -> 7.enter
+edge 22 16.false -> 7.enter
+edge 23 13.false -> 7.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 0 -300
+place 14 -600 -300
+place 15 -600 -200
+place 16 300 -300
+place 17 600 -300
+end graph
+graph 16 "HitStop._exit_tree"
+counters nodes=3 edges=2 frames=0
+node 0 entry=222 character
+node 1 this:188 character
+node 2 call=201 character
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+end graph
+graph 17 "WorldState._ready"
+counters nodes=2 edges=1 frames=0
+node 0 entry=270 character
+node 1 call=289 character with p287  name "world_state" with p288  bool false
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 260 0
+end graph
+graph 18 "WorldState.put"
+counters nodes=4 edges=5 frames=0
+node 0 entry=271 character
+node 1 get=267 character
+node 2 insert:map:string:struct=227 character
+node 3 set=267 character
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.value
+edge 3 0.p272 -> 2.key
+edge 4 0.p273 -> 2.item
+edge 5 2.result -> 3.value
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+end graph
+graph 19 "WorldState.has"
+counters nodes=4 edges=4 frames=0
+node 0 entry=274 character
+node 1 get=267 character
+node 2 contains:map:string:struct=227 character
+node 3 return=274 character
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.value
+edge 3 0.p275 -> 2.key
+edge 4 2.result -> 3.p276
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+end graph
+graph 20 "WorldState.fetch"
+counters nodes=4 edges=4 frames=0
+node 0 entry=277 character
+node 1 get=267 character
+node 2 element:map:string:struct=227 character
+node 3 return=277 character
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.value
+edge 3 0.p278 -> 2.key
+edge 4 2.item -> 3.p279
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+end graph
+graph 21 "WorldState.erase"
+counters nodes=4 edges=4 frames=0
+node 0 entry=280 character
+node 1 get=267 character
+node 2 remove:map:string:struct=227 character
+node 3 set=267 character
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.value
+edge 3 0.p281 -> 2.key
+edge 4 2.result -> 3.value
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+end graph
+graph 22 "WorldState.keys"
+counters nodes=4 edges=3 frames=0
+node 0 entry=282 character
+node 1 get=267 character
+node 2 keys:map:string:struct=227 character
+node 3 return=282 character
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.value
+edge 3 2.result -> 3.p283
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+end graph
+graph 23 "WorldState.clear"
+counters nodes=7 edges=7 frames=0
+node 0 entry=284 character
+node 1 get=267 character
+node 2 keys:map:string:struct=227 character
+node 3 for-each:list:string character
+node 4 get=267 character
+node 5 remove:map:string:struct=227 character
+node 6 set=267 character
+edge 1 0.next -> 3.enter
+edge 2 3.body -> 6.enter
+edge 3 1.value -> 2.value
+edge 4 2.result -> 3.in
+edge 5 4.value -> 5.value
+edge 6 3.item -> 5.key
+edge 7 5.result -> 6.value
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+end graph
+graph 24 "WorldState.collect"
+counters nodes=8 edges=13 frames=0
+node 0 entry=285 character
+node 1 call=291 character
+node 2 call=294 character with p292  name "persistent"
+node 3 for-each:list:object=30 character
+node 4 cast:30:232 character
+node 5 call=234 character
+node 6 call=236 character
+node 7 call=271 character
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 3.body -> 4.enter
+edge 4 4.next -> 5.enter
+edge 5 5.next -> 6.enter
+edge 6 6.next -> 7.enter
+edge 7 1.p290 -> 2.target
+edge 8 2.p293 -> 3.in
+edge 9 3.item -> 4.value
+edge 10 4.result -> 5.target
+edge 11 4.result -> 6.target
+edge 12 5.p235 -> 7.p272
+edge 13 6.p237 -> 7.p273
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+end graph
+graph 25 "WorldState.apply"
+counters nodes=16 edges=23 frames=0
+node 0 entry=286 character
+node 1 call=291 character
+node 2 call=294 character with p292  name "persistent"
+node 3 for-each:list:object=30 character
+node 4 cast:30:232 character
+node 5 call=234 character
+node 6 get=267 character
+node 7 contains:map:string:struct=227 character
+node 8 branch character
+node 9 get=267 character
+node 10 element:map:string:struct=227 character
+node 11 call=238 character
+node 14 branch character
+node 15 do:error character with #0  string "world: a saved entry could not be restored"
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 3.body -> 4.enter
+edge 4 4.next -> 5.enter
+edge 5 5.next -> 8.enter
+edge 6 8.true -> 11.enter
+edge 7 1.p290 -> 2.target
+edge 8 2.p293 -> 3.in
+edge 9 3.item -> 4.value
+edge 10 4.result -> 5.target
+edge 11 6.value -> 7.value
+edge 12 5.p235 -> 7.key
+edge 13 7.result -> 8.condition
+edge 14 9.value -> 10.value
+edge 15 5.p235 -> 10.key
+edge 16 10.item -> 11.p239
+edge 17 4.result -> 11.target
+edge 21 11.next -> 14.enter
+edge 22 11.p240 -> 14.condition
+edge 23 14.false -> 15.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 14 377 1500
+place 15 527 1700
+end graph
+graph 26 "ScreenStack._ready"
+counters nodes=2 edges=1 frames=0
+node 0 entry=303 character
+node 1 call=289 character with p287  name "screen_stack" with p288  bool false
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 260 0
+end graph
+graph 27 "ScreenStack._process"
+counters nodes=59 edges=74 frames=0
+node 0 entry=307 character
+node 1 get=296 character
+node 2 length:list:object=225 character
+node 3 relate:equal:i64 character with right  i64 0
+node 4 branch character
+node 5 get=298 character
+node 6 relate:equal:i64 character with right  i64 0
+node 7 call=291 character
+node 8 get=328 character
+node 9 not character
+node 10 and character
+node 11 call=335 character with p332  name "pause" with p333  bool false
+node 12 and character
+node 13 branch character
+node 14 emit=302 character
+node 15 get=299 character
+node 16 call=327 character
+node 17 relate:equal:i64 character
+node 18 branch character
+node 19 get=296 character
+node 20 get=296 character
+node 21 length:list:object=225 character
+node 22 subtract-i64 character with right  i64 1
+node 23 element:list:object=225 character
+node 24 cast:225:233 character
+node 25 call=243 character
+node 26 branch character
+node 27 call=245 character
+node 28 same:string character with right  string ""
+node 29 not character
+node 30 branch character
+node 31 to-name:string character
+node 32 call=335 character with p333  bool false
+node 33 call=335 character with p332  name "ui_cancel" with p333  bool false
+node 34 call=335 character with p332  name "pause" with p333  bool false
+node 35 or character
+node 36 or character
+node 37 branch character
+node 38 call=322 character
+node 39 call=335 character with p332  name "ui_cancel" with p333  bool false
+node 40 call=335 character with p332  name "pause" with p333  bool false
+node 41 or character
+node 42 or character with right  bool false
+node 43 branch character
+node 44 call=322 character
+node 45 call=335 character with p332  name "ui_cancel" with p333  bool false
+node 46 call=335 character with p332  name "pause" with p333  bool false
+node 47 or character
+node 48 branch character
+node 49 call=322 character
+node 50 get=368 character
+node 51 same:string character
+node 52 branch character
+node 53 set=369 character
+node 54 set=368 character
+node 55 get=369 character
+edge 1 0.next -> 4.enter
+edge 2 4.true -> 13.enter
+edge 3 13.true -> 14.enter
+edge 4 4.false -> 18.enter
+edge 5 18.false -> 24.enter
+edge 6 24.next -> 25.enter
+edge 7 25.next -> 26.enter
+edge 8 26.true -> 27.enter
+edge 9 27.next -> 30.enter
+edge 12 30.false -> 43.enter
+edge 14 24.false -> 48.enter
+edge 16 1.value -> 2.value
+edge 17 2.result -> 3.left
+edge 18 3.result -> 4.condition
+edge 19 5.value -> 6.left
+edge 20 7.p290 -> 8.target
+edge 21 8.value -> 9.value
+edge 22 6.result -> 10.left
+edge 23 9.result -> 10.right
+edge 24 10.result -> 12.left
+edge 25 11.p334 -> 12.right
+edge 26 12.result -> 13.condition
+edge 27 15.value -> 17.left
+edge 28 16.p326 -> 17.right
+edge 29 17.result -> 18.condition
+edge 30 20.value -> 21.value
+edge 31 21.result -> 22.left
+edge 32 19.value -> 23.value
+edge 33 22.result -> 23.index
+edge 34 23.item -> 24.value
+edge 35 24.result -> 25.target
+edge 36 25.p244 -> 26.condition
+edge 37 24.result -> 27.target
+edge 38 27.p246 -> 28.left
+edge 39 28.result -> 29.value
+edge 40 29.result -> 30.condition
+edge 41 27.p246 -> 31.value
+edge 43 33.p334 -> 35.left
+edge 44 34.p334 -> 35.right
+edge 45 35.result -> 36.left
+edge 46 32.p334 -> 36.right
+edge 47 36.result -> 37.condition
+edge 48 39.p334 -> 41.left
+edge 49 40.p334 -> 41.right
+edge 50 41.result -> 42.left
+edge 51 42.result -> 43.condition
+edge 52 45.p334 -> 47.left
+edge 53 46.p334 -> 47.right
+edge 54 47.result -> 48.condition
+edge 55 27.p246 -> 51.left
+edge 56 50.value -> 51.right
+edge 57 51.result -> 52.condition
+edge 58 30.true -> 52.enter
+edge 59 52.true -> 37.enter
+edge 60 52.false -> 53.enter
+edge 61 31.result -> 53.value
+edge 62 53.next -> 54.enter
+edge 63 27.p246 -> 54.value
+edge 64 54.next -> 37.enter
+edge 65 55.value -> 32.p332
+edge 72 37.true -> 38.enter
+edge 73 43.true -> 44.enter
+edge 74 48.true -> 49.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 33 1300 720
+place 34 1560 720
+place 35 1820 720
+place 36 260 900
+place 37 520 900
+place 38 780 900
+place 39 1040 900
+place 40 1300 900
+place 41 1560 900
+place 42 1820 900
+place 43 260 1080
+place 44 520 1080
+place 45 780 1080
+place 46 1040 1080
+place 47 1300 1080
+place 48 1560 1080
+place 49 1820 1080
+place 50 0 2000
+place 51 260 2000
+place 52 520 2000
+place 53 780 2000
+place 54 1040 2000
+place 55 1300 2200
+end graph
+graph 28 "ScreenStack._physics_process"
+counters nodes=16 edges=15 frames=0
+node 0 entry=309 character
+node 1 get=298 character
+node 2 relate:greater:i64 character with right  i64 0
+node 3 branch character
+node 4 get=298 character
+node 5 subtract-i64 character with right  i64 1
+node 6 set=298 character
+node 7 get=298 character
+node 8 relate:equal:i64 character with right  i64 0
+node 9 get=296 character
+node 10 length:list:object=225 character
+node 11 relate:equal:i64 character with right  i64 0
+node 12 and character
+node 13 branch character
+node 14 call=291 character
+node 15 set=328 character with value  bool false
+edge 1 0.next -> 3.enter
+edge 2 3.true -> 6.enter
+edge 3 6.next -> 13.enter
+edge 4 13.true -> 15.enter
+edge 5 1.value -> 2.left
+edge 6 2.result -> 3.condition
+edge 7 4.value -> 5.left
+edge 8 5.result -> 6.value
+edge 9 7.value -> 8.left
+edge 10 9.value -> 10.value
+edge 11 10.result -> 11.left
+edge 12 8.result -> 12.left
+edge 13 11.result -> 12.right
+edge 14 12.result -> 13.condition
+edge 15 14.p290 -> 15.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+end graph
+graph 29 "ScreenStack.depth"
+counters nodes=4 edges=3 frames=0
+node 0 entry=310 character
+node 1 get=296 character
+node 2 length:list:object=225 character
+node 3 return=310 character
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.value
+edge 3 2.result -> 3.p311
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+end graph
+graph 30 "ScreenStack.is_open"
+counters nodes=5 edges=4 frames=0
+node 0 entry=312 character
+node 1 get=296 character
+node 2 length:list:object=225 character
+node 3 relate:greater:i64 character with right  i64 0
+node 4 return=312 character
+edge 1 0.next -> 4.enter
+edge 2 1.value -> 2.value
+edge 3 2.result -> 3.left
+edge 4 3.result -> 4.p313
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+end graph
+graph 31 "ScreenStack.top"
+counters nodes=7 edges=6 frames=0
+node 0 entry=314 character
+node 1 get=296 character
+node 2 get=296 character
+node 3 length:list:object=225 character
+node 4 subtract-i64 character with right  i64 1
+node 5 element:list:object=225 character
+node 6 return=314 character
+edge 1 0.next -> 6.enter
+edge 2 2.value -> 3.value
+edge 3 3.result -> 4.left
+edge 4 1.value -> 5.value
+edge 5 4.result -> 5.index
+edge 6 5.item -> 6.p315
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+end graph
+graph 32 "ScreenStack.push"
+counters nodes=42 edges=56 frames=0
+node 0 entry=316 character
+node 1 valid:225 character
+node 2 branch character
+node 3 return=316 character with p318  bool false
+node 4 get=296 character
+node 5 contains:list:object=225 character
+node 6 branch character
+node 7 return=316 character with p318  bool false
+node 8 get=296 character
+node 9 length:list:object=225 character
+node 10 relate:greater:i64 character with right  i64 0
+node 11 branch character
+node 12 get=296 character
+node 13 get=296 character
+node 14 length:list:object=225 character
+node 15 subtract-i64 character with right  i64 1
+node 16 element:list:object=225 character
+node 17 set=134 character with value  bool false
+node 18 call=145 character with p143  bool false
+node 19 get=296 character
+node 20 append:list:object=225 character
+node 21 set=296 character
+node 25 set=134 character with value  bool true
+node 26 set=298 character with value  i64 0
+node 27 call=327 character
+node 28 set=299 character
+node 29 call=291 character
+node 30 set=328 character with value  bool true
+node 31 cast:225:233 character
+node 32 call=241 character
+node 33 get=296 character
+node 34 length:list:object=225 character
+node 35 emit=300 character
+node 36 return=316 character with p318  bool true
+node 37 call=404 character
+node 38 call=406 character
+node 39 call=410 character with p408  name "return_focus"
+node 40 valid:225 character
+node 41 branch character
+edge 1 0.next -> 2.enter
+edge 2 2.false -> 3.enter
+edge 3 2.true -> 6.enter
+edge 4 6.true -> 7.enter
+edge 6 11.true -> 17.enter
+edge 7 17.next -> 18.enter
+edge 8 11.false -> 18.enter
+edge 9 18.next -> 21.enter
+edge 12 25.next -> 26.enter
+edge 13 26.next -> 28.enter
+edge 14 28.next -> 30.enter
+edge 15 30.next -> 31.enter
+edge 16 31.next -> 32.enter
+edge 17 32.next -> 35.enter
+edge 18 31.false -> 35.enter
+edge 19 35.next -> 36.enter
+edge 20 0.p317 -> 1.value
+edge 21 1.result -> 2.condition
+edge 22 4.value -> 5.value
+edge 23 0.p317 -> 5.item
+edge 24 5.result -> 6.condition
+edge 25 8.value -> 9.value
+edge 26 9.result -> 10.left
+edge 27 10.result -> 11.condition
+edge 28 13.value -> 14.value
+edge 29 14.result -> 15.left
+edge 30 12.value -> 16.value
+edge 31 15.result -> 16.index
+edge 32 16.item -> 17.target
+edge 33 0.p317 -> 18.p142
+edge 34 19.value -> 20.value
+edge 35 0.p317 -> 20.item
+edge 36 20.result -> 21.value
+edge 39 0.p317 -> 25.target
+edge 40 27.p326 -> 28.value
+edge 41 29.p290 -> 30.target
+edge 42 0.p317 -> 31.value
+edge 43 31.result -> 32.target
+edge 44 33.value -> 34.value
+edge 45 34.result -> 35.p301
+edge 47 21.next -> 25.enter
+edge 48 6.false -> 41.enter
+edge 49 37.p403 -> 38.target
+edge 50 38.p405 -> 40.value
+edge 51 40.result -> 41.condition
+edge 52 41.true -> 39.enter
+edge 53 0.p317 -> 39.target
+edge 54 38.p405 -> 39.p409
+edge 55 39.next -> 11.enter
+edge 56 41.false -> 11.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 33 1300 720
+place 34 1560 720
+place 35 1820 720
+place 36 260 900
+place 37 0 0
+place 38 0 0
+place 39 0 0
+place 40 0 0
+place 41 0 0
+end graph
+graph 33 "ScreenStack.open"
+counters nodes=39 edges=60 frames=0
+node 0 entry=319 character
+node 4 get=296 character
+node 5 length:list:object=225 character
+node 6 relate:greater:i64 character with right  i64 0
+node 9 same:string character
+node 11 branch character
+node 12 get=296 character
+node 13 get=296 character
+node 14 length:list:object=225 character
+node 15 subtract-i64 character with right  i64 1
+node 16 element:list:object=225 character
+node 17 return=319 character
+node 18 call=175 character with p172  string ""
+node 19 cast:94:33 character
+node 20 call=185 character
+node 21 cast:30:225 character
+node 22 call=316 character
+node 29 return=319 character
+node 30 call=137 character
+node 31 get=329 character
+node 32 return=319 character
+node 37 get=370 character
+node 38 branch character
+edge 1 0.next -> 11.enter
+edge 3 11.false -> 18.enter
+edge 4 18.next -> 19.enter
+edge 5 19.next -> 20.enter
+edge 6 20.next -> 21.enter
+edge 7 21.next -> 22.enter
+edge 10 21.false -> 30.enter
+edge 11 30.next -> 32.enter
+edge 12 19.false -> 32.enter
+edge 15 4.value -> 5.value
+edge 16 5.result -> 6.left
+edge 20 0.p320 -> 9.right
+edge 24 13.value -> 14.value
+edge 25 14.result -> 15.left
+edge 26 12.value -> 16.value
+edge 27 15.result -> 16.index
+edge 28 16.item -> 17.p321
+edge 29 0.p320 -> 18.p171
+edge 30 18.p174 -> 19.value
+edge 31 19.result -> 20.target
+edge 32 20.p184 -> 21.value
+edge 33 21.result -> 22.p317
+edge 40 21.result -> 29.p321
+edge 41 20.p184 -> 30.target
+edge 42 31.value -> 32.p321
+edge 53 6.result -> 11.condition
+edge 54 16.item -> 37.target
+edge 55 37.value -> 9.left
+edge 56 11.true -> 38.enter
+edge 57 9.result -> 38.condition
+edge 58 38.true -> 17.enter
+edge 59 38.false -> 18.enter
+edge 60 22.next -> 29.enter
+layout
+place 0 80 120
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 9 520 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 37 600 460
+place 38 900 200
+end graph
+graph 34 "ScreenStack.pop"
+counters nodes=61 edges=77 frames=0
+node 0 entry=322 character
+node 1 get=296 character
+node 2 length:list:object=225 character
+node 3 relate:equal:i64 character with right  i64 0
+node 4 branch character
+node 5 return=322 character with p323  bool false
+node 6 get=296 character
+node 7 get=296 character
+node 8 length:list:object=225 character
+node 9 subtract-i64 character with right  i64 1
+node 10 element:list:object=225 character
+node 11 set=330 character
+node 18 get=296 character
+node 19 get=296 character
+node 20 length:list:object=225 character
+node 21 subtract-i64 character with right  i64 1
+node 22 remove:list:object=225 character
+node 23 set=296 character
+node 24 get=330 character
+node 25 cast:225:233 character
+node 26 call=242 character
+node 27 get=330 character
+node 28 call=136 character
+node 29 get=330 character
+node 30 call=137 character
+node 31 get=296 character
+node 32 length:list:object=225 character
+node 33 relate:greater:i64 character with right  i64 0
+node 34 branch character
+node 35 get=296 character
+node 36 get=296 character
+node 37 length:list:object=225 character
+node 38 subtract-i64 character with right  i64 1
+node 39 element:list:object=225 character
+node 40 set=134 character with value  bool true
+node 41 row=265 character with value  string "rpg"
+node 42 break=247 character
+node 43 set=298 character
+node 44 get=296 character
+node 45 length:list:object=225 character
+node 46 emit=300 character
+node 47 return=322 character with p323  bool true
+node 48 call=413 character with p411  name "return_focus"
+node 49 call=417 character with p414  name "return_focus"
+node 50 get=330 character
+node 51 branch character
+node 52 valid:225 character
+node 53 branch character
+node 54 call=419 character
+node 55 branch character
+node 56 call=421 character
+node 57 call=423 character
+node 58 valid:225 character
+node 59 branch character
+node 60 call=421 character
+edge 1 0.next -> 4.enter
+edge 2 4.true -> 5.enter
+edge 3 4.false -> 11.enter
+edge 6 23.next -> 25.enter
+edge 7 25.next -> 26.enter
+edge 8 26.next -> 28.enter
+edge 9 25.false -> 28.enter
+edge 10 28.next -> 30.enter
+edge 11 30.next -> 34.enter
+edge 12 34.true -> 40.enter
+edge 13 34.false -> 43.enter
+edge 15 43.next -> 46.enter
+edge 16 46.next -> 47.enter
+edge 17 1.value -> 2.value
+edge 18 2.result -> 3.left
+edge 19 3.result -> 4.condition
+edge 20 7.value -> 8.value
+edge 21 8.result -> 9.left
+edge 22 6.value -> 10.value
+edge 23 9.result -> 10.index
+edge 24 10.item -> 11.value
+edge 30 19.value -> 20.value
+edge 31 20.result -> 21.left
+edge 32 18.value -> 22.value
+edge 33 21.result -> 22.index
+edge 34 22.result -> 23.value
+edge 35 24.value -> 25.value
+edge 36 25.result -> 26.target
+edge 37 27.value -> 28.p135
+edge 38 29.value -> 30.target
+edge 39 31.value -> 32.value
+edge 40 32.result -> 33.left
+edge 41 33.result -> 34.condition
+edge 42 36.value -> 37.value
+edge 43 37.result -> 38.left
+edge 44 35.value -> 39.value
+edge 45 38.result -> 39.index
+edge 46 39.item -> 40.target
+edge 47 41.result -> 42.value
+edge 48 42.p264 -> 43.value
+edge 49 44.value -> 45.value
+edge 50 45.result -> 46.p301
+edge 52 11.next -> 23.enter
+edge 53 40.next -> 51.enter
+edge 54 50.value -> 48.target
+edge 55 48.p412 -> 51.condition
+edge 56 50.value -> 49.target
+edge 57 49.p416 -> 52.value
+edge 58 52.result -> 53.condition
+edge 59 51.true -> 53.enter
+edge 60 53.true -> 55.enter
+edge 61 49.p416 -> 54.target
+edge 62 54.p418 -> 55.condition
+edge 63 55.true -> 56.enter
+edge 64 49.p416 -> 56.target
+edge 66 51.false -> 59.enter
+edge 67 53.false -> 59.enter
+edge 68 55.false -> 59.enter
+edge 69 39.item -> 57.target
+edge 70 57.p422 -> 58.value
+edge 71 58.result -> 59.condition
+edge 72 59.true -> 60.enter
+edge 73 57.p422 -> 60.target
+edge 74 56.next -> 46.enter
+edge 75 60.next -> 46.enter
+edge 76 59.false -> 46.enter
+edge 77 57.p422 -> 49.p415
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 33 1300 720
+place 34 1560 720
+place 35 1820 720
+place 36 260 900
+place 37 520 900
+place 38 780 900
+place 39 1040 900
+place 40 1300 900
+place 41 1560 900
+place 42 1820 900
+place 43 260 1080
+place 44 520 1080
+place 45 780 1080
+place 46 1040 1080
+place 47 1300 1080
+place 48 0 0
+place 49 0 0
+place 50 0 0
+place 51 0 0
+place 52 0 0
+place 53 0 0
+place 54 0 0
+place 55 0 0
+place 56 0 0
+place 57 0 0
+place 58 0 0
+place 59 0 0
+place 60 0 0
+end graph
+graph 35 "ScreenStack.clear"
+counters nodes=6 edges=5 frames=0
+node 0 entry=324 character
+node 1 get=296 character
+node 2 length:list:object=225 character
+node 3 relate:greater:i64 character with right  i64 0
+node 4 while character
+node 5 call=322 character
+edge 1 0.next -> 4.enter
+edge 2 4.body -> 5.enter
+edge 3 1.value -> 2.value
+edge 4 2.result -> 3.left
+edge 5 3.result -> 4.condition
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+end graph
+graph 36 "LevelDirector.leave_level"
+counters nodes=11 edges=12 frames=0
+node 0 entry=337 character
+node 1 get=336 character
+node 2 get=55 character
+node 3 valid:1 character
+node 4 not character
+node 5 or character
+node 6 branch character
+node 7 call=291 character
+node 8 call=344 character with p342  name "world_state"
+node 9 cast:30:266 character
+node 10 call=285 character
+edge 1 0.next -> 6.enter
+edge 2 6.false -> 8.enter
+edge 3 8.next -> 9.enter
+edge 4 9.next -> 10.enter
+edge 5 2.value -> 3.value
+edge 6 3.result -> 4.value
+edge 7 1.value -> 5.left
+edge 8 4.result -> 5.right
+edge 9 5.result -> 6.condition
+edge 10 7.p290 -> 8.target
+edge 11 8.p343 -> 9.value
+edge 12 9.result -> 10.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+end graph
+graph 37 "LevelDirector.enter_level"
+counters nodes=10 edges=12 frames=0
+node 0 entry=338 character
+node 1 set=336 character with value  bool false
+node 2 call=291 character
+node 3 call=344 character with p342  name "world_state"
+node 4 cast:30:266 character
+node 5 get=56 character
+node 6 call=347 character
+node 7 call=349 character
+node 8 set=268 character
+node 9 call=286 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 3.enter
+edge 3 3.next -> 4.enter
+edge 4 4.next -> 8.enter
+edge 5 8.next -> 9.enter
+edge 6 2.p290 -> 3.target
+edge 7 3.p343 -> 4.value
+edge 8 5.value -> 6.target
+edge 9 6.p346 -> 7.target
+edge 10 7.p348 -> 8.value
+edge 11 4.result -> 8.target
+edge 12 4.result -> 9.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+end graph
+graph 38 "LevelDirector.restore_travel"
+counters nodes=5 edges=6 frames=0
+node 0 entry=339 character
+node 1 get=57 character
+node 2 branch character
+node 3 set=336 character with value  bool true
+node 4 call=80 character
+edge 1 0.next -> 2.enter
+edge 2 2.false -> 3.enter
+edge 3 3.next -> 4.enter
+edge 4 1.value -> 2.condition
+edge 5 0.p340 -> 4.p81
+edge 6 0.p341 -> 4.p82
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+end graph
+graph 42 "save_key"
+counters nodes=11 edges=14 frames=0
+node 0 entry=362 character
+node 1 call=366 character
+node 2 call=291 character
+node 3 call=344 character with p342  name "world_state"
+node 4 cast:30:266 character
+node 5 get=268 character
+node 6 show:name character
+node 7 concatenate:string character with right  string "/"
+node 8 concatenate:string character
+node 9 return=362 character
+node 10 fail character with message  string "world: no WorldState is in the tree, so no save key can be built"
+edge 1 0.p363 -> 2.target
+edge 2 0.p363 -> 1.target
+edge 3 2.p290 -> 3.target
+edge 4 0.next -> 3.enter
+edge 5 3.next -> 4.enter
+edge 6 3.p343 -> 4.value
+edge 7 4.result -> 5.target
+edge 8 1.p365 -> 6.value
+edge 9 5.value -> 7.left
+edge 10 7.result -> 8.left
+edge 11 6.result -> 8.right
+edge 12 4.next -> 9.enter
+edge 13 8.result -> 9.p364
+edge 14 4.false -> 10.enter
+layout
+place 0 80 120
+place 1 450 350
+place 2 200 200
+place 3 450 0
+place 4 700 0
+place 5 900 200
+place 6 700 350
+place 7 1100 200
+place 8 1300 250
+place 9 1500 0
+place 10 900 400
+end graph
+end document

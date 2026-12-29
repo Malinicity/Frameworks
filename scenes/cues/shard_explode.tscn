@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/anim/shard_explosion.tscn" id="1_rlm3e"]
+
+[node name="ShardExplodeCue" type="CueNotify"]
+destroy_delay = 0.34
+
+[node name="Fx" type="Node2D" parent="."]
+z_index = 5
+
+[node name="Sprite2D" type="Sprite2D" parent="Fx"]
+texture_filter = 1
+region_enabled = true
+
+[node name="Anim" parent="." instance=ExtResource("1_rlm3e")]
+root_node = NodePath("../Fx")
+autoplay = &"vfx_shardexplosion"

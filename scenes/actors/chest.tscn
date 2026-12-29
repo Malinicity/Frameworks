@@ -1,0 +1,120 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" uid="uid://j0r51ixfaur4" path="res://assets/images/generated/decorations/animated_decorations/chest/chest_1.png" id="1_4xu71"]
+[ext_resource type="Texture2D" uid="uid://b0l066plnlwo5" path="res://assets/images/generated/decorations/animated_decorations/chest/chest_2.png" id="2_7efg1"]
+[ext_resource type="Texture2D" uid="uid://ctqy0luwa7nop" path="res://assets/images/generated/decorations/animated_decorations/chest/chest_3.png" id="3_dgp75"]
+[ext_resource type="Texture2D" uid="uid://bkhjw6kj0e8ce" path="res://assets/images/generated/decorations/animated_decorations/chest/chest_4.png" id="4_t6n0d"]
+[ext_resource type="Texture2D" uid="uid://uuw6h1y53idy" path="res://assets/images/generated/decorations/animated_decorations/chest/chest_5.png" id="5_acj3a"]
+
+[sub_resource type="Animation" id="Animation_sk6so"]
+resource_name = "chestide"
+length = 0.016666668
+loop_mode = 1
+step = 0.016666668
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [ExtResource("1_4xu71")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [Rect2(0, 0, 37, 22)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_km154"]
+resource_name = "chestopen"
+length = 0.41666666
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("1_4xu71"), ExtResource("2_7efg1"), ExtResource("3_dgp75"), ExtResource("4_t6n0d"), ExtResource("5_acj3a")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 37, 22), Rect2(0, 0, 37, 22), Rect2(0, 0, 37, 22), Rect2(0, 0, 37, 22), Rect2(0, 0, 37, 22)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_24ypv"]
+_data = {
+&"chestide": SubResource("Animation_sk6so"),
+&"chestopen": SubResource("Animation_km154")
+}
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_2ku5w"]
+radius = 24.0
+
+[node name="Chest" type="Chest"]
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+texture_filter = 1
+position = Vector2(0, -22)
+scale = Vector2(2, 2)
+texture = ExtResource("1_4xu71")
+region_enabled = true
+region_rect = Rect2(0, 0, 37, 22)
+
+[node name="Anim" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("AnimationLibrary_24ypv")
+
+[node name="Area" type="Area2D" parent="."]
+collision_layer = 8
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape2D" parent="Area"]
+position = Vector2(0, -16)
+shape = SubResource("CircleShape2D_2ku5w")

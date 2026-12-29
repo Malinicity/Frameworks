@@ -1,0 +1,76 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" uid="uid://d328j7cogr1jw" path="res://assets/images/generated/characters/slime/slime_idle_0.png" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/anim/slime.tscn" id="2_2xiyh"]
+[ext_resource type="PackedScene" path="res://scenes/ui/status_badge.tscn" id="3"]
+
+[node name="SlimeMedium" type="Slime"]
+enemy_id = "slime_medium"
+z_index = 3
+collision_layer = 4
+collision_mask = 129
+
+[node name="Asc" type="AbilitySystemComponent" parent="."]
+process_callback = 1
+
+[node name="Pipeline" type="DamagePipeline" parent="."]
+
+[node name="Status" type="StatusView" parent="."]
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 4
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape2D" parent="Hurtbox"]
+
+[node name="Body" type="CollisionShape2D" parent="."]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Sprite2D" type="Sprite2D" parent="Visual"]
+texture_filter = 1
+position = Vector2(0, -5)
+scale = Vector2(-1.8, 1.8)
+texture = ExtResource("1")
+region_enabled = true
+region_rect = Rect2(0, 0, 32, 25)
+
+[node name="AnimationPlayer" parent="Visual" instance=ExtResource("2_2xiyh")]
+
+[node name="FloorProbe" type="RayCast2D" parent="."]
+collision_mask = 129
+
+[node name="WallProbe" type="RayCast2D" parent="."]
+collision_mask = 129
+
+[node name="Sight" type="RayCast2D" parent="."]
+collision_mask = 129
+
+[node name="Vision" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape2D" parent="Vision"]
+
+[node name="Strike" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape2D" parent="Strike"]
+
+[node name="Runner" type="StateTreeRunner" parent="."]
+tree_name = "enemy_common"
+auto_start = false
+auto_tick = false
+process_callback = 1
+
+[node name="Warning" type="ColorRect" parent="."]
+visible = false
+offset_left = -4.0
+offset_top = -40.0
+offset_right = 4.0
+offset_bottom = -32.0
+mouse_filter = 2
+color = Color(1, 0.9, 0, 1)
+
+[node name="Badge" parent="." instance=ExtResource("3")]

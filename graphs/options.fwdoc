@@ -1,0 +1,1925 @@
+frameworks-document 20
+catalog core 1
+document 9f09d4161225607d4b3f488febab720c
+graphs next=21
+symbols next=654
+library "Options"
+variable 148 class=137 mutable "page" enum=559 @560
+variable 149 class=137 mutable "rows" object=98 null
+variable 150 class=137 mutable "settings" object=0 null
+variable 151 class=137 mutable "first" object=144 null
+variable 152 class=137 mutable "last" object=144 null
+variable 153 class=137 mutable "entries" list:object=144 [ ]
+variable 154 class=137 mutable "note" object=96 null
+variable 155 class=137 mutable "waiting" string ""
+variable 156 class=137 mutable "waiting_pad" bool false
+variable 157 class=137 mutable "captured" i64 0
+variable 158 class=144 mutable "menu" object=137 null
+variable 159 class=144 mutable "kind" enum=563 @564
+variable 160 class=144 mutable "id" string ""
+variable 161 class=144 mutable "pad" bool false
+function 138 graph=1 owner=137
+end function
+function 139 graph=2 owner=137
+end function
+function 141 graph=3 owner=137
+output 140 "can" bool false
+end function
+function 143 graph=4 owner=137
+output 142 "action" string ""
+end function
+function 165 graph=6 owner=137
+input 166 "which" enum=559 @560
+end function
+function 167 graph=7 owner=137
+input 168 "parent" object=106 none
+input 169 "sort" enum=563 @564
+input 170 "key" string ""
+input 171 "gamepad" bool false
+output 172 "entry" object=144 none
+end function
+function 173 graph=8 owner=137
+input 174 "holder" object=106 none
+input 175 "text" string ""
+output 176 "label" object=96 none
+end function
+function 177 graph=9 owner=137
+end function
+function 178 graph=10 owner=137
+input 179 "entry" object=144 none
+end function
+function 180 graph=11 owner=137
+input 181 "entry" object=144 none
+input 182 "direction" i64 0
+end function
+function 183 graph=12 owner=137
+end function
+function 184 graph=13 owner=137
+input 185 "message" string ""
+end function
+function 186 graph=14
+input 187 "from" object=106 none
+input 188 "which" enum=559 @560
+end function
+function 189 graph=15 owner=144
+end function
+function 193 graph=16 owner=137 overrides=191
+input 192 "event" object=94 none
+end function
+function 196 graph=17 owner=144 overrides=195
+end function
+function 200 graph=18 owner=144 overrides=198
+input 199 "event" object=94 none
+end function
+function 523 graph=19 owner=137
+end function
+function 524 graph=20 owner=144
+end function
+struct 4 "OptionRow" document=3903c796c8d59212f9ca95733e491660 symbol=9
+field 5 "id" string "" origin=10
+field 6 "label" string "" origin=11
+field 7 "bus" string "" origin=12
+field 8 "min" i64 0 origin=13
+field 9 "max" i64 0 origin=14
+field 10 "step" i64 0 origin=15
+field 11 "standard" i64 0 origin=16
+field 12 "names" list:string [ ] origin=17
+field 13 "suffix" string "" origin=18
+end struct
+struct 15 "ActionRow" document=3903c796c8d59212f9ca95733e491660 symbol=19
+field 16 "action" string "" origin=20
+field 17 "label" string "" origin=21
+end struct
+struct 145 "CreditLine" version=2
+field 146 "line" string ""
+end struct
+struct 590 "BindingSave" document=3903c796c8d59212f9ca95733e491660 symbol=3
+field 591 "action" string "" origin=4
+field 592 "kind" i64 0 origin=428
+field 593 "key" enum=283 @284 origin=429
+field 594 "mouse" enum=569 @570 origin=430
+field 595 "button" enum=479 @480 origin=431
+field 596 "axis" enum=580 @581 origin=432
+field 597 "sign" f64 0 origin=433
+end struct
+struct 598 "SettingsData" document=3903c796c8d59212f9ca95733e491660 symbol=6
+field 599 "values" map:string:i64 [ ] origin=7
+field 600 "bindings" list:struct=590 [ ] origin=8
+field 601 "rebound" list:string [ ] origin=434
+end struct
+enum 201 "Node.InternalMode" next=0 native
+case 202 0 "INTERNAL_MODE_DISABLED"
+case 203 1 "INTERNAL_MODE_FRONT"
+case 204 2 "INTERNAL_MODE_BACK"
+end enum
+enum 214 "Control.LayoutPreset" next=0 native
+case 215 0 "PRESET_TOP_LEFT"
+case 216 1 "PRESET_TOP_RIGHT"
+case 217 2 "PRESET_BOTTOM_LEFT"
+case 218 3 "PRESET_BOTTOM_RIGHT"
+case 219 4 "PRESET_CENTER_LEFT"
+case 220 5 "PRESET_CENTER_TOP"
+case 221 6 "PRESET_CENTER_RIGHT"
+case 222 7 "PRESET_CENTER_BOTTOM"
+case 223 8 "PRESET_CENTER"
+case 224 9 "PRESET_LEFT_WIDE"
+case 225 10 "PRESET_TOP_WIDE"
+case 226 11 "PRESET_RIGHT_WIDE"
+case 227 12 "PRESET_BOTTOM_WIDE"
+case 228 13 "PRESET_VCENTER_WIDE"
+case 229 14 "PRESET_HCENTER_WIDE"
+case 230 15 "PRESET_FULL_RECT"
+end enum
+enum 231 "Control.LayoutPresetMode" next=0 native
+case 232 0 "PRESET_MODE_MINSIZE"
+case 233 1 "PRESET_MODE_KEEP_WIDTH"
+case 234 2 "PRESET_MODE_KEEP_HEIGHT"
+case 235 3 "PRESET_MODE_KEEP_SIZE"
+end enum
+enum 255 "HorizontalAlignment" next=0 native
+case 256 0 "HORIZONTAL_ALIGNMENT_LEFT"
+case 257 1 "HORIZONTAL_ALIGNMENT_CENTER"
+case 258 2 "HORIZONTAL_ALIGNMENT_RIGHT"
+case 259 3 "HORIZONTAL_ALIGNMENT_FILL"
+end enum
+enum 261 "TextServer.AutowrapMode" next=0 native
+case 262 0 "AUTOWRAP_OFF"
+case 263 1 "AUTOWRAP_ARBITRARY"
+case 264 2 "AUTOWRAP_WORD"
+case 265 3 "AUTOWRAP_WORD_SMART"
+end enum
+enum 283 "Key" next=0 native
+case 284 0 "KEY_NONE"
+case 285 4194304 "KEY_SPECIAL"
+case 286 4194305 "KEY_ESCAPE"
+case 287 4194306 "KEY_TAB"
+case 288 4194307 "KEY_BACKTAB"
+case 289 4194308 "KEY_BACKSPACE"
+case 290 4194309 "KEY_ENTER"
+case 291 4194310 "KEY_KP_ENTER"
+case 292 4194311 "KEY_INSERT"
+case 293 4194312 "KEY_DELETE"
+case 294 4194313 "KEY_PAUSE"
+case 295 4194314 "KEY_PRINT"
+case 296 4194315 "KEY_SYSREQ"
+case 297 4194316 "KEY_CLEAR"
+case 298 4194317 "KEY_HOME"
+case 299 4194318 "KEY_END"
+case 300 4194319 "KEY_LEFT"
+case 301 4194320 "KEY_UP"
+case 302 4194321 "KEY_RIGHT"
+case 303 4194322 "KEY_DOWN"
+case 304 4194323 "KEY_PAGEUP"
+case 305 4194324 "KEY_PAGEDOWN"
+case 306 4194325 "KEY_SHIFT"
+case 307 4194326 "KEY_CTRL"
+case 308 4194327 "KEY_META"
+case 309 4194328 "KEY_ALT"
+case 310 4194329 "KEY_CAPSLOCK"
+case 311 4194330 "KEY_NUMLOCK"
+case 312 4194331 "KEY_SCROLLLOCK"
+case 313 4194332 "KEY_F1"
+case 314 4194333 "KEY_F2"
+case 315 4194334 "KEY_F3"
+case 316 4194335 "KEY_F4"
+case 317 4194336 "KEY_F5"
+case 318 4194337 "KEY_F6"
+case 319 4194338 "KEY_F7"
+case 320 4194339 "KEY_F8"
+case 321 4194340 "KEY_F9"
+case 322 4194341 "KEY_F10"
+case 323 4194342 "KEY_F11"
+case 324 4194343 "KEY_F12"
+case 325 4194344 "KEY_F13"
+case 326 4194345 "KEY_F14"
+case 327 4194346 "KEY_F15"
+case 328 4194347 "KEY_F16"
+case 329 4194348 "KEY_F17"
+case 330 4194349 "KEY_F18"
+case 331 4194350 "KEY_F19"
+case 332 4194351 "KEY_F20"
+case 333 4194352 "KEY_F21"
+case 334 4194353 "KEY_F22"
+case 335 4194354 "KEY_F23"
+case 336 4194355 "KEY_F24"
+case 337 4194356 "KEY_F25"
+case 338 4194357 "KEY_F26"
+case 339 4194358 "KEY_F27"
+case 340 4194359 "KEY_F28"
+case 341 4194360 "KEY_F29"
+case 342 4194361 "KEY_F30"
+case 343 4194362 "KEY_F31"
+case 344 4194363 "KEY_F32"
+case 345 4194364 "KEY_F33"
+case 346 4194365 "KEY_F34"
+case 347 4194366 "KEY_F35"
+case 348 4194433 "KEY_KP_MULTIPLY"
+case 349 4194434 "KEY_KP_DIVIDE"
+case 350 4194435 "KEY_KP_SUBTRACT"
+case 351 4194436 "KEY_KP_PERIOD"
+case 352 4194437 "KEY_KP_ADD"
+case 353 4194438 "KEY_KP_0"
+case 354 4194439 "KEY_KP_1"
+case 355 4194440 "KEY_KP_2"
+case 356 4194441 "KEY_KP_3"
+case 357 4194442 "KEY_KP_4"
+case 358 4194443 "KEY_KP_5"
+case 359 4194444 "KEY_KP_6"
+case 360 4194445 "KEY_KP_7"
+case 361 4194446 "KEY_KP_8"
+case 362 4194447 "KEY_KP_9"
+case 363 4194370 "KEY_MENU"
+case 364 4194371 "KEY_HYPER"
+case 365 4194373 "KEY_HELP"
+case 366 4194376 "KEY_BACK"
+case 367 4194377 "KEY_FORWARD"
+case 368 4194378 "KEY_STOP"
+case 369 4194379 "KEY_REFRESH"
+case 370 4194380 "KEY_VOLUMEDOWN"
+case 371 4194381 "KEY_VOLUMEMUTE"
+case 372 4194382 "KEY_VOLUMEUP"
+case 373 4194388 "KEY_MEDIAPLAY"
+case 374 4194389 "KEY_MEDIASTOP"
+case 375 4194390 "KEY_MEDIAPREVIOUS"
+case 376 4194391 "KEY_MEDIANEXT"
+case 377 4194392 "KEY_MEDIARECORD"
+case 378 4194393 "KEY_HOMEPAGE"
+case 379 4194394 "KEY_FAVORITES"
+case 380 4194395 "KEY_SEARCH"
+case 381 4194396 "KEY_STANDBY"
+case 382 4194397 "KEY_OPENURL"
+case 383 4194398 "KEY_LAUNCHMAIL"
+case 384 4194399 "KEY_LAUNCHMEDIA"
+case 385 4194400 "KEY_LAUNCH0"
+case 386 4194401 "KEY_LAUNCH1"
+case 387 4194402 "KEY_LAUNCH2"
+case 388 4194403 "KEY_LAUNCH3"
+case 389 4194404 "KEY_LAUNCH4"
+case 390 4194405 "KEY_LAUNCH5"
+case 391 4194406 "KEY_LAUNCH6"
+case 392 4194407 "KEY_LAUNCH7"
+case 393 4194408 "KEY_LAUNCH8"
+case 394 4194409 "KEY_LAUNCH9"
+case 395 4194410 "KEY_LAUNCHA"
+case 396 4194411 "KEY_LAUNCHB"
+case 397 4194412 "KEY_LAUNCHC"
+case 398 4194413 "KEY_LAUNCHD"
+case 399 4194414 "KEY_LAUNCHE"
+case 400 4194415 "KEY_LAUNCHF"
+case 401 4194416 "KEY_GLOBE"
+case 402 4194417 "KEY_KEYBOARD"
+case 403 4194418 "KEY_JIS_EISU"
+case 404 4194419 "KEY_JIS_KANA"
+case 405 8388607 "KEY_UNKNOWN"
+case 406 32 "KEY_SPACE"
+case 407 33 "KEY_EXCLAM"
+case 408 34 "KEY_QUOTEDBL"
+case 409 35 "KEY_NUMBERSIGN"
+case 410 36 "KEY_DOLLAR"
+case 411 37 "KEY_PERCENT"
+case 412 38 "KEY_AMPERSAND"
+case 413 39 "KEY_APOSTROPHE"
+case 414 40 "KEY_PARENLEFT"
+case 415 41 "KEY_PARENRIGHT"
+case 416 42 "KEY_ASTERISK"
+case 417 43 "KEY_PLUS"
+case 418 44 "KEY_COMMA"
+case 419 45 "KEY_MINUS"
+case 420 46 "KEY_PERIOD"
+case 421 47 "KEY_SLASH"
+case 422 48 "KEY_0"
+case 423 49 "KEY_1"
+case 424 50 "KEY_2"
+case 425 51 "KEY_3"
+case 426 52 "KEY_4"
+case 427 53 "KEY_5"
+case 428 54 "KEY_6"
+case 429 55 "KEY_7"
+case 430 56 "KEY_8"
+case 431 57 "KEY_9"
+case 432 58 "KEY_COLON"
+case 433 59 "KEY_SEMICOLON"
+case 434 60 "KEY_LESS"
+case 435 61 "KEY_EQUAL"
+case 436 62 "KEY_GREATER"
+case 437 63 "KEY_QUESTION"
+case 438 64 "KEY_AT"
+case 439 65 "KEY_A"
+case 440 66 "KEY_B"
+case 441 67 "KEY_C"
+case 442 68 "KEY_D"
+case 443 69 "KEY_E"
+case 444 70 "KEY_F"
+case 445 71 "KEY_G"
+case 446 72 "KEY_H"
+case 447 73 "KEY_I"
+case 448 74 "KEY_J"
+case 449 75 "KEY_K"
+case 450 76 "KEY_L"
+case 451 77 "KEY_M"
+case 452 78 "KEY_N"
+case 453 79 "KEY_O"
+case 454 80 "KEY_P"
+case 455 81 "KEY_Q"
+case 456 82 "KEY_R"
+case 457 83 "KEY_S"
+case 458 84 "KEY_T"
+case 459 85 "KEY_U"
+case 460 86 "KEY_V"
+case 461 87 "KEY_W"
+case 462 88 "KEY_X"
+case 463 89 "KEY_Y"
+case 464 90 "KEY_Z"
+case 465 91 "KEY_BRACKETLEFT"
+case 466 92 "KEY_BACKSLASH"
+case 467 93 "KEY_BRACKETRIGHT"
+case 468 94 "KEY_ASCIICIRCUM"
+case 469 95 "KEY_UNDERSCORE"
+case 470 96 "KEY_QUOTELEFT"
+case 471 123 "KEY_BRACELEFT"
+case 472 124 "KEY_BAR"
+case 473 125 "KEY_BRACERIGHT"
+case 474 126 "KEY_ASCIITILDE"
+case 475 165 "KEY_YEN"
+case 476 167 "KEY_SECTION"
+end enum
+enum 479 "JoyButton" next=0 native
+case 480 -1 "JOY_BUTTON_INVALID"
+case 481 0 "JOY_BUTTON_A"
+case 482 1 "JOY_BUTTON_B"
+case 483 2 "JOY_BUTTON_X"
+case 484 3 "JOY_BUTTON_Y"
+case 485 4 "JOY_BUTTON_BACK"
+case 486 5 "JOY_BUTTON_GUIDE"
+case 487 6 "JOY_BUTTON_START"
+case 488 7 "JOY_BUTTON_LEFT_STICK"
+case 489 8 "JOY_BUTTON_RIGHT_STICK"
+case 490 9 "JOY_BUTTON_LEFT_SHOULDER"
+case 491 10 "JOY_BUTTON_RIGHT_SHOULDER"
+case 492 11 "JOY_BUTTON_DPAD_UP"
+case 493 12 "JOY_BUTTON_DPAD_DOWN"
+case 494 13 "JOY_BUTTON_DPAD_LEFT"
+case 495 14 "JOY_BUTTON_DPAD_RIGHT"
+case 496 15 "JOY_BUTTON_MISC1"
+case 497 16 "JOY_BUTTON_PADDLE1"
+case 498 17 "JOY_BUTTON_PADDLE2"
+case 499 18 "JOY_BUTTON_PADDLE3"
+case 500 19 "JOY_BUTTON_PADDLE4"
+case 501 20 "JOY_BUTTON_TOUCHPAD"
+case 502 21 "JOY_BUTTON_MISC2"
+case 503 22 "JOY_BUTTON_MISC3"
+case 504 23 "JOY_BUTTON_MISC4"
+case 505 24 "JOY_BUTTON_MISC5"
+case 506 25 "JOY_BUTTON_MISC6"
+case 507 26 "JOY_BUTTON_SDL_MAX"
+case 508 128 "JOY_BUTTON_MAX"
+end enum
+enum 559 "OptionsPage" next=3
+case 560 0 "Options"
+case 561 1 "Controls"
+case 562 2 "Credits"
+end enum
+enum 563 "OptionKind" next=5
+case 564 0 "Option"
+case 565 1 "Controls"
+case 566 2 "Bind"
+case 567 3 "Reset"
+case 568 4 "Back"
+end enum
+enum 569 "MouseButton" next=0 native
+case 570 0 "MOUSE_BUTTON_NONE"
+case 571 1 "MOUSE_BUTTON_LEFT"
+case 572 2 "MOUSE_BUTTON_RIGHT"
+case 573 3 "MOUSE_BUTTON_MIDDLE"
+case 574 4 "MOUSE_BUTTON_WHEEL_UP"
+case 575 5 "MOUSE_BUTTON_WHEEL_DOWN"
+case 576 6 "MOUSE_BUTTON_WHEEL_LEFT"
+case 577 7 "MOUSE_BUTTON_WHEEL_RIGHT"
+case 578 8 "MOUSE_BUTTON_XBUTTON1"
+case 579 9 "MOUSE_BUTTON_XBUTTON2"
+end enum
+enum 580 "JoyAxis" next=0 native
+case 581 -1 "JOY_AXIS_INVALID"
+case 582 0 "JOY_AXIS_LEFT_X"
+case 583 1 "JOY_AXIS_LEFT_Y"
+case 584 2 "JOY_AXIS_RIGHT_X"
+case 585 3 "JOY_AXIS_RIGHT_Y"
+case 586 4 "JOY_AXIS_TRIGGER_LEFT"
+case 587 5 "JOY_AXIS_TRIGGER_RIGHT"
+case 588 6 "JOY_AXIS_SDL_MAX"
+case 589 10 "JOY_AXIS_MAX"
+end enum
+enum 614 "ItemType" next=5 document=65369ea0dc2fb1da697105d5dba04d94 symbol=5
+case 615 0 "Material" origin=6
+case 616 1 "Weapon" origin=7
+case 617 2 "Armor" origin=8
+case 618 3 "Trinket" origin=9
+case 619 4 "Consumable" origin=10
+end enum
+class 137 "OptionsMenu" base=95
+implements 1
+class 144 "OptionEntry" base=97
+import 0 "GameSettings" document=3903c796c8d59212f9ca95733e491660 symbol=27 taken
+variable 19 document=3903c796c8d59212f9ca95733e491660 symbol=28 mutable "path" string "user://settings.save"
+variable 20 document=3903c796c8d59212f9ca95733e491660 symbol=29 mutable "values" map:string:i64 [ ]
+variable 21 document=3903c796c8d59212f9ca95733e491660 symbol=30 mutable "rebound" list:string [ ]
+variable 602 document=3903c796c8d59212f9ca95733e491660 symbol=31 mutable "loaded" struct=598 { }
+variable 603 document=3903c796c8d59212f9ca95733e491660 symbol=32 mutable "saving" list:struct=590 [ ]
+variable 22 document=3903c796c8d59212f9ca95733e491660 symbol=33 mutable "taken" string ""
+function 23 document=3903c796c8d59212f9ca95733e491660 symbol=34 "load_file"
+end function
+function 24 document=3903c796c8d59212f9ca95733e491660 symbol=35 "store"
+end function
+function 25 document=3903c796c8d59212f9ca95733e491660 symbol=36 "apply"
+input 37 26 "id" string ""
+end function
+function 27 document=3903c796c8d59212f9ca95733e491660 symbol=38 "apply_window"
+end function
+function 28 document=3903c796c8d59212f9ca95733e491660 symbol=39 "apply_text"
+end function
+function 29 document=3903c796c8d59212f9ca95733e491660 symbol=40 pure "value"
+input 41 30 "id" string ""
+output 42 31 "number" i64 0
+end function
+function 32 document=3903c796c8d59212f9ca95733e491660 symbol=43 pure "shake_enabled"
+output 44 33 "on" bool false
+end function
+function 34 document=3903c796c8d59212f9ca95733e491660 symbol=45 pure "flashes_enabled"
+output 46 35 "on" bool false
+end function
+function 36 document=3903c796c8d59212f9ca95733e491660 symbol=47 "text_of"
+input 48 37 "id" string ""
+output 49 38 "text" string ""
+end function
+function 39 document=3903c796c8d59212f9ca95733e491660 symbol=50 "step"
+input 51 40 "id" string ""
+input 52 41 "direction" i64 0
+end function
+function 109 document=3903c796c8d59212f9ca95733e491660 symbol=53 pure "is_pad"
+input 54 110 "event" object=94 none
+output 55 111 "pad" bool false
+end function
+function 112 document=3903c796c8d59212f9ca95733e491660 symbol=56 "events_of"
+input 57 113 "action" string ""
+input 58 114 "pad" bool false
+output 59 115 "events" list:object=94 [ ]
+end function
+function 116 document=3903c796c8d59212f9ca95733e491660 symbol=60 "event_name"
+input 61 117 "event" object=94 none
+output 62 118 "text" string ""
+end function
+function 42 document=3903c796c8d59212f9ca95733e491660 symbol=63 "binding_text"
+input 64 43 "action" string ""
+input 65 44 "pad" bool false
+output 66 45 "text" string ""
+end function
+function 119 document=3903c796c8d59212f9ca95733e491660 symbol=67 "clean_event"
+input 68 120 "event" object=94 none
+output 69 121 "clean" object=94 none
+end function
+function 122 document=3903c796c8d59212f9ca95733e491660 symbol=70 "rebind"
+input 71 123 "action" string ""
+input 72 124 "event" object=94 none
+output 73 125 "swapped" string ""
+end function
+function 46 document=3903c796c8d59212f9ca95733e491660 symbol=74 "reset_bindings"
+end function
+function 47 document=3903c796c8d59212f9ca95733e491660 symbol=427 "_ready"
+end function
+function 604 document=3903c796c8d59212f9ca95733e491660 symbol=435 "pack"
+input 436 605 "action" string ""
+input 437 606 "event" object=94 none
+output 438 607 "stored" struct=590 { }
+end function
+function 608 document=3903c796c8d59212f9ca95733e491660 symbol=439 "unpack"
+input 440 609 "stored" struct=590 { }
+output 441 610 "event" object=94 none
+end function
+end import
+import 1 "ModalScreen" document=65369ea0dc2fb1da697105d5dba04d94 symbol=96 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=96
+function 48 document=65369ea0dc2fb1da697105d5dba04d94 symbol=97 "screen_opened"
+end function
+function 49 document=65369ea0dc2fb1da697105d5dba04d94 symbol=98 "screen_closed"
+end function
+function 50 document=65369ea0dc2fb1da697105d5dba04d94 symbol=99 "can_cancel"
+output 100 51 "can" bool false
+end function
+function 52 document=65369ea0dc2fb1da697105d5dba04d94 symbol=101 "close_action"
+output 102 53 "action" string ""
+end function
+end import
+import 2 "ScreenStack" document=6e02c488f361775533de7740148d0b58 symbol=295 taken
+engine "Control"
+engine "CanvasItem"
+engine "Node"
+engine "Object"
+variable 126 document=6e02c488f361775533de7740148d0b58 symbol=296 mutable "screens" list:object=95 [ ]
+variable 54 document=6e02c488f361775533de7740148d0b58 symbol=298 mutable "resume_left" i64 0
+variable 55 document=6e02c488f361775533de7740148d0b58 symbol=299 mutable "pushed_frame" i64 0
+variable 127 document=6e02c488f361775533de7740148d0b58 symbol=329 mutable "unloaded" object=95 null
+variable 128 document=6e02c488f361775533de7740148d0b58 symbol=330 mutable "leaving" object=95 null
+function 56 document=6e02c488f361775533de7740148d0b58 symbol=303 "_ready"
+end function
+function 57 document=6e02c488f361775533de7740148d0b58 symbol=307 "_process"
+input 306 58 "delta" f64 0
+end function
+function 59 document=6e02c488f361775533de7740148d0b58 symbol=309 "_physics_process"
+input 308 60 "delta" f64 0
+end function
+function 61 document=6e02c488f361775533de7740148d0b58 symbol=310 pure "depth"
+output 311 62 "count" i64 0
+end function
+function 63 document=6e02c488f361775533de7740148d0b58 symbol=312 pure "is_open"
+output 313 64 "shown" bool false
+end function
+function 129 document=6e02c488f361775533de7740148d0b58 symbol=314 pure "top"
+output 315 130 "screen" object=95 none
+end function
+function 131 document=6e02c488f361775533de7740148d0b58 symbol=316 "push"
+input 317 132 "screen" object=95 none
+output 318 133 "pushed" bool false
+end function
+function 134 document=6e02c488f361775533de7740148d0b58 symbol=319 "open"
+input 320 135 "path" string ""
+output 321 136 "screen" object=95 none
+end function
+function 65 document=6e02c488f361775533de7740148d0b58 symbol=322 "pop"
+output 323 66 "popped" bool false
+end function
+function 67 document=6e02c488f361775533de7740148d0b58 symbol=324 "clear"
+end function
+signal 68 document=6e02c488f361775533de7740148d0b58 symbol=300 "changed"
+input 301 69 "depth" i64 0
+end signal
+signal 70 document=6e02c488f361775533de7740148d0b58 symbol=302 "pause_asked"
+end signal
+end import
+import 527 "UiKit" document=ca59b83d4231c0a91da7c3444efe95f6 library taken
+function 528 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=75 "player_of"
+input 76 529 "from" object=106 none
+output 77 530 "player" object=106 none
+end function
+function 531 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=83 "say"
+input 84 532 "screen" object=106 none
+input 85 533 "text" string ""
+end function
+function 534 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=86 "trade_text"
+input 87 535 "from" object=106 none
+input 88 536 "code" i64 0
+output 89 537 "text" string ""
+end function
+function 538 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=90 "title_of"
+input 91 539 "from" object=106 none
+input 92 540 "item_name" string ""
+output 93 541 "title" string ""
+end function
+function 542 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=97 "alt_held"
+output 98 543 "held" bool false
+end function
+function 544 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=99 "close_screen"
+input 100 545 "from" object=106 none
+end function
+function 622 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=110 "cell_rect"
+input 111 623 "grid" object=611 none
+input 112 624 "index" i64 0
+output 113 625 "area" rect2 ( 0 0 0 0 )
+end function
+function 626 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=209 "kind_word"
+input 210 627 "from" object=106 none
+input 211 628 "kind" enum=614 none
+output 212 629 "word" string ""
+end function
+function 630 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=213 "compare_line"
+input 402 631 "from" object=106 none
+input 403 632 "service" object=620 none
+input 404 633 "item_name" string ""
+output 405 634 "line" string ""
+end function
+function 546 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=220 "price_line"
+input 221 547 "from" object=106 none
+input 222 548 "label" string ""
+input 223 549 "gold" i64 0
+output 224 550 "line" string ""
+end function
+function 635 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=416 "player_parts"
+input 417 636 "screen" object=106 none
+output 418 637 "player" object=106 none
+output 419 638 "bag" object=612 none
+output 420 639 "asc" object=613 none
+output 421 640 "service" object=620 none
+output 422 641 "found" bool false
+end function
+function 642 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=426 "make_tip"
+input 427 643 "screen" object=106 none
+output 428 644 "tip" object=621 none
+end function
+function 645 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=430 "focus_item"
+input 431 646 "tip" object=621 none
+input 432 647 "screen" object=106 none
+input 433 648 "service" object=620 none
+input 434 649 "held" object=612 none
+input 435 650 "index" i64 0
+input 436 651 "grid" object=611 none
+input 437 652 "buying" bool false
+input 438 653 "selling" bool false
+end function
+function 551 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=487 "mark_rarity"
+input 488 552 "target" object=95 none
+input 489 553 "item_name" name ""
+end function
+function 554 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=490 "ui_sound"
+input 491 555 "from" object=106 none
+input 492 556 "id" name ""
+end function
+function 557 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=575 "nav_sound"
+input 576 558 "from" object=106 none
+end function
+end import
+import 620 "InventoryService" document=931a5232d60d882e0717c0a572310322 symbol=7
+import 621 "ItemTip" document=ca59b83d4231c0a91da7c3444efe95f6 symbol=114
+table 14 "Options" of=4 document=3903c796c8d59212f9ca95733e491660 symbol=24
+end table
+table 18 "Actions" of=15 document=3903c796c8d59212f9ca95733e491660 symbol=25
+end table
+table 147 "Credits" of=145
+row "c1" struct=145 { 146 string "Graphics and sounds: Alex Dev" }
+row "c2" struct=145 { 146 string "Creator of the course game RPG New" }
+row "c3" struct=145 { 146 string "Interface frames: PIPOSCHPATZ (CC BY 4.0)" }
+row "c4" struct=145 { 146 string "Icons: Matt Firth (shikashipx) and game-icons.net" }
+row "c5" struct=145 { 146 string "Sound effects and music: Leohpaz (Minifantasy Dungeon Audio Pack, RPG Essentials SFX Free)" }
+row "c6" struct=145 { 146 string "Music (CC0, OpenGameArt): The Fun Run, Insect Factory, Squashin' Bugs" }
+row "c7" struct=145 { 146 string "Ambience (CC0, OpenGameArt): Loopable Dungeon Ambience, Dark Cavern Ambient, Dungeon Ambience" }
+row "c8" struct=145 { 146 string "Fonts: The Nerko One Project Authors and The Syne Project Authors (SIL OFL 1.1)" }
+row "c9" struct=145 { 146 string "Made with Frameworks and Godot Engine" }
+end table
+native 94 class counted "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+function 275 revision=12352420699146156355 pure "is_action_pressed"
+input 271 271 "action" name ""
+input 272 272 "allow_echo" bool false optional
+input 273 273 "exact_match" bool false optional
+output 274 274 "result" bool false
+end function
+end native
+native 95 class "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 198 revision=10842872661348429399 virtual "_gui_input"
+input 197 197 "event" object=94 none required
+end function
+function 239 revision=8664449723368138767 "set_anchors_and_offsets_preset"
+input 236 236 "preset" enum=214 none
+input 237 237 "resize_mode" enum=231 @232 optional
+input 238 238 "margin" i64 0 i32 optional
+end function
+variable 240 revision=5233520174592968033 mutable single index=0 "offset_left" "get_offset" "set_offset" f64 0
+variable 241 revision=3884487462019556347 mutable single index=2 "offset_right" "get_offset" "set_offset" f64 0
+variable 242 revision=11802340167982037605 mutable single index=1 "offset_top" "get_offset" "set_offset" f64 0
+variable 243 revision=8204113449670524384 mutable single index=3 "offset_bottom" "get_offset" "set_offset" f64 0
+variable 244 revision=18436296045676695433 mutable "theme_type_variation" "get_theme_type_variation" "set_theme_type_variation" name ""
+variable 245 revision=11288190789691424845 mutable "custom_minimum_size" "get_custom_minimum_size" "set_custom_minimum_size" vector2 ( 0 0 )
+variable 246 revision=2383948410858064189 mutable flags "size_flags_horizontal" "get_h_size_flags" "set_h_size_flags" i64 0
+variable 247 revision=14427181824780384169 mutable flags "size_flags_vertical" "get_v_size_flags" "set_v_size_flags" i64 0
+function 249 revision=7167197599170756736 "grab_focus"
+input 248 248 "hide_focus" bool false optional
+end function
+function 270 revision=15214756988088226165 "accept_event"
+end function
+signal 526 revision=6530006842023578389 "focus_entered"
+end signal
+end native
+native 96 class "Label"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 254 revision=5191575881123329058 mutable "text" "get_text" "set_text" string ""
+variable 260 revision=1252518381499604562 mutable "horizontal_alignment" "get_horizontal_alignment" "set_horizontal_alignment" enum=255 none
+variable 266 revision=3266191383816521500 mutable "autowrap_mode" "get_autowrap_mode" "set_autowrap_mode" enum=261 none
+end native
+native 97 class "Button"
+ancestor "BaseButton"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 267 revision=5191575881123329058 mutable "text" "get_text" "set_text" string ""
+variable 268 revision=9406981847370251731 mutable "clip_text" "get_clip_text" "set_clip_text" bool false
+end native
+native 98 class "VBoxContainer"
+ancestor "BoxContainer"
+ancestor "Container"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 99 class "HBoxContainer"
+ancestor "BoxContainer"
+ancestor "Container"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 100 class "ScrollContainer"
+ancestor "Container"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 269 revision=2767232407265570066 mutable "follow_focus" "is_following_focus" "set_follow_focus" bool false
+end native
+native 101 class "ColorRect"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 253 revision=10816739292325534428 mutable "color" "get_color" "set_color" color ( 0 0 0 1 )
+end native
+native 102 class counted "InputEventKey"
+ancestor "InputEventWithModifiers"
+ancestor "InputEventFromWindow"
+ancestor "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+variable 281 revision=6363025154409152662 mutable "pressed" "is_pressed" "set_pressed" bool false
+variable 282 revision=11454122986026123412 mutable "echo" "is_echo" "set_echo" bool false
+variable 477 revision=14115185958502083184 mutable "physical_keycode" "get_physical_keycode" "set_physical_keycode" enum=283 none
+end native
+native 103 class counted "InputEventMouseButton"
+ancestor "InputEventMouse"
+ancestor "InputEventWithModifiers"
+ancestor "InputEventFromWindow"
+ancestor "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+variable 511 revision=6363025154409152662 mutable "pressed" "is_pressed" "set_pressed" bool false
+end native
+native 104 class counted "InputEventJoypadButton"
+ancestor "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+variable 478 revision=6363025154409152662 mutable "pressed" "is_pressed" "set_pressed" bool false
+variable 509 revision=5365570298519647763 mutable "button_index" "get_button_index" "set_button_index" enum=479 none
+end native
+native 105 class counted "InputEventJoypadMotion"
+ancestor "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+variable 510 revision=5592085288996958996 mutable single "axis_value" "get_axis_value" "set_axis_value" f64 0
+end native
+native 106 class "Node"
+ancestor "Object"
+function 191 revision=11677794552688067907 virtual "_input"
+input 190 190 "event" object=94 none required
+end function
+function 208 revision=5540005163254110405 "add_child"
+input 205 205 "node" object=106 none required
+input 206 206 "force_readable_name" bool false optional
+input 207 207 "internal" enum=201 @202 optional
+end function
+function 210 revision=4813322188633476242 pure "get_tree"
+output 209 209 "result" object=107 none
+end function
+function 516 revision=8994761394394881562 pure "get_viewport"
+output 515 515 "result" object=108 none
+end function
+end native
+native 107 class "SceneTree"
+ancestor "MainLoop"
+ancestor "Object"
+function 213 revision=4341465477243667072 "get_first_node_in_group"
+input 211 211 "group" name ""
+output 212 212 "result" object=106 none
+end function
+end native
+native 108 class "Viewport"
+ancestor "Node"
+ancestor "Object"
+function 517 revision=13128503600277384323 "set_input_as_handled"
+end function
+end native
+native 194 class "BaseButton"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 195 revision=5851580930141214020 virtual "_pressed"
+end function
+end native
+native 250 class "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 252 revision=1780207158617169508 pure "is_visible_in_tree"
+output 251 251 "result" bool false
+end function
+signal 525 revision=4859804175140159583 "visibility_changed"
+end signal
+end native
+native 276 singleton "Input"
+ancestor "Object"
+function 280 revision=10723485044623718590 pure "is_action_just_pressed"
+input 277 277 "action" name ""
+input 278 278 "exact_match" bool false optional
+output 279 279 "result" bool false
+end function
+end native
+native 512 singleton "Engine"
+ancestor "Object"
+function 514 revision=6455966094144229006 pure "get_process_frames"
+output 513 513 "result" i64 0 u64
+end function
+end native
+native 518 class "Object"
+function 522 revision=16042628876366826087 pure "tr"
+input 519 519 "message" name ""
+input 520 520 "context" name "" optional
+output 521 521 "result" string ""
+end function
+end native
+native 611 script "ItemGrid" "" "" "Control"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 612 script "ItemBag" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+end native
+native 613 script "AbilitySystemComponent" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+end native
+graph 0 "Event Graph"
+counters nodes=35 edges=0 frames=0
+layout
+end graph
+graph 4 "OptionsMenu.close_action"
+counters nodes=3 edges=1 frames=0
+node 0 entry=143 character
+node 2 return=143 character with p142  string ""
+edge 1 0.next -> 2.enter
+layout
+place 0 80 120
+place 2 0 0
+end graph
+graph 3 "OptionsMenu.can_cancel"
+counters nodes=10 edges=8 frames=0
+node 0 entry=141 character
+node 2 return=141 character
+node 3 get=155 character
+node 4 same:string character
+node 5 call=514 character
+node 6 get=157 character
+node 7 add-i64 character with right  i64 1
+node 8 relate:greater:i64 character
+node 9 and character
+edge 1 0.next -> 2.enter
+edge 2 3.value -> 4.left
+edge 3 6.value -> 7.left
+edge 4 5.p513 -> 8.left
+edge 5 7.result -> 8.right
+edge 6 4.result -> 9.left
+edge 7 8.result -> 9.right
+edge 8 9.result -> 2.p140
+layout
+place 0 80 120
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+end graph
+graph 2 "OptionsMenu.screen_closed"
+counters nodes=8 edges=8 frames=0
+node 0 entry=139 character
+node 1 call=280 character with p277  name "ui_cancel"
+node 2 call=280 character with p277  name "pause"
+node 3 or character
+node 4 branch character
+node 5 this:137 character
+node 7 call=554 character with p556  name "ui_cancel"
+edge 1 1.p279 -> 3.left
+edge 2 2.p279 -> 3.right
+edge 3 0.next -> 4.enter
+edge 4 3.result -> 4.condition
+edge 7 4.true -> 7.enter
+edge 8 5.value -> 7.p555
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 7 1400 240
+end graph
+graph 1 "OptionsMenu.screen_opened"
+counters nodes=2 edges=1 frames=0
+node 0 entry=138 character
+node 1 call=183 character
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 0 0
+end graph
+graph 6 "OptionsMenu.build"
+counters nodes=69 edges=123 frames=0
+node 0 entry=165 character
+node 1 set=148 character
+node 2 call=210 character
+node 3 call=213 character with p211  name "settings"
+node 4 cast:106:0 character
+node 5 set=150 character
+node 6 do:error character with #0  string "Menus: there is no GameSettings in group settings."
+node 7 call=239 character with p236  enum=214 @230
+node 8 do:create:101 character
+node 9 call=208 character
+node 10 set=253 character with value  color ( 0.02 0.02 0.06 0.92 )
+node 11 call=239 character with p236  enum=214 @230
+node 12 do:create:98 character
+node 13 call=208 character
+node 14 call=239 character with p236  enum=214 @230
+node 15 set=240 character with value  f64 140
+node 16 set=241 character with value  f64 -140
+node 17 set=242 character with value  f64 10
+node 18 set=243 character with value  f64 -10
+node 20 call=173 character
+node 21 set=244 character with value  name "Title"
+node 22 do:create:100 character
+node 23 set=247 character with value  i64 3
+node 24 set=269 character with value  bool true
+node 25 call=208 character
+node 26 do:create:98 character
+node 27 set=246 character with value  i64 3
+node 28 call=208 character
+node 29 set=149 character
+node 30 call=173 character with p175  string ""
+node 31 set=154 character
+node 32 select:string character with true  string "Options"
+node 33 select:string character with true  string "Controls" with false  string "Credits"
+node 37 rows=14 character
+node 38 for-each:list:string character
+node 39 call=167 character with p169  enum=563 @564
+node 40 call=167 character with p169  enum=563 @565
+node 41 do:create:99 character
+node 42 call=208 character
+node 43 call=173 character with p175  string "Action"
+node 44 call=173 character with p175  string "Keyboard and mouse"
+node 45 call=173 character with p175  string "Gamepad"
+node 46 rows=18 character
+node 47 for-each:list:string character
+node 48 row=18 character
+node 49 break=15 character
+node 50 do:create:99 character
+node 51 call=208 character
+node 52 call=173 character
+node 53 call=167 character with p169  enum=563 @566
+node 54 call=167 character with p169  enum=563 @566 with p171  bool true
+node 55 call=167 character with p169  enum=563 @567
+node 56 rows=147 character
+node 57 for-each:list:string character
+node 58 row=147 character
+node 59 break=145 character
+node 60 call=173 character
+node 61 call=167 character with p169  enum=563 @568
+node 62 call=177 character
+node 63 get=149 character
+node 64 get=154 character
+node 65 set=254 character with value  string "Select a binding to change it."
+node 66 same:enum=559 character with right  enum=559 @561
+node 67 same:enum=559 character with right  enum=559 @560
+node 68 switch=559 character
+edge 1 0.next -> 1.enter
+edge 3 2.p209 -> 3.target
+edge 4 1.next -> 3.enter
+edge 5 3.next -> 4.enter
+edge 6 3.p212 -> 4.value
+edge 7 4.next -> 5.enter
+edge 8 4.result -> 5.value
+edge 9 4.false -> 6.enter
+edge 10 5.next -> 7.enter
+edge 11 7.next -> 8.enter
+edge 12 8.next -> 9.enter
+edge 13 8.#0 -> 9.p205
+edge 14 9.next -> 10.enter
+edge 15 8.#0 -> 10.target
+edge 16 10.next -> 11.enter
+edge 17 8.#0 -> 11.target
+edge 18 11.next -> 12.enter
+edge 19 12.next -> 13.enter
+edge 20 12.#0 -> 13.p205
+edge 21 13.next -> 14.enter
+edge 22 12.#0 -> 14.target
+edge 23 14.next -> 15.enter
+edge 24 12.#0 -> 15.target
+edge 25 15.next -> 16.enter
+edge 26 12.#0 -> 16.target
+edge 27 16.next -> 17.enter
+edge 28 12.#0 -> 17.target
+edge 29 17.next -> 18.enter
+edge 30 12.#0 -> 18.target
+edge 35 33.result -> 32.false
+edge 36 18.next -> 20.enter
+edge 37 12.#0 -> 20.p174
+edge 38 32.result -> 20.p175
+edge 39 20.next -> 21.enter
+edge 40 20.p176 -> 21.target
+edge 41 21.next -> 22.enter
+edge 42 22.next -> 23.enter
+edge 43 22.#0 -> 23.target
+edge 44 23.next -> 24.enter
+edge 45 22.#0 -> 24.target
+edge 46 24.next -> 25.enter
+edge 47 12.#0 -> 25.target
+edge 48 22.#0 -> 25.p205
+edge 49 25.next -> 26.enter
+edge 50 26.next -> 27.enter
+edge 51 26.#0 -> 27.target
+edge 52 27.next -> 28.enter
+edge 53 22.#0 -> 28.target
+edge 54 26.#0 -> 28.p205
+edge 55 28.next -> 29.enter
+edge 56 26.#0 -> 29.value
+edge 57 29.next -> 30.enter
+edge 58 12.#0 -> 30.p174
+edge 59 30.next -> 31.enter
+edge 60 30.p176 -> 31.value
+edge 64 37.result -> 38.in
+edge 65 38.body -> 39.enter
+edge 66 63.value -> 39.p168
+edge 67 38.item -> 39.p170
+edge 68 38.completed -> 40.enter
+edge 69 63.value -> 40.p168
+edge 70 40.next -> 61.enter
+edge 72 41.next -> 42.enter
+edge 73 63.value -> 42.target
+edge 74 41.#0 -> 42.p205
+edge 75 42.next -> 43.enter
+edge 76 41.#0 -> 43.p174
+edge 77 43.next -> 44.enter
+edge 78 41.#0 -> 44.p174
+edge 79 44.next -> 45.enter
+edge 80 41.#0 -> 45.p174
+edge 81 45.next -> 47.enter
+edge 82 46.result -> 47.in
+edge 83 47.item -> 48.value
+edge 84 48.result -> 49.value
+edge 85 47.body -> 50.enter
+edge 86 50.next -> 51.enter
+edge 87 63.value -> 51.target
+edge 88 50.#0 -> 51.p205
+edge 89 51.next -> 52.enter
+edge 90 50.#0 -> 52.p174
+edge 91 49.p17 -> 52.p175
+edge 92 52.next -> 53.enter
+edge 93 50.#0 -> 53.p168
+edge 94 49.p16 -> 53.p170
+edge 95 53.next -> 54.enter
+edge 96 50.#0 -> 54.p168
+edge 97 49.p16 -> 54.p170
+edge 98 47.completed -> 55.enter
+edge 99 63.value -> 55.p168
+edge 102 56.result -> 57.in
+edge 103 57.item -> 58.value
+edge 104 58.result -> 59.value
+edge 105 57.body -> 60.enter
+edge 106 63.value -> 60.p174
+edge 107 59.p146 -> 60.p175
+edge 108 57.completed -> 61.enter
+edge 109 63.value -> 61.p168
+edge 110 61.next -> 62.enter
+edge 111 64.value -> 65.target
+edge 112 55.next -> 65.enter
+edge 113 65.next -> 61.enter
+edge 114 0.p166 -> 66.left
+edge 115 0.p166 -> 67.left
+edge 116 66.result -> 33.condition
+edge 117 67.result -> 32.condition
+edge 118 31.next -> 68.enter
+edge 119 0.p166 -> 68.value
+edge 120 68.p560 -> 38.enter
+edge 121 68.p561 -> 41.enter
+edge 122 68.p562 -> 57.enter
+edge 123 0.p166 -> 1.value
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+place 11 0 0
+place 12 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 20 0 0
+place 21 0 0
+place 22 0 0
+place 23 0 0
+place 24 0 0
+place 25 0 0
+place 26 0 0
+place 27 0 0
+place 28 0 0
+place 29 0 0
+place 30 0 0
+place 31 0 0
+place 32 0 0
+place 33 0 0
+place 37 0 0
+place 38 0 0
+place 39 0 0
+place 40 0 0
+place 41 0 0
+place 42 0 0
+place 43 0 0
+place 44 0 0
+place 45 0 0
+place 46 0 0
+place 47 0 0
+place 48 0 0
+place 49 0 0
+place 50 0 0
+place 51 0 0
+place 52 0 0
+place 53 0 0
+place 54 0 0
+place 55 0 0
+place 56 0 0
+place 57 0 0
+place 58 0 0
+place 59 0 0
+place 60 0 0
+place 61 0 0
+place 62 0 0
+place 63 0 0
+place 64 0 0
+place 65 0 0
+place 66 1000 1000
+place 67 1000 1100
+place 68 1400 1000
+end graph
+graph 7 "OptionsMenu.add_entry"
+counters nodes=23 edges=51 frames=0
+node 0 entry=167 character
+node 1 do:create:144 character
+node 2 this:137 character
+node 3 set=158 character
+node 4 set=159 character
+node 5 set=160 character
+node 6 set=161 character
+node 7 set=268 character with value  bool true
+node 8 set=246 character with value  i64 3
+node 10 set=267 character with value  string "Controls"
+node 11 set=267 character with value  string "Back"
+node 12 set=267 character with value  string "Reset to defaults"
+node 13 call=208 character
+node 14 get=153 character
+node 15 append:list:object=144 character
+node 16 set=153 character
+node 17 get=151 character
+node 18 valid:144 character
+node 19 branch character
+node 20 set=151 character
+node 21 return=167 character
+node 22 switch=563 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 3.enter
+edge 3 3.next -> 4.enter
+edge 4 4.next -> 5.enter
+edge 5 5.next -> 6.enter
+edge 6 6.next -> 7.enter
+edge 7 7.next -> 8.enter
+edge 9 1.#0 -> 3.target
+edge 10 2.value -> 3.value
+edge 11 1.#0 -> 4.target
+edge 13 1.#0 -> 5.target
+edge 14 0.p170 -> 5.value
+edge 15 1.#0 -> 6.target
+edge 16 0.p171 -> 6.value
+edge 17 1.#0 -> 7.target
+edge 18 1.#0 -> 8.target
+edge 23 1.#0 -> 10.target
+edge 24 1.#0 -> 11.target
+edge 25 1.#0 -> 12.target
+edge 26 10.next -> 13.enter
+edge 27 11.next -> 13.enter
+edge 28 12.next -> 13.enter
+edge 30 0.p168 -> 13.target
+edge 31 1.#0 -> 13.p205
+edge 32 13.next -> 16.enter
+edge 33 14.value -> 15.value
+edge 34 1.#0 -> 15.item
+edge 35 15.result -> 16.value
+edge 36 16.next -> 19.enter
+edge 37 17.value -> 18.value
+edge 38 18.result -> 19.condition
+edge 39 19.false -> 20.enter
+edge 40 1.#0 -> 20.value
+edge 41 20.next -> 21.enter
+edge 42 19.true -> 21.enter
+edge 43 1.#0 -> 21.p172
+edge 44 8.next -> 22.enter
+edge 45 0.p169 -> 22.value
+edge 46 22.p564 -> 13.enter
+edge 47 22.p565 -> 10.enter
+edge 48 22.p566 -> 13.enter
+edge 49 22.p567 -> 12.enter
+edge 50 22.p568 -> 11.enter
+edge 51 0.p169 -> 4.value
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 10 0 0
+place 11 0 0
+place 12 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 19 0 0
+place 20 0 0
+place 21 0 0
+place 22 1400 600
+end graph
+graph 8 "OptionsMenu.add_label"
+counters nodes=8 edges=15 frames=0
+node 0 entry=173 character
+node 1 do:create:96 character
+node 2 set=254 character
+node 3 set=260 character with value  enum=255 @257
+node 4 set=266 character with value  enum=261 @265
+node 5 set=246 character with value  i64 3
+node 6 call=208 character
+node 7 return=173 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+edge 3 2.next -> 3.enter
+edge 4 3.next -> 4.enter
+edge 5 4.next -> 5.enter
+edge 6 5.next -> 6.enter
+edge 7 6.next -> 7.enter
+edge 8 0.p175 -> 2.value
+edge 9 1.#0 -> 2.target
+edge 10 1.#0 -> 3.target
+edge 11 1.#0 -> 4.target
+edge 12 1.#0 -> 5.target
+edge 13 0.p174 -> 6.target
+edge 14 1.#0 -> 6.p205
+edge 15 1.#0 -> 7.p176
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+end graph
+graph 9 "OptionsMenu.refresh"
+counters nodes=4 edges=4 frames=0
+node 0 entry=177 character
+node 1 get=153 character
+node 2 for-each:list:object=144 character
+node 3 call=189 character
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.in
+edge 3 2.body -> 3.enter
+edge 4 2.item -> 3.target
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+end graph
+graph 10 "OptionsMenu.chosen"
+counters nodes=34 edges=63 frames=0
+node 0 entry=178 character
+node 1 get=159 character
+node 2 get=160 character
+node 3 get=161 character
+node 4 get=150 character
+node 5 this:137 character
+node 7 call=39 character with p41  i64 1
+node 9 call=177 character
+node 11 call=186 character with p188  enum=559 @561
+node 13 call=210 character
+node 14 call=213 character with p211  name "screen_stack"
+node 15 cast:106:2 character
+node 16 call=65 character
+node 17 do:error character with #0  string "Menus: the game scene has no ScreenStack in group screen_stack."
+node 18 call=46 character
+node 20 call=184 character with p185  string "Controls reset."
+node 21 set=155 character
+node 22 set=156 character
+node 24 get=154 character
+node 25 select:string character with true  string "Press a button or move a stick (Start cancels)" with false  string "Press a key or mouse button (Esc cancels)"
+node 26 set=254 character
+node 27 call=177 character
+node 28 call=554 character with p556  name "ui_confirm"
+node 29 call=554 character with p556  name "ui_confirm"
+node 30 call=554 character with p556  name "ui_cancel"
+node 31 call=554 character with p556  name "ui_confirm"
+node 32 call=554 character with p556  name "ui_confirm"
+node 33 switch=563 character
+edge 2 0.p179 -> 1.target
+edge 3 0.p179 -> 2.target
+edge 4 0.p179 -> 3.target
+edge 7 4.value -> 7.target
+edge 8 2.value -> 7.p40
+edge 15 5.value -> 11.p187
+edge 18 5.value -> 13.target
+edge 19 13.p209 -> 14.target
+edge 21 14.next -> 15.enter
+edge 22 14.p212 -> 15.value
+edge 23 15.next -> 16.enter
+edge 24 15.result -> 16.target
+edge 25 15.false -> 17.enter
+edge 27 4.value -> 18.target
+edge 32 2.value -> 21.value
+edge 33 21.next -> 22.enter
+edge 34 3.value -> 22.value
+edge 38 24.value -> 26.target
+edge 39 3.value -> 25.condition
+edge 40 25.result -> 26.value
+edge 41 26.next -> 27.enter
+edge 42 7.next -> 28.enter
+edge 43 5.value -> 28.p555
+edge 44 28.next -> 9.enter
+edge 46 5.value -> 29.p555
+edge 47 29.next -> 11.enter
+edge 49 5.value -> 30.p555
+edge 50 30.next -> 14.enter
+edge 51 18.next -> 31.enter
+edge 52 5.value -> 31.p555
+edge 53 31.next -> 20.enter
+edge 54 22.next -> 32.enter
+edge 55 5.value -> 32.p555
+edge 56 32.next -> 26.enter
+edge 57 0.next -> 33.enter
+edge 58 1.value -> 33.value
+edge 59 33.p564 -> 7.enter
+edge 60 33.p565 -> 29.enter
+edge 61 33.p566 -> 21.enter
+edge 62 33.p567 -> 18.enter
+edge 63 33.p568 -> 30.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 7 0 0
+place 9 0 0
+place 11 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 20 0 0
+place 21 0 0
+place 22 0 0
+place 24 0 0
+place 25 0 0
+place 26 0 0
+place 27 0 0
+place 28 1400 320
+place 29 1400 400
+place 30 1400 480
+place 31 1400 760
+place 32 1400 920
+place 33 300 -300
+end graph
+graph 11 "OptionsMenu.stepped"
+counters nodes=8 edges=11 frames=0
+node 0 entry=180 character
+node 1 get=160 character
+node 2 get=150 character
+node 3 call=39 character
+node 4 this:137 character
+node 6 call=177 character
+node 7 call=554 character with p556  name "ui_confirm"
+edge 1 0.next -> 3.enter
+edge 2 0.p181 -> 1.target
+edge 3 2.value -> 3.target
+edge 4 1.value -> 3.p40
+edge 5 0.p182 -> 3.p41
+edge 9 3.next -> 7.enter
+edge 10 4.value -> 7.p555
+edge 11 7.next -> 6.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 6 0 0
+place 7 1400 200
+end graph
+graph 12 "OptionsMenu.focus_entry"
+counters nodes=11 edges=12 frames=0
+node 0 entry=183 character
+node 1 call=252 character
+node 2 branch character
+node 3 get=152 character
+node 4 valid:144 character
+node 5 branch character
+node 6 call=249 character
+node 7 get=151 character
+node 8 valid:144 character
+node 9 branch character
+node 10 call=249 character
+edge 1 0.next -> 2.enter
+edge 2 1.p251 -> 2.condition
+edge 3 2.true -> 5.enter
+edge 4 3.value -> 4.value
+edge 5 4.result -> 5.condition
+edge 6 5.true -> 6.enter
+edge 7 3.value -> 6.target
+edge 8 5.false -> 9.enter
+edge 9 7.value -> 8.value
+edge 10 8.result -> 9.condition
+edge 11 9.true -> 10.enter
+edge 12 7.value -> 10.target
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+end graph
+graph 13 "OptionsMenu.end_capture"
+counters nodes=7 edges=7 frames=0
+node 0 entry=184 character
+node 1 set=155 character with value  string ""
+node 2 call=514 character
+node 3 set=157 character
+node 4 get=154 character
+node 5 set=254 character
+node 6 call=177 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 3.enter
+edge 3 2.p513 -> 3.value
+edge 4 3.next -> 5.enter
+edge 5 4.value -> 5.target
+edge 6 0.p185 -> 5.value
+edge 7 5.next -> 6.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+end graph
+graph 14 "open_page"
+counters nodes=9 edges=16 frames=0
+node 0 entry=186 character
+node 1 call=210 character
+node 2 call=213 character with p211  name "screen_stack"
+node 3 cast:106:2 character
+node 4 do:create:137 character
+node 5 call=131 character
+node 6 call=165 character
+node 7 call=183 character
+node 8 do:error character with #0  string "Menus: the game scene has no ScreenStack in group screen_stack."
+edge 1 0.p187 -> 1.target
+edge 2 1.p209 -> 2.target
+edge 3 0.next -> 2.enter
+edge 4 2.next -> 3.enter
+edge 5 2.p212 -> 3.value
+edge 6 3.next -> 4.enter
+edge 7 3.false -> 8.enter
+edge 8 4.next -> 5.enter
+edge 9 3.result -> 5.target
+edge 10 4.#0 -> 5.p132
+edge 11 5.next -> 6.enter
+edge 12 4.#0 -> 6.target
+edge 14 6.next -> 7.enter
+edge 15 4.#0 -> 7.target
+edge 16 0.p188 -> 6.p166
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+end graph
+graph 15 "OptionEntry.update"
+counters nodes=26 edges=39 frames=0
+node 0 entry=189 character
+node 1 this:144 character
+node 2 get=159 character
+node 3 get=160 character
+node 4 get=158 character
+node 5 get=150 character
+node 7 row=14 character
+node 8 break=4 character
+node 9 to-name:string character
+node 10 call=522 character
+node 11 call=36 character
+node 12 concatenate:string character with right  string ": < "
+node 13 concatenate:string character
+node 14 concatenate:string character with right  string " >"
+node 15 set=267 character
+node 16 get=155 character
+node 17 get=156 character
+node 18 get=161 character
+node 19 same:string character
+node 20 same:bool character
+node 21 and character
+node 22 call=42 character
+node 23 select:string character with true  string "..."
+node 24 set=267 character
+node 25 switch=563 character
+edge 3 4.value -> 5.target
+edge 5 5.value -> 11.target
+edge 6 3.value -> 11.p37
+edge 7 3.value -> 7.value
+edge 8 7.result -> 8.value
+edge 9 8.p6 -> 9.value
+edge 10 9.result -> 10.p519
+edge 11 1.value -> 10.target
+edge 12 10.p521 -> 12.left
+edge 13 12.result -> 13.left
+edge 14 11.p38 -> 13.right
+edge 15 13.result -> 14.left
+edge 16 11.next -> 15.enter
+edge 17 1.value -> 15.target
+edge 18 14.result -> 15.value
+edge 19 4.value -> 16.target
+edge 20 4.value -> 17.target
+edge 21 16.value -> 19.left
+edge 22 3.value -> 19.right
+edge 23 17.value -> 20.left
+edge 24 18.value -> 20.right
+edge 25 19.result -> 21.left
+edge 26 20.result -> 21.right
+edge 28 5.value -> 22.target
+edge 29 3.value -> 22.p43
+edge 30 18.value -> 22.p44
+edge 31 21.result -> 23.condition
+edge 32 22.p45 -> 23.false
+edge 33 22.next -> 24.enter
+edge 34 1.value -> 24.target
+edge 35 23.result -> 24.value
+edge 36 0.next -> 25.enter
+edge 37 2.value -> 25.value
+edge 38 25.p564 -> 11.enter
+edge 39 25.p566 -> 22.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+place 11 0 0
+place 12 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 19 0 0
+place 20 0 0
+place 21 0 0
+place 22 0 0
+place 23 0 0
+place 24 0 0
+place 25 300 -300
+end graph
+graph 16 "OptionsMenu._input"
+counters nodes=50 edges=77 frames=0
+node 0 entry=193 character
+node 1 get=155 character
+node 2 same:string character with right  string ""
+node 3 branch character
+node 4 call=516 character
+node 5 call=517 character
+node 6 this:137 character
+node 7 get=156 character
+node 8 not character
+node 9 cast:94:102 character
+node 10 get=281 character
+node 11 get=282 character
+node 12 get=477 character
+node 13 not character
+node 14 and character
+node 15 branch character
+node 16 equal=283 character with right  enum=283 @286
+node 17 branch character
+node 18 branch character
+node 19 cast:94:104 character
+node 20 get=478 character
+node 21 get=509 character
+node 22 branch character
+node 23 equal=479 character with right  enum=479 @487
+node 24 branch character
+node 25 branch character
+node 26 cast:94:105 character
+node 27 get=510 character
+node 28 multiply character
+node 29 relate:greater:f64 character with right  f64 0.36
+node 30 and character
+node 31 branch character
+node 32 cast:94:103 character
+node 33 get=511 character
+node 34 and character
+node 35 branch character
+node 36 call=184 character with p185  string ""
+node 38 get=150 character
+node 39 call=122 character
+node 40 same:string character with right  string ""
+node 41 to-name:string character with value  string "Swapped with"
+node 42 call=522 character
+node 43 concatenate:string character with right  string " "
+node 44 concatenate:string character
+node 45 select:string character with true  string ""
+node 46 call=184 character
+node 48 call=554 character with p556  name "ui_cancel"
+node 49 call=554 character with p556  name "ui_confirm"
+edge 1 1.value -> 2.left
+edge 2 2.result -> 3.condition
+edge 3 0.next -> 3.enter
+edge 4 6.value -> 4.target
+edge 5 4.p515 -> 5.target
+edge 6 3.false -> 5.enter
+edge 7 7.value -> 8.value
+edge 8 5.next -> 9.enter
+edge 9 0.p192 -> 9.value
+edge 10 9.result -> 10.target
+edge 11 9.result -> 11.target
+edge 12 9.result -> 12.target
+edge 13 11.value -> 13.value
+edge 14 10.value -> 14.left
+edge 15 13.result -> 14.right
+edge 16 9.next -> 15.enter
+edge 17 14.result -> 15.condition
+edge 18 12.value -> 16.left
+edge 19 15.true -> 17.enter
+edge 20 16.result -> 17.condition
+edge 21 17.false -> 18.enter
+edge 22 8.result -> 18.condition
+edge 23 9.false -> 19.enter
+edge 24 0.p192 -> 19.value
+edge 25 19.result -> 20.target
+edge 26 19.result -> 21.target
+edge 27 19.next -> 22.enter
+edge 28 20.value -> 22.condition
+edge 29 21.value -> 23.left
+edge 30 22.true -> 24.enter
+edge 31 23.result -> 24.condition
+edge 32 24.false -> 25.enter
+edge 33 7.value -> 25.condition
+edge 34 19.false -> 26.enter
+edge 35 0.p192 -> 26.value
+edge 36 26.result -> 27.target
+edge 37 27.value -> 28.left
+edge 38 27.value -> 28.right
+edge 39 28.result -> 29.left
+edge 40 7.value -> 30.left
+edge 41 29.result -> 30.right
+edge 42 26.next -> 31.enter
+edge 43 30.result -> 31.condition
+edge 44 26.false -> 32.enter
+edge 45 0.p192 -> 32.value
+edge 46 32.result -> 33.target
+edge 47 8.result -> 34.left
+edge 48 33.value -> 34.right
+edge 49 32.next -> 35.enter
+edge 50 34.result -> 35.condition
+edge 51 17.true -> 36.enter
+edge 52 24.true -> 36.enter
+edge 55 18.true -> 39.enter
+edge 56 25.true -> 39.enter
+edge 57 31.true -> 39.enter
+edge 58 35.true -> 39.enter
+edge 59 38.value -> 39.target
+edge 60 1.value -> 39.p123
+edge 61 0.p192 -> 39.p124
+edge 62 39.p125 -> 40.left
+edge 63 41.result -> 42.p519
+edge 64 6.value -> 42.target
+edge 65 42.p521 -> 43.left
+edge 66 43.result -> 44.left
+edge 67 39.p125 -> 44.right
+edge 68 40.result -> 45.condition
+edge 69 44.result -> 45.false
+edge 70 39.next -> 46.enter
+edge 71 45.result -> 46.p185
+edge 74 36.next -> 48.enter
+edge 75 6.value -> 48.p555
+edge 76 46.next -> 49.enter
+edge 77 6.value -> 49.p555
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+place 11 0 0
+place 12 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 19 0 0
+place 20 0 0
+place 21 0 0
+place 22 0 0
+place 23 0 0
+place 24 0 0
+place 25 0 0
+place 26 0 0
+place 27 0 0
+place 28 0 0
+place 29 0 0
+place 30 0 0
+place 31 0 0
+place 32 0 0
+place 33 0 0
+place 34 0 0
+place 35 0 0
+place 36 0 0
+place 38 0 0
+place 39 0 0
+place 40 0 0
+place 41 0 0
+place 42 0 0
+place 43 0 0
+place 44 0 0
+place 45 0 0
+place 46 0 0
+place 48 1400 1480
+place 49 1400 1880
+end graph
+graph 17 "OptionEntry._pressed"
+counters nodes=4 edges=3 frames=0
+node 0 entry=196 character
+node 1 get=158 character
+node 2 this:144 character
+node 3 call=178 character
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 3.target
+edge 3 2.value -> 3.p179
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+end graph
+graph 18 "OptionEntry._gui_input"
+counters nodes=19 edges=23 frames=0
+node 0 entry=200 character
+node 1 get=159 character
+node 3 branch character
+node 4 call=275 character with p271  name "ui_left"
+node 5 call=280 character with p277  name "ui_left"
+node 6 and character
+node 7 branch character
+node 8 call=275 character with p271  name "ui_right"
+node 9 call=280 character with p277  name "ui_right"
+node 10 and character
+node 11 branch character
+node 12 call=270 character
+node 13 call=270 character
+node 14 get=158 character
+node 15 this:144 character
+node 16 call=180 character with p182  i64 -1
+node 17 call=180 character with p182  i64 1
+node 18 same:enum=563 character with right  enum=563 @564
+edge 2 0.next -> 3.enter
+edge 4 0.p199 -> 4.target
+edge 5 0.p199 -> 8.target
+edge 6 4.p274 -> 6.left
+edge 7 5.p279 -> 6.right
+edge 8 8.p274 -> 10.left
+edge 9 9.p279 -> 10.right
+edge 10 3.true -> 7.enter
+edge 11 6.result -> 7.condition
+edge 12 7.true -> 12.enter
+edge 13 7.false -> 11.enter
+edge 14 10.result -> 11.condition
+edge 15 11.true -> 13.enter
+edge 16 12.next -> 16.enter
+edge 17 13.next -> 17.enter
+edge 18 14.value -> 16.target
+edge 19 14.value -> 17.target
+edge 20 15.value -> 16.p181
+edge 21 15.value -> 17.p181
+edge 22 1.value -> 18.left
+edge 23 18.result -> 3.condition
+layout
+place 0 80 120
+place 1 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+place 11 0 0
+place 12 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 300 -300
+end graph
+graph 19 "OptionsMenu.events"
+counters nodes=3 edges=1 frames=0
+node 0 entry=523 character
+node 1 handler=525 character
+node 2 call=183 character
+edge 1 1.next -> 2.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+end graph
+graph 20 "OptionEntry.events_entry"
+counters nodes=7 edges=7 frames=0
+node 0 entry=524 character
+node 1 handler=526 character
+node 2 get=158 character
+node 3 this:144 character
+node 4 set=152 character
+node 6 call=554 character with p556  name "ui_hover"
+edge 1 1.next -> 4.enter
+edge 2 2.value -> 4.target
+edge 3 3.value -> 4.value
+edge 6 4.next -> 6.enter
+edge 7 3.value -> 6.p555
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 6 1400 200
+end graph
+end document

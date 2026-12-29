@@ -1,0 +1,301 @@
+frameworks-document 8
+catalog core 1
+document 20a8e9e73657215a5ee945ec214b1e5f
+graphs next=8
+symbols next=175
+function 78 graph=2 owner=13
+end function
+enum 5 "SpawnKind" next=4 document=65369ea0dc2fb1da697105d5dba04d94 symbol=28
+case 6 0 "Enter" origin=29
+case 7 1 "Exit" origin=30
+case 8 2 "Any" origin=31
+case 9 3 "Portal" origin=32
+end enum
+enum 108 "Node.ProcessMode" next=0 native
+case 109 0 "PROCESS_MODE_INHERIT"
+case 110 1 "PROCESS_MODE_PAUSABLE"
+case 111 2 "PROCESS_MODE_WHEN_PAUSED"
+case 112 3 "PROCESS_MODE_ALWAYS"
+case 113 4 "PROCESS_MODE_DISABLED"
+end enum
+enum 116 "ResourceLoader.CacheMode" next=0 native
+case 117 0 "CACHE_MODE_IGNORE"
+case 118 1 "CACHE_MODE_REUSE"
+case 119 2 "CACHE_MODE_REPLACE"
+case 120 3 "CACHE_MODE_IGNORE_DEEP"
+case 121 4 "CACHE_MODE_REPLACE_DEEP"
+end enum
+enum 127 "PackedScene.GenEditState" next=0 native
+case 128 0 "GEN_EDIT_STATE_DISABLED"
+case 129 1 "GEN_EDIT_STATE_INSTANCE"
+case 130 2 "GEN_EDIT_STATE_MAIN"
+case 131 3 "GEN_EDIT_STATE_MAIN_INHERITED"
+end enum
+enum 138 "Node.InternalMode" next=0 native
+case 139 0 "INTERNAL_MODE_DISABLED"
+case 140 1 "INTERNAL_MODE_FRONT"
+case 141 2 "INTERNAL_MODE_BACK"
+end enum
+class 13 "GameRoot" base=2
+import 10 "LevelDirector" document=6e02c488f361775533de7740148d0b58 symbol=29 taken
+engine "Node"
+engine "Object"
+variable 21 document=6e02c488f361775533de7740148d0b58 symbol=47 mutable "start_level" string "res://scenes/levels/village.tscn"
+variable 22 document=6e02c488f361775533de7740148d0b58 symbol=48 mutable "start_spawn" enum=5 @6
+variable 23 document=6e02c488f361775533de7740148d0b58 symbol=49 mutable "error_seconds" f64 4
+variable 24 document=6e02c488f361775533de7740148d0b58 symbol=50 mutable "level_host" object=1 null
+variable 25 document=6e02c488f361775533de7740148d0b58 symbol=51 mutable "player" object=15 null
+variable 26 document=6e02c488f361775533de7740148d0b58 symbol=52 mutable "camera" object=11 null
+variable 27 document=6e02c488f361775533de7740148d0b58 symbol=53 mutable "fade" object=12 null
+variable 28 document=6e02c488f361775533de7740148d0b58 symbol=54 mutable "error_label" object=16 null
+variable 50 document=6e02c488f361775533de7740148d0b58 symbol=55 mutable "current_level" object=19 null
+variable 29 document=6e02c488f361775533de7740148d0b58 symbol=56 mutable "current_path" string ""
+variable 30 document=6e02c488f361775533de7740148d0b58 symbol=57 mutable "busy" bool false
+variable 31 document=6e02c488f361775533de7740148d0b58 symbol=58 mutable "arrived" bool false
+variable 32 document=6e02c488f361775533de7740148d0b58 symbol=152 mutable "candidate" object=2 null
+variable 165 document=6e02c488f361775533de7740148d0b58 symbol=336 mutable "fresh" bool false
+function 33 document=6e02c488f361775533de7740148d0b58 symbol=74 "setup"
+input 75 34 "host" object=1 none
+input 76 35 "body" object=15 none
+input 77 36 "rig" object=11 none
+input 78 37 "screen" object=12 none
+input 79 38 "label" object=16 none
+end function
+function 39 document=6e02c488f361775533de7740148d0b58 symbol=80 "request_travel"
+input 81 40 "destination" string ""
+input 82 41 "arrival" enum=5 none
+end function
+function 51 document=6e02c488f361775533de7740148d0b58 symbol=87 "swap_level"
+input 88 52 "next_level" object=19 none
+input 89 53 "arrival_point" object=20 none
+input 90 54 "destination" string ""
+end function
+function 42 document=6e02c488f361775533de7740148d0b58 symbol=93 "events"
+end function
+function 166 document=6e02c488f361775533de7740148d0b58 symbol=337 "leave_level"
+end function
+function 167 document=6e02c488f361775533de7740148d0b58 symbol=338 "enter_level"
+end function
+function 168 document=6e02c488f361775533de7740148d0b58 symbol=339 "restore_travel"
+input 340 169 "destination" string ""
+input 341 170 "arrival" enum=5 none
+end function
+signal 43 document=6e02c488f361775533de7740148d0b58 symbol=59 "travel_asked"
+input 60 44 "destination" string ""
+input 61 45 "arrival" enum=5 none
+end signal
+signal 46 document=6e02c488f361775533de7740148d0b58 symbol=62 "travel_finished"
+input 63 47 "destination" string ""
+input 64 48 "success" bool false
+end signal
+signal 49 document=6e02c488f361775533de7740148d0b58 symbol=65 "error_raised"
+end signal
+end import
+import 11 "CameraRig" document=6e02c488f361775533de7740148d0b58 symbol=3 taken
+engine "Camera2D"
+engine "Node2D"
+engine "CanvasItem"
+engine "Node"
+engine "Object"
+variable 55 document=6e02c488f361775533de7740148d0b58 symbol=35 mutable "look_ahead_distance" f64 80
+variable 56 document=6e02c488f361775533de7740148d0b58 symbol=36 mutable "look_ahead_rate" f64 3
+variable 57 document=6e02c488f361775533de7740148d0b58 symbol=37 mutable "smoothing_speed" f64 6
+variable 58 document=6e02c488f361775533de7740148d0b58 symbol=38 mutable "drag_margin_horizontal" f64 0.1
+variable 59 document=6e02c488f361775533de7740148d0b58 symbol=39 mutable "drag_margin_vertical" f64 0.1
+variable 60 document=6e02c488f361775533de7740148d0b58 symbol=40 mutable "facing_min_speed" f64 1
+variable 61 document=6e02c488f361775533de7740148d0b58 symbol=41 mutable "target" object=15 null
+variable 62 document=6e02c488f361775533de7740148d0b58 symbol=42 mutable "facing" f64 1
+variable 63 document=6e02c488f361775533de7740148d0b58 symbol=43 mutable "look_ahead" f64 0
+variable 64 document=6e02c488f361775533de7740148d0b58 symbol=44 mutable "shake_strength" f64 0
+variable 65 document=6e02c488f361775533de7740148d0b58 symbol=45 mutable "shake_duration" f64 0
+variable 66 document=6e02c488f361775533de7740148d0b58 symbol=46 mutable "shake_remaining" f64 0
+function 67 document=6e02c488f361775533de7740148d0b58 symbol=66 "follow"
+input 67 68 "body" object=15 none
+end function
+function 69 document=6e02c488f361775533de7740148d0b58 symbol=68 "apply_limits"
+input 69 70 "area" rect2i ( 0 0 0 0 )
+end function
+function 71 document=6e02c488f361775533de7740148d0b58 symbol=70 "snap"
+end function
+function 72 document=6e02c488f361775533de7740148d0b58 symbol=71 "shake"
+input 72 73 "strength" f64 0
+input 73 74 "seconds" f64 0
+end function
+function 75 document=6e02c488f361775533de7740148d0b58 symbol=98 "_physics_process"
+input 97 76 "delta" f64 0
+end function
+end import
+import 12 "ScreenFade" document=6e02c488f361775533de7740148d0b58 symbol=26 taken
+engine "ColorRect"
+engine "Control"
+engine "CanvasItem"
+engine "Node"
+engine "Object"
+variable 77 document=6e02c488f361775533de7740148d0b58 symbol=34 mutable "fade_seconds" f64 0.25
+end import
+import 19 "Level" document=dd1f5090f0af49379d3924888069bae7 symbol=7
+import 20 "SpawnPoint" document=dd1f5090f0af49379d3924888069bae7 symbol=5
+native 1 class "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 146 revision=9018559119464894000 mutable "global_position" "get_global_position" "set_global_position" vector2 ( 0 0 )
+end native
+native 2 class "Node"
+ancestor "Object"
+function 3 revision=10794396973797252549 virtual "_ready"
+end function
+signal 79 revision=11875475743496330606 "ready"
+end signal
+function 105 revision=4813322188633476242 pure "get_tree"
+output 104 104 "result" object=103 none
+end function
+variable 114 revision=10139833698969503761 mutable "process_mode" "get_process_mode" "set_process_mode" enum=108 none
+function 137 revision=16982952530072454995 pure "get_node_or_null"
+input 135 135 "path" path ""
+output 136 136 "result" object=2 none
+end function
+function 145 revision=5540005163254110405 "add_child"
+input 142 142 "node" object=2 none required
+input 143 143 "force_readable_name" bool false optional
+input 144 144 "internal" enum=138 @139 optional
+end function
+function 158 revision=9235719929475787392 pure "get_child_count"
+input 156 156 "include_internal" bool false optional
+output 157 157 "result" i64 0 i32
+end function
+function 162 revision=16274129210689067851 "set_physics_process"
+input 161 161 "enable" bool false
+end function
+function 164 revision=6143381081223066509 "set_process"
+input 163 163 "enable" bool false
+end function
+function 172 revision=17784838960253727438 virtual "_enter_tree"
+end function
+end native
+native 15 class "CharacterBody2D"
+ancestor "PhysicsBody2D"
+ancestor "CollisionObject2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 154 revision=468497837626627557 mutable "velocity" "get_velocity" "set_velocity" vector2 ( 0 0 )
+end native
+native 16 class "Label"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 17 class counted "PackedScene"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+function 134 revision=10570345039749454118 "instantiate"
+input 132 132 "edit_state" enum=127 @128 optional
+output 133 133 "result" object=2 none
+end function
+end native
+native 18 class counted "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 103 class "SceneTree"
+ancestor "MainLoop"
+ancestor "Object"
+function 107 revision=4666731136141159414 "quit"
+input 106 106 "exit_code" i64 0 i32 optional
+end function
+end native
+native 115 singleton "ResourceLoader"
+ancestor "Object"
+function 126 revision=16506022907175941136 "load"
+input 122 122 "path" string ""
+input 123 123 "type_hint" string "" optional
+input 124 124 "cache_mode" enum=116 @118 optional
+output 125 125 "result" object=18 none
+end function
+end native
+native 147 class "Camera2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 148 revision=2208986388055941661 mutable i32 index=0 "limit_left" "get_limit" "set_limit" i64 0
+variable 149 revision=8501536804231368057 mutable i32 index=1 "limit_top" "get_limit" "set_limit" i64 0
+variable 150 revision=8449503147903370287 mutable i32 index=2 "limit_right" "get_limit" "set_limit" i64 0
+variable 151 revision=3821718014552422152 mutable i32 index=3 "limit_bottom" "get_limit" "set_limit" i64 0
+function 153 revision=16484425092784900657 pure "get_screen_center_position"
+output 152 152 "result" vector2 ( 0 0 )
+end function
+variable 155 revision=10395095724007903543 mutable "offset" "get_offset" "set_offset" vector2 ( 0 0 )
+end native
+native 159 class "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 160 revision=11095226073150509194 mutable "visible" "is_visible" "set_visible" bool false
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 2 "GameRoot.events"
+counters nodes=15 edges=24 frames=0
+node 0 entry=78 character
+node 1 handler=79 character
+node 2 do:get-node:1 character with #0  path "LevelHost"
+node 3 do:get-node:15 character with #0  path "PlayerHost/Player"
+node 4 do:get-node:11 character with #0  path "Camera"
+node 5 do:get-node:12 character with #0  path "UI/Fade"
+node 6 do:get-node:16 character with #0  path "UI/ErrorLabel"
+node 7 do:get-node:10 character with #0  path "LevelDirector"
+node 8 call=33 character
+node 9 do:error character with #0  string "Game scene is missing a required node"
+node 10 merge character
+node 11 merge character
+node 12 merge character
+node 13 merge character
+node 14 merge character
+edge 1 7.#0 -> 8.target
+edge 2 2.#0 -> 8.p34
+edge 3 3.#0 -> 8.p35
+edge 4 4.#0 -> 8.p36
+edge 5 5.#0 -> 8.p37
+edge 6 6.#0 -> 8.p38
+edge 7 1.next -> 2.enter
+edge 8 2.next -> 3.enter
+edge 9 3.next -> 4.enter
+edge 10 4.next -> 5.enter
+edge 11 5.next -> 6.enter
+edge 12 6.next -> 7.enter
+edge 13 7.next -> 8.enter
+edge 14 2.false -> 10.left
+edge 15 3.false -> 10.right
+edge 16 10.next -> 11.left
+edge 17 4.false -> 11.right
+edge 18 11.next -> 12.left
+edge 19 5.false -> 12.right
+edge 20 12.next -> 13.left
+edge 21 6.false -> 13.right
+edge 22 13.next -> 14.left
+edge 23 7.false -> 14.right
+edge 24 14.next -> 9.enter
+layout
+place 0 80 120
+place 1 220 0
+place 2 440 0
+place 3 660 0
+place 4 880 0
+place 5 1100 0
+place 6 1320 0
+place 7 1540 0
+place 8 1760 0
+place 9 1980 320
+place 10 2200 160
+place 11 2420 160
+place 12 2640 160
+place 13 2860 160
+place 14 3080 160
+end graph
+end document

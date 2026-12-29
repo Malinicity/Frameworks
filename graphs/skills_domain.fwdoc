@@ -1,0 +1,2424 @@
+frameworks-document 20
+catalog core 1
+document d8a66f46dc6839e94686051785dbf896
+graphs next=23
+symbols next=716
+library "SkillsDomain"
+variable 431 class=19 mutable "asc" object=34 null
+variable 432 class=19 mutable "pipeline" object=105 null
+variable 433 class=19 mutable "caster" object=107 null
+variable 434 class=19 mutable "player" object=108 null
+variable 435 class=19 mutable "echoes" object=109 null
+variable 436 class=19 mutable "rng" object=37 null
+variable 437 class=19 mutable "field" object=33 null
+variable 438 class=19 mutable "phase" enum=635 @636
+variable 439 class=19 mutable "ability" enum=639 @640
+variable 440 class=19 mutable "centre" vector2 ( 0 0 )
+variable 441 class=19 mutable "radius" f64 0
+variable 442 class=19 mutable "time_left" f64 0
+variable 443 class=19 mutable "risen" f64 0
+variable 444 class=19 mutable "casts" i64 0
+variable 445 class=19 mutable "cast_timer" f64 0
+variable 446 class=19 mutable "cast_gap" f64 0
+variable 447 class=19 mutable "caught" list:object=0 [ ]
+variable 539 local=465 mutable "step" f64 0
+variable 556 local=469 mutable "inside" bool false
+variable 575 local=470 mutable "pick" i64 0
+variable 594 local=478 mutable "held_pose" bool false
+variable 644 class=19 mutable private "tuned" map:string:f64 [ ]
+variable 645 local=469 mutable "at" i64 0
+function 22 graph=1 owner=19
+input 20 "slot" enum=1 none
+output 21 "taken" bool false
+end function
+function 24 graph=2 owner=19
+input 23 "slot" enum=1 none
+end function
+function 30 graph=3 owner=19
+input 25 "slot" enum=1 none
+output 26 "shown" bool false
+output 27 "charges" i64 0
+output 28 "window" f64 0
+output 29 "health" f64 0
+end function
+function 32 graph=4 owner=31
+end function
+function 448 graph=5 owner=19
+input 449 "key" string ""
+output 450 "value" f64 0
+end function
+function 455 graph=6 owner=19 overrides=454
+end function
+function 459 graph=7 owner=19 overrides=457
+input 458 "delta" f64 0
+end function
+function 461 graph=8 owner=19
+input 462 "notice" object=460 none
+end function
+function 463 graph=9 owner=19
+end function
+function 464 graph=10 owner=19
+end function
+function 465 graph=11 owner=19
+input 466 "delta" f64 0
+end function
+function 467 graph=12 owner=19
+input 468 "delta" f64 0
+end function
+function 469 graph=13 owner=19
+end function
+function 470 graph=14 owner=19
+input 471 "delta" f64 0
+end function
+function 472 graph=15 owner=19 pure
+output 473 "effect" string ""
+end function
+function 474 graph=16 owner=19 pure
+output 475 "yes" bool false
+end function
+function 476 graph=17 owner=19
+input 477 "enemy" object=0 none
+end function
+function 478 graph=18 owner=19
+end function
+function 479 graph=19 owner=19
+input 480 "destination" string ""
+input 481 "arrival" enum=74 none
+end function
+function 482 graph=20 owner=19
+input 483 "destination" string ""
+input 484 "success" bool false
+end function
+function 485 graph=21 owner=19
+end function
+function 634 graph=22 owner=19
+end function
+struct 50 "HitId" document=65369ea0dc2fb1da697105d5dba04d94 symbol=41
+field 51 "emitter" object=0 none origin=42
+field 52 "activation" i64 0 origin=43
+field 53 "index" i64 0 origin=44
+end struct
+struct 54 "DamageInfo" document=65369ea0dc2fb1da697105d5dba04d94 symbol=45
+field 55 "hit_id" struct=50 { } origin=46
+field 56 "physical" f64 0 origin=47
+field 57 "elemental" f64 0 origin=48
+field 58 "element" enum=38 none origin=49
+field 59 "scale" f64 0 origin=50
+field 60 "crit" bool false origin=51
+field 61 "evadable" bool false origin=52
+field 62 "knockback" vector2 ( 0 0 ) origin=53
+field 63 "status_time" f64 0 origin=54
+field 64 "status_power" f64 0 origin=55
+field 65 "armor_reduction" f64 0 origin=56
+field 66 "source" object=0 none origin=57
+end struct
+struct 67 "DamageResult" document=65369ea0dc2fb1da697105d5dba04d94 symbol=58
+field 68 "hit_id" struct=50 { } origin=59
+field 69 "outcome" enum=43 none origin=60
+field 70 "heavy" bool false origin=61
+field 71 "killed" bool false origin=62
+field 72 "physical_dealt" f64 0 origin=63
+field 73 "elemental_dealt" f64 0 origin=64
+end struct
+struct 110 "SkillTuningRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=416
+field 111 "Skill" string "" origin=417
+field 112 "Key" string "" origin=418
+field 113 "Value" f64 0 origin=419
+end struct
+enum 1 "SkillSlot" next=4 document=65369ea0dc2fb1da697105d5dba04d94 symbol=108
+case 2 0 "Dash" origin=109
+case 3 1 "Spell" origin=110
+case 4 2 "Throw" origin=111
+case 5 3 "Ultimate" origin=112
+end enum
+enum 38 "Element" next=4 document=65369ea0dc2fb1da697105d5dba04d94 symbol=0
+case 39 0 "None" origin=1
+case 40 1 "Fire" origin=2
+case 41 2 "Ice" origin=3
+case 42 3 "Lightning" origin=4
+end enum
+enum 43 "HitOutcome" next=6 document=65369ea0dc2fb1da697105d5dba04d94 symbol=34
+case 44 0 "Applied" origin=35
+case 45 1 "Blocked" origin=36
+case 46 2 "Missed" origin=37
+case 47 3 "Duplicate" origin=38
+case 48 4 "Untargetable" origin=39
+case 49 5 "Invalid" origin=40
+end enum
+enum 74 "SpawnKind" next=4 document=65369ea0dc2fb1da697105d5dba04d94 symbol=28
+case 75 0 "Enter" origin=29
+case 76 1 "Exit" origin=30
+case 77 2 "Any" origin=31
+case 78 3 "Portal" origin=32
+end enum
+enum 79 "PlayerState" next=16 document=65369ea0dc2fb1da697105d5dba04d94 symbol=11
+case 80 0 "Idle" origin=12
+case 81 1 "Move" origin=13
+case 82 2 "Jump" origin=14
+case 83 3 "Fall" origin=15
+case 84 4 "WallSlide" origin=16
+case 85 5 "WallJump" origin=17
+case 86 6 "Dash" origin=18
+case 87 7 "Attack" origin=19
+case 88 8 "JumpAttack" origin=20
+case 89 9 "Counter" origin=21
+case 90 10 "CounterHit" origin=22
+case 91 11 "ThrowAim" origin=23
+case 92 12 "Throw" origin=24
+case 93 13 "DomainRise" origin=25
+case 94 14 "DomainHover" origin=26
+case 95 15 "Dead" origin=27
+end enum
+enum 511 "ResourceLoader.CacheMode" next=0 native
+case 512 0 "CACHE_MODE_IGNORE"
+case 513 1 "CACHE_MODE_REUSE"
+case 514 2 "CACHE_MODE_REPLACE"
+case 515 3 "CACHE_MODE_IGNORE_DEEP"
+case 516 4 "CACHE_MODE_REPLACE_DEEP"
+end enum
+enum 522 "PackedScene.GenEditState" next=0 native
+case 523 0 "GEN_EDIT_STATE_DISABLED"
+case 524 1 "GEN_EDIT_STATE_INSTANCE"
+case 525 2 "GEN_EDIT_STATE_MAIN"
+case 526 3 "GEN_EDIT_STATE_MAIN_INHERITED"
+end enum
+enum 530 "Node.InternalMode" next=0 native
+case 531 0 "INTERNAL_MODE_DISABLED"
+case 532 1 "INTERNAL_MODE_FRONT"
+case 533 2 "INTERNAL_MODE_BACK"
+end enum
+enum 635 "DomainPhase" next=3
+case 636 0 "None"
+case 637 1 "Rise"
+case 638 2 "Open"
+end enum
+enum 639 "DomainSpell" next=4
+case 640 0 "None"
+case 641 1 "Stillness"
+case 642 2 "ShardStorm"
+case 643 3 "Host"
+end enum
+enum 685 "SkillResult" next=10 document=65369ea0dc2fb1da697105d5dba04d94 symbol=119
+case 686 0 "Done" origin=120
+case 687 1 "Unknown" origin=121
+case 688 2 "Owned" origin=122
+case 689 3 "Missing" origin=123
+case 690 4 "Excluded" origin=124
+case 691 5 "Poor" origin=125
+case 692 6 "NotLeaf" origin=126
+case 693 7 "Locked" origin=127
+case 694 8 "Fixed" origin=128
+case 695 9 "NoGold" origin=129
+end enum
+class 19 "DomainKit" base=0
+implements 6
+implements 12
+class 31 "DomainCast" ability
+import 6 "SkillReceiver" document=65369ea0dc2fb1da697105d5dba04d94 symbol=136 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=136
+function 7 document=65369ea0dc2fb1da697105d5dba04d94 symbol=137 "pressed"
+input 138 8 "slot" enum=1 none
+output 139 9 "taken" bool false
+end function
+function 10 document=65369ea0dc2fb1da697105d5dba04d94 symbol=140 "released"
+input 141 11 "slot" enum=1 none
+end function
+end import
+import 12 "SkillGauge" document=65369ea0dc2fb1da697105d5dba04d94 symbol=142 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=142
+function 13 document=65369ea0dc2fb1da697105d5dba04d94 symbol=143 "gauge"
+input 144 14 "slot" enum=1 none
+output 145 15 "shown" bool false
+output 146 16 "charges" i64 0
+output 147 17 "window" f64 0
+output 148 18 "health" f64 0
+end function
+end import
+import 96 "Damageable" document=65369ea0dc2fb1da697105d5dba04d94 symbol=65 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=65
+function 97 document=65369ea0dc2fb1da697105d5dba04d94 symbol=66 "take_damage"
+input 67 98 "info" struct=54 { }
+output 68 99 "result" struct=67 { }
+end function
+function 100 document=65369ea0dc2fb1da697105d5dba04d94 symbol=69 "is_targetable"
+output 70 101 "targetable" bool false
+end function
+end import
+import 102 "ShardSpawner" document=65369ea0dc2fb1da697105d5dba04d94 symbol=149 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=149
+function 103 document=65369ea0dc2fb1da697105d5dba04d94 symbol=150 "drop_shard"
+input 151 104 "at" vector2 ( 0 0 )
+end function
+end import
+import 105 "DamagePipeline" document=14036bf0a87ab2920426d47544bd1ff6 symbol=70 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=65
+variable 115 document=14036bf0a87ab2920426d47544bd1ff6 symbol=82 mutable "invulnerable_after_hit" bool false
+function 116 document=14036bf0a87ab2920426d47544bd1ff6 symbol=73 "take_damage"
+input 71 117 "info" struct=54 { }
+output 72 118 "result" struct=67 { }
+end function
+function 119 document=14036bf0a87ab2920426d47544bd1ff6 symbol=75 "is_targetable"
+output 74 120 "targetable" bool false
+end function
+function 121 document=14036bf0a87ab2920426d47544bd1ff6 symbol=102 pure "physical_raw"
+input 103 122 "damage" f64 0
+input 104 123 "strength" f64 0
+input 105 124 "crit" bool false
+input 106 125 "crit_power" f64 0
+output 107 126 "amount" f64 0
+end function
+function 127 document=14036bf0a87ab2920426d47544bd1ff6 symbol=108 pure "crit_chance"
+input 109 128 "chance" f64 0
+input 110 129 "agility" f64 0
+output 111 130 "percent" f64 0
+end function
+function 131 document=14036bf0a87ab2920426d47544bd1ff6 symbol=112 pure "evasion_chance"
+input 113 132 "evasion" f64 0
+input 114 133 "agility" f64 0
+output 115 134 "percent" f64 0
+end function
+function 135 document=14036bf0a87ab2920426d47544bd1ff6 symbol=116 pure "resistance"
+input 117 136 "points" f64 0
+input 118 137 "intelligence" f64 0
+output 119 138 "fraction" f64 0
+end function
+function 139 document=14036bf0a87ab2920426d47544bd1ff6 symbol=120 pure "mitigation"
+input 121 140 "armor" f64 0
+input 122 141 "vitality" f64 0
+input 123 142 "reduction" f64 0
+output 124 143 "fraction" f64 0
+end function
+function 144 document=14036bf0a87ab2920426d47544bd1ff6 symbol=125 pure "elemental_raw"
+input 126 145 "fire" f64 0
+input 127 146 "ice" f64 0
+input 128 147 "lightning" f64 0
+input 129 148 "intelligence" f64 0
+output 130 149 "amount" f64 0
+output 131 150 "dominant" enum=38 none
+output 132 151 "power" f64 0
+end function
+function 152 document=14036bf0a87ab2920426d47544bd1ff6 symbol=133 pure "is_heavy"
+input 134 153 "physical" f64 0
+input 135 154 "max_health" f64 0
+output 136 155 "heavy" bool false
+end function
+function 156 document=14036bf0a87ab2920426d47544bd1ff6 symbol=137 pure "max_health_of"
+input 138 157 "base" f64 0
+input 139 158 "vitality" f64 0
+output 140 159 "max_health" f64 0
+end function
+function 160 document=14036bf0a87ab2920426d47544bd1ff6 symbol=141 pure "stat"
+input 142 161 "attribute" name ""
+output 143 162 "value" f64 0
+end function
+function 163 document=14036bf0a87ab2920426d47544bd1ff6 symbol=144 pure "is_dead"
+output 145 164 "dead" bool false
+end function
+function 165 document=14036bf0a87ab2920426d47544bd1ff6 symbol=146 pure "has_tag"
+input 147 166 "tag" name ""
+output 148 167 "held" bool false
+end function
+function 168 document=14036bf0a87ab2920426d47544bd1ff6 symbol=149 pure "resistance_against"
+input 150 169 "dominant" enum=38 none
+output 151 170 "fraction" f64 0
+end function
+function 171 document=14036bf0a87ab2920426d47544bd1ff6 symbol=152 pure "well_formed"
+input 153 172 "info" struct=54 { }
+output 154 173 "valid" bool false
+end function
+function 174 document=14036bf0a87ab2920426d47544bd1ff6 symbol=155 pure "refused"
+input 156 175 "info" struct=54 { }
+input 157 176 "outcome" enum=43 none
+output 158 177 "result" struct=67 { }
+end function
+function 178 document=14036bf0a87ab2920426d47544bd1ff6 symbol=159 "refresh_max_health"
+end function
+function 179 document=14036bf0a87ab2920426d47544bd1ff6 symbol=160 "restore_health"
+end function
+function 180 document=14036bf0a87ab2920426d47544bd1ff6 symbol=162 "revive"
+end function
+function 181 document=14036bf0a87ab2920426d47544bd1ff6 symbol=163 "new_activation"
+output 164 182 "activation" i64 0
+end function
+function 185 document=14036bf0a87ab2920426d47544bd1ff6 symbol=167 "build_hit"
+input 168 186 "activation" i64 0
+input 169 187 "index" i64 0
+input 170 188 "scale" f64 0
+input 171 189 "evadable" bool false
+input 172 190 "push" vector2 ( 0 0 )
+output 173 191 "info" struct=54 { }
+end function
+function 192 document=14036bf0a87ab2920426d47544bd1ff6 symbol=259 "_ready"
+end function
+function 193 document=14036bf0a87ab2920426d47544bd1ff6 symbol=261 "_enter_tree"
+end function
+signal 194 document=14036bf0a87ab2920426d47544bd1ff6 symbol=84 "damaged"
+input 85 195 "physical" f64 0
+input 86 196 "elemental" f64 0
+input 87 197 "heavy" bool false
+input 88 198 "killed" bool false
+end signal
+signal 199 document=14036bf0a87ab2920426d47544bd1ff6 symbol=89 "knocked_back"
+input 90 200 "velocity" vector2 ( 0 0 )
+input 91 201 "seconds" f64 0
+end signal
+signal 202 document=14036bf0a87ab2920426d47544bd1ff6 symbol=92 "died"
+end signal
+end import
+import 106 "LevelDirector" document=6e02c488f361775533de7740148d0b58 symbol=29 taken
+engine "Node"
+engine "Object"
+variable 203 document=6e02c488f361775533de7740148d0b58 symbol=47 mutable "start_level" string "res://scenes/levels/village.tscn"
+variable 204 document=6e02c488f361775533de7740148d0b58 symbol=48 mutable "start_spawn" enum=74 @75
+variable 205 document=6e02c488f361775533de7740148d0b58 symbol=49 mutable "error_seconds" f64 4
+variable 206 document=6e02c488f361775533de7740148d0b58 symbol=50 mutable "level_host" object=33 null
+variable 592 document=6e02c488f361775533de7740148d0b58 symbol=51 mutable "player" object=499 null
+variable 656 document=6e02c488f361775533de7740148d0b58 symbol=52 mutable "camera" object=652 null
+variable 657 document=6e02c488f361775533de7740148d0b58 symbol=53 mutable "fade" object=653 null
+variable 658 document=6e02c488f361775533de7740148d0b58 symbol=54 mutable "error_label" object=651 null
+variable 659 document=6e02c488f361775533de7740148d0b58 symbol=55 mutable "current_level" object=654 null
+variable 207 document=6e02c488f361775533de7740148d0b58 symbol=56 mutable "current_path" string ""
+variable 208 document=6e02c488f361775533de7740148d0b58 symbol=57 mutable "busy" bool false
+variable 209 document=6e02c488f361775533de7740148d0b58 symbol=58 mutable "arrived" bool false
+variable 210 document=6e02c488f361775533de7740148d0b58 symbol=152 mutable "candidate" object=0 null
+variable 211 document=6e02c488f361775533de7740148d0b58 symbol=336 mutable "fresh" bool false
+function 660 document=6e02c488f361775533de7740148d0b58 symbol=74 "setup"
+input 75 661 "host" object=33 none
+input 76 662 "body" object=499 none
+input 77 663 "rig" object=652 none
+input 78 664 "screen" object=653 none
+input 79 665 "label" object=651 none
+end function
+function 212 document=6e02c488f361775533de7740148d0b58 symbol=80 "request_travel"
+input 81 213 "destination" string ""
+input 82 214 "arrival" enum=74 none
+end function
+function 666 document=6e02c488f361775533de7740148d0b58 symbol=87 "swap_level"
+input 88 667 "next_level" object=654 none
+input 89 668 "arrival_point" object=655 none
+input 90 669 "destination" string ""
+end function
+function 215 document=6e02c488f361775533de7740148d0b58 symbol=93 "events"
+end function
+function 216 document=6e02c488f361775533de7740148d0b58 symbol=337 "leave_level"
+end function
+function 217 document=6e02c488f361775533de7740148d0b58 symbol=338 "enter_level"
+end function
+function 218 document=6e02c488f361775533de7740148d0b58 symbol=339 "restore_travel"
+input 340 219 "destination" string ""
+input 341 220 "arrival" enum=74 none
+end function
+signal 221 document=6e02c488f361775533de7740148d0b58 symbol=59 "travel_asked"
+input 60 222 "destination" string ""
+input 61 223 "arrival" enum=74 none
+end signal
+signal 224 document=6e02c488f361775533de7740148d0b58 symbol=62 "travel_finished"
+input 63 225 "destination" string ""
+input 64 226 "success" bool false
+end signal
+signal 227 document=6e02c488f361775533de7740148d0b58 symbol=65 "error_raised"
+end signal
+end import
+import 107 "SkillCaster" document=40b46368698c190d0e80cbb1dcc65866 symbol=19 taken
+engine "Node"
+engine "Object"
+variable 228 document=40b46368698c190d0e80cbb1dcc65866 symbol=20 mutable "asc" object=34 null
+function 229 document=40b46368698c190d0e80cbb1dcc65866 symbol=22 "_ready"
+end function
+function 230 document=40b46368698c190d0e80cbb1dcc65866 symbol=26 "_physics_process"
+input 25 231 "delta" f64 0
+end function
+function 232 document=40b46368698c190d0e80cbb1dcc65866 symbol=27 pure "ability_for"
+input 28 233 "slot" enum=1 none
+output 29 234 "ability" string ""
+end function
+function 235 document=40b46368698c190d0e80cbb1dcc65866 symbol=30 "cast"
+input 31 236 "slot" enum=1 none
+output 32 237 "done" bool false
+end function
+function 238 document=40b46368698c190d0e80cbb1dcc65866 symbol=33 "pay_dash"
+output 34 239 "paid" bool false
+end function
+function 240 document=40b46368698c190d0e80cbb1dcc65866 symbol=35 "press"
+input 36 241 "slot" enum=1 none
+end function
+function 242 document=40b46368698c190d0e80cbb1dcc65866 symbol=37 "release"
+input 38 243 "slot" enum=1 none
+end function
+function 244 document=40b46368698c190d0e80cbb1dcc65866 symbol=39 "dash_started"
+input 40 245 "at" vector2 ( 0 0 )
+end function
+function 246 document=40b46368698c190d0e80cbb1dcc65866 symbol=41 "dash_ended"
+input 42 247 "at" vector2 ( 0 0 )
+end function
+end import
+import 108 "PlayerCharacter" document=13082afa151aab7934315a316024b46f symbol=37 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=65
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=76
+engine "CharacterBody2D"
+engine "PhysicsBody2D"
+engine "CollisionObject2D"
+engine "Node2D"
+engine "CanvasItem"
+engine "Node"
+engine "Object"
+variable 248 document=13082afa151aab7934315a316024b46f symbol=41 mutable "state" enum=79 @80
+variable 250 document=13082afa151aab7934315a316024b46f symbol=43 mutable "facing" f64 1
+variable 251 document=13082afa151aab7934315a316024b46f symbol=44 mutable "step" f64 0
+variable 252 document=13082afa151aab7934315a316024b46f symbol=45 mutable "input_x" f64 0
+variable 253 document=13082afa151aab7934315a316024b46f symbol=46 mutable "down_held" bool false
+variable 254 document=13082afa151aab7934315a316024b46f symbol=47 mutable "jump_held" bool false
+variable 255 document=13082afa151aab7934315a316024b46f symbol=48 mutable "jump_buffer" f64 0
+variable 256 document=13082afa151aab7934315a316024b46f symbol=49 mutable "coyote" f64 0
+variable 257 document=13082afa151aab7934315a316024b46f symbol=50 mutable "air_dash" bool true
+variable 258 document=13082afa151aab7934315a316024b46f symbol=51 mutable "dash_direction" f64 0
+variable 259 document=13082afa151aab7934315a316024b46f symbol=52 mutable "dash_left" f64 0
+variable 260 document=13082afa151aab7934315a316024b46f symbol=53 mutable "wall_jump_left" f64 0
+variable 261 document=13082afa151aab7934315a316024b46f symbol=54 mutable "jump_cut" bool false
+variable 262 document=13082afa151aab7934315a316024b46f symbol=55 mutable "safe_position" vector2 ( 0 0 )
+variable 263 document=13082afa151aab7934315a316024b46f symbol=56 mutable "fall_limit" f64 0
+variable 264 document=13082afa151aab7934315a316024b46f symbol=57 mutable "sprite_home" vector2 ( 0 0 )
+variable 674 document=13082afa151aab7934315a316024b46f symbol=58 mutable "sprite" object=670 null
+variable 675 document=13082afa151aab7934315a316024b46f symbol=59 mutable "wall_probe" object=671 null
+variable 676 document=13082afa151aab7934315a316024b46f symbol=60 mutable "floor_left" object=671 null
+variable 677 document=13082afa151aab7934315a316024b46f symbol=61 mutable "floor_right" object=671 null
+variable 265 document=13082afa151aab7934315a316024b46f symbol=325 mutable "pipeline" object=105 null
+variable 678 document=13082afa151aab7934315a316024b46f symbol=326 mutable "status" object=673 null
+variable 679 document=13082afa151aab7934315a316024b46f symbol=327 mutable "attack_area" object=672 null
+variable 266 document=13082afa151aab7934315a316024b46f symbol=328 mutable "attack_home" vector2 ( 0 0 )
+variable 267 document=13082afa151aab7934315a316024b46f symbol=329 mutable "entrance" vector2 ( 0 0 )
+variable 268 document=13082afa151aab7934315a316024b46f symbol=330 mutable "attack_buffer" f64 0
+variable 269 document=13082afa151aab7934315a316024b46f symbol=331 mutable "attack_index" i64 0
+variable 270 document=13082afa151aab7934315a316024b46f symbol=332 mutable "combo_window" f64 0
+variable 271 document=13082afa151aab7934315a316024b46f symbol=333 mutable "push_left" f64 0
+variable 272 document=13082afa151aab7934315a316024b46f symbol=334 mutable "struck" bool false
+variable 273 document=13082afa151aab7934315a316024b46f symbol=335 mutable "activation" i64 0
+variable 274 document=13082afa151aab7934315a316024b46f symbol=336 mutable "counter_left" f64 0
+variable 275 document=13082afa151aab7934315a316024b46f symbol=337 mutable "countered" bool false
+variable 276 document=13082afa151aab7934315a316024b46f symbol=338 mutable "landed" bool false
+variable 277 document=13082afa151aab7934315a316024b46f symbol=339 mutable "knock_left" f64 0
+variable 278 document=13082afa151aab7934315a316024b46f symbol=340 mutable "move_scale" f64 1
+variable 279 document=13082afa151aab7934315a316024b46f symbol=341 mutable "anim_pace" f64 1
+variable 280 document=13082afa151aab7934315a316024b46f symbol=342 mutable "attack_pace" f64 1
+variable 281 document=13082afa151aab7934315a316024b46f symbol=385 mutable "ran_frame" i64 0
+variable 282 document=13082afa151aab7934315a316024b46f symbol=409 mutable "auto_respawn" bool true
+variable 646 document=13082afa151aab7934315a316024b46f symbol=450 mutable "anim_state" i64 0
+function 283 document=13082afa151aab7934315a316024b46f symbol=63 "read_input"
+end function
+function 284 document=13082afa151aab7934315a316024b46f symbol=64 "tick_timers"
+end function
+function 285 document=13082afa151aab7934315a316024b46f symbol=65 "try_dash"
+end function
+function 286 document=13082afa151aab7934315a316024b46f symbol=66 "start_dash"
+end function
+function 287 document=13082afa151aab7934315a316024b46f symbol=67 "air_control"
+end function
+function 288 document=13082afa151aab7934315a316024b46f symbol=68 "cut_jump"
+end function
+function 289 document=13082afa151aab7934315a316024b46f symbol=69 "apply_motion"
+end function
+function 290 document=13082afa151aab7934315a316024b46f symbol=70 "correct_corner"
+end function
+function 291 document=13082afa151aab7934315a316024b46f symbol=71 "check_ground"
+end function
+function 292 document=13082afa151aab7934315a316024b46f symbol=72 "update_visual"
+end function
+function 293 document=13082afa151aab7934315a316024b46f symbol=73 "change_state"
+input 74 294 "next" enum=79 none
+end function
+function 295 document=13082afa151aab7934315a316024b46f symbol=75 "wall_at"
+input 76 296 "direction" f64 0
+output 77 297 "touching" bool false
+end function
+function 298 document=13082afa151aab7934315a316024b46f symbol=78 "idle_enter"
+end function
+function 299 document=13082afa151aab7934315a316024b46f symbol=79 "idle_process"
+end function
+function 301 document=13082afa151aab7934315a316024b46f symbol=81 "move_enter"
+end function
+function 302 document=13082afa151aab7934315a316024b46f symbol=82 "move_process"
+end function
+function 304 document=13082afa151aab7934315a316024b46f symbol=84 "jump_enter"
+end function
+function 305 document=13082afa151aab7934315a316024b46f symbol=85 "jump_process"
+end function
+function 307 document=13082afa151aab7934315a316024b46f symbol=87 "fall_enter"
+end function
+function 308 document=13082afa151aab7934315a316024b46f symbol=88 "fall_process"
+end function
+function 310 document=13082afa151aab7934315a316024b46f symbol=90 "wall_slide_enter"
+end function
+function 311 document=13082afa151aab7934315a316024b46f symbol=91 "wall_slide_process"
+end function
+function 313 document=13082afa151aab7934315a316024b46f symbol=93 "wall_jump_enter"
+end function
+function 314 document=13082afa151aab7934315a316024b46f symbol=94 "wall_jump_process"
+end function
+function 316 document=13082afa151aab7934315a316024b46f symbol=96 "dash_enter"
+end function
+function 317 document=13082afa151aab7934315a316024b46f symbol=97 "dash_process"
+end function
+function 318 document=13082afa151aab7934315a316024b46f symbol=98 "dash_exit"
+end function
+function 319 document=13082afa151aab7934315a316024b46f symbol=101 "_ready"
+end function
+function 320 document=13082afa151aab7934315a316024b46f symbol=105 "_physics_process"
+input 104 321 "delta" f64 0
+end function
+function 322 document=13082afa151aab7934315a316024b46f symbol=322 "take_damage"
+input 320 323 "info" struct=54 { }
+output 321 324 "result" struct=67 { }
+end function
+function 325 document=13082afa151aab7934315a316024b46f symbol=324 "is_targetable"
+output 323 326 "targetable" bool false
+end function
+function 327 document=13082afa151aab7934315a316024b46f symbol=347 "tick_combat_timers"
+end function
+function 328 document=13082afa151aab7934315a316024b46f symbol=348 "try_actions"
+end function
+function 329 document=13082afa151aab7934315a316024b46f symbol=349 "attack_enter"
+end function
+function 330 document=13082afa151aab7934315a316024b46f symbol=350 "attack_process"
+end function
+function 331 document=13082afa151aab7934315a316024b46f symbol=351 "attack_exit"
+end function
+function 332 document=13082afa151aab7934315a316024b46f symbol=352 "jump_attack_enter"
+end function
+function 333 document=13082afa151aab7934315a316024b46f symbol=353 "jump_attack_process"
+end function
+function 334 document=13082afa151aab7934315a316024b46f symbol=354 "counter_enter"
+end function
+function 335 document=13082afa151aab7934315a316024b46f symbol=355 "counter_process"
+end function
+function 336 document=13082afa151aab7934315a316024b46f symbol=356 "counter_hit_enter"
+end function
+function 337 document=13082afa151aab7934315a316024b46f symbol=357 "dead_enter"
+end function
+function 338 document=13082afa151aab7934315a316024b46f symbol=358 "respawn"
+end function
+function 339 document=13082afa151aab7934315a316024b46f symbol=359 "on_hit"
+end function
+function 340 document=13082afa151aab7934315a316024b46f symbol=360 "on_combo_end"
+end function
+function 341 document=13082afa151aab7934315a316024b46f symbol=361 "on_counter_end"
+end function
+function 342 document=13082afa151aab7934315a316024b46f symbol=362 "on_death_end"
+end function
+function 343 document=13082afa151aab7934315a316024b46f symbol=363 "on_died"
+end function
+function 344 document=13082afa151aab7934315a316024b46f symbol=364 "on_knocked_back"
+input 365 345 "velocity" vector2 ( 0 0 )
+input 366 346 "seconds" f64 0
+end function
+function 347 document=13082afa151aab7934315a316024b46f symbol=367 "on_travel_finished"
+input 368 348 "destination" string ""
+input 369 349 "success" bool false
+end function
+function 350 document=13082afa151aab7934315a316024b46f symbol=370 pure "health"
+output 371 351 "current" f64 0
+end function
+function 352 document=13082afa151aab7934315a316024b46f symbol=372 pure "max_health"
+output 373 353 "maximum" f64 0
+end function
+function 354 document=13082afa151aab7934315a316024b46f symbol=374 pure "can_act"
+output 375 355 "able" bool false
+end function
+function 356 document=13082afa151aab7934315a316024b46f symbol=386 "keep_presses"
+end function
+function 357 document=13082afa151aab7934315a316024b46f symbol=410 "set_respawn_point"
+input 411 358 "at" vector2 ( 0 0 )
+end function
+function 359 document=13082afa151aab7934315a316024b46f symbol=412 "new_game_stats"
+end function
+signal 360 document=13082afa151aab7934315a316024b46f symbol=62 "fell_out"
+end signal
+signal 361 document=13082afa151aab7934315a316024b46f symbol=343 "hit"
+end signal
+signal 362 document=13082afa151aab7934315a316024b46f symbol=344 "combo_end"
+end signal
+signal 363 document=13082afa151aab7934315a316024b46f symbol=345 "counter_end"
+end signal
+signal 364 document=13082afa151aab7934315a316024b46f symbol=346 "death_end"
+end signal
+end import
+import 109 "EchoKit" document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=22 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=136
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=142
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=152
+engine "Node"
+engine "Object"
+variable 365 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=285 mutable "asc" object=34 null
+variable 366 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=286 mutable "pipeline" object=105 null
+variable 367 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=287 mutable "caster" object=107 null
+variable 368 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=288 mutable "player" object=33 null
+variable 369 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=289 mutable "director" object=106 null
+variable 682 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=290 mutable "echoes" list:object=680 [ ]
+variable 683 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=291 mutable "wisps" list:object=681 [ ]
+variable 370 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=292 mutable "lured" list:object=0 [ ]
+variable 371 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=294 mutable "rng" object=37 null
+variable 684 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=405 mutable "no_echo" object=680 null
+function 372 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=25 "pressed"
+input 23 373 "slot" enum=1 none
+output 24 374 "taken" bool false
+end function
+function 375 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=27 "released"
+input 26 376 "slot" enum=1 none
+end function
+function 377 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=33 "gauge"
+input 28 378 "slot" enum=1 none
+output 29 379 "shown" bool false
+output 30 380 "charges" i64 0
+output 31 381 "window" f64 0
+output 32 382 "health" f64 0
+end function
+function 383 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=35 "drop_echo"
+input 34 384 "at" vector2 ( 0 0 )
+end function
+function 385 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=295 "tune"
+input 296 386 "key" string ""
+output 297 387 "value" f64 0
+end function
+function 388 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=329 "_ready"
+end function
+function 389 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=331 "_physics_process"
+input 330 390 "delta" f64 0
+end function
+function 391 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=332 pure "tagged"
+input 333 392 "upgrade" string ""
+output 334 393 "yes" bool false
+end function
+function 394 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=335 "living"
+output 336 395 "count" i64 0
+end function
+function 396 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=337 "host"
+output 338 397 "parent" object=0 none
+end function
+function 398 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=339 "summon"
+input 340 399 "at" vector2 ( 0 0 )
+input 341 400 "least" i64 0
+end function
+function 401 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=342 "sound"
+input 343 402 "id" string ""
+input 344 403 "at" vector2 ( 0 0 )
+end function
+function 404 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=345 "draw_enemies"
+end function
+function 486 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=346 "on_notice"
+input 347 487 "notice" object=460 none
+end function
+function 405 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=348 "echo_gone"
+input 349 406 "echo" object=33 none
+input 350 407 "at" vector2 ( 0 0 )
+input 351 408 "damage" f64 0
+end function
+function 409 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=352 "echo_landed"
+input 353 410 "can_split" bool false
+input 354 411 "at" vector2 ( 0 0 )
+end function
+function 412 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=355 "splits"
+output 356 413 "yes" bool false
+end function
+function 416 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=359 "release_wisp"
+input 360 417 "at" vector2 ( 0 0 )
+input 361 418 "damage" f64 0
+end function
+function 419 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=362 "move_wisps"
+input 363 420 "delta" f64 0
+end function
+function 421 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=364 "wisp_arrived"
+input 365 422 "damage" f64 0
+end function
+function 423 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=366 "clear"
+end function
+function 424 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=367 "on_travel_asked"
+input 368 425 "destination" string ""
+input 369 426 "arrival" enum=74 none
+end function
+function 427 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=370 "on_travel_finished"
+input 371 428 "destination" string ""
+input 372 429 "success" bool false
+end function
+function 430 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=373 "on_player_died"
+end function
+function 595 document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=566 "on_skills_changed"
+end function
+end import
+import 596 "SkillBook" document=3bac5a91c28c1487c617c071d34df9fa symbol=43 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=130
+engine "Node"
+engine "Object"
+variable 597 document=3bac5a91c28c1487c617c071d34df9fa symbol=50 mutable "asc" object=34 null
+variable 598 document=3bac5a91c28c1487c617c071d34df9fa symbol=51 mutable "held" list:string [ ]
+variable 599 document=3bac5a91c28c1487c617c071d34df9fa symbol=52 mutable "base_node" string "rush"
+function 600 document=3bac5a91c28c1487c617c071d34df9fa symbol=45 "save_state"
+output 44 601 "unlocked" list:string [ ]
+end function
+function 602 document=3bac5a91c28c1487c617c071d34df9fa symbol=48 "restore_state"
+input 46 603 "unlocked" list:string [ ]
+output 47 604 "restored" bool false
+end function
+function 605 document=3bac5a91c28c1487c617c071d34df9fa symbol=55 "_ready"
+end function
+function 606 document=3bac5a91c28c1487c617c071d34df9fa symbol=56 pure "has"
+input 57 607 "node" string ""
+output 58 608 "owned" bool false
+end function
+function 609 document=3bac5a91c28c1487c617c071d34df9fa symbol=59 "reconcile"
+end function
+function 610 document=3bac5a91c28c1487c617c071d34df9fa symbol=60 "spent"
+output 61 611 "total" i64 0
+end function
+function 612 document=3bac5a91c28c1487c617c071d34df9fa symbol=62 pure "points"
+output 63 613 "free" i64 0
+end function
+function 696 document=3bac5a91c28c1487c617c071d34df9fa symbol=64 "can_unlock"
+input 65 697 "node" string ""
+output 66 698 "result" enum=685 none
+end function
+function 699 document=3bac5a91c28c1487c617c071d34df9fa symbol=67 "unlock"
+input 68 700 "node" string ""
+output 69 701 "result" enum=685 none
+end function
+function 702 document=3bac5a91c28c1487c617c071d34df9fa symbol=70 "refund"
+input 71 703 "node" string ""
+input 72 704 "price" i64 0
+output 73 705 "result" enum=685 none
+end function
+function 706 document=3bac5a91c28c1487c617c071d34df9fa symbol=74 "refund_all"
+input 75 707 "price" i64 0
+output 76 708 "result" enum=685 none
+end function
+function 614 document=3bac5a91c28c1487c617c071d34df9fa symbol=121 "line_of"
+input 122 615 "node" string ""
+output 123 616 "line" list:string [ ]
+end function
+function 617 document=3bac5a91c28c1487c617c071d34df9fa symbol=126 "blocker"
+input 127 618 "node" string ""
+output 128 619 "by" string ""
+end function
+function 620 document=3bac5a91c28c1487c617c071d34df9fa symbol=130 "missing_of"
+input 131 621 "node" string ""
+output 132 622 "needed" string ""
+end function
+function 623 document=3bac5a91c28c1487c617c071d34df9fa symbol=134 "required_by"
+input 135 624 "node" string ""
+output 136 625 "holder" string ""
+end function
+function 626 document=3bac5a91c28c1487c617c071d34df9fa symbol=138 pure "steady"
+output 139 627 "still" bool false
+end function
+function 628 document=3bac5a91c28c1487c617c071d34df9fa symbol=140 pure "gold"
+output 141 629 "balance" f64 0
+end function
+function 630 document=3bac5a91c28c1487c617c071d34df9fa symbol=142 "charge"
+input 143 631 "price" i64 0
+output 144 632 "paid" bool false
+end function
+function 709 document=3bac5a91c28c1487c617c071d34df9fa symbol=159 "can_refund"
+input 160 710 "node" string ""
+input 161 711 "price" i64 0
+output 162 712 "result" enum=685 none
+end function
+function 713 document=3bac5a91c28c1487c617c071d34df9fa symbol=163 "can_refund_all"
+input 164 714 "price" i64 0
+output 165 715 "result" enum=685 none
+end function
+signal 633 document=3bac5a91c28c1487c617c071d34df9fa symbol=53 "changed"
+end signal
+end import
+import 647 "Audio" document=e5be668b98b331940a220cbb4f031215 library taken
+function 648 document=e5be668b98b331940a220cbb4f031215 symbol=367 "sfx"
+input 368 649 "from" object=0 none
+input 369 650 "id" name ""
+end function
+end import
+import 652 "CameraRig" document=6e02c488f361775533de7740148d0b58 symbol=3
+import 653 "ScreenFade" document=6e02c488f361775533de7740148d0b58 symbol=26
+import 654 "Level" document=dd1f5090f0af49379d3924888069bae7 symbol=7
+import 655 "SpawnPoint" document=dd1f5090f0af49379d3924888069bae7 symbol=5
+import 673 "StatusView" document=14036bf0a87ab2920426d47544bd1ff6 symbol=76
+import 680 "TimeEcho" document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=244
+import 681 "Wisp" document=f0d773176ca4c1c91042c9b23dcd3d7f symbol=250
+table 114 "SkillTuning" of=110 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=420
+end table
+native 0 class "Node"
+ancestor "Object"
+function 454 revision=10794396973797252549 virtual "_ready"
+end function
+function 457 revision=5581187842667577596 virtual "_physics_process"
+input 456 456 "delta" f64 0
+end function
+function 492 revision=16982952530072454995 pure "get_node_or_null"
+input 490 490 "path" path ""
+output 491 491 "result" object=0 none
+end function
+function 502 revision=16274129210689067851 "set_physics_process"
+input 501 501 "enable" bool false
+end function
+function 537 revision=5540005163254110405 "add_child"
+input 534 534 "node" object=0 none required
+input 535 535 "force_readable_name" bool false optional
+input 536 536 "internal" enum=530 @531 optional
+end function
+function 559 revision=4813322188633476242 pure "get_tree"
+output 558 558 "result" object=557 none
+end function
+function 582 revision=62139909339393833 pure "get_children"
+input 580 580 "include_internal" bool false optional
+output 581 581 "result" list:object=0 [ ]
+end function
+function 585 revision=18050076014811929898 "queue_free"
+end function
+end native
+native 33 class "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 506 revision=9018559119464894000 mutable "global_position" "get_global_position" "set_global_position" vector2 ( 0 0 )
+variable 538 revision=13186573771532564081 mutable "scale" "get_scale" "set_scale" vector2 ( 0 0 )
+end native
+native 34 script "AbilitySystemComponent" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+signal 489 revision=7909365251036958025 "gameplay_event_received"
+input 488 488 "notice" object=460 none
+end signal
+function 498 revision=17210297121407148638 "send_gameplay_event"
+input 495 495 "tag" name ""
+input 496 496 "magnitude" f64 0
+output 497 497 "result" bool false
+end function
+function 505 revision=4239487118187156505 "add_loose_tag"
+input 503 503 "tag" name ""
+output 504 504 "result" bool false
+end function
+function 554 revision=14956400980519190610 "remove_effect"
+input 552 552 "name" name ""
+output 553 553 "result" i64 0
+end function
+function 574 revision=5073696762384572259 "apply_effect_with"
+input 567 567 "name" name ""
+input 568 568 "level" f64 0
+input 569 569 "tag" name "" optional
+input 570 570 "value" f64 0 optional
+input 571 571 "second_tag" name "" optional
+input 572 572 "second_value" f64 0 optional
+output 573 573 "result" bool false
+end function
+function 588 revision=1140814781895757355 "remove_loose_tag"
+input 586 586 "tag" name ""
+output 587 587 "result" bool false
+end function
+function 591 revision=5670694374777023061 pure "has_tag"
+input 589 589 "tag" name ""
+output 590 590 "result" bool false
+end function
+end native
+native 35 class counted "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 36 class counted "PackedScene"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+function 529 revision=10570345039749454118 "instantiate"
+input 527 527 "edit_state" enum=522 @523 optional
+output 528 528 "result" object=0 none
+end function
+end native
+native 37 class counted "RandomNumberGenerator"
+ancestor "RefCounted"
+ancestor "Object"
+function 579 revision=10406004324179728383 "randi_range"
+input 576 576 "from" i64 0 i32
+input 577 577 "to" i64 0 i32
+output 578 578 "result" i64 0 i32
+end function
+function 584 revision=14780312889996720773 "randf"
+output 583 583 "result" f64 0 single
+end function
+end native
+native 451 utility "@GlobalScope"
+function 453 revision=7234393027164643320 static dynamic "push_error"
+input 452 452 "arg1" string "" variant
+end function
+function 509 revision=773468938271685482 pure static "roundi"
+input 507 507 "x" f64 0
+output 508 508 "result" i64 0
+end function
+function 544 revision=10883632050061928868 pure static "minf"
+input 541 541 "a" f64 0
+input 542 542 "b" f64 0
+output 543 543 "result" f64 0
+end function
+end native
+native 460 script counted "GasNotice" "" "" "RefCounted"
+ancestor "RefCounted"
+ancestor "Object"
+function 494 revision=6610827761969305492 pure "event_tag"
+output 493 493 "result" name ""
+end function
+end native
+native 499 class "CharacterBody2D"
+ancestor "PhysicsBody2D"
+ancestor "CollisionObject2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 500 revision=468497837626627557 mutable "velocity" "get_velocity" "set_velocity" vector2 ( 0 0 )
+end native
+native 510 singleton "ResourceLoader"
+ancestor "Object"
+function 521 revision=16506022907175941136 "load"
+input 517 517 "path" string ""
+input 518 518 "type_hint" string "" optional
+input 519 519 "cache_mode" enum=511 @513 optional
+output 520 520 "result" object=35 none
+end function
+end native
+native 540 class counted "KinematicCollision2D"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 545 class "PhysicsBody2D"
+ancestor "CollisionObject2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 551 revision=12606361413205435317 "move_and_collide"
+input 546 546 "motion" vector2 ( 0 0 )
+input 547 547 "test_only" bool false optional
+input 548 548 "safe_margin" f64 0.08 single optional
+input 549 549 "recovery_as_collision" bool false optional
+output 550 550 "result" object=540 none
+end function
+end native
+native 557 class "SceneTree"
+ancestor "MainLoop"
+ancestor "Object"
+function 562 revision=8654710069864331115 "get_nodes_in_group"
+input 560 560 "group" name ""
+output 561 561 "result" list:object=0 [ ]
+end function
+end native
+native 563 builtin "Vector2"
+function 566 revision=4544066483255716401 pure "distance_to"
+input 564 564 "to" vector2 ( 0 0 )
+output 565 565 "result" f64 0
+end function
+end native
+native 651 class "Label"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 670 class "Sprite2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 671 class "RayCast2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 672 class "Area2D"
+ancestor "CollisionObject2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 2 "DomainKit.released"
+counters nodes=1 edges=0 frames=0
+node 0 entry=24 character
+layout
+place 0 80 120
+end graph
+graph 1 "DomainKit.pressed"
+counters nodes=6 edges=4 frames=0
+node 0 entry=22 character
+node 5 return=22 character with p21  bool false
+edge 4 0.next -> 5.enter
+layout
+place 0 80 120
+place 5 260 0
+end graph
+graph 3 "DomainKit.gauge"
+counters nodes=31 edges=33 frames=0
+node 0 entry=30 character
+node 21 same:enum=1 character with right  enum=1 @5
+node 22 get=438 character
+node 24 not character
+node 25 and character
+node 26 branch character
+node 27 get=442 character
+node 28 return=30 character with p26  bool true with p27  i64 0 with p29  f64 0
+node 29 return=30 character with p26  bool false with p27  i64 0 with p28  f64 0 with p29  f64 0
+node 30 equal=635 character with right  enum=635 @636
+edge 22 0.next -> 26.enter
+edge 23 26.true -> 28.enter
+edge 24 26.false -> 29.enter
+edge 25 0.p25 -> 21.left
+edge 28 21.result -> 25.left
+edge 29 24.result -> 25.right
+edge 30 25.result -> 26.condition
+edge 31 27.value -> 28.p28
+edge 32 30.result -> 24.value
+edge 33 22.value -> 30.left
+layout
+place 0 80 120
+place 21 260 0
+place 22 520 0
+place 24 1040 0
+place 25 1300 0
+place 26 1560 0
+place 27 1820 0
+place 28 260 180
+place 29 520 180
+place 30 780 0
+end graph
+graph 4 "DomainCast.run"
+counters nodes=7 edges=6 frames=0
+node 0 entry=32 character
+node 1 do:ability-activated character
+node 2 do:ability-commit character
+node 3 do:ability-end character
+node 4 do:ability-send character with #0  string "Event.Skill.Domain.Open"
+node 5 do:ability-event character with #0  string "Event.Skill.Domain.Ended"
+node 6 do:ability-end character with #0  bool true
+edge 1 1.next -> 2.enter
+edge 3 2.next -> 4.enter
+edge 4 4.next -> 5.enter
+edge 5 5.completed -> 3.enter
+edge 6 2.false -> 6.enter
+layout
+place 0 80 120
+place 1 300 120
+place 2 600 120
+place 3 900 120
+place 4 900 120
+place 5 1200 120
+place 6 900 320
+end graph
+graph 5 "DomainKit.tune"
+counters nodes=36 edges=55 frames=0
+node 0 entry=448 character
+node 22 row=114 character
+node 23 branch character
+node 24 break=110 character
+node 25 return=448 character
+node 26 concatenate:string character with left  string "SkillTuning has no row "
+node 29 fail character
+node 30 get=644 character
+node 31 element:map:string:f64 character
+node 32 branch character
+node 33 return=448 character
+node 34 insert:map:string:f64 character
+node 35 set=644 character
+edge 35 0.p449 -> 22.value
+edge 36 22.#0 -> 23.condition
+edge 37 22.result -> 24.value
+edge 38 24.p113 -> 25.p450
+edge 39 0.p449 -> 26.right
+edge 41 23.false -> 29.enter
+edge 42 26.result -> 29.message
+edge 43 30.value -> 31.value
+edge 44 0.p449 -> 31.key
+edge 45 0.next -> 32.enter
+edge 46 31.found -> 32.condition
+edge 47 32.true -> 33.enter
+edge 48 31.item -> 33.p450
+edge 49 32.false -> 23.enter
+edge 50 23.true -> 35.enter
+edge 51 30.value -> 34.value
+edge 52 0.p449 -> 34.key
+edge 53 24.p113 -> 34.item
+edge 54 34.result -> 35.value
+edge 55 35.next -> 25.enter
+layout
+place 0 80 120
+place 22 260 0
+place 23 520 0
+place 24 780 0
+place 25 1040 0
+place 26 1300 0
+place 29 900 250
+place 30 0 -300
+place 31 260 -300
+place 32 520 -400
+place 33 780 -400
+place 34 780 300
+place 35 1040 100
+end graph
+graph 6 "DomainKit._ready"
+counters nodes=96 edges=135 frames=0
+node 0 entry=455 character
+node 62 call=492 character with p490  path "../Asc"
+node 63 cast:0:34 character
+node 64 set=431 character
+node 65 call=453 character with p452  string "DomainKit needs ../Asc"
+node 66 call=492 character with p490  path "../Pipeline"
+node 67 cast:0:105 character
+node 68 set=432 character
+node 69 call=453 character with p452  string "DomainKit needs ../Pipeline"
+node 70 call=492 character with p490  path "../Caster"
+node 71 cast:0:107 character
+node 72 set=433 character
+node 73 call=453 character with p452  string "DomainKit needs ../Caster"
+node 74 call=492 character with p490  path "../Echoes"
+node 75 cast:0:109 character
+node 76 set=435 character
+node 77 call=453 character with p452  string "DomainKit needs ../Echoes"
+node 78 call=492 character with p490  path ".."
+node 79 cast:0:108 character
+node 80 set=434 character
+node 81 call=453 character with p452  string "DomainKit needs .."
+node 82 do:create:37 character
+node 83 set=436 character
+node 84 get=431 character
+node 85 connect=489:461 character
+node 86 get=432 character
+node 87 connect=202:485 character
+node 88 call=492 character with p490  path "../Skills"
+node 89 cast:0:596 character
+node 90 connect=633:634 character
+node 91 call=453 character with p452  string "DomainKit needs ../Skills"
+node 92 call=492 character with p490  path "../../../LevelDirector"
+node 93 cast:0:106 character
+node 94 connect=221:479 character
+node 95 connect=224:482 character
+edge 87 0.next -> 63.enter
+edge 88 63.next -> 64.enter
+edge 89 63.false -> 65.enter
+edge 90 64.next -> 67.enter
+edge 91 65.next -> 67.enter
+edge 92 67.next -> 68.enter
+edge 93 67.false -> 69.enter
+edge 94 68.next -> 71.enter
+edge 95 69.next -> 71.enter
+edge 96 71.next -> 72.enter
+edge 97 71.false -> 73.enter
+edge 98 72.next -> 75.enter
+edge 99 73.next -> 75.enter
+edge 100 75.next -> 76.enter
+edge 101 75.false -> 77.enter
+edge 102 76.next -> 79.enter
+edge 103 77.next -> 79.enter
+edge 104 79.next -> 80.enter
+edge 105 79.false -> 81.enter
+edge 106 80.next -> 82.enter
+edge 107 81.next -> 82.enter
+edge 108 82.next -> 83.enter
+edge 109 83.next -> 85.enter
+edge 110 85.next -> 87.enter
+edge 111 87.next -> 89.enter
+edge 112 89.next -> 90.enter
+edge 113 89.false -> 91.enter
+edge 114 90.next -> 93.enter
+edge 115 91.next -> 93.enter
+edge 116 93.next -> 94.enter
+edge 117 94.next -> 95.enter
+edge 118 62.p491 -> 63.value
+edge 119 63.result -> 64.value
+edge 120 66.p491 -> 67.value
+edge 121 67.result -> 68.value
+edge 122 70.p491 -> 71.value
+edge 123 71.result -> 72.value
+edge 124 74.p491 -> 75.value
+edge 125 75.result -> 76.value
+edge 126 78.p491 -> 79.value
+edge 127 79.result -> 80.value
+edge 128 82.#0 -> 83.value
+edge 129 84.value -> 85.target
+edge 130 86.value -> 87.target
+edge 131 88.p491 -> 89.value
+edge 132 89.result -> 90.target
+edge 133 92.p491 -> 93.value
+edge 134 93.result -> 94.target
+edge 135 93.result -> 95.target
+layout
+place 0 80 120
+place 62 260 0
+place 63 520 0
+place 64 780 0
+place 65 1040 0
+place 66 1300 0
+place 67 1560 0
+place 68 1820 0
+place 69 260 180
+place 70 520 180
+place 71 780 180
+place 72 1040 180
+place 73 1300 180
+place 74 1560 180
+place 75 1820 180
+place 76 260 360
+place 77 520 360
+place 78 780 360
+place 79 1040 360
+place 80 1300 360
+place 81 1560 360
+place 82 1820 360
+place 83 260 540
+place 84 520 540
+place 85 780 540
+place 86 1040 540
+place 87 1300 540
+place 88 1560 540
+place 89 1820 540
+place 90 260 720
+place 91 520 720
+place 92 780 720
+place 93 1040 720
+place 94 1300 720
+place 95 1560 720
+end graph
+graph 7 "DomainKit._physics_process"
+counters nodes=81 edges=97 frames=0
+node 0 entry=459 character
+node 53 get=438 character
+node 55 not character
+node 56 branch character
+node 57 get=431 character
+node 58 call=591 character with p589  name "State.Dead"
+node 59 branch character
+node 60 call=478 character
+node 61 call=474 character
+node 62 branch character
+node 63 get=434 character
+node 64 call=502 character with p501  bool false
+node 65 get=438 character
+node 67 branch character
+node 68 call=465 character
+node 69 call=467 character
+node 70 get=442 character
+node 71 subtract character
+node 72 set=442 character
+node 73 call=469 character
+node 74 call=470 character
+node 75 get=442 character
+node 76 relate:less-equal:f64 character with right  f64 0
+node 77 branch character
+node 78 call=478 character
+node 79 equal=635 character with right  enum=635 @636
+node 80 equal=635 character with right  enum=635 @637
+edge 63 0.next -> 56.enter
+edge 64 56.true -> 59.enter
+edge 65 59.true -> 60.enter
+edge 66 59.false -> 62.enter
+edge 67 62.true -> 64.enter
+edge 68 64.next -> 67.enter
+edge 69 62.false -> 67.enter
+edge 70 67.true -> 68.enter
+edge 71 67.false -> 69.enter
+edge 72 69.next -> 72.enter
+edge 73 72.next -> 73.enter
+edge 74 73.next -> 74.enter
+edge 75 74.next -> 77.enter
+edge 76 77.true -> 78.enter
+edge 79 55.result -> 56.condition
+edge 80 57.value -> 58.target
+edge 81 58.p590 -> 59.condition
+edge 82 61.p475 -> 62.condition
+edge 83 63.value -> 64.target
+edge 86 0.p458 -> 68.p466
+edge 87 0.p458 -> 69.p468
+edge 88 70.value -> 71.left
+edge 89 0.p458 -> 71.right
+edge 90 71.result -> 72.value
+edge 91 0.p458 -> 74.p471
+edge 92 75.value -> 76.left
+edge 93 76.result -> 77.condition
+edge 94 79.result -> 55.value
+edge 95 53.value -> 79.left
+edge 96 80.result -> 67.condition
+edge 97 65.value -> 80.left
+layout
+place 0 80 120
+place 53 260 0
+place 55 780 0
+place 56 1040 0
+place 57 1300 0
+place 58 1560 0
+place 59 1820 0
+place 60 260 180
+place 61 520 180
+place 62 780 180
+place 63 1040 180
+place 64 1300 180
+place 65 1560 180
+place 67 260 360
+place 68 520 360
+place 69 780 360
+place 70 1040 360
+place 71 1300 360
+place 72 1560 360
+place 73 1820 360
+place 74 260 540
+place 75 520 540
+place 76 780 540
+place 77 1040 540
+place 78 1300 540
+place 79 520 0
+place 80 1820 180
+end graph
+graph 8 "DomainKit.on_notice"
+counters nodes=13 edges=15 frames=0
+node 0 entry=461 character
+node 9 call=494 character
+node 10 same:name character with right  name "Event.Skill.Domain.Open"
+node 11 branch character
+node 12 call=463 character
+edge 11 0.next -> 11.enter
+edge 12 11.true -> 12.enter
+edge 13 0.p462 -> 9.target
+edge 14 9.p493 -> 10.left
+edge 15 10.result -> 11.condition
+layout
+place 0 80 120
+place 9 260 0
+place 10 520 0
+place 11 780 0
+place 12 1040 0
+end graph
+graph 9 "DomainKit.begin"
+counters nodes=110 edges=126 frames=0
+node 0 entry=463 character
+node 67 call=478 character
+node 68 get=433 character
+node 69 call=232 character with p233  enum=1 @5
+node 71 get=439 character
+node 73 branch character
+node 74 call=453 character with p452  string "A domain was asked for without an ultimate"
+node 75 get=431 character
+node 76 call=498 character with p495  name "Event.Skill.Domain.Ended" with p496  f64 1
+node 77 get=439 character
+node 79 branch character
+node 80 call=464 character
+node 81 set=438 character with value  enum=635 @637
+node 82 set=443 character with value  f64 0
+node 83 get=439 character
+node 85 branch character
+node 86 call=448 character with p449  string "domain.storm_time"
+node 87 set=442 character
+node 88 call=448 character with p449  string "domain.host_time"
+node 89 set=442 character
+node 90 get=434 character
+node 91 call=293 character with p294  enum=79 @82
+node 92 get=434 character
+node 93 call=293 character with p294  enum=79 @93
+node 94 get=434 character
+node 95 set=500 character with value  vector2 ( 0 0 )
+node 96 get=434 character
+node 97 call=502 character with p501  bool false
+node 98 get=431 character
+node 99 call=505 character with p503  name "State.Channeling"
+node 100 match:3:string character with #0  string "" with #1  string "Stillness" with #2  string "ShardStorm"
+node 101 set=439 character with value  enum=639 @640
+node 102 set=439 character with value  enum=639 @641
+node 103 set=439 character with value  enum=639 @642
+node 104 set=439 character with value  enum=639 @643
+node 105 equal=639 character with right  enum=639 @640
+node 106 equal=639 character with right  enum=639 @641
+node 107 equal=639 character with right  enum=639 @642
+node 108 this:19 character
+node 109 call=648 character with p650  name "domain_rise"
+edge 73 0.next -> 67.enter
+edge 76 73.true -> 74.enter
+edge 77 74.next -> 76.enter
+edge 78 73.false -> 79.enter
+edge 79 79.true -> 80.enter
+edge 80 79.false -> 81.enter
+edge 81 81.next -> 82.enter
+edge 82 82.next -> 85.enter
+edge 83 85.true -> 86.enter
+edge 84 86.next -> 87.enter
+edge 85 85.false -> 88.enter
+edge 86 88.next -> 89.enter
+edge 87 87.next -> 91.enter
+edge 88 89.next -> 91.enter
+edge 89 91.next -> 93.enter
+edge 90 93.next -> 95.enter
+edge 91 95.next -> 97.enter
+edge 92 97.next -> 99.enter
+edge 93 68.value -> 69.target
+edge 97 75.value -> 76.target
+edge 102 86.p450 -> 87.value
+edge 103 88.p450 -> 89.value
+edge 104 90.value -> 91.target
+edge 105 92.value -> 93.target
+edge 106 94.value -> 95.target
+edge 107 96.value -> 97.target
+edge 108 98.value -> 99.target
+edge 109 69.p234 -> 100.value
+edge 110 67.next -> 100.enter
+edge 111 100.#0 -> 101.enter
+edge 112 101.next -> 73.enter
+edge 113 100.#1 -> 102.enter
+edge 114 102.next -> 73.enter
+edge 115 100.#2 -> 103.enter
+edge 116 103.next -> 73.enter
+edge 117 100.fallback -> 104.enter
+edge 118 104.next -> 73.enter
+edge 119 105.result -> 73.condition
+edge 120 71.value -> 105.left
+edge 121 106.result -> 79.condition
+edge 122 77.value -> 106.left
+edge 123 107.result -> 85.condition
+edge 124 83.value -> 107.left
+edge 125 108.value -> 109.p649
+edge 126 99.next -> 109.enter
+layout
+place 0 80 120
+place 67 260 0
+place 68 520 0
+place 69 780 0
+place 71 1300 0
+place 73 1820 0
+place 74 260 180
+place 75 520 180
+place 76 780 180
+place 77 1040 180
+place 79 1560 180
+place 80 1820 180
+place 81 260 360
+place 82 520 360
+place 83 780 360
+place 85 1300 360
+place 86 1560 360
+place 87 1820 360
+place 88 260 540
+place 89 520 540
+place 90 780 540
+place 91 1040 540
+place 92 1300 540
+place 93 1560 540
+place 94 1820 540
+place 95 260 720
+place 96 520 720
+place 97 780 720
+place 98 1040 720
+place 99 1300 720
+place 100 600 900
+place 101 900 900
+place 102 900 1050
+place 103 900 1200
+place 104 900 1350
+place 105 1560 0
+place 106 1300 180
+place 107 1040 360
+place 108 0 900
+place 109 200 900
+end graph
+graph 10 "DomainKit.open_field"
+counters nodes=147 edges=202 frames=0
+node 0 entry=464 character
+node 97 set=438 character with value  enum=635 @638
+node 98 set=441 character with value  f64 0
+node 99 set=445 character with value  f64 0
+node 100 set=444 character with value  i64 0
+node 101 get=434 character
+node 102 get=506 character
+node 103 set=440 character
+node 104 get=439 character
+node 106 branch character
+node 107 call=448 character with p449  string "domain.warp_time"
+node 108 set=442 character
+node 109 get=439 character
+node 111 branch character
+node 112 call=448 character with p449  string "domain.storm_time"
+node 113 set=442 character
+node 114 call=448 character with p449  string "domain.storm_count"
+node 115 call=509 character
+node 116 set=444 character
+node 117 call=448 character with p449  string "domain.host_time"
+node 118 set=442 character
+node 119 call=448 character with p449  string "domain.host_count"
+node 120 call=509 character
+node 121 set=444 character
+node 122 get=444 character
+node 123 relate:greater:i64 character with right  i64 0
+node 124 branch character
+node 125 get=442 character
+node 126 get=444 character
+node 127 to-f64 character
+node 128 divide-f64 character
+node 129 set=446 character
+node 130 call=521 character with p517  string "res://scenes/skills/time_field.tscn" with p518  string ""
+node 131 cast:35:36 character
+node 132 call=529 character
+node 133 cast:0:33 character
+node 134 get=435 character
+node 135 call=396 character
+node 136 call=537 character with p535  bool false
+node 137 get=440 character
+node 138 set=506 character
+node 139 set=538 character with value  vector2 ( 0 0 )
+node 140 set=437 character
+node 141 call=453 character with p452  string "time_field.tscn is missing"
+node 142 get=440 character
+node 143 get=435 character
+node 144 call=401 character with p402  string "domain_open"
+node 145 equal=639 character with right  enum=639 @641
+node 146 equal=639 character with right  enum=639 @642
+edge 133 0.next -> 97.enter
+edge 134 97.next -> 98.enter
+edge 135 98.next -> 99.enter
+edge 136 99.next -> 100.enter
+edge 137 100.next -> 103.enter
+edge 138 103.next -> 106.enter
+edge 139 106.true -> 107.enter
+edge 140 107.next -> 108.enter
+edge 141 106.false -> 111.enter
+edge 142 111.true -> 112.enter
+edge 143 112.next -> 113.enter
+edge 144 113.next -> 114.enter
+edge 145 114.next -> 116.enter
+edge 146 111.false -> 117.enter
+edge 147 117.next -> 118.enter
+edge 148 118.next -> 119.enter
+edge 149 119.next -> 121.enter
+edge 150 108.next -> 124.enter
+edge 151 116.next -> 124.enter
+edge 152 121.next -> 124.enter
+edge 153 124.true -> 129.enter
+edge 154 129.next -> 130.enter
+edge 155 124.false -> 130.enter
+edge 156 130.next -> 131.enter
+edge 157 131.next -> 132.enter
+edge 158 132.next -> 133.enter
+edge 159 133.next -> 135.enter
+edge 160 135.next -> 136.enter
+edge 161 136.next -> 138.enter
+edge 162 138.next -> 139.enter
+edge 163 139.next -> 140.enter
+edge 164 131.false -> 141.enter
+edge 165 140.next -> 144.enter
+edge 166 133.false -> 144.enter
+edge 167 141.next -> 144.enter
+edge 168 101.value -> 102.target
+edge 169 102.value -> 103.value
+edge 172 107.p450 -> 108.value
+edge 175 112.p450 -> 113.value
+edge 176 114.p450 -> 115.p507
+edge 177 115.p508 -> 116.value
+edge 178 117.p450 -> 118.value
+edge 179 119.p450 -> 120.p507
+edge 180 120.p508 -> 121.value
+edge 181 122.value -> 123.left
+edge 182 123.result -> 124.condition
+edge 183 126.value -> 127.value
+edge 184 125.value -> 128.left
+edge 185 127.result -> 128.right
+edge 186 128.result -> 129.value
+edge 187 130.p520 -> 131.value
+edge 188 131.result -> 132.target
+edge 189 132.p528 -> 133.value
+edge 190 134.value -> 135.target
+edge 191 133.result -> 136.p534
+edge 192 135.p397 -> 136.target
+edge 193 137.value -> 138.value
+edge 194 133.result -> 138.target
+edge 195 133.result -> 139.target
+edge 196 133.result -> 140.value
+edge 197 142.value -> 144.p403
+edge 198 143.value -> 144.target
+edge 199 145.result -> 106.condition
+edge 200 104.value -> 145.left
+edge 201 146.result -> 111.condition
+edge 202 109.value -> 146.left
+layout
+place 0 80 120
+place 97 260 0
+place 98 520 0
+place 99 780 0
+place 100 1040 0
+place 101 1300 0
+place 102 1560 0
+place 103 1820 0
+place 104 260 180
+place 106 780 180
+place 107 1040 180
+place 108 1300 180
+place 109 1560 180
+place 111 260 360
+place 112 520 360
+place 113 780 360
+place 114 1040 360
+place 115 1300 360
+place 116 1560 360
+place 117 1820 360
+place 118 260 540
+place 119 520 540
+place 120 780 540
+place 121 1040 540
+place 122 1300 540
+place 123 1560 540
+place 124 1820 540
+place 125 260 720
+place 126 520 720
+place 127 780 720
+place 128 1040 720
+place 129 1300 720
+place 130 1560 720
+place 131 1820 720
+place 132 260 900
+place 133 520 900
+place 134 780 900
+place 135 1040 900
+place 136 1300 900
+place 137 1560 900
+place 138 1820 900
+place 139 260 1080
+place 140 520 1080
+place 141 780 1080
+place 142 1040 1080
+place 143 1300 1080
+place 144 1560 1080
+place 145 520 180
+place 146 1820 180
+end graph
+graph 11 "DomainKit.rise"
+counters nodes=105 edges=124 frames=0
+node 0 entry=465 character
+node 67 call=448 character with p449  string "domain.rise_height"
+node 68 call=448 character with p449  string "domain.rise_speed"
+node 69 multiply character
+node 70 get=443 character
+node 71 subtract character
+node 72 call=544 character
+node 73 set=539 character
+node 74 get=539 character
+node 75 subtract character with left  f64 0
+node 76 compose:vector2 character with #0  f64 0
+node 77 get=434 character
+node 78 call=551 character with p547  bool false with p549  bool false
+node 79 get=443 character
+node 80 get=539 character
+node 81 add character
+node 82 set=443 character
+node 83 valid:540 character
+node 84 get=443 character
+node 85 relate:greater-equal:f64 character
+node 86 or character
+node 87 branch character
+node 88 call=464 character
+node 99 get=434 character
+node 100 call=293 character with p294  enum=79 @83
+node 101 get=434 character
+node 102 call=293 character with p294  enum=79 @94
+node 103 get=434 character
+node 104 set=500 character with value  vector2 ( 0 0 )
+edge 79 0.next -> 67.enter
+edge 80 67.next -> 68.enter
+edge 81 68.next -> 73.enter
+edge 82 73.next -> 78.enter
+edge 83 78.next -> 82.enter
+edge 84 82.next -> 87.enter
+edge 85 87.true -> 88.enter
+edge 91 100.next -> 102.enter
+edge 92 102.next -> 104.enter
+edge 93 68.p450 -> 69.left
+edge 94 0.p466 -> 69.right
+edge 95 67.p450 -> 71.left
+edge 96 70.value -> 71.right
+edge 97 69.result -> 72.p541
+edge 98 71.result -> 72.p542
+edge 99 72.p543 -> 73.value
+edge 100 74.value -> 75.right
+edge 101 75.result -> 76.#1
+edge 102 76.value -> 78.p546
+edge 103 77.value -> 78.target
+edge 104 79.value -> 81.left
+edge 105 80.value -> 81.right
+edge 106 81.result -> 82.value
+edge 107 78.p550 -> 83.value
+edge 108 84.value -> 85.left
+edge 109 67.p450 -> 85.right
+edge 110 83.result -> 86.left
+edge 111 85.result -> 86.right
+edge 112 86.result -> 87.condition
+edge 121 99.value -> 100.target
+edge 122 101.value -> 102.target
+edge 123 103.value -> 104.target
+edge 124 88.next -> 100.enter
+layout
+place 0 80 120
+place 67 260 0
+place 68 520 0
+place 69 780 0
+place 70 1040 0
+place 71 1300 0
+place 72 1560 0
+place 73 1820 0
+place 74 260 180
+place 75 520 180
+place 76 780 180
+place 77 1040 180
+place 78 1300 180
+place 79 1560 180
+place 80 1820 180
+place 81 260 360
+place 82 520 360
+place 83 780 360
+place 84 1040 360
+place 85 1300 360
+place 86 1560 360
+place 87 1820 360
+place 88 260 540
+place 99 1300 720
+place 100 1560 720
+place 101 1820 720
+place 102 260 900
+place 103 520 900
+place 104 780 900
+end graph
+graph 12 "DomainKit.grow"
+counters nodes=55 edges=63 frames=0
+node 0 entry=467 character
+node 37 call=448 character with p449  string "domain.warp_radius"
+node 38 call=448 character with p449  string "domain.warp_growth"
+node 39 multiply character
+node 40 call=544 character with p542  f64 1
+node 41 get=441 character
+node 42 get=441 character
+node 43 subtract character
+node 44 multiply character
+node 45 add character
+node 46 set=441 character
+node 47 get=437 character
+node 48 valid:33 character
+node 49 branch character
+node 50 get=441 character
+node 51 get=441 character
+node 52 compose:vector2 character
+node 53 get=437 character
+node 54 set=538 character
+edge 43 0.next -> 37.enter
+edge 44 37.next -> 38.enter
+edge 45 38.next -> 46.enter
+edge 46 46.next -> 49.enter
+edge 47 49.true -> 54.enter
+edge 48 38.p450 -> 39.left
+edge 49 0.p468 -> 39.right
+edge 50 39.result -> 40.p541
+edge 51 37.p450 -> 43.left
+edge 52 42.value -> 43.right
+edge 53 43.result -> 44.left
+edge 54 40.p543 -> 44.right
+edge 55 41.value -> 45.left
+edge 56 44.result -> 45.right
+edge 57 45.result -> 46.value
+edge 58 47.value -> 48.value
+edge 59 48.result -> 49.condition
+edge 60 50.value -> 52.#0
+edge 61 51.value -> 52.#1
+edge 62 52.value -> 54.value
+edge 63 53.value -> 54.target
+layout
+place 0 80 120
+place 37 260 0
+place 38 520 0
+place 39 780 0
+place 40 1040 0
+place 41 1300 0
+place 42 1560 0
+place 43 1820 0
+place 44 260 180
+place 45 520 180
+place 46 780 180
+place 47 1040 180
+place 48 1300 180
+place 49 1560 180
+place 50 1820 180
+place 51 260 360
+place 52 520 360
+place 53 780 360
+place 54 1040 360
+end graph
+graph 13 "DomainKit.catch_enemies"
+counters nodes=173 edges=235 frames=0
+node 0 entry=469 character
+node 107 get=447 character
+node 109 valid:0 character
+node 110 branch character
+node 115 set=447 character
+node 116 call=559 character
+node 117 call=562 character with p560  name "enemies"
+node 118 for-each:list:object=0 character
+node 119 set=556 character with value  bool false
+node 120 get=447 character
+node 121 contains:list:object=0 character
+node 122 cast:0:33 character
+node 123 cast:0:96 character
+node 124 call=100 character
+node 125 get=506 character
+node 126 get=440 character
+node 127 call=566 character
+node 128 get=439 character
+node 130 not character
+node 131 and character
+node 132 get=441 character
+node 133 relate:less-equal:f64 character
+node 134 or character
+node 135 and character
+node 136 set=556 character
+node 137 get=447 character
+node 138 contains:list:object=0 character
+node 139 get=556 character
+node 140 not character
+node 141 and character
+node 142 branch character
+node 143 call=492 character with p490  path "Asc"
+node 144 cast:0:34 character
+node 145 call=472 character
+node 146 to-name:string character
+node 147 get=442 character
+node 148 call=574 character with p568  f64 1 with p569  name "Caller.Duration" with p571  name "" with p572  f64 0
+node 149 get=447 character
+node 150 append:list:object=0 character
+node 151 set=447 character
+node 152 get=556 character
+node 153 not character
+node 154 and character
+node 155 branch character
+node 156 call=476 character
+node 157 get=447 character
+node 158 get=447 character
+node 159 find:list:object=0 character
+node 160 remove:list:object=0 character
+node 161 set=447 character
+node 162 equal=639 character with right  enum=639 @641
+node 163 set=645 character with value  i64 0
+node 164 while character
+node 165 get=645 character
+node 166 length:list:object=0 character
+node 167 relate:less:i64 character
+node 168 element:list:object=0 character
+node 169 remove:list:object=0 character
+node 170 literal-i64 character value 1
+node 171 add-i64 character
+node 172 set=645 character
+edge 147 117.next -> 118.enter
+edge 148 118.body -> 119.enter
+edge 149 119.next -> 122.enter
+edge 150 122.next -> 123.enter
+edge 151 123.next -> 124.enter
+edge 152 124.next -> 136.enter
+edge 153 136.next -> 142.enter
+edge 154 123.false -> 142.enter
+edge 155 122.false -> 142.enter
+edge 156 142.true -> 144.enter
+edge 157 144.next -> 148.enter
+edge 158 148.next -> 151.enter
+edge 159 142.false -> 155.enter
+edge 160 155.true -> 156.enter
+edge 161 156.next -> 161.enter
+edge 164 109.result -> 110.condition
+edge 169 116.p558 -> 117.target
+edge 170 117.p561 -> 118.in
+edge 171 120.value -> 121.value
+edge 172 118.item -> 121.item
+edge 173 118.item -> 122.value
+edge 174 118.item -> 123.value
+edge 175 123.result -> 124.target
+edge 176 122.result -> 125.target
+edge 177 125.value -> 127.p564
+edge 178 126.value -> 127.target
+edge 181 121.result -> 131.left
+edge 182 130.result -> 131.right
+edge 183 127.p565 -> 133.left
+edge 184 132.value -> 133.right
+edge 185 133.result -> 134.left
+edge 186 131.result -> 134.right
+edge 187 124.p101 -> 135.left
+edge 188 134.result -> 135.right
+edge 189 135.result -> 136.value
+edge 190 137.value -> 138.value
+edge 191 118.item -> 138.item
+edge 192 138.result -> 140.value
+edge 193 139.value -> 141.left
+edge 194 140.result -> 141.right
+edge 195 141.result -> 142.condition
+edge 196 118.item -> 143.target
+edge 197 143.p491 -> 144.value
+edge 198 145.p473 -> 146.value
+edge 199 146.result -> 148.p567
+edge 200 147.value -> 148.p570
+edge 201 144.result -> 148.target
+edge 202 149.value -> 150.value
+edge 203 118.item -> 150.item
+edge 204 150.result -> 151.value
+edge 205 152.value -> 153.value
+edge 206 138.result -> 154.left
+edge 207 153.result -> 154.right
+edge 208 154.result -> 155.condition
+edge 209 118.item -> 156.p477
+edge 210 158.value -> 159.value
+edge 211 118.item -> 159.item
+edge 212 157.value -> 160.value
+edge 213 159.index -> 160.index
+edge 214 160.result -> 161.value
+edge 215 162.result -> 130.value
+edge 216 128.value -> 162.left
+edge 217 0.next -> 163.enter
+edge 218 163.next -> 164.enter
+edge 219 107.value -> 166.value
+edge 220 165.value -> 167.left
+edge 221 166.result -> 167.right
+edge 222 167.result -> 164.condition
+edge 223 107.value -> 168.value
+edge 224 165.value -> 168.index
+edge 225 168.item -> 109.value
+edge 226 164.body -> 110.enter
+edge 227 165.value -> 171.left
+edge 228 170.value -> 171.right
+edge 229 171.result -> 172.value
+edge 230 110.true -> 172.enter
+edge 231 107.value -> 169.value
+edge 232 165.value -> 169.index
+edge 233 169.result -> 115.value
+edge 234 110.false -> 115.enter
+edge 235 164.completed -> 117.enter
+layout
+place 0 80 120
+place 107 520 0
+place 109 1040 0
+place 110 1300 0
+place 115 780 180
+place 116 1040 180
+place 117 1300 180
+place 118 1560 180
+place 119 1820 180
+place 120 260 360
+place 121 520 360
+place 122 780 360
+place 123 1040 360
+place 124 1300 360
+place 125 1560 360
+place 126 1820 360
+place 127 260 540
+place 128 520 540
+place 130 1040 540
+place 131 1300 540
+place 132 1560 540
+place 133 1820 540
+place 134 260 720
+place 135 520 720
+place 136 780 720
+place 137 1040 720
+place 138 1300 720
+place 139 1560 720
+place 140 1820 720
+place 141 260 900
+place 142 520 900
+place 143 780 900
+place 144 1040 900
+place 145 1300 900
+place 146 1560 900
+place 147 1820 900
+place 148 260 1080
+place 149 520 1080
+place 150 780 1080
+place 151 1040 1080
+place 152 1300 1080
+place 153 1560 1080
+place 154 1820 1080
+place 155 260 1260
+place 156 520 1260
+place 157 780 1260
+place 158 1040 1260
+place 159 1300 1260
+place 160 1560 1260
+place 161 1820 1260
+place 162 780 540
+place 163 0 -700
+place 164 300 -600
+place 165 0 -300
+place 166 0 -400
+place 167 150 -500
+place 168 300 -400
+place 169 900 -400
+place 170 400 -200
+place 171 600 -250
+place 172 900 -600
+end graph
+graph 14 "DomainKit.cast_spells"
+counters nodes=143 edges=179 frames=0
+node 0 entry=470 character
+node 95 get=444 character
+node 96 relate:greater:i64 character with right  i64 0
+node 97 branch character
+node 98 get=445 character
+node 99 subtract character
+node 100 set=445 character
+node 101 get=447 character
+node 102 length:list:object=0 character
+node 103 get=445 character
+node 104 relate:less-equal:f64 character with right  f64 0
+node 105 relate:greater:i64 character with right  i64 0
+node 106 and character
+node 107 branch character
+node 108 subtract-i64 character with right  i64 1
+node 109 get=436 character
+node 110 call=579 character with p576  i64 0
+node 111 set=575 character
+node 112 get=447 character
+node 113 get=575 character
+node 114 element:list:object=0 character
+node 115 cast:0:33 character
+node 116 get=439 character
+node 118 branch character
+node 119 get=434 character
+node 120 call=582 character with p580  bool false
+node 121 for-each:list:object=0 character
+node 122 cast:0:102 character
+node 123 get=506 character
+node 124 call=103 character
+node 125 call=448 character with p449  string "domain.host_offset"
+node 126 get=436 character
+node 127 call=584 character
+node 128 relate:less:f64 character with right  f64 0.5
+node 129 subtract character with left  f64 0
+node 130 select:f64 character
+node 131 get=506 character
+node 132 decompose:vector2 character
+node 133 add character
+node 134 compose:vector2 character
+node 135 get=435 character
+node 136 call=398 character with p400  i64 1
+node 137 get=444 character
+node 138 subtract-i64 character with right  i64 1
+node 139 set=444 character
+node 140 get=446 character
+node 141 set=445 character
+node 142 equal=639 character with right  enum=639 @642
+edge 119 0.next -> 97.enter
+edge 120 97.true -> 100.enter
+edge 121 100.next -> 107.enter
+edge 122 107.true -> 110.enter
+edge 123 110.next -> 111.enter
+edge 124 111.next -> 115.enter
+edge 125 115.next -> 118.enter
+edge 126 118.true -> 121.enter
+edge 127 121.body -> 122.enter
+edge 128 122.next -> 124.enter
+edge 129 118.false -> 125.enter
+edge 130 125.next -> 127.enter
+edge 131 127.next -> 136.enter
+edge 132 121.completed -> 139.enter
+edge 133 136.next -> 139.enter
+edge 134 139.next -> 141.enter
+edge 135 95.value -> 96.left
+edge 136 96.result -> 97.condition
+edge 137 98.value -> 99.left
+edge 138 0.p471 -> 99.right
+edge 139 99.result -> 100.value
+edge 140 101.value -> 102.value
+edge 141 103.value -> 104.left
+edge 142 102.result -> 105.left
+edge 143 104.result -> 106.left
+edge 144 105.result -> 106.right
+edge 145 106.result -> 107.condition
+edge 146 102.result -> 108.left
+edge 147 108.result -> 110.p577
+edge 148 109.value -> 110.target
+edge 149 110.p578 -> 111.value
+edge 150 112.value -> 114.value
+edge 151 113.value -> 114.index
+edge 152 114.item -> 115.value
+edge 155 119.value -> 120.target
+edge 156 120.p581 -> 121.in
+edge 157 121.item -> 122.value
+edge 158 115.result -> 123.target
+edge 159 123.value -> 124.p104
+edge 160 122.result -> 124.target
+edge 161 126.value -> 127.target
+edge 162 127.p583 -> 128.left
+edge 163 125.p450 -> 129.right
+edge 164 128.result -> 130.condition
+edge 165 129.result -> 130.true
+edge 166 125.p450 -> 130.false
+edge 167 115.result -> 131.target
+edge 168 131.value -> 132.value
+edge 169 132.#0 -> 133.left
+edge 170 130.result -> 133.right
+edge 171 133.result -> 134.#0
+edge 172 132.#1 -> 134.#1
+edge 173 134.value -> 136.p399
+edge 174 135.value -> 136.target
+edge 175 137.value -> 138.left
+edge 176 138.result -> 139.value
+edge 177 140.value -> 141.value
+edge 178 142.result -> 118.condition
+edge 179 116.value -> 142.left
+layout
+place 0 80 120
+place 95 260 0
+place 96 520 0
+place 97 780 0
+place 98 1040 0
+place 99 1300 0
+place 100 1560 0
+place 101 1820 0
+place 102 260 180
+place 103 520 180
+place 104 780 180
+place 105 1040 180
+place 106 1300 180
+place 107 1560 180
+place 108 1820 180
+place 109 260 360
+place 110 520 360
+place 111 780 360
+place 112 1040 360
+place 113 1300 360
+place 114 1560 360
+place 115 1820 360
+place 116 260 540
+place 118 780 540
+place 119 1040 540
+place 120 1300 540
+place 121 1560 540
+place 122 1820 540
+place 123 260 720
+place 124 520 720
+place 125 780 720
+place 126 1040 720
+place 127 1300 720
+place 128 1560 720
+place 129 1820 720
+place 130 260 900
+place 131 520 900
+place 132 780 900
+place 133 1040 900
+place 134 1300 900
+place 135 1560 900
+place 136 1820 900
+place 137 260 1080
+place 138 520 1080
+place 139 780 1080
+place 140 1040 1080
+place 141 1300 1080
+place 142 520 540
+end graph
+graph 15 "DomainKit.slowing"
+counters nodes=14 edges=14 frames=0
+node 0 entry=472 character
+node 9 get=439 character
+node 11 select:string character with true  string "TimeSlow" with false  string "TimeStop"
+node 12 return=472 character
+node 13 equal=639 character with right  enum=639 @641
+edge 9 0.next -> 12.enter
+edge 12 11.result -> 12.p473
+edge 13 13.result -> 11.condition
+edge 14 9.value -> 13.left
+layout
+place 0 80 120
+place 9 260 0
+place 11 780 0
+place 12 1040 0
+place 13 520 0
+end graph
+graph 16 "DomainKit.holds_player"
+counters nodes=14 edges=14 frames=0
+node 0 entry=474 character
+node 9 get=439 character
+node 11 not character
+node 12 return=474 character
+node 13 equal=639 character with right  enum=639 @641
+edge 9 0.next -> 12.enter
+edge 12 11.result -> 12.p475
+edge 13 13.result -> 11.value
+edge 14 9.value -> 13.left
+layout
+place 0 80 120
+place 9 260 0
+place 11 780 0
+place 12 1040 0
+place 13 520 0
+end graph
+graph 17 "DomainKit.let_go"
+counters nodes=16 edges=21 frames=0
+node 0 entry=476 character
+node 11 call=492 character with p490  path "Asc"
+node 12 cast:0:34 character
+node 13 call=472 character
+node 14 to-name:string character
+node 15 call=554 character
+edge 15 0.next -> 12.enter
+edge 16 12.next -> 15.enter
+edge 17 0.p477 -> 11.target
+edge 18 11.p491 -> 12.value
+edge 19 13.p473 -> 14.value
+edge 20 14.result -> 15.p552
+edge 21 12.result -> 15.target
+layout
+place 0 80 120
+place 11 260 0
+place 12 520 0
+place 13 780 0
+place 14 1040 0
+place 15 1300 0
+end graph
+graph 18 "DomainKit.close"
+counters nodes=120 edges=141 frames=0
+node 0 entry=478 character
+node 75 get=438 character
+node 77 not character
+node 78 branch character
+node 79 get=447 character
+node 80 for-each:list:object=0 character
+node 81 valid:0 character
+node 82 branch character
+node 83 call=476 character
+node 84 set=447 character with value  list:object=0 [ ]
+node 85 get=437 character
+node 86 valid:33 character
+node 87 branch character
+node 88 get=437 character
+node 89 call=585 character
+node 90 set=438 character with value  enum=635 @636
+node 91 call=474 character
+node 92 branch character
+node 93 get=434 character
+node 94 call=502 character with p501  bool true
+node 95 get=431 character
+node 96 call=588 character with p586  name "State.Channeling"
+node 107 get=431 character
+node 108 call=591 character with p589  name "State.Dead"
+node 109 not character
+node 110 branch character
+node 111 get=434 character
+node 112 call=293 character with p294  enum=79 @83
+node 113 get=434 character
+node 114 set=500 character with value  vector2 ( 0 0 )
+node 115 get=431 character
+node 116 call=498 character with p495  name "Event.Skill.Domain.Ended" with p496  f64 1
+node 117 equal=635 character with right  enum=635 @636
+node 118 this:19 character
+node 119 call=648 character with p650  name "domain_close"
+edge 87 0.next -> 78.enter
+edge 89 80.body -> 82.enter
+edge 90 82.true -> 83.enter
+edge 91 80.completed -> 84.enter
+edge 92 84.next -> 87.enter
+edge 93 87.true -> 89.enter
+edge 94 89.next -> 90.enter
+edge 95 87.false -> 90.enter
+edge 96 90.next -> 92.enter
+edge 97 92.true -> 94.enter
+edge 98 94.next -> 96.enter
+edge 104 110.true -> 112.enter
+edge 105 112.next -> 114.enter
+edge 106 114.next -> 116.enter
+edge 107 110.false -> 116.enter
+edge 108 92.false -> 116.enter
+edge 111 77.result -> 78.condition
+edge 112 79.value -> 80.in
+edge 113 80.item -> 81.value
+edge 114 81.result -> 82.condition
+edge 115 80.item -> 83.p477
+edge 116 85.value -> 86.value
+edge 117 86.result -> 87.condition
+edge 118 88.value -> 89.target
+edge 119 91.p475 -> 92.condition
+edge 120 93.value -> 94.target
+edge 121 95.value -> 96.target
+edge 130 107.value -> 108.target
+edge 131 108.p590 -> 109.value
+edge 132 109.result -> 110.condition
+edge 133 111.value -> 112.target
+edge 134 113.value -> 114.target
+edge 135 115.value -> 116.target
+edge 136 96.next -> 110.enter
+edge 137 117.result -> 77.value
+edge 138 75.value -> 117.left
+edge 139 118.value -> 119.p649
+edge 140 78.true -> 119.enter
+edge 141 119.next -> 80.enter
+layout
+place 0 80 120
+place 75 260 0
+place 77 780 0
+place 78 1040 0
+place 79 1300 0
+place 80 1560 0
+place 81 1820 0
+place 82 260 180
+place 83 520 180
+place 84 780 180
+place 85 1040 180
+place 86 1300 180
+place 87 1560 180
+place 88 1820 180
+place 89 260 360
+place 90 520 360
+place 91 780 360
+place 92 1040 360
+place 93 1300 360
+place 94 1560 360
+place 95 1820 360
+place 96 260 540
+place 107 1300 720
+place 108 1560 720
+place 109 1820 720
+place 110 260 900
+place 111 520 900
+place 112 780 900
+place 113 1040 900
+place 114 1300 900
+place 115 1560 900
+place 116 1820 900
+place 117 520 0
+place 118 0 900
+place 119 200 900
+end graph
+graph 19 "DomainKit.on_travel_asked"
+counters nodes=4 edges=3 frames=0
+node 0 entry=479 character
+node 3 call=478 character
+edge 3 0.next -> 3.enter
+layout
+place 0 80 120
+place 3 260 0
+end graph
+graph 20 "DomainKit.on_travel_finished"
+counters nodes=4 edges=3 frames=0
+node 0 entry=482 character
+node 3 call=478 character
+edge 3 0.next -> 3.enter
+layout
+place 0 80 120
+place 3 260 0
+end graph
+graph 21 "DomainKit.on_player_died"
+counters nodes=4 edges=3 frames=0
+node 0 entry=485 character
+node 3 call=478 character
+edge 3 0.next -> 3.enter
+layout
+place 0 80 120
+place 3 260 0
+end graph
+graph 22 "DomainKit.on_skills_changed"
+counters nodes=2 edges=1 frames=0
+node 0 entry=634 character
+node 1 call=478 character
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 260 0
+end graph
+end document

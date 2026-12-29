@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[sub_resource type="Gradient" id="Gradient_2gjyp"]
+offsets = PackedFloat32Array(0, 0.25, 0.75, 1)
+colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0)
+
+[node name="Dust" type="CPUParticles2D"]
+z_index = 5
+amount = 90
+lifetime = 9.0
+preprocess = 9.0
+lifetime_randomness = 0.4
+emission_shape = 3
+emission_rect_extents = Vector2(480, 270)
+direction = Vector2(1, 0.3)
+spread = 180.0
+gravity = Vector2(0, 1.5)
+initial_velocity_min = 2.0
+initial_velocity_max = 8.0
+scale_amount_max = 2.0
+color = Color(0.95, 0.9, 0.8, 0.45)
+color_ramp = SubResource("Gradient_2gjyp")

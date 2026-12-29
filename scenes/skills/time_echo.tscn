@@ -1,0 +1,275 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" uid="uid://bqbph3e3lb1yb" path="res://assets/images/generated/player_graphics.png" id="1_body"]
+[ext_resource type="PackedScene" path="res://scenes/actors/body_shape.tscn" id="3_3hx3i"]
+[ext_resource type="PackedScene" path="res://scenes/anim/smoke_cloud.tscn" id="3_rgkj2"]
+
+[sub_resource type="Animation" id="Animation_rgkj2"]
+resource_name = "playerfall"
+length = 0.3
+loop_mode = 1
+step = 0.1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 1,
+"values": [ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 1,
+"values": [Rect2(276, 308, 69, 44), Rect2(345, 308, 69, 44), Rect2(0, 352, 69, 44)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 1,
+"values": [Vector2(-3.45, 0), Vector2(-3.45, 0), Vector2(-3.45, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_3hx3i"]
+resource_name = "playeridle"
+length = 0.6
+loop_mode = 1
+step = 0.1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3, 0.4, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3, 0.4, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 69, 44), Rect2(69, 0, 69, 44), Rect2(138, 0, 69, 44), Rect2(207, 0, 69, 44), Rect2(276, 0, 69, 44), Rect2(345, 0, 69, 44)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3, 0.4, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_ys5xf"]
+resource_name = "skillobjectechoattack_1"
+length = 0.6428572
+step = 0.071428575
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.071428575, 0.14285715, 0.21428572, 0.2857143, 0.35714287, 0.42857143, 0.5, 0.5714286),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.071428575, 0.14285715, 0.21428572, 0.2857143, 0.35714287, 0.42857143, 0.5, 0.5714286),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(138, 88, 69, 44), Rect2(207, 88, 69, 44), Rect2(276, 88, 69, 44), Rect2(345, 88, 69, 44), Rect2(0, 132, 69, 44), Rect2(69, 132, 69, 44), Rect2(138, 132, 69, 44), Rect2(207, 132, 69, 44), Rect2(276, 132, 69, 44)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.071428575, 0.14285715, 0.21428572, 0.2857143, 0.35714287, 0.42857143, 0.5, 0.5714286),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_qku0e"]
+resource_name = "skillobjectechoattack_2"
+length = 0.33333334
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(276, 132, 69, 44), Rect2(345, 132, 69, 44), Rect2(0, 176, 69, 44), Rect2(69, 176, 69, 44)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_g8xi1"]
+resource_name = "skillobjectechoattack_3"
+length = 0.6428572
+step = 0.071428575
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.071428575, 0.14285715, 0.21428572, 0.2857143, 0.35714287, 0.42857143, 0.5, 0.5714286),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body"), ExtResource("1_body")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.071428575, 0.14285715, 0.21428572, 0.2857143, 0.35714287, 0.42857143, 0.5, 0.5714286),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(345, 528, 69, 44), Rect2(0, 572, 69, 44), Rect2(69, 572, 69, 44), Rect2(138, 572, 69, 44), Rect2(207, 572, 69, 44), Rect2(276, 572, 69, 44), Rect2(345, 572, 69, 44), Rect2(345, 572, 69, 44), Rect2(345, 572, 69, 44)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.071428575, 0.14285715, 0.21428572, 0.2857143, 0.35714287, 0.42857143, 0.5, 0.5714286),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_7tjos"]
+_data = {
+&"playerfall": SubResource("Animation_rgkj2"),
+&"playeridle": SubResource("Animation_3hx3i"),
+&"skillobjectechoattack_1": SubResource("Animation_ys5xf"),
+&"skillobjectechoattack_2": SubResource("Animation_qku0e"),
+&"skillobjectechoattack_3": SubResource("Animation_g8xi1")
+}
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_swing"]
+radius = 32.0
+
+[node name="TimeEcho" type="TimeEcho"]
+z_index = 3
+collision_layer = 0
+collision_mask = 129
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+self_modulate = Color(0.55, 0.8, 1.5, 0.75)
+texture_filter = 1
+position = Vector2(16, 0)
+scale = Vector2(2, 2)
+texture = ExtResource("1_body")
+region_enabled = true
+region_rect = Rect2(0, 0, 69, 44)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+callback_mode_process = 0
+libraries/ = SubResource("AnimationLibrary_7tjos")
+
+[node name="CollisionShape2D" parent="." instance=ExtResource("3_3hx3i")]
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+
+[node name="Shape" parent="Hurtbox" instance=ExtResource("3_3hx3i")]
+
+[node name="Strike" type="Area2D" parent="."]
+position = Vector2(32, 11)
+collision_layer = 0
+collision_mask = 4
+monitorable = false
+
+[node name="Shape" type="CollisionShape2D" parent="Strike"]
+shape = SubResource("CircleShape2D_swing")
+
+[node name="Smoke" type="Node2D" parent="."]
+visible = false
+z_index = 2
+
+[node name="Sprite2D" type="Sprite2D" parent="Smoke"]
+texture_filter = 1
+region_enabled = true
+
+[node name="Anim" parent="Smoke" instance=ExtResource("3_rgkj2")]
+
+[node name="Asc" type="AbilitySystemComponent" parent="."]
+process_callback = 1
+
+[node name="Pipeline" type="DamagePipeline" parent="."]

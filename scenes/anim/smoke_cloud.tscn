@@ -1,0 +1,63 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" uid="uid://jan5xd4268ai" path="res://assets/images/generated/vfx/smokecloud/smoke_vfx_b1.png" id="1_bme1e"]
+[ext_resource type="Texture2D" uid="uid://j7u70d2fph73" path="res://assets/images/generated/vfx/smokecloud/smoke_vfx_b2.png" id="2_r5p6u"]
+[ext_resource type="Texture2D" uid="uid://phvbrtgigsli" path="res://assets/images/generated/vfx/smokecloud/smoke_vfx_b3.png" id="3_8hk1i"]
+[ext_resource type="Texture2D" uid="uid://dh2xwqv8ai6qp" path="res://assets/images/generated/vfx/smokecloud/smoke_vfx_b4.png" id="4_kta63"]
+[ext_resource type="Texture2D" uid="uid://8wfo4o8va8ie" path="res://assets/images/generated/vfx/smokecloud/smoke_vfx_b5.png" id="5_04tj3"]
+[ext_resource type="Texture2D" uid="uid://c3d6jdfchnkgp" path="res://assets/images/generated/vfx/smokecloud/smoke_vfx_b6.png" id="6_edxtj"]
+[ext_resource type="Texture2D" uid="uid://cslf78yit56qx" path="res://assets/images/generated/vfx/smokecloud/smoke_vfx_b7.png" id="7_gbtvy"]
+[ext_resource type="Texture2D" uid="uid://dl0rg8g0i3pq5" path="res://assets/images/generated/vfx/smokecloud/smoke_vfx_b8.png" id="8_4d2xt"]
+[ext_resource type="Texture2D" uid="uid://hth76tn3yx8t" path="res://assets/images/generated/vfx/smokecloud/smoke_vfx_b9.png" id="9_i2dgt"]
+[ext_resource type="Texture2D" uid="uid://bi368llg3pro6" path="res://assets/images/generated/vfx/smokecloud/smoke_vfx_b10.png" id="10_qsu5r"]
+[ext_resource type="Texture2D" uid="uid://de3qp5ho5hhbp" path="res://assets/images/generated/vfx/smokecloud/smoke_vfx_b11.png" id="11_5os1x"]
+[ext_resource type="Texture2D" uid="uid://b362lgq00arsj" path="res://assets/images/generated/vfx/smokecloud/smoke_vfx_b12.png" id="12_8vh54"]
+
+[sub_resource type="Animation" id="Animation_x063i"]
+resource_name = "vfx_smokecloud"
+length = 0.8
+step = 0.06666667
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.06666667, 0.13333334, 0.2, 0.26666668, 0.33333334, 0.4, 0.46666667, 0.53333336, 0.6, 0.6666667, 0.73333335),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("1_bme1e"), ExtResource("2_r5p6u"), ExtResource("3_8hk1i"), ExtResource("4_kta63"), ExtResource("5_04tj3"), ExtResource("6_edxtj"), ExtResource("7_gbtvy"), ExtResource("8_4d2xt"), ExtResource("9_i2dgt"), ExtResource("10_qsu5r"), ExtResource("11_5os1x"), ExtResource("12_8vh54")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.06666667, 0.13333334, 0.2, 0.26666668, 0.33333334, 0.4, 0.46666667, 0.53333336, 0.6, 0.6666667, 0.73333335),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 64, 64), Rect2(0, 0, 64, 64), Rect2(0, 0, 64, 64), Rect2(0, 0, 64, 64), Rect2(0, 0, 64, 64), Rect2(0, 0, 64, 64), Rect2(0, 0, 64, 64), Rect2(0, 0, 64, 64), Rect2(0, 0, 64, 64), Rect2(0, 0, 64, 64), Rect2(0, 0, 64, 64), Rect2(0, 0, 64, 64)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.06666667, 0.13333334, 0.2, 0.26666668, 0.33333334, 0.4, 0.46666667, 0.53333336, 0.6, 0.6666667, 0.73333335),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_cp13w"]
+_data = {
+&"vfx_smokecloud": SubResource("Animation_x063i")
+}
+
+[node name="AnimationPlayer" type="AnimationPlayer"]
+libraries/ = SubResource("AnimationLibrary_cp13w")

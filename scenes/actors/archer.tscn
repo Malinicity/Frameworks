@@ -1,0 +1,298 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" uid="uid://dewixigxv4ev7" path="res://assets/images/generated/characters/archer_elf/archer_elf_idle.png" id="1"]
+[ext_resource type="Texture2D" uid="uid://jkp5poafaoxu" path="res://assets/images/generated/characters/archer_elf/archer_elf_attack.png" id="2_kemve"]
+[ext_resource type="PackedScene" path="res://scenes/ui/status_badge.tscn" id="3"]
+[ext_resource type="Texture2D" uid="uid://u8jnfd812c7m" path="res://assets/images/generated/characters/archer_elf/archer_elf_death.png" id="3_8n12v"]
+[ext_resource type="Texture2D" uid="uid://73u35bbcbdeh" path="res://assets/images/generated/characters/archer_elf/archer_elf_walk.png" id="4_qr0h3"]
+[ext_resource type="Texture2D" uid="uid://citsx6yrs02b8" path="res://assets/images/generated/characters/archer_elf/archer_elf_hurt.png" id="5_c4ub5"]
+
+[sub_resource type="Animation" id="Animation_ry08c"]
+resource_name = "archerelfattack"
+length = 0.875
+loop_mode = 1
+step = 0.125
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("2_kemve"), ExtResource("2_kemve"), ExtResource("2_kemve"), ExtResource("2_kemve"), ExtResource("2_kemve"), ExtResource("2_kemve"), ExtResource("2_kemve")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 160, 144), Rect2(160, 0, 160, 144), Rect2(320, 0, 160, 144), Rect2(480, 0, 160, 144), Rect2(640, 0, 160, 144), Rect2(800, 0, 160, 144), Rect2(960, 0, 160, 144)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_tahhw"]
+resource_name = "archerelfdeath"
+length = 0.7
+step = 0.1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("3_8n12v"), ExtResource("3_8n12v"), ExtResource("3_8n12v"), ExtResource("3_8n12v"), ExtResource("3_8n12v"), ExtResource("3_8n12v"), ExtResource("3_8n12v")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 160, 144), Rect2(160, 0, 160, 144), Rect2(320, 0, 160, 144), Rect2(480, 0, 160, 144), Rect2(640, 0, 160, 144), Rect2(800, 0, 160, 144), Rect2(960, 0, 160, 144)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_wk45h"]
+resource_name = "archerelfidle"
+length = 0.75
+loop_mode = 1
+step = 0.125
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375, 0.5, 0.625),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1"), ExtResource("1")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375, 0.5, 0.625),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 160, 144), Rect2(160, 0, 160, 144), Rect2(320, 0, 160, 144), Rect2(480, 0, 160, 144), Rect2(640, 0, 160, 144), Rect2(800, 0, 160, 144)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375, 0.5, 0.625),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_4nj5k"]
+resource_name = "archerelfmove"
+loop_mode = 1
+step = 0.125
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("4_qr0h3"), ExtResource("4_qr0h3"), ExtResource("4_qr0h3"), ExtResource("4_qr0h3"), ExtResource("4_qr0h3"), ExtResource("4_qr0h3"), ExtResource("4_qr0h3"), ExtResource("4_qr0h3")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 160, 144), Rect2(160, 0, 160, 144), Rect2(320, 0, 160, 144), Rect2(480, 0, 160, 144), Rect2(640, 0, 160, 144), Rect2(800, 0, 160, 144), Rect2(960, 0, 160, 144), Rect2(1120, 0, 160, 144)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_xicaf"]
+resource_name = "archerelfstunned"
+length = 0.25
+loop_mode = 1
+step = 0.125
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.125),
+"transitions": PackedFloat32Array(1, 1),
+"update": 1,
+"values": [ExtResource("5_c4ub5"), ExtResource("5_c4ub5")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.125),
+"transitions": PackedFloat32Array(1, 1),
+"update": 1,
+"values": [Rect2(160, 0, 160, 144), Rect2(320, 0, 160, 144)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.125),
+"transitions": PackedFloat32Array(1, 1),
+"update": 1,
+"values": [Vector2(-1.2, 0), Vector2(-1.2, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_ud5q1"]
+_data = {
+&"archerelfattack": SubResource("Animation_ry08c"),
+&"archerelfdeath": SubResource("Animation_tahhw"),
+&"archerelfidle": SubResource("Animation_wk45h"),
+&"archerelfmove": SubResource("Animation_4nj5k"),
+&"archerelfstunned": SubResource("Animation_xicaf")
+}
+
+[node name="ArcherElf" type="ArcherElf"]
+enemy_id = "archer"
+z_index = 3
+collision_layer = 4
+collision_mask = 129
+
+[node name="Asc" type="AbilitySystemComponent" parent="."]
+process_callback = 1
+
+[node name="Pipeline" type="DamagePipeline" parent="."]
+
+[node name="Status" type="StatusView" parent="."]
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 4
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape2D" parent="Hurtbox"]
+
+[node name="Body" type="CollisionShape2D" parent="."]
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Sprite2D" type="Sprite2D" parent="Visual"]
+texture_filter = 1
+position = Vector2(0, -5)
+scale = Vector2(1.5, 1.5)
+texture = ExtResource("1")
+region_enabled = true
+region_rect = Rect2(0, 0, 160, 144)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Visual"]
+callback_mode_process = 0
+libraries/ = SubResource("AnimationLibrary_ud5q1")
+
+[node name="FloorProbe" type="RayCast2D" parent="."]
+collision_mask = 129
+
+[node name="WallProbe" type="RayCast2D" parent="."]
+collision_mask = 129
+
+[node name="Sight" type="RayCast2D" parent="."]
+collision_mask = 129
+
+[node name="Vision" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape2D" parent="Vision"]
+
+[node name="Strike" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape2D" parent="Strike"]
+
+[node name="Runner" type="StateTreeRunner" parent="."]
+tree_name = "enemy_common"
+auto_start = false
+auto_tick = false
+process_callback = 1
+
+[node name="Warning" type="ColorRect" parent="."]
+visible = false
+offset_left = -4.0
+offset_top = -55.0
+offset_right = 4.0
+offset_bottom = -47.0
+mouse_filter = 2
+color = Color(1, 0.9, 0, 1)
+
+[node name="Badge" parent="." instance=ExtResource("3")]

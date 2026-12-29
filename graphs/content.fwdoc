@@ -1,0 +1,1138 @@
+frameworks-document 8
+catalog core 1
+document c1fe66c4bd1e770bec0ede765ffc4644
+graphs next=5
+symbols next=452
+library "Content"
+function 174 graph=1 pure
+input 175 "Target_HealthRegen" f64 0
+output 176 "Health" f64 0
+end function
+function 425 graph=2 pure
+input 426 "item_name" string ""
+output 427 "use" enum=421 none
+end function
+function 428 graph=3 pure
+output 429 "count" i64 0
+end function
+function 430 graph=4 pure
+output 431 "code" i64 0
+end function
+struct 0 "BalanceRow" version=3
+field 1 "walk_speed" f64 256
+field 2 "gravity" f64 1099
+field 3 "jump_speed" f64 384
+field 4 "wall_jump_speed_x" f64 192
+field 5 "wall_jump_speed_y" f64 384
+field 6 "wall_jump_time" f64 0.4
+field 7 "air_control" f64 0.8
+field 8 "wall_slide_factor" f64 0.4
+field 9 "dash_speed" f64 640
+field 10 "dash_time" f64 0.25
+field 11 "jump_buffer_time" f64 0.1
+field 12 "coyote_time" f64 0.08
+field 13 "jump_cut_factor" f64 0.45
+field 14 "max_fall_speed" f64 900
+field 15 "fast_fall_gravity_scale" f64 2
+field 16 "corner_correction" i64 6
+field 17 "wall_probe_reach" f64 15
+field 18 "fall_limit_y" f64 2000
+field 177 "combo_reset_time" f64 1
+field 178 "attack_buffer_time" f64 0.1
+field 179 "attack_push_time" f64 0.1
+field 180 "attack1_push_x" f64 96
+field 181 "attack1_push_y" f64 48
+field 182 "attack2_push_x" f64 32
+field 183 "attack2_push_y" f64 80
+field 184 "attack3_push_x" f64 160
+field 185 "attack3_push_y" f64 80
+field 186 "jump_attack_speed_x" f64 128
+field 187 "jump_attack_fall_speed" f64 192
+field 188 "attack_radius" f64 32
+field 189 "counter_recovery_time" f64 0.4
+end struct
+struct 20 "SoundRow" version=2
+field 21 "files" list:string [ ]
+field 22 "bus" string "SFX"
+field 23 "volume" f64 1
+field 24 "pitch_min" f64 1
+field 25 "pitch_max" f64 1
+field 26 "max_voices" i64 1
+end struct
+struct 28 "CombatRow" version=2
+field 29 "percent" f64 0
+field 30 "crit_power_per_strength" f64 0
+field 31 "crit_chance_per_agility" f64 0
+field 32 "elemental_secondary" f64 0
+field 33 "resistance_per_intelligence" f64 0
+field 34 "resistance_max" f64 0
+field 35 "armor_scale" f64 0
+field 36 "armor_cap" f64 0
+field 37 "evasion_per_agility" f64 0
+field 38 "evasion_max" f64 0
+field 39 "health_per_vitality" f64 0
+field 40 "heavy_fraction" f64 0
+field 41 "heavy_push_x" f64 0
+field 42 "heavy_push_y" f64 0
+field 43 "heavy_push_time" f64 0
+field 44 "light_push_x" f64 0
+field 45 "light_push_y" f64 0
+field 46 "light_push_time" f64 0
+field 47 "status_time" f64 0
+field 48 "burn_period" f64 0
+field 49 "shock_charge" f64 0
+field 50 "shock_threshold" f64 0
+field 51 "hit_memory" i64 0
+end struct
+struct 53 "Attribute"
+field 54 "Base" f64 0
+field 55 "Meta" bool false
+field 56 "Clamp" bool false
+field 57 "Min" f64 0
+field 58 "Max" f64 0
+field 59 "MaxAttribute" string ""
+end struct
+struct 61 "Tag"
+field 62 "Note" string ""
+end struct
+struct 64 "Effect"
+field 65 "Policy" i64 0
+field 66 "Duration" f64 0
+field 67 "DurationCaller" string ""
+field 68 "Turns" i64 0
+field 69 "Period" f64 0
+field 70 "Grants" string ""
+field 71 "Stacking" i64 0
+field 72 "StackLimit" i64 0
+field 73 "StackMagnitude" bool true
+field 74 "RefreshDuration" bool false
+field 75 "ResetPeriod" bool false
+field 76 "Expiration" i64 0
+field 77 "DenyOverflow" bool false
+field 78 "ClearOnOverflow" bool false
+field 79 "Overflow" string ""
+field 80 "Chance" f64 1
+field 81 "Execution" string ""
+end struct
+struct 83 "EffectTag"
+field 84 "Effect" string ""
+field 85 "Role" string ""
+field 86 "Tag" string ""
+end struct
+struct 88 "EffectGrant"
+field 89 "Effect" string ""
+field 90 "Ability" string ""
+end struct
+struct 92 "EffectCue"
+field 93 "Effect" string ""
+field 94 "Tag" string ""
+end struct
+struct 96 "Cue"
+field 97 "Tag" string ""
+field 98 "Scene" string ""
+end struct
+struct 100 "Change"
+field 101 "Effect" string ""
+field 102 "Attribute" string ""
+field 103 "Operation" i64 0
+field 104 "Amount" f64 0
+field 105 "SourceAttribute" string ""
+field 106 "Coefficient" f64 1
+field 107 "Caller" string ""
+field 108 "Calculation" string ""
+end struct
+struct 120 "Ability"
+field 121 "Effect" string ""
+field 122 "Target" i64 0
+field 123 "Cost" string ""
+field 124 "CostAmount" f64 0
+field 125 "Cooldown" f64 0
+field 126 "CooldownTurns" i64 0
+field 127 "CooldownTag" string ""
+field 128 "Cue" string ""
+field 129 "Tags" string ""
+field 130 "Graph" string ""
+field 131 "Triggers" string ""
+field 132 "Activation" i64 0
+field 133 "NetExecution" i64 0
+end struct
+struct 190 "EnemyStatsRow" version=4
+field 191 "health" f64 0
+field 192 "damage" f64 0
+field 193 "walk_speed" f64 0
+field 194 "battle_speed" f64 0
+field 195 "attack_distance" f64 0
+field 196 "attack_cooldown" f64 0
+field 197 "attack_window_start" f64 0
+field 198 "attack_hit_time" f64 0
+field 199 "attack_time" f64 0
+field 200 "hit_offset" f64 0
+field 201 "hit_radius" f64 0
+field 202 "idle_time" f64 0
+field 203 "patrol_range" f64 0
+field 204 "vision_range" f64 0
+field 205 "hearing_range" f64 0
+field 206 "lose_time" f64 0
+field 207 "knockback_x" f64 0
+field 208 "knockback_y" f64 0
+field 209 "stun_time" f64 0
+field 210 "stun_push_x" f64 0
+field 211 "stun_push_y" f64 0
+field 212 "stun_recovery_time" f64 0
+field 213 "stunned_damage_scale" f64 0
+field 214 "body_width" f64 0
+field 215 "body_height" f64 0
+field 216 "probe_ahead" f64 0
+field 217 "probe_depth" f64 0
+field 391 "kill_tag" name ""
+field 392 "loot_table" string ""
+field 393 "climb_height" f64 0
+field 394 "drop_height" f64 0
+field 395 "hop_speed" f64 0
+end struct
+struct 219 "Bag"
+field 220 "Width" i64 8
+field 221 "Height" i64 6
+field 222 "MayTurn" bool true
+field 223 "Capacity" i64 0
+field 224 "MaxItems" i64 32
+end struct
+struct 226 "Slot" version=4
+field 227 "Note" string ""
+field 440 "Label" string ""
+end struct
+struct 229 "Kit"
+field 230 "Item" string ""
+field 231 "Source" string ""
+field 232 "Requires" string ""
+field 233 "Tag" string ""
+field 234 "Ability" string ""
+field 235 "Effect" string ""
+field 236 "Consume" string ""
+field 237 "ConsumeAbility" string ""
+field 238 "StateTags" string ""
+end struct
+struct 240 "Reward"
+field 241 "Take" string ""
+field 242 "TakeCount" i64 1
+field 243 "Give" string ""
+field 244 "GiveCount" i64 1
+field 245 "Effect" string ""
+field 246 "Ability" string ""
+field 247 "Event" string ""
+field 248 "Source" string ""
+end struct
+struct 250 "RewardItem"
+field 251 "Reward" string ""
+field 252 "Side" string "Give"
+field 253 "Item" string ""
+field 254 "Count" i64 1
+end struct
+struct 256 "Event"
+field 257 "Tag" string ""
+end struct
+struct 259 "Level"
+field 260 "Source" i64 0
+field 261 "Name" string ""
+end struct
+struct 263 "Moved"
+field 264 "Class" string "Item"
+field 265 "Old" string ""
+field 266 "New" string ""
+end struct
+struct 268 "Item"
+field 269 "Width" i64 1
+field 270 "Height" i64 1
+field 271 "Mass" i64 0
+field 272 "MaxStack" i64 1
+field 273 "Slots" i64 0
+field 274 "Fills" i64 0
+field 275 "State" list:i64 [ ]
+field 276 "Icon" string ""
+end struct
+struct 278 "Quest"
+field 279 "Mode" i64 0
+field 280 "Abandon" i64 1
+field 281 "TimeLimit" f64 0
+field 282 "RepeatAfter" f64 0
+field 283 "Reward" string ""
+field 284 "Title" string ""
+field 285 "Description" string ""
+end struct
+struct 287 "Objective"
+field 288 "Quest" string ""
+field 289 "Goal" i64 0
+field 290 "Name" string ""
+field 291 "Target" i64 1
+field 292 "Optional" bool false
+field 293 "Hidden" bool false
+field 294 "Text" string ""
+end struct
+struct 296 "Requirement"
+field 297 "Quest" string ""
+field 298 "Kind" i64 0
+field 299 "Name" string ""
+field 300 "AtLeast" i64 1
+end struct
+struct 302 "Failure"
+field 303 "Quest" string ""
+field 304 "Kind" i64 0
+field 305 "Name" string ""
+field 306 "AtLeast" i64 1
+end struct
+struct 314 "ItemInfoRow" version=2
+field 315 "Kind" enum=308 none
+field 316 "Title" string ""
+field 317 "Description" string ""
+field 318 "Price" i64 0
+field 319 "Rarity" i64 0
+field 320 "MaxChance" f64 0
+field 321 "UniqueTag" string ""
+end struct
+struct 323 "RarityColorRow" version=2
+field 324 "UpTo" i64 0
+field 325 "Tint" color ( 0 0 0 1 )
+end struct
+struct 327 "GoodsRow" version=2
+field 328 "Pool" string ""
+field 329 "Item" string ""
+field 330 "Times" i64 0
+field 331 "MinStack" i64 0
+field 332 "MaxStack" i64 0
+end struct
+struct 334 "ShopRow" version=2
+field 335 "Pool" string ""
+field 336 "MinOffers" i64 0
+field 337 "MaxOffers" i64 0
+end struct
+struct 339 "LootRow" version=2
+field 340 "Pool" string ""
+field 341 "RarityBudget" i64 0
+field 342 "MaxItems" i64 0
+end struct
+struct 344 "RecipeRow" version=2
+field 345 "Result" string ""
+field 346 "ResultCount" i64 0
+field 347 "Category" enum=308 none
+field 348 "Item1" string ""
+field 349 "Count1" i64 0
+field 350 "Item2" string ""
+field 351 "Count2" i64 0
+field 352 "Item3" string ""
+field 353 "Count3" i64 0
+field 354 "Item4" string ""
+field 355 "Count4" i64 0
+field 356 "Item5" string ""
+field 357 "Count5" i64 0
+field 358 "Item6" string ""
+field 359 "Count6" i64 0
+end struct
+struct 361 "QuestInfoRow" version=2
+field 362 "Giver" string ""
+field 363 "TurnIn" string ""
+field 364 "Icon" string ""
+end struct
+struct 366 "SpeakerRow" version=2
+field 367 "Number" i64 0
+field 368 "Name" string ""
+field 369 "Portrait" string ""
+field 370 "Region" rect2 ( 0 0 0 0 )
+end struct
+struct 372 "RpgBalanceRow" version=3
+field 373 "start_gold" i64 0
+field 374 "start_skill_points" i64 0
+field 375 "sell_ratio" f64 0
+field 379 "lifesteal_fraction" f64 0
+field 380 "frost_burst_threshold" f64 0
+field 381 "frost_burst_damage" f64 0
+field 382 "frost_burst_radius" f64 0
+field 383 "frost_burst_slow_time" f64 0
+field 384 "pickup_impulse_x" f64 0
+field 385 "pickup_impulse_y" f64 0
+field 386 "chest_hop_speed" f64 0
+field 387 "save_slots" i64 0
+field 388 "dialogue_chars_per_second" f64 0
+field 389 "resume_delay_ticks" i64 0
+end struct
+struct 402 "SkillNodeRow" version=3
+field 403 "Group" enum=396 none
+field 404 "Cost" i64 0
+field 405 "Requires" string ""
+field 406 "Excludes" string ""
+field 407 "Ability" string ""
+field 408 "Tag" string ""
+field 409 "Effect" string ""
+field 410 "Title" string ""
+field 411 "Description" string ""
+field 412 "Icon" string ""
+field 413 "Column" i64 0
+field 414 "Row" i64 0
+field 437 "Slot" enum=432 none
+field 438 "Rank" i64 0
+end struct
+struct 416 "SkillTuningRow" version=2
+field 417 "Skill" string ""
+field 418 "Key" string ""
+field 419 "Value" f64 0
+end struct
+struct 441 "DifficultyRow" version=3
+field 442 "death_loss" f64 0
+field 443 "enemy_health" f64 0
+field 444 "enemy_damage" f64 0
+field 451 "title" string ""
+end struct
+struct 446 "TipRow" version=2
+field 447 "text" string ""
+field 448 "action" string ""
+field 449 "seconds" f64 0
+end struct
+enum 308 "ItemType" next=5 document=65369ea0dc2fb1da697105d5dba04d94 symbol=5
+case 309 0 "Material" origin=6
+case 310 1 "Weapon" origin=7
+case 311 2 "Armor" origin=8
+case 312 3 "Trinket" origin=9
+case 313 4 "Consumable" origin=10
+end enum
+enum 396 "SkillGroup" next=5 document=65369ea0dc2fb1da697105d5dba04d94 symbol=113
+case 397 0 "Dash" origin=114
+case 398 1 "Shard" origin=115
+case 399 2 "Blade" origin=116
+case 400 3 "Echo" origin=117
+case 401 4 "Domain" origin=118
+end enum
+enum 421 "ItemUse" next=3
+case 422 0 "Ignore"
+case 423 1 "Equips"
+case 424 2 "Spends"
+end enum
+enum 432 "SkillSlot" next=4 document=65369ea0dc2fb1da697105d5dba04d94 symbol=108
+case 433 0 "Dash" origin=109
+case 434 1 "Spell" origin=110
+case 435 2 "Throw" origin=111
+case 436 3 "Ultimate" origin=112
+end enum
+table 19 "Balance" of=0
+row "player" struct=0 { 1 f64 256 2 f64 1099 3 f64 384 4 f64 192 5 f64 384 6 f64 0.4 7 f64 0.8 8 f64 0.4 9 f64 640 10 f64 0.25 11 f64 0.1 12 f64 0.08 13 f64 0.45 14 f64 900 15 f64 2 16 i64 6 17 f64 15 18 f64 2000 177 f64 1 178 f64 0.1 179 f64 0.1 180 f64 96 181 f64 48 182 f64 32 183 f64 80 184 f64 160 185 f64 80 186 f64 128 187 f64 192 188 f64 32 189 f64 0.4 }
+end table
+table 27 "Sounds" of=20
+row "jump" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/12_human_jump_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/12_human_jump_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/12_human_jump_3.wav" "res://assets/audio/rpg_essentials/12_Player_Movement_SFX/30_Jump_03.wav" ] 22 string "SFX" 23 f64 0.7 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "land" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/13_human_jump_land_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/13_human_jump_land_2.wav" "res://assets/audio/rpg_essentials/12_Player_Movement_SFX/45_Landing_01.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 0.92 25 f64 1.08 26 i64 2 }
+row "dash" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/15_human_dash_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/15_human_dash_2.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.95 25 f64 1.05 26 i64 2 }
+row "travel" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/12_Player_Movement_SFX/88_Teleport_02.wav" ] 22 string "SFX" 23 f64 0.9 24 f64 0.94 25 f64 1.06 26 i64 1 }
+row "music_village" struct=20 { 21 list:string [ "res://assets/audio/fun_run/the_fun_run.wav" ] 22 string "Music" 23 f64 0.6 24 f64 1 25 f64 1 26 i64 1 }
+row "music_catacombs" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/music/Music/Goblins_Den_(Regular).wav" ] 22 string "Music" 23 f64 0.6 24 f64 1 25 f64 1 26 i64 1 }
+row "music_ramparts" struct=20 { 21 list:string [ "res://assets/audio/insect_factory/insect_factory.wav" ] 22 string "Music" 23 f64 0.6 24 f64 1 25 f64 1 26 i64 1 }
+row "ambient_village" struct=20 { 21 list:string [ "res://assets/audio/dungeon_loop/dungeon_ambient_1_0.ogg" ] 22 string "Ambient" 23 f64 0.5 24 f64 1 25 f64 1 26 i64 1 }
+row "ambient_catacombs" struct=20 { 21 list:string [ "res://assets/audio/dark_cavern/dark_cavern_ambient_001.ogg" "res://assets/audio/dark_cavern/dark_cavern_ambient_002.ogg" ] 22 string "Ambient" 23 f64 0.7 24 f64 1 25 f64 1 26 i64 1 }
+row "ambient_ramparts" struct=20 { 21 list:string [ "res://assets/audio/dungeon/dungeon002_0.ogg" ] 22 string "Ambient" 23 f64 0.5 24 f64 1 25 f64 1 26 i64 1 }
+row "hit" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/26_sword_hit_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/26_sword_hit_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/26_sword_hit_3.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.95 25 f64 1.05 26 i64 3 }
+row "hurt" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/11_human_damage_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/11_human_damage_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/11_human_damage_3.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.95 25 f64 1.05 26 i64 2 }
+row "shard_create" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/45_Charge_05.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "shard_explode" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/13_Ice_explosion_01.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 4 }
+row "shard_swap" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/12_Player_Movement_SFX/88_Teleport_02.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "sword_throw" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/27_sword_miss_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/27_sword_miss_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/27_sword_miss_3.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "sword_return" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/070_Equip_10.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "echo_create" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Buffs_Heals_SFX/48_Speed_up_02.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "echo_die" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_Battle_SFX/51_Flee_02.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 4 }
+row "wisp_heal" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Buffs_Heals_SFX/02_Heal_02.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "wisp_cleanse" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Buffs_Heals_SFX/17_Def_buff_01.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "domain_open" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Buffs_Heals_SFX/16_Atk_buff_04.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 1 }
+row "shot_returned" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_Battle_SFX/39_Block_03.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "arrow_shot" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_Battle_SFX/22_Slash_04.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 4 }
+row "mage_cast" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/04_Fire_explosion_04_medium.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 0.94 25 f64 1.06 26 i64 4 }
+row "mage_vanish" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/25_Wind_01.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "slime_attack" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_Battle_SFX/08_Bite_04.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 3 }
+row "slime_split" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/22_Water_02.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 3 }
+row "enemy_death" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_Battle_SFX/69_Enemy_death_01.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 4 }
+row "reaper_attack" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/20_orc_special_atk.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "reaper_cast" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Buffs_Heals_SFX/21_Debuff_01.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "reaper_spell" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/18_Thunder_02.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 6 }
+row "reaper_teleport" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Buffs_Heals_SFX/39_Absorb_04.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "boss_encounter" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_Battle_SFX/55_Encounter_02.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 1 }
+row "boss_door_open" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/05_door_open_1.mp3" "res://assets/audio/minifantasy_dungeon/sfx/05_door_open_2.mp3" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "boss_door_close" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/06_door_close_1.mp3" "res://assets/audio/minifantasy_dungeon/sfx/06_door_close_2.mp3" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "music_boss" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/music/Music/Goblins_Dance_(Battle).wav" ] 22 string "Music" 23 f64 0.6 24 f64 1 25 f64 1 26 i64 1 }
+row "skill_unlock" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/013_Confirm_03.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "skill_refund" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/071_Unequip_01.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "skill_denied" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/033_Denied_03.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.94 25 f64 1.06 26 i64 1 }
+row "footstep_stone" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/16_human_walk_stone_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/16_human_walk_stone_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/16_human_walk_stone_3.wav" ] 22 string "SFX" 23 f64 0.4 24 f64 0.92 25 f64 1.08 26 i64 1 }
+row "wall_slide" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/12_Player_Movement_SFX/42_Cling_climb_03.wav" ] 22 string "SFX" 23 f64 0.5 24 f64 0.9 25 f64 1.1 26 i64 1 }
+row "wall_jump" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/12_human_jump_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/12_human_jump_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/12_human_jump_3.wav" ] 22 string "SFX" 23 f64 0.7 24 f64 1.1 25 f64 1.22 26 i64 2 }
+row "attack_miss" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/07_human_atk_sword_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/07_human_atk_sword_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/07_human_atk_sword_3.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 0.93 25 f64 1.07 26 i64 2 }
+row "jump_attack" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/10_human_special_atk_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/10_human_special_atk_2.wav" ] 22 string "SFX" 23 f64 0.7 24 f64 0.94 25 f64 1.06 26 i64 2 }
+row "slam" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/30_Earth_02.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.85 25 f64 1.05 26 i64 2 }
+row "knockback" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/12_Player_Movement_SFX/61_Hit_03.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 0.9 25 f64 1.1 26 i64 1 }
+row "crit" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_Battle_SFX/15_Impact_flesh_02.wav" "res://assets/audio/rpg_essentials/10_Battle_SFX/77_flesh_02.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.95 25 f64 1.1 26 i64 2 }
+row "evade" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_Battle_SFX/35_Miss_Evade_02.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 0.9 25 f64 1.1 26 i64 2 }
+row "parry" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_Battle_SFX/39_Block_03.wav" ] 22 string "SFX" 23 f64 0.9 24 f64 0.95 25 f64 1.05 26 i64 2 }
+row "player_death" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/14_human_death_spin.wav" ] 22 string "SFX" 23 f64 0.9 24 f64 1 25 f64 1 26 i64 1 }
+row "burn" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/04_Fire_explosion_04_medium.wav" ] 22 string "SFX" 23 f64 0.5 24 f64 1.2 25 f64 1.35 26 i64 2 }
+row "chill" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/13_Ice_explosion_01.wav" ] 22 string "SFX" 23 f64 0.5 24 f64 1.3 25 f64 1.45 26 i64 2 }
+row "shock" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/18_Thunder_02.wav" ] 22 string "SFX" 23 f64 0.5 24 f64 1.4 25 f64 1.6 26 i64 2 }
+row "lightning" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/18_Thunder_02.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.95 25 f64 1.05 26 i64 2 }
+row "ice_blast" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/13_Ice_explosion_01.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.82 25 f64 0.94 26 i64 2 }
+row "heal" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Buffs_Heals_SFX/02_Heal_02.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.95 25 f64 1.05 26 i64 1 }
+row "buff" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Buffs_Heals_SFX/16_Atk_buff_04.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.97 25 f64 1.03 26 i64 1 }
+row "buff_end" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Buffs_Heals_SFX/21_Debuff_01.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 0.97 25 f64 1.03 26 i64 1 }
+row "shard_ready" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Buffs_Heals_SFX/39_Absorb_04.wav" ] 22 string "SFX" 23 f64 0.5 24 f64 1.25 25 f64 1.4 26 i64 1 }
+row "echo_attack" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/12_Player_Movement_SFX/56_Attack_03.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 1.15 25 f64 1.35 26 i64 3 }
+row "echo_duplicate" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Buffs_Heals_SFX/48_Speed_up_02.wav" ] 22 string "SFX" 23 f64 0.7 24 f64 1.15 25 f64 1.28 26 i64 2 }
+row "sword_aim" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/08_human_charge_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/08_human_charge_2.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 0.95 25 f64 1.05 26 i64 1 }
+row "sword_stick" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/26_sword_hit_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/26_sword_hit_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/26_sword_hit_3.wav" ] 22 string "SFX" 23 f64 0.7 24 f64 0.8 25 f64 0.92 26 i64 2 }
+row "sword_pierce" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_Battle_SFX/22_Slash_04.wav" ] 22 string "SFX" 23 f64 0.7 24 f64 1.1 25 f64 1.25 26 i64 3 }
+row "sword_spin" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/27_sword_miss_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/27_sword_miss_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/27_sword_miss_3.wav" ] 22 string "SFX" 23 f64 0.45 24 f64 1.15 25 f64 1.3 26 i64 2 }
+row "sword_bounce" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_Battle_SFX/39_Block_03.wav" ] 22 string "SFX" 23 f64 0.7 24 f64 1.2 25 f64 1.35 26 i64 3 }
+row "sword_recall" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/27_sword_miss_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/27_sword_miss_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/27_sword_miss_3.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 0.8 25 f64 0.9 26 i64 1 }
+row "domain_rise" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/45_Charge_05.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.7 25 f64 0.8 26 i64 1 }
+row "domain_close" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Buffs_Heals_SFX/21_Debuff_01.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.75 25 f64 0.85 26 i64 1 }
+row "enemy_alert" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/18_orc_charge.wav" ] 22 string "SFX" 23 f64 0.7 24 f64 0.95 25 f64 1.1 26 i64 2 }
+row "enemy_windup" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/22_orc_jump_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/22_orc_jump_2.wav" ] 22 string "SFX" 23 f64 0.55 24 f64 0.92 25 f64 1.08 26 i64 2 }
+row "enemy_attack" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/17_orc_atk_sword_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/17_orc_atk_sword_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/17_orc_atk_sword_3.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 0.93 25 f64 1.07 26 i64 3 }
+row "enemy_hurt" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/21_orc_damage_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/21_orc_damage_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/21_orc_damage_3.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 0.93 25 f64 1.07 26 i64 2 }
+row "enemy_stun" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Buffs_Heals_SFX/44_Sleep_01.wav" ] 22 string "SFX" 23 f64 0.7 24 f64 0.9 25 f64 1.1 26 i64 2 }
+row "arrow_draw" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/12_Player_Movement_SFX/42_Cling_climb_03.wav" ] 22 string "SFX" 23 f64 0.5 24 f64 1.2 25 f64 1.35 26 i64 2 }
+row "arrow_stick" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/12_Player_Movement_SFX/61_Hit_03.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 1.2 25 f64 1.4 26 i64 3 }
+row "mage_channel" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/45_Charge_05.wav" ] 22 string "SFX" 23 f64 0.5 24 f64 1.1 25 f64 1.2 26 i64 2 }
+row "mage_impact" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/04_Fire_explosion_04_medium.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 1.1 25 f64 1.25 26 i64 3 }
+row "reaper_death" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/24_orc_death_spin.wav" ] 22 string "SFX" 23 f64 0.9 24 f64 0.6 25 f64 0.7 26 i64 1 }
+row "reaper_roar" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/18_orc_charge.wav" ] 22 string "SFX" 23 f64 0.9 24 f64 0.55 25 f64 0.65 26 i64 1 }
+row "reaper_spell_warn" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/46_Poison_01.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 0.8 25 f64 0.95 26 i64 3 }
+row "slime_jump" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/12_Player_Movement_SFX/52_Dive_02.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 1.1 25 f64 1.3 26 i64 3 }
+row "slime_hurt" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/12_Player_Movement_SFX/14_Step_water_02.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 0.85 25 f64 1.15 26 i64 2 }
+row "slime_death" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Atk_Magic_SFX/22_Water_02.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.7 25 f64 0.82 26 i64 3 }
+row "chest" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/01_chest_open_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/01_chest_open_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/01_chest_open_3.wav" "res://assets/audio/minifantasy_dungeon/sfx/01_chest_open_4.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.97 25 f64 1.03 26 i64 2 }
+row "checkpoint" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Buffs_Heals_SFX/30_Revive_03.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.97 25 f64 1.03 26 i64 1 }
+row "portal_open" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/12_Player_Movement_SFX/88_Teleport_02.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.75 25 f64 0.85 26 i64 1 }
+row "portal_cross" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/12_Player_Movement_SFX/88_Teleport_02.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 1.1 25 f64 1.2 26 i64 1 }
+row "pickup_gold" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/079_Buy_sell_01.wav" ] 22 string "SFX" 23 f64 0.6 24 f64 1.2 25 f64 1.35 26 i64 3 }
+row "pickup_item" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/04_sack_open_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/04_sack_open_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/04_sack_open_3.wav" ] 22 string "SFX" 23 f64 0.7 24 f64 0.95 25 f64 1.05 26 i64 2 }
+row "item_use" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/051_use_item_01.wav" ] 22 string "SFX" 23 f64 0.8 24 f64 0.95 25 f64 1.05 26 i64 2 }
+row "drop" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/03_crate_open_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/03_crate_open_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/03_crate_open_3.wav" ] 22 string "SFX" 23 f64 0.7 24 f64 0.85 25 f64 0.95 26 i64 2 }
+row "quest_accept" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/013_Confirm_03.wav" ] 22 string "UI" 23 f64 0.8 24 f64 0.88 25 f64 0.92 26 i64 1 }
+row "quest_ready" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/8_Buffs_Heals_SFX/30_Revive_03.wav" ] 22 string "UI" 23 f64 0.8 24 f64 1.15 25 f64 1.2 26 i64 1 }
+row "quest_claim" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/079_Buy_sell_01.wav" ] 22 string "UI" 23 f64 0.8 24 f64 0.9 25 f64 1 26 i64 1 }
+row "dialogue_letter" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/001_Hover_01.wav" ] 22 string "UI" 23 f64 0.25 24 f64 0.9 25 f64 1.2 26 i64 1 }
+row "ui_hover" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/001_Hover_01.wav" ] 22 string "UI" 23 f64 0.5 24 f64 0.97 25 f64 1.03 26 i64 1 }
+row "ui_confirm" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/013_Confirm_03.wav" ] 22 string "UI" 23 f64 0.7 24 f64 0.97 25 f64 1.03 26 i64 1 }
+row "ui_cancel" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/029_Decline_09.wav" ] 22 string "UI" 23 f64 0.7 24 f64 0.97 25 f64 1.03 26 i64 1 }
+row "ui_denied" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/033_Denied_03.wav" ] 22 string "UI" 23 f64 0.7 24 f64 0.97 25 f64 1.03 26 i64 1 }
+row "ui_open" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/098_Unpause_04.wav" ] 22 string "UI" 23 f64 0.6 24 f64 1.15 25 f64 1.22 26 i64 1 }
+row "ui_close" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/098_Unpause_04.wav" ] 22 string "UI" 23 f64 0.6 24 f64 0.85 25 f64 0.92 26 i64 1 }
+row "ui_pause" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/092_Pause_04.wav" ] 22 string "UI" 23 f64 0.7 24 f64 1 25 f64 1 26 i64 1 }
+row "equip" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/070_Equip_10.wav" ] 22 string "UI" 23 f64 0.8 24 f64 0.95 25 f64 1.05 26 i64 1 }
+row "unequip" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/071_Unequip_01.wav" ] 22 string "UI" 23 f64 0.8 24 f64 0.95 25 f64 1.05 26 i64 1 }
+row "buy" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/079_Buy_sell_01.wav" ] 22 string "UI" 23 f64 0.8 24 f64 0.97 25 f64 1.03 26 i64 2 }
+row "sell" struct=20 { 21 list:string [ "res://assets/audio/rpg_essentials/10_UI_Menu_SFX/079_Buy_sell_01.wav" ] 22 string "UI" 23 f64 0.8 24 f64 0.85 25 f64 0.92 26 i64 2 }
+row "craft" struct=20 { 21 list:string [ "res://assets/audio/minifantasy_dungeon/sfx/03_crate_open_1.wav" "res://assets/audio/minifantasy_dungeon/sfx/03_crate_open_2.wav" "res://assets/audio/minifantasy_dungeon/sfx/03_crate_open_3.wav" ] 22 string "UI" 23 f64 0.8 24 f64 0.95 25 f64 1.05 26 i64 1 }
+row "music_menu" struct=20 { 21 list:string [ "res://assets/audio/squashin_bugs/squashin_bugs_fixed.wav" ] 22 string "Music" 23 f64 0.6 24 f64 1 25 f64 1 26 i64 1 }
+row "music_death" struct=20 { 21 list:string [ "res://assets/audio/dark_cavern/dark_cavern_ambient_001.ogg" ] 22 string "Music" 23 f64 0.5 24 f64 1 25 f64 1 26 i64 1 }
+row "music_victory" struct=20 { 21 list:string [ "res://assets/audio/fun_run/the_fun_run.wav" ] 22 string "Music" 23 f64 0.6 24 f64 1 25 f64 1 26 i64 1 }
+end table
+table 52 "CombatBalance" of=28
+row "combat" struct=28 { 29 f64 100 30 f64 0.5 31 f64 0.3 32 f64 0.5 33 f64 0.5 34 f64 75 35 f64 100 36 f64 0.85 37 f64 0.5 38 f64 85 39 f64 5 40 f64 0.3 41 f64 224 42 f64 224 43 f64 0.5 44 f64 48 45 f64 80 46 f64 0.2 47 f64 3 48 f64 0.5 49 f64 0.4 50 f64 1 51 i64 32 }
+end table
+table 60 "Attributes" of=53
+row "Health" struct=53 { 54 f64 100 56 bool true 57 f64 0 59 string "MaxHealth" }
+row "MaxHealth" struct=53 { 54 f64 100 56 bool true 57 f64 0 }
+row "MaxHealthBase" struct=53 { 54 f64 100 56 bool true 57 f64 0 }
+row "HealthRegen" struct=53 { 54 f64 0 }
+row "Strength" struct=53 { 54 f64 0 }
+row "Agility" struct=53 { 54 f64 0 }
+row "Intelligence" struct=53 { 54 f64 0 }
+row "Vitality" struct=53 { 54 f64 0 }
+row "Damage" struct=53 { 54 f64 10 }
+row "AttackSpeed" struct=53 { 54 f64 1 }
+row "CritChance" struct=53 { 54 f64 0 }
+row "CritPower" struct=53 { 54 f64 150 }
+row "ArmorReduction" struct=53 { 54 f64 0 }
+row "Armor" struct=53 { 54 f64 0 }
+row "Evasion" struct=53 { 54 f64 0 }
+row "FireDamage" struct=53 { 54 f64 0 }
+row "IceDamage" struct=53 { 54 f64 0 }
+row "LightningDamage" struct=53 { 54 f64 0 }
+row "FireRes" struct=53 { 54 f64 0 }
+row "IceRes" struct=53 { 54 f64 0 }
+row "LightningRes" struct=53 { 54 f64 0 }
+row "MoveScale" struct=53 { 54 f64 1 56 bool true 57 f64 0 }
+row "ShockCharge" struct=53 { 54 f64 0 56 bool true 57 f64 0 }
+row "ShardCharges" struct=53 { 54 f64 0 56 bool true 57 f64 0 59 string "MaxShardCharges" }
+row "MaxShardCharges" struct=53 { 54 f64 0 56 bool true 57 f64 0 }
+row "Gold" struct=53 { 54 f64 0 56 bool true 57 f64 0 58 f64 9007199254740991 }
+row "SkillPoints" struct=53 { 54 f64 0 56 bool true 57 f64 0 }
+row "Level" struct=53 { 54 f64 0 }
+row "Experience" struct=53 { 54 f64 0 }
+end table
+table 63 "Tags" of=61
+row "State.Dead" struct=61 { 62 string "" }
+row "State.Invulnerable" struct=61 { 62 string "" }
+row "Status.Burn" struct=61 { 62 string "" }
+row "Status.Chill" struct=61 { 62 string "" }
+row "Status.Shock" struct=61 { 62 string "" }
+row "Effect.Status.Burn" struct=61 { 62 string "" }
+row "Effect.Status.Chill" struct=61 { 62 string "" }
+row "Effect.Status.Shock" struct=61 { 62 string "" }
+row "Caller.Damage" struct=61 { 62 string "" }
+row "Caller.BurnPulse" struct=61 { 62 string "" }
+row "Caller.StatusTime" struct=61 { 62 string "" }
+row "Caller.ShockCharge" struct=61 { 62 string "" }
+row "Cue.Damage.Hit" struct=61 { 62 string "" }
+row "Cue.Shock.Strike" struct=61 { 62 string "" }
+row "Cue.Status.Burn" struct=61 { 62 string "" }
+row "Cue.Status.Chill" struct=61 { 62 string "" }
+row "Cue.Status.Shock" struct=61 { 62 string "" }
+row "Event.Damage.Dealt" struct=61 { 62 string "" }
+row "Event.Damage.Taken" struct=61 { 62 string "" }
+row "State.Stunned" struct=61 { }
+row "Caller.StunTime" struct=61 { }
+row "Ability.Portal" struct=61 { 62 string "" }
+row "Cooldown.IceBlast" struct=61 { 62 string "" }
+row "Item.Unique.Lifesteal" struct=61 { 62 string "" }
+row "Item.Unique.IceBlast" struct=61 { 62 string "" }
+row "Event.Kill.Skeleton" struct=61 { 62 string "" }
+row "Event.Talk.Bob" struct=61 { 62 string "" }
+row "Event.Talk.Joe" struct=61 { 62 string "" }
+row "UI.Open.Shop" struct=61 { 62 string "" }
+row "UI.Open.Craft" struct=61 { 62 string "" }
+row "UI.Open.Storage" struct=61 { 62 string "" }
+row "UI.Open.Quests" struct=61 { 62 string "" }
+row "Upgrade.Rush" struct=61 { 62 string "" }
+row "Upgrade.TrailingStep" struct=61 { 62 string "" }
+row "Upgrade.TwinStep" struct=61 { 62 string "" }
+row "Upgrade.ShardWake" struct=61 { 62 string "" }
+row "Upgrade.TwinWake" struct=61 { 62 string "" }
+row "Upgrade.Shard" struct=61 { 62 string "" }
+row "Upgrade.SeekingShard" struct=61 { 62 string "" }
+row "Upgrade.PrismShards" struct=61 { 62 string "" }
+row "Upgrade.ShardStep" struct=61 { 62 string "" }
+row "Upgrade.LifeAnchor" struct=61 { 62 string "" }
+row "Upgrade.BladeThrow" struct=61 { 62 string "" }
+row "Upgrade.PiercingBlade" struct=61 { 62 string "" }
+row "Upgrade.WhirlingBlade" struct=61 { 62 string "" }
+row "Upgrade.RicochetBlade" struct=61 { 62 string "" }
+row "Upgrade.Echo" struct=61 { 62 string "" }
+row "Upgrade.MendingWisp" struct=61 { 62 string "" }
+row "Upgrade.PurgingWisp" struct=61 { 62 string "" }
+row "Upgrade.QuickeningWisp" struct=61 { 62 string "" }
+row "Upgrade.EchoStrike" struct=61 { 62 string "" }
+row "Upgrade.EchoFlurry" struct=61 { 62 string "" }
+row "Upgrade.EchoSplit" struct=61 { 62 string "" }
+row "Upgrade.Stillness" struct=61 { 62 string "" }
+row "Upgrade.ShardStorm" struct=61 { 62 string "" }
+row "Upgrade.EchoHost" struct=61 { 62 string "" }
+row "Event.Skill.Press.Spell" struct=61 { 62 string "" }
+row "Event.Skill.Press.Throw" struct=61 { 62 string "" }
+row "Event.Skill.Press.Ultimate" struct=61 { 62 string "" }
+row "Event.Skill.Release.Spell" struct=61 { 62 string "" }
+row "Event.Skill.Release.Throw" struct=61 { 62 string "" }
+row "Event.Skill.Release.Ultimate" struct=61 { 62 string "" }
+row "Event.Skill.Shard.Create" struct=61 { 62 string "" }
+row "Event.Skill.Shard.Ended" struct=61 { 62 string "" }
+row "Event.Skill.Sword.Throw" struct=61 { 62 string "" }
+row "Event.Skill.Sword.Ended" struct=61 { 62 string "" }
+row "Event.Skill.Echo.Create" struct=61 { 62 string "" }
+row "Event.Skill.Echo.Ended" struct=61 { 62 string "" }
+row "Event.Skill.Domain.Open" struct=61 { 62 string "" }
+row "Event.Skill.Domain.Ended" struct=61 { 62 string "" }
+row "Event.Skill.Refused" struct=61 { 62 string "" }
+row "Event.Kill.ArcherElf" struct=61 { 62 string "" }
+row "Event.Kill.Mage" struct=61 { 62 string "" }
+row "Event.Kill.Slime" struct=61 { 62 string "" }
+row "Event.Kill.Reaper" struct=61 { 62 string "" }
+row "Cooldown.Dash" struct=61 { 62 string "" }
+row "Cooldown.Shard" struct=61 { 62 string "" }
+row "Cooldown.Echo" struct=61 { 62 string "" }
+row "Cooldown.Sword" struct=61 { 62 string "" }
+row "Cooldown.Domain" struct=61 { 62 string "" }
+row "Cooldown.EnemyAttack" struct=61 { 62 string "" }
+row "Cooldown.EnemyRetreat" struct=61 { 62 string "" }
+row "Cooldown.BossSpell" struct=61 { 62 string "" }
+row "Cooldown.BossTeleport" struct=61 { 62 string "" }
+row "State.Untargetable" struct=61 { 62 string "" }
+row "State.Aiming" struct=61 { 62 string "" }
+row "State.Channeling" struct=61 { 62 string "" }
+row "Ability.Skill" struct=61 { 62 string "" }
+row "Caller.Heal" struct=61 { 62 string "" }
+row "Caller.Duration" struct=61 { 62 string "" }
+row "Cue.Shard.Explode" struct=61 { 62 string "" }
+row "Cue.Teleport" struct=61 { 62 string "" }
+row "Cue.Frost" struct=61 { 62 string "" }
+row "Caller.AimSlow" struct=61 { 62 string "" }
+end table
+table 82 "Effects" of=64
+row "Damage" struct=64 { 65 i64 0 }
+row "ShockBolt" struct=64 { 65 i64 0 }
+row "Regen" struct=64 { 65 i64 2 69 f64 1 81 string "regenerate_health" }
+row "Burn" struct=64 { 65 i64 1 66 f64 3 67 string "Caller.StatusTime" 69 f64 0.5 70 string "Status.Burn" 71 i64 2 72 i64 1 73 bool false 74 bool true }
+row "Chill" struct=64 { 65 i64 1 66 f64 3 67 string "Caller.StatusTime" 70 string "Status.Chill" 71 i64 2 72 i64 1 73 bool false 74 bool true }
+row "Shock" struct=64 { 65 i64 1 66 f64 3 67 string "Caller.StatusTime" 70 string "Status.Shock" 71 i64 2 72 i64 1 73 bool false 74 bool true }
+row "ShockCharge" struct=64 { 65 i64 0 }
+row "ShockSpend" struct=64 { 65 i64 0 }
+row "Invulnerable" struct=64 { 65 i64 1 66 f64 0.5 70 string "State.Invulnerable" }
+row "Stun" struct=64 { 65 i64 1 66 f64 1 67 string "Caller.StunTime" 70 string "State.Stunned" }
+row "Tonic" struct=64 { 65 i64 0 73 bool true 80 f64 1 }
+row "Insight" struct=64 { 65 i64 0 73 bool true 80 f64 1 }
+row "Fury" struct=64 { 65 i64 1 66 f64 20 73 bool true 80 f64 1 }
+row "PortalUse" struct=64 { 65 i64 0 73 bool true 80 f64 1 }
+row "NoPortal" struct=64 { 65 i64 2 73 bool true 80 f64 1 }
+row "FrostBurstUse" struct=64 { 65 i64 0 73 bool true 80 f64 1 }
+row "FrostSlow" struct=64 { 65 i64 1 66 f64 3 73 bool true 80 f64 1 }
+row "GearOakSword" struct=64 { 65 i64 2 73 bool true 80 f64 1 }
+row "GearFang" struct=64 { 65 i64 2 73 bool true 80 f64 1 }
+row "GearEmber" struct=64 { 65 i64 2 73 bool true 80 f64 1 }
+row "GearFortune" struct=64 { 65 i64 2 73 bool true 80 f64 1 }
+row "GearFrost" struct=64 { 65 i64 2 73 bool true 80 f64 1 }
+row "DashUse" struct=64 { 65 i64 1 66 f64 0.25 70 string "State.Invulnerable" 73 bool true 80 f64 1 }
+row "Mend" struct=64 { 65 i64 0 73 bool true 80 f64 1 }
+row "Cleanse" struct=64 { 65 i64 0 73 bool true 80 f64 1 }
+row "TimeSlow" struct=64 { 65 i64 1 66 f64 5 67 string "Caller.Duration" 71 i64 2 72 i64 1 73 bool false 74 bool true 80 f64 1 }
+row "TimeStop" struct=64 { 65 i64 1 66 f64 8 67 string "Caller.Duration" 71 i64 2 72 i64 1 73 bool false 74 bool true 80 f64 1 }
+row "Untargetable" struct=64 { 65 i64 1 66 f64 1 67 string "Caller.Duration" 70 string "State.Untargetable" 71 i64 2 72 i64 1 73 bool false 74 bool true 80 f64 1 }
+row "ShardCharge" struct=64 { 65 i64 0 73 bool true 80 f64 1 }
+row "ShardCapacity" struct=64 { 65 i64 2 73 bool true 80 f64 1 }
+row "AimSlow" struct=64 { 65 i64 2 73 bool true 80 f64 1 }
+row "ShardRefill" struct=64 { 65 i64 2 69 f64 10 73 bool true 80 f64 1 }
+end table
+table 87 "EffectTags" of=83
+row "Burn Asset Effect.Status.Burn" struct=83 { 84 string "Burn" 85 string "Asset" 86 string "Effect.Status.Burn" }
+row "Burn Remove Effect.Status.Chill" struct=83 { 84 string "Burn" 85 string "Remove" 86 string "Effect.Status.Chill" }
+row "Burn Remove Effect.Status.Shock" struct=83 { 84 string "Burn" 85 string "Remove" 86 string "Effect.Status.Shock" }
+row "Chill Asset Effect.Status.Chill" struct=83 { 84 string "Chill" 85 string "Asset" 86 string "Effect.Status.Chill" }
+row "Chill Remove Effect.Status.Burn" struct=83 { 84 string "Chill" 85 string "Remove" 86 string "Effect.Status.Burn" }
+row "Chill Remove Effect.Status.Shock" struct=83 { 84 string "Chill" 85 string "Remove" 86 string "Effect.Status.Shock" }
+row "Shock Asset Effect.Status.Shock" struct=83 { 84 string "Shock" 85 string "Asset" 86 string "Effect.Status.Shock" }
+row "Shock Remove Effect.Status.Burn" struct=83 { 84 string "Shock" 85 string "Remove" 86 string "Effect.Status.Burn" }
+row "Shock Remove Effect.Status.Chill" struct=83 { 84 string "Shock" 85 string "Remove" 86 string "Effect.Status.Chill" }
+row "Burn Forbid State.Dead" struct=83 { 84 string "Burn" 85 string "Forbid" 86 string "State.Dead" }
+row "Burn RemovalRequire State.Dead" struct=83 { 84 string "Burn" 85 string "RemovalRequire" 86 string "State.Dead" }
+row "Chill Forbid State.Dead" struct=83 { 84 string "Chill" 85 string "Forbid" 86 string "State.Dead" }
+row "Chill RemovalRequire State.Dead" struct=83 { 84 string "Chill" 85 string "RemovalRequire" 86 string "State.Dead" }
+row "Shock Forbid State.Dead" struct=83 { 84 string "Shock" 85 string "Forbid" 86 string "State.Dead" }
+row "Shock RemovalRequire State.Dead" struct=83 { 84 string "Shock" 85 string "RemovalRequire" 86 string "State.Dead" }
+row "Invulnerable Forbid State.Dead" struct=83 { 84 string "Invulnerable" 85 string "Forbid" 86 string "State.Dead" }
+row "Invulnerable RemovalRequire State.Dead" struct=83 { 84 string "Invulnerable" 85 string "RemovalRequire" 86 string "State.Dead" }
+row "Regen OngoingForbid State.Dead" struct=83 { 84 string "Regen" 85 string "OngoingForbid" 86 string "State.Dead" }
+row "Stun Forbid State.Dead" struct=83 { 84 string "Stun" 85 string "Forbid" 86 string "State.Dead" }
+row "Stun RemovalRequire State.Dead" struct=83 { 84 string "Stun" 85 string "RemovalRequire" 86 string "State.Dead" }
+row "Tonic Forbid State.Dead" struct=83 { 84 string "Tonic" 85 string "Forbid" 86 string "State.Dead" }
+row "Insight Forbid State.Dead" struct=83 { 84 string "Insight" 85 string "Forbid" 86 string "State.Dead" }
+row "Fury Forbid State.Dead" struct=83 { 84 string "Fury" 85 string "Forbid" 86 string "State.Dead" }
+row "FrostSlow Forbid State.Dead" struct=83 { 84 string "FrostSlow" 85 string "Forbid" 86 string "State.Dead" }
+row "Fury RemovalRequire State.Dead" struct=83 { 84 string "Fury" 85 string "RemovalRequire" 86 string "State.Dead" }
+row "FrostSlow RemovalRequire State.Dead" struct=83 { 84 string "FrostSlow" 85 string "RemovalRequire" 86 string "State.Dead" }
+row "NoPortal BlockAbilities Ability.Portal" struct=83 { 84 string "NoPortal" 85 string "BlockAbilities" 86 string "Ability.Portal" }
+row "DashUse Forbid State.Dead" struct=83 { 84 string "DashUse" 85 string "Forbid" 86 string "State.Dead" }
+row "Mend Forbid State.Dead" struct=83 { 84 string "Mend" 85 string "Forbid" 86 string "State.Dead" }
+row "Cleanse Forbid State.Dead" struct=83 { 84 string "Cleanse" 85 string "Forbid" 86 string "State.Dead" }
+row "TimeSlow Forbid State.Dead" struct=83 { 84 string "TimeSlow" 85 string "Forbid" 86 string "State.Dead" }
+row "TimeStop Forbid State.Dead" struct=83 { 84 string "TimeStop" 85 string "Forbid" 86 string "State.Dead" }
+row "Untargetable Forbid State.Dead" struct=83 { 84 string "Untargetable" 85 string "Forbid" 86 string "State.Dead" }
+row "DashUse RemovalRequire State.Dead" struct=83 { 84 string "DashUse" 85 string "RemovalRequire" 86 string "State.Dead" }
+row "TimeSlow RemovalRequire State.Dead" struct=83 { 84 string "TimeSlow" 85 string "RemovalRequire" 86 string "State.Dead" }
+row "TimeStop RemovalRequire State.Dead" struct=83 { 84 string "TimeStop" 85 string "RemovalRequire" 86 string "State.Dead" }
+row "Untargetable RemovalRequire State.Dead" struct=83 { 84 string "Untargetable" 85 string "RemovalRequire" 86 string "State.Dead" }
+row "Cleanse Remove Effect.Status.Burn" struct=83 { 84 string "Cleanse" 85 string "Remove" 86 string "Effect.Status.Burn" }
+row "Cleanse Remove Effect.Status.Chill" struct=83 { 84 string "Cleanse" 85 string "Remove" 86 string "Effect.Status.Chill" }
+row "Cleanse Remove Effect.Status.Shock" struct=83 { 84 string "Cleanse" 85 string "Remove" 86 string "Effect.Status.Shock" }
+row "ShardRefill OngoingForbid State.Dead" struct=83 { 84 string "ShardRefill" 85 string "OngoingForbid" 86 string "State.Dead" }
+end table
+table 91 "EffectGrants" of=88
+end table
+table 95 "EffectCues" of=92
+row "Damage" struct=92 { 93 string "Damage" 94 string "Cue.Damage.Hit" }
+row "ShockBolt" struct=92 { 93 string "ShockBolt" 94 string "Cue.Shock.Strike" }
+row "Burn" struct=92 { 93 string "Burn" 94 string "Cue.Status.Burn" }
+row "Chill" struct=92 { 93 string "Chill" 94 string "Cue.Status.Chill" }
+row "Shock" struct=92 { 93 string "Shock" 94 string "Cue.Status.Shock" }
+end table
+table 99 "Cues" of=96
+row "Cue.Damage.Hit" struct=96 { 97 string "Cue.Damage.Hit" 98 string "res://scenes/cues/hit.tscn" }
+row "Cue.Shard.Explode" struct=96 { 97 string "Cue.Shard.Explode" 98 string "res://scenes/cues/shard_explode.tscn" }
+row "Cue.Teleport" struct=96 { 97 string "Cue.Teleport" 98 string "res://scenes/cues/teleport.tscn" }
+row "Cue.Frost" struct=96 { 97 string "Cue.Frost" 98 string "res://scenes/cues/frost.tscn" }
+end table
+table 109 "Rules" of=100
+row "damage_health" struct=100 { 101 string "Damage" 102 string "Health" 103 i64 0 104 f64 0 106 f64 -1 107 string "Caller.Damage" }
+row "shockbolt_health" struct=100 { 101 string "ShockBolt" 102 string "Health" 103 i64 0 104 f64 0 106 f64 -1 107 string "Caller.Damage" }
+row "burn_health" struct=100 { 101 string "Burn" 102 string "Health" 103 i64 0 104 f64 0 106 f64 -1 107 string "Caller.BurnPulse" }
+row "chill_movescale" struct=100 { 101 string "Chill" 102 string "MoveScale" 103 i64 0 104 f64 -0.2 106 f64 1 107 string "" }
+row "shockcharge_shockcharge" struct=100 { 101 string "ShockCharge" 102 string "ShockCharge" 103 i64 0 104 f64 0 106 f64 1 107 string "Caller.ShockCharge" }
+row "shockspend_shockcharge" struct=100 { 101 string "ShockSpend" 102 string "ShockCharge" 103 i64 0 104 f64 -1 106 f64 1 107 string "" }
+row "tonic_health" struct=100 { 101 string "Tonic" 102 string "Health" 103 i64 0 104 f64 0 105 string "MaxHealth" 106 f64 0.1 }
+row "insight_skillpoints" struct=100 { 101 string "Insight" 102 string "SkillPoints" 103 i64 0 104 f64 1 105 string "" 106 f64 1 }
+row "fury_damage" struct=100 { 101 string "Fury" 102 string "Damage" 103 i64 0 104 f64 40 105 string "" 106 f64 1 }
+row "fury_attackspeed" struct=100 { 101 string "Fury" 102 string "AttackSpeed" 103 i64 0 104 f64 0.15 105 string "" 106 f64 1 }
+row "frostslow_movescale" struct=100 { 101 string "FrostSlow" 102 string "MoveScale" 103 i64 0 104 f64 -0.6 105 string "" 106 f64 1 }
+row "gearoaksword_damage" struct=100 { 101 string "GearOakSword" 102 string "Damage" 103 i64 0 104 f64 4 105 string "" 106 f64 1 }
+row "gearoaksword_agility" struct=100 { 101 string "GearOakSword" 102 string "Agility" 103 i64 0 104 f64 2 105 string "" 106 f64 1 }
+row "gearfang_damage" struct=100 { 101 string "GearFang" 102 string "Damage" 103 i64 0 104 f64 35 105 string "" 106 f64 1 }
+row "gearfang_attackspeed" struct=100 { 101 string "GearFang" 102 string "AttackSpeed" 103 i64 0 104 f64 0.15 105 string "" 106 f64 1 }
+row "gearfang_critchance" struct=100 { 101 string "GearFang" 102 string "CritChance" 103 i64 0 104 f64 20 105 string "" 106 f64 1 }
+row "gearfang_agility" struct=100 { 101 string "GearFang" 102 string "Agility" 103 i64 0 104 f64 6 105 string "" 106 f64 1 }
+row "gearember_strength" struct=100 { 101 string "GearEmber" 102 string "Strength" 103 i64 0 104 f64 10 105 string "" 106 f64 1 }
+row "gearember_intelligence" struct=100 { 101 string "GearEmber" 102 string "Intelligence" 103 i64 0 104 f64 4 105 string "" 106 f64 1 }
+row "gearember_firedamage" struct=100 { 101 string "GearEmber" 102 string "FireDamage" 103 i64 0 104 f64 15 105 string "" 106 f64 1 }
+row "gearember_healthregen" struct=100 { 101 string "GearEmber" 102 string "HealthRegen" 103 i64 0 104 f64 2.5 105 string "" 106 f64 1 }
+row "gearfortune_critchance" struct=100 { 101 string "GearFortune" 102 string "CritChance" 103 i64 0 104 f64 15 105 string "" 106 f64 1 }
+row "gearfortune_maxhealthbase" struct=100 { 101 string "GearFortune" 102 string "MaxHealthBase" 103 i64 0 104 f64 50 105 string "" 106 f64 1 }
+row "gearfortune_evasion" struct=100 { 101 string "GearFortune" 102 string "Evasion" 103 i64 0 104 f64 12 105 string "" 106 f64 1 }
+row "gearfrost_maxhealthbase" struct=100 { 101 string "GearFrost" 102 string "MaxHealthBase" 103 i64 0 104 f64 250 105 string "" 106 f64 1 }
+row "gearfrost_armor" struct=100 { 101 string "GearFrost" 102 string "Armor" 103 i64 0 104 f64 20 105 string "" 106 f64 1 }
+row "gearfrost_strength" struct=100 { 101 string "GearFrost" 102 string "Strength" 103 i64 0 104 f64 14 105 string "" 106 f64 1 }
+row "gearfrost_iceres" struct=100 { 101 string "GearFrost" 102 string "IceRes" 103 i64 0 104 f64 35 105 string "" 106 f64 1 }
+row "mend_health" struct=100 { 101 string "Mend" 102 string "Health" 103 i64 0 104 f64 0 106 f64 1 107 string "Caller.Heal" }
+row "timeslow_movescale" struct=100 { 101 string "TimeSlow" 102 string "MoveScale" 103 i64 0 104 f64 -0.8 106 f64 1 }
+row "timestop_movescale" struct=100 { 101 string "TimeStop" 102 string "MoveScale" 103 i64 0 104 f64 -1 106 f64 1 }
+row "shardcharge_shardcharges" struct=100 { 101 string "ShardCharge" 102 string "ShardCharges" 103 i64 0 104 f64 1 106 f64 1 }
+row "shardcapacity_maxshardcharges" struct=100 { 101 string "ShardCapacity" 102 string "MaxShardCharges" 103 i64 0 104 f64 3 106 f64 1 }
+row "aimslow_movescale" struct=100 { 101 string "AimSlow" 102 string "MoveScale" 103 i64 0 104 f64 0 106 f64 1 107 string "Caller.AimSlow" }
+row "shardrefill_shardcharges" struct=100 { 101 string "ShardRefill" 102 string "ShardCharges" 103 i64 0 104 f64 1 106 f64 1 }
+end table
+table 134 "Abilities" of=120
+row "OpenPortal" struct=120 { 121 string "PortalUse" 129 string "Ability.Portal" }
+row "FrostBurst" struct=120 { 121 string "FrostBurstUse" 125 f64 40 127 string "Cooldown.IceBlast" }
+row "Dash" struct=120 { 121 string "DashUse" 123 string "" 124 f64 0 125 f64 4 127 string "Cooldown.Dash" 129 string "Ability.Skill" }
+row "DashFast" struct=120 { 121 string "DashUse" 123 string "" 124 f64 0 125 f64 3 127 string "Cooldown.Dash" 129 string "Ability.Skill" }
+row "Shard" struct=120 { 123 string "" 124 f64 0 125 f64 10 127 string "Cooldown.Shard" 129 string "Ability.Skill" 130 string "ShardCast" }
+row "ShardVolley" struct=120 { 123 string "ShardCharges" 124 f64 1 125 f64 0 127 string "" 129 string "Ability.Skill" 130 string "ShardCast" }
+row "SwordThrow" struct=120 { 123 string "" 124 f64 0 125 f64 4 127 string "Cooldown.Sword" 129 string "Ability.Skill" 130 string "SwordCast" }
+row "Echo" struct=120 { 123 string "" 124 f64 0 125 f64 10 127 string "Cooldown.Echo" 129 string "Ability.Skill" 130 string "EchoCast" }
+row "Stillness" struct=120 { 123 string "" 124 f64 0 125 f64 30 127 string "Cooldown.Domain" 129 string "Ability.Skill" 130 string "DomainCast" }
+row "ShardStorm" struct=120 { 123 string "" 124 f64 0 125 f64 120 127 string "Cooldown.Domain" 129 string "Ability.Skill" 130 string "DomainCast" }
+row "EchoHost" struct=120 { 123 string "" 124 f64 0 125 f64 120 127 string "Cooldown.Domain" 129 string "Ability.Skill" 130 string "DomainCast" }
+end table
+table 218 "EnemyStats" of=190
+row "skeleton_reference" struct=190 { 191 f64 5 192 f64 40 193 f64 45 194 f64 96 195 f64 64 196 f64 0.5 197 f64 0.4167 198 f64 0.5833 199 f64 1.5 200 f64 40 201 f64 32 202 f64 2 203 f64 128 204 f64 320 205 f64 192 206 f64 5 207 f64 160 208 f64 96 209 f64 1 210 f64 224 211 f64 224 212 f64 0.33 213 f64 1.5 214 f64 28 215 f64 76 216 f64 18 217 f64 16 391 name "Event.Kill.Skeleton" 392 string "skeleton" 393 f64 32 394 f64 64 395 f64 320 }
+row "skeleton_balanced" struct=190 { 191 f64 40 192 f64 15 193 f64 45 194 f64 96 195 f64 64 196 f64 0.5 197 f64 0.4167 198 f64 0.5833 199 f64 1.5 200 f64 40 201 f64 32 202 f64 2 203 f64 128 204 f64 320 205 f64 192 206 f64 5 207 f64 160 208 f64 96 209 f64 1 210 f64 224 211 f64 224 212 f64 0.33 213 f64 1.5 214 f64 28 215 f64 76 216 f64 18 217 f64 16 391 name "Event.Kill.Skeleton" 392 string "skeleton" 393 f64 32 394 f64 64 395 f64 320 }
+row "archer_reference" struct=190 { 191 f64 5 192 f64 5 193 f64 45 194 f64 96 195 f64 448 196 f64 1.2 197 f64 0.125 198 f64 0.375 199 f64 0.875 200 f64 0 201 f64 16 202 f64 2 203 f64 128 204 f64 448 205 f64 192 206 f64 5 207 f64 160 208 f64 96 209 f64 1 210 f64 224 211 f64 224 212 f64 0.33 213 f64 1.5 214 f64 28 215 f64 62 216 f64 18 217 f64 16 391 name "Event.Kill.ArcherElf" 392 string "" 393 f64 32 394 f64 64 395 f64 320 }
+row "archer_balanced" struct=190 { 191 f64 25 192 f64 8 193 f64 45 194 f64 96 195 f64 448 196 f64 1.2 197 f64 0.125 198 f64 0.375 199 f64 0.875 200 f64 0 201 f64 16 202 f64 2 203 f64 128 204 f64 448 205 f64 192 206 f64 5 207 f64 160 208 f64 96 209 f64 1 210 f64 224 211 f64 224 212 f64 0.33 213 f64 1.5 214 f64 28 215 f64 62 216 f64 18 217 f64 16 391 name "Event.Kill.ArcherElf" 392 string "" 393 f64 32 394 f64 64 395 f64 320 }
+row "mage_reference" struct=190 { 191 f64 5 192 f64 1 193 f64 45 194 f64 128 195 f64 42 196 f64 0.5 197 f64 0.1 198 f64 0.4 199 f64 0.9 200 f64 24 201 f64 16 202 f64 2 203 f64 128 204 f64 320 205 f64 192 206 f64 5 207 f64 160 208 f64 96 209 f64 1 210 f64 224 211 f64 224 212 f64 0.33 213 f64 1.5 214 f64 28 215 f64 56 216 f64 18 217 f64 16 391 name "Event.Kill.Mage" 392 string "" 393 f64 32 394 f64 64 395 f64 320 }
+row "mage_balanced" struct=190 { 191 f64 30 192 f64 6 193 f64 45 194 f64 128 195 f64 42 196 f64 0.5 197 f64 0.1 198 f64 0.4 199 f64 0.9 200 f64 24 201 f64 16 202 f64 2 203 f64 128 204 f64 320 205 f64 192 206 f64 5 207 f64 160 208 f64 96 209 f64 1 210 f64 224 211 f64 224 212 f64 0.33 213 f64 1.5 214 f64 28 215 f64 56 216 f64 18 217 f64 16 391 name "Event.Kill.Mage" 392 string "" 393 f64 32 394 f64 64 395 f64 320 }
+row "slime_big_reference" struct=190 { 191 f64 1500 192 f64 1 193 f64 26 194 f64 80 195 f64 64 196 f64 0 197 f64 0.25 198 f64 0.375 199 f64 0.625 200 f64 40 201 f64 32 202 f64 2 203 f64 128 204 f64 320 205 f64 192 206 f64 5 207 f64 160 208 f64 96 209 f64 1 210 f64 224 211 f64 64 212 f64 0.33 213 f64 1.5 214 f64 60 215 f64 44 216 f64 34 217 f64 16 391 name "Event.Kill.Slime" 392 string "" 393 f64 32 394 f64 64 395 f64 320 }
+row "slime_big_balanced" struct=190 { 191 f64 90 192 f64 10 193 f64 26 194 f64 80 195 f64 64 196 f64 0 197 f64 0.25 198 f64 0.375 199 f64 0.625 200 f64 40 201 f64 32 202 f64 2 203 f64 128 204 f64 320 205 f64 192 206 f64 5 207 f64 160 208 f64 96 209 f64 1 210 f64 224 211 f64 64 212 f64 0.33 213 f64 1.5 214 f64 60 215 f64 44 216 f64 34 217 f64 16 391 name "Event.Kill.Slime" 392 string "" 393 f64 32 394 f64 64 395 f64 320 }
+row "slime_medium_reference" struct=190 { 191 f64 1500 192 f64 1 193 f64 38 194 f64 86 195 f64 54 196 f64 0 197 f64 0.25 198 f64 0.375 199 f64 0.625 200 f64 32 201 f64 26 202 f64 2 203 f64 128 204 f64 320 205 f64 192 206 f64 5 207 f64 160 208 f64 96 209 f64 1 210 f64 224 211 f64 64 212 f64 0.33 213 f64 1.5 214 f64 44 215 f64 32 216 f64 26 217 f64 16 391 name "Event.Kill.Slime" 392 string "" 393 f64 32 394 f64 64 395 f64 320 }
+row "slime_medium_balanced" struct=190 { 191 f64 54 192 f64 8 193 f64 38 194 f64 86 195 f64 54 196 f64 0 197 f64 0.25 198 f64 0.375 199 f64 0.625 200 f64 32 201 f64 26 202 f64 2 203 f64 128 204 f64 320 205 f64 192 206 f64 5 207 f64 160 208 f64 96 209 f64 1 210 f64 224 211 f64 64 212 f64 0.33 213 f64 1.5 214 f64 44 215 f64 32 216 f64 26 217 f64 16 391 name "Event.Kill.Slime" 392 string "" 393 f64 32 394 f64 64 395 f64 320 }
+row "slime_small_reference" struct=190 { 191 f64 1500 192 f64 1 193 f64 45 194 f64 96 195 f64 48 196 f64 0 197 f64 0.25 198 f64 0.375 199 f64 0.625 200 f64 24 201 f64 20 202 f64 2 203 f64 128 204 f64 320 205 f64 192 206 f64 5 207 f64 160 208 f64 96 209 f64 1 210 f64 224 211 f64 64 212 f64 0.33 213 f64 1.5 214 f64 30 215 f64 22 216 f64 19 217 f64 16 391 name "Event.Kill.Slime" 392 string "" 393 f64 32 394 f64 64 395 f64 320 }
+row "slime_small_balanced" struct=190 { 191 f64 32 192 f64 6 193 f64 45 194 f64 96 195 f64 48 196 f64 0 197 f64 0.25 198 f64 0.375 199 f64 0.625 200 f64 24 201 f64 20 202 f64 2 203 f64 128 204 f64 320 205 f64 192 206 f64 5 207 f64 160 208 f64 96 209 f64 1 210 f64 224 211 f64 64 212 f64 0.33 213 f64 1.5 214 f64 30 215 f64 22 216 f64 19 217 f64 16 391 name "Event.Kill.Slime" 392 string "" 393 f64 32 394 f64 64 395 f64 320 }
+row "reaper_reference" struct=190 { 191 f64 100 192 f64 1 193 f64 45 194 f64 64 195 f64 208 196 f64 0.5 197 f64 0.25 198 f64 0.5 199 f64 0.8333 200 f64 64 201 f64 64 202 f64 2 203 f64 128 204 f64 640 205 f64 192 206 f64 5 207 f64 160 208 f64 96 209 f64 1 210 f64 224 211 f64 224 212 f64 0.33 213 f64 1.5 214 f64 48 215 f64 96 216 f64 28 217 f64 16 391 name "Event.Kill.Reaper" 392 string "" 393 f64 32 394 f64 64 395 f64 320 }
+row "reaper_balanced" struct=190 { 191 f64 600 192 f64 20 193 f64 45 194 f64 64 195 f64 208 196 f64 0.5 197 f64 0.25 198 f64 0.5 199 f64 0.8333 200 f64 64 201 f64 64 202 f64 2 203 f64 128 204 f64 640 205 f64 192 206 f64 5 207 f64 160 208 f64 96 209 f64 1 210 f64 224 211 f64 224 212 f64 0.33 213 f64 1.5 214 f64 48 215 f64 96 216 f64 28 217 f64 16 391 name "Event.Kill.Reaper" 392 string "" 393 f64 32 394 f64 64 395 f64 320 }
+end table
+table 225 "Bags" of=219
+row "backpack" struct=219 { 220 i64 8 221 i64 5 222 bool false 223 i64 100000 224 i64 40 }
+row "stash" struct=219 { 220 i64 12 221 i64 8 222 bool false 223 i64 100000 224 i64 96 }
+row "storage" struct=219 { 220 i64 8 221 i64 5 222 bool false 223 i64 100000 224 i64 40 }
+row "shop" struct=219 { 220 i64 10 221 i64 6 222 bool false 223 i64 100000 224 i64 60 }
+end table
+table 228 "Slots" of=226
+row "weapon" struct=226 { 227 string "" 440 string "Weapon" }
+row "armor" struct=226 { 227 string "" 440 string "Armor" }
+row "charm_left" struct=226 { 227 string "" 440 string "Left charm" }
+row "charm_right" struct=226 { 227 string "" 440 string "Right charm" }
+end table
+table 239 "Kits" of=229
+row "insight_tome_kit" struct=229 { 230 string "insight_tome" 231 string "" 232 string "" 233 string "" 234 string "" 235 string "" 236 string "Insight" 237 string "" 238 string "" }
+row "waystone_scroll_kit" struct=229 { 230 string "waystone_scroll" 231 string "" 232 string "" 233 string "" 234 string "" 235 string "" 236 string "" 237 string "OpenPortal" 238 string "" }
+row "fury_scroll_kit" struct=229 { 230 string "fury_scroll" 231 string "" 232 string "" 233 string "" 234 string "" 235 string "" 236 string "Fury" 237 string "" 238 string "" }
+row "minor_tonic_kit" struct=229 { 230 string "minor_tonic" 231 string "" 232 string "" 233 string "" 234 string "" 235 string "" 236 string "Tonic" 237 string "" 238 string "" }
+row "oak_sword_kit" struct=229 { 230 string "oak_sword" 231 string "" 232 string "" 233 string "" 234 string "" 235 string "GearOakSword" 236 string "" 237 string "" 238 string "" }
+row "thirsting_fang_kit" struct=229 { 230 string "thirsting_fang" 231 string "" 232 string "" 233 string "Item.Unique.Lifesteal" 234 string "" 235 string "GearFang" 236 string "" 237 string "" 238 string "" }
+row "ember_talisman_kit" struct=229 { 230 string "ember_talisman" 231 string "" 232 string "" 233 string "" 234 string "" 235 string "GearEmber" 236 string "" 237 string "" 238 string "" }
+row "fortune_band_kit" struct=229 { 230 string "fortune_band" 231 string "" 232 string "" 233 string "" 234 string "" 235 string "GearFortune" 236 string "" 237 string "" 238 string "" }
+row "frostward_mail_kit" struct=229 { 230 string "frostward_mail" 231 string "" 232 string "" 233 string "Item.Unique.IceBlast" 234 string "FrostBurst" 235 string "GearFrost" 236 string "" 237 string "" 238 string "" }
+end table
+table 249 "Rewards" of=240
+row "reward_bones" struct=240 { 241 string "" 242 i64 0 243 string "insight_tome" 244 i64 1 245 string "" 246 string "" 247 string "" 248 string "" }
+row "reward_smith" struct=240 { 241 string "" 242 i64 0 243 string "oak_sword" 244 i64 1 245 string "" 246 string "" 247 string "" 248 string "" }
+row "reward_tonics" struct=240 { 241 string "minor_tonic" 242 i64 4 243 string "insight_tome" 244 i64 1 245 string "" 246 string "" 247 string "" 248 string "" }
+end table
+table 255 "RewardItems" of=250
+row "bones_scrolls" struct=250 { 251 string "reward_bones" 252 string "Give" 253 string "waystone_scroll" 254 i64 2 }
+row "bones_band" struct=250 { 251 string "reward_bones" 252 string "Give" 253 string "fortune_band" 254 i64 1 }
+end table
+table 258 "Events" of=256
+row "kill_skeleton" struct=256 { 257 string "Event.Kill.Skeleton" }
+row "talk_bob" struct=256 { 257 string "Event.Talk.Bob" }
+row "talk_joe" struct=256 { 257 string "Event.Talk.Joe" }
+end table
+table 262 "Levels" of=259
+row "tonics_held" struct=259 { 260 i64 1 261 string "minor_tonic" }
+end table
+table 267 "MovedNames" of=263
+end table
+table 277 "Items" of=268
+row "insight_tome" struct=268 { 269 i64 1 270 i64 1 271 i64 1 272 i64 20 273 i64 0 274 i64 0 275 list:i64 [ ] 276 string "res://assets/images/generated/icons/consumable_data_book_of_knowledge.png" }
+row "unlearning_tome" struct=268 { 269 i64 1 270 i64 1 271 i64 1 272 i64 1 273 i64 0 274 i64 0 275 list:i64 [ ] 276 string "res://assets/images/generated/icons/consumable_data_book_of_oblivion.png" }
+row "waystone_scroll" struct=268 { 269 i64 1 270 i64 1 271 i64 1 272 i64 20 273 i64 0 274 i64 0 275 list:i64 [ ] 276 string "res://assets/images/generated/icons/consumable_data_portal_scroll.png" }
+row "fury_scroll" struct=268 { 269 i64 1 270 i64 1 271 i64 1 272 i64 5 273 i64 0 274 i64 0 275 list:i64 [ ] 276 string "res://assets/images/generated/icons/consumable_data_scroll_of_vengeance.png" }
+row "minor_tonic" struct=268 { 269 i64 1 270 i64 1 271 i64 1 272 i64 5 273 i64 0 274 i64 0 275 list:i64 [ ] 276 string "res://assets/images/generated/icons/consumable_data_small_potion.png" }
+row "tanned_hide" struct=268 { 269 i64 1 270 i64 1 271 i64 1 272 i64 5 273 i64 0 274 i64 0 275 list:i64 [ ] 276 string "res://assets/images/generated/icons/material_data_animal_leather.png" }
+row "hearth_loaf" struct=268 { 269 i64 1 270 i64 1 271 i64 1 272 i64 3 273 i64 0 274 i64 0 275 list:i64 [ ] 276 string "res://assets/images/generated/icons/material_data_baguete.png" }
+row "oak_timber" struct=268 { 269 i64 1 270 i64 1 271 i64 1 272 i64 5 273 i64 0 274 i64 0 275 list:i64 [ ] 276 string "res://assets/images/generated/icons/material_data_wooden_log.png" }
+row "oak_sword" struct=268 { 269 i64 1 270 i64 3 271 i64 1 272 i64 1 273 i64 1 274 i64 1 275 list:i64 [ ] 276 string "res://assets/images/generated/icons/equipment_data_wooden_sword.png" }
+row "thirsting_fang" struct=268 { 269 i64 1 270 i64 3 271 i64 1 272 i64 1 273 i64 1 274 i64 1 275 list:i64 [ ] 276 string "res://assets/images/generated/icons/equipment_data_dracula_s_fang.png" }
+row "ember_talisman" struct=268 { 269 i64 1 270 i64 1 271 i64 1 272 i64 1 273 i64 12 274 i64 1 275 list:i64 [ ] 276 string "res://assets/images/generated/icons/equipment_data_amulet_of_doom.png" }
+row "fortune_band" struct=268 { 269 i64 1 270 i64 1 271 i64 1 272 i64 1 273 i64 12 274 i64 1 275 list:i64 [ ] 276 string "res://assets/images/generated/icons/equipment_data_ring_of_luck.png" }
+row "frostward_mail" struct=268 { 269 i64 2 270 i64 2 271 i64 1 272 i64 1 273 i64 2 274 i64 1 275 list:i64 [ ] 276 string "res://assets/images/generated/icons/equipment_data_winter_s_touch.png" }
+end table
+table 286 "Quests" of=278
+row "quest_bones" struct=278 { 279 i64 0 280 i64 1 281 f64 0 282 f64 0 283 string "reward_bones" 284 string "Rattling Bones" 285 string "The dead walk the road beyond the village. Put two of them to rest." }
+row "quest_smith" struct=278 { 279 i64 0 280 i64 1 281 f64 0 282 f64 0 283 string "reward_smith" 284 string "A Word with the Smith" 285 string "You should not travel unarmed. Go and see Joe at the forge." }
+row "quest_tonics" struct=278 { 279 i64 0 280 i64 1 281 f64 0 282 f64 0 283 string "reward_tonics" 284 string "Tonic Trouble" 285 string "Bob has run short of tonics. Bring him four." }
+end table
+table 295 "Objectives" of=287
+row "bones_kills" struct=287 { 288 string "quest_bones" 289 i64 0 290 string "kill_skeleton" 291 i64 2 292 bool false 293 bool false 294 string "Defeat skeletons" }
+row "smith_talk" struct=287 { 288 string "quest_smith" 289 i64 0 290 string "talk_joe" 291 i64 1 292 bool false 293 bool false 294 string "Speak with Joe" }
+row "tonics_carry" struct=287 { 288 string "quest_tonics" 289 i64 1 290 string "tonics_held" 291 i64 4 292 bool false 293 bool false 294 string "Carry Minor Tonics" }
+end table
+table 301 "Requirements" of=296
+end table
+table 307 "Failures" of=302
+end table
+table 322 "ItemInfo" of=314
+row "insight_tome" struct=314 { 315 enum=308 @313 316 string "Tome of Insight" 317 string "Grants one skill point." 318 i64 100 319 i64 960 320 f64 65 321 string "" }
+row "unlearning_tome" struct=314 { 315 enum=308 @313 316 string "Tome of Unlearning" 317 string "Returns every skill point you have spent." 318 i64 100 319 i64 925 320 f64 65 321 string "" }
+row "waystone_scroll" struct=314 { 315 enum=308 @313 316 string "Waystone Scroll" 317 string "Opens a way back to camp." 318 i64 100 319 i64 100 320 f64 65 321 string "" }
+row "fury_scroll" struct=314 { 315 enum=308 @313 316 string "Scroll of Fury" 317 string "+40 damage and faster attacks for 20 seconds." 318 i64 100 319 i64 688 320 f64 50.8 321 string "" }
+row "minor_tonic" struct=314 { 315 enum=308 @313 316 string "Minor Tonic" 317 string "Restores a tenth of your health." 318 i64 100 319 i64 126 320 f64 77.4 321 string "" }
+row "tanned_hide" struct=314 { 315 enum=308 @309 316 string "Tanned Hide" 317 string "Supple leather for grips and straps." 318 i64 100 319 i64 100 320 f64 79.9 321 string "" }
+row "hearth_loaf" struct=314 { 315 enum=308 @309 316 string "Hearth Loaf" 317 string "Hard as iron. The smith swears by it." 318 i64 100 319 i64 744 320 f64 65 321 string "" }
+row "oak_timber" struct=314 { 315 enum=308 @309 316 string "Oak Timber" 317 string "Seasoned wood, ready to be worked." 318 i64 100 319 i64 100 320 f64 50.8 321 string "" }
+row "oak_sword" struct=314 { 315 enum=308 @310 316 string "Oak Sword" 317 string "+4 damage, +2 agility." 318 i64 100 319 i64 236 320 f64 65 321 string "" }
+row "thirsting_fang" struct=314 { 315 enum=308 @310 316 string "Thirsting Fang" 317 string "+35 damage, faster and deadlier. Basic attacks heal you." 318 i64 100 319 i64 957 320 f64 100 321 string "Item.Unique.Lifesteal" }
+row "ember_talisman" struct=314 { 315 enum=308 @312 316 string "Ember Talisman" 317 string "+10 strength, +4 intelligence, +15 fire damage, +2.5 regeneration." 318 i64 100 319 i64 668 320 f64 65 321 string "" }
+row "fortune_band" struct=314 { 315 enum=308 @312 316 string "Fortune Band" 317 string "+15 critical chance, +50 health, +12 evasion." 318 i64 100 319 i64 839 320 f64 65 321 string "" }
+row "frostward_mail" struct=314 { 315 enum=308 @311 316 string "Frostward Mail" 317 string "+250 health, +20 armor, +14 strength, +35 ice resistance. Bursts with frost when you are badly hurt." 318 i64 100 319 i64 100 320 f64 65 321 string "Item.Unique.IceBlast" }
+end table
+table 326 "RarityColors" of=323
+row "common" struct=323 { 324 i64 100 325 color ( 1 1 1 1 ) }
+row "uncommon" struct=323 { 324 i64 300 325 color ( 0.4 0.85 0.4 1 ) }
+row "rare" struct=323 { 324 i64 600 325 color ( 0.4 0.6 1 1 ) }
+row "epic" struct=323 { 324 i64 850 325 color ( 0.7 0.45 0.9 1 ) }
+row "legendary" struct=323 { 324 i64 1000 325 color ( 1 0.6 0.2 1 ) }
+end table
+table 333 "Goods" of=327
+row "goods_oak_timber" struct=327 { 328 string "goods" 329 string "oak_timber" 330 i64 1 331 i64 1 332 i64 5 }
+row "goods_tanned_hide" struct=327 { 328 string "goods" 329 string "tanned_hide" 330 i64 1 331 i64 1 332 i64 5 }
+row "goods_hearth_loaf" struct=327 { 328 string "goods" 329 string "hearth_loaf" 330 i64 1 331 i64 1 332 i64 5 }
+row "goods_oak_sword" struct=327 { 328 string "goods" 329 string "oak_sword" 330 i64 1 331 i64 1 332 i64 1 }
+row "goods_thirsting_fang" struct=327 { 328 string "goods" 329 string "thirsting_fang" 330 i64 1 331 i64 1 332 i64 1 }
+row "goods_ember_talisman" struct=327 { 328 string "goods" 329 string "ember_talisman" 330 i64 1 331 i64 1 332 i64 1 }
+row "goods_fortune_band" struct=327 { 328 string "goods" 329 string "fortune_band" 330 i64 1 331 i64 1 332 i64 1 }
+row "goods_frostward_mail" struct=327 { 328 string "goods" 329 string "frostward_mail" 330 i64 1 331 i64 1 332 i64 1 }
+row "goods_insight_tome" struct=327 { 328 string "goods" 329 string "insight_tome" 330 i64 1 331 i64 1 332 i64 1 }
+row "goods_unlearning_tome" struct=327 { 328 string "goods" 329 string "unlearning_tome" 330 i64 1 331 i64 1 332 i64 1 }
+row "goods_fury_scroll" struct=327 { 328 string "goods" 329 string "fury_scroll" 330 i64 1 331 i64 1 332 i64 2 }
+row "goods_minor_tonic" struct=327 { 328 string "goods" 329 string "minor_tonic" 330 i64 3 331 i64 1 332 i64 5 }
+end table
+table 338 "Shops" of=334
+row "merchant" struct=334 { 335 string "goods" 336 i64 4 337 i64 30 }
+end table
+table 343 "LootTables" of=339
+row "skeleton" struct=339 { 340 string "goods" 341 i64 1200 342 i64 3 }
+row "chest" struct=339 { 340 string "goods" 341 i64 1600 342 i64 3 }
+end table
+table 360 "Recipes" of=344
+row "make_oak_sword" struct=344 { 345 string "oak_sword" 346 i64 1 347 enum=308 @310 348 string "oak_timber" 349 i64 3 350 string "tanned_hide" 351 i64 2 352 string "" 353 i64 0 354 string "" 355 i64 0 356 string "" 357 i64 0 358 string "" 359 i64 0 }
+row "make_thirsting_fang" struct=344 { 345 string "thirsting_fang" 346 i64 1 347 enum=308 @310 348 string "oak_sword" 349 i64 1 350 string "hearth_loaf" 351 i64 1 352 string "" 353 i64 0 354 string "" 355 i64 0 356 string "" 357 i64 0 358 string "" 359 i64 0 }
+end table
+table 365 "QuestInfo" of=361
+row "quest_bones" struct=361 { 362 string "bob" 363 string "bob" 364 string "res://assets/images/generated/icons/equipment_data_ring_of_luck.png" }
+row "quest_smith" struct=361 { 362 string "bob" 363 string "joe" 364 string "res://assets/images/generated/icons/equipment_data_wooden_sword.png" }
+row "quest_tonics" struct=361 { 362 string "bob" 363 string "bob" 364 string "res://assets/images/generated/icons/consumable_data_small_potion.png" }
+end table
+table 371 "Speakers" of=366
+row "bob" struct=366 { 367 i64 1 368 string "Bob" 369 string "res://assets/images/generated/characters/brothers_graphics_portrait.png" 370 rect2 ( 32 74 64 64 ) }
+row "joe" struct=366 { 367 i64 2 368 string "Joe" 369 string "res://assets/images/generated/characters/brothers_graphics_portrait.png" 370 rect2 ( 32 330 64 64 ) }
+end table
+table 390 "RpgBalance" of=372
+row "rpg" struct=372 { 373 i64 500 374 i64 10 375 f64 0.35 379 f64 0.2 380 f64 0.25 381 f64 150 382 f64 48 383 f64 3 384 f64 96 385 f64 320 386 f64 160 387 i64 3 388 f64 50 389 i64 2 }
+end table
+table 415 "SkillNodes" of=402
+row "rush" struct=402 { 403 enum=396 @397 404 i64 0 405 string "" 406 string "" 407 string "Dash" 408 string "Upgrade.Rush" 409 string "" 410 string "skill.rush.title" 411 string "skill.rush.desc" 412 string "res://assets/images/generated/icons/skill_data_quick_dash.png" 413 i64 2 414 i64 0 437 enum=432 @433 438 i64 1 }
+row "trailing_step" struct=402 { 403 enum=396 @397 404 i64 2 405 string "rush,echo" 406 string "shard_wake" 407 string "DashFast" 408 string "Upgrade.TrailingStep" 409 string "" 410 string "skill.trailing_step.title" 411 string "skill.trailing_step.desc" 412 string "res://assets/images/generated/icons/skill_data_echo_step.png" 413 i64 1 414 i64 1 437 enum=432 @433 438 i64 2 }
+row "twin_step" struct=402 { 403 enum=396 @397 404 i64 3 405 string "trailing_step" 406 string "shard_wake" 407 string "DashFast" 408 string "Upgrade.TwinStep" 409 string "" 410 string "skill.twin_step.title" 411 string "skill.twin_step.desc" 412 string "res://assets/images/generated/icons/skill_data_deja_vu.png" 413 i64 1 414 i64 2 437 enum=432 @433 438 i64 2 }
+row "shard_wake" struct=402 { 403 enum=396 @397 404 i64 2 405 string "rush" 406 string "trailing_step,twin_step" 407 string "DashFast" 408 string "Upgrade.ShardWake" 409 string "" 410 string "skill.shard_wake.title" 411 string "skill.shard_wake.desc" 412 string "res://assets/images/generated/icons/skill_data_time_lost_shard.png" 413 i64 3 414 i64 1 437 enum=432 @433 438 i64 2 }
+row "twin_wake" struct=402 { 403 enum=396 @397 404 i64 3 405 string "shard_wake" 406 string "" 407 string "DashFast" 408 string "Upgrade.TwinWake" 409 string "" 410 string "skill.twin_wake.title" 411 string "skill.twin_wake.desc" 412 string "res://assets/images/generated/icons/skill_data_found_fragment.png" 413 i64 3 414 i64 2 437 enum=432 @433 438 i64 2 }
+row "shard" struct=402 { 403 enum=396 @398 404 i64 1 405 string "" 406 string "echo" 407 string "Shard" 408 string "Upgrade.Shard" 409 string "" 410 string "skill.shard.title" 411 string "skill.shard.desc" 412 string "res://assets/images/generated/icons/skill_data_time_shard.png" 413 i64 2 414 i64 0 437 enum=432 @434 438 i64 2 }
+row "seeking_shard" struct=402 { 403 enum=396 @398 404 i64 2 405 string "shard" 406 string "" 407 string "Shard" 408 string "Upgrade.SeekingShard" 409 string "" 410 string "skill.seeking_shard.title" 411 string "skill.seeking_shard.desc" 412 string "res://assets/images/generated/icons/skill_data_irritated_shard.png" 413 i64 1 414 i64 1 437 enum=432 @434 438 i64 2 }
+row "prism_shards" struct=402 { 403 enum=396 @398 404 i64 3 405 string "seeking_shard" 406 string "" 407 string "ShardVolley" 408 string "Upgrade.PrismShards" 409 string "ShardCapacity" 410 string "skill.prism_shards.title" 411 string "skill.prism_shards.desc" 412 string "res://assets/images/generated/icons/skill_data_mirror_shard.png" 413 i64 1 414 i64 2 437 enum=432 @434 438 i64 3 }
+row "shard_step" struct=402 { 403 enum=396 @398 404 i64 2 405 string "shard" 406 string "" 407 string "Shard" 408 string "Upgrade.ShardStep" 409 string "" 410 string "skill.shard_step.title" 411 string "skill.shard_step.desc" 412 string "res://assets/images/generated/icons/skill_data_phantom_recall.png" 413 i64 3 414 i64 1 437 enum=432 @434 438 i64 2 }
+row "life_anchor" struct=402 { 403 enum=396 @398 404 i64 3 405 string "shard_step" 406 string "" 407 string "Shard" 408 string "Upgrade.LifeAnchor" 409 string "" 410 string "skill.life_anchor.title" 411 string "skill.life_anchor.desc" 412 string "res://assets/images/generated/icons/skill_data_vital_anchor.png" 413 i64 3 414 i64 2 437 enum=432 @434 438 i64 2 }
+row "blade_throw" struct=402 { 403 enum=396 @399 404 i64 1 405 string "" 406 string "" 407 string "SwordThrow" 408 string "Upgrade.BladeThrow" 409 string "" 410 string "skill.blade_throw.title" 411 string "skill.blade_throw.desc" 412 string "res://assets/images/generated/icons/skill_data_catch_this.png" 413 i64 2 414 i64 0 437 enum=432 @435 438 i64 1 }
+row "piercing_blade" struct=402 { 403 enum=396 @399 404 i64 2 405 string "blade_throw" 406 string "whirling_blade,ricochet_blade" 407 string "SwordThrow" 408 string "Upgrade.PiercingBlade" 409 string "" 410 string "skill.piercing_blade.title" 411 string "skill.piercing_blade.desc" 412 string "res://assets/images/generated/icons/skill_data_the_bulletsword.png" 413 i64 1 414 i64 1 437 enum=432 @435 438 i64 1 }
+row "whirling_blade" struct=402 { 403 enum=396 @399 404 i64 2 405 string "blade_throw" 406 string "piercing_blade,ricochet_blade" 407 string "SwordThrow" 408 string "Upgrade.WhirlingBlade" 409 string "" 410 string "skill.whirling_blade.title" 411 string "skill.whirling_blade.desc" 412 string "res://assets/images/generated/icons/skill_data_the_chainsaw.png" 413 i64 2 414 i64 1 437 enum=432 @435 438 i64 1 }
+row "ricochet_blade" struct=402 { 403 enum=396 @399 404 i64 2 405 string "blade_throw" 406 string "piercing_blade,whirling_blade" 407 string "SwordThrow" 408 string "Upgrade.RicochetBlade" 409 string "" 410 string "skill.ricochet_blade.title" 411 string "skill.ricochet_blade.desc" 412 string "res://assets/images/generated/icons/skill_data_the_xenablade.png" 413 i64 3 414 i64 1 437 enum=432 @435 438 i64 1 }
+row "echo" struct=402 { 403 enum=396 @400 404 i64 1 405 string "" 406 string "shard" 407 string "Echo" 408 string "Upgrade.Echo" 409 string "" 410 string "skill.echo.title" 411 string "skill.echo.desc" 412 string "res://assets/images/generated/icons/skill_data_time_echo.png" 413 i64 2 414 i64 0 437 enum=432 @434 438 i64 1 }
+row "mending_wisp" struct=402 { 403 enum=396 @400 404 i64 2 405 string "echo" 406 string "echo_strike" 407 string "Echo" 408 string "Upgrade.MendingWisp" 409 string "" 410 string "skill.mending_wisp.title" 411 string "skill.mending_wisp.desc" 412 string "res://assets/images/generated/icons/skill_data_healing_wisp.png" 413 i64 1 414 i64 1 437 enum=432 @434 438 i64 1 }
+row "purging_wisp" struct=402 { 403 enum=396 @400 404 i64 3 405 string "mending_wisp" 406 string "quickening_wisp" 407 string "Echo" 408 string "Upgrade.PurgingWisp" 409 string "" 410 string "skill.purging_wisp.title" 411 string "skill.purging_wisp.desc" 412 string "res://assets/images/generated/icons/skill_data_cleanse_wisp.png" 413 i64 0 414 i64 2 437 enum=432 @434 438 i64 1 }
+row "quickening_wisp" struct=402 { 403 enum=396 @400 404 i64 3 405 string "mending_wisp" 406 string "purging_wisp" 407 string "Echo" 408 string "Upgrade.QuickeningWisp" 409 string "" 410 string "skill.quickening_wisp.title" 411 string "skill.quickening_wisp.desc" 412 string "res://assets/images/generated/icons/skill_data_quick_thinking.png" 413 i64 1 414 i64 2 437 enum=432 @434 438 i64 1 }
+row "echo_strike" struct=402 { 403 enum=396 @400 404 i64 0 405 string "echo" 406 string "mending_wisp" 407 string "Echo" 408 string "Upgrade.EchoStrike" 409 string "" 410 string "skill.echo_strike.title" 411 string "skill.echo_strike.desc" 412 string "res://assets/images/generated/icons/skill_data_timeless_attack.png" 413 i64 3 414 i64 1 437 enum=432 @434 438 i64 1 }
+row "echo_flurry" struct=402 { 403 enum=396 @400 404 i64 2 405 string "echo_strike" 406 string "echo_split" 407 string "Echo" 408 string "Upgrade.EchoFlurry" 409 string "" 410 string "skill.echo_flurry.title" 411 string "skill.echo_flurry.desc" 412 string "res://assets/images/generated/icons/skill_data_echo_barrage.png" 413 i64 3 414 i64 2 437 enum=432 @434 438 i64 1 }
+row "echo_split" struct=402 { 403 enum=396 @400 404 i64 2 405 string "echo_strike" 406 string "echo_flurry" 407 string "Echo" 408 string "Upgrade.EchoSplit" 409 string "" 410 string "skill.echo_split.title" 411 string "skill.echo_split.desc" 412 string "res://assets/images/generated/icons/skill_data_endless_possibility.png" 413 i64 4 414 i64 2 437 enum=432 @434 438 i64 1 }
+row "stillness" struct=402 { 403 enum=396 @401 404 i64 4 405 string "" 406 string "" 407 string "Stillness" 408 string "Upgrade.Stillness" 409 string "" 410 string "skill.stillness.title" 411 string "skill.stillness.desc" 412 string "res://assets/images/generated/icons/skill_data_time_warp.png" 413 i64 2 414 i64 0 437 enum=432 @436 438 i64 1 }
+row "shard_storm" struct=402 { 403 enum=396 @401 404 i64 4 405 string "stillness" 406 string "echo_host" 407 string "ShardStorm" 408 string "Upgrade.ShardStorm" 409 string "" 410 string "skill.shard_storm.title" 411 string "skill.shard_storm.desc" 412 string "res://assets/images/generated/icons/skill_data_shards_of_time.png" 413 i64 1 414 i64 1 437 enum=432 @436 438 i64 2 }
+row "echo_host" struct=402 { 403 enum=396 @401 404 i64 4 405 string "stillness" 406 string "shard_storm" 407 string "EchoHost" 408 string "Upgrade.EchoHost" 409 string "" 410 string "skill.echo_host.title" 411 string "skill.echo_host.desc" 412 string "res://assets/images/generated/icons/skill_data_echoes_of_the_past.png" 413 i64 3 414 i64 1 437 enum=432 @436 438 i64 3 }
+end table
+table 420 "SkillTuning" of=416
+row "shard.life" struct=416 { 417 string "shard" 418 string "life" 419 f64 2 }
+row "shard.radius" struct=416 { 417 string "shard" 418 string "radius" 419 f64 37 }
+row "shard.seek_speed" struct=416 { 417 string "shard" 418 string "seek_speed" 419 f64 224 }
+row "shard.charges" struct=416 { 417 string "shard" 418 string "charges" 419 f64 3 }
+row "shard.swap_window" struct=416 { 417 string "shard" 418 string "swap_window" 419 f64 10 }
+row "shard.hold_time" struct=416 { 417 string "shard" 418 string "hold_time" 419 f64 0.25 }
+row "shard.damage_scale" struct=416 { 417 string "shard" 418 string "damage_scale" 419 f64 1 }
+row "blade.speed_per_power" struct=416 { 417 string "blade" 418 string "speed_per_power" 419 f64 320 }
+row "blade.throw_power" struct=416 { 417 string "blade" 418 string "throw_power" 419 f64 2.75 }
+row "blade.pierce_power" struct=416 { 417 string "blade" 418 string "pierce_power" 419 f64 6.46 }
+row "blade.spin_power" struct=416 { 417 string "blade" 418 string "spin_power" 419 f64 4.1 }
+row "blade.bounce_power" struct=416 { 417 string "blade" 418 string "bounce_power" 419 f64 4.55 }
+row "blade.return_speed" struct=416 { 417 string "blade" 418 string "return_speed" 419 f64 640 }
+row "blade.max_distance" struct=416 { 417 string "blade" 418 string "max_distance" 419 f64 800 }
+row "blade.pierce_count" struct=416 { 417 string "blade" 418 string "pierce_count" 419 f64 2 }
+row "blade.spin_distance" struct=416 { 417 string "blade" 418 string "spin_distance" 419 f64 160 }
+row "blade.spin_hits_per_second" struct=416 { 417 string "blade" 418 string "spin_hits_per_second" 419 f64 6 }
+row "blade.spin_time" struct=416 { 417 string "blade" 418 string "spin_time" 419 f64 3 }
+row "blade.bounce_count" struct=416 { 417 string "blade" 418 string "bounce_count" 419 f64 5 }
+row "blade.bounce_speed" struct=416 { 417 string "blade" 418 string "bounce_speed" 419 f64 384 }
+row "blade.arc_points" struct=416 { 417 string "blade" 418 string "arc_points" 419 f64 20 }
+row "blade.arc_step" struct=416 { 417 string "blade" 418 string "arc_step" 419 f64 0.05 }
+row "blade.aim_time_scale" struct=416 { 417 string "blade" 418 string "aim_time_scale" 419 f64 0.7 }
+row "blade.aim_assist_degrees" struct=416 { 417 string "blade" 418 string "aim_assist_degrees" 419 f64 8 }
+row "blade.damage_scale" struct=416 { 417 string "blade" 418 string "damage_scale" 419 f64 1 }
+row "echo.health" struct=416 { 417 string "echo" 418 string "health" 419 f64 1 }
+row "echo.life" struct=416 { 417 string "echo" 418 string "life" 419 f64 15 }
+row "echo.replay_interval" struct=416 { 417 string "echo" 418 string "replay_interval" 419 f64 0.08 }
+row "echo.attack_count" struct=416 { 417 string "echo" 418 string "attack_count" 419 f64 1 }
+row "echo.flurry_count" struct=416 { 417 string "echo" 418 string "flurry_count" 419 f64 3 }
+row "echo.split_chance" struct=416 { 417 string "echo" 418 string "split_chance" 419 f64 0.3 }
+row "echo.reference_split_chance" struct=416 { 417 string "echo" 418 string "reference_split_chance" 419 f64 1 }
+row "echo.damage_scale" struct=416 { 417 string "echo" 418 string "damage_scale" 419 f64 1 }
+row "wisp.heal_fraction" struct=416 { 417 string "wisp" 418 string "heal_fraction" 419 f64 0.3 }
+row "wisp.cooldown_cut" struct=416 { 417 string "wisp" 418 string "cooldown_cut" 419 f64 1 }
+row "wisp.reference_cooldown_cut" struct=416 { 417 string "wisp" 418 string "reference_cooldown_cut" 419 f64 0 }
+row "wisp.speed" struct=416 { 417 string "wisp" 418 string "speed" 419 f64 320 }
+row "domain.warp_time" struct=416 { 417 string "domain" 418 string "warp_time" 419 f64 5 }
+row "domain.warp_radius" struct=416 { 417 string "domain" 418 string "warp_radius" 419 f64 320 }
+row "domain.warp_growth" struct=416 { 417 string "domain" 418 string "warp_growth" 419 f64 5 }
+row "domain.storm_count" struct=416 { 417 string "domain" 418 string "storm_count" 419 f64 10 }
+row "domain.storm_time" struct=416 { 417 string "domain" 418 string "storm_time" 419 f64 8 }
+row "domain.host_count" struct=416 { 417 string "domain" 418 string "host_count" 419 f64 8 }
+row "domain.host_time" struct=416 { 417 string "domain" 418 string "host_time" 419 f64 6 }
+row "domain.rise_speed" struct=416 { 417 string "domain" 418 string "rise_speed" 419 f64 800 }
+row "domain.rise_height" struct=416 { 417 string "domain" 418 string "rise_height" 419 f64 96 }
+row "domain.damage_scale" struct=416 { 417 string "domain" 418 string "damage_scale" 419 f64 1 }
+row "dash.reference_upgrade_cooldown" struct=416 { 417 string "dash" 418 string "reference_upgrade_cooldown" 419 f64 0 }
+row "dash.reference_warp_cooldown" struct=416 { 417 string "dash" 418 string "reference_warp_cooldown" 419 f64 0 }
+row "echo.reach" struct=416 { 417 string "echo" 418 string "reach" 419 f64 64 }
+row "echo.lure_radius" struct=416 { 417 string "echo" 418 string "lure_radius" 419 f64 320 }
+row "echo.hit_time_1" struct=416 { 417 string "echo" 418 string "hit_time_1" 419 f64 0.36 }
+row "echo.hit_time_2" struct=416 { 417 string "echo" 418 string "hit_time_2" 419 f64 0.09 }
+row "echo.hit_time_3" struct=416 { 417 string "echo" 418 string "hit_time_3" 419 f64 0.15 }
+row "echo.split_offset" struct=416 { 417 string "echo" 418 string "split_offset" 419 f64 32 }
+row "wisp.arrive_distance" struct=416 { 417 string "wisp" 418 string "arrive_distance" 419 f64 12 }
+row "domain.host_offset" struct=416 { 417 string "domain" 418 string "host_offset" 419 f64 32 }
+row "shard.seek_range" struct=416 { 417 string "shard" 418 string "seek_range" 419 f64 448 }
+row "shard.burst_time" struct=416 { 417 string "shard" 418 string "burst_time" 419 f64 0.34 }
+row "shard.nudge_step" struct=416 { 417 string "shard" 418 string "nudge_step" 419 f64 8 }
+row "shard.nudge_tries" struct=416 { 417 string "shard" 418 string "nudge_tries" 419 f64 8 }
+row "blade.hit_radius" struct=416 { 417 string "blade" 418 string "hit_radius" 419 f64 14 }
+row "blade.spin_radius" struct=416 { 417 string "blade" 418 string "spin_radius" 419 f64 32 }
+row "blade.catch_radius" struct=416 { 417 string "blade" 418 string "catch_radius" 419 f64 24 }
+row "blade.bounce_range" struct=416 { 417 string "blade" 418 string "bounce_range" 419 f64 320 }
+row "blade.throw_pose_time" struct=416 { 417 string "blade" 418 string "throw_pose_time" 419 f64 0.2 }
+row "blade.spin_damage_scale" struct=416 { 417 string "blade" 418 string "spin_damage_scale" 419 f64 0.25 }
+row "refund.price_point" struct=416 { 417 string "refund" 418 string "price_point" 419 f64 50 }
+row "refund.price_minimum" struct=416 { 417 string "refund" 418 string "price_minimum" 419 f64 50 }
+end table
+table 445 "Difficulty" of=441
+row "accessible" struct=441 { 442 f64 0 443 f64 0.7 444 f64 0.6 451 string "Accessible" }
+row "normal" struct=441 { 442 f64 0.25 443 f64 1 444 f64 1 451 string "Normal" }
+row "hard" struct=441 { 442 f64 0.9 443 f64 1.35 444 f64 1.3 451 string "Hard" }
+end table
+table 450 "Tips" of=446
+row "counter" struct=446 { 447 string "Yellow mark: parry now to counter the attack." 448 string "parry" 449 f64 7 }
+row "dash" struct=446 { 447 string "Hurt? Dash to get out of an attack's reach." 448 string "dash" 449 f64 7 }
+row "tree" struct=446 { 447 string "Spend skill points on new abilities. Points can be returned later." 448 string "" 449 f64 8 }
+row "craft" struct=446 { 447 string "Choose a recipe to see its materials. Enemies and chests drop them." 448 string "" 449 f64 8 }
+end table
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 1 "regenerate_health"
+counters nodes=2 edges=2 frames=0
+node 0 entry=174 character
+node 1 return=174 character
+edge 1 0.p175 -> 1.p176
+edge 2 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 400 120
+end graph
+graph 2 "item_use"
+counters nodes=14 edges=17 frames=0
+node 0 entry=425 character
+node 1 row=322 character
+node 2 break=314 character
+node 3 equal=308 character with right  enum=308 @309
+node 4 equal=308 character with right  enum=308 @310
+node 5 equal=308 character with right  enum=308 @311
+node 6 equal=308 character with right  enum=308 @312
+node 7 or character
+node 8 or character
+node 9 branch character
+node 10 branch character
+node 11 return=425 character with p427  enum=421 @422
+node 12 return=425 character with p427  enum=421 @423
+node 13 return=425 character with p427  enum=421 @424
+edge 1 0.p426 -> 1.value
+edge 2 1.result -> 2.value
+edge 3 2.p315 -> 3.left
+edge 4 2.p315 -> 4.left
+edge 5 2.p315 -> 5.left
+edge 6 2.p315 -> 6.left
+edge 7 4.result -> 7.left
+edge 8 5.result -> 7.right
+edge 9 7.result -> 8.left
+edge 10 6.result -> 8.right
+edge 11 0.next -> 9.enter
+edge 12 3.result -> 9.condition
+edge 13 9.true -> 11.enter
+edge 14 9.false -> 10.enter
+edge 15 8.result -> 10.condition
+edge 16 10.true -> 12.enter
+edge 17 10.false -> 13.enter
+layout
+place 0 80 120
+place 1 200 150
+place 2 400 150
+place 3 600 150
+place 4 600 150
+place 5 600 150
+place 6 600 150
+place 7 800 250
+place 8 1000 250
+place 9 800 0
+place 10 1200 0
+place 11 1000 150
+place 12 1400 0
+place 13 1400 150
+end graph
+graph 3 "quick_slots"
+counters nodes=2 edges=1 frames=0
+node 0 entry=428 character
+node 1 return=428 character with p429  i64 2
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 300 0
+end graph
+graph 4 "stash_refusal_code"
+counters nodes=2 edges=1 frames=0
+node 0 entry=430 character
+node 1 return=430 character with p431  i64 25
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 300 0
+end graph
+end document

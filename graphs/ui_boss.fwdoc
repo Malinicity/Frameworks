@@ -1,0 +1,190 @@
+frameworks-document 8
+catalog core 1
+document 281cf174b0127aae7b3cda6e4a931ee3
+graphs next=5
+symbols next=38
+library "UiBoss"
+variable 24 class=15 mutable "caption" object=3 null
+variable 25 class=15 mutable "meter" object=4 null
+function 18 graph=1 owner=15
+input 16 "title" string ""
+input 17 "boss" object=0 none
+end function
+function 21 graph=2 owner=15
+input 19 "current" f64 0
+input 20 "maximum" f64 0
+end function
+function 23 graph=3 owner=15
+input 22 "defeated" bool false
+end function
+function 27 graph=4 owner=15 overrides=26
+end function
+class 15 "BossBar" base=2
+implements 6
+import 6 "BossListener" document=65369ea0dc2fb1da697105d5dba04d94 symbol=160 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=160
+function 7 document=65369ea0dc2fb1da697105d5dba04d94 symbol=161 "boss_engaged"
+input 162 8 "title" string ""
+input 163 9 "boss" object=0 none
+end function
+function 10 document=65369ea0dc2fb1da697105d5dba04d94 symbol=164 "boss_health"
+input 165 11 "current" f64 0
+input 166 12 "maximum" f64 0
+end function
+function 13 document=65369ea0dc2fb1da697105d5dba04d94 symbol=167 "boss_ended"
+input 168 14 "defeated" bool false
+end function
+end import
+native 0 class "Node"
+ancestor "Object"
+function 26 revision=10794396973797252549 virtual "_ready"
+end function
+function 30 revision=12075781991161081412 "add_to_group"
+input 28 28 "group" name ""
+input 29 29 "persistent" bool false optional
+end function
+function 33 revision=16982952530072454995 pure "get_node_or_null"
+input 31 31 "path" path ""
+output 32 32 "result" object=0 none
+end function
+end native
+native 1 class "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 34 revision=11095226073150509194 mutable "visible" "is_visible" "set_visible" bool false
+end native
+native 2 class "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 3 class "Label"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 35 revision=5191575881123329058 mutable "text" "get_text" "set_text" string ""
+end native
+native 4 class "ProgressBar"
+ancestor "Range"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 5 class "Range"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 36 revision=5343708480950833646 mutable "max_value" "get_max" "set_max" f64 0
+variable 37 revision=6981710870744948117 mutable "value" "get_value" "set_value" f64 0
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 3 "BossBar.boss_ended"
+counters nodes=3 edges=2 frames=0
+node 0 entry=23 character
+node 1 this:15 character
+node 2 set=34 character with value  bool false
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+end graph
+graph 2 "BossBar.boss_health"
+counters nodes=5 edges=6 frames=0
+node 0 entry=21 character
+node 1 get=25 character
+node 2 set=36 character
+node 3 get=25 character
+node 4 set=37 character
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 4.enter
+edge 3 0.p20 -> 2.value
+edge 4 1.value -> 2.target
+edge 5 0.p19 -> 4.value
+edge 6 3.value -> 4.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+end graph
+graph 1 "BossBar.boss_engaged"
+counters nodes=5 edges=5 frames=0
+node 0 entry=18 character
+node 1 get=24 character
+node 2 set=35 character
+node 3 this:15 character
+node 4 set=34 character with value  bool true
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 4.enter
+edge 3 0.p16 -> 2.value
+edge 4 1.value -> 2.target
+edge 5 3.value -> 4.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+end graph
+graph 4 "BossBar._ready"
+counters nodes=15 edges=20 frames=0
+node 0 entry=27 character
+node 1 this:15 character
+node 2 call=30 character with p28  name "boss_listeners"
+node 3 this:15 character
+node 4 call=33 character with p31  path "Frame/Name"
+node 5 cast:0:3 character
+node 6 set=24 character
+node 7 this:15 character
+node 8 call=33 character with p31  path "Frame/Bar"
+node 9 cast:0:4 character
+node 10 set=25 character
+node 11 this:15 character
+node 12 set=34 character with value  bool false
+node 13 do:error character with #0  string "UI: the boss bar has no name label"
+node 14 do:error character with #0  string "UI: the boss bar has no health bar"
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 5.enter
+edge 3 5.next -> 6.enter
+edge 4 6.next -> 9.enter
+edge 6 9.next -> 10.enter
+edge 7 10.next -> 12.enter
+edge 9 1.value -> 2.target
+edge 10 3.value -> 4.target
+edge 11 4.p32 -> 5.value
+edge 12 5.result -> 6.value
+edge 13 7.value -> 8.target
+edge 14 8.p32 -> 9.value
+edge 15 9.result -> 10.value
+edge 16 11.value -> 12.target
+edge 17 5.false -> 13.enter
+edge 18 13.next -> 9.enter
+edge 19 9.false -> 14.enter
+edge 20 14.next -> 12.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1000 400
+place 14 1600 400
+end graph
+end document

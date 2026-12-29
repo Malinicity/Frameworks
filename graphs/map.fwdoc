@@ -1,0 +1,622 @@
+frameworks-document 8
+catalog core 1
+document 212bf1977a4b68f6ed8cc296d5decebf
+graphs next=3
+symbols next=165
+library "Map"
+variable 20 local=16 mutable "area" rect2i ( 0 0 0 0 )
+variable 21 local=16 mutable "found" bool false
+variable 22 local=16 mutable "grid" object=2 null
+variable 23 local=16 mutable "picture" object=6 null
+function 8 graph=1
+input 9 "box" object=3 none
+input 10 "layer" object=2 none
+input 11 "corner" vector2i ( 0 0 )
+input 12 "scale" i64 0
+input 13 "at" vector2 ( 0 0 )
+input 14 "color" color ( 0 0 0 1 )
+input 15 "side" f64 0
+end function
+function 16 graph=2
+input 17 "level" object=0 none
+input 18 "player" object=1 none
+output 19 "map" object=3 none
+end function
+enum 33 "Node.InternalMode" next=0 native
+case 34 0 "INTERNAL_MODE_DISABLED"
+case 35 1 "INTERNAL_MODE_FRONT"
+case 36 2 "INTERNAL_MODE_BACK"
+end enum
+enum 52 "Image.Format" next=0 native
+case 53 0 "FORMAT_L8"
+case 54 1 "FORMAT_LA8"
+case 55 2 "FORMAT_R8"
+case 56 3 "FORMAT_RG8"
+case 57 4 "FORMAT_RGB8"
+case 58 5 "FORMAT_RGBA8"
+case 59 6 "FORMAT_RGBA4444"
+case 60 7 "FORMAT_RGB565"
+case 61 8 "FORMAT_RF"
+case 62 9 "FORMAT_RGF"
+case 63 10 "FORMAT_RGBF"
+case 64 11 "FORMAT_RGBAF"
+case 65 12 "FORMAT_RH"
+case 66 13 "FORMAT_RGH"
+case 67 14 "FORMAT_RGBH"
+case 68 15 "FORMAT_RGBAH"
+case 69 16 "FORMAT_RGBE9995"
+case 70 17 "FORMAT_DXT1"
+case 71 18 "FORMAT_DXT3"
+case 72 19 "FORMAT_DXT5"
+case 73 20 "FORMAT_RGTC_R"
+case 74 21 "FORMAT_RGTC_RG"
+case 75 22 "FORMAT_BPTC_RGBA"
+case 76 23 "FORMAT_BPTC_RGBF"
+case 77 24 "FORMAT_BPTC_RGBFU"
+case 78 25 "FORMAT_ETC"
+case 79 26 "FORMAT_ETC2_R11"
+case 80 27 "FORMAT_ETC2_R11S"
+case 81 28 "FORMAT_ETC2_RG11"
+case 82 29 "FORMAT_ETC2_RG11S"
+case 83 30 "FORMAT_ETC2_RGB8"
+case 84 31 "FORMAT_ETC2_RGBA8"
+case 85 32 "FORMAT_ETC2_RGB8A1"
+case 86 33 "FORMAT_ETC2_RA_AS_RG"
+case 87 34 "FORMAT_DXT5_RA_AS_RG"
+case 88 35 "FORMAT_ASTC_4x4"
+case 89 36 "FORMAT_ASTC_4x4_HDR"
+case 90 37 "FORMAT_ASTC_8x8"
+case 91 38 "FORMAT_ASTC_8x8_HDR"
+case 92 39 "FORMAT_R16"
+case 93 40 "FORMAT_RG16"
+case 94 41 "FORMAT_RGB16"
+case 95 42 "FORMAT_RGBA16"
+case 96 43 "FORMAT_R16I"
+case 97 44 "FORMAT_RG16I"
+case 98 45 "FORMAT_RGB16I"
+case 99 46 "FORMAT_RGBA16I"
+case 100 47 "FORMAT_ASTC_6x6"
+case 101 48 "FORMAT_ASTC_6x6_HDR"
+case 102 49 "FORMAT_MAX"
+end enum
+enum 118 "TextureRect.ExpandMode" next=0 native
+case 119 0 "EXPAND_KEEP_SIZE"
+case 120 1 "EXPAND_IGNORE_SIZE"
+case 121 2 "EXPAND_FIT_WIDTH"
+case 122 3 "EXPAND_FIT_WIDTH_PROPORTIONAL"
+case 123 4 "EXPAND_FIT_HEIGHT"
+case 124 5 "EXPAND_FIT_HEIGHT_PROPORTIONAL"
+end enum
+enum 126 "TextureRect.StretchMode" next=0 native
+case 127 0 "STRETCH_SCALE"
+case 128 1 "STRETCH_TILE"
+case 129 2 "STRETCH_KEEP"
+case 130 3 "STRETCH_KEEP_CENTERED"
+case 131 4 "STRETCH_KEEP_ASPECT"
+case 132 5 "STRETCH_KEEP_ASPECT_CENTERED"
+case 133 6 "STRETCH_KEEP_ASPECT_COVERED"
+end enum
+enum 136 "CanvasItem.TextureFilter" next=0 native
+case 137 0 "TEXTURE_FILTER_PARENT_NODE"
+case 138 1 "TEXTURE_FILTER_NEAREST"
+case 139 2 "TEXTURE_FILTER_LINEAR"
+case 140 3 "TEXTURE_FILTER_NEAREST_WITH_MIPMAPS"
+case 141 4 "TEXTURE_FILTER_LINEAR_WITH_MIPMAPS"
+case 142 5 "TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC"
+case 143 6 "TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC"
+case 144 7 "TEXTURE_FILTER_MAX"
+end enum
+native 0 class "Node"
+ancestor "Object"
+function 40 revision=5540005163254110405 "add_child"
+input 37 37 "node" object=0 none required
+input 38 38 "force_readable_name" bool false optional
+input 39 39 "internal" enum=33 @34 optional
+end function
+function 43 revision=62139909339393833 pure "get_children"
+input 41 41 "include_internal" bool false optional
+output 42 42 "result" list:object=0 [ ]
+end function
+function 150 revision=4813322188633476242 pure "get_tree"
+output 149 149 "result" object=148 none
+end function
+function 156 revision=15947398000803332676 pure "is_ancestor_of"
+input 154 154 "node" object=0 none required
+output 155 155 "result" bool false
+end function
+function 162 revision=6662607003563282656 pure "find_children"
+input 157 157 "pattern" string ""
+input 158 158 "type" string "" optional
+input 159 159 "recursive" bool true optional
+input 160 160 "owned" bool true optional
+output 161 161 "result" list:object=0 [ ]
+end function
+variable 164 revision=1255351278643960773 mutable "name" "get_name" "set_name" name ""
+end native
+native 1 class "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 26 revision=18250073767936471165 pure "to_local"
+input 24 24 "global_point" vector2 ( 0 0 )
+output 25 25 "result" vector2 ( 0 0 )
+end function
+variable 163 revision=9018559119464894000 mutable "global_position" "get_global_position" "set_global_position" vector2 ( 0 0 )
+end native
+native 2 class "TileMapLayer"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 29 revision=8819733688022901732 pure "local_to_map"
+input 27 27 "local_position" vector2 ( 0 0 )
+output 28 28 "result" vector2i ( 0 0 )
+end function
+function 45 revision=11935437565301441136 pure "get_used_rect"
+output 44 44 "result" rect2i ( 0 0 0 0 )
+end function
+function 51 revision=13840351306147531537 pure "get_used_cells"
+output 50 50 "result" list:vector2i [ ]
+end function
+end native
+native 3 class "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 30 revision=3490554530732994419 mutable variant "position" "" "_set_position" vector2 ( 0 0 )
+variable 31 revision=77438834487406937 mutable variant "size" "" "_set_size" vector2 ( 0 0 )
+variable 116 revision=11288190789691424845 mutable "custom_minimum_size" "get_custom_minimum_size" "set_custom_minimum_size" vector2 ( 0 0 )
+variable 117 revision=2383948410858064189 mutable flags "size_flags_horizontal" "get_h_size_flags" "set_h_size_flags" i64 0
+end native
+native 4 class "TextureRect"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 125 revision=7039633131057037865 mutable "expand_mode" "get_expand_mode" "set_expand_mode" enum=118 none
+variable 134 revision=2174046448962717265 mutable "stretch_mode" "get_stretch_mode" "set_stretch_mode" enum=126 none
+variable 147 revision=7137407198061874656 mutable "texture" "get_texture" "set_texture" object=146 none
+end native
+native 5 class "ColorRect"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 32 revision=10816739292325534428 mutable "color" "get_color" "set_color" color ( 0 0 0 1 )
+end native
+native 6 class counted "Image"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+function 108 revision=16818558965424458792 static "create_empty"
+input 103 103 "width" i64 0 i32
+input 104 104 "height" i64 0 i32
+input 105 105 "use_mipmaps" bool false
+input 106 106 "format" enum=52 none
+output 107 107 "result" object=6 none
+end function
+function 112 revision=5887751135326823249 "set_pixel"
+input 109 109 "x" i64 0 i32
+input 110 110 "y" i64 0 i32
+input 111 111 "color" color ( 0 0 0 1 )
+end function
+end native
+native 7 class counted "ImageTexture"
+ancestor "Texture2D"
+ancestor "Texture"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+requires readonly "_get_height"
+requires readonly "_get_width"
+function 115 revision=355194584403163796 static "create_from_image"
+input 113 113 "image" object=6 none
+output 114 114 "result" object=7 none
+end function
+end native
+native 46 builtin "Rect2i"
+function 49 revision=6645109320824533042 pure "merge"
+input 47 47 "b" rect2i ( 0 0 0 0 )
+output 48 48 "result" rect2i ( 0 0 0 0 )
+end function
+end native
+native 135 class "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 145 revision=2664953056788050936 mutable "texture_filter" "get_texture_filter" "set_texture_filter" enum=136 none
+end native
+native 146 class counted "Texture2D"
+ancestor "Texture"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+requires readonly "_get_height"
+requires readonly "_get_width"
+end native
+native 148 class "SceneTree"
+ancestor "MainLoop"
+ancestor "Object"
+function 153 revision=8654710069864331115 "get_nodes_in_group"
+input 151 151 "group" name ""
+output 152 152 "result" list:object=0 [ ]
+end function
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 1 "mark"
+counters nodes=21 edges=38 frames=0
+node 0 entry=8 character
+node 1 call=26 character
+node 2 call=29 character
+node 3 do:create:5 character
+node 4 set=30 character
+node 5 set=31 character
+node 6 set=32 character
+node 7 call=40 character
+node 8 operate:subtract:vector2i character
+node 9 decompose:vector2i character
+node 10 multiply-i64 character
+node 11 multiply-i64 character
+node 12 to-f64 character
+node 13 to-f64 character
+node 14 to-f64 character
+node 15 subtract character
+node 16 multiply character with right  f64 0.5
+node 17 add character
+node 18 add character
+node 19 compose:vector2 character
+node 20 compose:vector2 character
+edge 1 0.p13 -> 1.p24
+edge 2 0.p10 -> 1.target
+edge 3 1.p25 -> 2.p27
+edge 4 0.p10 -> 2.target
+edge 5 2.p28 -> 8.left
+edge 6 0.p11 -> 8.right
+edge 7 8.result -> 9.value
+edge 8 9.#0 -> 10.left
+edge 9 0.p12 -> 10.right
+edge 10 9.#1 -> 11.left
+edge 11 0.p12 -> 11.right
+edge 12 10.result -> 12.value
+edge 13 11.result -> 13.value
+edge 14 0.p12 -> 14.value
+edge 15 14.result -> 15.left
+edge 16 0.p15 -> 15.right
+edge 17 15.result -> 16.left
+edge 18 12.result -> 17.left
+edge 19 16.result -> 17.right
+edge 20 13.result -> 18.left
+edge 21 16.result -> 18.right
+edge 22 17.result -> 19.#0
+edge 23 18.result -> 19.#1
+edge 24 0.p15 -> 20.#0
+edge 25 0.p15 -> 20.#1
+edge 26 3.#0 -> 6.target
+edge 27 0.p14 -> 6.value
+edge 28 3.#0 -> 5.target
+edge 29 20.value -> 5.value
+edge 30 3.#0 -> 4.target
+edge 31 19.value -> 4.value
+edge 32 0.p9 -> 7.target
+edge 33 3.#0 -> 7.p37
+edge 34 0.next -> 3.enter
+edge 35 3.next -> 6.enter
+edge 36 6.next -> 5.enter
+edge 37 5.next -> 4.enter
+edge 38 4.next -> 7.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+place 11 0 0
+place 12 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 19 0 0
+place 20 0 0
+end graph
+graph 2 "level_map"
+counters nodes=74 edges=138 frames=0
+node 0 entry=16 character
+node 1 call=43 character
+node 2 call=45 character
+node 3 call=49 character
+node 4 call=51 character
+node 5 call=108 character with p105  bool false with p106  enum=52 @58
+node 6 call=112 character
+node 7 call=115 character
+node 8 do:create:3 character
+node 9 set=116 character
+node 10 set=117 character with value  i64 4
+node 11 do:create:5 character
+node 12 set=32 character with value  color ( 0.05 0.05 0.09 1 )
+node 13 set=31 character
+node 14 call=40 character
+node 15 do:create:4 character
+node 16 set=125 character with value  enum=118 @120
+node 17 set=134 character with value  enum=126 @127
+node 18 set=145 character with value  enum=136 @138
+node 19 set=147 character
+node 20 set=31 character
+node 21 call=40 character
+node 22 call=150 character
+node 23 call=153 character with p151  name "checkpoint"
+node 24 call=156 character
+node 25 call=162 character with p157  string "*" with p158  string "TravelPoint" with p159  bool true with p160  bool false
+node 26 get=163 character
+node 27 get=163 character
+node 28 get=163 character
+node 29 get=164 character
+node 30 for-each:list:object=0 character
+node 31 cast:0:2 character
+node 32 set=22 character
+node 33 set=20 character
+node 34 set=21 character with value  bool true
+node 35 get=20 character
+node 36 get=21 character
+node 37 select:rect2i character
+node 38 branch character
+node 39 do:error character with #0  string "Map: the level has no tile layers to draw."
+node 40 return=16 character
+node 41 decompose:rect2i character
+node 42 compose:vector2i character
+node 43 divide-i64 character with left  i64 880
+node 44 divide-i64 character with left  i64 340
+node 45 relate:less:i64 character
+node 46 select:i64 character
+node 47 relate:less:i64 character with right  i64 1
+node 48 select:i64 character with true  i64 1
+node 49 multiply-i64 character
+node 50 multiply-i64 character
+node 51 to-f64 character
+node 52 to-f64 character
+node 53 compose:vector2 character
+node 54 set=23 character
+node 55 get=23 character
+node 56 for-each:list:object=0 character
+node 57 cast:0:2 character
+node 58 show:name character
+node 59 same:string character with right  string "Background"
+node 60 select:color character with true  color ( 0.27 0.25 0.33 1 ) with false  color ( 0.78 0.72 0.6 1 )
+node 61 for-each:list:vector2i character
+node 62 operate:subtract:vector2i character
+node 63 decompose:vector2i character
+node 64 for-each:list:object=0 character
+node 65 cast:0:1 character
+node 66 branch character
+node 67 call=8 character with p14  color ( 1 0.85 0.2 1 ) with p15  f64 10
+node 68 for-each:list:object=0 character
+node 69 cast:0:1 character
+node 70 call=8 character with p14  color ( 0.3 1 0.4 1 ) with p15  f64 10
+node 71 call=8 character with p14  color ( 1 0.25 0.25 1 ) with p15  f64 12
+node 72 return=16 character
+node 73 get=22 character
+edge 1 0.p17 -> 1.target
+edge 2 1.p42 -> 30.in
+edge 3 30.item -> 31.value
+edge 4 0.next -> 8.enter
+edge 5 8.next -> 30.enter
+edge 6 30.body -> 31.enter
+edge 7 31.next -> 32.enter
+edge 8 31.result -> 32.value
+edge 9 32.next -> 33.enter
+edge 10 33.next -> 34.enter
+edge 11 31.result -> 2.target
+edge 12 35.value -> 3.target
+edge 13 2.p44 -> 3.p47
+edge 14 36.value -> 37.condition
+edge 15 3.p48 -> 37.true
+edge 16 2.p44 -> 37.false
+edge 17 37.result -> 33.value
+edge 18 30.completed -> 38.enter
+edge 19 36.value -> 38.condition
+edge 20 38.false -> 39.enter
+edge 21 39.next -> 40.enter
+edge 22 8.#0 -> 40.p19
+edge 23 35.value -> 41.value
+edge 24 41.#0 -> 42.#0
+edge 25 41.#1 -> 42.#1
+edge 26 41.#2 -> 43.right
+edge 27 41.#3 -> 44.right
+edge 28 43.result -> 45.left
+edge 29 44.result -> 45.right
+edge 30 45.result -> 46.condition
+edge 31 43.result -> 46.true
+edge 32 44.result -> 46.false
+edge 33 46.result -> 47.left
+edge 34 47.result -> 48.condition
+edge 35 46.result -> 48.false
+edge 36 41.#2 -> 49.left
+edge 37 48.result -> 49.right
+edge 38 41.#3 -> 50.left
+edge 39 48.result -> 50.right
+edge 40 49.result -> 51.value
+edge 41 50.result -> 52.value
+edge 42 51.result -> 53.#0
+edge 43 52.result -> 53.#1
+edge 44 38.true -> 5.enter
+edge 45 41.#2 -> 5.p103
+edge 46 41.#3 -> 5.p104
+edge 47 5.next -> 54.enter
+edge 48 5.p107 -> 54.value
+edge 49 54.next -> 56.enter
+edge 50 1.p42 -> 56.in
+edge 51 56.item -> 57.value
+edge 52 56.body -> 57.enter
+edge 53 57.next -> 61.enter
+edge 54 57.result -> 4.target
+edge 55 4.p50 -> 61.in
+edge 56 57.result -> 29.target
+edge 57 29.value -> 58.value
+edge 58 58.result -> 59.left
+edge 59 59.result -> 60.condition
+edge 60 61.body -> 6.enter
+edge 61 61.item -> 62.left
+edge 62 42.value -> 62.right
+edge 63 62.result -> 63.value
+edge 64 63.#0 -> 6.p109
+edge 65 63.#1 -> 6.p110
+edge 66 60.result -> 6.p111
+edge 67 55.value -> 6.target
+edge 68 56.completed -> 7.enter
+edge 69 55.value -> 7.p113
+edge 70 8.#0 -> 9.target
+edge 71 53.value -> 9.value
+edge 72 8.#0 -> 10.target
+edge 73 11.#0 -> 12.target
+edge 74 11.#0 -> 13.target
+edge 75 53.value -> 13.value
+edge 76 8.#0 -> 14.target
+edge 77 11.#0 -> 14.p37
+edge 78 15.#0 -> 16.target
+edge 79 15.#0 -> 17.target
+edge 80 15.#0 -> 18.target
+edge 81 15.#0 -> 19.target
+edge 82 7.p114 -> 19.value
+edge 83 15.#0 -> 20.target
+edge 84 53.value -> 20.value
+edge 85 8.#0 -> 21.target
+edge 86 15.#0 -> 21.p37
+edge 87 7.next -> 9.enter
+edge 88 9.next -> 10.enter
+edge 89 10.next -> 11.enter
+edge 90 11.next -> 12.enter
+edge 91 12.next -> 13.enter
+edge 92 13.next -> 14.enter
+edge 93 14.next -> 15.enter
+edge 94 15.next -> 16.enter
+edge 95 16.next -> 17.enter
+edge 96 17.next -> 18.enter
+edge 97 18.next -> 19.enter
+edge 98 19.next -> 20.enter
+edge 99 20.next -> 21.enter
+edge 100 21.next -> 23.enter
+edge 101 0.p17 -> 22.target
+edge 102 22.p149 -> 23.target
+edge 103 23.next -> 64.enter
+edge 104 23.p152 -> 64.in
+edge 105 64.item -> 65.value
+edge 106 64.body -> 65.enter
+edge 107 65.next -> 66.enter
+edge 108 0.p17 -> 24.target
+edge 109 65.result -> 24.p154
+edge 110 24.p155 -> 66.condition
+edge 111 66.true -> 67.enter
+edge 112 8.#0 -> 67.p9
+edge 113 65.result -> 26.target
+edge 114 26.value -> 67.p13
+edge 115 64.completed -> 68.enter
+edge 116 0.p17 -> 25.target
+edge 117 25.p161 -> 68.in
+edge 118 68.item -> 69.value
+edge 119 68.body -> 69.enter
+edge 120 69.next -> 70.enter
+edge 121 8.#0 -> 70.p9
+edge 122 69.result -> 27.target
+edge 123 27.value -> 70.p13
+edge 124 68.completed -> 71.enter
+edge 125 8.#0 -> 71.p9
+edge 126 0.p18 -> 28.target
+edge 127 28.value -> 71.p13
+edge 128 71.next -> 72.enter
+edge 129 8.#0 -> 72.p19
+edge 130 73.value -> 67.p10
+edge 131 73.value -> 70.p10
+edge 132 73.value -> 71.p10
+edge 133 42.value -> 67.p11
+edge 134 42.value -> 70.p11
+edge 135 42.value -> 71.p11
+edge 136 48.result -> 67.p12
+edge 137 48.result -> 70.p12
+edge 138 48.result -> 71.p12
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+place 11 0 0
+place 12 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 19 0 0
+place 20 0 0
+place 21 0 0
+place 22 0 0
+place 23 0 0
+place 24 0 0
+place 25 0 0
+place 26 0 0
+place 27 0 0
+place 28 0 0
+place 29 0 0
+place 30 0 0
+place 31 0 0
+place 32 0 0
+place 33 0 0
+place 34 0 0
+place 35 0 0
+place 36 0 0
+place 37 0 0
+place 38 0 0
+place 39 0 0
+place 40 0 0
+place 41 0 0
+place 42 0 0
+place 43 0 0
+place 44 0 0
+place 45 0 0
+place 46 0 0
+place 47 0 0
+place 48 0 0
+place 49 0 0
+place 50 0 0
+place 51 0 0
+place 52 0 0
+place 53 0 0
+place 54 0 0
+place 55 0 0
+place 56 0 0
+place 57 0 0
+place 58 0 0
+place 59 0 0
+place 60 0 0
+place 61 0 0
+place 62 0 0
+place 63 0 0
+place 64 0 0
+place 65 0 0
+place 66 0 0
+place 67 0 0
+place 68 0 0
+place 69 0 0
+place 70 0 0
+place 71 0 0
+place 72 0 0
+place 73 0 0
+end graph
+end document

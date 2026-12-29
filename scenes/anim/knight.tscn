@@ -1,0 +1,113 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" uid="uid://dtiy01yi3pt0l" path="res://assets/images/generated/characters/knight/idle/idle_knight_1.png" id="1_077b3"]
+[ext_resource type="Texture2D" uid="uid://dt0slfwrntugr" path="res://assets/images/generated/characters/knight/idle/idle_knight_2.png" id="2_6v3if"]
+[ext_resource type="Texture2D" uid="uid://dflxkpej4qseb" path="res://assets/images/generated/characters/knight/idle/idle_knight_3.png" id="3_mffll"]
+[ext_resource type="Texture2D" uid="uid://wk5ttk0fgj52" path="res://assets/images/generated/characters/knight/idle/idle_knight_4.png" id="4_tfsev"]
+[ext_resource type="Texture2D" uid="uid://33vf3hfmhos" path="res://assets/images/generated/characters/knight/idle/idle_knight_5.png" id="5_c3ehv"]
+[ext_resource type="Texture2D" uid="uid://24jl8cbldb0x" path="res://assets/images/generated/characters/knight/idle/idle_knight_6.png" id="6_poyk1"]
+[ext_resource type="Texture2D" uid="uid://dpytodajy6y7t" path="res://assets/images/generated/characters/knight/walk/walk_knight_1.png" id="7_cwtr7"]
+[ext_resource type="Texture2D" uid="uid://c6k3vujqug54r" path="res://assets/images/generated/characters/knight/walk/walk_knight_2.png" id="8_100da"]
+[ext_resource type="Texture2D" uid="uid://ceb32enlmfjd6" path="res://assets/images/generated/characters/knight/walk/walk_knight_3.png" id="9_i3rs1"]
+[ext_resource type="Texture2D" uid="uid://cmmxwwj47g20c" path="res://assets/images/generated/characters/knight/walk/walk_knight_4.png" id="10_y726s"]
+[ext_resource type="Texture2D" uid="uid://y1ace8s5pekv" path="res://assets/images/generated/characters/knight/walk/walk_knight_5.png" id="11_qjarc"]
+[ext_resource type="Texture2D" uid="uid://bwbbnpfhclom" path="res://assets/images/generated/characters/knight/walk/walk_knight_6.png" id="12_qkd2m"]
+[ext_resource type="Texture2D" uid="uid://5kb8pyq5ut27" path="res://assets/images/generated/characters/knight/walk/walk_knight_7.png" id="13_38e1k"]
+[ext_resource type="Texture2D" uid="uid://c8dgrhodfyfwd" path="res://assets/images/generated/characters/knight/walk/walk_knight_8.png" id="14_vejia"]
+[ext_resource type="Texture2D" uid="uid://73psc51x1s43" path="res://assets/images/generated/characters/knight/walk/walk_knight_9.png" id="15_pehl0"]
+[ext_resource type="Texture2D" uid="uid://csyrpqf4k42w6" path="res://assets/images/generated/characters/knight/walk/walk_knight_10.png" id="16_1wft7"]
+[ext_resource type="Texture2D" uid="uid://bad7uon3le72c" path="res://assets/images/generated/characters/knight/walk/walk_knight_11.png" id="17_gv0ac"]
+[ext_resource type="Texture2D" uid="uid://btcs0gb4ob7as" path="res://assets/images/generated/characters/knight/walk/walk_knight_12.png" id="18_6b4ld"]
+
+[sub_resource type="Animation" id="Animation_tqgvy"]
+resource_name = "idle"
+length = 0.6
+loop_mode = 1
+step = 0.1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3, 0.4, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("1_077b3"), ExtResource("2_6v3if"), ExtResource("3_mffll"), ExtResource("4_tfsev"), ExtResource("5_c3ehv"), ExtResource("6_poyk1")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3, 0.4, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(16, 17, 30, 47), Rect2(15, 17, 31, 47), Rect2(15, 17, 31, 47), Rect2(15, 18, 31, 46), Rect2(16, 18, 30, 46), Rect2(16, 18, 30, 46)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3, 0.4, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_qwh0n"]
+resource_name = "walk"
+length = 1.2
+loop_mode = 1
+step = 0.1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("7_cwtr7"), ExtResource("8_100da"), ExtResource("9_i3rs1"), ExtResource("10_y726s"), ExtResource("11_qjarc"), ExtResource("12_qkd2m"), ExtResource("13_38e1k"), ExtResource("14_vejia"), ExtResource("15_pehl0"), ExtResource("16_1wft7"), ExtResource("17_gv0ac"), ExtResource("18_6b4ld")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(18, 17, 34, 47), Rect2(17, 17, 33, 47), Rect2(17, 16, 32, 45), Rect2(18, 17, 32, 47), Rect2(18, 18, 32, 46), Rect2(19, 18, 33, 46), Rect2(19, 17, 35, 47), Rect2(17, 16, 37, 48), Rect2(18, 17, 36, 47), Rect2(18, 17, 37, 47), Rect2(19, 18, 36, 46), Rect2(19, 18, 35, 46)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_awy2x"]
+_data = {
+&"idle": SubResource("Animation_tqgvy"),
+&"walk": SubResource("Animation_qwh0n")
+}
+
+[node name="AnimationPlayer" type="AnimationPlayer"]
+libraries/ = SubResource("AnimationLibrary_awy2x")

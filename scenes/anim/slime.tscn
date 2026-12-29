@@ -1,0 +1,329 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" uid="uid://ckdyqjnigme3m" path="res://assets/images/generated/characters/slime/slime_attack_0.png" id="1_1dwqv"]
+[ext_resource type="Texture2D" uid="uid://1x0h1ks6ap7x" path="res://assets/images/generated/characters/slime/slime_attack_1.png" id="2_anepn"]
+[ext_resource type="Texture2D" uid="uid://cwc3q1eu4ktmv" path="res://assets/images/generated/characters/slime/slime_attack_2.png" id="3_316df"]
+[ext_resource type="Texture2D" uid="uid://d2tp3f0qihy23" path="res://assets/images/generated/characters/slime/slime_attack_3.png" id="4_das1m"]
+[ext_resource type="Texture2D" uid="uid://djljkxhoa3x84" path="res://assets/images/generated/characters/slime/slime_attack_4.png" id="5_okrm7"]
+[ext_resource type="Texture2D" uid="uid://dflmgmlpt4xp2" path="res://assets/images/generated/characters/slime/slime_die_0.png" id="6_yfotd"]
+[ext_resource type="Texture2D" uid="uid://dbisq8doua7qk" path="res://assets/images/generated/characters/slime/slime_die_1.png" id="7_kqlxk"]
+[ext_resource type="Texture2D" uid="uid://51so2g4ekx5w" path="res://assets/images/generated/characters/slime/slime_die_2.png" id="8_efnp7"]
+[ext_resource type="Texture2D" uid="uid://cwsjrgkdj5ov2" path="res://assets/images/generated/characters/slime/slime_die_3.png" id="9_2nehj"]
+[ext_resource type="Texture2D" uid="uid://bxc6tu322l0q0" path="res://assets/images/generated/characters/slime/slime_hurt_0.png" id="10_wmbu0"]
+[ext_resource type="Texture2D" uid="uid://ensul3c5p4lw" path="res://assets/images/generated/characters/slime/slime_hurt_1.png" id="11_3jccq"]
+[ext_resource type="Texture2D" uid="uid://dy8tetfp8pd60" path="res://assets/images/generated/characters/slime/slime_hurt_2.png" id="12_55itc"]
+[ext_resource type="Texture2D" uid="uid://dey360651x6sl" path="res://assets/images/generated/characters/slime/slime_hurt_3.png" id="13_kcb74"]
+[ext_resource type="Texture2D" uid="uid://d328j7cogr1jw" path="res://assets/images/generated/characters/slime/slime_idle_0.png" id="14_dssdo"]
+[ext_resource type="Texture2D" uid="uid://dn3ntqdydcodp" path="res://assets/images/generated/characters/slime/slime_idle_1.png" id="15_3n50p"]
+[ext_resource type="Texture2D" uid="uid://ckpa6wfrewko8" path="res://assets/images/generated/characters/slime/slime_idle_2.png" id="16_xdmjc"]
+[ext_resource type="Texture2D" uid="uid://bp6ux4f4bc66b" path="res://assets/images/generated/characters/slime/slime_idle_3.png" id="17_s8ske"]
+[ext_resource type="Texture2D" uid="uid://chf8v5ol7g4cx" path="res://assets/images/generated/characters/slime/slime_move_0.png" id="18_hf5mo"]
+[ext_resource type="Texture2D" uid="uid://j5jfsftpn6ob" path="res://assets/images/generated/characters/slime/slime_move_1.png" id="19_i5ssm"]
+[ext_resource type="Texture2D" uid="uid://c2yuxvxiifwxj" path="res://assets/images/generated/characters/slime/slime_move_2.png" id="20_7vfvk"]
+[ext_resource type="Texture2D" uid="uid://by07f3ckunvbx" path="res://assets/images/generated/characters/slime/slime_move_3.png" id="21_3ksrh"]
+
+[sub_resource type="Animation" id="Animation_tuu1b"]
+resource_name = "slimeattack"
+length = 0.625
+loop_mode = 1
+step = 0.125
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("1_1dwqv"), ExtResource("2_anepn"), ExtResource("3_316df"), ExtResource("4_das1m"), ExtResource("5_okrm7")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_yua63"]
+resource_name = "slimedie"
+length = 0.4
+step = 0.1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("6_yfotd"), ExtResource("7_kqlxk"), ExtResource("8_efnp7"), ExtResource("9_2nehj")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_mrc50"]
+resource_name = "slimehurt"
+length = 0.4
+step = 0.1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("10_wmbu0"), ExtResource("11_3jccq"), ExtResource("12_55itc"), ExtResource("13_kcb74")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_qqeso"]
+resource_name = "slimeidle"
+length = 0.5
+loop_mode = 1
+step = 0.125
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("14_dssdo"), ExtResource("15_3n50p"), ExtResource("16_xdmjc"), ExtResource("17_s8ske")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_6mtpt"]
+resource_name = "slimemove"
+length = 0.5
+loop_mode = 1
+step = 0.125
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("18_hf5mo"), ExtResource("19_i5ssm"), ExtResource("20_7vfvk"), ExtResource("21_3ksrh")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_0lfac"]
+resource_name = "slimestunned"
+length = 0.4
+step = 0.1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("6_yfotd"), ExtResource("7_kqlxk"), ExtResource("8_efnp7"), ExtResource("9_2nehj")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.1, 0.2, 0.3),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_551dy"]
+resource_name = "slimestunrecovery"
+length = 0.5
+loop_mode = 1
+step = 0.125
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("9_2nehj"), ExtResource("8_efnp7"), ExtResource("7_kqlxk"), ExtResource("6_yfotd")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25), Rect2(0, 0, 32, 25)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.125, 0.25, 0.375),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_m107s"]
+_data = {
+&"slimeattack": SubResource("Animation_tuu1b"),
+&"slimedie": SubResource("Animation_yua63"),
+&"slimehurt": SubResource("Animation_mrc50"),
+&"slimeidle": SubResource("Animation_qqeso"),
+&"slimemove": SubResource("Animation_6mtpt"),
+&"slimestunned": SubResource("Animation_0lfac"),
+&"slimestunrecovery": SubResource("Animation_551dy")
+}
+
+[node name="AnimationPlayer" type="AnimationPlayer"]
+callback_mode_process = 0
+libraries/ = SubResource("AnimationLibrary_m107s")

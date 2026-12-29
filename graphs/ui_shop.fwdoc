@@ -1,0 +1,1943 @@
+frameworks-document 20
+catalog core 1
+document 46d3d45727d8cdbdc0145bfcf07f8cd8
+graphs next=24
+symbols next=472
+library "UiShop"
+variable 206 class=199 mutable "tip" object=190 null
+variable 207 class=199 mutable "player" object=0 null
+variable 208 class=199 mutable "bag" object=8 null
+variable 209 class=199 mutable "service" object=22 null
+variable 210 class=199 mutable "asc" object=9 null
+variable 211 class=199 mutable "shop" object=8 null
+variable 212 class=199 mutable "deal_index" i64 0
+variable 213 class=199 mutable "deal_count" i64 0
+variable 214 class=199 mutable "deal_buying" bool false
+variable 215 class=199 mutable "deal_name" string ""
+variable 386 local=235 mutable "each_price" i64 0
+variable 397 local=238 mutable "answer" i64 0
+function 200 graph=1 owner=199
+end function
+function 201 graph=2 owner=199
+end function
+function 203 graph=3 owner=199
+output 202 "can" bool false
+end function
+function 205 graph=4 owner=199
+output 204 "action" string ""
+end function
+function 217 graph=5 owner=199 overrides=216
+end function
+function 218 graph=6 owner=199
+end function
+function 219 graph=7 owner=199
+end function
+function 220 graph=8 owner=199
+input 221 "text" string ""
+end function
+function 222 graph=9 owner=199
+end function
+function 223 graph=10 owner=199
+input 224 "index" i64 0
+end function
+function 225 graph=11 owner=199
+input 226 "index" i64 0
+end function
+function 227 graph=12 owner=199
+end function
+function 228 graph=13 owner=199
+input 229 "index" i64 0
+end function
+function 230 graph=14 owner=199
+input 231 "index" i64 0
+end function
+function 232 graph=15 owner=199
+input 233 "index" i64 0
+input 234 "buying" bool false
+end function
+function 235 graph=16 owner=199
+end function
+function 236 graph=17 owner=199
+end function
+function 237 graph=18 owner=199
+end function
+function 238 graph=19 owner=199
+end function
+function 239 graph=20 owner=199
+end function
+function 437 graph=21 owner=199 overrides=435
+input 436 "delta" f64 0
+end function
+function 438 graph=22 owner=199
+end function
+function 439 graph=23 owner=199
+end function
+struct 293 "ItemInfoRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=314
+field 294 "Kind" enum=250 none origin=315
+field 295 "Title" string "" origin=316
+field 296 "Description" string "" origin=317
+field 297 "Price" i64 0 origin=318
+field 298 "Rarity" i64 0 origin=319
+field 299 "MaxChance" f64 0 origin=320
+field 300 "UniqueTag" string "" origin=321
+end struct
+struct 302 "Item" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=268
+field 303 "Width" i64 1 origin=269
+field 304 "Height" i64 1 origin=270
+field 305 "Mass" i64 0 origin=271
+field 306 "MaxStack" i64 1 origin=272
+field 307 "Slots" i64 0 origin=273
+field 308 "Fills" i64 0 origin=274
+field 309 "State" list:i64 [ ] origin=275
+field 310 "Icon" string "" origin=276
+end struct
+struct 312 "MenuRow" document=ca59b83d4231c0a91da7c3444efe95f6 symbol=55
+field 313 "inventory" string "" origin=56
+field 314 "shop" string "" origin=57
+field 315 "storage" string "" origin=58
+field 316 "craft" string "" origin=59
+field 317 "tip" string "" origin=60
+field 318 "tip_gap" f64 0 origin=61
+field 319 "edge" f64 0 origin=62
+field 320 "portal_item" string "" origin=63
+end struct
+enum 250 "ItemType" next=5 document=65369ea0dc2fb1da697105d5dba04d94 symbol=5
+case 251 0 "Material" origin=6
+case 252 1 "Weapon" origin=7
+case 253 2 "Armor" origin=8
+case 254 3 "Trinket" origin=9
+case 255 4 "Consumable" origin=10
+end enum
+enum 323 "ResourceLoader.CacheMode" next=0 native
+case 324 0 "CACHE_MODE_IGNORE"
+case 325 1 "CACHE_MODE_REUSE"
+case 326 2 "CACHE_MODE_REPLACE"
+case 327 3 "CACHE_MODE_IGNORE_DEEP"
+case 328 4 "CACHE_MODE_REPLACE_DEEP"
+end enum
+enum 334 "PackedScene.GenEditState" next=0 native
+case 335 0 "GEN_EDIT_STATE_DISABLED"
+case 336 1 "GEN_EDIT_STATE_INSTANCE"
+case 337 2 "GEN_EDIT_STATE_MAIN"
+case 338 3 "GEN_EDIT_STATE_MAIN_INHERITED"
+end enum
+enum 342 "Node.InternalMode" next=0 native
+case 343 0 "INTERNAL_MODE_DISABLED"
+case 344 1 "INTERNAL_MODE_FRONT"
+case 345 2 "INTERNAL_MODE_BACK"
+end enum
+enum 451 "SpawnKind" next=4 document=65369ea0dc2fb1da697105d5dba04d94 symbol=28
+case 452 0 "Enter" origin=29
+case 453 1 "Exit" origin=30
+case 454 2 "Any" origin=31
+case 455 3 "Portal" origin=32
+end enum
+class 199 "ShopScreen" base=1
+implements 15
+import 15 "ModalScreen" document=65369ea0dc2fb1da697105d5dba04d94 symbol=96 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=96
+function 16 document=65369ea0dc2fb1da697105d5dba04d94 symbol=97 "screen_opened"
+end function
+function 17 document=65369ea0dc2fb1da697105d5dba04d94 symbol=98 "screen_closed"
+end function
+function 18 document=65369ea0dc2fb1da697105d5dba04d94 symbol=99 "can_cancel"
+output 100 19 "can" bool false
+end function
+function 20 document=65369ea0dc2fb1da697105d5dba04d94 symbol=101 "close_action"
+output 102 21 "action" string ""
+end function
+end import
+import 22 "InventoryService" document=931a5232d60d882e0717c0a572310322 symbol=7 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=103
+engine "Node"
+engine "Object"
+variable 457 document=931a5232d60d882e0717c0a572310322 symbol=521 mutable "body" object=445 null
+variable 23 document=931a5232d60d882e0717c0a572310322 symbol=522 mutable "asc" object=9 null
+variable 24 document=931a5232d60d882e0717c0a572310322 symbol=523 mutable "bag" object=8 null
+variable 25 document=931a5232d60d882e0717c0a572310322 symbol=524 mutable "stash" object=8 null
+variable 26 document=931a5232d60d882e0717c0a572310322 symbol=525 mutable "storage" object=8 null
+variable 27 document=931a5232d60d882e0717c0a572310322 symbol=526 mutable "scratch" object=8 null
+variable 458 document=931a5232d60d882e0717c0a572310322 symbol=527 mutable "pipeline" object=449 null
+variable 459 document=931a5232d60d882e0717c0a572310322 symbol=528 mutable "world" object=450 null
+variable 460 document=931a5232d60d882e0717c0a572310322 symbol=529 mutable "voice" object=448 null
+variable 461 document=931a5232d60d882e0717c0a572310322 symbol=530 mutable "frost_area" object=446 null
+variable 462 document=931a5232d60d882e0717c0a572310322 symbol=531 mutable "burst_fx" object=445 null
+variable 463 document=931a5232d60d882e0717c0a572310322 symbol=532 mutable "rng" object=447 null
+variable 28 document=931a5232d60d882e0717c0a572310322 symbol=533 mutable "quick" list:string [ ]
+variable 29 document=931a5232d60d882e0717c0a572310322 symbol=534 mutable "queued_tables" list:string [ ]
+variable 30 document=931a5232d60d882e0717c0a572310322 symbol=535 mutable "queued_points" list:vector2 [ ]
+variable 31 document=931a5232d60d882e0717c0a572310322 symbol=536 mutable "death_pending" bool false
+variable 32 document=931a5232d60d882e0717c0a572310322 symbol=537 mutable "frost_pending" bool false
+variable 241 document=931a5232d60d882e0717c0a572310322 symbol=835 mutable "no_bag" object=8 null
+function 33 document=931a5232d60d882e0717c0a572310322 symbol=10 "drop_loot"
+input 8 34 "table" string ""
+input 9 35 "at" vector2 ( 0 0 )
+end function
+function 36 document=931a5232d60d882e0717c0a572310322 symbol=18 "_ready"
+end function
+function 37 document=931a5232d60d882e0717c0a572310322 symbol=22 "use_item"
+input 23 38 "index" i64 0
+output 24 39 "used" bool false
+end function
+function 40 document=931a5232d60d882e0717c0a572310322 symbol=25 "equip_item"
+input 26 41 "index" i64 0
+output 27 42 "worn" bool false
+end function
+function 43 document=931a5232d60d882e0717c0a572310322 symbol=28 "unequip"
+input 29 44 "slot" string ""
+output 30 45 "removed" bool false
+end function
+function 46 document=931a5232d60d882e0717c0a572310322 symbol=31 "discard"
+input 32 47 "index" i64 0
+input 33 48 "count" i64 0
+output 34 49 "discarded" bool false
+end function
+function 50 document=931a5232d60d882e0717c0a572310322 symbol=35 pure "buy_price"
+input 36 51 "item" string ""
+output 37 52 "gold" i64 0
+end function
+function 53 document=931a5232d60d882e0717c0a572310322 symbol=38 pure "sell_price"
+input 39 54 "item" string ""
+output 40 55 "gold" i64 0
+end function
+function 56 document=931a5232d60d882e0717c0a572310322 symbol=41 "stock_shop"
+input 42 57 "shop" object=8 none
+end function
+function 58 document=931a5232d60d882e0717c0a572310322 symbol=43 "buy"
+input 44 59 "shop" object=8 none
+input 45 60 "index" i64 0
+input 46 61 "count" i64 0
+output 47 62 "code" i64 0
+end function
+function 63 document=931a5232d60d882e0717c0a572310322 symbol=48 "sell"
+input 49 64 "shop" object=8 none
+input 50 65 "index" i64 0
+input 51 66 "count" i64 0
+output 52 67 "code" i64 0
+end function
+function 68 document=931a5232d60d882e0717c0a572310322 symbol=53 "move_stack"
+input 54 69 "source" object=8 none
+input 55 70 "index" i64 0
+input 56 71 "count" i64 0
+input 57 72 "destination" object=8 none
+output 58 73 "code" i64 0
+end function
+function 74 document=931a5232d60d882e0717c0a572310322 symbol=59 pure "can_craft"
+input 60 75 "recipe" string ""
+output 61 76 "possible" bool false
+end function
+function 77 document=931a5232d60d882e0717c0a572310322 symbol=62 "craft"
+input 63 78 "recipe" string ""
+output 64 79 "code" i64 0
+end function
+function 80 document=931a5232d60d882e0717c0a572310322 symbol=65 "set_quick"
+input 66 81 "slot" i64 0
+input 67 82 "item" string ""
+end function
+function 83 document=931a5232d60d882e0717c0a572310322 symbol=68 pure "quick_item"
+input 69 84 "slot" i64 0
+output 70 85 "item" string ""
+end function
+function 86 document=931a5232d60d882e0717c0a572310322 symbol=71 pure "quick_count"
+input 72 87 "slot" i64 0
+output 73 88 "count" i64 0
+end function
+function 89 document=931a5232d60d882e0717c0a572310322 symbol=74 "use_quick"
+input 75 90 "slot" i64 0
+output 76 91 "used" bool false
+end function
+function 92 document=931a5232d60d882e0717c0a572310322 symbol=538 "receive"
+input 539 93 "item" string ""
+input 540 94 "count" i64 0
+output 541 95 "taken" bool false
+end function
+function 96 document=931a5232d60d882e0717c0a572310322 symbol=542 "can_receive"
+input 543 97 "item" string ""
+input 544 98 "count" i64 0
+output 545 99 "possible" bool false
+end function
+function 100 document=931a5232d60d882e0717c0a572310322 symbol=546 "worn_item"
+input 547 101 "slot" string ""
+output 548 102 "item" string ""
+end function
+function 103 document=931a5232d60d882e0717c0a572310322 symbol=549 "icon_of"
+input 550 104 "item" string ""
+output 551 105 "path" string ""
+end function
+function 106 document=931a5232d60d882e0717c0a572310322 symbol=552 "item_color"
+input 553 107 "item" string ""
+output 554 108 "tint" color ( 0 0 0 1 )
+end function
+function 109 document=931a5232d60d882e0717c0a572310322 symbol=555 "sell_stored"
+input 556 110 "shop" object=8 none
+input 557 111 "index" i64 0
+input 558 112 "count" i64 0
+output 559 113 "code" i64 0
+end function
+function 114 document=931a5232d60d882e0717c0a572310322 symbol=564 "say"
+input 565 115 "key" string ""
+input 566 116 "item" string ""
+input 567 117 "count" i64 0
+end function
+function 118 document=931a5232d60d882e0717c0a572310322 symbol=568 "play"
+input 569 119 "sound" string ""
+end function
+function 120 document=931a5232d60d882e0717c0a572310322 symbol=570 "home_bag"
+input 571 121 "item" string ""
+output 572 122 "home" object=8 none
+end function
+function 464 document=931a5232d60d882e0717c0a572310322 symbol=573 "world_ref"
+output 574 465 "found" object=450 none
+end function
+function 123 document=931a5232d60d882e0717c0a572310322 symbol=575 "pay_gold"
+input 576 124 "delta" i64 0
+output 577 125 "code" i64 0
+end function
+function 126 document=931a5232d60d882e0717c0a572310322 symbol=578 "shift"
+input 579 127 "from" object=8 none
+input 580 128 "index" i64 0
+input 581 129 "count" i64 0
+input 582 130 "to" object=8 none
+input 583 131 "delta" i64 0
+output 584 132 "code" i64 0
+end function
+function 133 document=931a5232d60d882e0717c0a572310322 symbol=585 pure "held"
+input 586 134 "item" string ""
+output 587 135 "count" i64 0
+end function
+function 136 document=931a5232d60d882e0717c0a572310322 symbol=588 "free_key"
+input 589 137 "number" i64 0
+output 590 138 "key" string ""
+end function
+function 139 document=931a5232d60d882e0717c0a572310322 symbol=591 "drop"
+input 592 140 "item" string ""
+input 593 141 "count" i64 0
+input 594 142 "point" vector2 ( 0 0 )
+input 595 143 "death" bool false
+input 596 144 "armed" bool false
+end function
+function 145 document=931a5232d60d882e0717c0a572310322 symbol=597 "show_drop"
+input 865 398 "item" string ""
+input 866 399 "count" i64 0
+input 867 400 "point" vector2 ( 0 0 )
+input 868 401 "key" string ""
+input 869 402 "armed" bool false
+end function
+function 148 document=931a5232d60d882e0717c0a572310322 symbol=603 "respawn_drops"
+end function
+function 149 document=931a5232d60d882e0717c0a572310322 symbol=604 "expire_death_drops"
+end function
+function 150 document=931a5232d60d882e0717c0a572310322 symbol=605 "roll_loot"
+input 606 151 "table" string ""
+input 607 152 "point" vector2 ( 0 0 )
+end function
+function 153 document=931a5232d60d882e0717c0a572310322 symbol=608 "scatter"
+end function
+function 154 document=931a5232d60d882e0717c0a572310322 symbol=609 "strip"
+input 610 155 "slot" string ""
+end function
+function 156 document=931a5232d60d882e0717c0a572310322 symbol=611 "load_copy"
+end function
+function 157 document=931a5232d60d882e0717c0a572310322 symbol=612 "empty_bag"
+input 613 158 "target" object=8 none
+end function
+function 159 document=931a5232d60d882e0717c0a572310322 symbol=614 "frost_burst"
+end function
+function 160 document=931a5232d60d882e0717c0a572310322 symbol=615 "frost_hit"
+input 616 161 "victim" object=0 none
+end function
+function 162 document=931a5232d60d882e0717c0a572310322 symbol=617 "adopt"
+input 618 163 "node" object=0 none
+end function
+function 164 document=931a5232d60d882e0717c0a572310322 symbol=623 "on_items_changed"
+end function
+function 165 document=931a5232d60d882e0717c0a572310322 symbol=624 "on_attribute"
+input 625 166 "attribute" name ""
+input 626 167 "old" f64 0
+input 627 168 "new" f64 0
+input 628 169 "notice_" object=14 none
+end function
+function 170 document=931a5232d60d882e0717c0a572310322 symbol=629 "on_died"
+end function
+function 171 document=931a5232d60d882e0717c0a572310322 symbol=630 "on_node_added"
+input 631 172 "node" object=0 none
+end function
+function 173 document=931a5232d60d882e0717c0a572310322 symbol=632 "on_damaged"
+input 633 174 "physical" f64 0
+input 634 175 "elemental" f64 0
+input 635 176 "heavy" bool false
+input 636 177 "lethal" bool false
+end function
+function 466 document=931a5232d60d882e0717c0a572310322 symbol=637 "on_travel_asked"
+input 638 467 "destination" string ""
+input 639 468 "arrival" enum=451 none
+end function
+function 178 document=931a5232d60d882e0717c0a572310322 symbol=640 "on_travel_finished"
+input 641 179 "destination" string ""
+input 642 180 "arrived" bool false
+end function
+function 469 document=931a5232d60d882e0717c0a572310322 symbol=756 "tend"
+input 757 470 "lying" object=456 none
+input 758 471 "delta" f64 0
+end function
+function 247 document=931a5232d60d882e0717c0a572310322 symbol=767 "_physics_process"
+input 766 248 "delta" f64 0
+end function
+function 403 document=931a5232d60d882e0717c0a572310322 symbol=925 "unlearn"
+input 926 404 "index" i64 0
+input 927 405 "item" string ""
+output 928 406 "used" bool false
+end function
+signal 181 document=931a5232d60d882e0717c0a572310322 symbol=11 "changed"
+end signal
+signal 182 document=931a5232d60d882e0717c0a572310322 symbol=12 "quick_changed"
+end signal
+signal 183 document=931a5232d60d882e0717c0a572310322 symbol=13 "item_used"
+input 14 184 "item" string ""
+end signal
+signal 185 document=931a5232d60d882e0717c0a572310322 symbol=15 "notice"
+input 16 186 "text" string ""
+end signal
+signal 187 document=931a5232d60d882e0717c0a572310322 symbol=643 "picked"
+input 644 188 "item" string ""
+input 645 189 "count" i64 0
+end signal
+end import
+import 190 "ItemTip" document=ca59b83d4231c0a91da7c3444efe95f6 symbol=114 taken
+engine "Control"
+engine "CanvasItem"
+engine "Node"
+engine "Object"
+function 191 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=115 "laid_out"
+end function
+function 192 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=116 "show_item"
+input 117 193 "bag" object=8 none
+input 118 194 "index" i64 0
+input 119 195 "price" string ""
+input 120 196 "compare" string ""
+input 121 197 "anchor" rect2 ( 0 0 0 0 )
+input 406 249 "tint" color ( 0 0 0 1 )
+end function
+function 198 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=122 "hide_tip"
+end function
+end import
+import 256 "UiKit" document=ca59b83d4231c0a91da7c3444efe95f6 library taken
+function 257 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=75 "player_of"
+input 76 258 "from" object=0 none
+output 77 259 "player" object=0 none
+end function
+function 260 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=83 "say"
+input 84 261 "screen" object=0 none
+input 85 262 "text" string ""
+end function
+function 263 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=86 "trade_text"
+input 87 264 "from" object=0 none
+input 88 265 "code" i64 0
+output 89 266 "text" string ""
+end function
+function 267 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=90 "title_of"
+input 91 268 "from" object=0 none
+input 92 269 "item_name" string ""
+output 93 270 "title" string ""
+end function
+function 271 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=97 "alt_held"
+output 98 272 "held" bool false
+end function
+function 273 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=99 "close_screen"
+input 100 274 "from" object=0 none
+end function
+function 275 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=110 "cell_rect"
+input 111 276 "grid" object=7 none
+input 112 277 "index" i64 0
+output 113 278 "area" rect2 ( 0 0 0 0 )
+end function
+function 279 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=209 "kind_word"
+input 210 280 "from" object=0 none
+input 211 281 "kind" enum=250 none
+output 212 282 "word" string ""
+end function
+function 283 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=213 "compare_line"
+input 402 284 "from" object=0 none
+input 403 285 "service" object=22 none
+input 404 286 "item_name" string ""
+output 405 287 "line" string ""
+end function
+function 288 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=220 "price_line"
+input 221 289 "from" object=0 none
+input 222 290 "label" string ""
+input 223 291 "gold" i64 0
+output 224 292 "line" string ""
+end function
+function 407 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=416 "player_parts"
+input 417 408 "screen" object=0 none
+output 418 409 "player" object=0 none
+output 419 410 "bag" object=8 none
+output 420 411 "asc" object=9 none
+output 421 412 "service" object=22 none
+output 422 413 "found" bool false
+end function
+function 414 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=426 "make_tip"
+input 427 415 "screen" object=0 none
+output 428 416 "tip" object=190 none
+end function
+function 417 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=430 "focus_item"
+input 431 418 "tip" object=190 none
+input 432 419 "screen" object=0 none
+input 433 420 "service" object=22 none
+input 434 421 "held" object=8 none
+input 435 422 "index" i64 0
+input 436 423 "grid" object=7 none
+input 437 424 "buying" bool false
+input 438 425 "selling" bool false
+end function
+function 426 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=487 "mark_rarity"
+input 488 427 "target" object=1 none
+input 489 428 "item_name" name ""
+end function
+function 429 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=490 "ui_sound"
+input 491 430 "from" object=0 none
+input 492 431 "id" name ""
+end function
+function 432 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=575 "nav_sound"
+input 576 433 "from" object=0 none
+end function
+end import
+import 449 "DamagePipeline" document=14036bf0a87ab2920426d47544bd1ff6 symbol=70
+import 450 "WorldState" document=6e02c488f361775533de7740148d0b58 symbol=266
+import 456 "Pickup" document=31a74219837317a6ab6f307ba3c9456a symbol=33
+widget 240 "ShopLayout"
+node 1 root Control "Root"
+anchors 0 0 1 1
+on resized 218
+node 2 under=1 Panel "Dim"
+anchors 0 0 1 1
+variation "Dim"
+node 3 under=1 Panel "Window"
+offsets 30 16 930 524
+mouse ignore
+node 4 under=1 NinePatchRect "Frame"
+offsets 26 12 934 528
+texture "" "res://scenes/ui/frame.png"
+mouse ignore
+margins 56 56 56 56
+node 5 under=1 Label "Title"
+offsets 64 30 460 68
+text "Bob's Goods"
+variation "Title"
+node 6 under=1 Label "Gold"
+offsets 740 36 900 62
+node 7 under=1 Label "ShopTitle"
+offsets 60 80 400 104
+text "For sale"
+node 8 under=1 Label "BagTitle"
+offsets 540 80 800 104
+text "Your backpack"
+node 9 under=1 ItemGrid "Shop"
+offsets 60 108 500 372
+cell 44
+focus right 10
+focus bottom 11
+on focus_entered 438
+on focus_exited 227
+on mouse_exited 227
+on item_focused 223
+on item_activated 228
+node 10 under=1 ItemGrid "Grid"
+offsets 540 108 892 328
+cell 44
+focus left 9
+focus bottom 11
+on focus_entered 438
+on focus_exited 227
+on mouse_exited 227
+on item_focused 225
+on item_activated 230
+node 11 under=1 Button "Close"
+offsets 772 340 892 374
+text "Close"
+focus left 9
+focus top 10
+on focus_entered 438
+on pressed 222
+node 12 under=1 Panel "Deal"
+offsets 60 394 900 462
+hidden
+variation "TipPanel2"
+node 13 under=12 RichTextLabel "DealText"
+offsets 14 10 450 60
+mouse ignore
+focus_mode none
+node 14 under=12 Button "Less"
+offsets 462 14 506 54
+text "-"
+focus left 14
+focus top 14
+focus right 15
+focus bottom 14
+on focus_entered 438
+on pressed 236
+node 15 under=12 Button "More"
+offsets 512 14 556 54
+text "+"
+focus left 14
+focus top 15
+focus right 16
+focus bottom 15
+on focus_entered 438
+on pressed 237
+node 16 under=12 Button "Confirm"
+offsets 566 14 700 54
+text "Confirm"
+focus left 15
+focus top 16
+focus right 17
+focus bottom 16
+on focus_entered 438
+on pressed 238
+node 17 under=12 Button "Cancel"
+offsets 710 14 826 54
+text "Cancel"
+focus left 16
+focus top 17
+focus right 17
+focus bottom 17
+on focus_entered 438
+on pressed 439
+node 18 under=1 Label "Notice"
+offsets 60 476 900 504
+clip
+ids 18
+end widget
+table 301 "ItemInfo" of=293 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=322
+end table
+table 311 "Items" of=302 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=277
+end table
+table 321 "Menus" of=312 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=64
+end table
+native 0 class "Node"
+ancestor "Object"
+function 216 revision=10794396973797252549 virtual "_ready"
+end function
+function 349 revision=5540005163254110405 "add_child"
+input 346 346 "node" object=0 none required
+input 347 347 "force_readable_name" bool false optional
+input 348 348 "internal" enum=342 @343 optional
+end function
+function 357 revision=16982952530072454995 pure "get_node_or_null"
+input 355 355 "path" path ""
+output 356 356 "result" object=0 none
+end function
+function 359 revision=4813322188633476242 pure "get_tree"
+output 358 358 "result" object=10 none
+end function
+function 435 revision=16816771830551571194 virtual "_process"
+input 434 434 "delta" f64 0
+end function
+end native
+native 1 class "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 368 revision=7167197599170756736 "grab_focus"
+input 367 367 "hide_focus" bool false optional
+end function
+end native
+native 2 class "Label"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 377 revision=5191575881123329058 mutable "text" "get_text" "set_text" string ""
+end native
+native 3 class "Button"
+ancestor "BaseButton"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 4 class "RichTextLabel"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 387 revision=5191575881123329058 mutable "text" "get_text" "set_text" string ""
+end native
+native 5 class "TextureRect"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 6 class "Panel"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 7 script "ItemGrid" "" "" "Control"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 364 revision=6534784229888978573 "set_bag"
+input 363 363 "bag" object=8 none
+end function
+function 366 revision=2390181849480445999 "set_editable"
+input 365 365 "editable" bool false
+end function
+end native
+native 8 script "ItemBag" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 382 revision=10284952917040959815 pure "item_name"
+input 380 380 "index" i64 0
+output 381 381 "result" name ""
+end function
+function 385 revision=17182454313343519748 pure "item_units"
+input 383 383 "index" i64 0
+output 384 384 "result" i64 0
+end function
+end native
+native 9 script "AbilitySystemComponent" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 371 revision=4384967352864494274 pure "get_attribute"
+input 369 369 "name" name ""
+output 370 370 "result" f64 0
+end function
+end native
+native 10 class "SceneTree"
+ancestor "MainLoop"
+ancestor "Object"
+function 362 revision=4341465477243667072 "get_first_node_in_group"
+input 360 360 "group" name ""
+output 361 361 "result" object=0 none
+end function
+end native
+native 11 class counted "PackedScene"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+function 341 revision=10570345039749454118 "instantiate"
+input 339 339 "edit_state" enum=334 @335 optional
+output 340 340 "result" object=0 none
+end function
+end native
+native 12 class counted "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 13 class counted "Texture2D"
+ancestor "Texture"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+requires readonly "_get_height"
+requires readonly "_get_width"
+end native
+native 14 script counted "GasNotice" "" "" "RefCounted"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 322 singleton "ResourceLoader"
+ancestor "Object"
+function 333 revision=16506022907175941136 "load"
+input 329 329 "path" string ""
+input 330 330 "type_hint" string "" optional
+input 331 331 "cache_mode" enum=323 @325 optional
+output 332 332 "result" object=12 none
+end function
+end native
+native 350 class "Object"
+function 354 revision=16042628876366826087 pure "tr"
+input 351 351 "message" name ""
+input 352 352 "context" name "" optional
+output 353 353 "result" string ""
+end function
+end native
+native 372 builtin "String"
+function 376 revision=10387111195442801184 static "num"
+input 373 373 "number" f64 0
+input 374 374 "decimals" i64 -1 optional
+output 375 375 "result" string ""
+end function
+end native
+native 378 class "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 379 revision=11095226073150509194 mutable "visible" "is_visible" "set_visible" bool false
+end native
+native 388 utility "@GlobalScope"
+function 392 revision=5874825675744443737 pure static "maxi"
+input 389 389 "a" i64 0
+input 390 390 "b" i64 0
+output 391 391 "result" i64 0
+end function
+function 396 revision=3455077518061827847 pure static "mini"
+input 393 393 "a" i64 0
+input 394 394 "b" i64 0
+output 395 395 "result" i64 0
+end function
+end native
+native 440 singleton "Input"
+ancestor "Object"
+function 444 revision=10723485044623718590 pure "is_action_just_pressed"
+input 441 441 "action" name ""
+input 442 442 "exact_match" bool false optional
+output 443 443 "result" bool false
+end function
+end native
+native 445 class "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 446 class "Area2D"
+ancestor "CollisionObject2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 447 class counted "RandomNumberGenerator"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 448 class "AudioStreamPlayer"
+ancestor "Node"
+ancestor "Object"
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 4 "ShopScreen.close_action"
+counters nodes=3 edges=1 frames=0
+node 0 entry=205 character
+node 2 return=205 character with p204  string ""
+edge 1 0.next -> 2.enter
+layout
+place 0 80 120
+place 2 260 0
+end graph
+graph 3 "ShopScreen.can_cancel"
+counters nodes=7 edges=8 frames=0
+node 0 entry=203 character
+node 2 return=203 character with p202  bool true
+node 3 do:get-node:6 character with #0  path "Deal"
+node 4 do:error character with #0  string "UI: missing control Deal"
+node 5 get=379 character
+node 6 not character
+edge 2 3.false -> 4.enter
+edge 3 3.#0 -> 5.target
+edge 4 0.next -> 3.enter
+edge 5 3.next -> 2.enter
+edge 6 5.value -> 6.value
+edge 7 6.result -> 2.p202
+edge 8 4.next -> 2.enter
+layout
+place 0 80 120
+place 2 260 0
+place 3 260 100
+place 4 260 280
+place 5 480 200
+place 6 700 160
+end graph
+graph 2 "ShopScreen.screen_closed"
+counters nodes=3 edges=2 frames=0
+node 0 entry=201 character
+node 1 this:199 character
+node 2 call=429 character with p431  name "ui_close"
+edge 1 1.value -> 2.p430
+edge 2 0.next -> 2.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+end graph
+graph 1 "ShopScreen.screen_opened"
+counters nodes=64 edges=85 frames=0
+node 0 entry=200 character
+node 23 get=209 character
+node 24 connect=181:219 character
+node 25 get=209 character
+node 26 connect=185:220 character
+node 27 call=359 character
+node 28 call=362 character with p360  name "shop_keeper"
+node 29 valid:0 character
+node 30 branch character
+node 31 do:error character with #0  string "UI: no shop_keeper to trade with"
+node 32 call=357 character with p355  path "Bag"
+node 33 cast:0:8 character
+node 34 do:error character with #0  string "UI: not found: shop keeper Bag"
+node 35 set=211 character
+node 36 get=211 character
+node 37 get=209 character
+node 38 call=56 character
+node 39 get=211 character
+node 40 do:get-node:7 character with #0  path "Shop"
+node 41 do:error character with #0  string "UI: missing control Shop"
+node 42 call=364 character
+node 43 call=366 character with p365  bool false
+node 44 get=208 character
+node 45 do:get-node:7 character with #0  path "Grid"
+node 46 do:error character with #0  string "UI: missing control Grid"
+node 47 call=364 character
+node 48 call=366 character with p365  bool false
+node 49 call=219 character
+node 50 do:get-node:7 character with #0  path "Shop"
+node 51 do:error character with #0  string "UI: missing control Shop"
+node 52 call=368 character with p367  bool false
+node 53 call=407 character
+node 54 this:199 character
+node 55 set=207 character
+node 56 set=208 character
+node 57 set=210 character
+node 58 set=209 character
+node 59 branch character
+node 60 this:199 character
+node 61 call=429 character with p431  name "ui_open"
+node 62 call=426 character
+node 63 call=426 character
+edge 15 24.next -> 26.enter
+edge 16 26.next -> 28.enter
+edge 17 28.next -> 30.enter
+edge 18 30.false -> 31.enter
+edge 19 30.true -> 33.enter
+edge 20 33.false -> 34.enter
+edge 21 33.next -> 35.enter
+edge 22 35.next -> 38.enter
+edge 23 38.next -> 40.enter
+edge 24 40.false -> 41.enter
+edge 25 40.next -> 42.enter
+edge 26 42.next -> 43.enter
+edge 27 43.next -> 45.enter
+edge 28 45.false -> 46.enter
+edge 29 45.next -> 47.enter
+edge 30 47.next -> 48.enter
+edge 32 49.next -> 50.enter
+edge 33 50.false -> 51.enter
+edge 34 50.next -> 52.enter
+edge 48 23.value -> 24.target
+edge 49 25.value -> 26.target
+edge 50 27.p358 -> 28.target
+edge 51 28.p361 -> 29.value
+edge 52 29.result -> 30.condition
+edge 53 28.p361 -> 32.target
+edge 54 32.p356 -> 33.value
+edge 55 33.result -> 35.value
+edge 56 36.value -> 38.p57
+edge 57 37.value -> 38.target
+edge 58 39.value -> 42.p363
+edge 59 40.#0 -> 42.target
+edge 60 40.#0 -> 43.target
+edge 61 44.value -> 47.p363
+edge 62 45.#0 -> 47.target
+edge 63 45.#0 -> 48.target
+edge 64 50.#0 -> 52.target
+edge 66 54.value -> 53.p408
+edge 67 53.next -> 55.enter
+edge 68 53.p409 -> 55.value
+edge 69 55.next -> 56.enter
+edge 70 53.p410 -> 56.value
+edge 71 56.next -> 57.enter
+edge 72 53.p411 -> 57.value
+edge 73 57.next -> 58.enter
+edge 74 53.p412 -> 58.value
+edge 75 58.next -> 59.enter
+edge 76 53.p413 -> 59.condition
+edge 77 59.true -> 24.enter
+edge 78 60.value -> 61.p430
+edge 79 0.next -> 61.enter
+edge 80 61.next -> 53.enter
+edge 81 45.#0 -> 63.p427
+edge 82 40.#0 -> 62.p427
+edge 83 62.next -> 63.enter
+edge 84 48.next -> 62.enter
+edge 85 63.next -> 49.enter
+layout
+place 0 80 120
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 33 1300 720
+place 34 1560 720
+place 35 1820 720
+place 36 260 900
+place 37 520 900
+place 38 780 900
+place 39 1040 900
+place 40 1300 900
+place 41 1560 900
+place 42 1820 900
+place 43 260 1080
+place 44 520 1080
+place 45 780 1080
+place 46 1040 1080
+place 47 1300 1080
+place 48 1560 1080
+place 49 1820 1080
+place 50 260 1260
+place 51 520 1260
+place 52 780 1260
+place 53 600 700
+place 54 600 900
+place 55 600 900
+place 56 600 900
+place 57 600 900
+place 58 600 900
+place 59 600 900
+place 60 0 0
+place 61 0 0
+place 62 0 0
+place 63 0 0
+end graph
+graph 5 "ShopScreen._ready"
+counters nodes=15 edges=21 frames=0
+node 0 entry=217 character
+node 12 call=414 character
+node 13 this:199 character
+node 14 set=206 character
+edge 18 0.next -> 12.enter
+edge 19 13.value -> 12.p415
+edge 20 12.next -> 14.enter
+edge 21 12.p416 -> 14.value
+layout
+place 0 80 120
+place 12 600 700
+place 13 600 900
+place 14 600 900
+end graph
+graph 6 "ShopScreen.laid_out"
+counters nodes=1 edges=0 frames=0
+node 0 entry=218 character
+layout
+place 0 80 120
+end graph
+graph 7 "ShopScreen.refresh"
+counters nodes=33 edges=35 frames=0
+node 0 entry=219 character
+node 1 get=210 character
+node 2 call=371 character with p369  name "Gold"
+node 3 call=376 character with p374  i64 0
+node 4 call=354 character with p351  name "Gold" with p352  name ""
+node 5 concatenate:string character with right  string ": "
+node 6 concatenate:string character
+node 7 do:get-node:2 character with #0  path "Gold"
+node 8 do:error character with #0  string "UI: missing control Gold"
+node 9 set=377 character
+node 10 do:get-node:6 character with #0  path "Deal"
+node 11 do:error character with #0  string "UI: missing control Deal"
+node 12 get=379 character
+node 13 branch character
+node 14 return=219 character
+node 15 get=214 character
+node 16 branch character
+node 17 get=211 character
+node 18 get=212 character
+node 19 call=382 character
+node 20 show:name character
+node 21 get=215 character
+node 22 same:string character
+node 23 branch character
+node 24 call=239 character
+node 25 get=208 character
+node 26 get=212 character
+node 27 call=382 character
+node 28 show:name character
+node 29 get=215 character
+node 30 same:string character
+node 31 branch character
+node 32 call=239 character
+edge 1 0.next -> 3.enter
+edge 2 3.next -> 7.enter
+edge 3 7.false -> 8.enter
+edge 4 7.next -> 9.enter
+edge 5 9.next -> 10.enter
+edge 6 10.false -> 11.enter
+edge 7 10.next -> 13.enter
+edge 8 13.false -> 14.enter
+edge 9 13.true -> 16.enter
+edge 10 16.true -> 23.enter
+edge 11 23.false -> 24.enter
+edge 12 16.false -> 31.enter
+edge 13 31.false -> 32.enter
+edge 14 1.value -> 2.target
+edge 15 2.p370 -> 3.p373
+edge 16 4.p353 -> 5.left
+edge 17 5.result -> 6.left
+edge 18 3.p375 -> 6.right
+edge 19 6.result -> 9.value
+edge 20 7.#0 -> 9.target
+edge 21 10.#0 -> 12.target
+edge 22 12.value -> 13.condition
+edge 23 15.value -> 16.condition
+edge 24 18.value -> 19.p380
+edge 25 17.value -> 19.target
+edge 26 19.p381 -> 20.value
+edge 27 20.result -> 22.left
+edge 28 21.value -> 22.right
+edge 29 22.result -> 23.condition
+edge 30 26.value -> 27.p380
+edge 31 25.value -> 27.target
+edge 32 27.p381 -> 28.value
+edge 33 28.result -> 30.left
+edge 34 29.value -> 30.right
+edge 35 30.result -> 31.condition
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+end graph
+graph 8 "ShopScreen.on_notice"
+counters nodes=5 edges=5 frames=0
+node 0 entry=220 character
+node 1 to-name:string character
+node 2 call=354 character with p352  name ""
+node 3 this:199 character
+node 4 call=260 character
+edge 1 0.next -> 4.enter
+edge 2 0.p221 -> 1.value
+edge 3 1.result -> 2.p351
+edge 4 3.value -> 4.p261
+edge 5 2.p353 -> 4.p262
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+end graph
+graph 9 "ShopScreen.close"
+counters nodes=3 edges=2 frames=0
+node 0 entry=222 character
+node 1 this:199 character
+node 2 call=273 character
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.p274
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+end graph
+graph 10 "ShopScreen.shop_focused"
+counters nodes=40 edges=57 frames=0
+node 0 entry=223 character
+node 1 do:get-node:6 character with #0  path "Deal"
+node 2 do:error character with #0  string "UI: missing control Deal"
+node 3 get=379 character
+node 4 branch character
+node 5 return=223 character
+node 31 call=417 character with p424  bool true
+node 32 get=211 character
+node 33 get=206 character
+node 34 get=209 character
+node 35 this:199 character
+node 36 do:get-node:7 character with #0  path "Shop"
+node 37 do:error character with #0  string "UI: missing control Shop"
+node 38 this:199 character
+node 39 call=432 character
+edge 1 0.next -> 1.enter
+edge 2 1.false -> 2.enter
+edge 3 1.next -> 4.enter
+edge 4 4.true -> 5.enter
+edge 14 1.#0 -> 3.target
+edge 15 3.value -> 4.condition
+edge 47 36.next -> 31.enter
+edge 48 36.false -> 37.enter
+edge 49 33.value -> 31.p418
+edge 50 35.value -> 31.p419
+edge 51 34.value -> 31.p420
+edge 52 32.value -> 31.p421
+edge 53 0.p224 -> 31.p422
+edge 54 36.#0 -> 31.p423
+edge 55 38.value -> 39.p433
+edge 56 4.false -> 39.enter
+edge 57 39.next -> 36.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 31 600 700
+place 32 600 900
+place 33 600 900
+place 34 600 900
+place 35 600 900
+place 36 600 900
+place 37 600 900
+place 38 1200 420
+place 39 1200 300
+end graph
+graph 11 "ShopScreen.bag_focused"
+counters nodes=40 edges=57 frames=0
+node 0 entry=225 character
+node 1 do:get-node:6 character with #0  path "Deal"
+node 2 do:error character with #0  string "UI: missing control Deal"
+node 3 get=379 character
+node 4 branch character
+node 5 return=225 character
+node 31 call=417 character with p425  bool true
+node 32 get=208 character
+node 33 get=206 character
+node 34 get=209 character
+node 35 this:199 character
+node 36 do:get-node:7 character with #0  path "Grid"
+node 37 do:error character with #0  string "UI: missing control Grid"
+node 38 this:199 character
+node 39 call=432 character
+edge 1 0.next -> 1.enter
+edge 2 1.false -> 2.enter
+edge 3 1.next -> 4.enter
+edge 4 4.true -> 5.enter
+edge 14 1.#0 -> 3.target
+edge 15 3.value -> 4.condition
+edge 47 36.next -> 31.enter
+edge 48 36.false -> 37.enter
+edge 49 33.value -> 31.p418
+edge 50 35.value -> 31.p419
+edge 51 34.value -> 31.p420
+edge 52 32.value -> 31.p421
+edge 53 0.p226 -> 31.p422
+edge 54 36.#0 -> 31.p423
+edge 55 38.value -> 39.p433
+edge 56 4.false -> 39.enter
+edge 57 39.next -> 36.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 31 600 700
+place 32 600 900
+place 33 600 900
+place 34 600 900
+place 35 600 900
+place 36 600 900
+place 37 600 900
+place 38 1200 420
+place 39 1200 300
+end graph
+graph 12 "ShopScreen.left_grid"
+counters nodes=3 edges=2 frames=0
+node 0 entry=227 character
+node 1 get=206 character
+node 2 call=198 character
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+end graph
+graph 13 "ShopScreen.shop_activated"
+counters nodes=2 edges=2 frames=0
+node 0 entry=228 character
+node 1 call=232 character with p234  bool true
+edge 1 0.next -> 1.enter
+edge 2 0.p229 -> 1.p233
+layout
+place 0 80 120
+place 1 260 0
+end graph
+graph 14 "ShopScreen.bag_activated"
+counters nodes=2 edges=2 frames=0
+node 0 entry=230 character
+node 1 call=232 character with p234  bool false
+edge 1 0.next -> 1.enter
+edge 2 0.p231 -> 1.p233
+layout
+place 0 80 120
+place 1 260 0
+end graph
+graph 15 "ShopScreen.ask"
+counters nodes=50 edges=68 frames=0
+node 0 entry=232 character
+node 1 branch character
+node 2 get=211 character
+node 3 call=382 character
+node 4 show:name character
+node 5 same:string character with right  string ""
+node 6 branch character
+node 7 return=232 character
+node 8 call=385 character
+node 9 call=271 character
+node 10 select:i64 character with false  i64 1
+node 11 set=213 character
+node 12 set=212 character
+node 13 set=214 character
+node 14 set=215 character
+node 15 get=206 character
+node 16 call=198 character
+node 17 do:get-node:6 character with #0  path "Deal"
+node 18 do:error character with #0  string "UI: missing control Deal"
+node 19 set=379 character with value  bool true
+node 20 call=235 character
+node 21 do:get-node:3 character with #0  path "Deal/Confirm"
+node 22 do:error character with #0  string "UI: missing control Deal/Confirm"
+node 23 call=368 character with p367  bool false
+node 24 get=208 character
+node 25 call=382 character
+node 26 show:name character
+node 27 same:string character with right  string ""
+node 28 branch character
+node 29 return=232 character
+node 30 call=385 character
+node 31 call=271 character
+node 32 select:i64 character with false  i64 1
+node 33 set=213 character
+node 34 set=212 character
+node 35 set=214 character
+node 36 set=215 character
+node 37 get=206 character
+node 38 call=198 character
+node 39 do:get-node:6 character with #0  path "Deal"
+node 40 do:error character with #0  string "UI: missing control Deal"
+node 41 set=379 character with value  bool true
+node 42 call=235 character
+node 43 do:get-node:3 character with #0  path "Deal/Confirm"
+node 44 do:error character with #0  string "UI: missing control Deal/Confirm"
+node 45 call=368 character with p367  bool false
+node 46 this:199 character
+node 47 call=429 character with p431  name "ui_confirm"
+node 48 this:199 character
+node 49 call=429 character with p431  name "ui_confirm"
+edge 1 0.next -> 1.enter
+edge 2 1.true -> 6.enter
+edge 3 6.true -> 7.enter
+edge 4 6.false -> 9.enter
+edge 5 9.next -> 11.enter
+edge 6 11.next -> 12.enter
+edge 7 12.next -> 13.enter
+edge 8 13.next -> 14.enter
+edge 9 14.next -> 16.enter
+edge 10 16.next -> 17.enter
+edge 11 17.false -> 18.enter
+edge 12 17.next -> 19.enter
+edge 13 19.next -> 20.enter
+edge 14 20.next -> 21.enter
+edge 15 21.false -> 22.enter
+edge 16 21.next -> 23.enter
+edge 17 1.false -> 28.enter
+edge 18 28.true -> 29.enter
+edge 19 28.false -> 31.enter
+edge 20 31.next -> 33.enter
+edge 21 33.next -> 34.enter
+edge 22 34.next -> 35.enter
+edge 23 35.next -> 36.enter
+edge 24 36.next -> 38.enter
+edge 25 38.next -> 39.enter
+edge 26 39.false -> 40.enter
+edge 27 39.next -> 41.enter
+edge 28 41.next -> 42.enter
+edge 29 42.next -> 43.enter
+edge 30 43.false -> 44.enter
+edge 31 43.next -> 45.enter
+edge 32 0.p234 -> 1.condition
+edge 33 0.p233 -> 3.p380
+edge 34 2.value -> 3.target
+edge 35 3.p381 -> 4.value
+edge 36 4.result -> 5.left
+edge 37 5.result -> 6.condition
+edge 38 0.p233 -> 8.p383
+edge 39 2.value -> 8.target
+edge 40 9.p272 -> 10.condition
+edge 41 8.p384 -> 10.true
+edge 42 10.result -> 11.value
+edge 43 0.p233 -> 12.value
+edge 44 0.p234 -> 13.value
+edge 45 4.result -> 14.value
+edge 46 15.value -> 16.target
+edge 47 17.#0 -> 19.target
+edge 48 21.#0 -> 23.target
+edge 49 0.p233 -> 25.p380
+edge 50 24.value -> 25.target
+edge 51 25.p381 -> 26.value
+edge 52 26.result -> 27.left
+edge 53 27.result -> 28.condition
+edge 54 0.p233 -> 30.p383
+edge 55 24.value -> 30.target
+edge 56 31.p272 -> 32.condition
+edge 57 30.p384 -> 32.true
+edge 58 32.result -> 33.value
+edge 59 0.p233 -> 34.value
+edge 60 0.p234 -> 35.value
+edge 61 26.result -> 36.value
+edge 62 37.value -> 38.target
+edge 63 39.#0 -> 41.target
+edge 64 43.#0 -> 45.target
+edge 65 46.value -> 47.p430
+edge 66 23.next -> 47.enter
+edge 67 48.value -> 49.p430
+edge 68 45.next -> 49.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 33 1300 720
+place 34 1560 720
+place 35 1820 720
+place 36 260 900
+place 37 520 900
+place 38 780 900
+place 39 1040 900
+place 40 1300 900
+place 41 1560 900
+place 42 1820 900
+place 43 260 1080
+place 44 520 1080
+place 45 780 1080
+place 46 1500 -80
+place 47 1500 -200
+place 48 1500 320
+place 49 1500 200
+end graph
+graph 16 "ShopScreen.show_deal"
+counters nodes=37 edges=45 frames=0
+node 0 entry=235 character
+node 1 get=215 character
+node 2 get=214 character
+node 3 branch character
+node 4 get=209 character
+node 5 call=50 character
+node 6 set=386 character
+node 7 get=209 character
+node 8 call=53 character
+node 9 set=386 character
+node 10 get=213 character
+node 11 get=386 character
+node 12 multiply-i64 character
+node 13 call=354 character with p351  name "Buy" with p352  name ""
+node 14 call=354 character with p351  name "Sell" with p352  name ""
+node 15 select:string character
+node 16 this:199 character
+node 17 call=267 character
+node 18 show:i64 character
+node 19 show:i64 character
+node 20 call=354 character with p351  name "Gold" with p352  name ""
+node 21 concatenate:string character with right  string " "
+node 22 concatenate:string character
+node 23 concatenate:string character with right  string " x"
+node 24 concatenate:string character
+node 25 concatenate:string character with right  string ": "
+node 26 concatenate:string character
+node 27 concatenate:string character with right  string " "
+node 28 concatenate:string character
+node 29 do:get-node:4 character with #0  path "Deal/DealText"
+node 30 do:error character with #0  string "UI: missing control Deal/DealText"
+node 31 set=387 character
+node 32 do:get-node:6 character with #0  path "Deal"
+node 33 do:error character with #0  string "UI: missing control Deal"
+node 34 get=379 character
+node 35 to-name:string character
+node 36 call=426 character
+edge 1 0.next -> 3.enter
+edge 2 3.true -> 6.enter
+edge 3 3.false -> 9.enter
+edge 4 6.next -> 17.enter
+edge 5 9.next -> 17.enter
+edge 6 17.next -> 29.enter
+edge 7 29.false -> 30.enter
+edge 8 29.next -> 31.enter
+edge 9 2.value -> 3.condition
+edge 10 1.value -> 5.p51
+edge 11 4.value -> 5.target
+edge 12 5.p52 -> 6.value
+edge 13 1.value -> 8.p54
+edge 14 7.value -> 8.target
+edge 15 8.p55 -> 9.value
+edge 16 11.value -> 12.left
+edge 17 10.value -> 12.right
+edge 18 2.value -> 15.condition
+edge 19 13.p353 -> 15.true
+edge 20 14.p353 -> 15.false
+edge 21 16.value -> 17.p268
+edge 22 1.value -> 17.p269
+edge 23 10.value -> 18.value
+edge 24 12.result -> 19.value
+edge 25 15.result -> 21.left
+edge 26 21.result -> 22.left
+edge 27 17.p270 -> 22.right
+edge 28 22.result -> 23.left
+edge 29 23.result -> 24.left
+edge 30 18.result -> 24.right
+edge 31 24.result -> 25.left
+edge 32 25.result -> 26.left
+edge 33 19.result -> 26.right
+edge 34 26.result -> 27.left
+edge 35 27.result -> 28.left
+edge 36 20.p353 -> 28.right
+edge 37 28.result -> 31.value
+edge 38 29.#0 -> 31.target
+edge 39 32.false -> 33.enter
+edge 40 32.#0 -> 34.target
+edge 41 31.next -> 32.enter
+edge 42 1.value -> 35.value
+edge 43 32.next -> 36.enter
+edge 44 32.#0 -> 36.p427
+edge 45 35.result -> 36.p428
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 900 300
+place 33 900 480
+place 34 1120 400
+place 35 1100 500
+place 36 1360 300
+end graph
+graph 17 "ShopScreen.less"
+counters nodes=8 edges=8 frames=0
+node 0 entry=236 character
+node 1 get=213 character
+node 2 subtract-i64 character with right  i64 1
+node 3 call=392 character with p390  i64 1
+node 4 set=213 character
+node 5 call=235 character
+node 6 this:199 character
+node 7 call=429 character with p431  name "ui_confirm"
+edge 2 4.next -> 5.enter
+edge 3 1.value -> 2.left
+edge 4 2.result -> 3.p389
+edge 5 3.p391 -> 4.value
+edge 6 6.value -> 7.p430
+edge 7 0.next -> 7.enter
+edge 8 7.next -> 4.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 250 -80
+place 7 250 -200
+end graph
+graph 18 "ShopScreen.more"
+counters nodes=20 edges=21 frames=0
+node 0 entry=237 character
+node 1 get=214 character
+node 2 branch character
+node 3 get=211 character
+node 4 get=212 character
+node 5 call=385 character
+node 6 get=213 character
+node 7 add-i64 character with right  i64 1
+node 8 call=396 character
+node 9 set=213 character
+node 10 get=208 character
+node 11 get=212 character
+node 12 call=385 character
+node 13 get=213 character
+node 14 add-i64 character with right  i64 1
+node 15 call=396 character
+node 16 set=213 character
+node 17 call=235 character
+node 18 this:199 character
+node 19 call=429 character with p431  name "ui_confirm"
+edge 2 2.true -> 9.enter
+edge 3 2.false -> 16.enter
+edge 4 9.next -> 17.enter
+edge 5 16.next -> 17.enter
+edge 6 1.value -> 2.condition
+edge 7 4.value -> 5.p383
+edge 8 3.value -> 5.target
+edge 9 6.value -> 7.left
+edge 10 7.result -> 8.p393
+edge 11 5.p384 -> 8.p394
+edge 12 8.p395 -> 9.value
+edge 13 11.value -> 12.p383
+edge 14 10.value -> 12.target
+edge 15 13.value -> 14.left
+edge 16 14.result -> 15.p393
+edge 17 12.p384 -> 15.p394
+edge 18 15.p395 -> 16.value
+edge 19 18.value -> 19.p430
+edge 20 0.next -> 19.enter
+edge 21 19.next -> 2.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 250 -80
+place 19 250 -200
+end graph
+graph 19 "ShopScreen.confirm"
+counters nodes=49 edges=54 frames=0
+node 0 entry=238 character
+node 1 get=214 character
+node 2 branch character
+node 3 get=211 character
+node 4 get=212 character
+node 5 call=382 character
+node 6 show:name character
+node 7 get=215 character
+node 8 same:string character
+node 9 branch character
+node 10 call=239 character
+node 11 return=238 character
+node 12 get=208 character
+node 13 get=212 character
+node 14 call=382 character
+node 15 show:name character
+node 16 get=215 character
+node 17 same:string character
+node 18 branch character
+node 19 call=239 character
+node 20 return=238 character
+node 21 get=214 character
+node 22 branch character
+node 23 get=211 character
+node 24 get=212 character
+node 25 get=213 character
+node 26 get=209 character
+node 27 call=58 character
+node 28 set=397 character
+node 29 get=211 character
+node 30 get=212 character
+node 31 get=213 character
+node 32 get=209 character
+node 33 call=63 character
+node 34 set=397 character
+node 35 this:199 character
+node 36 get=397 character
+node 37 call=263 character
+node 38 this:199 character
+node 39 call=260 character
+node 40 call=239 character
+node 41 call=219 character
+node 42 this:199 character
+node 43 call=429 character
+node 44 get=397 character
+node 45 relate:equal:i64 character with right  i64 0
+node 46 select:name character with true  name "buy" with false  name "sell"
+node 47 select:name character with false  name "ui_denied"
+node 48 get=214 character
+edge 1 0.next -> 2.enter
+edge 2 2.true -> 9.enter
+edge 3 9.false -> 10.enter
+edge 4 10.next -> 11.enter
+edge 5 2.false -> 18.enter
+edge 6 18.false -> 19.enter
+edge 7 19.next -> 20.enter
+edge 8 9.true -> 22.enter
+edge 9 18.true -> 22.enter
+edge 10 22.true -> 27.enter
+edge 11 27.next -> 28.enter
+edge 12 22.false -> 33.enter
+edge 13 33.next -> 34.enter
+edge 14 28.next -> 37.enter
+edge 15 34.next -> 37.enter
+edge 16 37.next -> 39.enter
+edge 18 40.next -> 41.enter
+edge 19 1.value -> 2.condition
+edge 20 4.value -> 5.p380
+edge 21 3.value -> 5.target
+edge 22 5.p381 -> 6.value
+edge 23 6.result -> 8.left
+edge 24 7.value -> 8.right
+edge 25 8.result -> 9.condition
+edge 26 13.value -> 14.p380
+edge 27 12.value -> 14.target
+edge 28 14.p381 -> 15.value
+edge 29 15.result -> 17.left
+edge 30 16.value -> 17.right
+edge 31 17.result -> 18.condition
+edge 32 21.value -> 22.condition
+edge 33 23.value -> 27.p59
+edge 34 24.value -> 27.p60
+edge 35 25.value -> 27.p61
+edge 36 26.value -> 27.target
+edge 37 27.p62 -> 28.value
+edge 38 29.value -> 33.p64
+edge 39 30.value -> 33.p65
+edge 40 31.value -> 33.p66
+edge 41 32.value -> 33.target
+edge 42 33.p67 -> 34.value
+edge 43 35.value -> 37.p264
+edge 44 36.value -> 37.p265
+edge 45 38.value -> 39.p261
+edge 46 37.p266 -> 39.p262
+edge 47 44.value -> 45.left
+edge 48 48.value -> 46.condition
+edge 49 45.result -> 47.condition
+edge 50 46.result -> 47.true
+edge 51 47.result -> 43.p431
+edge 52 42.value -> 43.p430
+edge 53 39.next -> 43.enter
+edge 54 43.next -> 40.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 33 1300 720
+place 34 1560 720
+place 35 1820 720
+place 36 260 900
+place 37 520 900
+place 38 780 900
+place 39 1040 900
+place 40 1300 900
+place 41 1560 900
+place 42 0 0
+place 43 0 0
+place 44 0 0
+place 45 0 0
+place 46 0 0
+place 47 0 0
+place 48 0 0
+end graph
+graph 20 "ShopScreen.cancel_deal"
+counters nodes=14 edges=14 frames=0
+node 0 entry=239 character
+node 1 do:get-node:6 character with #0  path "Deal"
+node 2 do:error character with #0  string "UI: missing control Deal"
+node 3 set=379 character with value  bool false
+node 4 get=214 character
+node 5 branch character
+node 6 get=211 character
+node 7 do:get-node:7 character with #0  path "Shop"
+node 8 do:error character with #0  string "UI: missing control Shop"
+node 9 call=368 character with p367  bool false
+node 10 get=208 character
+node 11 do:get-node:7 character with #0  path "Grid"
+node 12 do:error character with #0  string "UI: missing control Grid"
+node 13 call=368 character with p367  bool false
+edge 1 0.next -> 1.enter
+edge 2 1.false -> 2.enter
+edge 3 1.next -> 3.enter
+edge 4 3.next -> 5.enter
+edge 5 5.true -> 7.enter
+edge 6 7.false -> 8.enter
+edge 7 7.next -> 9.enter
+edge 8 5.false -> 11.enter
+edge 9 11.false -> 12.enter
+edge 10 11.next -> 13.enter
+edge 11 1.#0 -> 3.target
+edge 12 4.value -> 5.condition
+edge 13 7.#0 -> 9.target
+edge 14 11.#0 -> 13.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+end graph
+graph 21 "ShopScreen._process"
+counters nodes=10 edges=10 frames=0
+node 0 entry=437 character
+node 1 call=444 character with p441  name "ui_cancel"
+node 2 call=444 character with p441  name "pause"
+node 3 or character
+node 4 branch character
+node 5 do:get-node:6 character with #0  path "Deal"
+node 6 do:error character with #0  string "UI: missing control Deal"
+node 7 get=379 character
+node 8 branch character
+node 9 call=439 character
+edge 1 1.p443 -> 3.left
+edge 2 2.p443 -> 3.right
+edge 3 0.next -> 4.enter
+edge 4 3.result -> 4.condition
+edge 5 5.false -> 6.enter
+edge 6 5.#0 -> 7.target
+edge 7 4.true -> 5.enter
+edge 8 5.next -> 8.enter
+edge 9 7.value -> 8.condition
+edge 10 8.true -> 9.enter
+layout
+place 0 80 120
+place 1 200 150
+place 2 200 280
+place 3 440 200
+place 4 640 0
+place 5 860 0
+place 6 860 180
+place 7 1080 100
+place 8 1300 0
+place 9 1520 0
+end graph
+graph 22 "ShopScreen.moved"
+counters nodes=3 edges=2 frames=0
+node 0 entry=438 character
+node 1 this:199 character
+node 2 call=432 character
+edge 1 1.value -> 2.p433
+edge 2 0.next -> 2.enter
+layout
+place 0 80 120
+place 1 200 160
+place 2 440 0
+end graph
+graph 23 "ShopScreen.back_deal"
+counters nodes=4 edges=3 frames=0
+node 0 entry=439 character
+node 1 this:199 character
+node 2 call=429 character with p431  name "ui_cancel"
+node 3 call=239 character
+edge 1 1.value -> 2.p430
+edge 2 0.next -> 2.enter
+edge 3 2.next -> 3.enter
+layout
+place 0 80 120
+place 1 200 160
+place 2 440 0
+place 3 700 0
+end graph
+end document

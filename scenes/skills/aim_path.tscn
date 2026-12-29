@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[node name="AimPath" type="Line2D"]
+z_index = 6
+width = 2.0
+default_color = Color(1, 1, 1, 0.55)

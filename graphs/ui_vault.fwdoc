@@ -1,0 +1,1506 @@
+frameworks-document 20
+catalog core 1
+document 2089a73a5e304e4a8565809bdf6076a0
+graphs next=26
+symbols next=484
+library "UiVault"
+variable 206 class=199 mutable "tip" object=190 null
+variable 207 class=199 mutable "player" object=0 null
+variable 208 class=199 mutable "bag" object=8 null
+variable 209 class=199 mutable "service" object=22 null
+variable 210 class=199 mutable "asc" object=9 null
+variable 211 class=199 mutable "stash" object=8 null
+variable 212 class=199 mutable "storage" object=8 null
+variable 213 class=199 mutable "vault" object=8 null
+variable 352 class=199 mutable "on_stash" bool false
+variable 438 class=199 mutable "asked" bool false
+function 200 graph=1 owner=199
+end function
+function 201 graph=2 owner=199
+end function
+function 203 graph=3 owner=199
+output 202 "can" bool false
+end function
+function 205 graph=4 owner=199
+output 204 "action" string ""
+end function
+function 215 graph=5 owner=199 overrides=214
+end function
+function 216 graph=6 owner=199
+end function
+function 217 graph=7 owner=199
+end function
+function 218 graph=8 owner=199
+input 219 "text" string ""
+end function
+function 220 graph=9 owner=199
+end function
+function 221 graph=10 owner=199
+end function
+function 222 graph=11 owner=199
+end function
+function 223 graph=12 owner=199
+end function
+function 224 graph=13 owner=199
+input 225 "index" i64 0
+end function
+function 226 graph=14 owner=199
+input 227 "index" i64 0
+end function
+function 228 graph=15 owner=199
+end function
+function 229 graph=16 owner=199
+input 230 "index" i64 0
+end function
+function 231 graph=17 owner=199
+input 232 "index" i64 0
+end function
+function 233 graph=18 owner=199
+input 234 "source" object=8 none
+input 235 "index" i64 0
+input 236 "destination" object=8 none
+end function
+function 433 graph=19 owner=199 overrides=431
+input 432 "event" object=429 none
+end function
+function 437 graph=20 owner=199 overrides=435
+input 436 "delta" f64 0
+end function
+function 439 graph=21 owner=199
+end function
+function 440 graph=22 owner=199
+end function
+function 441 graph=23 owner=199
+end function
+function 442 graph=24 owner=199
+input 443 "index" i64 0
+end function
+function 444 graph=25 owner=199
+input 445 "index" i64 0
+end function
+struct 290 "ItemInfoRow" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=314
+field 291 "Kind" enum=247 none origin=315
+field 292 "Title" string "" origin=316
+field 293 "Description" string "" origin=317
+field 294 "Price" i64 0 origin=318
+field 295 "Rarity" i64 0 origin=319
+field 296 "MaxChance" f64 0 origin=320
+field 297 "UniqueTag" string "" origin=321
+end struct
+struct 299 "Item" document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=268
+field 300 "Width" i64 1 origin=269
+field 301 "Height" i64 1 origin=270
+field 302 "Mass" i64 0 origin=271
+field 303 "MaxStack" i64 1 origin=272
+field 304 "Slots" i64 0 origin=273
+field 305 "Fills" i64 0 origin=274
+field 306 "State" list:i64 [ ] origin=275
+field 307 "Icon" string "" origin=276
+end struct
+struct 309 "MenuRow" document=ca59b83d4231c0a91da7c3444efe95f6 symbol=55
+field 310 "inventory" string "" origin=56
+field 311 "shop" string "" origin=57
+field 312 "storage" string "" origin=58
+field 313 "craft" string "" origin=59
+field 314 "tip" string "" origin=60
+field 315 "tip_gap" f64 0 origin=61
+field 316 "edge" f64 0 origin=62
+field 317 "portal_item" string "" origin=63
+end struct
+enum 247 "ItemType" next=5 document=65369ea0dc2fb1da697105d5dba04d94 symbol=5
+case 248 0 "Material" origin=6
+case 249 1 "Weapon" origin=7
+case 250 2 "Armor" origin=8
+case 251 3 "Trinket" origin=9
+case 252 4 "Consumable" origin=10
+end enum
+enum 320 "ResourceLoader.CacheMode" next=0 native
+case 321 0 "CACHE_MODE_IGNORE"
+case 322 1 "CACHE_MODE_REUSE"
+case 323 2 "CACHE_MODE_REPLACE"
+case 324 3 "CACHE_MODE_IGNORE_DEEP"
+case 325 4 "CACHE_MODE_REPLACE_DEEP"
+end enum
+enum 331 "PackedScene.GenEditState" next=0 native
+case 332 0 "GEN_EDIT_STATE_DISABLED"
+case 333 1 "GEN_EDIT_STATE_INSTANCE"
+case 334 2 "GEN_EDIT_STATE_MAIN"
+case 335 3 "GEN_EDIT_STATE_MAIN_INHERITED"
+end enum
+enum 339 "Node.InternalMode" next=0 native
+case 340 0 "INTERNAL_MODE_DISABLED"
+case 341 1 "INTERNAL_MODE_FRONT"
+case 342 2 "INTERNAL_MODE_BACK"
+end enum
+enum 407 "ItemUse" next=3 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=421
+case 408 0 "Ignore" origin=422
+case 409 1 "Equips" origin=423
+case 410 2 "Spends" origin=424
+end enum
+enum 463 "SpawnKind" next=4 document=65369ea0dc2fb1da697105d5dba04d94 symbol=28
+case 464 0 "Enter" origin=29
+case 465 1 "Exit" origin=30
+case 466 2 "Any" origin=31
+case 467 3 "Portal" origin=32
+end enum
+class 199 "VaultScreen" base=1
+implements 15
+import 15 "ModalScreen" document=65369ea0dc2fb1da697105d5dba04d94 symbol=96 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=96
+function 16 document=65369ea0dc2fb1da697105d5dba04d94 symbol=97 "screen_opened"
+end function
+function 17 document=65369ea0dc2fb1da697105d5dba04d94 symbol=98 "screen_closed"
+end function
+function 18 document=65369ea0dc2fb1da697105d5dba04d94 symbol=99 "can_cancel"
+output 100 19 "can" bool false
+end function
+function 20 document=65369ea0dc2fb1da697105d5dba04d94 symbol=101 "close_action"
+output 102 21 "action" string ""
+end function
+end import
+import 22 "InventoryService" document=931a5232d60d882e0717c0a572310322 symbol=7 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=103
+engine "Node"
+engine "Object"
+variable 469 document=931a5232d60d882e0717c0a572310322 symbol=521 mutable "body" object=457 null
+variable 23 document=931a5232d60d882e0717c0a572310322 symbol=522 mutable "asc" object=9 null
+variable 24 document=931a5232d60d882e0717c0a572310322 symbol=523 mutable "bag" object=8 null
+variable 25 document=931a5232d60d882e0717c0a572310322 symbol=524 mutable "stash" object=8 null
+variable 26 document=931a5232d60d882e0717c0a572310322 symbol=525 mutable "storage" object=8 null
+variable 27 document=931a5232d60d882e0717c0a572310322 symbol=526 mutable "scratch" object=8 null
+variable 470 document=931a5232d60d882e0717c0a572310322 symbol=527 mutable "pipeline" object=461 null
+variable 471 document=931a5232d60d882e0717c0a572310322 symbol=528 mutable "world" object=462 null
+variable 472 document=931a5232d60d882e0717c0a572310322 symbol=529 mutable "voice" object=460 null
+variable 473 document=931a5232d60d882e0717c0a572310322 symbol=530 mutable "frost_area" object=458 null
+variable 474 document=931a5232d60d882e0717c0a572310322 symbol=531 mutable "burst_fx" object=457 null
+variable 475 document=931a5232d60d882e0717c0a572310322 symbol=532 mutable "rng" object=459 null
+variable 28 document=931a5232d60d882e0717c0a572310322 symbol=533 mutable "quick" list:string [ ]
+variable 29 document=931a5232d60d882e0717c0a572310322 symbol=534 mutable "queued_tables" list:string [ ]
+variable 30 document=931a5232d60d882e0717c0a572310322 symbol=535 mutable "queued_points" list:vector2 [ ]
+variable 31 document=931a5232d60d882e0717c0a572310322 symbol=536 mutable "death_pending" bool false
+variable 32 document=931a5232d60d882e0717c0a572310322 symbol=537 mutable "frost_pending" bool false
+variable 238 document=931a5232d60d882e0717c0a572310322 symbol=835 mutable "no_bag" object=8 null
+function 33 document=931a5232d60d882e0717c0a572310322 symbol=10 "drop_loot"
+input 8 34 "table" string ""
+input 9 35 "at" vector2 ( 0 0 )
+end function
+function 36 document=931a5232d60d882e0717c0a572310322 symbol=18 "_ready"
+end function
+function 37 document=931a5232d60d882e0717c0a572310322 symbol=22 "use_item"
+input 23 38 "index" i64 0
+output 24 39 "used" bool false
+end function
+function 40 document=931a5232d60d882e0717c0a572310322 symbol=25 "equip_item"
+input 26 41 "index" i64 0
+output 27 42 "worn" bool false
+end function
+function 43 document=931a5232d60d882e0717c0a572310322 symbol=28 "unequip"
+input 29 44 "slot" string ""
+output 30 45 "removed" bool false
+end function
+function 46 document=931a5232d60d882e0717c0a572310322 symbol=31 "discard"
+input 32 47 "index" i64 0
+input 33 48 "count" i64 0
+output 34 49 "discarded" bool false
+end function
+function 50 document=931a5232d60d882e0717c0a572310322 symbol=35 pure "buy_price"
+input 36 51 "item" string ""
+output 37 52 "gold" i64 0
+end function
+function 53 document=931a5232d60d882e0717c0a572310322 symbol=38 pure "sell_price"
+input 39 54 "item" string ""
+output 40 55 "gold" i64 0
+end function
+function 56 document=931a5232d60d882e0717c0a572310322 symbol=41 "stock_shop"
+input 42 57 "shop" object=8 none
+end function
+function 58 document=931a5232d60d882e0717c0a572310322 symbol=43 "buy"
+input 44 59 "shop" object=8 none
+input 45 60 "index" i64 0
+input 46 61 "count" i64 0
+output 47 62 "code" i64 0
+end function
+function 63 document=931a5232d60d882e0717c0a572310322 symbol=48 "sell"
+input 49 64 "shop" object=8 none
+input 50 65 "index" i64 0
+input 51 66 "count" i64 0
+output 52 67 "code" i64 0
+end function
+function 68 document=931a5232d60d882e0717c0a572310322 symbol=53 "move_stack"
+input 54 69 "source" object=8 none
+input 55 70 "index" i64 0
+input 56 71 "count" i64 0
+input 57 72 "destination" object=8 none
+output 58 73 "code" i64 0
+end function
+function 74 document=931a5232d60d882e0717c0a572310322 symbol=59 pure "can_craft"
+input 60 75 "recipe" string ""
+output 61 76 "possible" bool false
+end function
+function 77 document=931a5232d60d882e0717c0a572310322 symbol=62 "craft"
+input 63 78 "recipe" string ""
+output 64 79 "code" i64 0
+end function
+function 80 document=931a5232d60d882e0717c0a572310322 symbol=65 "set_quick"
+input 66 81 "slot" i64 0
+input 67 82 "item" string ""
+end function
+function 83 document=931a5232d60d882e0717c0a572310322 symbol=68 pure "quick_item"
+input 69 84 "slot" i64 0
+output 70 85 "item" string ""
+end function
+function 86 document=931a5232d60d882e0717c0a572310322 symbol=71 pure "quick_count"
+input 72 87 "slot" i64 0
+output 73 88 "count" i64 0
+end function
+function 89 document=931a5232d60d882e0717c0a572310322 symbol=74 "use_quick"
+input 75 90 "slot" i64 0
+output 76 91 "used" bool false
+end function
+function 92 document=931a5232d60d882e0717c0a572310322 symbol=538 "receive"
+input 539 93 "item" string ""
+input 540 94 "count" i64 0
+output 541 95 "taken" bool false
+end function
+function 96 document=931a5232d60d882e0717c0a572310322 symbol=542 "can_receive"
+input 543 97 "item" string ""
+input 544 98 "count" i64 0
+output 545 99 "possible" bool false
+end function
+function 100 document=931a5232d60d882e0717c0a572310322 symbol=546 "worn_item"
+input 547 101 "slot" string ""
+output 548 102 "item" string ""
+end function
+function 103 document=931a5232d60d882e0717c0a572310322 symbol=549 "icon_of"
+input 550 104 "item" string ""
+output 551 105 "path" string ""
+end function
+function 106 document=931a5232d60d882e0717c0a572310322 symbol=552 "item_color"
+input 553 107 "item" string ""
+output 554 108 "tint" color ( 0 0 0 1 )
+end function
+function 109 document=931a5232d60d882e0717c0a572310322 symbol=555 "sell_stored"
+input 556 110 "shop" object=8 none
+input 557 111 "index" i64 0
+input 558 112 "count" i64 0
+output 559 113 "code" i64 0
+end function
+function 114 document=931a5232d60d882e0717c0a572310322 symbol=564 "say"
+input 565 115 "key" string ""
+input 566 116 "item" string ""
+input 567 117 "count" i64 0
+end function
+function 118 document=931a5232d60d882e0717c0a572310322 symbol=568 "play"
+input 569 119 "sound" string ""
+end function
+function 120 document=931a5232d60d882e0717c0a572310322 symbol=570 "home_bag"
+input 571 121 "item" string ""
+output 572 122 "home" object=8 none
+end function
+function 476 document=931a5232d60d882e0717c0a572310322 symbol=573 "world_ref"
+output 574 477 "found" object=462 none
+end function
+function 123 document=931a5232d60d882e0717c0a572310322 symbol=575 "pay_gold"
+input 576 124 "delta" i64 0
+output 577 125 "code" i64 0
+end function
+function 126 document=931a5232d60d882e0717c0a572310322 symbol=578 "shift"
+input 579 127 "from" object=8 none
+input 580 128 "index" i64 0
+input 581 129 "count" i64 0
+input 582 130 "to" object=8 none
+input 583 131 "delta" i64 0
+output 584 132 "code" i64 0
+end function
+function 133 document=931a5232d60d882e0717c0a572310322 symbol=585 pure "held"
+input 586 134 "item" string ""
+output 587 135 "count" i64 0
+end function
+function 136 document=931a5232d60d882e0717c0a572310322 symbol=588 "free_key"
+input 589 137 "number" i64 0
+output 590 138 "key" string ""
+end function
+function 139 document=931a5232d60d882e0717c0a572310322 symbol=591 "drop"
+input 592 140 "item" string ""
+input 593 141 "count" i64 0
+input 594 142 "point" vector2 ( 0 0 )
+input 595 143 "death" bool false
+input 596 144 "armed" bool false
+end function
+function 145 document=931a5232d60d882e0717c0a572310322 symbol=597 "show_drop"
+input 865 378 "item" string ""
+input 866 379 "count" i64 0
+input 867 380 "point" vector2 ( 0 0 )
+input 868 381 "key" string ""
+input 869 382 "armed" bool false
+end function
+function 148 document=931a5232d60d882e0717c0a572310322 symbol=603 "respawn_drops"
+end function
+function 149 document=931a5232d60d882e0717c0a572310322 symbol=604 "expire_death_drops"
+end function
+function 150 document=931a5232d60d882e0717c0a572310322 symbol=605 "roll_loot"
+input 606 151 "table" string ""
+input 607 152 "point" vector2 ( 0 0 )
+end function
+function 153 document=931a5232d60d882e0717c0a572310322 symbol=608 "scatter"
+end function
+function 154 document=931a5232d60d882e0717c0a572310322 symbol=609 "strip"
+input 610 155 "slot" string ""
+end function
+function 156 document=931a5232d60d882e0717c0a572310322 symbol=611 "load_copy"
+end function
+function 157 document=931a5232d60d882e0717c0a572310322 symbol=612 "empty_bag"
+input 613 158 "target" object=8 none
+end function
+function 159 document=931a5232d60d882e0717c0a572310322 symbol=614 "frost_burst"
+end function
+function 160 document=931a5232d60d882e0717c0a572310322 symbol=615 "frost_hit"
+input 616 161 "victim" object=0 none
+end function
+function 162 document=931a5232d60d882e0717c0a572310322 symbol=617 "adopt"
+input 618 163 "node" object=0 none
+end function
+function 164 document=931a5232d60d882e0717c0a572310322 symbol=623 "on_items_changed"
+end function
+function 165 document=931a5232d60d882e0717c0a572310322 symbol=624 "on_attribute"
+input 625 166 "attribute" name ""
+input 626 167 "old" f64 0
+input 627 168 "new" f64 0
+input 628 169 "notice_" object=14 none
+end function
+function 170 document=931a5232d60d882e0717c0a572310322 symbol=629 "on_died"
+end function
+function 171 document=931a5232d60d882e0717c0a572310322 symbol=630 "on_node_added"
+input 631 172 "node" object=0 none
+end function
+function 173 document=931a5232d60d882e0717c0a572310322 symbol=632 "on_damaged"
+input 633 174 "physical" f64 0
+input 634 175 "elemental" f64 0
+input 635 176 "heavy" bool false
+input 636 177 "lethal" bool false
+end function
+function 478 document=931a5232d60d882e0717c0a572310322 symbol=637 "on_travel_asked"
+input 638 479 "destination" string ""
+input 639 480 "arrival" enum=463 none
+end function
+function 178 document=931a5232d60d882e0717c0a572310322 symbol=640 "on_travel_finished"
+input 641 179 "destination" string ""
+input 642 180 "arrived" bool false
+end function
+function 481 document=931a5232d60d882e0717c0a572310322 symbol=756 "tend"
+input 757 482 "lying" object=468 none
+input 758 483 "delta" f64 0
+end function
+function 244 document=931a5232d60d882e0717c0a572310322 symbol=767 "_physics_process"
+input 766 245 "delta" f64 0
+end function
+function 383 document=931a5232d60d882e0717c0a572310322 symbol=925 "unlearn"
+input 926 384 "index" i64 0
+input 927 385 "item" string ""
+output 928 386 "used" bool false
+end function
+signal 181 document=931a5232d60d882e0717c0a572310322 symbol=11 "changed"
+end signal
+signal 182 document=931a5232d60d882e0717c0a572310322 symbol=12 "quick_changed"
+end signal
+signal 183 document=931a5232d60d882e0717c0a572310322 symbol=13 "item_used"
+input 14 184 "item" string ""
+end signal
+signal 185 document=931a5232d60d882e0717c0a572310322 symbol=15 "notice"
+input 16 186 "text" string ""
+end signal
+signal 187 document=931a5232d60d882e0717c0a572310322 symbol=643 "picked"
+input 644 188 "item" string ""
+input 645 189 "count" i64 0
+end signal
+end import
+import 190 "ItemTip" document=ca59b83d4231c0a91da7c3444efe95f6 symbol=114 taken
+engine "Control"
+engine "CanvasItem"
+engine "Node"
+engine "Object"
+function 191 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=115 "laid_out"
+end function
+function 192 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=116 "show_item"
+input 117 193 "bag" object=8 none
+input 118 194 "index" i64 0
+input 119 195 "price" string ""
+input 120 196 "compare" string ""
+input 121 197 "anchor" rect2 ( 0 0 0 0 )
+input 406 246 "tint" color ( 0 0 0 1 )
+end function
+function 198 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=122 "hide_tip"
+end function
+end import
+import 253 "UiKit" document=ca59b83d4231c0a91da7c3444efe95f6 library taken
+function 254 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=75 "player_of"
+input 76 255 "from" object=0 none
+output 77 256 "player" object=0 none
+end function
+function 257 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=83 "say"
+input 84 258 "screen" object=0 none
+input 85 259 "text" string ""
+end function
+function 260 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=86 "trade_text"
+input 87 261 "from" object=0 none
+input 88 262 "code" i64 0
+output 89 263 "text" string ""
+end function
+function 264 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=90 "title_of"
+input 91 265 "from" object=0 none
+input 92 266 "item_name" string ""
+output 93 267 "title" string ""
+end function
+function 268 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=97 "alt_held"
+output 98 269 "held" bool false
+end function
+function 270 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=99 "close_screen"
+input 100 271 "from" object=0 none
+end function
+function 272 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=110 "cell_rect"
+input 111 273 "grid" object=7 none
+input 112 274 "index" i64 0
+output 113 275 "area" rect2 ( 0 0 0 0 )
+end function
+function 276 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=209 "kind_word"
+input 210 277 "from" object=0 none
+input 211 278 "kind" enum=247 none
+output 212 279 "word" string ""
+end function
+function 280 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=213 "compare_line"
+input 402 281 "from" object=0 none
+input 403 282 "service" object=22 none
+input 404 283 "item_name" string ""
+output 405 284 "line" string ""
+end function
+function 285 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=220 "price_line"
+input 221 286 "from" object=0 none
+input 222 287 "label" string ""
+input 223 288 "gold" i64 0
+output 224 289 "line" string ""
+end function
+function 387 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=416 "player_parts"
+input 417 388 "screen" object=0 none
+output 418 389 "player" object=0 none
+output 419 390 "bag" object=8 none
+output 420 391 "asc" object=9 none
+output 421 392 "service" object=22 none
+output 422 393 "found" bool false
+end function
+function 394 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=426 "make_tip"
+input 427 395 "screen" object=0 none
+output 428 396 "tip" object=190 none
+end function
+function 397 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=430 "focus_item"
+input 431 398 "tip" object=190 none
+input 432 399 "screen" object=0 none
+input 433 400 "service" object=22 none
+input 434 401 "held" object=8 none
+input 435 402 "index" i64 0
+input 436 403 "grid" object=7 none
+input 437 404 "buying" bool false
+input 438 405 "selling" bool false
+end function
+function 421 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=487 "mark_rarity"
+input 488 422 "target" object=1 none
+input 489 423 "item_name" name ""
+end function
+function 424 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=490 "ui_sound"
+input 491 425 "from" object=0 none
+input 492 426 "id" name ""
+end function
+function 427 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=575 "nav_sound"
+input 576 428 "from" object=0 none
+end function
+end import
+import 406 "Content" document=c1fe66c4bd1e770bec0ede765ffc4644 library taken
+function 411 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=174 pure "regenerate_health"
+input 175 412 "Target_HealthRegen" f64 0
+output 176 413 "Health" f64 0
+end function
+function 414 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=425 pure "item_use"
+input 426 415 "item_name" string ""
+output 427 416 "use" enum=407 none
+end function
+function 417 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=428 pure "quick_slots"
+output 429 418 "count" i64 0
+end function
+function 419 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=430 pure "stash_refusal_code"
+output 431 420 "code" i64 0
+end function
+end import
+import 461 "DamagePipeline" document=14036bf0a87ab2920426d47544bd1ff6 symbol=70
+import 462 "WorldState" document=6e02c488f361775533de7740148d0b58 symbol=266
+import 468 "Pickup" document=31a74219837317a6ab6f307ba3c9456a symbol=33
+widget 237 "VaultLayout"
+node 1 root Control "Root"
+anchors 0 0 1 1
+on resized 216
+node 2 under=1 Panel "Dim"
+anchors 0 0 1 1
+variation "Dim"
+node 3 under=1 Panel "Window"
+offsets 30 16 930 524
+mouse ignore
+node 4 under=1 NinePatchRect "Frame"
+offsets 26 12 934 528
+texture "" "res://scenes/ui/frame.png"
+mouse ignore
+margins 56 56 56 56
+node 5 under=1 Label "Title"
+offsets 64 30 460 68
+text "Joe's Storehouse"
+variation "Title"
+node 6 under=1 Button "StorageTab"
+offsets 480 32 620 68
+text "Storage"
+focus right 7
+focus bottom 10
+on focus_entered 439
+on pressed 440
+node 7 under=1 Button "StashTab"
+offsets 632 32 772 68
+text "Materials"
+focus left 6
+focus bottom 11
+on focus_entered 439
+on pressed 441
+node 8 under=1 Label "VaultTitle"
+offsets 60 80 400 104
+node 9 under=1 Label "BagTitle"
+offsets 540 80 800 104
+text "Your backpack"
+node 10 under=1 ItemGrid "Vault"
+offsets 60 108 492 396
+cell 36
+focus top 6
+focus right 11
+focus bottom 13
+on focus_entered 439
+on focus_exited 228
+on mouse_exited 228
+on item_focused 224
+on item_activated 229
+on item_moved 442
+on move_refused 444
+node 11 under=1 ItemGrid "Grid"
+offsets 540 108 892 328
+cell 44
+focus left 10
+focus top 7
+focus bottom 13
+on focus_entered 439
+on focus_exited 228
+on mouse_exited 228
+on item_focused 226
+on item_activated 231
+on item_moved 442
+on move_refused 444
+node 12 under=1 RichTextLabel "Hint"
+offsets 540 340 892 420
+mouse ignore
+focus_mode none
+node 13 under=1 Button "Close"
+offsets 60 430 180 466
+text "Close"
+focus top 10
+on focus_entered 439
+on pressed 220
+node 14 under=1 Label "Notice"
+offsets 60 476 900 504
+clip
+ids 14
+end widget
+table 298 "ItemInfo" of=290 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=322
+end table
+table 308 "Items" of=299 document=c1fe66c4bd1e770bec0ede765ffc4644 symbol=277
+end table
+table 318 "Menus" of=309 document=ca59b83d4231c0a91da7c3444efe95f6 symbol=64
+end table
+native 0 class "Node"
+ancestor "Object"
+function 214 revision=10794396973797252549 virtual "_ready"
+end function
+function 346 revision=5540005163254110405 "add_child"
+input 343 343 "node" object=0 none required
+input 344 344 "force_readable_name" bool false optional
+input 345 345 "internal" enum=339 @340 optional
+end function
+function 355 revision=16982952530072454995 pure "get_node_or_null"
+input 353 353 "path" path ""
+output 354 354 "result" object=0 none
+end function
+function 431 revision=402214022026855757 virtual "_unhandled_input"
+input 430 430 "event" object=429 none required
+end function
+function 435 revision=16816771830551571194 virtual "_process"
+input 434 434 "delta" f64 0
+end function
+function 453 revision=8994761394394881562 pure "get_viewport"
+output 452 452 "result" object=451 none
+end function
+end native
+native 1 class "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 358 revision=7167197599170756736 "grab_focus"
+input 357 357 "hide_focus" bool false optional
+end function
+end native
+native 2 class "Label"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 363 revision=5191575881123329058 mutable "text" "get_text" "set_text" string ""
+end native
+native 3 class "Button"
+ancestor "BaseButton"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 4 class "RichTextLabel"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 356 revision=5191575881123329058 mutable "text" "get_text" "set_text" string ""
+end native
+native 5 class "TextureRect"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 6 class "Panel"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 7 script "ItemGrid" "" "" "Control"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 360 revision=6534784229888978573 "set_bag"
+input 359 359 "bag" object=8 none
+end function
+function 362 revision=2390181849480445999 "set_editable"
+input 361 361 "editable" bool false
+end function
+end native
+native 8 script "ItemBag" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 374 revision=10284952917040959815 pure "item_name"
+input 372 372 "index" i64 0
+output 373 373 "result" name ""
+end function
+function 377 revision=17182454313343519748 pure "item_units"
+input 375 375 "index" i64 0
+output 376 376 "result" i64 0
+end function
+end native
+native 9 script "AbilitySystemComponent" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 366 revision=4384967352864494274 pure "get_attribute"
+input 364 364 "name" name ""
+output 365 365 "result" f64 0
+end function
+end native
+native 10 class "SceneTree"
+ancestor "MainLoop"
+ancestor "Object"
+end native
+native 11 class counted "PackedScene"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+function 338 revision=10570345039749454118 "instantiate"
+input 336 336 "edit_state" enum=331 @332 optional
+output 337 337 "result" object=0 none
+end function
+end native
+native 12 class counted "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 13 class counted "Texture2D"
+ancestor "Texture"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+requires readonly "_get_height"
+requires readonly "_get_width"
+end native
+native 14 script counted "GasNotice" "" "" "RefCounted"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 319 singleton "ResourceLoader"
+ancestor "Object"
+function 330 revision=16506022907175941136 "load"
+input 326 326 "path" string ""
+input 327 327 "type_hint" string "" optional
+input 328 328 "cache_mode" enum=320 @322 optional
+output 329 329 "result" object=12 none
+end function
+end native
+native 347 class "Object"
+function 351 revision=16042628876366826087 pure "tr"
+input 348 348 "message" name ""
+input 349 349 "context" name "" optional
+output 350 350 "result" string ""
+end function
+end native
+native 367 builtin "String"
+function 371 revision=10387111195442801184 static "num"
+input 368 368 "number" f64 0
+input 369 369 "decimals" i64 -1 optional
+output 370 370 "result" string ""
+end function
+end native
+native 429 class counted "InputEvent"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+function 450 revision=12352420699146156355 pure "is_action_pressed"
+input 446 446 "action" name ""
+input 447 447 "allow_echo" bool false optional
+input 448 448 "exact_match" bool false optional
+output 449 449 "result" bool false
+end function
+end native
+native 451 class "Viewport"
+ancestor "Node"
+ancestor "Object"
+function 454 revision=13128503600277384323 "set_input_as_handled"
+end function
+end native
+native 455 class "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 456 revision=11095226073150509194 mutable "visible" "is_visible" "set_visible" bool false
+end native
+native 457 class "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 458 class "Area2D"
+ancestor "CollisionObject2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 459 class counted "RandomNumberGenerator"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 460 class "AudioStreamPlayer"
+ancestor "Node"
+ancestor "Object"
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 4 "VaultScreen.close_action"
+counters nodes=3 edges=1 frames=0
+node 0 entry=205 character
+node 2 return=205 character with p204  string ""
+edge 1 0.next -> 2.enter
+layout
+place 0 80 120
+place 2 260 0
+end graph
+graph 3 "VaultScreen.can_cancel"
+counters nodes=3 edges=1 frames=0
+node 0 entry=203 character
+node 2 return=203 character with p202  bool false
+edge 1 0.next -> 2.enter
+layout
+place 0 80 120
+place 2 260 0
+end graph
+graph 2 "VaultScreen.screen_closed"
+counters nodes=3 edges=2 frames=0
+node 0 entry=201 character
+node 1 this:199 character
+node 2 call=424 character with p426  name "ui_close"
+edge 1 1.value -> 2.p425
+edge 2 0.next -> 2.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+end graph
+graph 1 "VaultScreen.screen_opened"
+counters nodes=98 edges=120 frames=0
+node 0 entry=200 character
+node 67 get=209 character
+node 68 connect=181:217 character
+node 69 get=209 character
+node 70 connect=185:218 character
+node 71 get=207 character
+node 72 call=355 character with p353  path "Stash/Bag"
+node 73 cast:0:8 character
+node 74 do:error character with #0  string "UI: not found: player Stash/Bag"
+node 75 set=211 character
+node 76 get=207 character
+node 77 call=355 character with p353  path "Storage/Bag"
+node 78 cast:0:8 character
+node 79 do:error character with #0  string "UI: not found: player Storage/Bag"
+node 80 set=212 character
+node 81 call=351 character with p348  name "Accept or double click: move one. Hold Ctrl (LT) to move the whole stack." with p349  name ""
+node 82 do:get-node:4 character with #0  path "Hint"
+node 83 do:error character with #0  string "UI: missing control Hint"
+node 84 set=356 character
+node 85 call=221 character
+node 86 do:get-node:7 character with #0  path "Grid"
+node 87 do:error character with #0  string "UI: missing control Grid"
+node 88 call=358 character with p357  bool false
+node 89 call=387 character
+node 90 this:199 character
+node 91 set=207 character
+node 92 set=208 character
+node 93 set=210 character
+node 94 set=209 character
+node 95 branch character
+node 96 this:199 character
+node 97 call=424 character with p426  name "ui_open"
+edge 67 68.next -> 70.enter
+edge 68 70.next -> 73.enter
+edge 69 73.false -> 74.enter
+edge 70 73.next -> 75.enter
+edge 71 75.next -> 78.enter
+edge 72 78.false -> 79.enter
+edge 73 78.next -> 80.enter
+edge 74 80.next -> 82.enter
+edge 75 82.false -> 83.enter
+edge 76 82.next -> 84.enter
+edge 77 84.next -> 85.enter
+edge 78 85.next -> 86.enter
+edge 79 86.false -> 87.enter
+edge 80 86.next -> 88.enter
+edge 94 67.value -> 68.target
+edge 95 69.value -> 70.target
+edge 96 71.value -> 72.target
+edge 97 72.p354 -> 73.value
+edge 98 73.result -> 75.value
+edge 99 76.value -> 77.target
+edge 100 77.p354 -> 78.value
+edge 101 78.result -> 80.value
+edge 102 81.p350 -> 84.value
+edge 103 82.#0 -> 84.target
+edge 104 86.#0 -> 88.target
+edge 106 90.value -> 89.p388
+edge 107 89.next -> 91.enter
+edge 108 89.p389 -> 91.value
+edge 109 91.next -> 92.enter
+edge 110 89.p390 -> 92.value
+edge 111 92.next -> 93.enter
+edge 112 89.p391 -> 93.value
+edge 113 93.next -> 94.enter
+edge 114 89.p392 -> 94.value
+edge 115 94.next -> 95.enter
+edge 116 89.p393 -> 95.condition
+edge 117 95.true -> 68.enter
+edge 118 96.value -> 97.p425
+edge 119 0.next -> 97.enter
+edge 120 97.next -> 89.enter
+layout
+place 0 80 120
+place 67 520 540
+place 68 780 540
+place 69 1040 540
+place 70 1300 540
+place 71 1560 540
+place 72 1820 540
+place 73 260 720
+place 74 520 720
+place 75 780 720
+place 76 1040 720
+place 77 1300 720
+place 78 1560 720
+place 79 1820 720
+place 80 260 900
+place 81 520 900
+place 82 780 900
+place 83 1040 900
+place 84 1300 900
+place 85 1560 900
+place 86 1820 900
+place 87 260 1080
+place 88 520 1080
+place 89 600 700
+place 90 600 900
+place 91 600 900
+place 92 600 900
+place 93 600 900
+place 94 600 900
+place 95 600 900
+place 96 0 0
+place 97 0 0
+end graph
+graph 5 "VaultScreen._ready"
+counters nodes=26 edges=38 frames=0
+node 0 entry=215 character
+node 23 call=394 character
+node 24 this:199 character
+node 25 set=206 character
+edge 35 0.next -> 23.enter
+edge 36 24.value -> 23.p395
+edge 37 23.next -> 25.enter
+edge 38 23.p396 -> 25.value
+layout
+place 0 80 120
+place 23 600 700
+place 24 600 900
+place 25 600 900
+end graph
+graph 6 "VaultScreen.laid_out"
+counters nodes=1 edges=0 frames=0
+node 0 entry=216 character
+layout
+place 0 80 120
+end graph
+graph 7 "VaultScreen.refresh"
+counters nodes=10 edges=11 frames=0
+node 0 entry=217 character
+layout
+place 0 80 120
+end graph
+graph 8 "VaultScreen.on_notice"
+counters nodes=9 edges=10 frames=0
+node 0 entry=218 character
+node 5 to-name:string character
+node 6 call=351 character with p349  name ""
+node 7 this:199 character
+node 8 call=257 character
+edge 6 0.next -> 8.enter
+edge 7 0.p219 -> 5.value
+edge 8 5.result -> 6.p348
+edge 9 7.value -> 8.p258
+edge 10 6.p350 -> 8.p259
+layout
+place 0 80 120
+place 5 260 0
+place 6 520 0
+place 7 780 0
+place 8 1040 0
+end graph
+graph 9 "VaultScreen.close"
+counters nodes=5 edges=4 frames=0
+node 0 entry=220 character
+node 3 this:199 character
+node 4 call=270 character
+edge 3 0.next -> 4.enter
+edge 4 3.value -> 4.p271
+layout
+place 0 80 120
+place 3 260 0
+place 4 520 0
+end graph
+graph 10 "VaultScreen.show_storage"
+counters nodes=9 edges=8 frames=0
+node 0 entry=221 character
+node 5 get=212 character
+node 6 set=213 character
+node 7 set=352 character with value  bool false
+node 8 call=223 character
+edge 5 0.next -> 6.enter
+edge 6 6.next -> 7.enter
+edge 7 7.next -> 8.enter
+edge 8 5.value -> 6.value
+layout
+place 0 80 120
+place 5 260 0
+place 6 520 0
+place 7 780 0
+place 8 1040 0
+end graph
+graph 11 "VaultScreen.show_stash"
+counters nodes=9 edges=8 frames=0
+node 0 entry=222 character
+node 5 get=211 character
+node 6 set=213 character
+node 7 set=352 character with value  bool true
+node 8 call=223 character
+edge 5 0.next -> 6.enter
+edge 6 6.next -> 7.enter
+edge 7 7.next -> 8.enter
+edge 8 5.value -> 6.value
+layout
+place 0 80 120
+place 5 260 0
+place 6 520 0
+place 7 780 0
+place 8 1040 0
+end graph
+graph 12 "VaultScreen.show_vault"
+counters nodes=51 edges=65 frames=0
+node 0 entry=223 character
+node 25 get=352 character
+node 26 not character
+node 27 get=213 character
+node 28 do:get-node:7 character with #0  path "Vault"
+node 29 do:error character with #0  string "UI: missing control Vault"
+node 30 call=360 character
+node 31 call=362 character
+node 32 get=208 character
+node 33 do:get-node:7 character with #0  path "Grid"
+node 34 do:error character with #0  string "UI: missing control Grid"
+node 35 call=360 character
+node 36 call=362 character
+node 37 get=352 character
+node 38 call=351 character with p348  name "Materials" with p349  name ""
+node 39 call=351 character with p348  name "Storage" with p349  name ""
+node 40 select:string character
+node 41 do:get-node:2 character with #0  path "VaultTitle"
+node 42 do:error character with #0  string "UI: missing control VaultTitle"
+node 43 set=363 character
+node 44 get=206 character
+node 45 call=198 character
+node 46 this:199 character
+node 47 call=257 character with p259  string ""
+node 48 call=217 character
+node 49 call=421 character
+node 50 call=421 character
+edge 31 0.next -> 28.enter
+edge 32 28.false -> 29.enter
+edge 33 28.next -> 30.enter
+edge 34 30.next -> 31.enter
+edge 35 31.next -> 33.enter
+edge 36 33.false -> 34.enter
+edge 37 33.next -> 35.enter
+edge 38 35.next -> 36.enter
+edge 40 41.false -> 42.enter
+edge 41 41.next -> 43.enter
+edge 42 43.next -> 45.enter
+edge 43 45.next -> 47.enter
+edge 44 47.next -> 48.enter
+edge 45 25.value -> 26.value
+edge 46 27.value -> 30.p359
+edge 47 28.#0 -> 30.target
+edge 48 26.result -> 31.p361
+edge 49 28.#0 -> 31.target
+edge 50 32.value -> 35.p359
+edge 51 33.#0 -> 35.target
+edge 52 26.result -> 36.p361
+edge 53 33.#0 -> 36.target
+edge 54 37.value -> 40.condition
+edge 55 38.p350 -> 40.true
+edge 56 39.p350 -> 40.false
+edge 57 40.result -> 43.value
+edge 58 41.#0 -> 43.target
+edge 59 44.value -> 45.target
+edge 60 46.value -> 47.p258
+edge 61 28.#0 -> 49.p422
+edge 62 33.#0 -> 50.p422
+edge 63 49.next -> 50.enter
+edge 64 36.next -> 49.enter
+edge 65 50.next -> 41.enter
+layout
+place 0 80 120
+place 25 260 0
+place 26 520 0
+place 27 780 0
+place 28 1040 0
+place 29 1300 0
+place 30 1560 0
+place 31 1820 0
+place 32 260 180
+place 33 520 180
+place 34 780 180
+place 35 1040 180
+place 36 1300 180
+place 37 1560 180
+place 38 1820 180
+place 39 260 360
+place 40 520 360
+place 41 780 360
+place 42 1040 360
+place 43 1300 360
+place 44 1560 360
+place 45 1820 360
+place 46 260 540
+place 47 520 540
+place 48 780 540
+place 49 0 0
+place 50 0 0
+end graph
+graph 13 "VaultScreen.vault_focused"
+counters nodes=48 edges=72 frames=0
+node 0 entry=224 character
+node 39 call=397 character
+node 40 get=213 character
+node 41 get=206 character
+node 42 get=209 character
+node 43 this:199 character
+node 44 do:get-node:7 character with #0  path "Vault"
+node 45 do:error character with #0  string "UI: missing control Vault"
+node 46 this:199 character
+node 47 call=427 character
+edge 62 44.next -> 39.enter
+edge 63 44.false -> 45.enter
+edge 64 41.value -> 39.p398
+edge 65 43.value -> 39.p399
+edge 66 42.value -> 39.p400
+edge 67 40.value -> 39.p401
+edge 68 0.p225 -> 39.p402
+edge 69 44.#0 -> 39.p403
+edge 70 46.value -> 47.p428
+edge 71 0.next -> 47.enter
+edge 72 47.next -> 44.enter
+layout
+place 0 80 120
+place 39 600 700
+place 40 600 900
+place 41 600 900
+place 42 600 900
+place 43 600 900
+place 44 600 900
+place 45 600 900
+place 46 200 420
+place 47 200 300
+end graph
+graph 14 "VaultScreen.bag_focused"
+counters nodes=48 edges=72 frames=0
+node 0 entry=226 character
+node 39 call=397 character
+node 40 get=208 character
+node 41 get=206 character
+node 42 get=209 character
+node 43 this:199 character
+node 44 do:get-node:7 character with #0  path "Grid"
+node 45 do:error character with #0  string "UI: missing control Grid"
+node 46 this:199 character
+node 47 call=427 character
+edge 62 44.next -> 39.enter
+edge 63 44.false -> 45.enter
+edge 64 41.value -> 39.p398
+edge 65 43.value -> 39.p399
+edge 66 42.value -> 39.p400
+edge 67 40.value -> 39.p401
+edge 68 0.p227 -> 39.p402
+edge 69 44.#0 -> 39.p403
+edge 70 46.value -> 47.p428
+edge 71 0.next -> 47.enter
+edge 72 47.next -> 44.enter
+layout
+place 0 80 120
+place 39 600 700
+place 40 600 900
+place 41 600 900
+place 42 600 900
+place 43 600 900
+place 44 600 900
+place 45 600 900
+place 46 200 420
+place 47 200 300
+end graph
+graph 15 "VaultScreen.left_grid"
+counters nodes=5 edges=4 frames=0
+node 0 entry=228 character
+node 3 get=206 character
+node 4 call=198 character
+edge 3 0.next -> 4.enter
+edge 4 3.value -> 4.target
+layout
+place 0 80 120
+place 3 260 0
+place 4 520 0
+end graph
+graph 16 "VaultScreen.vault_activated"
+counters nodes=7 edges=8 frames=0
+node 0 entry=229 character
+node 4 get=213 character
+node 5 get=208 character
+node 6 call=233 character
+edge 5 0.next -> 6.enter
+edge 6 4.value -> 6.p234
+edge 7 0.p230 -> 6.p235
+edge 8 5.value -> 6.p236
+layout
+place 0 80 120
+place 4 260 0
+place 5 520 0
+place 6 780 0
+end graph
+graph 17 "VaultScreen.bag_activated"
+counters nodes=39 edges=47 frames=0
+node 0 entry=231 character
+node 20 get=208 character
+node 21 call=374 character
+node 22 show:name character
+node 23 same:string character with right  string ""
+node 24 branch character
+node 25 return=231 character
+node 36 get=208 character
+node 37 get=213 character
+node 38 call=233 character
+edge 24 0.next -> 24.enter
+edge 25 24.true -> 25.enter
+edge 32 0.p232 -> 21.p372
+edge 33 20.value -> 21.target
+edge 34 21.p373 -> 22.value
+edge 35 22.result -> 23.left
+edge 36 23.result -> 24.condition
+edge 44 36.value -> 38.p234
+edge 45 0.p232 -> 38.p235
+edge 46 37.value -> 38.p236
+edge 47 24.false -> 38.enter
+layout
+place 0 80 120
+place 20 260 0
+place 21 520 0
+place 22 780 0
+place 23 1040 0
+place 24 1300 0
+place 25 1560 0
+place 36 780 360
+place 37 1040 360
+place 38 1300 360
+end graph
+graph 18 "VaultScreen.move"
+counters nodes=52 edges=76 frames=0
+node 0 entry=233 character
+node 21 call=374 character
+node 22 show:name character
+node 23 same:string character with right  string ""
+node 24 branch character
+node 25 return=233 character
+node 26 call=377 character
+node 27 call=268 character
+node 28 select:i64 character with false  i64 1
+node 29 get=209 character
+node 30 call=68 character
+node 31 get=206 character
+node 32 call=198 character
+node 33 relate:equal:i64 character with right  i64 0
+node 34 branch character
+node 35 this:199 character
+node 36 call=257 character with p259  string ""
+node 37 this:199 character
+node 38 call=260 character
+node 39 this:199 character
+node 40 call=257 character
+node 41 call=419 character
+node 42 relate:equal:i64 character
+node 43 branch character
+node 44 call=351 character with p348  name "Only materials go in the materials chest." with p349  name ""
+node 45 this:199 character
+node 46 call=257 character
+node 47 this:199 character
+node 48 call=424 character with p426  name "ui_denied"
+node 49 call=424 character with p426  name "ui_denied"
+node 50 this:199 character
+node 51 call=424 character with p426  name "pickup_item"
+edge 32 0.next -> 24.enter
+edge 33 24.true -> 25.enter
+edge 34 24.false -> 27.enter
+edge 35 27.next -> 30.enter
+edge 36 30.next -> 32.enter
+edge 37 32.next -> 34.enter
+edge 38 34.true -> 36.enter
+edge 40 38.next -> 40.enter
+edge 41 0.p235 -> 21.p372
+edge 42 0.p234 -> 21.target
+edge 43 21.p373 -> 22.value
+edge 44 22.result -> 23.left
+edge 45 23.result -> 24.condition
+edge 46 0.p235 -> 26.p375
+edge 47 0.p234 -> 26.target
+edge 48 27.p269 -> 28.condition
+edge 49 26.p376 -> 28.true
+edge 50 0.p234 -> 30.p69
+edge 51 0.p235 -> 30.p70
+edge 52 28.result -> 30.p71
+edge 53 0.p236 -> 30.p72
+edge 54 29.value -> 30.target
+edge 55 31.value -> 32.target
+edge 56 30.p73 -> 33.left
+edge 57 33.result -> 34.condition
+edge 58 35.value -> 36.p258
+edge 59 37.value -> 38.p261
+edge 60 30.p73 -> 38.p262
+edge 61 39.value -> 40.p258
+edge 62 38.p263 -> 40.p259
+edge 63 30.p73 -> 42.left
+edge 64 41.p420 -> 42.right
+edge 65 34.false -> 43.enter
+edge 66 42.result -> 43.condition
+edge 67 43.false -> 38.enter
+edge 68 43.true -> 46.enter
+edge 69 45.value -> 46.p258
+edge 70 44.p350 -> 46.p259
+edge 71 47.value -> 48.p425
+edge 72 47.value -> 49.p425
+edge 73 40.next -> 48.enter
+edge 74 46.next -> 49.enter
+edge 75 50.value -> 51.p425
+edge 76 36.next -> 51.enter
+layout
+place 0 80 120
+place 21 260 0
+place 22 520 0
+place 23 780 0
+place 24 1040 0
+place 25 1300 0
+place 26 1560 0
+place 27 1820 0
+place 28 260 180
+place 29 520 180
+place 30 780 180
+place 31 1040 180
+place 32 1300 180
+place 33 1560 180
+place 34 1820 180
+place 35 260 360
+place 36 520 360
+place 37 780 360
+place 38 1040 360
+place 39 1300 360
+place 40 1560 360
+place 41 900 700
+place 42 900 900
+place 43 900 900
+place 44 900 900
+place 45 900 900
+place 46 900 900
+place 47 0 0
+place 48 0 0
+place 49 0 0
+place 50 1900 -80
+place 51 1900 -200
+end graph
+graph 19 "VaultScreen._unhandled_input"
+counters nodes=10 edges=12 frames=0
+node 0 entry=433 character
+node 1 call=450 character with p446  name "ui_cancel"
+node 2 call=450 character with p446  name "pause"
+node 3 call=453 character
+node 4 call=454 character
+node 5 or character
+node 6 branch character
+node 7 set=438 character with value  bool true
+node 8 get=456 character
+node 9 and character
+edge 1 0.p432 -> 1.target
+edge 2 0.p432 -> 2.target
+edge 3 1.p449 -> 5.left
+edge 4 2.p449 -> 5.right
+edge 5 0.next -> 6.enter
+edge 7 6.true -> 7.enter
+edge 8 7.next -> 4.enter
+edge 9 3.p452 -> 4.target
+edge 10 8.value -> 9.left
+edge 11 5.result -> 9.right
+edge 12 9.result -> 6.condition
+layout
+place 0 80 120
+place 1 300 100
+place 2 300 260
+place 3 1200 160
+place 4 1440 0
+place 5 600 180
+place 6 900 0
+place 7 1100 0
+place 8 600 -120
+place 9 850 -60
+end graph
+graph 20 "VaultScreen._process"
+counters nodes=6 edges=5 frames=0
+node 0 entry=437 character
+node 1 get=438 character
+node 2 branch character
+node 3 set=438 character with value  bool false
+node 4 this:199 character
+node 5 call=270 character
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.condition
+edge 3 2.true -> 3.enter
+edge 4 3.next -> 5.enter
+edge 5 4.value -> 5.p271
+layout
+place 0 80 120
+place 1 200 160
+place 2 420 0
+place 3 640 0
+place 4 640 200
+place 5 900 0
+end graph
+graph 21 "VaultScreen.moved"
+counters nodes=3 edges=2 frames=0
+node 0 entry=439 character
+node 1 call=427 character
+node 2 this:199 character
+edge 1 2.value -> 1.p428
+edge 2 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 440 0
+place 2 200 160
+end graph
+graph 22 "VaultScreen.tab_storage"
+counters nodes=4 edges=3 frames=0
+node 0 entry=440 character
+node 1 this:199 character
+node 2 call=424 character with p426  name "ui_confirm"
+node 3 call=221 character
+edge 1 1.value -> 2.p425
+edge 2 0.next -> 2.enter
+edge 3 2.next -> 3.enter
+layout
+place 0 80 120
+place 1 440 120
+place 2 440 0
+place 3 700 0
+end graph
+graph 23 "VaultScreen.tab_stash"
+counters nodes=4 edges=3 frames=0
+node 0 entry=441 character
+node 1 this:199 character
+node 2 call=424 character with p426  name "ui_confirm"
+node 3 call=222 character
+edge 1 1.value -> 2.p425
+edge 2 0.next -> 2.enter
+edge 3 2.next -> 3.enter
+layout
+place 0 80 120
+place 1 440 120
+place 2 440 0
+place 3 700 0
+end graph
+graph 24 "VaultScreen.item_moved"
+counters nodes=3 edges=2 frames=0
+node 0 entry=442 character
+node 1 this:199 character
+node 2 call=424 character with p426  name "pickup_item"
+edge 1 1.value -> 2.p425
+edge 2 0.next -> 2.enter
+layout
+place 0 80 120
+place 1 440 120
+place 2 440 0
+end graph
+graph 25 "VaultScreen.move_refused"
+counters nodes=3 edges=2 frames=0
+node 0 entry=444 character
+node 1 this:199 character
+node 2 call=424 character with p426  name "ui_denied"
+edge 1 1.value -> 2.p425
+edge 2 0.next -> 2.enter
+layout
+place 0 80 120
+place 1 440 120
+place 2 440 0
+end graph
+end document

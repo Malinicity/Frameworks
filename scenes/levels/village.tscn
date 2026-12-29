@@ -1,0 +1,280 @@
+[gd_scene format=4]
+
+[ext_resource type="PackedScene" path="res://scenes/levels/tile_layer.tscn" id="1_j50ri"]
+[ext_resource type="Texture2D" uid="uid://bw25k62w7vhgb" path="res://assets/images/generated/background/layer_1.png" id="2_j50ri"]
+[ext_resource type="Texture2D" uid="uid://c4yeaas0nx7vq" path="res://assets/images/generated/background/layer_2.png" id="3_kj77c"]
+[ext_resource type="Texture2D" uid="uid://bed0pwej4o631" path="res://assets/images/generated/background/layer_3.png" id="4_rvxim"]
+[ext_resource type="Texture2D" uid="uid://tujbtkuoenp" path="res://assets/images/generated/decorations/small_decorations/barrel.png" id="6_qudti"]
+[ext_resource type="Texture2D" uid="uid://c8xnt8rc5nc2t" path="res://assets/images/generated/decorations/small_decorations/barrel_damaged.png" id="7_hlqtq"]
+[ext_resource type="Texture2D" uid="uid://b2gr7ldvpg1fj" path="res://assets/images/generated/decorations/small_decorations/bag_1.png" id="10_2ppxi"]
+[ext_resource type="Texture2D" uid="uid://bxb7wufq75a81" path="res://assets/images/generated/decorations/small_decorations/bag_2.png" id="11_8o8fs"]
+[ext_resource type="Texture2D" uid="uid://721p0bbpqkfs" path="res://assets/images/generated/decorations/small_decorations/wood_plank_1.png" id="12_f866x"]
+[ext_resource type="Texture2D" uid="uid://c3bi4notiwkl5" path="res://assets/images/generated/decorations/small_decorations/wood_plank_2.png" id="13_1lci6"]
+[ext_resource type="Texture2D" uid="uid://da0n5k3fgj1la" path="res://assets/images/generated/decorations/small_decorations/wood_plank_3.png" id="14_wsc2j"]
+[ext_resource type="Texture2D" uid="uid://bidih6elqsmhi" path="res://assets/images/generated/decorations/small_decorations/crate_1.png" id="15_gr7g4"]
+[ext_resource type="Texture2D" uid="uid://xevxsg4wvhli" path="res://assets/images/generated/decorations/small_decorations/crate_2.png" id="16_vqc3t"]
+[ext_resource type="Texture2D" uid="uid://btruwh3hretyt" path="res://assets/images/generated/decorations/small_decorations/crate_3.png" id="17_nqi4n"]
+[ext_resource type="Texture2D" uid="uid://b37uageut83b4" path="res://assets/images/generated/decorations/small_decorations/crate_1_damaged.png" id="18_fv3fo"]
+[ext_resource type="Texture2D" uid="uid://bxb5doefy6l2e" path="res://assets/images/generated/decorations/small_decorations/table_shadow.png" id="19_48qmk"]
+[ext_resource type="Texture2D" uid="uid://dy7qdulfsggm2" path="res://assets/images/generated/decorations/small_decorations/chair_1.png" id="20_npjoh"]
+[ext_resource type="Texture2D" uid="uid://do54cusc71nyp" path="res://assets/images/generated/decorations/small_decorations/chair_2.png" id="21_ljehu"]
+[ext_resource type="Texture2D" uid="uid://vhw72tj2qrdo" path="res://assets/images/generated/decorations/small_decorations/weapon_rack.png" id="22_ann8j"]
+[ext_resource type="Texture2D" uid="uid://de80kg3rojtub" path="res://assets/images/generated/decorations/small_decorations/axe.png" id="23_l2xnu"]
+[ext_resource type="PackedScene" path="res://scenes/anim/decorations.tscn" id="24_j50ri"]
+[ext_resource type="Texture2D" uid="uid://b3uekvupvwiln" path="res://assets/images/generated/decorations/merchant_wagon.png" id="24_nxocu"]
+[ext_resource type="PackedScene" path="res://scenes/levels/torch_light.tscn" id="25_oeg77"]
+[ext_resource type="Texture2D" uid="uid://bo2w6kk5tgybq" path="res://assets/images/generated/decorations/blacksmith_corner.png" id="25_sqa46"]
+[ext_resource type="PackedScene" path="res://scenes/actors/checkpoint.tscn" id="26_j50ri"]
+[ext_resource type="Texture2D" uid="uid://bsdjkw7shfvpw" path="res://assets/images/generated/decorations/waypoint.png" id="26_l0twx"]
+[ext_resource type="PackedScene" path="res://scenes/actors/npc_bob.tscn" id="27_kj77c"]
+[ext_resource type="PackedScene" path="res://scenes/actors/travel_point.tscn" id="28_mfrj8"]
+[ext_resource type="PackedScene" path="res://scenes/actors/npc_joe.tscn" id="28_rvxim"]
+[ext_resource type="PackedScene" path="res://scenes/levels/fog.tscn" id="30_qudti"]
+[ext_resource type="PackedScene" path="res://scenes/levels/dust.tscn" id="31_hlqtq"]
+
+[node name="Village" type="Level"]
+camera_limits = Rect2i(0, 0, 2240, 640)
+music_id = &"music_village"
+ambient_id = &"ambient_village"
+
+[node name="Background" parent="." instance=ExtResource("1_j50ri")]
+z_index = -2
+tile_map_data = PackedByteArray("AABCAA4AAAAAAAAAAABDAA4AAQAAAAAAAABEAA4AAgAAAAAAAABCAA8AAwAAAAAAAABEAA8ABAAAAAAAAABCABAABQAAAAAAAABEABAABgAAAAAAAAA=")
+
+[node name="Ground" parent="." instance=ExtResource("1_j50ri")]
+tile_map_data = PackedByteArray("AAAAAAAAegAAAAAAAABFAAAAewAAAAAAAAAAAAEAegAAAAAAAABFAAEAewAAAAAAAAAAAAIAegAAAAAAAABFAAIAewAAAAAAAAAAAAMAegAAAAAAAABFAAMAewAAAAAAAAAAAAQAegAAAAAAAABFAAQAewAAAAAAAAAAAAUAegAAAAAAAABFAAUAewAAAAAAAAAAAAYAegAAAAAAAABFAAYAewAAAAAAAAAAAAcAegAAAAAAAABFAAcAewAAAAAAAAAAAAgAegAAAAAAAABFAAgAewAAAAAAAAAAAAkAegAAAAAAAABFAAkAewAAAAAAAAAAAAoAegAAAAAAAABFAAoAewAAAAAAAAAAAAsAegAAAAAAAABFAAsAewAAAAAAAAAAAAwAegAAAAAAAABFAAwAewAAAAAAAAAAAA0AegAAAAAAAAAdAA0AZQAAAAAAAAAeAA0AZAAAAAAAAAAfAA0AYwAAAAAAAABFAA0AewAAAAAAAAAAAA4AegAAAAAAAAAXAA4AYwAAAAAAAAAYAA4AYgAAAAAAAAAZAA4AZQAAAAAAAAAaAA4AZAAAAAAAAAAbAA4AYwAAAAAAAABFAA4AewAAAAAAAAAAAA8AegAAAAAAAAAuAA8ARQAAAAAAAAAvAA8ARAAAAAAAAAAwAA8AQwAAAAAAAAAxAA8ARgAAAAAAAAAyAA8ARQAAAAAAAAAzAA8ARAAAAAAAAAA0AA8AQwAAAAAAAABFAA8AewAAAAAAAAAAABAAegAAAAAAAAAOABAARQAAAAAAAAAPABAARAAAAAAAAAAQABAAQwAAAAAAAAARABAARAAAAAAAAAATABAARgAAAAAAAAAUABAAQwAAAAAAAAAsABAAQwAAAAAAAAAtABAARAAAAAAAAAAuABAARQAAAAAAAAAvABAARAAAAAAAAAAwABAAQwAAAAAAAAAxABAARgAAAAAAAAAyABAARQAAAAAAAAAzABAARAAAAAAAAAA0ABAAQwAAAAAAAAA1ABAARAAAAAAAAAA2ABAARQAAAAAAAABFABAAewAAAAAAAAAAABEAMQAAAAAAAAABABEANAAAAAAAAAACABEAMwAAAAAAAAADABEAMgAAAAAAAAAEABEAMQAAAAAAAAAFABEANAAAAAAAAAAGABEAMwAAAAAAAAAHABEAMgAAAAAAAAAIABEAMQAAAAAAAAAJABEANAAAAAAAAAAKABEAMwAAAAAAAAALABEAMgAAAAAAAAAMABEAMQAAAAAAAAANABEANAAAAAAAAAAOABEAMwAAAAAAAAAPABEAMgAAAAAAAAAQABEAMQAAAAAAAAARABEANAAAAAAAAAASABEAMwAAAAAAAAATABEAMgAAAAAAAAAUABEAMQAAAAAAAAAVABEANAAAAAAAAAAWABEAMwAAAAAAAAAXABEAMgAAAAAAAAAYABEAMQAAAAAAAAAZABEANAAAAAAAAAAaABEAMwAAAAAAAAAbABEAMgAAAAAAAAAcABEAMQAAAAAAAAAdABEANAAAAAAAAAAeABEAMwAAAAAAAAAfABEAMgAAAAAAAAAgABEAMQAAAAAAAAAhABEANAAAAAAAAAAlABEANAAAAAAAAAAmABEAMwAAAAAAAAAnABEAMgAAAAAAAAAoABEAMQAAAAAAAAApABEANAAAAAAAAAAqABEAMwAAAAAAAAArABEAMgAAAAAAAAAsABEAMQAAAAAAAAAtABEANAAAAAAAAAAuABEAMwAAAAAAAAAvABEAMgAAAAAAAAAwABEAMQAAAAAAAAAxABEANAAAAAAAAAAyABEAMwAAAAAAAAAzABEAMgAAAAAAAAA0ABEAMQAAAAAAAAA1ABEANAAAAAAAAAA2ABEAMwAAAAAAAAA3ABEAMgAAAAAAAAA4ABEAMQAAAAAAAAA5ABEANAAAAAAAAAA6ABEAMwAAAAAAAAA7ABEAMgAAAAAAAAA8ABEAMQAAAAAAAAA9ABEANAAAAAAAAAA+ABEAMwAAAAAAAAA/ABEAMgAAAAAAAABAABEAMQAAAAAAAABBABEANAAAAAAAAABCABEAMwAAAAAAAABDABEAMgAAAAAAAABEABEAMQAAAAAAAABFABEANAAAAAAAAAAAABIABwAAAAAAAAABABIABwAAAAAAAAACABIABwAAAAAAAAADABIABwAAAAAAAAAEABIABwAAAAAAAAAFABIABwAAAAAAAAAGABIABwAAAAAAAAAHABIABwAAAAAAAAAIABIABwAAAAAAAAAJABIABwAAAAAAAAAKABIABwAAAAAAAAALABIABwAAAAAAAAAMABIABwAAAAAAAAANABIABwAAAAAAAAAOABIABwAAAAAAAAAPABIABwAAAAAAAAAQABIABwAAAAAAAAARABIABwAAAAAAAAASABIABwAAAAAAAAATABIABwAAAAAAAAAUABIABwAAAAAAAAAVABIABwAAAAAAAAAWABIABwAAAAAAAAAXABIABwAAAAAAAAAYABIABwAAAAAAAAAZABIABwAAAAAAAAAaABIABwAAAAAAAAAbABIABwAAAAAAAAAcABIABwAAAAAAAAAdABIABwAAAAAAAAAeABIABwAAAAAAAAAfABIABwAAAAAAAAAgABIABwAAAAAAAAAhABIAegAAAAAAAAAlABIAewAAAAAAAAAmABIABwAAAAAAAAAnABIABwAAAAAAAAAoABIABwAAAAAAAAApABIABwAAAAAAAAAqABIABwAAAAAAAAArABIABwAAAAAAAAAsABIABwAAAAAAAAAtABIABwAAAAAAAAAuABIABwAAAAAAAAAvABIABwAAAAAAAAAwABIABwAAAAAAAAAxABIABwAAAAAAAAAyABIABwAAAAAAAAAzABIABwAAAAAAAAA0ABIABwAAAAAAAAA1ABIABwAAAAAAAAA2ABIABwAAAAAAAAA3ABIABwAAAAAAAAA4ABIABwAAAAAAAAA5ABIABwAAAAAAAAA6ABIABwAAAAAAAAA7ABIABwAAAAAAAAA8ABIABwAAAAAAAAA9ABIABwAAAAAAAAA+ABIABwAAAAAAAAA/ABIABwAAAAAAAABAABIABwAAAAAAAABBABIABwAAAAAAAABCABIABwAAAAAAAABDABIABwAAAAAAAABEABIABwAAAAAAAABFABIABwAAAAAAAAAAABMABwAAAAAAAAABABMABwAAAAAAAAACABMABwAAAAAAAAADABMABwAAAAAAAAAEABMABwAAAAAAAAAFABMABwAAAAAAAAAGABMABwAAAAAAAAAHABMABwAAAAAAAAAIABMABwAAAAAAAAAJABMABwAAAAAAAAAKABMABwAAAAAAAAALABMABwAAAAAAAAAMABMABwAAAAAAAAANABMABwAAAAAAAAAOABMABwAAAAAAAAAPABMABwAAAAAAAAAQABMABwAAAAAAAAARABMABwAAAAAAAAASABMABwAAAAAAAAATABMABwAAAAAAAAAUABMABwAAAAAAAAAVABMABwAAAAAAAAAWABMABwAAAAAAAAAXABMABwAAAAAAAAAYABMABwAAAAAAAAAZABMABwAAAAAAAAAaABMABwAAAAAAAAAbABMABwAAAAAAAAAcABMABwAAAAAAAAAdABMABwAAAAAAAAAeABMABwAAAAAAAAAfABMABwAAAAAAAAAgABMABwAAAAAAAAAhABMAegAAAAAAAAAlABMAewAAAAAAAAAmABMABwAAAAAAAAAnABMABwAAAAAAAAAoABMABwAAAAAAAAApABMABwAAAAAAAAAqABMABwAAAAAAAAArABMABwAAAAAAAAAsABMABwAAAAAAAAAtABMABwAAAAAAAAAuABMABwAAAAAAAAAvABMABwAAAAAAAAAwABMABwAAAAAAAAAxABMABwAAAAAAAAAyABMABwAAAAAAAAAzABMABwAAAAAAAAA0ABMABwAAAAAAAAA1ABMABwAAAAAAAAA2ABMABwAAAAAAAAA3ABMABwAAAAAAAAA4ABMABwAAAAAAAAA5ABMABwAAAAAAAAA6ABMABwAAAAAAAAA7ABMABwAAAAAAAAA8ABMABwAAAAAAAAA9ABMABwAAAAAAAAA+ABMABwAAAAAAAAA/ABMABwAAAAAAAABAABMABwAAAAAAAABBABMABwAAAAAAAABCABMABwAAAAAAAABDABMABwAAAAAAAABEABMABwAAAAAAAABFABMABwAAAAAAAAASABAARAAAAAAAAAA=")
+
+[node name="Parallax" type="Node2D" parent="."]
+z_index = -10
+
+[node name="Sky" type="Parallax2D" parent="Parallax"]
+scroll_scale = Vector2(0, 0)
+repeat_size = Vector2(960, 0)
+repeat_times = 5
+
+[node name="Picture" type="Sprite2D" parent="Parallax/Sky"]
+light_mask = 0
+scale = Vector2(3, 3)
+texture = ExtResource("2_j50ri")
+centered = false
+
+[node name="City" type="Parallax2D" parent="Parallax"]
+scroll_scale = Vector2(0.15, 0)
+repeat_size = Vector2(960, 0)
+repeat_times = 5
+
+[node name="Picture" type="Sprite2D" parent="Parallax/City"]
+light_mask = 0
+position = Vector2(0, 147)
+scale = Vector2(3, 3)
+texture = ExtResource("3_kj77c")
+centered = false
+
+[node name="Front" type="Parallax2D" parent="Parallax"]
+scroll_scale = Vector2(0.3, 0)
+repeat_size = Vector2(960, 0)
+repeat_times = 5
+
+[node name="Picture" type="Sprite2D" parent="Parallax/Front"]
+light_mask = 0
+position = Vector2(0, 450)
+scale = Vector2(3, 3)
+texture = ExtResource("4_rvxim")
+centered = false
+
+[node name="Decorations" type="Node2D" parent="."]
+z_index = 1
+
+[node name="Barrel" type="Sprite2D" parent="Decorations"]
+position = Vector2(128, 527)
+texture = ExtResource("6_qudti")
+
+[node name="BarrelDamaged" type="Sprite2D" parent="Decorations"]
+position = Vector2(163, 531)
+texture = ExtResource("7_hlqtq")
+
+[node name="Bag1" type="Sprite2D" parent="Decorations"]
+position = Vector2(362, 533)
+texture = ExtResource("10_2ppxi")
+
+[node name="Bag2" type="Sprite2D" parent="Decorations"]
+position = Vector2(390, 534)
+texture = ExtResource("11_8o8fs")
+
+[node name="WoodPlank1" type="Sprite2D" parent="Decorations"]
+position = Vector2(688, 534)
+texture = ExtResource("12_f866x")
+
+[node name="WoodPlank2" type="Sprite2D" parent="Decorations"]
+position = Vector2(701, 533)
+texture = ExtResource("13_1lci6")
+
+[node name="WoodPlank3" type="Sprite2D" parent="Decorations"]
+position = Vector2(717, 534)
+texture = ExtResource("14_wsc2j")
+
+[node name="Crate1" type="Sprite2D" parent="Decorations"]
+position = Vector2(928, 528)
+texture = ExtResource("15_gr7g4")
+
+[node name="Crate2" type="Sprite2D" parent="Decorations"]
+position = Vector2(970, 517)
+texture = ExtResource("16_vqc3t")
+
+[node name="Crate3" type="Sprite2D" parent="Decorations"]
+position = Vector2(1338, 533)
+texture = ExtResource("17_nqi4n")
+
+[node name="Crate1Damaged" type="Sprite2D" parent="Decorations"]
+position = Vector2(1216, 533)
+texture = ExtResource("18_fv3fo")
+
+[node name="TableShadow" type="Sprite2D" parent="Decorations"]
+position = Vector2(1568, 470)
+texture = ExtResource("19_48qmk")
+
+[node name="Chair1" type="Sprite2D" parent="Decorations"]
+position = Vector2(1523, 464)
+texture = ExtResource("20_npjoh")
+
+[node name="Chair2" type="Sprite2D" parent="Decorations"]
+position = Vector2(1613, 464)
+texture = ExtResource("21_ljehu")
+
+[node name="WeaponRack" type="Sprite2D" parent="Decorations"]
+position = Vector2(1856, 532)
+texture = ExtResource("22_ann8j")
+
+[node name="Axe" type="Sprite2D" parent="Decorations"]
+position = Vector2(1827, 531)
+texture = ExtResource("23_l2xnu")
+
+[node name="MerchantWagon" type="Sprite2D" parent="Decorations"]
+z_index = -1
+position = Vector2(832, 489)
+scale = Vector2(0.17, 0.17)
+texture = ExtResource("24_nxocu")
+
+[node name="Blacksmith" type="Sprite2D" parent="Decorations"]
+z_index = -1
+position = Vector2(1312, 480)
+scale = Vector2(0.17, 0.17)
+texture = ExtResource("25_sqa46")
+
+[node name="Waypoint" type="Sprite2D" parent="Decorations"]
+z_index = -1
+position = Vector2(416, 500)
+scale = Vector2(0.1, 0.1)
+texture = ExtResource("26_l0twx")
+
+[node name="TorchBig" type="Node2D" parent="Decorations"]
+position = Vector2(192, 464)
+
+[node name="Sprite2D" type="Sprite2D" parent="Decorations/TorchBig"]
+
+[node name="AnimationPlayer" parent="Decorations/TorchBig" instance=ExtResource("24_j50ri")]
+autoplay = &"torch_big"
+
+[node name="Light" parent="Decorations/TorchBig" instance=ExtResource("25_oeg77")]
+position = Vector2(0, -14)
+texture_scale = 1.1
+
+[node name="TorchBig2" type="Node2D" parent="Decorations"]
+position = Vector2(288, 464)
+
+[node name="Sprite2D" type="Sprite2D" parent="Decorations/TorchBig2"]
+
+[node name="AnimationPlayer" parent="Decorations/TorchBig2" instance=ExtResource("24_j50ri")]
+autoplay = &"torch_big"
+
+[node name="Light" parent="Decorations/TorchBig2" instance=ExtResource("25_oeg77")]
+position = Vector2(0, -14)
+texture_scale = 1.1
+
+[node name="TorchSmall" type="Node2D" parent="Decorations"]
+position = Vector2(1888, 464)
+
+[node name="Sprite2D" type="Sprite2D" parent="Decorations/TorchSmall"]
+
+[node name="AnimationPlayer" parent="Decorations/TorchSmall" instance=ExtResource("24_j50ri")]
+autoplay = &"torch_small"
+
+[node name="Light" parent="Decorations/TorchSmall" instance=ExtResource("25_oeg77")]
+position = Vector2(0, -13)
+texture_scale = 0.85
+
+[node name="TorchSmall2" type="Node2D" parent="Decorations"]
+position = Vector2(1984, 464)
+
+[node name="Sprite2D" type="Sprite2D" parent="Decorations/TorchSmall2"]
+
+[node name="AnimationPlayer" parent="Decorations/TorchSmall2" instance=ExtResource("24_j50ri")]
+autoplay = &"torch_small"
+
+[node name="Light" parent="Decorations/TorchSmall2" instance=ExtResource("25_oeg77")]
+position = Vector2(0, -13)
+texture_scale = 0.85
+
+[node name="Candle1" type="Node2D" parent="Decorations"]
+position = Vector2(1555, 450)
+
+[node name="Sprite2D" type="Sprite2D" parent="Decorations/Candle1"]
+
+[node name="AnimationPlayer" parent="Decorations/Candle1" instance=ExtResource("24_j50ri")]
+autoplay = &"candle_1"
+
+[node name="Light" parent="Decorations/Candle1" instance=ExtResource("25_oeg77")]
+position = Vector2(0, -9)
+texture_scale = 0.55
+
+[node name="Candle2" type="Node2D" parent="Decorations"]
+position = Vector2(1581, 450)
+
+[node name="Sprite2D" type="Sprite2D" parent="Decorations/Candle2"]
+
+[node name="AnimationPlayer" parent="Decorations/Candle2" instance=ExtResource("24_j50ri")]
+autoplay = &"candle_2"
+
+[node name="GateDark" type="Polygon2D" parent="Decorations"]
+z_index = -3
+color = Color(0.043, 0.063, 0.086, 1)
+polygon = PackedVector2Array(2126, 544, 2126, 500, 2140, 482, 2180, 482, 2194, 500, 2194, 544)
+
+[node name="Spawns" type="Node2D" parent="."]
+
+[node name="SpawnEnter" type="SpawnPoint" parent="Spawns"]
+kind = 0
+position = Vector2(192, 502)
+
+[node name="SpawnExit" type="SpawnPoint" parent="Spawns"]
+kind = 1
+position = Vector2(2016, 502)
+
+[node name="SpawnAny" type="SpawnPoint" parent="Spawns"]
+position = Vector2(272, 502)
+
+[node name="ToCatacombs" parent="." instance=ExtResource("28_mfrj8")]
+destination = "res://scenes/levels/catacombs.tscn"
+position = Vector2(2160, 496)
+
+[node name="Checkpoint" parent="." instance=ExtResource("26_j50ri")]
+position = Vector2(368, 502)
+
+[node name="Bob" parent="." instance=ExtResource("27_kj77c")]
+position = Vector2(724, 521)
+
+[node name="Joe" parent="." instance=ExtResource("28_rvxim")]
+position = Vector2(1340, 521)
+
+[node name="Ambient" type="CanvasModulate" parent="."]
+color = Color(0.82, 0.8, 0.9, 1)
+
+[node name="Fog" parent="." instance=ExtResource("30_qudti")]
+position = Vector2(1120, 455)
+amount = 18
+emission_rect_extents = Vector2(1120, 30)
+
+[node name="Dust" parent="." instance=ExtResource("31_hlqtq")]
+position = Vector2(1120, 320)
+amount = 110
+emission_rect_extents = Vector2(1120, 320)

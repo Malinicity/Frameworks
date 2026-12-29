@@ -1,0 +1,53 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" uid="uid://cgkx38ksbkfaf" path="res://assets/images/generated/magicaleffect/ice/burst_of_ice.png" id="1_h4iiv"]
+[ext_resource type="Texture2D" uid="uid://cvx5h0bi6umpa" path="res://assets/images/generated/vfx/emptysprite.png" id="2_fr3en"]
+
+[sub_resource type="Animation" id="Animation_bwaoq"]
+resource_name = "vfx_iceblast"
+length = 0.5833333
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("1_h4iiv"), ExtResource("1_h4iiv"), ExtResource("1_h4iiv"), ExtResource("1_h4iiv"), ExtResource("1_h4iiv"), ExtResource("1_h4iiv"), ExtResource("2_fr3en")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 128, 128), Rect2(0, 128, 128, 128), Rect2(0, 256, 128, 128), Rect2(0, 384, 128, 128), Rect2(0, 512, 128, 128), Rect2(0, 640, 128, 128), Rect2(12, 15, 4, 4)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666, 0.5),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_pfw41"]
+_data = {
+&"vfx_iceblast": SubResource("Animation_bwaoq")
+}
+
+[node name="AnimationPlayer" type="AnimationPlayer"]
+libraries/ = SubResource("AnimationLibrary_pfw41")

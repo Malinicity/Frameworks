@@ -1,0 +1,128 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" uid="uid://cnqkc5gt1td2v" path="res://assets/images/generated/decorations/animated_decorations/candelabrum_tall/candelabrum_tall_nofire.png" id="1_wirnx"]
+[ext_resource type="Texture2D" uid="uid://dlwhn4drw54m" path="res://assets/images/generated/decorations/animated_decorations/candelabrum_tall/candelabrum_tall_1.png" id="2_cnl7k"]
+[ext_resource type="Texture2D" uid="uid://bqdg885ncniag" path="res://assets/images/generated/decorations/animated_decorations/candelabrum_tall/candelabrum_tall_2.png" id="3_v12dp"]
+[ext_resource type="Texture2D" uid="uid://528yhxoxxwui" path="res://assets/images/generated/decorations/animated_decorations/candelabrum_tall/candelabrum_tall_3.png" id="4_5p43e"]
+[ext_resource type="Texture2D" uid="uid://c6bafseaxav83" path="res://assets/images/generated/decorations/animated_decorations/candelabrum_tall/candelabrum_tall_4.png" id="5_sm8oe"]
+[ext_resource type="Texture2D" uid="uid://bu3ks6ndj2ke0" path="res://assets/images/generated/decorations/animated_decorations/candelabrum_tall/candelabrum_tall_5.png" id="6_h2bts"]
+[ext_resource type="Texture2D" uid="uid://ur2j0nqvgq84" path="res://assets/images/generated/decorations/animated_decorations/candelabrum_tall/candelabrum_tall_6.png" id="7_y8b25"]
+
+[sub_resource type="Animation" id="Animation_rwiav"]
+resource_name = "checkpointactive"
+length = 0.5
+loop_mode = 1
+step = 0.083333336
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [ExtResource("2_cnl7k"), ExtResource("3_v12dp"), ExtResource("4_5p43e"), ExtResource("5_sm8oe"), ExtResource("6_h2bts"), ExtResource("7_y8b25")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Rect2(0, 0, 16, 74), Rect2(0, 0, 16, 74), Rect2(0, 0, 16, 74), Rect2(0, 0, 16, 74), Rect2(0, 0, 16, 74), Rect2(0, 0, 16, 74)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.083333336, 0.16666667, 0.25, 0.33333334, 0.41666666),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"update": 1,
+"values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_37yiu"]
+resource_name = "checkpointidle"
+length = 0.016666668
+loop_mode = 1
+step = 0.016666668
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Sprite2D:texture")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [ExtResource("1_wirnx")]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Sprite2D:region_rect")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [Rect2(0, 0, 16, 64)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Sprite2D:offset")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [Vector2(0, 5.12)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_s3ygd"]
+_data = {
+&"checkpointactive": SubResource("Animation_rwiav"),
+&"checkpointidle": SubResource("Animation_37yiu")
+}
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_tbcme"]
+size = Vector2(24, 64)
+
+[node name="Checkpoint" type="Checkpoint"]
+collision_layer = 0
+collision_mask = 2
+monitorable = false
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+texture_filter = 1
+position = Vector2(0, 5)
+texture = ExtResource("1_wirnx")
+region_enabled = true
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("AnimationLibrary_s3ygd")
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+position = Vector2(0, 10)
+shape = SubResource("RectangleShape2D_tbcme")
+
+[node name="Reach" type="Area2D" parent="."]
+collision_layer = 8
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape2D" parent="Reach"]
+position = Vector2(0, 10)
+shape = SubResource("RectangleShape2D_tbcme")

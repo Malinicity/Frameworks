@@ -1,0 +1,589 @@
+frameworks-document 8
+catalog core 1
+document bf31411da91b58ffd3c5652d9aaf2af0
+graphs next=4
+symbols next=224
+library "Interaction"
+variable 123 class=120 mutable "target" object=0 null
+variable 124 class=120 mutable "nearest" object=0 null
+variable 125 class=120 mutable "no_target" object=0 null
+variable 126 class=120 mutable "nearest_distance" f64 0
+variable 127 class=120 mutable "shown_prompt" string ""
+variable 149 class=120 mutable private "prompted" object=0 null
+variable 150 class=120 mutable private "prompt_frame" i64 -1
+function 129 graph=1 owner=120 overrides=128
+end function
+function 133 graph=2 owner=120 overrides=131
+input 132 "delta" f64 0
+end function
+function 134 graph=3 owner=120 pure
+output 135 "actor" object=0 none
+end function
+struct 176 "HitId" document=65369ea0dc2fb1da697105d5dba04d94 symbol=41
+field 177 "emitter" object=0 none origin=42
+field 178 "activation" i64 0 origin=43
+field 179 "index" i64 0 origin=44
+end struct
+struct 185 "DamageInfo" document=65369ea0dc2fb1da697105d5dba04d94 symbol=45
+field 186 "hit_id" struct=176 { } origin=46
+field 187 "physical" f64 0 origin=47
+field 188 "elemental" f64 0 origin=48
+field 189 "element" enum=180 none origin=49
+field 190 "scale" f64 0 origin=50
+field 191 "crit" bool false origin=51
+field 192 "evadable" bool false origin=52
+field 193 "knockback" vector2 ( 0 0 ) origin=53
+field 194 "status_time" f64 0 origin=54
+field 195 "status_power" f64 0 origin=55
+field 196 "armor_reduction" f64 0 origin=56
+field 197 "source" object=0 none origin=57
+end struct
+struct 205 "DamageResult" document=65369ea0dc2fb1da697105d5dba04d94 symbol=58
+field 206 "hit_id" struct=176 { } origin=59
+field 207 "outcome" enum=198 none origin=60
+field 208 "heavy" bool false origin=61
+field 209 "killed" bool false origin=62
+field 210 "physical_dealt" f64 0 origin=63
+field 211 "elemental_dealt" f64 0 origin=64
+end struct
+enum 157 "PlayerState" next=16 document=65369ea0dc2fb1da697105d5dba04d94 symbol=11
+case 158 0 "Idle" origin=12
+case 159 1 "Move" origin=13
+case 160 2 "Jump" origin=14
+case 161 3 "Fall" origin=15
+case 162 4 "WallSlide" origin=16
+case 163 5 "WallJump" origin=17
+case 164 6 "Dash" origin=18
+case 165 7 "Attack" origin=19
+case 166 8 "JumpAttack" origin=20
+case 167 9 "Counter" origin=21
+case 168 10 "CounterHit" origin=22
+case 169 11 "ThrowAim" origin=23
+case 170 12 "Throw" origin=24
+case 171 13 "DomainRise" origin=25
+case 172 14 "DomainHover" origin=26
+case 173 15 "Dead" origin=27
+end enum
+enum 180 "Element" next=4 document=65369ea0dc2fb1da697105d5dba04d94 symbol=0
+case 181 0 "None" origin=1
+case 182 1 "Fire" origin=2
+case 183 2 "Ice" origin=3
+case 184 3 "Lightning" origin=4
+end enum
+enum 198 "HitOutcome" next=6 document=65369ea0dc2fb1da697105d5dba04d94 symbol=34
+case 199 0 "Applied" origin=35
+case 200 1 "Blocked" origin=36
+case 201 2 "Missed" origin=37
+case 202 3 "Duplicate" origin=38
+case 203 4 "Untargetable" origin=39
+case 204 5 "Invalid" origin=40
+end enum
+signal 121 "target_changed" owner=120
+input 122 "prompt" string ""
+end signal
+class 120 "Interactor" base=1
+import 3 "Interactable" document=65369ea0dc2fb1da697105d5dba04d94 symbol=83 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=83
+function 4 document=65369ea0dc2fb1da697105d5dba04d94 symbol=84 "prompt"
+output 85 5 "text" string ""
+end function
+function 6 document=65369ea0dc2fb1da697105d5dba04d94 symbol=86 "interact"
+input 87 7 "player" object=0 none
+end function
+end import
+import 8 "PlayerCharacter" document=13082afa151aab7934315a316024b46f symbol=37 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=65
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=76
+engine "CharacterBody2D"
+engine "PhysicsBody2D"
+engine "CollisionObject2D"
+engine "Node2D"
+engine "CanvasItem"
+engine "Node"
+engine "Object"
+variable 212 document=13082afa151aab7934315a316024b46f symbol=41 mutable "state" enum=157 @158
+variable 10 document=13082afa151aab7934315a316024b46f symbol=43 mutable "facing" f64 1
+variable 11 document=13082afa151aab7934315a316024b46f symbol=44 mutable "step" f64 0
+variable 12 document=13082afa151aab7934315a316024b46f symbol=45 mutable "input_x" f64 0
+variable 13 document=13082afa151aab7934315a316024b46f symbol=46 mutable "down_held" bool false
+variable 14 document=13082afa151aab7934315a316024b46f symbol=47 mutable "jump_held" bool false
+variable 15 document=13082afa151aab7934315a316024b46f symbol=48 mutable "jump_buffer" f64 0
+variable 16 document=13082afa151aab7934315a316024b46f symbol=49 mutable "coyote" f64 0
+variable 17 document=13082afa151aab7934315a316024b46f symbol=50 mutable "air_dash" bool true
+variable 18 document=13082afa151aab7934315a316024b46f symbol=51 mutable "dash_direction" f64 0
+variable 19 document=13082afa151aab7934315a316024b46f symbol=52 mutable "dash_left" f64 0
+variable 20 document=13082afa151aab7934315a316024b46f symbol=53 mutable "wall_jump_left" f64 0
+variable 21 document=13082afa151aab7934315a316024b46f symbol=54 mutable "jump_cut" bool false
+variable 22 document=13082afa151aab7934315a316024b46f symbol=55 mutable "safe_position" vector2 ( 0 0 )
+variable 23 document=13082afa151aab7934315a316024b46f symbol=56 mutable "fall_limit" f64 0
+variable 24 document=13082afa151aab7934315a316024b46f symbol=57 mutable "sprite_home" vector2 ( 0 0 )
+variable 213 document=13082afa151aab7934315a316024b46f symbol=58 mutable "sprite" object=155 null
+variable 214 document=13082afa151aab7934315a316024b46f symbol=59 mutable "wall_probe" object=156 null
+variable 215 document=13082afa151aab7934315a316024b46f symbol=60 mutable "floor_left" object=156 null
+variable 216 document=13082afa151aab7934315a316024b46f symbol=61 mutable "floor_right" object=156 null
+variable 217 document=13082afa151aab7934315a316024b46f symbol=325 mutable "pipeline" object=174 null
+variable 218 document=13082afa151aab7934315a316024b46f symbol=326 mutable "status" object=175 null
+variable 25 document=13082afa151aab7934315a316024b46f symbol=327 mutable "attack_area" object=1 null
+variable 26 document=13082afa151aab7934315a316024b46f symbol=328 mutable "attack_home" vector2 ( 0 0 )
+variable 27 document=13082afa151aab7934315a316024b46f symbol=329 mutable "entrance" vector2 ( 0 0 )
+variable 28 document=13082afa151aab7934315a316024b46f symbol=330 mutable "attack_buffer" f64 0
+variable 29 document=13082afa151aab7934315a316024b46f symbol=331 mutable "attack_index" i64 0
+variable 30 document=13082afa151aab7934315a316024b46f symbol=332 mutable "combo_window" f64 0
+variable 31 document=13082afa151aab7934315a316024b46f symbol=333 mutable "push_left" f64 0
+variable 32 document=13082afa151aab7934315a316024b46f symbol=334 mutable "struck" bool false
+variable 33 document=13082afa151aab7934315a316024b46f symbol=335 mutable "activation" i64 0
+variable 34 document=13082afa151aab7934315a316024b46f symbol=336 mutable "counter_left" f64 0
+variable 35 document=13082afa151aab7934315a316024b46f symbol=337 mutable "countered" bool false
+variable 36 document=13082afa151aab7934315a316024b46f symbol=338 mutable "landed" bool false
+variable 37 document=13082afa151aab7934315a316024b46f symbol=339 mutable "knock_left" f64 0
+variable 38 document=13082afa151aab7934315a316024b46f symbol=340 mutable "move_scale" f64 1
+variable 39 document=13082afa151aab7934315a316024b46f symbol=341 mutable "anim_pace" f64 1
+variable 40 document=13082afa151aab7934315a316024b46f symbol=342 mutable "attack_pace" f64 1
+variable 41 document=13082afa151aab7934315a316024b46f symbol=385 mutable "ran_frame" i64 0
+variable 42 document=13082afa151aab7934315a316024b46f symbol=409 mutable "auto_respawn" bool true
+variable 154 document=13082afa151aab7934315a316024b46f symbol=450 mutable "anim_state" i64 0
+function 43 document=13082afa151aab7934315a316024b46f symbol=63 "read_input"
+end function
+function 44 document=13082afa151aab7934315a316024b46f symbol=64 "tick_timers"
+end function
+function 45 document=13082afa151aab7934315a316024b46f symbol=65 "try_dash"
+end function
+function 46 document=13082afa151aab7934315a316024b46f symbol=66 "start_dash"
+end function
+function 47 document=13082afa151aab7934315a316024b46f symbol=67 "air_control"
+end function
+function 48 document=13082afa151aab7934315a316024b46f symbol=68 "cut_jump"
+end function
+function 49 document=13082afa151aab7934315a316024b46f symbol=69 "apply_motion"
+end function
+function 50 document=13082afa151aab7934315a316024b46f symbol=70 "correct_corner"
+end function
+function 51 document=13082afa151aab7934315a316024b46f symbol=71 "check_ground"
+end function
+function 52 document=13082afa151aab7934315a316024b46f symbol=72 "update_visual"
+end function
+function 219 document=13082afa151aab7934315a316024b46f symbol=73 "change_state"
+input 74 220 "next" enum=157 none
+end function
+function 53 document=13082afa151aab7934315a316024b46f symbol=75 "wall_at"
+input 76 54 "direction" f64 0
+output 77 55 "touching" bool false
+end function
+function 56 document=13082afa151aab7934315a316024b46f symbol=78 "idle_enter"
+end function
+function 57 document=13082afa151aab7934315a316024b46f symbol=79 "idle_process"
+end function
+function 59 document=13082afa151aab7934315a316024b46f symbol=81 "move_enter"
+end function
+function 60 document=13082afa151aab7934315a316024b46f symbol=82 "move_process"
+end function
+function 62 document=13082afa151aab7934315a316024b46f symbol=84 "jump_enter"
+end function
+function 63 document=13082afa151aab7934315a316024b46f symbol=85 "jump_process"
+end function
+function 65 document=13082afa151aab7934315a316024b46f symbol=87 "fall_enter"
+end function
+function 66 document=13082afa151aab7934315a316024b46f symbol=88 "fall_process"
+end function
+function 68 document=13082afa151aab7934315a316024b46f symbol=90 "wall_slide_enter"
+end function
+function 69 document=13082afa151aab7934315a316024b46f symbol=91 "wall_slide_process"
+end function
+function 71 document=13082afa151aab7934315a316024b46f symbol=93 "wall_jump_enter"
+end function
+function 72 document=13082afa151aab7934315a316024b46f symbol=94 "wall_jump_process"
+end function
+function 74 document=13082afa151aab7934315a316024b46f symbol=96 "dash_enter"
+end function
+function 75 document=13082afa151aab7934315a316024b46f symbol=97 "dash_process"
+end function
+function 76 document=13082afa151aab7934315a316024b46f symbol=98 "dash_exit"
+end function
+function 77 document=13082afa151aab7934315a316024b46f symbol=101 "_ready"
+end function
+function 78 document=13082afa151aab7934315a316024b46f symbol=105 "_physics_process"
+input 104 79 "delta" f64 0
+end function
+function 221 document=13082afa151aab7934315a316024b46f symbol=322 "take_damage"
+input 320 222 "info" struct=185 { }
+output 321 223 "result" struct=205 { }
+end function
+function 80 document=13082afa151aab7934315a316024b46f symbol=324 "is_targetable"
+output 323 81 "targetable" bool false
+end function
+function 82 document=13082afa151aab7934315a316024b46f symbol=347 "tick_combat_timers"
+end function
+function 83 document=13082afa151aab7934315a316024b46f symbol=348 "try_actions"
+end function
+function 84 document=13082afa151aab7934315a316024b46f symbol=349 "attack_enter"
+end function
+function 85 document=13082afa151aab7934315a316024b46f symbol=350 "attack_process"
+end function
+function 86 document=13082afa151aab7934315a316024b46f symbol=351 "attack_exit"
+end function
+function 87 document=13082afa151aab7934315a316024b46f symbol=352 "jump_attack_enter"
+end function
+function 88 document=13082afa151aab7934315a316024b46f symbol=353 "jump_attack_process"
+end function
+function 89 document=13082afa151aab7934315a316024b46f symbol=354 "counter_enter"
+end function
+function 90 document=13082afa151aab7934315a316024b46f symbol=355 "counter_process"
+end function
+function 91 document=13082afa151aab7934315a316024b46f symbol=356 "counter_hit_enter"
+end function
+function 92 document=13082afa151aab7934315a316024b46f symbol=357 "dead_enter"
+end function
+function 93 document=13082afa151aab7934315a316024b46f symbol=358 "respawn"
+end function
+function 94 document=13082afa151aab7934315a316024b46f symbol=359 "on_hit"
+end function
+function 95 document=13082afa151aab7934315a316024b46f symbol=360 "on_combo_end"
+end function
+function 96 document=13082afa151aab7934315a316024b46f symbol=361 "on_counter_end"
+end function
+function 97 document=13082afa151aab7934315a316024b46f symbol=362 "on_death_end"
+end function
+function 98 document=13082afa151aab7934315a316024b46f symbol=363 "on_died"
+end function
+function 99 document=13082afa151aab7934315a316024b46f symbol=364 "on_knocked_back"
+input 365 100 "velocity" vector2 ( 0 0 )
+input 366 101 "seconds" f64 0
+end function
+function 102 document=13082afa151aab7934315a316024b46f symbol=367 "on_travel_finished"
+input 368 103 "destination" string ""
+input 369 104 "success" bool false
+end function
+function 105 document=13082afa151aab7934315a316024b46f symbol=370 pure "health"
+output 371 106 "current" f64 0
+end function
+function 107 document=13082afa151aab7934315a316024b46f symbol=372 pure "max_health"
+output 373 108 "maximum" f64 0
+end function
+function 109 document=13082afa151aab7934315a316024b46f symbol=374 pure "can_act"
+output 375 110 "able" bool false
+end function
+function 111 document=13082afa151aab7934315a316024b46f symbol=386 "keep_presses"
+end function
+function 112 document=13082afa151aab7934315a316024b46f symbol=410 "set_respawn_point"
+input 411 113 "at" vector2 ( 0 0 )
+end function
+function 114 document=13082afa151aab7934315a316024b46f symbol=412 "new_game_stats"
+end function
+signal 115 document=13082afa151aab7934315a316024b46f symbol=62 "fell_out"
+end signal
+signal 116 document=13082afa151aab7934315a316024b46f symbol=343 "hit"
+end signal
+signal 117 document=13082afa151aab7934315a316024b46f symbol=344 "combo_end"
+end signal
+signal 118 document=13082afa151aab7934315a316024b46f symbol=345 "counter_end"
+end signal
+signal 119 document=13082afa151aab7934315a316024b46f symbol=346 "death_end"
+end signal
+end import
+import 174 "DamagePipeline" document=14036bf0a87ab2920426d47544bd1ff6 symbol=70
+import 175 "StatusView" document=14036bf0a87ab2920426d47544bd1ff6 symbol=76
+native 0 class "Node"
+ancestor "Object"
+function 128 revision=10794396973797252549 virtual "_ready"
+end function
+function 131 revision=5581187842667577596 virtual "_physics_process"
+input 130 130 "delta" f64 0
+end function
+function 137 revision=8661995282846771265 pure "get_parent"
+output 136 136 "result" object=0 none
+end function
+function 140 revision=12075781991161081412 "add_to_group"
+input 138 138 "group" name ""
+input 139 139 "persistent" bool false optional
+end function
+end native
+native 1 class "Area2D"
+ancestor "CollisionObject2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 142 revision=11635507416339509204 pure "get_overlapping_areas"
+output 141 141 "result" list:object=1 [ ]
+end function
+end native
+native 2 class "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 143 revision=9018559119464894000 mutable "global_position" "get_global_position" "set_global_position" vector2 ( 0 0 )
+end native
+native 144 singleton "Input"
+ancestor "Object"
+function 148 revision=10723485044623718590 pure "is_action_just_pressed"
+input 145 145 "action" name ""
+input 146 146 "exact_match" bool false optional
+output 147 147 "result" bool false
+end function
+end native
+native 151 singleton "Engine"
+ancestor "Object"
+function 153 revision=6111440431342011846 pure "get_physics_frames"
+output 152 152 "result" i64 0 u64
+end function
+end native
+native 155 class "Sprite2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+native 156 class "RayCast2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 1 "Interactor._ready"
+counters nodes=3 edges=2 frames=0
+node 0 entry=129 character
+node 1 call=137 character
+node 2 call=140 character with p138  name "player" with p139  bool false
+edge 1 0.next -> 2.enter
+edge 2 1.p136 -> 2.target
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+end graph
+graph 2 "Interactor._physics_process"
+counters nodes=65 edges=88 frames=0
+node 0 entry=133 character
+node 1 get=125 character
+node 2 set=124 character
+node 3 call=142 character
+node 4 for-each:list:object=1 character
+node 5 call=137 character
+node 6 cast:0:3 character
+node 7 get=143 character
+node 8 get=143 character
+node 9 operate:subtract:vector2 character
+node 10 decompose:vector2 character
+node 11 multiply character
+node 12 multiply character
+node 13 add character
+node 14 get=124 character
+node 15 valid:0 character
+node 16 not character
+node 17 get=126 character
+node 18 relate:less:f64 character
+node 19 or character
+node 20 branch character
+node 21 set=124 character
+node 22 set=126 character
+node 23 get=124 character
+node 24 set=123 character
+node 25 get=123 character
+node 26 valid:0 character
+node 27 branch character
+node 28 get=123 character
+node 29 cast:0:3 character
+node 30 call=4 character
+node 31 get=127 character
+node 32 same:string character
+node 33 branch character
+node 34 set=127 character
+node 35 get=127 character
+node 36 emit=121 character
+node 37 call=148 character with p145  name "interact" with p146  bool false
+node 38 branch character
+node 39 call=137 character
+node 40 cast:0:8 character
+node 41 call=109 character
+node 42 branch character
+node 43 call=6 character
+node 44 get=127 character
+node 45 same:string character with left  string ""
+node 46 branch character
+node 47 set=127 character with value  string ""
+node 48 get=127 character
+node 49 emit=121 character
+node 50 call=153 character
+node 51 get=150 character
+node 52 literal-i64 character value 1
+node 53 add-i64 character
+node 54 relate:not-equal:i64 character
+node 55 branch character
+node 56 get=125 character
+node 57 set=149 character
+node 58 set=150 character
+node 59 get=149 character
+node 60 same:object=0 character
+node 61 branch character
+node 62 set=149 character
+node 63 set=149 character
+node 64 set=149 character
+edge 2 2.next -> 4.enter
+edge 3 4.body -> 6.enter
+edge 4 6.next -> 20.enter
+edge 5 20.true -> 21.enter
+edge 6 21.next -> 22.enter
+edge 7 4.completed -> 24.enter
+edge 8 24.next -> 27.enter
+edge 9 27.true -> 29.enter
+edge 11 30.next -> 33.enter
+edge 12 33.false -> 34.enter
+edge 13 34.next -> 36.enter
+edge 14 33.true -> 38.enter
+edge 15 36.next -> 38.enter
+edge 16 38.true -> 40.enter
+edge 17 40.next -> 42.enter
+edge 18 42.true -> 43.enter
+edge 20 46.false -> 47.enter
+edge 21 47.next -> 49.enter
+edge 22 1.value -> 2.value
+edge 23 3.p141 -> 4.in
+edge 24 4.item -> 5.target
+edge 25 5.p136 -> 6.value
+edge 26 4.item -> 7.target
+edge 27 7.value -> 9.left
+edge 28 8.value -> 9.right
+edge 29 9.result -> 10.value
+edge 30 10.#0 -> 11.left
+edge 31 10.#0 -> 11.right
+edge 32 10.#1 -> 12.left
+edge 33 10.#1 -> 12.right
+edge 34 11.result -> 13.left
+edge 35 12.result -> 13.right
+edge 36 14.value -> 15.value
+edge 37 15.result -> 16.value
+edge 38 13.result -> 18.left
+edge 39 17.value -> 18.right
+edge 40 16.result -> 19.left
+edge 41 18.result -> 19.right
+edge 42 19.result -> 20.condition
+edge 43 5.p136 -> 21.value
+edge 44 13.result -> 22.value
+edge 45 23.value -> 24.value
+edge 46 25.value -> 26.value
+edge 47 26.result -> 27.condition
+edge 48 28.value -> 29.value
+edge 49 29.result -> 30.target
+edge 50 30.p5 -> 32.left
+edge 51 31.value -> 32.right
+edge 52 32.result -> 33.condition
+edge 53 30.p5 -> 34.value
+edge 54 35.value -> 36.p122
+edge 55 37.p147 -> 38.condition
+edge 56 39.p136 -> 40.value
+edge 57 40.result -> 41.target
+edge 58 41.p110 -> 42.condition
+edge 59 40.result -> 43.p7
+edge 60 29.result -> 43.target
+edge 61 44.value -> 45.right
+edge 62 45.result -> 46.condition
+edge 63 48.value -> 49.p122
+edge 64 51.value -> 53.left
+edge 65 52.value -> 53.right
+edge 66 50.p152 -> 54.left
+edge 67 53.result -> 54.right
+edge 68 54.result -> 55.condition
+edge 69 0.next -> 55.enter
+edge 70 55.true -> 57.enter
+edge 71 56.value -> 57.value
+edge 72 57.next -> 58.enter
+edge 73 55.false -> 58.enter
+edge 74 50.p152 -> 58.value
+edge 75 58.next -> 2.enter
+edge 76 28.value -> 60.left
+edge 77 59.value -> 60.right
+edge 78 60.result -> 61.condition
+edge 79 29.next -> 61.enter
+edge 80 61.true -> 38.enter
+edge 81 61.false -> 62.enter
+edge 82 28.value -> 62.value
+edge 83 62.next -> 30.enter
+edge 84 43.next -> 63.enter
+edge 85 56.value -> 63.value
+edge 86 27.false -> 64.enter
+edge 87 56.value -> 64.value
+edge 88 64.next -> 46.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+place 14 1820 180
+place 15 260 360
+place 16 520 360
+place 17 780 360
+place 18 1040 360
+place 19 1300 360
+place 20 1560 360
+place 21 1820 360
+place 22 260 540
+place 23 520 540
+place 24 780 540
+place 25 1040 540
+place 26 1300 540
+place 27 1560 540
+place 28 1820 540
+place 29 260 720
+place 30 520 720
+place 31 780 720
+place 32 1040 720
+place 33 1300 720
+place 34 1560 720
+place 35 1820 720
+place 36 260 900
+place 37 520 900
+place 38 780 900
+place 39 1040 900
+place 40 1300 900
+place 41 1560 900
+place 42 1820 900
+place 43 260 1080
+place 44 520 1080
+place 45 780 1080
+place 46 1040 1080
+place 47 1300 1080
+place 48 1560 1080
+place 49 1820 1080
+place 50 0 -400
+place 51 0 -300
+place 52 0 -200
+place 53 260 -260
+place 54 520 -260
+place 55 780 -260
+place 56 780 -400
+place 57 1040 -340
+place 58 1300 -260
+place 59 260 1300
+place 60 520 1300
+place 61 780 1300
+place 62 1040 1300
+place 63 520 1080
+place 64 780 1500
+end graph
+graph 3 "Interactor.current"
+counters nodes=3 edges=2 frames=0
+node 0 entry=134 character
+node 1 get=123 character
+node 2 return=134 character
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.p135
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+end graph
+end document

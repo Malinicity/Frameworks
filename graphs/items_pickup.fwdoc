@@ -1,0 +1,285 @@
+frameworks-document 8
+catalog core 1
+document 31a74219837317a6ab6f307ba3c9456a
+graphs next=6
+symbols next=92
+library "ItemsPickup"
+variable 42 class=33 mutable "item" string ""
+export 42 "item" plain
+variable 43 class=33 mutable "amount" i64 1
+export 43 "amount" plain
+variable 44 class=33 mutable "key" string ""
+variable 45 class=33 mutable "gravity" f64 0
+variable 46 class=33 mutable "armed" bool false
+variable 47 class=33 mutable "told" bool false
+variable 48 class=33 mutable "taken" bool false
+variable 49 class=33 mutable "landed" bool false
+variable 50 class=33 mutable "age" f64 0
+variable 86 class=33 mutable "reach" object=85 null
+variable 87 class=33 mutable "fits" bool false
+variable 88 class=33 mutable "fits_stamp" i64 0
+function 35 graph=1 owner=33
+output 34 "id" string ""
+end function
+function 37 graph=2 owner=33
+output 36 "state" struct=0 { }
+end function
+function 40 graph=3 owner=33
+input 38 "state" struct=0 { }
+output 39 "restored" bool false
+end function
+function 53 graph=4 owner=33 overrides=52
+end function
+function 57 graph=5 owner=33 overrides=55
+input 56 "delta" f64 0
+end function
+struct 0 "PersistState" document=65369ea0dc2fb1da697105d5dba04d94 symbol=78
+field 1 "done" bool false origin=79
+field 2 "names" list:string [ ] origin=80
+field 3 "counts" list:i64 [ ] origin=81
+field 4 "points" list:vector2 [ ] origin=82
+end struct
+class 33 "Pickup" base=41
+implements 5
+import 5 "Persistent" document=65369ea0dc2fb1da697105d5dba04d94 symbol=88 taken
+implements document=65369ea0dc2fb1da697105d5dba04d94 symbol=88
+function 6 document=65369ea0dc2fb1da697105d5dba04d94 symbol=89 "persist_id"
+output 90 7 "id" string ""
+end function
+function 8 document=65369ea0dc2fb1da697105d5dba04d94 symbol=91 "capture"
+output 92 9 "state" struct=0 { }
+end function
+function 10 document=65369ea0dc2fb1da697105d5dba04d94 symbol=93 "restore"
+input 94 11 "state" struct=0 { }
+output 95 12 "restored" bool false
+end function
+end import
+import 13 "WorldState" document=6e02c488f361775533de7740148d0b58 symbol=266 taken
+engine "Node"
+engine "Object"
+variable 14 document=6e02c488f361775533de7740148d0b58 symbol=267 mutable "entries" map:string:struct=0 [ ]
+variable 15 document=6e02c488f361775533de7740148d0b58 symbol=268 mutable "level_id" string ""
+function 16 document=6e02c488f361775533de7740148d0b58 symbol=270 "_ready"
+end function
+function 17 document=6e02c488f361775533de7740148d0b58 symbol=271 "put"
+input 272 18 "id" string ""
+input 273 19 "state" struct=0 { }
+end function
+function 20 document=6e02c488f361775533de7740148d0b58 symbol=274 pure "has"
+input 275 21 "id" string ""
+output 276 22 "found" bool false
+end function
+function 23 document=6e02c488f361775533de7740148d0b58 symbol=277 pure "fetch"
+input 278 24 "id" string ""
+output 279 25 "state" struct=0 { }
+end function
+function 26 document=6e02c488f361775533de7740148d0b58 symbol=280 "erase"
+input 281 27 "id" string ""
+end function
+function 28 document=6e02c488f361775533de7740148d0b58 symbol=282 pure "keys"
+output 283 29 "ids" list:string [ ]
+end function
+function 30 document=6e02c488f361775533de7740148d0b58 symbol=284 "clear"
+end function
+function 31 document=6e02c488f361775533de7740148d0b58 symbol=285 "collect"
+end function
+function 32 document=6e02c488f361775533de7740148d0b58 symbol=286 "apply"
+end function
+end import
+import 81 "Core" document=6e02c488f361775533de7740148d0b58 library taken
+function 82 document=6e02c488f361775533de7740148d0b58 symbol=362 "save_key"
+input 363 83 "node" object=51 none
+output 364 84 "key" string ""
+end function
+end import
+native 41 class "CharacterBody2D"
+ancestor "PhysicsBody2D"
+ancestor "CollisionObject2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+variable 61 revision=468497837626627557 mutable "velocity" "get_velocity" "set_velocity" vector2 ( 0 0 )
+function 63 revision=18142408414577269356 pure "is_on_floor"
+output 62 62 "result" bool false
+end function
+function 65 revision=10365410957978503985 "move_and_slide"
+output 64 64 "result" bool false
+end function
+end native
+native 51 class "Node"
+ancestor "Object"
+function 52 revision=10794396973797252549 virtual "_ready"
+end function
+function 55 revision=5581187842667577596 virtual "_physics_process"
+input 54 54 "delta" f64 0
+end function
+function 60 revision=12075781991161081412 "add_to_group"
+input 58 58 "group" name ""
+input 59 59 "persistent" bool false optional
+end function
+function 68 revision=4813322188633476242 pure "get_tree"
+output 67 67 "result" object=66 none
+end function
+variable 72 revision=1255351278643960773 mutable "name" "get_name" "set_name" name ""
+function 73 revision=18050076014811929898 "queue_free"
+end function
+function 91 revision=16982952530072454995 pure "get_node_or_null"
+input 89 89 "path" path ""
+output 90 90 "result" object=51 none
+end function
+end native
+native 66 class "SceneTree"
+ancestor "MainLoop"
+ancestor "Object"
+function 71 revision=4341465477243667072 "get_first_node_in_group"
+input 69 69 "group" name ""
+output 70 70 "result" object=51 none
+end function
+end native
+native 85 class "Area2D"
+ancestor "CollisionObject2D"
+ancestor "Node2D"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 3 "Pickup.restore"
+counters nodes=7 edges=7 frames=0
+node 0 entry=40 character
+node 2 break=0 character
+node 3 branch character
+node 4 set=48 character with value  bool true
+node 5 call=73 character
+node 6 return=40 character with p39  bool true
+edge 1 0.next -> 3.enter
+edge 2 3.true -> 4.enter
+edge 3 4.next -> 5.enter
+edge 4 5.next -> 6.enter
+edge 5 3.false -> 6.enter
+edge 6 0.p38 -> 2.value
+edge 7 2.p1 -> 3.condition
+layout
+place 0 80 120
+place 2 260 0
+place 3 520 0
+place 4 780 0
+place 5 1040 0
+place 6 1300 0
+end graph
+graph 2 "Pickup.capture"
+counters nodes=5 edges=3 frames=0
+node 0 entry=37 character
+node 2 get=48 character
+node 3 make=0 character with p2  list:string [ ] with p3  list:i64 [ ] with p4  list:vector2 [ ]
+node 4 return=37 character
+edge 1 0.next -> 4.enter
+edge 2 2.value -> 3.p1
+edge 3 3.value -> 4.p36
+layout
+place 0 80 120
+place 2 260 0
+place 3 520 0
+place 4 780 0
+end graph
+graph 1 "Pickup.persist_id"
+counters nodes=19 edges=26 frames=0
+node 0 entry=35 character
+node 14 this:33 character
+node 16 return=35 character
+node 18 call=82 character
+edge 23 14.value -> 18.p83
+edge 24 0.next -> 18.enter
+edge 25 18.next -> 16.enter
+edge 26 18.p84 -> 16.p34
+layout
+place 0 80 120
+place 14 200 150
+place 16 700 0
+place 18 300 150
+end graph
+graph 4 "Pickup._ready"
+counters nodes=9 edges=11 frames=0
+node 0 entry=53 character
+node 1 call=60 character with p58  name "drops" with p59  bool false
+node 2 get=44 character
+node 3 same:string character with right  string ""
+node 4 branch character
+node 5 call=60 character with p58  name "persistent" with p59  bool false
+node 6 call=91 character with p89  path "Reach"
+node 7 cast:51:85 character
+node 8 set=86 character
+edge 1 0.next -> 1.enter
+edge 3 4.true -> 5.enter
+edge 4 2.value -> 3.left
+edge 5 3.result -> 4.condition
+edge 6 1.next -> 7.enter
+edge 7 6.p90 -> 7.value
+edge 8 7.next -> 8.enter
+edge 9 7.result -> 8.value
+edge 10 8.next -> 4.enter
+edge 11 7.false -> 4.enter
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 200 300
+place 7 500 300
+place 8 800 300
+end graph
+graph 5 "Pickup._physics_process"
+counters nodes=14 edges=16 frames=0
+node 0 entry=57 character
+node 1 get=50 character
+node 2 add character
+node 3 set=50 character
+node 4 get=61 character
+node 5 decompose:vector2 character
+node 6 call=63 character
+node 7 select:f64 character with true  f64 0
+node 8 get=45 character
+node 9 multiply character
+node 10 add character
+node 11 compose:vector2 character
+node 12 set=61 character
+node 13 call=65 character
+edge 1 0.next -> 3.enter
+edge 2 3.next -> 12.enter
+edge 3 12.next -> 13.enter
+edge 4 1.value -> 2.left
+edge 5 0.p56 -> 2.right
+edge 6 2.result -> 3.value
+edge 7 4.value -> 5.value
+edge 8 6.p62 -> 7.condition
+edge 9 5.#0 -> 7.false
+edge 10 8.value -> 9.left
+edge 11 0.p56 -> 9.right
+edge 12 5.#1 -> 10.left
+edge 13 9.result -> 10.right
+edge 14 7.result -> 11.#0
+edge 15 10.result -> 11.#1
+edge 16 11.value -> 12.value
+layout
+place 0 80 120
+place 1 260 0
+place 2 520 0
+place 3 780 0
+place 4 1040 0
+place 5 1300 0
+place 6 1560 0
+place 7 1820 0
+place 8 260 180
+place 9 520 180
+place 10 780 180
+place 11 1040 180
+place 12 1300 180
+place 13 1560 180
+end graph
+end document
