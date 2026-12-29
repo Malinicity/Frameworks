@@ -145,20 +145,30 @@ pub(super) fn write(
             return Ok(());
         };
         let path = cx.names.class_path(class);
-        let made = match cx.program.holding(class) {
-            Holding::Counted => [
-                "support::Held::from(<",
+        let (keeper, new) = match cx.program.holding(class) {
+            Holding::Counted => ("support::Held", " as godot::obj::NewGd>::new_gd()"),
+            Holding::Identity => ("support::Ref", " as godot::obj::NewAlloc>::new_alloc()"),
+        };
+        // The binding has no type for a class of another extension: the engine
+        // is asked for one by its name.
+        let made = match cx.program.extension_class(class) {
+            Some(name) => [
+                "support::made::<",
                 &path,
-                " as godot::obj::NewGd>::new_gd());",
-            ],
-            Holding::Identity => [
-                "support::Ref::from(<",
-                &path,
-                " as godot::obj::NewAlloc>::new_alloc());",
-            ],
+                ">(",
+                &super::ty::quoted(name),
+                ", ",
+                &site.number().to_string(),
+                ")?",
+            ]
+            .concat(),
+            None => ["<", &path, new].concat(),
         };
         let target = cx.target(*dst, live);
-        w.site_line(site, &[target.as_str(), " = ", &made.concat()].concat());
+        w.site_line(
+            site,
+            &[&target, " = ", keeper, "::from(", &made, ");"].concat(),
+        );
         return Ok(());
     }
     if let (true, Some(of)) = (what.holds(), class) {

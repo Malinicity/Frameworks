@@ -125,7 +125,9 @@ fn of_class(held: &Held, owner: &Owner, seen: &Seen<'_>, out: &mut Vec<Pick>) {
             deed: Deed::Refactor(Box::new(refactor)),
         });
     };
-    if let Some(class) = seen.class().filter(|_| owner.creatable)
+    // The pinned binding admits only classes of the engine as a base.
+    let base = owner.creatable && !matches!(owner.sort, NativeSort::Script { .. });
+    if let Some(class) = seen.class().filter(|_| base)
         && owner.availability == Availability::Available
         && !seen.symbols.settings.tool
     {

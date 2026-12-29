@@ -115,6 +115,7 @@ fn the_tables_of_gas_rules_come_with_their_structures_and_are_one_step() -> Outc
             vec![
                 "Policy",
                 "Duration",
+                "DurationCaller",
                 "Turns",
                 "Period",
                 "Grants",

@@ -302,6 +302,9 @@ impl Studio {
                 return None;
             }
         };
+        if self.kept_by_uses(key, refactor) {
+            return None;
+        }
         if plan.impact().is_destructive() {
             self.files.ask(Dialog::Impact {
                 key,
@@ -334,18 +337,6 @@ impl Studio {
         let symbol = self.declarations.selected();
         self.refresh_selection();
         self.declarations.select(symbol);
-    }
-
-    /// Commit a plan the user has confirmed, including what it removes.
-    pub(super) fn confirm_impact(&mut self, key: u64, plan: visual::authoring::Plan) {
-        match self.workspace.commit(key, plan) {
-            Ok(_) => {
-                self.status = "Change applied · Ctrl+Z restores what it removed";
-                self.declarations.forget_buffers();
-                self.refresh_selection_keeping_symbol();
-            }
-            Err(error) => self.refuse(error.message()),
-        }
     }
 
     /// Where a finding leads: the node it is about, the declaration of the

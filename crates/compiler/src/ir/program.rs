@@ -4,7 +4,7 @@ use super::{Callee, Const, Function, Machine, Qual, Table, Timeline, Ty, Variant
 use crate::native::NativeClass;
 use crate::origin::{SiteId, Sites};
 use visual::graph::SymbolId;
-use visual::semantic::{Hint, Holding, Requirement};
+use visual::semantic::{Hint, Holding, NativeSort, Requirement};
 
 /// The class that holds the functions of one document that belong to no class.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -97,6 +97,9 @@ pub struct Class {
     pub base: Option<Qual>,
     /// Whether it only exists to be inherited from: nothing is made of it.
     pub is_abstract: bool,
+    /// Whether it is an interface, which classes that inherit from none of one
+    /// another can have.
+    pub is_interface: bool,
     /// The interfaces it has, with those of what it inherits.
     pub implements: Vec<Qual>,
     /// The classes an instance of it may be of, itself among them. Each is
@@ -210,6 +213,13 @@ impl Program {
     pub fn timeline(&self, id: Qual) -> Option<&Timeline> {
         let mut all = self.classes.iter().flat_map(|class| &class.timelines);
         all.find(|held| held.id == id)
+    }
+
+    /// The name of `id` in the engine, when another extension gave it its
+    /// class, which the binding then has no type for.
+    pub fn extension_class(&self, id: Qual) -> Option<&str> {
+        let held = self.native(id)?;
+        matches!(held.sort, NativeSort::Script { .. }).then_some(held.name.as_str())
     }
 
     /// How an object of the class stays alive.

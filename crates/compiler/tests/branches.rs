@@ -15,8 +15,8 @@ fn answer(text: &str, shown: Check) -> Offer {
     Offer {
         text: text.into(),
         disabled: None,
-        shown,
-        usable: Check::Always,
+        shown: vec![shown],
+        usable: vec![Check::Always],
         then: Then::End,
     }
 }
@@ -26,7 +26,7 @@ fn answer(text: &str, shown: Check) -> Offer {
 fn gift() -> Symbols {
     let beats = vec![
         Beat::Branch {
-            check: Check::Tag { key: 0.into() },
+            checks: vec![Check::Tag { key: 0.into() }],
             then: Then::Beat(4),
             otherwise: Then::Beat(1),
         },
@@ -44,10 +44,10 @@ fn gift() -> Symbols {
         },
         say("You have it already.", Then::Beat(5)),
         Beat::Branch {
-            check: Check::Item {
+            checks: vec![Check::Item {
                 key: 1.into(),
                 at_least: 1,
-            },
+            }],
             then: Then::Beat(6),
             otherwise: Then::End,
         },
@@ -100,7 +100,7 @@ fn a_branch_to_one_place_asks_nothing() -> Result<(), &'static str> {
     };
     let first = dialogue.beats.first_mut().ok_or("no beat")?;
     *first = Beat::Branch {
-        check: Check::Tag { key: 0.into() },
+        checks: vec![Check::Tag { key: 0.into() }],
         then: Then::Beat(1),
         otherwise: Then::Beat(1),
     };

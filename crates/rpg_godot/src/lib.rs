@@ -13,8 +13,9 @@ mod journal;
 mod talk;
 
 pub use act::{ability_of, aim, perform};
-pub use bag::ItemBag;
+pub use bag::{ItemBag, Trade, TradeRefusal, trade};
 pub use content::{Content, InstallError, Talk, forget_game, install_game};
 pub use grid::ItemGrid;
+pub use inventory_core::{ItemId, ItemProtoId, Need, Offer, TradeError, TradeLine};
 pub use journal::QuestJournal;
 pub use talk::DialogueRunner;

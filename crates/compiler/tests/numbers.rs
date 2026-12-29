@@ -33,7 +33,7 @@ fn tally() -> Dialogue {
             does(Act::SetNumber { key: 1, count: 3 }, 1),
             does(Act::AddNumber { key: 1, count: 2 }, 2),
             Beat::Branch {
-                check: five,
+                checks: vec![five],
                 then: Then::Beat(3),
                 otherwise: Then::End,
             },
@@ -42,11 +42,11 @@ fn tally() -> Dialogue {
                 options: vec![Offer {
                     text: "Spend.".into(),
                     disabled: Some("Too few.".into()),
-                    shown: Check::Always,
-                    usable: Check::Number {
+                    shown: vec![Check::Always],
+                    usable: vec![Check::Number {
                         key: 1,
                         at_least: 6,
-                    },
+                    }],
                     then: Then::End,
                 }],
             },
@@ -135,13 +135,13 @@ fn numbers_are_edited_bounded_and_kept_in_the_document() -> Outcome {
     assert_eq!(beat, does(Act::AddNumber { key: 0, count: 1 }, 0));
     assert!(beat.set(Part::Count, "0").is_err());
     let mut branch = Beat::Branch {
-        check: Check::Tag { key: 12.into() },
+        checks: vec![Check::Tag { key: 12.into() }],
         then: Then::End,
         otherwise: Then::End,
     };
-    assert!(branch.set(Part::If, "number").is_err());
-    branch.set(Part::IfKey, "2")?;
-    branch.set(Part::If, "number")?;
+    assert!(branch.set(Part::If(0), "number").is_err());
+    branch.set(Part::IfKey(0), "2")?;
+    branch.set(Part::If(0), "number")?;
     let outside = Dialogue {
         beats: vec![does(Act::SetNumber { key: 10, count: 1 }, 0)],
     };

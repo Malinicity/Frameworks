@@ -15,6 +15,7 @@ const SYMBOL: Param = needed("symbol", Kind::Count);
 const PROFILE: Param = needed("profile", Kind::OneOf(&["debug", "release"]));
 const DRY_RUN: Param = optional("dry_run", Kind::Flag);
 const CONFIRM: Param = optional("confirm", Kind::Flag);
+const FOLLOWS: Param = optional("follows", Kind::Follows);
 
 pub(super) const fn params(verb: Verb) -> &'static [Param] {
     match verb {
@@ -99,6 +100,16 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
             }
         }
         Verb::CreateDocument => &const { [PATH, optional("graph", Kind::Text), DRY_RUN] },
+        Verb::CreateScene => {
+            &const {
+                [
+                    needed("scene", Kind::Text),
+                    needed("class", Kind::Text),
+                    needed("name", Kind::Text),
+                    DRY_RUN,
+                ]
+            }
+        }
         Verb::EditDocument => {
             &const {
                 [
@@ -108,6 +119,7 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     DRY_RUN,
                     CONFIRM,
                     optional("upgrade", Kind::Flag),
+                    FOLLOWS,
                 ]
             }
         }
@@ -118,6 +130,7 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     DRY_RUN,
                     CONFIRM,
                     optional("upgrade", Kind::Flag),
+                    FOLLOWS,
                 ]
             }
         }
@@ -230,6 +243,8 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                 [
                     needed("seconds", Kind::UpTo(SECONDS)),
                     optional("profile", Kind::OneOf(&["debug", "release"])),
+                    optional("headless", Kind::Flag),
+                    optional("log_lines", Kind::Limit),
                     optional("accept_changes", Kind::Text),
                 ]
             }
@@ -241,6 +256,8 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     needed("seconds", Kind::UpTo(SECONDS)),
                     optional("steps", Kind::Steps),
                     optional("locals", Kind::Flag),
+                    optional("headless", Kind::Flag),
+                    optional("log_lines", Kind::Limit),
                     optional("accept_changes", Kind::Text),
                 ]
             }
@@ -277,8 +294,11 @@ const fn about(verb: Verb) -> &'static str {
         Verb::ReadDiagnostics => "What is wrong with a document.",
         Verb::Validate => "Whether a document compiles, and where it does not.",
         Verb::CreateDocument => "Write a new document of one empty graph.",
+        Verb::CreateScene => {
+            "Write a new scene whose only node is of the class given, for compose_scene to build on."
+        }
         Verb::EditDocument => {
-            "Change a document by a batch of edits, all or none, from the revision it was read at. An edit that takes content away needs confirm; dry_run says what it would do."
+            "Change a document by a batch of edits, all or none, from the revision it was read at. An edit that takes content away needs confirm; dry_run says what it would do. A new name reaches every document of the project: state those a dry run lists under followed in follows. What is still used cannot be taken away."
         }
         Verb::EditDocuments => {
             "Change several documents as one journaled save, each from the revision it was read at. Every edit of every document is done, or none is; a stale revision changes nothing."

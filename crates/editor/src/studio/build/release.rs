@@ -168,17 +168,8 @@ impl Making {
             && !made.blocked()
             && self.consent.covers(made)
         {
-            changed.extend(made.uses.iter().map(|held| {
-                [
-                    "Changed: ",
-                    &held.file,
-                    " · ",
-                    &held.place,
-                    " · ",
-                    &held.held,
-                ]
-                .concat()
-            }));
+            let said = |held| ["Changed: ", &consent::stated(held)].concat();
+            changed.extend(made.uses.iter().map(said));
             installation.allowed = Some(Arc::clone(made));
             outcome = installation.run()?;
         }

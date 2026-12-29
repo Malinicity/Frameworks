@@ -145,6 +145,11 @@ impl Names {
         whole.set("uid", &("").to_variant());
         whole.set("above", &(above).to_variant());
         whole.set("inherits", &(base).to_variant());
+        // What the engine can make is what a scene may hold a node of.
+        whole.set(
+            "is_instantiable",
+            &(db.can_instantiate(&class)).to_variant(),
+        );
         whole.set("methods", &(methods).to_variant());
         whole.set("properties", &(properties).to_variant());
         whole.set("signals", &(signals).to_variant());
@@ -248,6 +253,21 @@ impl Names {
         {
             return ["typedarray::", &hint_text].concat();
         }
+        // A property a scene keeps states its items as `kind:` or `kind/hint:name`.
+        let exported = hint == PropertyHint::TYPE_STRING.ord() as i64;
+        if kind == ARRAY
+            && exported
+            && let Some(of) = self.exported(&hint_text)
+        {
+            return ["typedarray::", &of].concat();
+        }
+        if kind == DICTIONARY
+            && exported
+            && let Some((by, of)) = hint_text.split_once(';')
+            && let Some((by, of)) = self.exported(by).zip(self.exported(of))
+        {
+            return ["typeddictionary::", &by, ";", &of].concat();
+        }
         if kind == DICTIONARY {
             let parts: Vec<&str> = hint_text.split(';').collect();
             let whole = parts.len() == 2 && parts.iter().all(|part| self.is_type(part));
@@ -256,6 +276,19 @@ impl Names {
             }
         }
         type_string(kind).to_string()
+    }
+
+    /// The type of one part of an exported collection; none where it names no
+    /// type a document can state.
+    fn exported(&self, part: &str) -> Option<String> {
+        let (head, name) = part.split_once(':')?;
+        let kind = head.split('/').next()?.parse::<i64>().ok()?;
+        match kind {
+            OBJECT => self.is_type(name).then(|| name.to_owned()),
+            ARRAY | DICTIONARY | NIL => None,
+            FIRST_TYPE..=LAST_TYPE => Some(type_string(kind).to_string()),
+            _ => None,
+        }
     }
 }
 

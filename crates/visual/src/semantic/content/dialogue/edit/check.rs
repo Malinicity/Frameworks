@@ -163,6 +163,20 @@ pub(in crate::semantic::content) fn change(
     Check::make(word, key, value).ok_or("Choose one of the conditions")
 }
 
+/// Change one condition of a list.
+pub(super) fn change_at(
+    checks: &mut [Check],
+    row: u8,
+    slot: Slot,
+    text: &str,
+) -> Result<(), &'static str> {
+    let check = checks
+        .get_mut(usize::from(row))
+        .ok_or("No such condition")?;
+    *check = change(check, slot, text)?;
+    Ok(())
+}
+
 /// What a condition compares with: a quest state may be said by its name.
 fn value_of(check: &Check, text: &str) -> Result<u32, &'static str> {
     if matches!(check, Check::Quest { .. })

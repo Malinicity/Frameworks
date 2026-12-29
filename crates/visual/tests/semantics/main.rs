@@ -11,6 +11,7 @@ mod branch;
 mod classes;
 mod clipboard;
 mod collections;
+mod conditions;
 mod consequences;
 mod constants;
 mod contents;

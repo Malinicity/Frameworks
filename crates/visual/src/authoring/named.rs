@@ -3,7 +3,9 @@
 //! calculations. Which column names what is said once, by `semantic::relations`. A
 //! rename that cannot be followed is refused whole.
 
+pub mod across;
 mod pins;
+pub mod uses;
 
 use super::plan::Draft;
 use super::{Authoring, Plan, StructureError};

@@ -1,7 +1,8 @@
 //! What changes the shape of a dialogue: beats, answers and ways added and taken away, with
 //! the links between them kept.
 
-use super::{Act, Beat, Check, Dialogue, MAX_BEATS, MAX_OFFERS, Offer, RowRef, Then};
+use super::{Act, Beat, Check, Dialogue, Gate, MAX_BEATS, MAX_OFFERS, Offer, RowRef, Then};
+use crate::semantic::content::dialogue::MAX_CHECKS;
 
 impl Beat {
     /// One more answer of an offer, or way of a random point, when there is room.
@@ -11,8 +12,8 @@ impl Beat {
                 options.push(Offer {
                     text: "...".into(),
                     disabled: None,
-                    shown: Check::Always,
-                    usable: Check::Always,
+                    shown: vec![Check::Always],
+                    usable: vec![Check::Always],
                     then: Then::End,
                 });
             }
@@ -36,6 +37,57 @@ impl Beat {
         true
     }
 
+    /// One more condition of a list, when there is room.
+    pub fn add_condition(&mut self, gate: Gate) -> bool {
+        let new = match gate {
+            Gate::Branch => new_branch_check(),
+            Gate::Shown(_) | Gate::Usable(_) => Check::Always,
+        };
+        match self.conditions_mut(gate) {
+            Some(checks) if checks.len() < MAX_CHECKS => checks.push(new),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Take a condition away, as long as one remains.
+    pub fn remove_condition(&mut self, gate: Gate, at: usize) -> bool {
+        match self.conditions_mut(gate) {
+            Some(checks) if checks.len() > 1 && at < checks.len() => {
+                checks.remove(at);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The conditions of a list; none for a list the beat does not have.
+    pub fn conditions(&self, gate: Gate) -> &[Check] {
+        match (self, gate) {
+            (Self::Branch { checks, .. }, Gate::Branch) => checks,
+            (Self::Offer { options }, Gate::Shown(at)) => options
+                .get(usize::from(at))
+                .map_or(&[], |offer| &offer.shown),
+            (Self::Offer { options }, Gate::Usable(at)) => options
+                .get(usize::from(at))
+                .map_or(&[], |offer| &offer.usable),
+            _ => &[],
+        }
+    }
+
+    fn conditions_mut(&mut self, gate: Gate) -> Option<&mut Vec<Check>> {
+        match (self, gate) {
+            (Self::Branch { checks, .. }, Gate::Branch) => Some(checks),
+            (Self::Offer { options }, Gate::Shown(at)) => {
+                Some(&mut options.get_mut(usize::from(at))?.shown)
+            }
+            (Self::Offer { options }, Gate::Usable(at)) => {
+                Some(&mut options.get_mut(usize::from(at))?.usable)
+            }
+            _ => None,
+        }
+    }
+
     fn goes_to(&mut self, mut each: impl FnMut(&mut Then)) {
         match self {
             Self::Say { then, .. }
@@ -53,6 +105,13 @@ impl Beat {
             }
             Self::Random { ways } => ways.iter_mut().for_each(|way| each(&mut way.1)),
         }
+    }
+}
+
+/// The condition a branch starts with: it has to ask something.
+const fn new_branch_check() -> Check {
+    Check::Tag {
+        key: RowRef::Number(0),
     }
 }
 
@@ -89,9 +148,7 @@ impl Dialogue {
                 then: Then::End,
             },
             "branch" => Beat::Branch {
-                check: Check::Tag {
-                    key: RowRef::Number(0),
-                },
+                checks: vec![new_branch_check()],
                 then: Then::End,
                 otherwise: Then::End,
             },

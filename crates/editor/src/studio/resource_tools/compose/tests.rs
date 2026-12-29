@@ -14,6 +14,7 @@ use std::error::Error;
 use std::fs;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 mod properties;
 
@@ -391,6 +392,12 @@ fn what_was_previewed_is_applied_once_and_can_be_undone() -> Outcome {
     assert_eq!(*direction, Direction::Forward);
     assert_eq!(change.name, "Scene changes");
     assert_eq!(change.batch.files, proposal().files);
+    // The write has a thread of its own: it has to land before the file is put back.
+    let end = Instant::now() + Duration::from_secs(30);
+    while !fs::read_to_string(desk.scratch.file("top.tscn"))?.contains("\"C\"") {
+        assert!(Instant::now() < end, "the write did not arrive");
+        std::thread::sleep(Duration::from_millis(1));
+    }
     // Nothing that comes while it is written changes what is awaited.
     desk.say(Msg::Apply);
     desk.say(Msg::Add);

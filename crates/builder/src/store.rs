@@ -12,6 +12,7 @@ mod layout;
 mod prune;
 
 pub(crate) use layout::named;
+pub(crate) use prune::KEPT;
 
 use crate::environment::{Finding, Refusal};
 use crate::held;

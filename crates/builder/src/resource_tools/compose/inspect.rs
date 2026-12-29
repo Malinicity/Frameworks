@@ -17,10 +17,16 @@ pub enum ValueKind {
     Text,
     /// A vector, a rectangle or a colour of this many numbers.
     Numbers(usize),
+    /// A list of strings or of names.
+    Texts,
+    /// A packed array, written as numbers, this many to each item.
+    Packed(usize),
     /// A resource of one of these classes, every one that fits named; any when none is.
     Resource(Vec<String>),
     /// A node of one of these classes; any when none is named.
     Node(Vec<String>),
+    /// A list of paths to nodes of one of these classes; any when none is named.
+    Nodes(Vec<String>),
     /// A kind that is shown and reset, and not typed.
     Other,
 }
@@ -36,6 +42,8 @@ pub struct Property {
     pub inherited: String,
     /// Whether this scene writes it, over what it would hold.
     pub overridden: bool,
+    /// The classes a new resource of the scene's own may be given here.
+    pub creatable: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -47,22 +55,28 @@ pub struct Inspection {
     pub properties: Vec<Property>,
 }
 
-fn property(row: &Json) -> Result<Property, StoreError> {
-    let malformed = || StoreError::Refused("the answer is not well formed");
-    let classes = bounded(row, "classes")?;
-    let classes: Vec<String> = classes
+fn names(row: &Json, key: &str) -> Result<Vec<String>, StoreError> {
+    Ok(bounded(row, key)?
         .split(',')
         .filter(|held| !held.is_empty())
         .map(str::to_owned)
-        .collect();
+        .collect())
+}
+
+fn property(row: &Json) -> Result<Property, StoreError> {
+    let malformed = || StoreError::Refused("the answer is not well formed");
+    let classes = names(row, "classes")?;
     let kind = match bounded(row, "kind")?.as_str() {
         "bool" => ValueKind::Bool,
         "int" => ValueKind::Int,
         "float" => ValueKind::Float,
         "text" => ValueKind::Text,
+        "texts" => ValueKind::Texts,
         "numbers" => ValueKind::Numbers(bounded(row, "count")?.parse().map_err(|_| malformed())?),
+        "packed" => ValueKind::Packed(bounded(row, "count")?.parse().map_err(|_| malformed())?),
         "resource" => ValueKind::Resource(classes),
         "node" => ValueKind::Node(classes),
+        "nodes" => ValueKind::Nodes(classes),
         _ => ValueKind::Other,
     };
     Ok(Property {
@@ -74,6 +88,7 @@ fn property(row: &Json) -> Result<Property, StoreError> {
             .get("overridden")
             .and_then(Json::boolean)
             .ok_or_else(malformed)?,
+        creatable: names(row, "creatable")?,
     })
 }
 

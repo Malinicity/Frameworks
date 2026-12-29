@@ -3,6 +3,8 @@
 //! `tests/engine.rs` runs it in Godot and reads what it prints.
 
 mod at_work;
+mod called;
+mod clocks;
 mod counted;
 mod cued;
 mod dash;
@@ -406,6 +408,7 @@ impl INode for GasProbe {
         held &= self.at_work();
         held &= self.noticed();
         held &= self.cued();
+        held &= self.called();
         self.expiry();
         self.held = held;
     }

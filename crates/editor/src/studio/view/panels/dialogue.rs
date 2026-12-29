@@ -9,7 +9,7 @@ use crate::uniform::uniform;
 use iced::widget::{column, container, pick_list, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 use std::fmt;
-use visual::semantic::{Answer, Beat, Field, Part, RowIndex, RowKind, RowRef};
+use visual::semantic::{Answer, Beat, Field, Gate, MAX_CHECKS, Part, RowIndex, RowKind, RowRef};
 
 /// A dialogue offered to a call, or a row to an action, shown by its name.
 #[derive(Clone, PartialEq)]
@@ -28,6 +28,7 @@ const WIDE: u32 = 260;
 const NARROW: u32 = 120;
 /// The one width of the buttons that take something of a card away.
 const REMOVE: u32 = 120;
+const CONDITION: u32 = 160;
 
 fn wrapped<'a>(items: Vec<Element<'a, Message>>) -> Element<'a, Message> {
     row(items).spacing(8).wrap().into()
@@ -74,7 +75,7 @@ impl Studio {
             action("+  Branch", Some(say(TalkMsg::Add("branch")))),
             action("+  Random", Some(say(TalkMsg::Add("random")))),
         ]);
-        let toolbar = column![commands, muted("Beat 0 begins the conversation. A line takes {0} (what slot 0 holds, typed or a number), {#0} (a number kept for good), {pause 0.5}, {speed 30}, {effect 2}, {glossary 5}. {key name} names a line for its translation; dialogue_lines.csv holds the translations.")]
+        let toolbar = column![commands, muted("Beat 0 begins the conversation. A line takes {0} (what slot 0 holds, typed or a number), {#0} (a number kept for good), {pause 0.5}, {speed 30}, {effect 2}, {glossary 5}. {key name} names a line for its translation; a data table of the structure Translation (Key, es, fr, ...) holds the translations.")]
             .spacing(4)
             .padding([4, 10]);
         let mut beats = column![].spacing(6).padding([4, 10]);
@@ -100,7 +101,16 @@ impl Studio {
         .spacing(4);
         let mut line: Vec<Element<'a, Message>> = Vec::new();
         let mut group = None;
+        // The condition whose fields are being laid out.
+        let mut asked = None;
         for field in beat.fields() {
+            let condition = field.part.condition();
+            if asked != condition
+                && let Some(done) = asked
+            {
+                line.push(condition_actions(at, beat, done));
+            }
+            asked = condition;
             // The fields of each answer, or way, stand under a heading of their own.
             let headed = match field.part {
                 Part::Answer(on, _) => Some((on, "Answer ", "Delete answer")),
@@ -264,6 +274,27 @@ impl Studio {
         let chosen = crate::access::choice(label, offered, now, pick, picker);
         Some(column![muted(label), chosen].spacing(2).into())
     }
+}
+
+/// What stands after the fields of one condition: taking it away, and after the last
+/// one of its list, adding another.
+fn condition_actions<'a>(at: usize, beat: &Beat, (gate, row): (Gate, u8)) -> Element<'a, Message> {
+    let count = beat.conditions(gate).len();
+    let mut buttons = iced::widget::row![].spacing(4);
+    if count > 1 {
+        let remove = say(TalkMsg::RemoveCondition(at, gate, row));
+        buttons = buttons.push(action("Remove condition", Some(remove)).width(CONDITION));
+    }
+    if usize::from(row) + 1 == count && count < MAX_CHECKS {
+        let more = match gate {
+            Gate::Branch => "+  Condition",
+            Gate::Shown(_) => "+  Shown condition",
+            Gate::Usable(_) => "+  Usable condition",
+        };
+        let add = say(TalkMsg::AddCondition(at, gate));
+        buttons = buttons.push(action(more, Some(add)).width(CONDITION));
+    }
+    column![muted(" "), buttons].spacing(2).into()
 }
 
 const fn wide(part: Part) -> bool {

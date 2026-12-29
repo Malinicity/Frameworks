@@ -315,3 +315,215 @@ apply_and_remove_duration_effect crowd=1000 observations=60 operations_per_sampl
 tag_add_read_remove crowd=1000 observations=60 operations_per_sample=1000 p50=215ns p95=234ns p99=353ns limit=6000ns ok
 advance_periodic crowd=1000 observations=60 operations_per_sample=1000 p50=107ns p95=239ns p99=264ns limit=5000ns ok
 grant_and_retire crowd=1000 observations=60 operations_per_sample=1000 p50=182ns p95=191ns p99=252ns limit=40000ns ok
+
+## immunity.txt replaced at 1798439527
+apply_immune crowd=16 observations=300 operations_per_sample=1 p50=81ns p95=85ns p99=104ns limit=100000ns ok
+apply_past_a_ward crowd=16 observations=300 operations_per_sample=1 p50=385ns p95=403ns p99=441ns limit=100000ns ok
+apply_immune crowd=128 observations=300 operations_per_sample=1 p50=81ns p95=83ns p99=97ns limit=100000ns ok
+apply_past_a_ward crowd=128 observations=300 operations_per_sample=1 p50=483ns p95=500ns p99=522ns limit=100000ns ok
+apply_immune crowd=1000 observations=300 operations_per_sample=1 p50=80ns p95=91ns p99=107ns limit=100000ns ok
+apply_past_a_ward crowd=1000 observations=300 operations_per_sample=1 p50=654ns p95=727ns p99=750ns limit=100000ns ok
+
+## density.txt replaced at 1798439527
+stack_miss crowd=16 observations=300 operations_per_sample=1 p50=358ns p95=379ns p99=444ns limit=100000ns ok
+stack_hit_at_end crowd=16 observations=300 operations_per_sample=1 p50=267ns p95=287ns p99=327ns limit=100000ns ok
+apply_without_stacking crowd=16 observations=300 operations_per_sample=1 p50=353ns p95=376ns p99=432ns limit=100000ns ok
+remove_stacking crowd=16 observations=300 operations_per_sample=1 p50=95ns p95=114ns p99=135ns limit=100000ns ok
+stack_miss crowd=128 observations=300 operations_per_sample=1 p50=460ns p95=486ns p99=528ns limit=100000ns ok
+stack_hit_at_end crowd=128 observations=300 operations_per_sample=1 p50=310ns p95=355ns p99=389ns limit=100000ns ok
+apply_without_stacking crowd=128 observations=300 operations_per_sample=1 p50=456ns p95=495ns p99=554ns limit=100000ns ok
+remove_stacking crowd=128 observations=300 operations_per_sample=1 p50=135ns p95=155ns p99=168ns limit=100000ns ok
+stack_miss crowd=1000 observations=300 operations_per_sample=1 p50=629ns p95=664ns p99=715ns limit=100000ns ok
+stack_hit_at_end crowd=1000 observations=300 operations_per_sample=1 p50=343ns p95=387ns p99=425ns limit=100000ns ok
+apply_without_stacking crowd=1000 observations=300 operations_per_sample=1 p50=627ns p95=677ns p99=728ns limit=100000ns ok
+remove_stacking crowd=1000 observations=300 operations_per_sample=1 p50=370ns p95=392ns p99=404ns limit=100000ns ok
+
+## requirements.txt replaced at 1798439527
+tag_flips_one_dependent crowd=16 observations=300 operations_per_sample=1 p50=435ns p95=477ns p99=526ns limit=100000ns ok
+tag_nobody_names crowd=16 observations=300 operations_per_sample=1 p50=117ns p95=130ns p99=140ns limit=100000ns ok
+apply_requiring crowd=16 observations=300 operations_per_sample=1 p50=332ns p95=343ns p99=368ns limit=100000ns ok
+remove_requiring crowd=16 observations=300 operations_per_sample=1 p50=74ns p95=82ns p99=89ns limit=100000ns ok
+tag_flips_one_dependent crowd=128 observations=300 operations_per_sample=1 p50=1654ns p95=1726ns p99=1777ns limit=100000ns ok
+tag_nobody_names crowd=128 observations=300 operations_per_sample=1 p50=136ns p95=153ns p99=176ns limit=100000ns ok
+apply_requiring crowd=128 observations=300 operations_per_sample=1 p50=438ns p95=454ns p99=477ns limit=100000ns ok
+remove_requiring crowd=128 observations=300 operations_per_sample=1 p50=152ns p95=155ns p99=175ns limit=100000ns ok
+tag_flips_one_dependent crowd=1000 observations=300 operations_per_sample=1 p50=10514ns p95=10767ns p99=11899ns limit=100000ns ok
+tag_nobody_names crowd=1000 observations=300 operations_per_sample=1 p50=154ns p95=170ns p99=198ns limit=100000ns ok
+apply_requiring crowd=1000 observations=300 operations_per_sample=1 p50=746ns p95=791ns p99=832ns limit=100000ns ok
+remove_requiring crowd=1000 observations=300 operations_per_sample=1 p50=616ns p95=623ns p99=659ns limit=100000ns ok
+
+## report.txt replaced at 1798439527
+apply_instant crowd=10 observations=60 operations_per_sample=10 p50=209ns p95=217ns p99=648ns limit=20000ns ok
+apply_and_remove_duration_effect crowd=10 observations=60 operations_per_sample=10 p50=403ns p95=422ns p99=889ns limit=40000ns ok
+tag_add_read_remove crowd=10 observations=60 operations_per_sample=10 p50=209ns p95=215ns p99=657ns limit=6000ns ok
+advance_periodic crowd=10 observations=60 operations_per_sample=10 p50=128ns p95=223ns p99=328ns limit=5000ns ok
+grant_and_retire crowd=10 observations=60 operations_per_sample=10 p50=111ns p95=116ns p99=583ns limit=40000ns ok
+apply_instant crowd=100 observations=60 operations_per_sample=100 p50=204ns p95=207ns p99=249ns limit=20000ns ok
+apply_and_remove_duration_effect crowd=100 observations=60 operations_per_sample=100 p50=396ns p95=413ns p99=765ns limit=40000ns ok
+tag_add_read_remove crowd=100 observations=60 operations_per_sample=100 p50=184ns p95=201ns p99=228ns limit=6000ns ok
+advance_periodic crowd=100 observations=60 operations_per_sample=100 p50=46ns p95=196ns p99=210ns limit=5000ns ok
+grant_and_retire crowd=100 observations=60 operations_per_sample=100 p50=130ns p95=132ns p99=204ns limit=40000ns ok
+apply_instant crowd=1000 observations=60 operations_per_sample=1000 p50=208ns p95=212ns p99=449ns limit=20000ns ok
+apply_and_remove_duration_effect crowd=1000 observations=60 operations_per_sample=1000 p50=467ns p95=485ns p99=1559ns limit=40000ns ok
+tag_add_read_remove crowd=1000 observations=60 operations_per_sample=1000 p50=203ns p95=219ns p99=286ns limit=6000ns ok
+advance_periodic crowd=1000 observations=60 operations_per_sample=1000 p50=98ns p95=244ns p99=248ns limit=5000ns ok
+grant_and_retire crowd=1000 observations=60 operations_per_sample=1000 p50=137ns p95=153ns p99=302ns limit=40000ns ok
+
+## immunity.txt replaced at 1798448454
+apply_immune crowd=16 observations=300 operations_per_sample=1 p50=134ns p95=140ns p99=214ns limit=100000ns ok
+apply_past_a_ward crowd=16 observations=300 operations_per_sample=1 p50=572ns p95=603ns p99=834ns limit=100000ns ok
+apply_immune crowd=128 observations=300 operations_per_sample=1 p50=130ns p95=136ns p99=225ns limit=100000ns ok
+apply_past_a_ward crowd=128 observations=300 operations_per_sample=1 p50=698ns p95=709ns p99=990ns limit=100000ns ok
+apply_immune crowd=1000 observations=300 operations_per_sample=1 p50=127ns p95=129ns p99=189ns limit=100000ns ok
+apply_past_a_ward crowd=1000 observations=300 operations_per_sample=1 p50=929ns p95=955ns p99=1280ns limit=100000ns ok
+
+## density.txt replaced at 1798448454
+stack_miss crowd=16 observations=300 operations_per_sample=1 p50=533ns p95=551ns p99=864ns limit=100000ns ok
+stack_hit_at_end crowd=16 observations=300 operations_per_sample=1 p50=395ns p95=424ns p99=655ns limit=100000ns ok
+apply_without_stacking crowd=16 observations=300 operations_per_sample=1 p50=550ns p95=571ns p99=788ns limit=100000ns ok
+remove_stacking crowd=16 observations=300 operations_per_sample=1 p50=147ns p95=165ns p99=250ns limit=100000ns ok
+stack_miss crowd=128 observations=300 operations_per_sample=1 p50=668ns p95=682ns p99=1123ns limit=100000ns ok
+stack_hit_at_end crowd=128 observations=300 operations_per_sample=1 p50=464ns p95=481ns p99=822ns limit=100000ns ok
+apply_without_stacking crowd=128 observations=300 operations_per_sample=1 p50=664ns p95=682ns p99=744ns limit=100000ns ok
+remove_stacking crowd=128 observations=300 operations_per_sample=1 p50=203ns p95=214ns p99=267ns limit=100000ns ok
+stack_miss crowd=1000 observations=300 operations_per_sample=1 p50=899ns p95=917ns p99=1384ns limit=100000ns ok
+stack_hit_at_end crowd=1000 observations=300 operations_per_sample=1 p50=513ns p95=538ns p99=661ns limit=100000ns ok
+apply_without_stacking crowd=1000 observations=300 operations_per_sample=1 p50=915ns p95=931ns p99=1346ns limit=100000ns ok
+remove_stacking crowd=1000 observations=300 operations_per_sample=1 p50=563ns p95=581ns p99=715ns limit=100000ns ok
+
+## requirements.txt replaced at 1798448454
+tag_flips_one_dependent crowd=16 observations=300 operations_per_sample=1 p50=701ns p95=707ns p99=901ns limit=100000ns ok
+tag_nobody_names crowd=16 observations=300 operations_per_sample=1 p50=190ns p95=192ns p99=397ns limit=100000ns ok
+apply_requiring crowd=16 observations=300 operations_per_sample=1 p50=483ns p95=492ns p99=739ns limit=100000ns ok
+remove_requiring crowd=16 observations=300 operations_per_sample=1 p50=122ns p95=126ns p99=170ns limit=100000ns ok
+tag_flips_one_dependent crowd=128 observations=300 operations_per_sample=1 p50=3171ns p95=3200ns p99=3342ns limit=100000ns ok
+tag_nobody_names crowd=128 observations=300 operations_per_sample=1 p50=217ns p95=219ns p99=230ns limit=100000ns ok
+apply_requiring crowd=128 observations=300 operations_per_sample=1 p50=601ns p95=611ns p99=943ns limit=100000ns ok
+remove_requiring crowd=128 observations=300 operations_per_sample=1 p50=210ns p95=214ns p99=307ns limit=100000ns ok
+tag_flips_one_dependent crowd=1000 observations=300 operations_per_sample=1 p50=10557ns p95=21587ns p99=23572ns limit=100000ns ok
+tag_nobody_names crowd=1000 observations=300 operations_per_sample=1 p50=154ns p95=242ns p99=307ns limit=100000ns ok
+apply_requiring crowd=1000 observations=300 operations_per_sample=1 p50=730ns p95=751ns p99=838ns limit=100000ns ok
+remove_requiring crowd=1000 observations=300 operations_per_sample=1 p50=620ns p95=632ns p99=667ns limit=100000ns ok
+
+## report.txt replaced at 1798448454
+apply_instant crowd=10 observations=60 operations_per_sample=10 p50=285ns p95=295ns p99=872ns limit=20000ns ok
+apply_and_remove_duration_effect crowd=10 observations=60 operations_per_sample=10 p50=586ns p95=596ns p99=1390ns limit=40000ns ok
+tag_add_read_remove crowd=10 observations=60 operations_per_sample=10 p50=323ns p95=328ns p99=641ns limit=6000ns ok
+advance_periodic crowd=10 observations=60 operations_per_sample=10 p50=169ns p95=281ns p99=394ns limit=5000ns ok
+grant_and_retire crowd=10 observations=60 operations_per_sample=10 p50=177ns p95=180ns p99=420ns limit=40000ns ok
+apply_instant crowd=100 observations=60 operations_per_sample=100 p50=319ns p95=341ns p99=379ns limit=20000ns ok
+apply_and_remove_duration_effect crowd=100 observations=60 operations_per_sample=100 p50=599ns p95=631ns p99=1194ns limit=40000ns ok
+tag_add_read_remove crowd=100 observations=60 operations_per_sample=100 p50=323ns p95=324ns p99=355ns limit=6000ns ok
+advance_periodic crowd=100 observations=60 operations_per_sample=100 p50=84ns p95=303ns p99=634ns limit=5000ns ok
+grant_and_retire crowd=100 observations=60 operations_per_sample=100 p50=132ns p95=161ns p99=346ns limit=40000ns ok
+apply_instant crowd=1000 observations=60 operations_per_sample=1000 p50=207ns p95=214ns p99=411ns limit=20000ns ok
+apply_and_remove_duration_effect crowd=1000 observations=60 operations_per_sample=1000 p50=466ns p95=478ns p99=1531ns limit=40000ns ok
+tag_add_read_remove crowd=1000 observations=60 operations_per_sample=1000 p50=196ns p95=201ns p99=236ns limit=6000ns ok
+advance_periodic crowd=1000 observations=60 operations_per_sample=1000 p50=79ns p95=221ns p99=226ns limit=5000ns ok
+grant_and_retire crowd=1000 observations=60 operations_per_sample=1000 p50=133ns p95=135ns p99=217ns limit=40000ns ok
+
+## immunity.txt replaced at 1798471214
+apply_immune crowd=16 observations=300 operations_per_sample=1 p50=126ns p95=133ns p99=197ns limit=100000ns ok
+apply_past_a_ward crowd=16 observations=300 operations_per_sample=1 p50=571ns p95=603ns p99=781ns limit=100000ns ok
+apply_immune crowd=128 observations=300 operations_per_sample=1 p50=130ns p95=137ns p99=209ns limit=100000ns ok
+apply_past_a_ward crowd=128 observations=300 operations_per_sample=1 p50=698ns p95=721ns p99=1027ns limit=100000ns ok
+apply_immune crowd=1000 observations=300 operations_per_sample=1 p50=92ns p95=136ns p99=256ns limit=100000ns ok
+apply_past_a_ward crowd=1000 observations=300 operations_per_sample=1 p50=690ns p95=959ns p99=1311ns limit=100000ns ok
+
+## density.txt replaced at 1798471214
+stack_miss crowd=16 observations=300 operations_per_sample=1 p50=548ns p95=557ns p99=734ns limit=100000ns ok
+stack_hit_at_end crowd=16 observations=300 operations_per_sample=1 p50=397ns p95=413ns p99=666ns limit=100000ns ok
+apply_without_stacking crowd=16 observations=300 operations_per_sample=1 p50=547ns p95=563ns p99=774ns limit=100000ns ok
+remove_stacking crowd=16 observations=300 operations_per_sample=1 p50=147ns p95=160ns p99=216ns limit=100000ns ok
+stack_miss crowd=128 observations=300 operations_per_sample=1 p50=662ns p95=678ns p99=786ns limit=100000ns ok
+stack_hit_at_end crowd=128 observations=300 operations_per_sample=1 p50=464ns p95=489ns p99=812ns limit=100000ns ok
+apply_without_stacking crowd=128 observations=300 operations_per_sample=1 p50=665ns p95=675ns p99=761ns limit=100000ns ok
+remove_stacking crowd=128 observations=300 operations_per_sample=1 p50=204ns p95=215ns p99=265ns limit=100000ns ok
+stack_miss crowd=1000 observations=300 operations_per_sample=1 p50=637ns p95=677ns p99=721ns limit=100000ns ok
+stack_hit_at_end crowd=1000 observations=300 operations_per_sample=1 p50=353ns p95=399ns p99=419ns limit=100000ns ok
+apply_without_stacking crowd=1000 observations=300 operations_per_sample=1 p50=631ns p95=666ns p99=717ns limit=100000ns ok
+remove_stacking crowd=1000 observations=300 operations_per_sample=1 p50=380ns p95=390ns p99=408ns limit=100000ns ok
+
+## requirements.txt replaced at 1798471214
+tag_flips_one_dependent crowd=16 observations=300 operations_per_sample=1 p50=696ns p95=706ns p99=901ns limit=100000ns ok
+tag_nobody_names crowd=16 observations=300 operations_per_sample=1 p50=189ns p95=191ns p99=232ns limit=100000ns ok
+apply_requiring crowd=16 observations=300 operations_per_sample=1 p50=480ns p95=499ns p99=798ns limit=100000ns ok
+remove_requiring crowd=16 observations=300 operations_per_sample=1 p50=117ns p95=121ns p99=175ns limit=100000ns ok
+tag_flips_one_dependent crowd=128 observations=300 operations_per_sample=1 p50=1659ns p95=3236ns p99=3342ns limit=100000ns ok
+tag_nobody_names crowd=128 observations=300 operations_per_sample=1 p50=147ns p95=223ns p99=235ns limit=100000ns ok
+apply_requiring crowd=128 observations=300 operations_per_sample=1 p50=437ns p95=460ns p99=521ns limit=100000ns ok
+remove_requiring crowd=128 observations=300 operations_per_sample=1 p50=154ns p95=162ns p99=174ns limit=100000ns ok
+tag_flips_one_dependent crowd=1000 observations=300 operations_per_sample=1 p50=10481ns p95=10731ns p99=14483ns limit=100000ns ok
+tag_nobody_names crowd=1000 observations=300 operations_per_sample=1 p50=164ns p95=179ns p99=207ns limit=100000ns ok
+apply_requiring crowd=1000 observations=300 operations_per_sample=1 p50=726ns p95=750ns p99=826ns limit=100000ns ok
+remove_requiring crowd=1000 observations=300 operations_per_sample=1 p50=620ns p95=636ns p99=649ns limit=100000ns ok
+
+## report.txt replaced at 1798471214
+apply_instant crowd=10 observations=60 operations_per_sample=10 p50=286ns p95=289ns p99=854ns limit=20000ns ok
+apply_and_remove_duration_effect crowd=10 observations=60 operations_per_sample=10 p50=587ns p95=600ns p99=1369ns limit=40000ns ok
+tag_add_read_remove crowd=10 observations=60 operations_per_sample=10 p50=330ns p95=347ns p99=724ns limit=6000ns ok
+advance_periodic crowd=10 observations=60 operations_per_sample=10 p50=198ns p95=283ns p99=395ns limit=5000ns ok
+grant_and_retire crowd=10 observations=60 operations_per_sample=10 p50=177ns p95=179ns p99=424ns limit=40000ns ok
+apply_instant crowd=100 observations=60 operations_per_sample=100 p50=206ns p95=257ns p99=399ns limit=20000ns ok
+apply_and_remove_duration_effect crowd=100 observations=60 operations_per_sample=100 p50=409ns p95=437ns p99=925ns limit=40000ns ok
+tag_add_read_remove crowd=100 observations=60 operations_per_sample=100 p50=185ns p95=192ns p99=544ns limit=6000ns ok
+advance_periodic crowd=100 observations=60 operations_per_sample=100 p50=64ns p95=188ns p99=199ns limit=5000ns ok
+grant_and_retire crowd=100 observations=60 operations_per_sample=100 p50=130ns p95=132ns p99=209ns limit=40000ns ok
+apply_instant crowd=1000 observations=60 operations_per_sample=1000 p50=209ns p95=239ns p99=443ns limit=20000ns ok
+apply_and_remove_duration_effect crowd=1000 observations=60 operations_per_sample=1000 p50=478ns p95=494ns p99=1607ns limit=40000ns ok
+tag_add_read_remove crowd=1000 observations=60 operations_per_sample=1000 p50=199ns p95=209ns p99=296ns limit=6000ns ok
+advance_periodic crowd=1000 observations=60 operations_per_sample=1000 p50=117ns p95=239ns p99=458ns limit=5000ns ok
+grant_and_retire crowd=1000 observations=60 operations_per_sample=1000 p50=135ns p95=143ns p99=234ns limit=40000ns ok
+
+## immunity.txt replaced at 1798480189
+apply_immune crowd=16 observations=300 operations_per_sample=1 p50=132ns p95=142ns p99=424ns limit=100000ns ok
+apply_past_a_ward crowd=16 observations=300 operations_per_sample=1 p50=586ns p95=628ns p99=1356ns limit=100000ns ok
+apply_immune crowd=128 observations=300 operations_per_sample=1 p50=82ns p95=91ns p99=106ns limit=100000ns ok
+apply_past_a_ward crowd=128 observations=300 operations_per_sample=1 p50=491ns p95=530ns p99=571ns limit=100000ns ok
+apply_immune crowd=1000 observations=300 operations_per_sample=1 p50=82ns p95=91ns p99=98ns limit=100000ns ok
+apply_past_a_ward crowd=1000 observations=300 operations_per_sample=1 p50=658ns p95=697ns p99=753ns limit=100000ns ok
+
+## density.txt replaced at 1798480189
+stack_miss crowd=16 observations=300 operations_per_sample=1 p50=553ns p95=567ns p99=844ns limit=100000ns ok
+stack_hit_at_end crowd=16 observations=300 operations_per_sample=1 p50=405ns p95=422ns p99=659ns limit=100000ns ok
+apply_without_stacking crowd=16 observations=300 operations_per_sample=1 p50=547ns p95=563ns p99=811ns limit=100000ns ok
+remove_stacking crowd=16 observations=300 operations_per_sample=1 p50=148ns p95=158ns p99=221ns limit=100000ns ok
+stack_miss crowd=128 observations=300 operations_per_sample=1 p50=686ns p95=702ns p99=1069ns limit=100000ns ok
+stack_hit_at_end crowd=128 observations=300 operations_per_sample=1 p50=473ns p95=497ns p99=836ns limit=100000ns ok
+apply_without_stacking crowd=128 observations=300 operations_per_sample=1 p50=662ns p95=683ns p99=777ns limit=100000ns ok
+remove_stacking crowd=128 observations=300 operations_per_sample=1 p50=199ns p95=209ns p99=248ns limit=100000ns ok
+stack_miss crowd=1000 observations=300 operations_per_sample=1 p50=918ns p95=935ns p99=1047ns limit=100000ns ok
+stack_hit_at_end crowd=1000 observations=300 operations_per_sample=1 p50=524ns p95=553ns p99=692ns limit=100000ns ok
+apply_without_stacking crowd=1000 observations=300 operations_per_sample=1 p50=901ns p95=921ns p99=1347ns limit=100000ns ok
+remove_stacking crowd=1000 observations=300 operations_per_sample=1 p50=562ns p95=572ns p99=620ns limit=100000ns ok
+
+## requirements.txt replaced at 1798480189
+tag_flips_one_dependent crowd=16 observations=300 operations_per_sample=1 p50=699ns p95=709ns p99=951ns limit=100000ns ok
+tag_nobody_names crowd=16 observations=300 operations_per_sample=1 p50=190ns p95=195ns p99=227ns limit=100000ns ok
+apply_requiring crowd=16 observations=300 operations_per_sample=1 p50=511ns p95=530ns p99=780ns limit=100000ns ok
+remove_requiring crowd=16 observations=300 operations_per_sample=1 p50=122ns p95=126ns p99=177ns limit=100000ns ok
+tag_flips_one_dependent crowd=128 observations=300 operations_per_sample=1 p50=3265ns p95=3321ns p99=5323ns limit=100000ns ok
+tag_nobody_names crowd=128 observations=300 operations_per_sample=1 p50=218ns p95=238ns p99=279ns limit=100000ns ok
+apply_requiring crowd=128 observations=300 operations_per_sample=1 p50=635ns p95=660ns p99=1032ns limit=100000ns ok
+remove_requiring crowd=128 observations=300 operations_per_sample=1 p50=219ns p95=227ns p99=324ns limit=100000ns ok
+tag_flips_one_dependent crowd=1000 observations=300 operations_per_sample=1 p50=19793ns p95=20038ns p99=22001ns limit=100000ns ok
+tag_nobody_names crowd=1000 observations=300 operations_per_sample=1 p50=240ns p95=244ns p99=294ns limit=100000ns ok
+apply_requiring crowd=1000 observations=300 operations_per_sample=1 p50=717ns p95=747ns p99=847ns limit=100000ns ok
+remove_requiring crowd=1000 observations=300 operations_per_sample=1 p50=617ns p95=630ns p99=650ns limit=100000ns ok
+
+## report.txt replaced at 1798480189
+apply_instant crowd=10 observations=60 operations_per_sample=10 p50=284ns p95=342ns p99=844ns limit=20000ns ok
+apply_and_remove_duration_effect crowd=10 observations=60 operations_per_sample=10 p50=597ns p95=607ns p99=1408ns limit=40000ns ok
+tag_add_read_remove crowd=10 observations=60 operations_per_sample=10 p50=320ns p95=326ns p99=604ns limit=6000ns ok
+advance_periodic crowd=10 observations=60 operations_per_sample=10 p50=160ns p95=281ns p99=381ns limit=5000ns ok
+grant_and_retire crowd=10 observations=60 operations_per_sample=10 p50=176ns p95=187ns p99=463ns limit=40000ns ok
+apply_instant crowd=100 observations=60 operations_per_sample=100 p50=316ns p95=324ns p99=389ns limit=20000ns ok
+apply_and_remove_duration_effect crowd=100 observations=60 operations_per_sample=100 p50=611ns p95=642ns p99=1185ns limit=40000ns ok
+tag_add_read_remove crowd=100 observations=60 operations_per_sample=100 p50=325ns p95=326ns p99=361ns limit=6000ns ok
+advance_periodic crowd=100 observations=60 operations_per_sample=100 p50=74ns p95=303ns p99=341ns limit=5000ns ok
+grant_and_retire crowd=100 observations=60 operations_per_sample=100 p50=200ns p95=203ns p99=324ns limit=40000ns ok
+apply_instant crowd=1000 observations=60 operations_per_sample=1000 p50=203ns p95=228ns p99=396ns limit=20000ns ok
+apply_and_remove_duration_effect crowd=1000 observations=60 operations_per_sample=1000 p50=472ns p95=493ns p99=1624ns limit=40000ns ok
+tag_add_read_remove crowd=1000 observations=60 operations_per_sample=1000 p50=197ns p95=205ns p99=268ns limit=6000ns ok
+advance_periodic crowd=1000 observations=60 operations_per_sample=1000 p50=78ns p95=229ns p99=246ns limit=5000ns ok
+grant_and_retire crowd=1000 observations=60 operations_per_sample=1000 p50=134ns p95=146ns p99=223ns limit=40000ns ok

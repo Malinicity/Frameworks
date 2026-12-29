@@ -17,7 +17,7 @@ mod random;
 pub(crate) mod words;
 use visual::graph::SymbolId;
 use visual::semantic::{Beat, Dialogue, MAX_QUEUED_ACTIONS, Symbols};
-use words::{camel, hex, read, segments, state, upper};
+use words::{all, camel, hex, segments, state, upper};
 
 pub use parts::accepted_events;
 
@@ -41,6 +41,7 @@ pub(crate) fn dialogues(symbols: &Symbols) -> Result<Option<String>, Wrong> {
     if found.is_empty() {
         return Ok(None);
     }
+    offer::bounded(&found)?;
     lines::keys(&found)?;
     let ids: Vec<SymbolId> = found.iter().map(|(id, ..)| *id).collect();
     let mut file = File {
@@ -198,7 +199,7 @@ impl File {
                     self.uses.extend(["Action", "Step"]);
                 }
                 Beat::Branch {
-                    check,
+                    checks,
                     then,
                     otherwise,
                 } => {
@@ -207,8 +208,8 @@ impl File {
                     let next = if holds == fails {
                         holds
                     } else {
-                        self.needs(check);
-                        let held = read("cx.view", check);
+                        self.needs(checks);
+                        let held = all("cx.view", checks);
                         ["if ", &held, " { ", &holds, " } else { ", &fails, " }"].concat()
                     };
                     put(

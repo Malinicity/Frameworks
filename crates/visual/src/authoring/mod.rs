@@ -50,7 +50,7 @@ pub use history::{HISTORY_STEPS, STRUCTURE_STEPS};
 pub use imports::{ImportedClass, MAX_DOCUMENTS, Member, MemberKind};
 pub use interfaces::Interface;
 pub use lending::Loans;
-pub use named::Renaming;
+pub use named::{Renaming, across, uses};
 pub use natives::{Drift, Usage, Use};
 pub use overrides::Inherited;
 pub use place::{Asset, Placing, Whose};

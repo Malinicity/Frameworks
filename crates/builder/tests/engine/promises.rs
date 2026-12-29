@@ -205,6 +205,45 @@ fn arena(fixture: &mut Fixture, known: &Known, tariff: SymbolId) -> Outcome {
     fixture.connect_in(graph, (asks, Pin::Result), (ret, out))?;
     fixture.connect_in(graph, (can.entry, Pin::Next), (ret, Pin::Enter))?;
 
+    // An object held as a class that does not have the interface may be of one
+    // that inherits from it and does.
+    let offer = catalog::catalog()?
+        .offer_class("Node2D")
+        .ok_or("no class")?;
+    let placed = fixture.declare(&Refactor::Take(Box::new(offer)))?;
+    let flag = vec![port("answer", Literal::Boolean(false))];
+    let mut placed_can = fixture.method(class, "turned", vec![held(placed)], flag)?;
+    let graph = placed_can.graph;
+    let ret = fixture.returns(&mut placed_can)?;
+    let given = (placed_can.entry, fixture.port_of(placed_can.id, true, 0)?);
+    let cast = Kind::Refer(Refer::Cast(placed, known.interface));
+    let cast = fixture.place_in(graph, cast)?;
+    let yes = fixture.literal_in(graph, Literal::Boolean(true))?;
+    let out = fixture.port_of(placed_can.id, false, 0)?;
+    fixture.connect_in(graph, given, (cast, Pin::Value))?;
+    fixture.connect_in(graph, (placed_can.entry, Pin::Next), (cast, Pin::Enter))?;
+    fixture.connect_in(graph, (yes, Pin::Value), (ret, out))?;
+    fixture.connect_in(graph, (cast, Pin::Next), (ret, Pin::Enter))?;
+    let no = fixture.literal_in(graph, Literal::Boolean(false))?;
+    let missed = fixture.place_in(graph, Kind::Return(placed_can.id))?;
+    fixture.connect_in(graph, (no, Pin::Value), (missed, out))?;
+    fixture.connect_in(graph, (cast, Pin::False), (missed, Pin::Enter))?;
+
+    // Two references are compared by the object they are of.
+    let both = vec![held(placed), port("other", Literal::Null(placed))];
+    let flag = vec![port("answer", Literal::Boolean(false))];
+    let mut twins = fixture.method(class, "twins", both, flag)?;
+    let graph = twins.graph;
+    let ret = fixture.returns(&mut twins)?;
+    let same = fixture.place_in(graph, Kind::Same(DataType::Object(placed)))?;
+    for (at, pin) in [(0, Pin::Left), (1, Pin::Right)] {
+        let given = (twins.entry, fixture.port_of(twins.id, true, at)?);
+        fixture.connect_in(graph, given, (same, pin))?;
+    }
+    let out = fixture.port_of(twins.id, false, 0)?;
+    fixture.connect_in(graph, (same, Pin::Result), (ret, out))?;
+    fixture.connect_in(graph, (twins.entry, Pin::Next), (ret, Pin::Enter))?;
+
     let mut price = fixture.method(class, "price", Vec::new(), vec![whole("cost")])?;
     let graph = price.graph;
     let ret = fixture.returns(&mut price)?;
@@ -268,6 +307,8 @@ fn objects_go_where_their_interface_is_asked_for() -> Outcome {
         "KNIGHT 7 4 4",
         "CRATE 97 true false",
         "OTHER -1",
+        "TURNED false",
+        "TWINS true false",
         "NULL -1",
         "STATIC 12 107",
         "STEP true 1",

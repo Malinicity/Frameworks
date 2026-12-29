@@ -345,3 +345,14 @@ fn the_list_a_node_makes_is_offered_the_nodes_of_a_list() -> Outcome {
     assert!(offered(&studio)?);
     Ok(())
 }
+
+#[test]
+fn two_references_of_a_class_can_be_compared() -> Outcome {
+    let (studio, _) = importing()?;
+    let labels = offered(&studio);
+    assert!(
+        labels.iter().any(|label| label == "A = B · Stats"),
+        "{labels:?}"
+    );
+    Ok(())
+}

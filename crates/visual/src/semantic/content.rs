@@ -33,8 +33,8 @@ pub use widget::{
 pub use widget::{ITEM_CELL, ITEM_CELL_HINT};
 
 pub use dialogue::{
-    ACTS, Act, Answer, Beat, CHECKS, Check, Dialogue, Field, LineMark, MAX_ASKED, MAX_BEATS,
-    MAX_LINE, MAX_OFFERS, MAX_QUEUED_ACTIONS, Offer, Part, STATES, Then,
+    ACTS, Act, Answer, Beat, CHECKS, Check, Dialogue, Field, Gate, LineMark, MAX_ASKED, MAX_BEATS,
+    MAX_CHECKS, MAX_LINE, MAX_OFFERS, MAX_QUEUED_ACTIONS, Offer, Part, STATES, Then,
 };
 pub use query::{
     CURVES, FROM, GENERATORS, MAX_QUERY_POINTS, MAX_QUERY_TESTS, MEASURES, Measure, PICKS, Query,
@@ -127,6 +127,8 @@ pub enum ContentError {
     Beat,
     /// A beat that offers answers offers at least one and at most sixteen.
     Offers,
+    /// An answer or a branch asks no conditions, or more than it can.
+    Conditions,
     /// Actions and branches that lead back to themselves would never give control back.
     ActionCycle,
     /// A run of actions queues more than the game takes at once.
@@ -171,12 +173,15 @@ impl ContentError {
             Self::EndlessTurn => "A timeline that repeats needs a length above zero.",
             Self::KeyTime => "A key is between the start and the length of its timeline.",
             Self::RepeatedKey => "Two keys of a track cannot give a value at the same time.",
-            Self::Identity => "The tracks or keys are not in their written order.",
+            Self::Identity => {
+                "Each track and key has a number of its own, below tracks= or keys=, and the keys of a track are in order of time."
+            }
             Self::TooManyBeats => "A dialogue holds at most 512 beats.",
             Self::Beat => {
                 "A beat says something up to 512 characters, goes to a beat that exists and asks for something that can be."
             }
             Self::Offers => "A beat offers between one and sixteen answers.",
+            Self::Conditions => "An answer or a branch asks from 1 to 8 conditions.",
             Self::ActionCycle => {
                 "Actions and branches cannot lead back to themselves without a line, an answer or a wait."
             }

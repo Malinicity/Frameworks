@@ -3,7 +3,7 @@
 use super::support::{Fixture, Function, Made, Outcome, port};
 use compiler::{Generated, Input, Origin, Reason, compile};
 use visual::authoring::{Authoring, PortDraft, Refactor};
-use visual::graph::{Kind, Literal, Pin, SymbolId};
+use visual::graph::{DataType, Kind, Literal, Pin, SymbolId};
 use visual::semantic::{Held, Row, Table};
 
 struct Items {
@@ -204,5 +204,47 @@ fn a_function_that_only_reads_a_row_imports_nothing_it_does_not_use() -> Outcome
     // The build of the game denies an unused import.
     assert!(text.contains("crate::contents::"), "{text}");
     assert!(!text.contains("use crate::support;"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn a_row_with_an_enumeration_without_a_default_is_still_read() -> Outcome {
+    let mut document = Fixture::new(3)?;
+    let (of, cases) = document.enumeration("Flavour", &["Salty", "Sour"])?;
+    let ty = DataType::Enum(of);
+    let structure = document.declare(&Refactor::CreateStructure)?;
+    let fields = vec![port("taste", Literal::Absent(ty))];
+    let id = structure;
+    document.commit(&Refactor::SetFields { id, fields })?;
+    let table = document.declare(&Refactor::CreateTable(structure))?;
+    let held = document.authoring.symbols().structure(structure);
+    let field = held.and_then(|held| held.fields.first());
+    let field = field.ok_or("no field")?.id;
+    let case = *cases.get(1).ok_or("no case")?;
+    let row = Row {
+        name: "axe".into(),
+        value: Literal::Record {
+            of: structure,
+            fields: vec![(field, Literal::Case { of, case })].into(),
+        },
+    };
+    let what = Box::new(Held::Table(Table {
+        of: structure,
+        rows: vec![row],
+        source: Default::default(),
+    }));
+    document.commit(&Refactor::SetContent { id: table, what })?;
+    let outputs = vec![port("taste", Literal::Absent(ty))];
+    let mut work = document.function("taste_of", Vec::new(), outputs)?;
+    let back = document.returns(&mut work)?;
+    let name = document.literal_in(work.graph, Literal::Text("axe".into()))?;
+    let row = document.place_in(work.graph, Kind::Row(table))?;
+    let split = document.place_in(work.graph, Kind::Break(structure))?;
+    let out = document.port_of(work.id, false, 0)?;
+    document.connect_in(work.graph, (name, Pin::Value), (row, Pin::Value))?;
+    document.connect_in(work.graph, (row, Pin::Result), (split, Pin::Value))?;
+    document.connect_in(work.graph, (split, Pin::Port(field)), (back, out))?;
+    document.connect_in(work.graph, (work.entry, Pin::Next), (back, Pin::Enter))?;
+    built(&[&document.authoring]).map_err(|refused| refused.to_string())?;
     Ok(())
 }

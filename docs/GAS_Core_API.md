@@ -164,7 +164,8 @@ event, so an answer given at once is heard, and until it is answered the world r
 waiting run is saved with its variables and waits; a load ends the run that was there as cancelled
 and continues the saved one. A run that waits with another entity as its target makes the save
 refuse. Contracts: `crates/builder/tests/ability_graphs.rs` and `ability_equivalence.rs` (graph
-against Rust, same observations; the server-initiated policy is not run over a network).
+against Rust, same observations; the server-initiated policy runs over a network from
+a compiled graph in `crates/builder/tests/network_graph.rs`).
 
 Members of `AbilitySystemComponent` that go with them: `press_input(input)` and
 `release_input(input)` for grants bound with `bind_grant_input`, and
@@ -222,4 +223,6 @@ The same session a Rust game opens with `open_net` and `bind_net`, one call each
 | `activation_requested(grant)` | the authority agreed to a replica's request: run it here | not emitted when the entity holds no grant of the ability |
 | `activation_answered(accepted)` | the replica hears the decision, on the component it asked about | a time-out is `false` |
 
-The Rust control of one such graph is `examples/action_sample/src/ask.rs`. Evidence: `crates/builder/tests/network_graph.rs`, a compiled graph on two engines: accepted and replicated; refused for an ability only the authority starts and for an entity of another owner; served again after the replica comes back. The Rust side of the same session calls is `crates/gas_core/tests/gas/net/session.rs`. State a replica predicted from a graph is not journaled: it is corrected when the authority next sends that state. The frame takes what the session noted, so a Rust game reads it with `take_net_notices`, which keeps the last 256, and not from the session.
+A signal raised while the network applies what arrived, such as `tag_added` or `attribute_changed` on a replica, cannot ask the authority: `request_activation` answers `refused` there. Connect that signal deferred. A replica sees an ability the authority started through the tags and attributes it changes; no signal says that it is running.
+
+The Rust control of one such graph is `examples/action_sample/src/ask.rs`. Evidence: `crates/builder/tests/network_graph.rs`, a compiled graph on two engines: accepted and replicated; refused for an ability only the authority starts and for an entity of another owner; served again after the replica comes back; and an ability the authority starts by itself, or runs when asked, seen by the replica without prediction. The Rust side of the same session calls is `crates/gas_core/tests/gas/net/session.rs`. State a replica predicted from a graph is not journaled: it is corrected when the authority next sends that state. The frame takes what the session noted, so a Rust game reads it with `take_net_notices`, which keeps the last 256, and not from the session.

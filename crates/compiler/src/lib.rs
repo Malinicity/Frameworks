@@ -42,6 +42,7 @@ mod rows;
 mod states;
 mod structure;
 mod tools;
+mod translations;
 // The documents the behaviour tests build, for tests of what is private here.
 #[cfg(test)]
 #[path = "../tests/cases/support.rs"]
@@ -59,6 +60,7 @@ pub use emit::{
 pub use fnv::Fnv;
 pub use identity::{CATALOG, SCHEMA, VERSION};
 pub use input::Input;
+pub use limits::Bound;
 pub use link::{WorldLimit, WorldLimits};
 pub use origin::{Continued, Map, Origin, Part, PartKind, ReceiverRole, Site, SiteId, Span, Use};
 pub use readable::{Instanced, Label, Readable, Scalar, Value};
@@ -88,6 +90,8 @@ const STACK: usize = 64 * 1024 * 1024;
 
 /// What of a program runs only where the game has its rules.
 struct Ruled {
+    /// It is a library of editor tools, which says nothing to a player.
+    tools: bool,
     graphs: bool,
     calculations: bool,
 }
@@ -112,6 +116,7 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
                 // What was verified names its rows; what is written counts them.
                 ability_names::apply(named, &mut program);
                 let ruled = Ruled {
+                    tools: program.tools,
                     graphs: !program.abilities.is_empty(),
                     calculations: !program.calculations.is_empty(),
                 };
@@ -192,6 +197,9 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
             {
                 link::apply(&mut generated, &text, install, trees);
                 link::mark(&mut generated, |symbol| held.place(symbol), marks);
+            }
+            if let Some(held) = gathered.as_ref().filter(|_| !needs.tools) {
+                translations::apply(&mut generated, &translations::languages(held)?);
             }
             Ok(generated)
         }

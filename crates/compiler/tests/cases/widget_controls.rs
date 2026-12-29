@@ -5,7 +5,7 @@ use super::{add, compiled, connect, holds, menu, refused, set, text};
 use crate::support::{Fixture, Made, Outcome, port};
 use compiler::Reason;
 use visual::authoring::Refactor;
-use visual::document::{SCHEMA_VERSION, decode, encode};
+use visual::document::{decode, encode};
 use visual::graph::{Float, Literal, SymbolId};
 use visual::semantic::{
     Margins, PartId, ScrollBar, ValueRange, WidgetClass, WidgetEdit, WidgetProperty, WidgetSignal,
@@ -272,7 +272,7 @@ fn a_document_writes_and_reads_the_new_controls_in_the_newest_schema() -> Outcom
     let mut fixture = Fixture::new(0xa6)?;
     let held = menu(&mut fixture)?;
     let first = fixture.authoring.snapshot().map_err(|_| "no snapshot")?;
-    assert!(first.schema() < SCHEMA_VERSION);
+    assert!(first.schema() < 20);
     let tabs = add(&mut fixture, held.widget, held.root, WidgetClass::Tab)?;
     let page = add(&mut fixture, held.widget, tabs, WidgetClass::Panel)?;
     let title = WidgetProperty::Title("Two words".into());
@@ -284,7 +284,7 @@ fn a_document_writes_and_reads_the_new_controls_in_the_newest_schema() -> Outcom
         }
     }
     let document = fixture.authoring.snapshot().map_err(|_| "no snapshot")?;
-    assert_eq!(document.schema(), SCHEMA_VERSION);
+    assert_eq!(document.schema(), 20);
     let written = encode(&document).map_err(|_| "it does not encode")?;
     let read = decode(&written).map_err(|_| "it does not decode")?;
     let id = held.widget;

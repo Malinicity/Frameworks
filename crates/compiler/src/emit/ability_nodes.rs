@@ -51,7 +51,15 @@ pub(super) fn serve(
         AbilityNode::Commit => ("commit", Vec::new()),
         AbilityNode::End => ("end", Vec::from([read(0)])),
         AbilityNode::Level => ("level", Vec::new()),
-        AbilityNode::Apply => ("apply", Vec::from([first(), read(1)])),
+        AbilityNode::Apply => {
+            let on = ["(", &first(), ", ", &read(1), ")"].concat();
+            let brought = |tag: u8| {
+                let named = row(true, atoms, tag);
+                ["(", &named, ", ", &read(usize::from(tag) + 1), ")"].concat()
+            };
+            let brought = ["[", &brought(2), ", ", &brought(4), "]"].concat();
+            ("apply", Vec::from([on, brought]))
+        }
         AbilityNode::Cue => ("cue", Vec::from([first(), read(1)])),
         AbilityNode::AddCue => ("add_cue", Vec::from([first()])),
         AbilityNode::RemoveCue => ("remove_cue", Vec::from([first()])),

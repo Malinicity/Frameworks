@@ -289,6 +289,20 @@ pub(super) fn interfaces(host: &mut Gd<Node>) -> Box<dyn Scenario> {
         ask(&arena, "can", &[arena.to_variant()]),
     ]);
     say(&[text("OTHER "), strike(arena.to_variant())]);
+    let placed = godot::classes::Node2D::new_alloc();
+    host.add_child(&placed);
+    say(&[
+        text("TURNED "),
+        ask(&arena, "turned", &[placed.to_variant()]),
+    ]);
+    let other = godot::classes::Node2D::new_alloc();
+    host.add_child(&other);
+    say(&[
+        text("TWINS "),
+        ask(&arena, "twins", &[placed.to_variant(), placed.to_variant()]),
+        text(" "),
+        ask(&arena, "twins", &[placed.to_variant(), other.to_variant()]),
+    ]);
     say(&[text("NULL "), strike(Variant::nil())]);
     say(&[
         text("STATIC "),

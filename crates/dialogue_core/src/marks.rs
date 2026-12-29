@@ -30,6 +30,20 @@ pub fn is_line_key(name: &str) -> bool {
     !name.is_empty() && name.len() <= MAX_LINE_KEY && name.chars().all(part)
 }
 
+/// Whether `text` holds a key mark that names nothing, `{key}` with no name after it, which
+/// would be shown to the player as words.
+#[allow(
+    dead_code,
+    reason = "the tooling of a document asks it, the game does not"
+)]
+pub fn names_nothing(text: &str) -> bool {
+    text.split('{').skip(1).any(|rest| {
+        rest.split_once('}')
+            .and_then(|(body, _)| body.strip_prefix("key"))
+            .is_some_and(|name| name.trim().is_empty())
+    })
+}
+
 /// The mark written `{body}`, if it is one. A document names a variable with one digit.
 pub fn mark(body: &str) -> Option<Mark<'_>> {
     let digit = |text: &str| {

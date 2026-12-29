@@ -279,10 +279,17 @@ impl Tree {
                 held.children.insert(*index, at);
                 Ok(node.clone())
             }
+            SceneEdit::CopyProperty { from, node, .. } => {
+                self.at(from)?;
+                self.written(node)?;
+                Ok(node.clone())
+            }
             SceneEdit::Transform2D { node, .. }
             | SceneEdit::Transform3D { node, .. }
             | SceneEdit::Set { node, .. }
-            | SceneEdit::Reset { node, .. } => {
+            | SceneEdit::Reset { node, .. }
+            | SceneEdit::MakeUnique { node, .. }
+            | SceneEdit::Cells { node, .. } => {
                 self.written(node)?;
                 if let SceneEdit::Set {
                     value: PropertyValue::Node(target),

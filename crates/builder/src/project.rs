@@ -11,7 +11,6 @@ mod lines;
 mod migrate;
 mod scenes;
 mod settings;
-mod table;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -33,7 +32,7 @@ pub use limits::{
     WORLD_LIMITS_SECTION, with_world_limits, world_limit_key, world_limit_value, world_limits,
     world_memory,
 };
-pub use lines::{DIALOGUE_LINES, write_dialogue_lines};
+pub use lines::{DIALOGUE_LINES, retire_dialogue_lines};
 pub use migrate::{Edit, Migration, Use, migration};
 pub use scenes::{Asset, Held, Origin, SceneNode, Scenes, is_scene};
 pub use settings::{Preset, actions, presets, summary};

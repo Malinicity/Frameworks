@@ -4,6 +4,7 @@
 //! commands, under the same trust.
 
 use super::access::Workspace;
+use super::catalog;
 use super::check::{located, place, refusals_of};
 use super::contract::{Code, Refusal, Revision, Verb, hex, identity, number, object, text};
 use super::making::{admitted, consent, stopped};
@@ -12,6 +13,7 @@ use super::params::{Params, Window, wrong};
 use super::project::{going_on, whole};
 use super::query::{count, graph_json, symbol_json};
 use crate::storage::Base;
+use crate::studio::offers::Offers;
 use crate::studio::{Folder, Making, Target};
 use builder::{Json, Level, Profile};
 use compiler::{Generated, Input, compile as compiled};
@@ -72,7 +74,11 @@ pub(super) fn program(
     } else {
         Input::project(held)
     };
-    let made = input.and_then(|input| compiled(&input));
+    // The names the engine takes are refused here as a build refuses them.
+    // Without a stored catalog they are only known to the engine itself.
+    let offers = catalog::open(workspace).ok();
+    let catalog = offers.as_ref().map(Offers::catalog);
+    let made = input.and_then(|input| compiled(&input.against(catalog)));
     going_on(workspace)?;
     let found = |id: DocumentId| held.iter().find(|one| one.id() == id);
     let most = workspace.limits().items;

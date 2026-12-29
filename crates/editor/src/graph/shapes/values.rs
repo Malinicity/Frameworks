@@ -163,7 +163,10 @@ pub(in crate::graph) fn hit(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use visual::graph::{Edit, GraphError, Kind, NodeId, Position, Session};
+    use visual::graph::{
+        AbilityNode, Counters, Edit, GraphData, GraphError, Kind, NodeId, NodeRecord, Position,
+        Properties, Service, Session,
+    };
 
     fn placed(kind: Kind) -> Result<(Session, NodeId), GraphError> {
         let mut session = Session::new(2, 4)?;
@@ -193,6 +196,39 @@ mod tests {
     fn a_row_without_room_or_of_execution_has_no_value() -> Result<(), GraphError> {
         assert_eq!(area(Kind::Reroute, 0)?.1, None);
         assert_eq!(area(Kind::Branch, 0)?.1, None);
+        Ok(())
+    }
+
+    #[test]
+    fn long_input_names_keep_their_values() -> Result<(), GraphError> {
+        // A node of a service: only a graph that is read can hold one.
+        let record = NodeRecord {
+            id: 0,
+            kind: Kind::Service(Service::Ability(AbilityNode::Apply), None),
+            title: None,
+            position: Position::new(0, 0),
+            properties: Properties::default(),
+            trigger: None,
+            literal: None,
+            given: Default::default(),
+        };
+        let data = GraphData {
+            counters: Counters {
+                nodes: 1,
+                edges: 0,
+                frames: 0,
+            },
+            nodes: Vec::from([record]),
+            edges: Vec::new(),
+            frames: Vec::new(),
+        };
+        let session = Session::restore(&data, 2, 4).map_err(|_| GraphError::MissingNode)?;
+        let node = session.graph().nodes().next();
+        let node = node.ok_or(GraphError::MissingNode)?;
+        for (index, input) in node.inputs().iter().enumerate() {
+            let taken = Given::takes(input);
+            assert_eq!(place(node, index).is_some(), taken, "{}", input.label());
+        }
         Ok(())
     }
 

@@ -26,7 +26,7 @@ mod tasks;
 mod values;
 
 pub use animation::{Claim, Surface};
-pub use component::{AbilitySystemComponent, Brought, CompatibilityProfile};
+pub use component::{AbilitySystemComponent, Brought, CompatibilityProfile, ProcessCallback};
 pub use cues::{
     CueArgs, CueEffectSet, CueHandler, CueLibrary, CueNotify, CuePlacement, HOOKS_NODE,
     PlacementMode, TARGET_METHOD, bind_cue, bind_handler, declare_cues, event as cue_event,

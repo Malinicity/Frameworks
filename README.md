@@ -84,7 +84,7 @@ Codex and GitHub Copilot take the same line with `codex mcp add` and `copilot mc
 | Learn Frameworks step by step | The manual: **Help › Documentation** (F1) in the editor, or `docs/manual/index.html` |
 | Know what works today and what does not | [Status](docs/Status.md) |
 | Build, test, package or export from a terminal | [Developing Frameworks](docs/Development.md) |
-| Drive a project from a script or an AI agent | [The machine interface](docs/llms.md) and its [skill](docs/SKILL.md) |
+| Drive a project from a program or an AI agent | [The machine interface](docs/llms.md) and its [skill](docs/SKILL.md) |
 | Know how a graph behaves once compiled | [Compiler semantics](docs/Compiler_Semantics_ADR.md) |
 | Use the ability system from Rust | [GAS_Core API](docs/GAS_Core_API.md) |
 | Design state trees and queries | [States_Core design](docs/States_Core_Design_ADR.md) |

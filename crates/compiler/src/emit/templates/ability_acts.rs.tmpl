@@ -4,10 +4,11 @@ use super::Graph;
 use crate::support::{self, Outcome};
 use gas_core::identity::{AttributeId, EntityId};
 use gas_core::signals::{CueParams, EventData};
-use gas_core::effects::{EffectDefinition, EffectQuery};
+use gas_core::effects::{EffectDefinition, EffectQuery, EffectSpec};
 use gas_core::tags::{Operator, TagId, TagQuery, TagQueryExpression};
 use gas_core::world::{AbilityCx, CommitStatus};
 use godot::obj::Gd;
+use std::cell::Cell;
 use std::rc::Rc;
 
 /// The rules of the game the graphs name, each at the place the graphs know it
@@ -19,6 +20,8 @@ pub struct Env {
     /// The effects whose asset tags are each tag or under it, built once.
     tagged: Vec<Rc<EffectQuery>>,
     every: Rc<EffectQuery>,
+    /// The spec of the last application with values, kept for the room of its list.
+    spare: Cell<Option<EffectSpec>>,
 }
 
 /// What `declared` holds for each of `names`, in their order.
@@ -56,6 +59,7 @@ impl Env {
             attributes: placed(&crate::classes::ABILITY_ATTRIBUTES, attributes)?,
             tagged: tagged.collect(),
             every: Rc::new(EffectQuery::default()),
+            spare: Cell::new(None),
             tags,
         })
     }
@@ -108,21 +112,59 @@ pub fn level(cx: &AbilityCx<'_>) -> f64 {
     cx.level()
 }
 
+/// The tag and the number of each pin pair that names a tag, checked before
+/// anything is applied.
+fn brought(env: &Env, values: [(Option<usize>, f64); 2], site: u32) -> Outcome<[Option<(TagId, f64)>; 2]> {
+    let mut found = [None; 2];
+    for (held, (tag, value)) in found.iter_mut().zip(values) {
+        let Some(tag) = tag else {
+            if value != 0.0 {
+                return Err(support::failed("An effect was given a value without the tag it goes under.", site));
+            }
+            continue;
+        };
+        if !value.is_finite() {
+            return Err(support::failed("An effect was given a value that is not a finite number.", site));
+        }
+        *held = Some((env.tag(tag, site)?, value));
+    }
+    Ok(found)
+}
+
 /// False when there is nobody to apply it to or the world refused it.
 pub fn apply<G: Graph>(
     cx: &mut AbilityCx<'_>,
     own: &Gd<G>,
-    effect: usize,
-    to_target: bool,
+    (effect, to_target): (usize, bool),
+    values: [(Option<usize>, f64); 2],
     site: u32,
 ) -> Outcome<bool> {
     let (env, target) = held(own);
     let effect = env.effects.get(effect).ok_or_else(|| missing(site))?;
+    let values = brought(&env, values, site)?;
     let Some(who) = whom(cx, target, to_target) else {
         return Ok(false);
     };
     let (level, source) = (cx.level(), Some(cx.entity()));
-    Ok(cx.world.apply(who, source, effect, level).is_ok())
+    if values.iter().all(Option::is_none) {
+        return Ok(cx.world.apply(who, source, effect, level).is_ok());
+    }
+    let fresh = cx.world.make_spec(source, effect, level);
+    let mut spec = match env.spare.take() {
+        Some(mut kept) => {
+            kept.clone_from(&fresh);
+            kept
+        }
+        None => fresh,
+    };
+    for (tag, value) in values.into_iter().flatten() {
+        spec.set_by_caller(tag, value);
+    }
+    let applied = cx.world.apply_spec(who, &mut spec).is_ok();
+    // What the world lent this spec goes back at once; its own list keeps its room.
+    spec.clone_from(&cx.world.make_spec(source, effect, level));
+    env.spare.set(Some(spec));
+    Ok(applied)
 }
 
 pub fn cue<G: Graph>(

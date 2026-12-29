@@ -7,12 +7,37 @@ use super::batch::{Batch, Made, missing, refused};
 use super::symbols::literal;
 use builder::Json;
 use visual::authoring::Refactor;
-use visual::document::read_content;
+use visual::document::{FormatError, read_content};
 use visual::graph::SymbolId;
-use visual::semantic::{Access, Purity, Receiver, Visibility};
+use visual::semantic::{Access, Purity, Receiver, Timeline, Visibility};
 
 fn refusal(message: &str) -> Refusal {
     Refusal::new(Code::EditRefused, message)
+}
+
+/// Why the records cannot be read, and which of them says so.
+fn unread(error: FormatError, records: &[&str]) -> Refusal {
+    let at = error.line.checked_sub(1);
+    let found = at.and_then(|at| Some((at.to_string(), records.get(at)?)));
+    let why = error.problem.message();
+    match found {
+        Some((at, record)) => refusal(&["records[", &at, "] `", record, "`: ", why].concat()),
+        None => refusal(why),
+    }
+}
+
+/// A timeline stays with its class, and the numbers it gave are not given again.
+fn keeps(now: &Timeline, then: &Timeline) -> Result<(), Refusal> {
+    if now.owner != then.owner {
+        let why = "A timeline stays with its class; `add_symbol` makes one for another";
+        return Err(refusal(why));
+    }
+    if then.next_track < now.next_track || then.next_key < now.next_key {
+        let (tracks, keys) = (now.next_track.to_string(), now.next_key.to_string());
+        let why = "`tracks=` and `keys=` do not go back: this timeline is at tracks=";
+        return Err(refusal(&[why, &tracks, " keys=", &keys].concat()));
+    }
+    Ok(())
 }
 
 /// The value a parameter names, one of `words`.
@@ -49,7 +74,10 @@ const RECEIVERS: [(&str, Receiver); 2] = [
 ];
 
 /// Text, or `null` for none, when it is given.
-fn text_or_null(params: &mut Params, name: &str) -> Result<Option<Option<String>>, Refusal> {
+pub(super) fn text_or_null(
+    params: &mut Params,
+    name: &str,
+) -> Result<Option<Option<String>>, Refusal> {
     match params.take(name) {
         None => Ok(None),
         Some(Json::Null) => Ok(Some(None)),
@@ -60,7 +88,7 @@ fn text_or_null(params: &mut Params, name: &str) -> Result<Option<Option<String>
 
 impl Batch<'_> {
     /// A declaration or `null`, when it is given.
-    fn optional_reference(
+    pub(super) fn optional_reference(
         &self,
         params: &mut Params,
         name: &str,
@@ -224,13 +252,15 @@ impl Batch<'_> {
         params.end()?;
         let lines = records.iter().map(Json::text).collect::<Option<Vec<_>>>();
         let lines = lines.ok_or_else(|| wrong("records", "a list of text"))?;
-        let content =
-            read_content(&lines.join("\n")).map_err(|error| refusal(error.problem.message()))?;
+        let content = read_content(&lines.join("\n")).map_err(|error| unread(error, &lines))?;
         let current = self.held.symbols().content(id);
         let current = current.ok_or_else(|| missing("content"))?;
         if content.id != id || content.name != current.name {
             let why = "The records are of another declaration; a rename has an edit of its own";
             return Err(refusal(why));
+        }
+        if let (Some(now), Some(then)) = (current.timeline(), content.timeline()) {
+            keeps(now, then)?;
         }
         // A number stored beside the tables would go on naming a row by where it stood.
         if content.what.numbers_anew(&current.what) {

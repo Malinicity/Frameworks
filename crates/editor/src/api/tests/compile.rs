@@ -238,7 +238,7 @@ fn nothing_runs_without_trust_or_an_engine_or_after_cancellation() -> Outcome {
 /// With the real engine and Cargo: run by name, it takes minutes.
 #[test]
 #[ignore = "builds the game library with the engine"]
-fn a_build_without_a_window_writes_the_translation_table() -> Outcome {
+fn a_build_without_a_window_retires_the_old_translation_table() -> Outcome {
     let door = whole(true)?;
     let line = Beat::Say {
         speaker: 0,
@@ -266,13 +266,19 @@ fn a_build_without_a_window_writes_the_translation_table() -> Outcome {
         cancel: Arc::new(AtomicBool::new(false)),
         state: Some(door.scratch.file("state")),
     };
+    let settings = door.scratch.file("project.godot");
+    let mut listed = fs::read_to_string(&settings)?;
+    listed.push_str("\n[internationalization]\n\nlocale/translations=PackedStringArray(\"res://dialogue_lines.en.translation\")\n");
+    fs::write(&settings, listed)?;
+    let table = door.scratch.file("dialogue_lines.csv");
+    fs::write(&table, "keys,en\n")?;
     let workspace = open(&door.scratch, Permissions::of(&EVERY))?.with(toolchain);
     let (held, _) = answered(&workspace, "build", r#"{"profile":"debug"}"#)?;
-    let file = door.scratch.file("dialogue_lines.csv");
-    let Ok(table) = fs::read_to_string(file) else {
-        return Err(held.write().ok_or("no table")?.into());
-    };
-    assert!(table.contains("Well met."), "{table}");
+    let said = held.write().ok_or("no answer")?;
+    assert!(said.contains("is no longer read"), "{said}");
+    let listed = fs::read_to_string(&settings)?;
+    assert!(!listed.contains("dialogue_lines."), "{listed}");
+    assert_eq!(fs::read_to_string(&table)?, "keys,en\n");
     Ok(())
 }
 

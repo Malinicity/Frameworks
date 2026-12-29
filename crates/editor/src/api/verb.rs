@@ -69,12 +69,14 @@ pub(crate) enum Verb {
     InspectScene,
     /// What edits would change of a scene, and only when asked, the change.
     ComposeScene,
+    /// A new scene of one node.
+    CreateScene,
     /// The last scene edits of the session, taken back or made again.
     UndoScene,
 }
 
 impl Verb {
-    pub(crate) const ALL: [Self; 43] = [
+    pub(crate) const ALL: [Self; 44] = [
         Self::DescribeProject,
         Self::ListGraphs,
         Self::ListSymbols,
@@ -117,6 +119,7 @@ impl Verb {
         Self::ReadDrafts,
         Self::InspectScene,
         Self::ComposeScene,
+        Self::CreateScene,
         Self::UndoScene,
     ];
 
@@ -164,6 +167,7 @@ impl Verb {
             Self::ReadDrafts => "read_drafts",
             Self::InspectScene => "inspect_scene",
             Self::ComposeScene => "compose_scene",
+            Self::CreateScene => "create_scene",
             Self::UndoScene => "undo_scene",
         }
     }
@@ -199,6 +203,7 @@ impl Verb {
             // Applying also takes Edit, asked then.
             Self::ComposeScene => &[Permission::Execute],
             Self::CreateDocument
+            | Self::CreateScene
             | Self::EditDocument
             | Self::EditDocuments
             | Self::Recover

@@ -335,7 +335,7 @@ impl Work {
                         }
                     }
                 };
-                self.asked.translated(&parts, &mut done);
+                self.asked.retire_table(&mut done);
                 done.candidate = Some(candidate);
             }
             Err(error) => {

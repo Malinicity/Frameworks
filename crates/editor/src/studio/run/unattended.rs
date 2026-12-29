@@ -2,6 +2,7 @@
 //! interface: what Run builds, guards and starts, bounded in time. The process
 //! started here is the only one ended here.
 
+use super::printout::{self, Printout};
 use super::project;
 use super::sites::Sites;
 use super::values::{Call, levels};
@@ -16,11 +17,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 use visual::document::GraphId;
-
-/// The end of what a game printed that is answered.
-const TAIL_BYTES: usize = 32 * 1024;
-const TAIL_LINES: usize = 100;
-const LINE_CHARS: usize = 500;
 
 /// Why nothing ran, or did not run to an end.
 pub(crate) enum Failed {
@@ -47,6 +43,9 @@ pub(crate) struct Plan {
     pub(crate) steps: Vec<Option<Step>>,
     /// Whether the values each call holds are read.
     pub(crate) values: bool,
+    /// How many of the last lines the game prints are answered; the usual
+    /// number when it is not said.
+    pub(crate) lines: Option<usize>,
 }
 
 /// One time the game stopped.
@@ -76,8 +75,8 @@ pub(crate) struct Played {
     pub(crate) moments: Vec<Moment>,
     /// Breakpoints of the plan whose node has no line to stop at.
     pub(crate) unmapped: Vec<usize>,
-    /// The last lines the game printed.
-    pub(crate) log: Vec<String>,
+    /// What the game printed.
+    pub(crate) log: Printout,
 }
 
 /// A project that was built, installed and may be started.
@@ -89,8 +88,13 @@ pub(crate) struct Ready {
 }
 
 /// Build the project of `making` as Run does and put its library in it, under
-/// the same guards. Nothing of the game is started.
-pub(crate) fn ready(making: &Making, cancel: &Arc<AtomicBool>) -> Result<Ready, Failed> {
+/// the same guards. Nothing of the game is started. With `headless` it will run
+/// without a window, a picture or sound.
+pub(crate) fn ready(
+    making: &Making,
+    headless: bool,
+    cancel: &Arc<AtomicBool>,
+) -> Result<Ready, Failed> {
     let named = Some(making.project.as_os_str().to_owned());
     let game = project::game_of(named, PathBuf::new()).map_err(Failed::Start)?;
     if let Some(why) = game.lacks() {
@@ -116,7 +120,7 @@ pub(crate) fn ready(making: &Making, cancel: &Arc<AtomicBool>) -> Result<Ready, 
     let log = ["engine-api-", &storage::nonce().to_string(), ".log"].concat();
     let mut arguments = vec!["--path".into(), dir.as_os_str().to_owned()];
     // No window is opened by a test.
-    if cfg!(test) {
+    if headless || cfg!(test) {
         arguments.push("--headless".into());
     }
     Ok(Ready {
@@ -164,7 +168,7 @@ impl Ready {
                 ending: Ending::NotStarted,
                 moments: Vec::new(),
                 unmapped,
-                log: Vec::new(),
+                log: Printout::default(),
             });
         }
         let deadline = Instant::now() + limit;
@@ -185,7 +189,7 @@ impl Ready {
             driven
         });
         // The session is gone by now, and its game with it.
-        let log = tail(&self.launch.log);
+        let log = printout::read(&self.launch.log, plan.lines);
         // A log that cannot be removed stays in the folder of the editor.
         drop(std::fs::remove_file(&self.launch.log));
         let (ending, moments) = driven.map_err(|error| Failed::Start(error.to_string()))?;
@@ -269,18 +273,4 @@ impl Point {
         matches!(target, Target::Node { document, graph, node }
             if document == self.document && graph == self.graph && node.number() == self.node)
     }
-}
-
-/// The last lines of the log, each cut to a length.
-fn tail(log: &Path) -> Vec<String> {
-    let Ok(bytes) = std::fs::read(log) else {
-        return Vec::new();
-    };
-    let from = bytes.len().saturating_sub(TAIL_BYTES);
-    let text = String::from_utf8_lossy(bytes.get(from..).map_or(&[][..], |held| held));
-    let lines: Vec<&str> = text.lines().collect();
-    let from = lines.len().saturating_sub(TAIL_LINES);
-    let kept = lines.iter().skip(from);
-    kept.map(|line| line.chars().take(LINE_CHARS).collect())
-        .collect()
 }

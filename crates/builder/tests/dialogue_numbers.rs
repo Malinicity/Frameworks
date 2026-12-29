@@ -48,10 +48,10 @@ fn say(text: &str, then: Then) -> Beat {
 fn dialogues(authoring: &Authoring) -> Made<Authoring> {
     let price = vec![
         Beat::Branch {
-            check: Check::Number {
+            checks: vec![Check::Number {
                 key: 0,
                 at_least: 5,
-            },
+            }],
             then: Then::Beat(1),
             otherwise: Then::Beat(2),
         },

@@ -533,3 +533,24 @@ fn a_search_of_the_whole_engine_keeps_up_with_typing() -> Outcome {
     assert!(late.as_millis() < 100, "{late:?}");
     Ok(())
 }
+
+#[test]
+fn a_method_that_makes_an_object_is_not_asked_as_a_value_is() -> Outcome {
+    let catalog = catalog()?;
+    let reads = |owner: &str, name: &str| -> Made<bool> {
+        let method = |form: &Form| matches!(form, Form::Method { .. });
+        let found = catalog.member(owner, name, method);
+        let (_, entry) = found.ok_or_else(|| ["no method ", owner, ".", name].concat())?;
+        Ok(matches!(entry.form, Form::Method { reads: true, .. }))
+    };
+    for (owner, name) in [
+        ("PackedScene", "instantiate"),
+        ("ClassDB", "instantiate"),
+        ("Resource", "duplicate"),
+        ("Node", "duplicate"),
+    ] {
+        assert!(!reads(owner, name)?, "{owner}.{name}");
+    }
+    assert!(reads("Node", "get_child_count")?);
+    Ok(())
+}

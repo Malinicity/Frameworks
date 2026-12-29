@@ -90,8 +90,8 @@ mod tests {
         let answer = |text: &str| Offer {
             text: text.into(),
             disabled: None,
-            shown: Check::Always,
-            usable: Check::Always,
+            shown: vec![Check::Always],
+            usable: vec![Check::Always],
             then: Then::End,
         };
         Beat::Offer {

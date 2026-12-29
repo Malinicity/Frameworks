@@ -2,7 +2,7 @@
 //! document as an interface it can build nodes from and reconnect by identity.
 
 use crate::support::{Fixture, Made, Outcome, port};
-use visual::authoring::{Authoring, Code, Refactor};
+use visual::authoring::{Authoring, Code, Refactor, Severity};
 use visual::document::{DocumentId, GraphId};
 use visual::graph::{
     DataType, GraphError, Kind, Literal, NodeId, Pin, Session, SymbolId, ValueType,
@@ -371,6 +371,9 @@ fn a_member_whose_type_only_its_document_knows_is_left_out_by_name() -> Outcome 
     let import = symbols.import(user.import).ok_or("no import")?;
     let left: Vec<&str> = import.withheld.iter().map(|name| &**name).collect();
     assert_eq!(left, ["loot"]);
+    // Leaving a member out is said, and does not stop a build.
+    assert_eq!(user.found(Code::WithheldMember, Some(&source)), 1);
+    assert_eq!(Code::WithheldMember.severity(), Severity::Warning);
     Ok(())
 }
 

@@ -169,7 +169,7 @@ impl Author<'_> {
     }
 
     /// Stop unless `given` equals `wanted`.
-    fn equals(&mut self, given: Value, wanted: Literal, of: DataType) -> Outcome {
+    pub fn equals(&mut self, given: Value, wanted: Literal, of: DataType) -> Outcome {
         let equal = Kind::Relate(Relation::Equal, of);
         let equal = self.fixture.place_in(self.graph, equal)?;
         let wanted = self.literal(wanted)?;
@@ -186,7 +186,7 @@ impl Author<'_> {
         self.only(said, if taken { Pin::True } else { Pin::False })
     }
 
-    fn holds(&mut self, hero: Value, asked: &str, name: &'static str, held: bool) -> Outcome {
+    pub fn holds(&mut self, hero: Value, asked: &str, name: &'static str, held: bool) -> Outcome {
         let said = self.call((COMPONENT, asked), hero, &[Arg::Name(name)])?;
         self.only(said, if held { Pin::True } else { Pin::False })
     }
@@ -207,11 +207,7 @@ impl Author<'_> {
         self.equals(said, Literal::Integer(count), DataType::Integer)
     }
 
-    pub fn driver<'c>(fixture: Fixture, catalog: &'c Catalog) -> Made<Fixture> {
-        Self::driver_of(fixture, catalog, |author: &mut Author<'c>| author.body())
-    }
-
-    /// The same with a body of the caller's.
+    /// A root of the scene whose `_ready` runs `body`.
     pub fn driver_of<'c>(
         mut fixture: Fixture,
         catalog: &'c Catalog,
@@ -246,13 +242,41 @@ impl Author<'_> {
         Ok(author.fixture)
     }
 
-    fn body(&mut self) -> Outcome {
+    pub fn body(&mut self) -> Outcome {
         self.says("START")?;
         let hero = self.find(COMPONENT, "Hero/AbilitySystemComponent")?;
+        self.brings(hero)?;
         self.stacks(hero)?;
         self.refuses(hero)?;
         self.grants(hero)?;
         self.says("DONE")
+    }
+
+    /// `Timed` adds 2 to `Attack` for 30 s, unless whoever applies it brings
+    /// other numbers: a graph first, then an ability graph.
+    fn brings(&mut self, hero: Value) -> Outcome {
+        let args = [
+            Arg::Name("Timed"),
+            Arg::Number(1.0),
+            Arg::Name("Data.Duration"),
+            Arg::Number(1.0),
+            Arg::Name("Data.Amount"),
+            Arg::Number(7.0),
+        ];
+        let said = self.call((COMPONENT, "apply_effect_with"), hero, &args)?;
+        self.only(said, Pin::True)?;
+        self.reads(hero, "Attack", 17.0)?;
+        self.wait(2.0)?;
+        self.holds(hero, "has_effect", "Timed", false)?;
+        self.reads(hero, "Attack", 10.0)?;
+        self.says("the values of a graph were applied")?;
+        self.holds(hero, "grant_ability", "Hasten", true)?;
+        self.holds(hero, "try_activate_ability", "Hasten", true)?;
+        self.reads(hero, "Attack", 13.0)?;
+        self.wait(2.0)?;
+        self.holds(hero, "has_effect", "Timed", false)?;
+        self.reads(hero, "Attack", 10.0)?;
+        self.says("the values of an ability were applied")
     }
 
     fn stacks(&mut self, hero: Value) -> Outcome {

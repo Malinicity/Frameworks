@@ -31,6 +31,24 @@ fn held(studio: &Studio) -> Result<&Timeline, GraphError> {
 }
 
 #[test]
+fn a_second_track_of_a_sort_gets_a_name_the_document_takes() -> Result<(), GraphError> {
+    let mut studio = Studio::new()?;
+    studio.workspace.create()?;
+    let act = |studio: &mut Studio, act| drop(studio.update(Message::Declare(act)));
+    act(&mut studio, Act::Create(NewSymbol::Class));
+    let class = studio.declarations.selected();
+    let class = class.ok_or(GraphError::Unresolved)?;
+    act(&mut studio, Act::Create(NewSymbol::Timeline(class)));
+    drop(studio.update(Message::Search(String::new())));
+    for _ in 0..3 {
+        say(&mut studio, TimeMsg::AddTrack(TrackSort::Float));
+    }
+    let names: Vec<&str> = held(&studio)?.tracks.iter().map(|at| &*at.name).collect();
+    assert_eq!(names, ["Float", "Float2", "Float3"]);
+    Ok(())
+}
+
+#[test]
 fn a_timeline_is_made_in_its_panel_and_each_gesture_is_one_step() -> Result<(), GraphError> {
     let mut studio = Studio::new()?;
     studio.workspace.create()?;
@@ -165,7 +183,7 @@ fn a_dialogue_is_made_in_its_panel_and_each_gesture_is_one_step() -> Result<(), 
     let answer = |part| Part::Answer(1, part);
     talk(
         &mut studio,
-        TalkMsg::Pick(1, answer(Answer::Usable), "item"),
+        TalkMsg::Pick(1, answer(Answer::Usable(0)), "item"),
     );
     talk(
         &mut studio,

@@ -3,7 +3,7 @@
 
 use crate::support::{Fixture, Made, Outcome, field};
 use visual::authoring::{Authoring, Refactor, StructureError};
-use visual::document::{DocumentData, Proposal, SCHEMA_VERSION, decode, differences, encode};
+use visual::document::{DocumentData, Proposal, decode, differences, encode};
 use visual::graph::SymbolId;
 use visual::semantic::{Held, Row, Table};
 
@@ -65,7 +65,7 @@ fn the_file_and_a_merge_keep_where_it_is_declared() -> Outcome {
     let read = decode(&written).map_err(|error| error.problem.message())?;
     assert_eq!(read.symbols, after.symbols);
     // A build from before it refuses the file by its version.
-    assert_eq!(after.schema(), SCHEMA_VERSION);
+    assert_eq!(after.schema(), 20);
     assert!(!differences(&before, &after).is_empty());
     let proposal = Proposal::new(&before, &before, &after);
     let proposal = proposal.map_err(visual::document::MergeError::message)?;

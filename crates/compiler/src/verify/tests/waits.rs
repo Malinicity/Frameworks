@@ -44,6 +44,7 @@ fn declared(functions: Vec<Function>) -> Program {
     Program {
         classes: vec![Class {
             is_abstract: false,
+            is_interface: false,
             implements: Vec::new(),
             among: Vec::new(),
             id: named(CLASS),

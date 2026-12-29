@@ -5,7 +5,7 @@
 use super::super::access::{Permission, Permissions, Toolchain, Workspace};
 use super::{Outcome, refused};
 use crate::storage::tests::Scratch;
-use builder::{Json, parse_json};
+use builder::{Json, PropertyValue, SceneEdit, parse_json};
 use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
@@ -256,5 +256,48 @@ fn a_scene_is_composed_from_what_was_seen_and_taken_back() -> Outcome {
     let found = code(&editing, "undo_scene", "{}");
     assert_eq!(found.as_deref(), Some("stale_revision"));
     assert_eq!(fs::read_to_string(&scene)?, changed);
+    Ok(())
+}
+
+/// A list of paths to nodes is given the places of the nodes, as one path is given one.
+#[test]
+fn the_nodes_of_a_list_of_paths_are_read_from_an_edit() -> Outcome {
+    let held = r#"[{"op":"set_property","node":"A","property":"extra_bags","value":{"type":"nodes","value":["B","C/D"]}}]"#;
+    let held = parse_json(held).ok_or("not json")?;
+    let read = super::super::scene_edits::read(held.list().to_vec());
+    let places = vec![String::from("B"), String::from("C/D")];
+    let expected = SceneEdit::Set {
+        node: "A".into(),
+        property: "extra_bags".into(),
+        value: PropertyValue::Nodes(places),
+    };
+    assert_eq!(read.map_err(|_| "refused")?, [expected]);
+    Ok(())
+}
+
+#[test]
+fn a_value_to_copy_is_named_by_both_nodes_and_the_property() -> Outcome {
+    let held = r#"[{"op":"copy_property","from":"A","node":"B/C","property":"tile_map_data"}]"#;
+    let held = parse_json(held).ok_or("not json")?;
+    let read = super::super::scene_edits::read(held.list().to_vec());
+    let expected = SceneEdit::CopyProperty {
+        from: "A".into(),
+        node: "B/C".into(),
+        property: "tile_map_data".into(),
+    };
+    assert_eq!(read.map_err(|_| "refused")?, [expected]);
+    Ok(())
+}
+
+#[test]
+fn a_resource_to_make_unique_is_named_by_node_and_property() -> Outcome {
+    let held = r#"[{"op":"make_unique","node":"A","property":"tile_set"}]"#;
+    let held = parse_json(held).ok_or("not json")?;
+    let read = super::super::scene_edits::read(held.list().to_vec());
+    let expected = SceneEdit::MakeUnique {
+        node: "A".into(),
+        property: "tile_set".into(),
+    };
+    assert_eq!(read.map_err(|_| "refused")?, [expected]);
     Ok(())
 }

@@ -12,7 +12,8 @@ use visual::authoring::{Inherited, Refactor};
 use visual::catalog::{Catalog, Form};
 use visual::document::GraphId;
 use visual::graph::{
-    Builtin, DataType, Kind, Literal, NodeId, Parts, Pin, Relation, Service, SymbolId, ValueType,
+    Builtin, DataType, Element, Kind, Literal, NodeId, Operation, Parts, Pin, Relation, Service,
+    SymbolId, ValueType,
 };
 use visual::semantic::Shape;
 
@@ -24,6 +25,8 @@ pub const SAID: &[&str] = &[
     "START",
     STRUCK,
     "paid and struck",
+    "time left read",
+    "typed lists written",
     BLOW,
     // Loading ends the run that was there, as for any ability, and goes on
     // with the saved one.
@@ -141,19 +144,23 @@ impl Author<'_> {
         Ok(*self.data(find, true)?.first().ok_or("no node")?)
     }
 
+    /// The declaration of a member of a class, taken the first time.
+    fn member(&mut self, class: &str, name: &str, sort: fn(&Form) -> bool) -> Made<SymbolId> {
+        self.class(class)?;
+        let named = self.fixture.authoring.symbols().native_named(class);
+        let held = named.and_then(|held| held.members.iter().find(|m| *m.name == *name));
+        if let Some(held) = held {
+            return Ok(held.id);
+        }
+        let catalog = self.catalog;
+        let (owner, member) = catalog.member(class, name, sort).ok_or("no member")?;
+        let offer = catalog.offer(owner, member).ok_or("no offer")?;
+        self.fixture.declare(&Refactor::Take(Box::new(offer)))
+    }
+
     /// Call `name` of the component on `target`: what it returns.
     fn call(&mut self, name: &str, target: Value, args: &[Arg]) -> Made<Value> {
-        self.class(COMPONENT)?;
-        let catalog = self.catalog;
-        let found = catalog.member(COMPONENT, name, |form| matches!(form, Form::Method { .. }));
-        let (owner, member) = found.ok_or("no method")?;
-        let offer = catalog.offer(owner, member).ok_or("no offer")?;
-        let named = self.fixture.authoring.symbols().native_named(COMPONENT);
-        let held = named.and_then(|held| held.members.iter().find(|m| *m.name == *name));
-        let id = match held {
-            Some(held) => held.id,
-            None => self.fixture.declare(&Refactor::Take(Box::new(offer)))?,
-        };
+        let id = self.member(COMPONENT, name, |form| matches!(form, Form::Method { .. }))?;
         let symbols = self.fixture.authoring.symbols();
         let (_, member) = symbols.native_member(id).ok_or("not kept")?;
         let Shape::Function { inputs, .. } = &member.shape else {
@@ -197,14 +204,83 @@ impl Author<'_> {
 
     fn reads(&mut self, hero: Value, attribute: &'static str, value: f64) -> Outcome {
         let said = self.call("get_attribute", hero, &[Arg::Name(attribute)])?;
-        let equal = Kind::Relate(Relation::Equal, DataType::Float);
-        let equal = self.fixture.place_in(self.graph, equal)?;
         let wanted = self.literal(seconds(value))?;
+        self.equals(DataType::Float, said, wanted)
+    }
+
+    fn equals(&mut self, ty: DataType, said: Value, wanted: Value) -> Outcome {
+        let equal = Kind::Relate(Relation::Equal, ty);
+        let equal = self.fixture.place_in(self.graph, equal)?;
         for (from, to) in [said, wanted].into_iter().zip(self.data(equal, false)?) {
             self.wire(from, to)?;
         }
         let said = *self.data(equal, true)?.first().ok_or("no answer")?;
         self.only(said, Pin::True)
+    }
+
+    /// How long a tag or an effect still has, asked in the frame that applied it.
+    fn times(&mut self, hero: Value) -> Outcome {
+        let cooling = [Arg::Name("Cooldown.Slash")];
+        let left = self.call("tag_time_remaining", hero, &cooling)?;
+        let wanted = self.literal(seconds(2.0))?;
+        self.equals(DataType::Float, left, wanted)?;
+        // An instant effect is not active once applied.
+        let left = self.call("effect_time_remaining", hero, &[Arg::Name("Hurt")])?;
+        let wanted = self.literal(seconds(0.0))?;
+        self.equals(DataType::Float, left, wanted)?;
+        self.says("time left read")
+    }
+
+    /// The node that reads or writes a property of `class` on `target`.
+    fn property(&mut self, of: [&str; 2], target: Value, write: bool) -> Made<NodeId> {
+        let [class, name] = of;
+        let id = self.member(class, name, |form| matches!(form, Form::Property { .. }))?;
+        let kind = if write { Kind::Set(id) } else { Kind::Get(id) };
+        let node = self.fixture.place_in(self.graph, kind)?;
+        self.wire(target, (node, Pin::Target))?;
+        Ok(node)
+    }
+
+    fn read(&mut self, of: [&str; 2], target: Value) -> Made<Value> {
+        let node = self.property(of, target, false)?;
+        Ok(*self.data(node, true)?.first().ok_or("no value")?)
+    }
+
+    fn write(&mut self, of: [&str; 2], target: Value, value: Value) -> Outcome {
+        let node = self.property(of, target, true)?;
+        let into = *self.data(node, false)?.first().ok_or("no input")?;
+        self.wire(value, into)?;
+        self.then(node)
+    }
+
+    fn holds_one(&mut self, list: Value, of: Element) -> Outcome {
+        let length = Kind::Collection(Operation::Length, DataType::List(of));
+        let length = self.fixture.place_in(self.graph, length)?;
+        let into = *self.data(length, false)?.first().ok_or("no input")?;
+        self.wire(list, into)?;
+        let count = *self.data(length, true)?.first().ok_or("no length")?;
+        let one = self.literal(Literal::Integer(1))?;
+        self.equals(DataType::Integer, count, one)
+    }
+
+    /// Typed lists of the runtime, of texts and of resources, written by their
+    /// names: the engine takes them only typed.
+    fn writes_typed(&mut self, hero: Value) -> Outcome {
+        let sets = [COMPONENT, "attribute_sets"];
+        let spare = self.find(COMPONENT, "Spare/AbilitySystemComponent")?;
+        let held = self.read(sets, hero)?;
+        self.write(sets, spare, held)?;
+        let held = self.read(sets, spare)?;
+        self.holds_one(held, Element::Text)?;
+        let cue = self.find("CueNotify", "Cue")?;
+        let burst = self.read(["CueNotify", "burst"], cue)?;
+        let sounds = ["CueEffectSet", "sounds"];
+        let held = self.read(sounds, burst)?;
+        self.write(sounds, burst, held)?;
+        let held = self.read(sounds, burst)?;
+        let stream = self.class("AudioStream")?;
+        self.holds_one(held, Element::Object(stream))?;
+        self.says("typed lists written")
     }
 
     fn body(&mut self) -> Outcome {
@@ -216,6 +292,8 @@ impl Author<'_> {
         self.reads(hero, "Mana", 40.0)?;
         self.reads(hero, "Health", 90.0)?;
         self.says("paid and struck")?;
+        self.times(hero)?;
+        self.writes_typed(hero)?;
         self.wait(0.3)?;
         self.reads(hero, "Health", 80.0)?;
         let record = self.call("save_state", hero, &[])?;

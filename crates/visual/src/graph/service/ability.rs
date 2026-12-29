@@ -139,7 +139,14 @@ impl AbilityNode {
     pub const fn takes(self) -> &'static [AbilityPart] {
         match self {
             Self::End => &[("Cancelled", Carried::Boolean)],
-            Self::Apply => &[("Effect", Carried::Text), TARGET],
+            Self::Apply => &[
+                ("Effect", Carried::Text),
+                TARGET,
+                ("Caller Tag", Carried::Text),
+                ("Caller Value", Carried::Float),
+                ("Second Caller Tag", Carried::Text),
+                ("Second Caller Value", Carried::Float),
+            ],
             Self::Cue => &[TAG, TARGET],
             Self::AddCue | Self::RemoveCue => &[TAG],
             Self::Send => &[TAG, ("Magnitude", Carried::Float), TARGET],
@@ -189,9 +196,9 @@ impl AbilityNode {
                 | Self::WaitEvent,
                 0,
             ) => row_of("Tag"),
-            (Self::WaitEvent, 2) | (Self::EffectApplied | Self::EffectRemoved, 0) => {
-                any_or_row_of("Tag")
-            }
+            (Self::Apply, 2 | 4)
+            | (Self::WaitEvent, 2)
+            | (Self::EffectApplied | Self::EffectRemoved, 0) => any_or_row_of("Tag"),
             _ => None,
         }
     }
@@ -314,7 +321,7 @@ impl AbilityNode {
             Self::Commit => "Pays the cost and starts the cooldown of the ability.",
             Self::End => "Ends this run of the ability.",
             Self::Apply => {
-                "Applies an effect of the table of effects, to the owner or to the target of the event."
+                "Applies an effect of the table of effects, to the owner or to the target of the event. It can bring up to two numbers, each under its own tag: a pair with an empty tag brings nothing."
             }
             Self::Cue => "Plays a cue once, on the owner or on the target of the event.",
             Self::AddCue => {

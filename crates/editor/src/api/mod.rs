@@ -4,6 +4,7 @@
 //! itself.
 
 mod access;
+mod across;
 mod catalog;
 mod check;
 mod cli;
@@ -24,6 +25,7 @@ mod query;
 mod recover;
 mod refusal;
 mod scene;
+mod scene_create;
 mod scene_edits;
 mod source;
 mod sync;
@@ -115,6 +117,7 @@ fn done(workspace: &Workspace, request: &Request) -> Result<Receipt, Refusal> {
         Verb::RunTool => return tools::run(workspace, params).map(Receipt::Compiled),
         Verb::InspectScene => return scene::inspect(workspace, params).map(Receipt::Compiled),
         Verb::ComposeScene => return scene::compose(workspace, params).map(Receipt::Compiled),
+        Verb::CreateScene => return scene_create::create(workspace, params).map(Receipt::Compiled),
         Verb::UndoScene => return scene::undo(workspace, params).map(Receipt::Compiled),
     };
     let path = params.text("path")?;

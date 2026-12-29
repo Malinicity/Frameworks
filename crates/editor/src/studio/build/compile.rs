@@ -250,21 +250,30 @@ impl Asked {
         }
     }
 
-    /// Brings the translation table of the project up to date with the lines of its
-    /// dialogues and the words of its quests, and says why when it could not.
-    pub(super) fn translated(&self, parts: &[Part], done: &mut Finished) {
+    /// Takes out of the project what an earlier build listed for the translation table it
+    /// wrote, and says that the table, if still there, is not read.
+    pub(super) fn retire_table(&self, done: &mut Finished) {
         let Some(folder) = self.folder.as_ref().filter(|_| !done.elsewhere) else {
             return;
         };
-        let symbols = parts.iter().map(|part| part.authoring.symbols());
-        if let Err(error) = builder::write_dialogue_lines(folder.path(), symbols) {
-            let why = error.to_string();
-            done.lines.push(Line {
-                level: Level::Warning,
-                text: ["The translation table was not updated: ", &why].concat(),
-                target: None,
-            });
-        }
+        let text = match builder::retire_dialogue_lines(folder.path()) {
+            Ok(false) => return,
+            Ok(true) => [
+                builder::DIALOGUE_LINES,
+                " is no longer read: translations go in a data table of the structure Translation, with a text field Key and one for each language (es, fr, ...).",
+            ]
+            .concat(),
+            Err(error) => [
+                "The old translations are still listed in the project settings: ",
+                &error.to_string(),
+            ]
+            .concat(),
+        };
+        done.lines.push(Line {
+            level: Level::Warning,
+            text,
+            target: None,
+        });
     }
 
     /// Whether it was asked from a document of tools.

@@ -16,7 +16,7 @@ use crate::semantic::{Holding, NativeSort, Receiver};
 const CONSTANT: &str = "=";
 
 /// Changes when what is extracted or stored changes.
-pub const READER: &str = "5";
+pub const READER: &str = "6";
 
 const MAGIC: &str = "frameworks-catalog";
 

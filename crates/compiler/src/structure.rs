@@ -9,6 +9,7 @@
 //! block cannot be expressed this way and is refused.
 
 use crate::ir::{Atom, BlockId, Function, LocalId, Qual, Term};
+use crate::limits::Bound;
 use crate::limits::{DATA, Left, TREE_DEPTH};
 use crate::origin::SiteId;
 use crate::refusal::{Reason, Refusal};
@@ -221,7 +222,7 @@ impl<'f> Shape<'f> {
         if level < self.depth {
             Ok(())
         } else {
-            Err(Refusal::new(Reason::TooLarge))
+            Err(Refusal::new(Reason::TooLarge(Bound::Nesting)))
         }
     }
 

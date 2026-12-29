@@ -1,7 +1,7 @@
 //! The fields of one answer of an offer.
 
 use super::super::markup::unkeyed;
-use super::check::{Slot, change};
+use super::check::{Slot, change_at};
 use super::{ANSWER_CHECKS, Answer, Field, Part, Then, field, renamed, reworded};
 use crate::semantic::content::dialogue::Offer;
 
@@ -24,20 +24,20 @@ impl Offer {
                 said(&self.disabled),
             ),
         ];
-        let parts = [
-            (
-                &self.shown,
-                "Shown if",
-                [Answer::Shown, Answer::ShownKey, Answer::ShownValue],
-            ),
-            (
-                &self.usable,
-                "Usable if",
-                [Answer::Usable, Answer::UsableKey, Answer::UsableValue],
-            ),
-        ];
-        for (check, label, answers) in parts {
-            let parts = answers.map(|answer| Part::Answer(at, answer));
+        for (row, check) in (0..).zip(&self.shown) {
+            let label = if row == 0 { "Shown if" } else { "And shown if" };
+            let answers = [Answer::Shown, Answer::ShownKey, Answer::ShownValue];
+            let parts = answers.map(|answer| Part::Answer(at, answer(row)));
+            fields.extend(check.fields(label, parts, &ANSWER_CHECKS));
+        }
+        for (row, check) in (0..).zip(&self.usable) {
+            let label = if row == 0 {
+                "Usable if"
+            } else {
+                "And usable if"
+            };
+            let answers = [Answer::Usable, Answer::UsableKey, Answer::UsableValue];
+            let parts = answers.map(|answer| Part::Answer(at, answer(row)));
             fields.extend(check.fields(label, parts, &ANSWER_CHECKS));
         }
         fields.push(field(
@@ -55,18 +55,12 @@ impl Offer {
             Answer::Disabled => {
                 self.disabled = Some(text).filter(|text| !text.is_empty()).map(Into::into);
             }
-            Answer::Shown => self.shown = change(&self.shown, Slot::Word, text)?,
-            Answer::ShownKey => self.shown = change(&self.shown, Slot::Key, text)?,
-            Answer::ShownValue => {
-                self.shown = change(&self.shown, Slot::Value, text)?;
-            }
-            Answer::Usable => self.usable = change(&self.usable, Slot::Word, text)?,
-            Answer::UsableKey => {
-                self.usable = change(&self.usable, Slot::Key, text)?;
-            }
-            Answer::UsableValue => {
-                self.usable = change(&self.usable, Slot::Value, text)?;
-            }
+            Answer::Shown(row) => change_at(&mut self.shown, row, Slot::Word, text)?,
+            Answer::ShownKey(row) => change_at(&mut self.shown, row, Slot::Key, text)?,
+            Answer::ShownValue(row) => change_at(&mut self.shown, row, Slot::Value, text)?,
+            Answer::Usable(row) => change_at(&mut self.usable, row, Slot::Word, text)?,
+            Answer::UsableKey(row) => change_at(&mut self.usable, row, Slot::Key, text)?,
+            Answer::UsableValue(row) => change_at(&mut self.usable, row, Slot::Value, text)?,
             Answer::Then => self.then = Then::typed(text)?,
         }
         Ok(())

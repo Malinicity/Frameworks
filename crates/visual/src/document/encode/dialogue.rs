@@ -41,11 +41,11 @@ impl Writer {
                     self.then(*then).line();
                 }
                 Beat::Branch {
-                    check,
+                    checks,
                     then,
                     otherwise,
                 } => {
-                    self.word("branch ").check(check);
+                    self.word("branch ").checks(checks);
                     self.then(*then).then(*otherwise).line();
                 }
                 Beat::Random { ways } => {
@@ -79,9 +79,9 @@ impl Writer {
             None => self.word(" plain"),
         };
         self.word(" ")
-            .check(&offer.shown)
+            .checks(&offer.shown)
             .word(" ")
-            .check(&offer.usable);
+            .checks(&offer.usable);
         self.then(offer.then).line();
     }
 
@@ -90,6 +90,19 @@ impl Writer {
             Then::Beat(at) => self.word(" ").number(at),
             Then::End => self.word(" end"),
         }
+    }
+
+    /// One condition as it has always been written, so that a document that asks one at a
+    /// time stays as it was; several as `all`, their number and each of them.
+    fn checks(&mut self, checks: &[Check]) -> &mut Self {
+        if let [one] = checks {
+            return self.check(one);
+        }
+        self.word("all ").number(checks.len());
+        for check in checks {
+            self.word(" ").check(check);
+        }
+        self
     }
 
     pub(super) fn check(&mut self, check: &Check) -> &mut Self {

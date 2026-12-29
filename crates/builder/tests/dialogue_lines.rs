@@ -1,6 +1,6 @@
-//! In the engine: one dialogue in two languages from the table a build writes, random ways
-//! that repeat with their seed and saved memory, and a branch on a quest that is ready; and the
-//! words of the quests in that table.
+//! In the engine: one dialogue in two languages from the `Translation` table of its document,
+//! `tr()` with the words of the game, random ways that repeat with their seed and saved memory,
+//! and a branch on a quest that is ready. No table is written into the project.
 
 #[path = "saved_content/author.rs"]
 #[allow(dead_code, reason = "the helpers this test has no use for")]
@@ -17,10 +17,11 @@ mod project;
 #[allow(dead_code, reason = "the helpers this test has no use for")]
 mod support;
 #[path = "../../compiler/tests/tables/mod.rs"]
+#[allow(dead_code, reason = "the helpers this test has no use for")]
 mod tables;
 
 use author::{Arg, Author, Value};
-use builder::{DIALOGUE_LINES, Profile, Store, install, write_dialogue_lines};
+use builder::{DIALOGUE_LINES, Profile, Store, install, retire_dialogue_lines};
 use compiler::{Input, compile};
 use std::fs;
 use std::path::Path;
@@ -28,7 +29,7 @@ use std::sync::atomic::AtomicBool;
 use support::{Fixture, Made, Outcome};
 use visual::authoring::Authoring;
 use visual::graph::{Pin, SymbolId};
-use visual::semantic::{Beat, Check, Content, Dialogue, Held, Symbols, Then};
+use visual::semantic::{Beat, Check, Content, Dialogue, Held, Then};
 
 const NAME: &str = "dialogue-lines";
 const SCENE: &str = "[gd_scene format=3]\n\n\
@@ -38,21 +39,23 @@ const SCENE: &str = "[gd_scene format=3]\n\n\
 [node name=\"Journal\" type=\"QuestJournal\" parent=\"Hero\"]\n\n\
 [node name=\"Talk\" type=\"DialogueRunner\" parent=\"Hero\"]\n\
 journal = NodePath(\"../Journal\")\n";
-/// The table a translator hands back: the source column kept, a language added. One Spanish
-/// cell is left empty.
-const TRANSLATED: &str = "keys,en,es\n\
-npc.day,\"Good day, {#0}.\",\"Buenos días, {#0}.\"\n\
-\"Hail, friend \\ traveller.\",\"Hail, friend \\\\ traveller.\",\"Salud, amigo \\\\ viajero.\"\n\
-\"Well met, {#0}.\",\"Well met, {#0}.\",\n\
-Well done.,Well done.,Bien hecho.\n\
-Not yet.,Not yet.,Todavía no.\n\
-Old line.,Old line.,Frase antigua.\n";
+/// The rows of the table: what is asked, in English and in Spanish. An empty cell says nothing.
+const ROWS: [(&str, &str, &str); 6] = [
+    ("npc.day", "", "Buenos días, {#0}."),
+    ("Hail, friend \\ traveller.", "", "Salud, amigo \\ viajero."),
+    ("Well met, {#0}.", "", ""),
+    ("Well done.", "", "Bien hecho."),
+    ("Not yet.", "", "Todavía no."),
+    ("Play", "Play now", "Jugar"),
+];
 /// Each way of the greeting, in English and in Spanish.
 const WAYS: [(&str, &str); 3] = [
     ("Good day, 4.", "Buenos días, 4."),
     ("Hail, friend \\ traveller.", "Salud, amigo \\ viajero."),
     ("Well met, 4.", "Well met, 4."),
 ];
+/// What `tr()` is asked for by itself: the name of a line and a text of the game's own.
+const ASKED: [&str; 2] = ["npc.day", "Play"];
 const BEFORE: usize = 4;
 const AFTER: usize = 8;
 
@@ -78,7 +81,7 @@ fn dialogues(authoring: &Authoring) -> Made<Authoring> {
     };
     let job = vec![
         Beat::Branch {
-            check: ready,
+            checks: vec![ready],
             then: Then::Beat(1),
             otherwise: Then::Beat(2),
         },
@@ -93,6 +96,28 @@ fn dialogues(authoring: &Authoring) -> Made<Authoring> {
             what: Held::Dialogue(Dialogue { beats }),
         });
     }
+    let columns = ["Key", "en", "es"].map(|name| (name, tables::text("")));
+    let names = ["day", "hail", "met", "done", "not_yet", "play"];
+    let rows: Vec<(&str, tables::Said)> = names
+        .into_iter()
+        .zip(ROWS)
+        .map(|(row, (key, en, es))| {
+            let cells = [("Key", key), ("en", en), ("es", es)];
+            let said = cells.into_iter().filter(|(_, words)| !words.is_empty());
+            (
+                row,
+                said.map(|(at, words)| (at, tables::text(words))).collect(),
+            )
+        })
+        .collect();
+    tables::add(&mut data.symbols, 100_000, "Translation", &columns, &rows);
+    // A document names each thing once, and a table is added under its structure's name.
+    for held in &mut data.symbols.contents {
+        if &*held.name == "Translation" {
+            held.name = "Words".into();
+        }
+    }
+    data.next_symbol = data.next_symbol.max(10_100_000);
     Ok(Authoring::restore(&data).map_err(|error| error.message())?)
 }
 
@@ -103,6 +128,14 @@ struct Driver {
 }
 
 impl Driver {
+    fn write(&self, author: &mut Author<'_>, words: Value) -> Outcome {
+        author.run(
+            ("FileAccess", "store_line"),
+            self.heard,
+            &[Arg::Wire(words)],
+        )
+    }
+
     /// Start `name`, write its line down and end the conversation.
     fn hear(&self, author: &mut Author<'_>, name: &'static str) -> Outcome {
         author.run(
@@ -111,7 +144,7 @@ impl Driver {
             &[Arg::Name(name)],
         )?;
         let line = author.ask(("DialogueRunner", "current_line"), self.talk, &[])?;
-        author.run(("FileAccess", "store_line"), self.heard, &[Arg::Wire(line)])?;
+        self.write(author, line)?;
         author.run(("DialogueRunner", "continue_dialogue"), self.talk, &[])
     }
 
@@ -133,6 +166,10 @@ fn body(author: &mut Author<'_>, folder: &Path) -> Outcome {
         journal: author.find("QuestJournal", "Hero/Journal")?,
         heard: author.stat(("FileAccess", "open"), &to)?,
     };
+    for asked in ASKED {
+        let words = author.ask(("Object", "tr"), driver.talk, &[Arg::Name(asked)])?;
+        driver.write(author, words)?;
+    }
     let seed = [Arg::Count(7)];
     author.run(("DialogueRunner", "set_dialogue_seed"), driver.talk, &seed)?;
     let kept = [Arg::Count(0), Arg::Count(4)];
@@ -205,42 +242,15 @@ fn a_dialogue_speaks_two_languages_and_repeats_its_random_ways() -> Outcome {
     let settings = "config_version=5\n\n[application]\nconfig/name=\"dialogue_lines\"\nrun/main_scene=\"res://main.tscn\"\n";
     fs::write(project.join("project.godot"), settings)?;
     fs::write(project.join("main.tscn"), SCENE)?;
-
-    // The build writes the keys and source words, and lists the one language there is.
-    let table = project.join(DIALOGUE_LINES);
-    write_dialogue_lines(&project, [authoring.symbols()])?;
-    let written = fs::read_to_string(&table)?;
-    assert!(written.starts_with("keys,en\n"), "{written}");
-    for row in [
-        "npc.day,\"Good day, {#0}.\"\n",
-        "\"Hail, friend \\ traveller.\",\"Hail, friend \\\\ traveller.\"\n",
-        "Well done.,Well done.\n",
-    ] {
-        assert!(written.contains(row), "{row}\n{written}");
-    }
-    let listed = fs::read_to_string(project.join("project.godot"))?;
-    assert!(
-        listed.contains("PackedStringArray(\"res://dialogue_lines.en.translation\")"),
-        "{listed}"
-    );
-
-    // A translator adds a language; the next build keeps every word of it.
-    fs::write(&table, TRANSLATED)?;
-    write_dialogue_lines(&project, [authoring.symbols()])?;
-    // What the other dialogues say is added after the rows that were there.
-    let kept = fs::read_to_string(&table)?;
-    assert!(kept.starts_with(TRANSLATED), "{kept}");
-    write_dialogue_lines(&project, [authoring.symbols()])?;
-    assert_eq!(fs::read_to_string(&table)?, kept);
-    let listed = fs::read_to_string(project.join("project.godot"))?;
-    assert!(
-        listed.contains("\"res://dialogue_lines.es.translation\""),
-        "{listed}"
-    );
     builder::import(&launch::godot()?, &project, &cancel)?;
+    assert!(!project.join(DIALOGUE_LINES).exists());
 
     let english = played(&project, &folder, "en")?;
     let spanish = played(&project, &folder, "es")?;
+    // `tr()` answers the name of a line with its words, and a row says its own English.
+    assert_eq!(english[..2], ["Good day, {#0}.", "Play now"]);
+    assert_eq!(spanish[..2], ["Buenos días, {#0}.", "Jugar"]);
+    let (english, spanish) = (&english[2..], &spanish[2..]);
     assert_eq!(english.len(), 3 + BEFORE + 2 * AFTER, "{english:?}");
     assert_eq!(english[..3], ["Not yet.", "Not yet.", "Well done."]);
     assert_eq!(spanish[..3], ["Todavía no.", "Todavía no.", "Bien hecho."]);
@@ -264,65 +274,27 @@ fn a_dialogue_speaks_two_languages_and_repeats_its_random_ways() -> Outcome {
 }
 
 #[test]
-fn the_table_holds_each_word_of_the_quests_once_by_the_string_itself() -> Outcome {
-    let mut symbols = Symbols::default();
-    let columns = [
-        ("Title", tables::text("")),
-        ("Description", tables::text("")),
-    ];
-    let hunt = vec![
-        ("Title", tables::text("The hunt")),
-        (
-            "Description",
-            tables::text("Find the wolves, then \"come back\"."),
-        ),
-    ];
-    let again = vec![("Title", tables::text("The hunt"))];
-    tables::add(
-        &mut symbols,
-        1_000,
-        "Quest",
-        &columns,
-        &[("hunt", hunt), ("again", again)],
-    );
-    let goal = vec![("Text", tables::text("Wolves slain"))];
-    let goals = [("wolves", goal), ("silent", Vec::new())];
-    tables::add(
-        &mut symbols,
-        2_000,
-        "Objective",
-        &[("Text", tables::text(""))],
-        &goals,
-    );
-
-    let project = project::repository().join("target/dialogue-lines-quests");
+fn a_build_takes_back_what_it_listed_for_the_table_and_keeps_the_table() -> Outcome {
+    let project = project::repository().join("target/dialogue-lines-old");
     launch::clear(&project)?;
     fs::create_dir_all(&project)?;
-    fs::write(project.join("project.godot"), "config_version=5\n")?;
-    write_dialogue_lines(&project, [&symbols])?;
-    let table = fs::read_to_string(project.join(DIALOGUE_LINES))?;
-    let rows = "keys,en\n\
-The hunt,The hunt\n\
-\"Find the wolves, then \"\"come back\"\".\",\"Find the wolves, then \"\"come back\"\".\"\n\
-Wolves slain,Wolves slain\n";
-    assert_eq!(table, rows);
-    Ok(())
-}
+    let settings = "config_version=5\n\n[internationalization]\n\nlocale/translations=PackedStringArray(\"res://mine.po\", \"res://dialogue_lines.en.translation\", \"res://dialogue_lines.es.translation\")\n";
+    fs::write(project.join("project.godot"), settings)?;
+    fs::write(project.join(DIALOGUE_LINES), "keys,en\na,b\n")?;
 
-#[test]
-fn a_quest_that_writes_no_title_says_the_one_of_its_structure() -> Outcome {
-    let mut symbols = Symbols::default();
-    let columns = [("Title", tables::text("An errand"))];
-    let own = vec![("Title", tables::text("The hunt"))];
-    let rows = [("errand", Vec::new()), ("hunt", own)];
-    tables::add(&mut symbols, 1_000, "Quest", &columns, &rows);
-
-    let project = project::repository().join("target/dialogue-lines-defaults");
-    launch::clear(&project)?;
-    fs::create_dir_all(&project)?;
-    fs::write(project.join("project.godot"), "config_version=5\n")?;
-    write_dialogue_lines(&project, [&symbols])?;
-    let table = fs::read_to_string(project.join(DIALOGUE_LINES))?;
-    assert_eq!(table, "keys,en\nAn errand,An errand\nThe hunt,The hunt\n");
+    assert!(retire_dialogue_lines(&project)?);
+    let held = fs::read_to_string(project.join("project.godot"))?;
+    assert!(
+        held.contains("locale/translations=PackedStringArray(\"res://mine.po\")"),
+        "{held}"
+    );
+    assert_eq!(
+        fs::read_to_string(project.join(DIALOGUE_LINES))?,
+        "keys,en\na,b\n"
+    );
+    // Without the table nothing is left to say, and the settings stay as they are.
+    fs::remove_file(project.join(DIALOGUE_LINES))?;
+    assert!(!retire_dialogue_lines(&project)?);
+    assert_eq!(fs::read_to_string(project.join("project.godot"))?, held);
     Ok(())
 }

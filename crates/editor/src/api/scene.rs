@@ -78,9 +78,11 @@ fn property(held: &Property) -> Json {
         ValueKind::Int => ("int", none, None),
         ValueKind::Float => ("float", none, None),
         ValueKind::Text => ("text", none, None),
-        ValueKind::Numbers(size) => ("numbers", none, Some(*size)),
+        ValueKind::Texts => ("texts", none, None),
+        ValueKind::Numbers(size) | ValueKind::Packed(size) => ("numbers", none, Some(*size)),
         ValueKind::Resource(classes) => ("resource", classes.as_slice(), None),
         ValueKind::Node(classes) => ("node", classes.as_slice(), None),
+        ValueKind::Nodes(classes) => ("nodes", classes.as_slice(), None),
         ValueKind::Other => ("other", none, None),
     };
     object([
@@ -91,6 +93,14 @@ fn property(held: &Property) -> Json {
             Json::List(classes.iter().map(|held| text(held)).collect()),
         ),
         ("size", size.map_or(Json::Null, count)),
+        (
+            "list",
+            Json::Bool(matches!(held.kind, ValueKind::Packed(_))),
+        ),
+        (
+            "creatable",
+            Json::List(held.creatable.iter().map(|held| text(held)).collect()),
+        ),
         ("value", text(&held.value)),
         ("inherited", text(&held.inherited)),
         ("overridden", Json::Bool(held.overridden)),

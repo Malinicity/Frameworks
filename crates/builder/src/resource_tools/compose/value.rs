@@ -10,12 +10,19 @@ pub enum PropertyValue {
     Float(f64),
     /// For a property that holds a string or a name.
     Text(String),
-    /// The components of a vector, a rectangle or a colour, in order.
+    /// The components of a vector, a rectangle or a colour, in order, or those of every item
+    /// of a packed array, one item after another.
     Numbers(Vec<f64>),
+    /// The items of a property that holds a list of strings or of names.
+    Texts(Vec<String>),
     /// A resource of the project, as a `res://` path.
     Resource(String),
+    /// A new resource of this class, which the scene holds itself.
+    New(String),
     /// A node of the scene, by its place, for a node or a path to one.
     Node(String),
+    /// The nodes a list of paths to nodes names, each by its place; none empties it.
+    Nodes(Vec<String>),
     /// No resource and no node.
     Nothing,
 }
@@ -41,8 +48,17 @@ impl PropertyValue {
                 let held: Vec<String> = held.iter().map(f64::to_string).collect();
                 ("numbers", Some(["[", &held.join(","), "]"].concat()))
             }
+            Self::Texts(held) => {
+                let held: Vec<String> = held.iter().map(|held| quote(held)).collect();
+                ("texts", Some(["[", &held.join(","), "]"].concat()))
+            }
             Self::Resource(path) => ("resource", Some(quote(path))),
+            Self::New(class) => ("new", Some(quote(class))),
             Self::Node(node) => ("node", Some(quote(node))),
+            Self::Nodes(nodes) => {
+                let nodes: Vec<String> = nodes.iter().map(|held| quote(held)).collect();
+                ("nodes", Some(["[", &nodes.join(","), "]"].concat()))
+            }
             Self::Nothing => ("nothing", None),
         };
         match held {

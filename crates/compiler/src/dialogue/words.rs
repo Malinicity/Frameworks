@@ -94,6 +94,30 @@ pub(super) fn state(then: Then, beats: usize) -> String {
     }
 }
 
+/// Whether the conditions ask nothing, so that they always hold.
+pub(super) fn open(checks: &[Check]) -> bool {
+    checks.iter().all(|check| *check == Check::Always)
+}
+
+/// Every condition of a list as one Rust expression that stops at the first that fails.
+/// A condition written twice is asked once.
+pub(super) fn all(reader: &str, checks: &[Check]) -> String {
+    let asked: Vec<String> = checks
+        .iter()
+        .enumerate()
+        .filter(|(at, check)| {
+            let before = checks.iter().take(*at);
+            **check != Check::Always && !before.into_iter().any(|held| held == *check)
+        })
+        .map(|(_, check)| read(reader, check))
+        .collect();
+    if asked.is_empty() {
+        String::from("true")
+    } else {
+        asked.join(" && ")
+    }
+}
+
 /// The condition as Rust that asks `reader`.
 pub(crate) fn read(reader: &str, check: &Check) -> String {
     match check {

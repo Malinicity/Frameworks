@@ -4,7 +4,7 @@
 use crate::studio::{DockTab, Message, Studio};
 use iced::Task;
 use iced::widget::{operation, scrollable::RelativeOffset};
-use visual::semantic::{Act, Held, Part};
+use visual::semantic::{Act, Gate, Held, Part};
 
 #[derive(Clone, Debug)]
 pub enum Msg {
@@ -21,6 +21,10 @@ pub enum Msg {
     Row(usize, Part, String),
     AddAnswer(usize),
     RemoveAnswer(usize, usize),
+    /// One more condition of a branch or of an answer.
+    AddCondition(usize, Gate),
+    /// The condition at this place of a list, taken away.
+    RemoveCondition(usize, Gate, u8),
 }
 
 /// The scroll of the beats.
@@ -186,6 +190,27 @@ impl Studio {
                         Ok(())
                     } else {
                         Err("An offer keeps at least one answer")
+                    }
+                });
+            }
+            Msg::AddCondition(at, gate) => {
+                self.contents.talk.typed = None;
+                self.alter_beat("Condition added", at, |beat| {
+                    if beat.add_condition(gate) {
+                        Ok(())
+                    } else {
+                        Err("An answer or a branch asks at most eight conditions")
+                    }
+                });
+            }
+            Msg::RemoveCondition(at, gate, row) => {
+                // What was typed belongs to a place that another condition now has.
+                self.contents.talk.typed = None;
+                self.alter_beat("Condition deleted · Ctrl+Z restores it", at, |beat| {
+                    if beat.remove_condition(gate, usize::from(row)) {
+                        Ok(())
+                    } else {
+                        Err("A list keeps at least one condition")
                     }
                 });
             }

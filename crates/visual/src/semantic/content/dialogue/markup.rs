@@ -46,6 +46,11 @@ impl Dialogue {
         marks::is_line_key(name)
     }
 
+    /// Whether the line holds a key mark with no name.
+    pub fn names_nothing(text: &str) -> bool {
+        marks::names_nothing(text)
+    }
+
     /// Every line and answer it says, as the key a translation is asked by and the words it
     /// is translated from: a line that names itself is asked by that name, any other by its
     /// template.

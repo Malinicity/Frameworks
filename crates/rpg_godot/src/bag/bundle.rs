@@ -12,7 +12,7 @@ const MAX_BUNDLE_LINES: usize = 64;
 /// The answer of a bundle, as the number a graph reads.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(i64)]
-enum BundleStatus {
+pub(super) enum BundleStatus {
     Success = 0,
     NotReady = 1,
     MismatchedLengths = 2,
@@ -59,7 +59,7 @@ impl BundleStatus {
         }
     }
 
-    const fn code(self) -> i64 {
+    pub(super) const fn code(self) -> i64 {
         self as i64
     }
 }

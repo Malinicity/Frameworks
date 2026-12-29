@@ -314,6 +314,7 @@ impl<'a> Tree<'a> {
             name: String::from(&*self.content.name),
             base: None,
             is_abstract: false,
+            is_interface: false,
             implements: Vec::new(),
             among: Vec::from([id]),
             engine: engine.map(String::from).collect(),

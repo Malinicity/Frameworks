@@ -3,7 +3,6 @@
 
 use super::files::project_files;
 use super::imported::{invalid_import, retry_invalid};
-use super::lines::DIALOGUE_LINES;
 use crate::paths;
 use crate::run::{Failure, capture, tail};
 use std::fs::{self, File};
@@ -50,11 +49,6 @@ fn sources(root: &Path, cancel: &AtomicBool) -> io::Result<Vec<PathBuf>> {
         let name = held.file_name();
         !name.is_some_and(|name| name.as_encoded_bytes().starts_with(b"."))
     });
-    // The dialogue table is the one CSV a build writes and Godot makes translations of.
-    let table = root.join(DIALOGUE_LINES);
-    if table.try_exists()? {
-        found.push(table);
-    }
     Ok(found)
 }
 

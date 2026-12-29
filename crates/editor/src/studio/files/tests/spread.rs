@@ -233,3 +233,25 @@ fn a_name_changed_in_the_project_is_changed_in_the_cells_of_a_closed_document() 
     );
     Ok(())
 }
+
+#[test]
+fn what_a_closed_document_uses_is_not_deleted_and_its_uses_are_listed() -> Outcome {
+    let mut pair = pair()?;
+    let delete = Message::Declare(Act::Delete(pair.health));
+    pair.editor.send(delete);
+    let hits = pair.editor.studio.search_hits().iter();
+    let labels: Vec<_> = hits.map(|hit| hit.label.as_str()).collect();
+    let said = |label: &&str| label.starts_with("health is used by ") && label.contains("Hero");
+    assert!(!labels.is_empty() && labels.iter().all(said), "{labels:?}");
+    assert!(pair.editor.studio.status.contains("nothing was deleted"));
+    assert!(pair.editor.dialog().is_none());
+    let held = pair
+        .editor
+        .studio
+        .workspace
+        .document()
+        .ok_or("no document")?;
+    let symbols = held.authoring().symbols();
+    assert!(symbols.variables.iter().any(|held| held.id == pair.health));
+    Ok(())
+}

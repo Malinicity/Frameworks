@@ -5,11 +5,14 @@
 //! carried as they are; everything the compiler itself decides has an `FC`
 //! identifier of its own.
 
+use crate::limits::Bound;
 use crate::origin::Origin;
 use visual::authoring::Code;
 
 mod gathered;
+mod warning;
 pub(crate) use gathered::Gathered;
+pub use warning::Warning;
 
 /// A node family that exists for authoring and has no executable meaning.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -90,9 +93,15 @@ pub enum Reason {
     /// The control flow has a loop that can be entered at more than one node.
     Irreducible,
     /// The program is larger than the compiler admits.
-    TooLarge,
+    TooLarge(Bound),
     /// The tables of the rules of the game cannot become its content: what is wrong with them.
     GameContent(&'static str),
+    /// The same, of one row of a table, or of one field of its structure, counted from one.
+    TableContent {
+        why: &'static str,
+        field: bool,
+        at: u32,
+    },
     /// The same, of one beat of a dialogue, counted as the dialogue counts them.
     BeatContent {
         why: &'static str,
@@ -157,8 +166,11 @@ impl Reason {
             Self::RepeatedDocument => "FC0020",
             Self::Irreducible => "FC0008",
             Self::AlwaysFaults => "FC0016",
-            Self::TooLarge => "FC0009",
-            Self::GameContent(_) | Self::BeatContent { .. } | Self::StateContent { .. } => "FC0033",
+            Self::TooLarge(_) => "FC0009",
+            Self::GameContent(_)
+            | Self::TableContent { .. }
+            | Self::BeatContent { .. }
+            | Self::StateContent { .. } => "FC0033",
             Self::Widget { .. } => "FC0035",
             Self::Animation { .. } => "FC0036",
             Self::Unsupported(Unsupported::TimelineOutsideNode) => "FC0037",
@@ -261,8 +273,11 @@ impl Reason {
             Self::Irreducible => {
                 "A loop here can be entered at more than one node, and structured code cannot express that."
             }
-            Self::TooLarge => "The program exceeds a limit of the compiler.",
-            Self::GameContent(_) | Self::BeatContent { .. } | Self::StateContent { .. } => {
+            Self::TooLarge(bound) => bound.message(),
+            Self::GameContent(_)
+            | Self::TableContent { .. }
+            | Self::BeatContent { .. }
+            | Self::StateContent { .. } => {
                 "The tables of the rules of the game cannot become its content."
             }
             Self::Widget { .. } => "A widget cannot be built as it is.",
@@ -332,6 +347,7 @@ impl std::fmt::Display for Refusal {
         if let Reason::Internal(what)
         | Reason::Ability(what)
         | Reason::GameContent(what)
+        | Reason::TableContent { why: what, .. }
         | Reason::BeatContent { why: what, .. }
         | Reason::StateContent { why: what, .. }
         | Reason::Widget { why: what, .. }
@@ -340,6 +356,10 @@ impl std::fmt::Display for Refusal {
             formatter.write_str(" (")?;
             formatter.write_str(what)?;
             formatter.write_str(")")?;
+        }
+        if let Reason::TableContent { field, at, .. } = self.reason {
+            formatter.write_str(if field { " at field " } else { " at row " })?;
+            std::fmt::Display::fmt(&at, formatter)?;
         }
         if let Reason::BeatContent { beat, .. } = self.reason {
             formatter.write_str(" at beat ")?;
@@ -411,36 +431,3 @@ impl std::fmt::Display for Refusals {
 }
 
 impl std::error::Error for Refusals {}
-
-/// Something the compiler accepts and the author should look at.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Warning {
-    pub id: &'static str,
-    pub message: &'static str,
-    /// What the author of the member it is about says about it.
-    pub note: Option<Box<str>>,
-    pub origin: Origin,
-}
-
-impl Warning {
-    /// What the analysis of a document found that does not stop it.
-    pub(crate) fn found(code: visual::authoring::Code, origin: Origin) -> Self {
-        Self {
-            id: code.id(),
-            message: code.message(),
-            origin,
-            note: None,
-        }
-    }
-
-    /// An operation on constants that faults whenever a side that is not
-    /// certain to run does evaluate it.
-    pub(crate) fn may_always_fault(origin: Origin) -> Self {
-        Self {
-            id: "FW0001",
-            message: "This operation always faults when it is evaluated: its operands are constants. It runs only if the choice that guards it takes that side.",
-            origin,
-            note: None,
-        }
-    }
-}

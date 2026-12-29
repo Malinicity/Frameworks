@@ -64,6 +64,7 @@ tables! {
     "EffectTag";
     "EffectGrant";
     "EffectCue";
+    "Translation";
 }
 
 /// Whether the rows of the table `name` are taken in by what `takes` says.

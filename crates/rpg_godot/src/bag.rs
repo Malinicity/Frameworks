@@ -10,7 +10,7 @@ use godot::classes::notify::NodeNotification;
 use godot::classes::{INode, Node};
 use godot::prelude::*;
 use inventory_core::equipment::Equipment;
-use inventory_core::{Inventory, ItemId, Need, Placement, SlotSet};
+use inventory_core::{Inventory, ItemId, ItemProtoId, Need, Placement, SlotId};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -19,6 +19,10 @@ mod definition;
 mod lend;
 mod place;
 mod reads;
+mod trade;
+mod trade_graph;
+
+pub use trade::{Trade, TradeRefusal, trade};
 
 #[derive(GodotClass)]
 #[class(init, base=Node)]
@@ -32,8 +36,11 @@ pub struct ItemBag {
     /// Shared only to be read by a save of the entity that wears it.
     pub(crate) gear: Option<Rc<RefCell<Equipment>>>,
     pub(crate) content: Option<Rc<Content>>,
-    /// While the inventory is lent out: the slots that were filled when it left.
-    pub(crate) lent: Option<SlotSet>,
+    /// Whether the inventory is lent out.
+    pub(crate) lent: bool,
+    /// What each filled slot wore when the inventory last left. Its room is made
+    /// when the bag is, so that lending does not allocate.
+    pub(crate) worn_then: Vec<(SlotId, ItemProtoId)>,
     /// The room a lent copy is worked in, made when the bag is, so that lending
     /// does not allocate.
     pub(crate) spare: Option<Inventory>,
@@ -321,6 +328,7 @@ impl INode for ItemBag {
         };
         self.inventory = definition::made(&content, &self.definition);
         self.spare = self.inventory.clone();
+        self.worn_then = Vec::with_capacity(content.slots.len());
         let entity = self.entity_node().and_then(|node| node.bind().entity());
         self.gear = entity.map(|entity| Rc::new(RefCell::new(Equipment::new(entity))));
         if let (Some(node), Some(gear)) = (self.entity_node(), self.gear.as_ref()) {

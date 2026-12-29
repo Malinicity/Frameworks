@@ -41,9 +41,9 @@ fn typed<'a>(
 }
 
 /// The values a list offers for a property of this kind.
-fn offered(state: &State, kind: &ValueKind) -> Option<(Vec<(String, Msg)>, &'static str)> {
+fn offered(state: &State, property: &Property) -> Option<(Vec<(String, Msg)>, &'static str)> {
     let give = |value: PropertyValue| change(Change::Give(value));
-    match kind {
+    match &property.kind {
         ValueKind::Bool => {
             let both = [("true", true), ("false", false)];
             let both = both.map(|(word, held)| (word.to_owned(), give(PropertyValue::Bool(held))));
@@ -52,6 +52,10 @@ fn offered(state: &State, kind: &ValueKind) -> Option<(Vec<(String, Msg)>, &'sta
         ValueKind::Resource(classes) => {
             let files = state.files_for(classes).into_iter();
             let mut list = vec![(String::from("Nothing"), give(PropertyValue::Nothing))];
+            list.extend(property.creatable.iter().map(|class| {
+                let value = PropertyValue::New(class.clone());
+                (["New ", class].concat(), give(value))
+            }));
             list.extend(files.take(FILES).map(|(path, class)| {
                 let name = [path, "  · ", class].concat();
                 (name, give(PropertyValue::Resource(path.clone())))
@@ -82,7 +86,9 @@ fn editor<'a>(state: &State, property: &Property) -> Element<'a, Message> {
         ValueKind::Int => Some("Whole number"),
         ValueKind::Float => Some("Number"),
         ValueKind::Text => Some("Text"),
-        ValueKind::Numbers(_) => Some("Numbers apart by commas"),
+        ValueKind::Texts => Some("Texts apart by commas"),
+        ValueKind::Nodes(_) => Some("Node paths from the root, apart by commas"),
+        ValueKind::Numbers(_) | ValueKind::Packed(_) => Some("Numbers apart by commas"),
         ValueKind::Resource(_) => Some("Path such as res://icon.png"),
         ValueKind::Bool | ValueKind::Node(_) | ValueKind::Other => None,
     };
@@ -100,7 +106,7 @@ fn editor<'a>(state: &State, property: &Property) -> Element<'a, Message> {
             .spacing(6),
         );
     }
-    if let Some((list, none)) = offered(state, &property.kind) {
+    if let Some((list, none)) = offered(state, property) {
         held = held.push(choices(list, none));
     }
     if property.kind == ValueKind::Other {

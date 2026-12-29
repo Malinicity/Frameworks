@@ -38,6 +38,22 @@ impl Authoring {
         all.find(fits)
     }
 
+    /// The function `class` itself declares with the name of `stated` and not
+    /// with its signature: the interface changed under it.
+    fn left_behind(&self, class: SymbolId, stated: SymbolId) -> Option<SymbolId> {
+        let symbols = &self.symbols;
+        let name = self.plain_name(symbols, stated)?;
+        let mut own = symbols.functions.iter();
+        let found = own.find(|held| {
+            held.owner == Some(class)
+                && held.overrides.is_none()
+                && held.receiver != Receiver::Static
+                && self.plain_name(symbols, held.id) == Some(name)
+                && !symbols.alike(held.id, stated)
+        });
+        found.map(|held| held.id)
+    }
+
     /// Every function of an interface `class` has, with the one that stands
     /// for it where there is one.
     pub fn owed(&self, class: SymbolId) -> Vec<(SymbolId, Option<SymbolId>)> {
@@ -59,7 +75,8 @@ impl Authoring {
     }
 
     /// Say that `class` has `interface`, and give it the functions it lacks;
-    /// or that it no longer has it, which leaves its functions alone.
+    /// or that it no longer has it, which leaves its functions alone. Saying it
+    /// again also brings the functions it was given up to what is now stated.
     pub(super) fn implement(
         &self,
         class: SymbolId,
@@ -89,10 +106,15 @@ impl Authoring {
         }
         let mut given = false;
         for stated in Self::stated(&self.symbols, interface) {
-            if self.provider(class, stated).is_none() {
-                self.give(&mut draft, class, stated, None)?;
-                given = true;
+            if self.provider(class, stated).is_some() {
+                continue;
             }
+            let behind = place.is_ok().then(|| self.left_behind(class, stated));
+            match behind.flatten() {
+                Some(own) => Self::conform(&mut draft, own, stated)?,
+                None => self.give(&mut draft, class, stated, None)?,
+            }
+            given = true;
         }
         if place.is_ok() && !given {
             return Err(GraphError::NoChange.into());

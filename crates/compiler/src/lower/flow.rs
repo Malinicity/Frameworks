@@ -9,6 +9,7 @@ use super::frames::FrameId;
 use super::function::{At, Builder};
 use super::rest::Rest;
 use crate::ir::{Arithmetic, Atom, BlockId, Const, LocalId, Rvalue, Stmt, Term, Ty};
+use crate::limits::Bound;
 use crate::origin::SiteId;
 use crate::refusal::{Refusal, Unsupported};
 use visual::graph::{DataType, Flow, NodeId, Operation, Pin, Relation};
@@ -42,7 +43,7 @@ impl Builder<'_, '_> {
         }
         let (outer, steps) = self.rests.outside(self.rest, frame, node);
         let paid = self.budget.visits.take(steps);
-        self.paid(paid)?;
+        self.paid(paid, Bound::Visits)?;
         match (pin, outer) {
             (Pin::Enter, None) => {}
             (Pin::Enter, Some(_)) => {

@@ -61,6 +61,24 @@ pub enum Refusal {
         node: String,
         property: String,
     },
+    /// The property to be made unique holds no resource.
+    NoResource {
+        node: String,
+        property: String,
+    },
+    /// The file is one the engine imports, which is not copied into a scene.
+    Imported {
+        path: String,
+    },
+    /// Cells were painted on what is no `TileMapLayer` with a tile set.
+    NotTiles {
+        node: String,
+    },
+    /// The tile set has no tile a cell asks for.
+    NoTile {
+        node: String,
+        cell: String,
+    },
     /// The scene would still write the property after it was reset.
     Unresettable {
         node: String,
@@ -68,6 +86,16 @@ pub enum Refusal {
     },
     NotAResource {
         path: String,
+    },
+    /// Not a class of resources the engine can make anew.
+    NotCreatable {
+        class: String,
+    },
+    /// A property of a resource the scene does not hold itself: one of a file, of another
+    /// scene, or none at all.
+    NotOwn {
+        node: String,
+        property: String,
     },
     /// A property of the node `by` would no longer reach what it reaches.
     Referenced {
@@ -111,6 +139,18 @@ impl std::fmt::Display for Refusal {
             Self::NoProperty { node, property } => {
                 [node, " has no property ", property, " that can be set", ""]
             }
+            Self::NoResource { node, property } => [
+                "The ",
+                property,
+                " of ",
+                node,
+                " holds no resource to make unique",
+            ],
+            Self::Imported { path } => [path, " is imported and stays a reference", "", "", ""],
+            Self::NotTiles { node } => [node, " is not a TileMapLayer with a tile set", "", "", ""],
+            Self::NoTile { node, cell } => {
+                ["The tile set of ", node, " has no tile for ", cell, ""]
+            }
             Self::BadValue { node, property } => {
                 ["The ", property, " of ", node, " does not take that value"]
             }
@@ -118,6 +158,14 @@ impl std::fmt::Display for Refusal {
                 ["The ", property, " of ", node, " cannot be reset"]
             }
             Self::NotAResource { path } => [path, " is not a resource of the project", "", "", ""],
+            Self::NotCreatable { class } => ["No resource can be made of ", class, "", "", ""],
+            Self::NotOwn { node, property } => [
+                "The ",
+                property,
+                " of ",
+                node,
+                " holds no resource of this scene; give it a new one, or change its file",
+            ],
             Self::Referenced { by, property, path } => {
                 ["The ", property, " of ", by, " would lose its target "]
                     .iter()
@@ -181,6 +229,20 @@ pub(super) fn answered(held: &Json) -> Result<Refusal, StoreError> {
             node: said("node")?,
             property: said("property")?,
         },
+        "no_resource" => Refusal::NoResource {
+            node: said("node")?,
+            property: said("property")?,
+        },
+        "imported" => Refusal::Imported {
+            path: said("path")?,
+        },
+        "not_tiles" => Refusal::NotTiles {
+            node: said("node")?,
+        },
+        "no_tile" => Refusal::NoTile {
+            node: said("node")?,
+            cell: said("cell")?,
+        },
         "bad_value" => Refusal::BadValue {
             node: said("node")?,
             property: said("property")?,
@@ -191,6 +253,13 @@ pub(super) fn answered(held: &Json) -> Result<Refusal, StoreError> {
         },
         "not_a_resource" => Refusal::NotAResource {
             path: said("path")?,
+        },
+        "not_creatable" => Refusal::NotCreatable {
+            class: said("class")?,
+        },
+        "not_own" => Refusal::NotOwn {
+            node: said("node")?,
+            property: said("property")?,
         },
         "referenced" => Refusal::Referenced {
             by: said("by")?,

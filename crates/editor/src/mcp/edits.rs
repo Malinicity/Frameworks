@@ -44,7 +44,7 @@ const SORTS: Kind = Kind::OneOf(&[
 
 pub(super) type Edit = (&'static str, bool, &'static [Param]);
 
-pub(super) const EDITS: [Edit; 33] = [
+pub(super) const EDITS: [Edit; 35] = [
     ("create_graph", true, &[NAME]),
     ("rename_graph", false, &[IN, NAME]),
     ("delete_graph", false, &[IN]),
@@ -206,6 +206,11 @@ pub(super) const EDITS: [Edit; 33] = [
         ],
     ),
     (
+        "set_export",
+        false,
+        &[WHICH, needed("export", Kind::ExportOrNull)],
+    ),
+    (
         "duplicate",
         true,
         &[
@@ -237,6 +242,7 @@ pub(super) const EDITS: [Edit; 33] = [
         false,
         &[WHICH, optional("types", Kind::Flag)],
     ),
+    ("update_members", false, &[]),
     ("rename", false, &[WHICH, NAME]),
     ("remove_symbol", false, &[WHICH]),
     ("restore", false, &[needed("document", Kind::Text)]),
@@ -282,4 +288,10 @@ pub(super) const SCENE_EDITS: &[(&str, &[Param])] = &[
         &[PLACE, PROPERTY, needed("value", Kind::SceneValue)],
     ),
     ("reset_property", &[PLACE, PROPERTY]),
+    ("make_unique", &[PLACE, PROPERTY]),
+    (
+        "copy_property",
+        &[needed("from", Kind::Text), PLACE, PROPERTY],
+    ),
+    ("set_cells", &[PLACE, needed("cells", Kind::Cells)]),
 ];

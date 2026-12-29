@@ -117,7 +117,7 @@ pub(super) fn interface(
                 import.withheld.push(line.text()?.into_boxed_str());
                 line.finish()?;
             }
-            "variable" | "function" | "signal" => {
+            "variable" | "function" | "signal" | "constant" => {
                 admit(&line, import.members.len(), MAX_SYMBOLS)?;
                 reserve(&mut import.members, line.number())?;
                 let taken = member(word, line, lines, dialect)?;
@@ -155,6 +155,7 @@ fn member(
             default: read_typed(&mut head, dialect)?,
             access,
         },
+        None if word == "constant" => Shape::Constant(read_typed(&mut head, dialect)?),
         None if word == "function" => Shape::Function {
             purity,
             inputs: Vec::new(),

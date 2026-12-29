@@ -4,11 +4,12 @@ use gas_core::attributes::{
     AttributeDeclaration, AttributeRef, AttributeRules, ModifierOp, SetDefinition, SetId,
 };
 use gas_core::effects::{
-    Component, CueBinding, CueKind, DurationPolicy, EffectDefinition, Modifier,
+    Component, CueBinding, CueKind, DurationPolicy, EffectDefinition, Modifier, OnReapplication,
+    StackingType,
 };
 use gas_core::identity::AttributeId;
 use gas_core::library::Library;
-use gas_core::magnitudes::{Magnitude, Scalable};
+use gas_core::magnitudes::{Magnitude, Scalable, SetByCaller};
 use gas_core::tags::{TagDeclarations, TagQuery, TagTable};
 use gas_core::world::{
     Ability, AbilityCx, AbilityDefinition, Cost, CostMode, Flow, Limits, World, WorldConfig,
@@ -19,6 +20,9 @@ use std::rc::Rc;
 pub const HEALTH: AttributeId = AttributeId::new(1);
 pub const STUNNED: &str = "State.Stunned";
 const COOLING: &str = "Cooldown.Charge";
+/// The tags under which a caller of `Hex` and `Mark` brings numbers.
+pub const LASTING: &str = "Data.Duration";
+pub const AMOUNT: &str = "Data.Amount";
 
 #[derive(Debug)]
 struct Free;
@@ -50,6 +54,27 @@ fn strike() -> EffectDefinition {
     effect
 }
 
+/// Lasts 5 seconds and takes 1 of health, unless its caller brings other numbers.
+fn hex(table: &TagTable) -> Option<EffectDefinition> {
+    let brought = |name: &str, default: f64| {
+        let tag = table.find(name)?;
+        Some(Magnitude::SetByCaller(SetByCaller {
+            tag,
+            default,
+            required: false,
+        }))
+    };
+    let mut effect = EffectDefinition::new(DurationPolicy::Duration);
+    effect.duration = 5.0;
+    effect.duration_magnitude = brought(LASTING, 5.0);
+    let mut modifiers = strike().modifiers;
+    for modifier in &mut modifiers {
+        modifier.magnitude = brought(AMOUNT, -1.0)?;
+    }
+    effect.modifiers = modifiers;
+    Some(effect)
+}
+
 fn library(table: &TagTable) -> Option<Library> {
     let mut library = Library::default();
     library.attribute("Health", HEALTH).ok()?;
@@ -64,6 +89,14 @@ fn library(table: &TagTable) -> Option<Library> {
     };
     library.set("vital", vital.into()).ok()?;
     library.effect("Strike", strike()).ok()?;
+    library.effect("Hex", hex(table)?).ok()?;
+    let mut mark = hex(table)?;
+    mark.modifiers.clear();
+    mark.stacking.kind = StackingType::AggregateByTarget;
+    mark.stacking.duration_refresh = OnReapplication::Restart;
+    library.effect("Mark", mark).ok()?;
+    let endless = EffectDefinition::new(DurationPolicy::Infinite);
+    library.effect("Endless", endless).ok()?;
     let mut brief = EffectDefinition::new(DurationPolicy::Duration);
     brief.duration = 0.001;
     library.effect("Brief", brief).ok()?;
@@ -114,6 +147,8 @@ fn world() -> Option<World> {
     tags.add(STUNNED).ok()?;
     tags.add(crate::at_work::CUE).ok()?;
     tags.add(COOLING).ok()?;
+    tags.add(LASTING).ok()?;
+    tags.add(AMOUNT).ok()?;
     for name in [
         crate::cued::UNHEARD,
         crate::cued::HANDLED,

@@ -14,6 +14,7 @@ use builder::Json;
 use std::fs;
 use std::path::{Path, PathBuf};
 use visual::authoring::Authoring;
+use visual::authoring::uses::{Names, left_behind};
 use visual::document::DocumentId;
 
 fn failed(path: &str, error: &dyn std::fmt::Display) -> Refusal {
@@ -97,11 +98,28 @@ fn dependents(
         return Err(Refusal::new(Code::Unreadable, message));
     }
     let file = ["res://", &held.path].concat();
+    // Cells of tables call rows, classes and functions by name, not by identity.
+    let mut naming = Vec::new();
+    let target = documents.iter().find(|(stamp, _)| !other(&stamp.path));
+    if let Some((_, target)) = target.filter(|_| identity) {
+        let rest = documents.iter().filter(|(stamp, _)| other(&stamp.path));
+        let (paths, rest): (Vec<_>, Vec<_>) = rest
+            .map(|(stamp, document)| (stamp.path.as_str(), document))
+            .unzip();
+        let used = left_behind(&[Names::of(target)], &rest);
+        let used = used.map_err(|why| Refusal::new(Code::EditRefused, why))?;
+        let paths = used.iter().filter_map(|used| paths.get(used.document));
+        naming.extend(paths.map(|path| String::from(*path)));
+    }
     let needing = documents.into_iter().filter(|(stamp, document)| {
         other(&stamp.path)
             && ((identity && takes(document, held.id)) || !named(document, &file).is_empty())
     });
-    Ok(needing.map(|(stamp, _)| stamp.path).collect())
+    let mut needing: Vec<String> = needing.map(|(stamp, _)| stamp.path).collect();
+    needing.extend(naming);
+    needing.sort();
+    needing.dedup();
+    Ok(needing)
 }
 
 fn refuse_dependents(held: &str, dependents: &[String]) -> Result<(), Refusal> {

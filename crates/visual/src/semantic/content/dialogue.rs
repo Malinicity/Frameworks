@@ -7,7 +7,7 @@ mod markup;
 mod pick;
 mod runs;
 
-pub use edit::{ACTS, Answer, CHECKS, Field, Part, STATES};
+pub use edit::{ACTS, Answer, CHECKS, Field, Gate, Part, STATES};
 pub(super) use edit::{Slot, change, whole};
 pub use markup::Mark as LineMark;
 
@@ -30,6 +30,8 @@ pub const MAX_NUMBERS: u32 = 10;
 pub const MAX_QUEUED_ACTIONS: usize = 64;
 /// The heaviest a way of a random point can weigh.
 pub const MAX_WEIGHT: u32 = 1000;
+/// Conditions an answer or a branch asks at once, all of which must hold.
+pub const MAX_CHECKS: usize = 8;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Dialogue {
@@ -60,11 +62,11 @@ pub enum Beat {
     },
     /// Asks something of another system, and goes on.
     Do { act: Act, then: Then },
-    /// Goes one way when a condition holds and the other when it does not, without asking
-    /// the player. The condition reads the game as it stood when the turn began, and a
+    /// Goes one way when every condition holds and the other when one does not, without
+    /// asking the player. A condition reads the game as it stood when the turn began, and a
     /// number of the conversation as it stands.
     Branch {
-        check: Check,
+        checks: Vec<Check>,
         then: Then,
         otherwise: Then,
     },
@@ -84,10 +86,10 @@ pub struct Offer {
     pub text: Box<str>,
     /// What it says while it cannot be taken.
     pub disabled: Option<Box<str>>,
-    /// Hidden when it does not hold.
-    pub shown: Check,
-    /// Grayed when it does not hold.
-    pub usable: Check,
+    /// Hidden when one of them does not hold.
+    pub shown: Vec<Check>,
+    /// Grayed when one of them does not hold.
+    pub usable: Vec<Check>,
     pub then: Then,
 }
 
@@ -203,6 +205,15 @@ impl Dialogue {
     }
 }
 
+/// A list of conditions holds at least one, `always` where nothing is asked.
+fn asked(checks: &[Check]) -> Result<(), ContentError> {
+    if Check::bounded(checks) {
+        Ok(())
+    } else {
+        Err(ContentError::Conditions)
+    }
+}
+
 impl Beat {
     fn admit(&self, beats: usize) -> Result<(), ContentError> {
         let (said, then) = match self {
@@ -224,20 +235,28 @@ impl Beat {
             Self::Event { then, .. } => (true, *then),
             Self::Do { act, then } => (act.admit(), *then),
             Self::Branch {
-                check,
+                checks,
                 then,
                 otherwise,
             } => {
-                let asked = *check != Check::Always && check.admit();
+                asked(checks)?;
+                let asked = checks
+                    .iter()
+                    .all(|check| *check != Check::Always && check.admit());
                 (asked && otherwise.within(beats), *then)
             }
             Self::Offer { options } => {
                 if options.is_empty() || options.len() > MAX_OFFERS {
                     return Err(ContentError::Offers);
                 }
+                for offer in options {
+                    asked(&offer.shown)?;
+                    asked(&offer.usable)?;
+                }
                 let each = |offer: &Offer| {
                     let disabled = offer.disabled.as_deref().is_none_or(spoken);
-                    let asked = offer.shown.admit() && offer.usable.admit();
+                    let mut checks = offer.shown.iter().chain(&offer.usable);
+                    let asked = checks.all(Check::admit);
                     spoken(&offer.text) && disabled && asked && offer.then.within(beats)
                 };
                 return if options.iter().all(each) {
@@ -275,6 +294,11 @@ impl Check {
     /// The state of a quest that is under way with its objectives done, after the states the
     /// quest log numbers: what a dialogue asks to offer turning it in.
     pub const READY: u8 = 6;
+
+    /// Whether `checks` is as many as an answer or a branch may ask at once.
+    pub const fn bounded(checks: &[Self]) -> bool {
+        !checks.is_empty() && checks.len() <= MAX_CHECKS
+    }
 
     fn admit(&self) -> bool {
         match self {

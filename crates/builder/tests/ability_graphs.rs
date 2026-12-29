@@ -29,15 +29,30 @@ use support::{Fixture, Made, Outcome};
 const NAME: &str = "ability-graphs";
 const SETTINGS: &str = "config_version=5\n\n[application]\nconfig/name=\"ability_graphs\"\nrun/main_scene=\"res://main.tscn\"\n";
 const SCENE: &str = "[gd_scene format=3]\n\n\
+[sub_resource type=\"AudioStreamWAV\" id=\"wav\"]\n\n\
+[sub_resource type=\"CueEffectSet\" id=\"burst\"]\n\
+sounds = Array[AudioStream]([SubResource(\"wav\")])\n\n\
 [node name=\"Driver\" type=\"Driver\"]\n\n\
 [node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n\
 [node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\
-attribute_sets = Array[String]([\"AttributeRows\"])\n";
+attribute_sets = Array[String]([\"AttributeRows\"])\n\n\
+[node name=\"Spare\" type=\"Node\" parent=\".\"]\n\n\
+[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Spare\"]\n\n\
+[node name=\"Cue\" type=\"CueNotify\" parent=\".\"]\n\
+auto_destroy = false\n\
+burst = SubResource(\"burst\")\n";
 
 fn generated() -> Made<Generated> {
     let library = project::sample()?;
     let ours = [String::from("Driver")];
     let catalog = project::catalog(&library, NAME, &ours)?;
+    // A scene may hold a node of the runtime, as of any class of an extension.
+    let cue = catalog
+        .owner("CueNotify")
+        .is_some_and(|held| held.creatable);
+    if !cue {
+        return Err("the engine does not say it can make a CueNotify".into());
+    }
     let mut fixture = driver::driver(Fixture::new(0x2AB)?, &catalog)?;
     slash::slash(&mut fixture)?;
     slash::guard(&mut fixture)?;

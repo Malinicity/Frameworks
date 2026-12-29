@@ -109,7 +109,8 @@ impl Reader<'_> {
             holding: base.holding,
             lineage: lineage.map(Box::from).collect(),
             required: Vec::new(),
-            creatable: false,
+            // For a scene; no document derives from a class of an extension.
+            creatable: is(of, "is_instantiable"),
             availability: Availability::Available,
             help: named(of, "path").into(),
             members,

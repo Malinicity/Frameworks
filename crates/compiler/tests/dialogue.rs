@@ -17,8 +17,8 @@ fn offer(text: &str, disabled: Option<&str>, usable: Check, then: Then) -> Offer
     Offer {
         text: text.into(),
         disabled: disabled.map(Into::into),
-        shown: Check::Always,
-        usable,
+        shown: vec![Check::Always],
+        usable: vec![usable],
         then,
     }
 }
@@ -375,7 +375,7 @@ fn turns() -> Symbols {
         at_least: 1,
     };
     let hidden = Offer {
-        shown: carried(0),
+        shown: vec![carried(0)],
         ..offer("Show the map.", None, Check::Always, Then::End)
     };
     let gray = offer("Pay.", Some("No coin."), carried(1), Then::End);

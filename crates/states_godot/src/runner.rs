@@ -9,7 +9,7 @@ use crate::seek::{Answer, Seek};
 use crate::signals::{Signals, Texts};
 use crate::{fail, find};
 use gas_core::identity::EntityId;
-use gas_godot::{find_for_node, freeing, with_world};
+use gas_godot::{ProcessCallback, find_for_node, freeing, with_world};
 use godot::classes::{Engine, INode, Node};
 use godot::obj::Singleton;
 use godot::prelude::*;
@@ -41,6 +41,10 @@ pub struct StateTreeRunner {
     #[export]
     #[init(val = true)]
     auto_tick: bool,
+    /// `Physics` runs the tree on the physics clock; a tree with a query task
+    /// runs there whatever it says. Read when the tree starts.
+    #[export]
+    process_callback: ProcessCallback,
     /// The seed its draws start from, taken when it starts: the same seed and
     /// inputs repeat a run. With 0 it comes from where the node is in the
     /// scene, the same on every run of the scene and another for each runner.
@@ -90,7 +94,7 @@ pub struct StateTreeRunner {
     pub(crate) refusal: Cell<Option<Refusal>>,
     /// The frame of its clock the tree last advanced in.
     stepped: Option<u64>,
-    /// Whether its tree looks into the world, so it runs on the physics clock.
+    /// Whether it runs on the physics clock, asked for or because of a query.
     physical: bool,
     pub(crate) posted: Vec<EventId>,
     pub(crate) answered: Vec<(u16, bool)>,
@@ -325,12 +329,13 @@ impl StateTreeRunner {
         self.code = Some(code);
         self.texts = Texts::of(code);
         self.tree_id = bound.identity().0;
-        self.physical = (0u16..).zip(code.state_names()).any(|(state, _)| {
+        let asks = (0u16..).zip(code.state_names()).any(|(state, _)| {
             let tasks = 0..code.tasks(StateId(state));
             let mut duties =
                 tasks.filter_map(|task| code.duty(StateId(state), u8::try_from(task).ok()?));
             duties.any(|duty| matches!(duty, Duty::Query(..)))
         });
+        self.physical = asks || self.process_callback == ProcessCallback::Physics;
         let seed = self.first_seed();
         let scope = GasScope::default();
         Some(Instance::with_scope(bound, Board::default(), seed, scope))

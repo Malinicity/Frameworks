@@ -295,7 +295,7 @@ impl Studio {
                 self.alter_time("Track added", |held| {
                     let names = (1_usize..).map(|at| match at {
                         1 => String::from(sort.label()),
-                        at => [sort.label(), " ", &at.to_string()].concat(),
+                        at => [sort.label(), &at.to_string()].concat(),
                     });
                     let taken = |name: &str| held.tracks.iter().any(|track| *track.name == *name);
                     let name = names

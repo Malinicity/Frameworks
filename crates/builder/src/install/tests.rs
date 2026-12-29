@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 mod converted;
 mod copies;
 mod held;
+mod pruned;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 

@@ -92,8 +92,8 @@ fn a_point_keeps_its_identity_when_beats_are_added_and_moved() -> Outcome {
         options: vec![Offer {
             text: "Bye.".into(),
             disabled: None,
-            shown: visual::semantic::Check::Always,
-            usable: visual::semantic::Check::Always,
+            shown: vec![visual::semantic::Check::Always],
+            usable: vec![visual::semantic::Check::Always],
             then: Then::End,
         }],
     };

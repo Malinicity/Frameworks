@@ -16,7 +16,7 @@ fn yes(column: &str) -> (&str, Literal) {
 
 /// A table whose columns are all text and whose rows say each of them.
 fn words(symbols: &mut Symbols, at: u32, name: &str, columns: &[&str], rows: &[&[&str]]) {
-    const ROWS: [&str; 8] = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    const ROWS: [&str; 10] = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
     let defaults: Vec<(&str, Literal)> = columns.iter().map(|column| (*column, text(""))).collect();
     let rows: Vec<(&str, Said)> = ROWS
         .iter()
@@ -67,6 +67,17 @@ fn effects(symbols: &mut Symbols) {
             yes("ClearOnOverflow"),
         ],
     );
+    let timed = with(
+        lasting(30.0),
+        vec![("DurationCaller", text("Data.Duration"))],
+    );
+    let bleed = with(held(), vec![whole("Stacking", 1), whole("StackLimit", 2)]);
+    // Two periodic effects that differ only in what applying them again does.
+    let periodic = |again| {
+        let single = vec![whole("Stacking", 2), whole("StackLimit", 1)];
+        let timed = vec![("Period", seconds(1.0)), yes(again)];
+        with(with(lasting(3.0), single), timed)
+    };
     add(
         symbols,
         90_200,
@@ -74,6 +85,7 @@ fn effects(symbols: &mut Symbols) {
         &[
             whole("Policy", 0),
             ("Duration", seconds(0.0)),
+            ("DurationCaller", text("")),
             ("Turns", Literal::Integer(0)),
             ("Period", seconds(0.0)),
             ("Grants", text("")),
@@ -102,6 +114,13 @@ fn effects(symbols: &mut Symbols) {
             ("Stun", held()),
             ("Never", vec![("Chance", seconds(0.0))]),
             ("Nothing", vec![]),
+            ("Timed", timed),
+            ("Silence", held()),
+            ("Interrupt", vec![]),
+            ("Sting", vec![]),
+            ("Bleed", bleed),
+            ("Drip", periodic("RefreshDuration")),
+            ("Drop", periodic("ResetPeriod")),
         ],
     );
 }
@@ -120,6 +139,7 @@ pub fn tables(authoring: &Authoring) -> Made<Authoring> {
             ("Health", base(100.0)),
             ("Attack", base(10.0)),
             ("Mana", base(50.0)),
+            ("Focus", base(50.0)),
         ],
     );
     let tags = [
@@ -129,6 +149,9 @@ pub fn tables(authoring: &Authoring) -> Made<Authoring> {
         "State.Poisoned",
         "Ability.Melee",
         "Cue.Ward",
+        "Data.Duration",
+        "Data.Amount",
+        "Cooldown.Smite",
     ]
     .map(|tag| (tag, vec![]));
     add(symbols, 90_100, "Tag", &[("Note", text(""))], &tags);
@@ -140,6 +163,8 @@ pub fn tables(authoring: &Authoring) -> Made<Authoring> {
             ("Amount", seconds(amount)),
         ]
     };
+    let mut called = change("Timed", "Attack", 2.0);
+    called.push(("Caller", text("Data.Amount")));
     add(
         symbols,
         90_300,
@@ -149,15 +174,29 @@ pub fn tables(authoring: &Authoring) -> Made<Authoring> {
             ("Attribute", text("")),
             whole("Operation", 0),
             ("Amount", seconds(0.0)),
+            ("Caller", text("")),
         ],
         &[
+            ("f", called),
             ("a", change("Rage", "Attack", 10.0)),
             ("b", change("Burst", "Mana", -5.0)),
             ("c", change("Charge", "Attack", 5.0)),
             ("d", change("Flat", "Attack", 1.0)),
             ("e", change("Finisher", "Health", -10.0)),
+            ("g", change("Sting", "Health", -10.0)),
+            ("h", change("Bleed", "Attack", 1.0)),
+            ("i", change("Drip", "Focus", -1.0)),
+            ("j", change("Drop", "Focus", -1.0)),
         ],
     );
+    let smite = vec![
+        ("Effect", text("Sting")),
+        ("Cost", text("Mana")),
+        ("CostAmount", seconds(10.0)),
+        ("Cooldown", seconds(30.0)),
+        ("CooldownTag", text("Cooldown.Smite")),
+        ("Tags", text("Ability.Melee")),
+    ];
     add(
         symbols,
         90_400,
@@ -170,8 +209,19 @@ pub fn tables(authoring: &Authoring) -> Made<Authoring> {
             ("Cooldown", seconds(0.0)),
             ("CooldownTag", text("")),
             ("Cue", text("")),
+            ("Graph", text("")),
+            ("Tags", text("")),
         ],
-        &[("Jab", vec![("Effect", text("Nothing"))])],
+        &[
+            ("Jab", vec![("Effect", text("Nothing"))]),
+            ("Hasten", vec![("Graph", text("Hasten"))]),
+            ("Smite", smite),
+            (
+                "Channel",
+                vec![("Graph", text("Channel")), ("Tags", text("Ability.Melee"))],
+            ),
+            ("Hum", vec![("Graph", text("Hum"))]),
+        ],
     );
     words(
         symbols,
@@ -187,6 +237,8 @@ pub fn tables(authoring: &Authoring) -> Made<Authoring> {
             &["Finisher", "Forbid", "State.Guard"],
             &["Stun", "BlockAbilities", "Ability.Melee"],
             &["Stun", "CancelAbilities", "Ability.Melee"],
+            &["Silence", "BlockAbilities", "Ability.Melee"],
+            &["Interrupt", "CancelAbilities", "Ability.Melee"],
         ],
     );
     words(

@@ -83,6 +83,14 @@ fn recast(program: &Program, from: &Ty, to: &Ty) -> Result<(), Refusal> {
         // Back to the class it was asked about, which its use checks.
         (Ty::Object(of, _), Ty::Object(sub, _)) if program.inherits(*sub, *of) => Ok(()),
         (Ty::Stored(sub), Ty::Stored(of)) if program.inherits(*sub, *of) => Ok(()),
+        // Unrelated classes meet in one that has an interface, which its use checks.
+        (Ty::Object(of, _), Ty::Object(to, _))
+            if [of, to]
+                .iter()
+                .any(|id| program.class(**id).is_some_and(|held| held.is_interface)) =>
+        {
+            Ok(())
+        }
         _ => Err(bad("an object taken for one of an unrelated class")),
     }
 }

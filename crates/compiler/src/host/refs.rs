@@ -211,10 +211,10 @@ impl Sizes {
     fn beat(&self, beat: &Beat) -> Result<(), Lack> {
         match beat {
             Beat::Do { act, .. } => self.act(act),
-            Beat::Branch { check, .. } => self.check(check),
+            Beat::Branch { checks, .. } => checks.iter().try_for_each(|check| self.check(check)),
             Beat::Offer { options } => options
                 .iter()
-                .flat_map(|offer| [&offer.shown, &offer.usable])
+                .flat_map(|offer| offer.shown.iter().chain(&offer.usable))
                 .try_for_each(|check| self.check(check)),
             _ => Ok(()),
         }

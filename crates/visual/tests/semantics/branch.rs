@@ -18,7 +18,7 @@ fn say(text: &str, then: Then) -> Beat {
 
 fn branch(check: Check, then: Then, otherwise: Then) -> Beat {
     Beat::Branch {
-        check,
+        checks: vec![check],
         then,
         otherwise,
     }
@@ -77,8 +77,8 @@ fn an_answer_that_asks_a_tag_needs_the_same_schema() -> Outcome {
     let offer = Offer {
         text: "Ask.".into(),
         disabled: None,
-        shown: Check::Always,
-        usable: Check::Tag { key: 3.into() },
+        shown: vec![Check::Always],
+        usable: vec![Check::Tag { key: 3.into() }],
         then: Then::End,
     };
     let text = written(Dialogue {
@@ -150,9 +150,9 @@ fn the_fields_of_a_branch_are_typed_and_picked() -> Outcome {
         shown(beat),
         expected.map(|(label, value)| (label, value.to_string()))
     );
-    beat.set(Part::If, "item")?;
-    beat.set(Part::IfKey, "4")?;
-    beat.set(Part::IfValue, "2")?;
+    beat.set(Part::If(0), "item")?;
+    beat.set(Part::IfKey(0), "4")?;
+    beat.set(Part::IfValue(0), "2")?;
     beat.set(Part::Then, "end")?;
     beat.set(Part::Else, "2")?;
     let item = Check::Item {
@@ -160,7 +160,7 @@ fn the_fields_of_a_branch_are_typed_and_picked() -> Outcome {
         at_least: 2,
     };
     assert_eq!(*beat, branch(item, Then::End, Then::Beat(2)));
-    beat.set(Part::If, "tag")?;
+    beat.set(Part::If(0), "tag")?;
     assert_eq!(
         *beat,
         branch(Check::Tag { key: 4.into() }, Then::End, Then::Beat(2))
@@ -277,8 +277,8 @@ fn a_dialogue_may_ask_that_a_quest_is_ready_and_a_state_tree_may_not() -> Outcom
         state: Check::READY,
     };
     let mut beat = branch(FLAG, Then::End, Then::End);
-    beat.set(Part::If, "quest")?;
-    beat.set(Part::IfValue, "ready")?;
+    beat.set(Part::If(0), "quest")?;
+    beat.set(Part::IfValue(0), "ready")?;
     assert_eq!(beat, branch(ready.clone(), Then::End, Then::End));
     let state = beat
         .fields()

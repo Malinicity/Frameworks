@@ -159,16 +159,42 @@ pub(crate) fn apply(generated: &mut Generated, content: &str, install: Install, 
             1,
         )
     });
-    replaced(generated, "src/lib.rs", |text| {
-        text.replacen("mod construct;", "mod construct;\npub mod content;", 1)
-            .replacen(
-                "// @init",
-                "fn on_stage_init(stage: InitStage) {\n            if stage == InitStage::Scene {\n                crate::content::install();\n            }\n        }\n",
-                1,
-            )
-            .replacen("// @forget", "crate::content::forget();", 1)
-    });
+    on_load(
+        generated,
+        ("pub mod content", "crate::content::install();"),
+        "crate::content::forget();",
+    );
     generated.cores = cores::files();
+}
+
+/// What the library does when the engine loads it, before the calls of [`on_load`].
+const ON_STAGE_INIT: &str = "fn on_stage_init(stage: InitStage) {
+            if stage == InitStage::Scene {
+                // @load
+            }
+        }
+";
+
+/// Adds the declaration `module` to the library, which runs `load` when the engine loads it and
+/// `unload` when it lets it go.
+pub(crate) fn on_load(generated: &mut Generated, (module, load): (&str, &str), unload: &str) {
+    replaced(generated, "src/lib.rs", |text| {
+        let declared = ["mod construct;\n", module, ";"].concat();
+        let mut text = text.replacen("mod construct;", &declared, 1);
+        if !text.contains("// @load") {
+            text = text.replacen("// @init", ON_STAGE_INIT, 1);
+        }
+        text.replacen(
+            "// @load",
+            &[load, "\n                // @load"].concat(),
+            1,
+        )
+        .replacen(
+            "// @forget",
+            &[unload, "\n                // @forget"].concat(),
+            1,
+        )
+    });
 }
 
 /// What a debugger reads at the line, from `start` to `end`, where the state

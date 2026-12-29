@@ -80,6 +80,8 @@ pub enum Code {
     MissingWidget,
     /// A widget holds itself, directly or through the widgets it holds.
     RecursiveWidget,
+    /// An import lacks members of its class, for lack of a type they use.
+    WithheldMember,
 }
 
 impl Code {
@@ -92,7 +94,8 @@ impl Code {
             | Self::UnhandledValue
             | Self::LegacyPlaceholder
             | Self::CountedCycle
-            | Self::DeprecatedUse => Severity::Warning,
+            | Self::DeprecatedUse
+            | Self::WithheldMember => Severity::Warning,
             _ => Severity::Error,
         }
     }
@@ -152,6 +155,7 @@ impl Code {
             Self::MissingClip => "FW0051",
             Self::MissingWidget => "FW0052",
             Self::RecursiveWidget => "FW0053",
+            Self::WithheldMember => "FW0054",
         }
     }
 
@@ -274,6 +278,9 @@ impl Code {
             }
             Self::RecursiveWidget => {
                 "A widget holds itself, directly or through the widgets it holds."
+            }
+            Self::WithheldMember => {
+                "Members of this import were left out, because this document lacks a type they use. Import that type and update the import, or update it with their types."
             }
             Self::UnconnectedTunnel => "Connect a value to this output of the macro.",
             Self::MissingOutputs => "The macro declares outputs but has no Outputs node.",

@@ -37,6 +37,35 @@ fn turns_of(structure: &Structure, row: &Row, turn_based: bool) -> Result<u32, &
     Ok(turns)
 }
 
+/// The statement that lets whoever applies the effect set its duration, under
+/// the tag of `DurationCaller`; `Duration` stands when nothing brings one.
+/// Empty when the column is absent or empty.
+fn called_duration(
+    structure: &Structure,
+    row: &Row,
+    (policy, duration): (&str, f64),
+) -> Result<String, &'static str> {
+    if !has(structure, "DurationCaller") {
+        return Ok(String::new());
+    }
+    let wrong = "DurationCaller of an effect is text.";
+    let tag = text(structure, &row.value, "DurationCaller", wrong)?;
+    if tag.is_empty() {
+        return Ok(String::new());
+    }
+    if policy != "Duration" {
+        return Err("DurationCaller is only for an effect with a duration (policy 1).");
+    }
+    Ok([
+        "    effect.duration_magnitude = Some(gas_core::magnitudes::Magnitude::SetByCaller(gas_core::magnitudes::SetByCaller { tag: table.find(",
+        &quoted(tag),
+        ")?, default: ",
+        &decimal(duration),
+        ", required: false }));\n",
+    ]
+    .concat())
+}
+
 /// The block that registers the effect of `row`.
 pub(super) fn effect(
     structure: &Structure,
@@ -75,6 +104,8 @@ pub(super) fn effect(
     if turns > 0 {
         out.push_str(&["    effect.turns = ", &turns.to_string(), ";\n"].concat());
     }
+    let duration = float(structure, &row.value, "Duration", wrong)?;
+    out.push_str(&called_duration(structure, row, (policy, duration))?);
     if let Some((held, _)) = said.changes {
         for change in held.rows {
             let owner = text(held.structure, &change.value, "Effect", wrong)?;

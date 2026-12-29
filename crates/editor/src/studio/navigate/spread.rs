@@ -11,19 +11,10 @@ use crate::studio::workspace::Binding;
 use crate::studio::{Message, Studio};
 use iced::Task;
 use std::path::PathBuf;
-use visual::authoring::{Authoring, Refactor, Renaming, StructureError};
-use visual::document::{DocumentData, DocumentId, GraphId};
-use visual::graph::{GraphError, SymbolId};
-use visual::semantic::relations::Subject;
-
-#[derive(Clone, Debug)]
-enum Step {
-    Declaration(Box<Refactor>),
-    /// Functions and macros are called what their graph is called.
-    Graph(GraphId, String),
-    /// Cells of tables that call it by name.
-    Cells(Subject<'static>, String, String),
-}
+use visual::authoring::across::{self, Given, Step};
+use visual::authoring::{Authoring, Refactor, Renaming};
+use visual::document::{DocumentData, DocumentId};
+use visual::graph::SymbolId;
 
 /// A document that is not open, to open it with what it will change.
 #[derive(Clone, Debug)]
@@ -58,40 +49,6 @@ impl Spread {
 
 const UNSAVED: &str = "Save this document in the project first";
 
-fn copy(authoring: &Authoring) -> Result<Authoring, &'static str> {
-    let data = authoring.snapshot().map_err(|error| error.message())?;
-    Authoring::restore(&data).map_err(|error| error.message())
-}
-
-/// Do `step` in a copy. False when it changes nothing.
-fn tried(authoring: &mut Authoring, step: &Step) -> Result<bool, &'static str> {
-    let done = match step {
-        Step::Graph(graph, name) => authoring.rename_graph(*graph, name),
-        Step::Cells(subject, old, new) => {
-            let renaming = Renaming {
-                subject: *subject,
-                old,
-                new,
-                calculations: &Default::default(),
-            };
-            let planned = authoring.plan_renamed(&renaming);
-            planned.and_then(|plan| authoring.commit(plan).map(|_| ()))
-        }
-        Step::Declaration(refactor) => match authoring.plan(refactor) {
-            Ok(plan) if plan.impact().is_destructive() => {
-                return Err("it uses something that is no longer there; update it first");
-            }
-            Ok(plan) => authoring.commit(plan).map(|_| ()),
-            Err(error) => Err(error),
-        },
-    };
-    match done {
-        Ok(()) => Ok(true),
-        Err(StructureError::Graph(GraphError::NoChange)) => Ok(false),
-        Err(error) => Err(error.message()),
-    }
-}
-
 /// What gives `symbol` another name.
 fn renaming(authoring: &Authoring, symbol: SymbolId, name: &str) -> Step {
     let symbols = authoring.symbols();
@@ -107,58 +64,6 @@ fn renaming(authoring: &Authoring, symbol: SymbolId, name: &str) -> Step {
     }
 }
 
-/// What `authoring` does to say the new name of what it takes of `source`.
-fn following(
-    authoring: &mut Authoring,
-    source: &Authoring,
-    (symbol, old, new): (SymbolId, &str, &str),
-    others: &[(&str, &Authoring)],
-) -> Result<Vec<Step>, &'static str> {
-    let find = |id: DocumentId| {
-        if id == source.id() {
-            return Some(source);
-        }
-        let mut others = others.iter().map(|(_, held)| *held);
-        others.find(|held| held.id() == id)
-    };
-    let mut steps = Vec::new();
-    let held = authoring.symbols().borrowed();
-    let own = held.iter().filter(|(_, at)| at.document == source.id());
-    for (id, at) in own {
-        let symbols = authoring.symbols();
-        let lent = symbols.import(*id).is_none()
-            && (symbols.structure(*id).is_some()
-                || symbols.enumeration(*id).is_some()
-                || symbols.expansion(*id).is_some());
-        if lent {
-            let loans = source.lend(&[at.symbol]).map_err(|error| error.message())?;
-            steps.push(Step::Declaration(Box::new(Refactor::Borrow(Box::new(
-                loans,
-            )))));
-        }
-    }
-    for import in &authoring.symbols().imports {
-        let is_it = import.document == source.id() && import.symbol == Some(symbol);
-        if is_it && *import.name == *old {
-            let (id, name) = (import.id, String::from(new));
-            steps.push(Step::Declaration(Box::new(Refactor::Rename { id, name })));
-        }
-        let interface = authoring.interface_of(import.id, find);
-        if let Some(interface) = interface.filter(|held| !held.matches(import)) {
-            let id = import.id;
-            let update = Refactor::UpdateImport { id, interface };
-            steps.push(Step::Declaration(Box::new(update)));
-        }
-    }
-    let mut kept = Vec::new();
-    for step in steps {
-        if tried(authoring, &step)? {
-            kept.push(step);
-        }
-    }
-    Ok(kept)
-}
-
 impl Studio {
     fn spread_of(&self, symbol: SymbolId, new: &str) -> Result<Spread, String> {
         let front = self.workspace.document().ok_or("No document")?;
@@ -167,9 +72,9 @@ impl Studio {
         }
         let authoring = front.authoring();
         let old = super::search::Subject::name(authoring, symbol);
-        let mut source = copy(authoring)?;
+        let mut source = across::copy(authoring)?;
         let step = renaming(authoring, symbol, new);
-        if !tried(&mut source, &step)? {
+        if !across::apply(&mut source, &step)? {
             return Err(String::from(
                 "It has that name already. Type the new one in Name first.",
             ));
@@ -182,32 +87,18 @@ impl Studio {
         }]);
         let others = self.sources().map(|(_, name, held)| (name, held));
         let others: Vec<_> = others.filter(|(_, held)| held.id() != front.id()).collect();
-        // Cells call it by name; where another document declares that name too they
-        // may mean that one, and stay.
-        let called = authoring.called(symbol);
-        let called = called.filter(|(subject, old)| {
-            let mut all = others.iter();
-            !all.any(|(_, held)| held.declares_called(*subject, old))
-        });
-        for (name, held) in &others {
-            let takes = |id: DocumentId| id == front.id();
-            let lineage = held.symbols().imports.iter().flat_map(|held| &held.lineage);
-            let mut lineage = lineage.map(|origin| origin.document);
-            let takes = held.symbols().documents().any(takes) || lineage.any(takes);
+        let given = Given {
+            source: &source,
+            symbol,
+            old: &old,
+            new,
+        };
+        let held: Vec<&Authoring> = others.iter().map(|(_, held)| *held).collect();
+        for (name, document) in &others {
             let failed = |why: &str| [*name, ": ", why].concat();
-            let mut done = copy(held).map_err(failed)?;
-            let steps = if takes {
-                following(&mut done, &source, (symbol, &old, new), &others)
-            } else {
-                Ok(Vec::new())
-            };
-            let mut steps = steps.map_err(failed)?;
-            if let Some((subject, old)) = called {
-                let cells = Step::Cells(subject, old.to_owned(), new.to_owned());
-                if tried(&mut done, &cells).map_err(failed)? {
-                    steps.push(cells);
-                }
-            }
+            let mut done = across::copy(document).map_err(failed)?;
+            let steps = across::takes(&mut done, given, &held).map_err(failed)?;
+            let held = *document;
             if steps.is_empty() {
                 continue;
             }

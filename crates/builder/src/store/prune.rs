@@ -37,7 +37,7 @@ impl Eq for Hold {}
 
 /// How many of the last generations of a profile stay, activated or not: a
 /// build that fails after them, or going one source back, still finds them.
-const KEPT: usize = 2;
+pub(crate) const KEPT: usize = 2;
 
 /// The library is claimed first: while somebody holds it all of the
 /// generation stays, and nobody takes it while its files go. A file this

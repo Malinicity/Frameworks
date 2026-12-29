@@ -149,6 +149,26 @@ fn one_update_pays_a_bounded_number_of_ticks_and_owes_the_rest() -> Outcome {
 }
 
 #[test]
+fn what_one_clock_owes_reserves_nothing_in_the_frames_of_another() -> Outcome {
+    let mut rig = rig()?;
+    // Four effects that tick fast ask for all one entity may take.
+    let quick = std::rc::Rc::new(periodic(vec![add(ATTACK, 1.0)], 0.001));
+    let hurry = |world: &mut gas_core::world::World, entity, frame| {
+        for _ in 0..4 {
+            world.apply(entity, None, &quick, 1.0);
+        }
+        world.advance(entity, 1.0, Some(frame));
+    };
+    for _ in 0..4 {
+        let entity = spawn(&mut rig.world)?;
+        hurry(&mut rig.world, entity, 1 << 63);
+    }
+    hurry(&mut rig.world, rig.actor, 1);
+    assert_eq!(rig.world.tick_debt(rig.actor).0, 256);
+    Ok(())
+}
+
+#[test]
 fn updates_of_one_frame_share_its_budget() -> Outcome {
     let mut rig = rig()?;
     let mut others = vec![rig.actor];

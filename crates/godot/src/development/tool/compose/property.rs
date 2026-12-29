@@ -1,146 +1,38 @@
 //! The properties of a node: what a scene may give them and what it may take back. A value is
 //! held to the type the node declares, and read back once set.
 
+mod copy;
+mod kinds;
+mod library;
+mod nested;
 mod source;
+mod texts;
+mod unique;
 
+pub(super) use self::copy::paste;
+use self::kinds::{Kind, converted, creatable, declared, fitting, fresh, kind};
+use self::library::{new_library, write};
+use self::nested::{WITHIN, own};
 use self::source::{Source, written_by};
-use super::super::super::dict::{number, text as word};
-use super::act::{find, placeable, text};
+pub(super) use self::unique::make as make_unique;
+use super::super::super::dict::number;
+use super::act::{placeable, text};
 use super::{Scene, Stop, refuse_property};
-use godot::classes::{ClassDb, Node, Object, Resource, ResourceLoader};
+use godot::classes::{Node, Object, Resource};
 use godot::global::var_to_str;
 use godot::prelude::*;
-use godot::register::info::{PropertyHint, PropertyUsageFlags};
 
 /// The longest text shown for a value.
 const SHOWN: usize = 1000;
 
-/// What a property takes, by what the node declares of it.
-enum Kind {
-    Bool,
-    Int,
-    Float,
-    Text(VariantType),
-    Numbers(VariantType, usize),
-    /// A path to a node of one of these classes.
-    Path(Vec<String>),
-    /// A node itself, of one of these classes.
-    Node(Vec<String>),
-    /// A resource of one of these classes, and of none named after a `-`.
-    Resource(Vec<String>),
-    Other,
-}
-
-impl Kind {
-    /// The word the application knows the kind by.
-    fn word(&self) -> &'static str {
-        match self {
-            Self::Bool => "bool",
-            Self::Int => "int",
-            Self::Float => "float",
-            Self::Text(_) => "text",
-            Self::Numbers(..) => "numbers",
-            Self::Path(_) | Self::Node(_) => "node",
-            Self::Resource(_) => "resource",
-            Self::Other => "other",
-        }
-    }
-}
-
-const NUMBERS: [(VariantType, usize); 9] = [
-    (VariantType::VECTOR2, 2),
-    (VariantType::VECTOR2I, 2),
-    (VariantType::VECTOR3, 3),
-    (VariantType::VECTOR3I, 3),
-    (VariantType::VECTOR4, 4),
-    (VariantType::VECTOR4I, 4),
-    (VariantType::RECT2, 4),
-    (VariantType::RECT2I, 4),
-    (VariantType::COLOR, 4),
-];
-
-fn is(declared: i64, ty: VariantType) -> bool {
-    declared == i64::from(ty.ord())
-}
-
-fn hinted(item: &VarDictionary, hint: PropertyHint) -> bool {
-    number(item, "hint") == i64::from(hint.ord())
-}
-
-fn listed(text: &str) -> Vec<String> {
-    let parts = text.split(',').map(str::trim);
-    parts
-        .filter(|held| !held.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
-fn kind(item: &VarDictionary) -> Kind {
-    let ty = number(item, "type");
-    if is(ty, VariantType::BOOL) {
-        return Kind::Bool;
-    }
-    if is(ty, VariantType::INT) {
-        return Kind::Int;
-    }
-    if is(ty, VariantType::FLOAT) {
-        return Kind::Float;
-    }
-    for named in [VariantType::STRING, VariantType::STRING_NAME] {
-        if is(ty, named) {
-            return Kind::Text(named);
-        }
-    }
-    if let Some((held, count)) = NUMBERS.iter().find(|(held, _)| is(ty, *held)) {
-        return Kind::Numbers(*held, *count);
-    }
-    if is(ty, VariantType::NODE_PATH) {
-        let classes = if hinted(item, PropertyHint::NODE_PATH_VALID_TYPES) {
-            listed(&word(item, "hint_string"))
-        } else {
-            Vec::new()
-        };
-        return Kind::Path(classes);
-    }
-    if !is(ty, VariantType::OBJECT) {
-        return Kind::Other;
-    }
-    let mut classes = listed(&word(item, "hint_string"));
-    if classes.is_empty() {
-        classes = listed(&word(item, "class_name"));
-    }
-    if hinted(item, PropertyHint::NODE_TYPE) {
-        return Kind::Node(classes);
-    }
-    let class = StringName::from(&word(item, "class_name"));
-    let database = ClassDb::singleton();
-    // A node held without the hint for one is not saved with its scene.
-    if database.class_exists(&class) && database.is_parent_class(&class, "Node") {
-        return Kind::Other;
-    }
-    Kind::Resource(classes)
-}
-
-/// What the node keeps in a scene and may be set, but for its script, which would run code.
-fn declared(node: &Gd<Node>) -> Vec<(String, VarDictionary)> {
-    let kept = PropertyUsageFlags::STORAGE.ord() | PropertyUsageFlags::CHECKABLE.ord();
-    let fixed = PropertyUsageFlags::READ_ONLY.ord();
-    node.get_property_list()
-        .iter_shared()
-        .filter(|item| {
-            let usage = number(item, "usage");
-            usage & kept as i64 != 0 && usage & fixed as i64 == 0
-        })
-        .map(|item| (word(&item, "name"), item))
-        .filter(|(name, _)| name != "script" && !name.starts_with('_'))
-        .collect()
-}
-
-fn named(node: &Gd<Node>, at: &str, name: &str) -> Result<VarDictionary, Stop> {
-    let found = declared(node).into_iter().find(|(held, _)| held == name);
+/// What the holder declares of `name`: the node, or a resource the scene holds.
+fn named(holder: &Gd<Object>, at: &str, name: &str, said: &str) -> Result<VarDictionary, Stop> {
+    let found = declared(holder).into_iter().find(|(held, _)| held == name);
+    let node = holder.clone().try_cast::<Node>().ok();
     found
         .map(|(_, item)| item)
-        .ok_or_else(|| refuse_property("no_property", at, name))
+        .or_else(|| node.and_then(|node| new_library(&node, name)))
+        .ok_or_else(|| refuse_property("no_property", at, said))
 }
 
 fn object(value: &Variant) -> Option<Gd<Object>> {
@@ -204,165 +96,68 @@ fn shown(root: &Gd<Node>, value: &Variant) -> String {
     }
 }
 
-fn numbers(ty: VariantType, held: &[f64]) -> Option<Variant> {
-    let whole = |value: f64| {
-        let fits = value.fract() == 0.0 && value >= f64::from(i32::MIN);
-        (fits && value <= f64::from(i32::MAX)).then_some(value as i32)
-    };
-    let real = |value: f64| value as f32;
-    Some(match (ty, held) {
-        (VariantType::VECTOR2, &[x, y]) => Vector2::new(real(x), real(y)).to_variant(),
-        (VariantType::VECTOR2I, &[x, y]) => Vector2i::new(whole(x)?, whole(y)?).to_variant(),
-        (VariantType::VECTOR3, &[x, y, z]) => Vector3::new(real(x), real(y), real(z)).to_variant(),
-        (VariantType::VECTOR3I, &[x, y, z]) => {
-            Vector3i::new(whole(x)?, whole(y)?, whole(z)?).to_variant()
-        }
-        (VariantType::VECTOR4, &[x, y, z, w]) => {
-            Vector4::new(real(x), real(y), real(z), real(w)).to_variant()
-        }
-        (VariantType::VECTOR4I, &[x, y, z, w]) => {
-            Vector4i::new(whole(x)?, whole(y)?, whole(z)?, whole(w)?).to_variant()
-        }
-        (VariantType::RECT2, &[x, y, w, h]) => {
-            let position = Vector2::new(real(x), real(y));
-            Rect2::new(position, Vector2::new(real(w), real(h))).to_variant()
-        }
-        (VariantType::RECT2I, &[x, y, w, h]) => {
-            let position = Vector2i::new(whole(x)?, whole(y)?);
-            Rect2i::new(position, Vector2i::new(whole(w)?, whole(h)?)).to_variant()
-        }
-        (VariantType::COLOR, &[r, g, b, a]) => {
-            Color::from_rgba(real(r), real(g), real(b), real(a)).to_variant()
-        }
-        _ => return None,
-    })
-}
-
-/// Whether `object` is of one of `classes`, or there is none to be of.
-fn of_classes(object: &Gd<Object>, classes: &[String]) -> bool {
-    let excluded = classes.iter().filter_map(|held| held.strip_prefix('-'));
-    let mut wanted = classes
-        .iter()
-        .filter(|held| !held.starts_with('-'))
-        .peekable();
-    if { excluded }.any(|class| object.is_class(class)) {
-        return false;
+/// Give the holder the value and say the row, when it keeps it.
+fn give(
+    scene: &mut Scene,
+    holder: &Gd<Object>,
+    (at, name, said): (&str, &str, &str),
+    value: &Variant,
+) -> bool {
+    let mut holder = holder.clone();
+    let before = shown(&scene.root, &holder.get(name));
+    match holder.clone().try_cast::<Node>() {
+        Ok(mut node) => write(&mut node, name, value),
+        Err(_) => holder.set(name, value),
     }
-    wanted.peek().is_none() || wanted.any(|class| object.is_class(class))
-}
-
-/// Every class of the engine a resource may be of where one of `classes` is taken, so that
-/// whoever knows only the class of a file can tell whether it fits; none when any does.
-fn fitting(classes: &[String]) -> Vec<String> {
-    let (excluded, wanted): (Vec<&String>, Vec<&String>) =
-        classes.iter().partition(|held| held.starts_with('-'));
-    let any = |held: &&String| matches!(held.as_str(), "Object" | "RefCounted" | "Resource");
-    if wanted.is_empty() || wanted.iter().any(any) {
-        return Vec::new();
-    }
-    let database = ClassDb::singleton();
-    let kept = |class: &String| {
-        let mut left_out = excluded.iter().filter_map(|held| held.strip_prefix('-'));
-        !left_out.any(|held| database.is_parent_class(class.as_str(), held))
-    };
-    let family = |wanted: &String| {
-        let below = database.get_inheriters_from_class(wanted.as_str());
-        let below = below.as_slice().iter().map(ToString::to_string);
-        std::iter::once(wanted.clone()).chain(below.collect::<Vec<_>>())
-    };
-    wanted.into_iter().flat_map(family).filter(kept).collect()
-}
-
-/// The value an edit writes, as the node takes it; nothing when it does not.
-fn converted(
-    scene: &Scene,
-    holder: &Gd<Node>,
-    kind: &Kind,
-    value: &VarArray,
-) -> Result<Option<Variant>, Stop> {
-    let what = text(value, 0)?;
-    let held = || text(value, 1);
-    let target = |classes: &[String]| -> Result<Option<Gd<Node>>, Stop> {
-        let node = find(scene, &held()?)?;
-        let fits = of_classes(&node.clone().upcast::<Object>(), classes);
-        Ok(fits.then_some(node))
-    };
-    Ok(match (kind, what.as_str()) {
-        (Kind::Bool, "bool") => held()?.parse::<bool>().ok().map(|held| held.to_variant()),
-        (Kind::Int, "int") => held()?.parse::<i64>().ok().map(|held| held.to_variant()),
-        (Kind::Float, "float" | "int") => held()?.parse::<f64>().ok().map(|held| held.to_variant()),
-        (Kind::Text(VariantType::STRING_NAME), "text") => {
-            Some(StringName::from(held()?.as_str()).to_variant())
-        }
-        (Kind::Text(_), "text") => Some(GString::from(held()?.as_str()).to_variant()),
-        (Kind::Numbers(ty, count), "numbers") => {
-            let list = value.get(1).and_then(|held| held.try_to::<VarArray>().ok());
-            let read: Vec<f64> = list
-                .iter()
-                .flat_map(VarArray::iter_shared)
-                .filter_map(|held| held.try_to::<f64>().ok())
-                .collect();
-            numbers(*ty, &read).filter(|_| read.len() == *count)
-        }
-        (Kind::Path(classes), "node") => {
-            target(classes)?.map(|node| holder.get_path_to(&node).to_variant())
-        }
-        (Kind::Node(classes), "node") => target(classes)?.map(|node| node.to_variant()),
-        (Kind::Resource(classes), "resource") => {
-            let path = held()?;
-            let loaded = ResourceLoader::singleton().load(path.as_str());
-            let loaded = loaded.ok_or_else(|| super::refuse("not_a_resource", "path", &path))?;
-            of_classes(&loaded.clone().upcast::<Object>(), classes).then(|| loaded.to_variant())
-        }
-        (Kind::Path(_), "nothing") => Some(NodePath::default().to_variant()),
-        (Kind::Node(_) | Kind::Resource(_), "nothing") => Some(Variant::nil()),
-        _ => None,
-    })
-}
-
-/// Give `node` the value and say the row, when it keeps it.
-fn give(scene: &mut Scene, node: &Gd<Node>, at: &str, name: &str, value: &Variant) -> bool {
-    let mut node = node.clone();
-    let before = shown(&scene.root, &node.get(name));
-    node.set(name, value);
-    let held = node.get(name);
+    let held = holder.get(name);
     if !same(&held, value) {
         return false;
     }
     let after = shown(&scene.root, &held);
-    scene.row(at, name, before, after);
+    scene.row(at, said, before, after);
     true
 }
 
 /// `["set", node, property, [kind, held]]`.
 pub(super) fn set(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
-    let (at, name) = (text(edit, 1)?, text(edit, 2)?);
+    let (at, path) = (text(edit, 1)?, text(edit, 2)?);
     let node = placeable(scene, &at)?;
-    let kind = kind(&named(&node, &at, &name)?);
+    let (holder, name) = nested::holder(scene, &node, &at, &path)?;
+    let kind = kind(&named(&holder, &at, &name, &path)?);
     let value = edit.get(3).and_then(|held| held.try_to::<VarArray>().ok());
     let value = value.ok_or_else(|| String::from("tool: an edit is not well formed"))?;
-    let bad = || refuse_property("bad_value", &at, &name);
-    let wanted = converted(scene, &node, &kind, &value)?.ok_or_else(bad)?;
+    let bad = || refuse_property("bad_value", &at, &path);
+    let within = path.contains(WITHIN);
+    let holding = (!within).then_some(&node);
+    let wanted = converted(scene, holding, &kind, &value)?.ok_or_else(bad)?;
     scene
         .reset
-        .retain(|(held, property)| *held != node || *property != name);
-    if give(scene, &node, &at, &name, &wanted) {
+        .retain(|(held, property)| *held != node || *property != path);
+    if give(scene, &holder, (&at, &name, &path), &wanted) {
         Ok(())
     } else {
         Err(bad())
     }
 }
 
-/// `["reset", node, property]`.
+/// `["reset", node, property]`. A property of a resource goes back to what its class starts
+/// it with.
 pub(super) fn reset(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
-    let (at, name) = (text(edit, 1)?, text(edit, 2)?);
+    let (at, path) = (text(edit, 1)?, text(edit, 2)?);
     let node = placeable(scene, &at)?;
-    named(&node, &at, &name)?;
+    let (holder, name) = nested::holder(scene, &node, &at, &path)?;
+    named(&holder, &at, &name, &path)?;
+    let refused = || refuse_property("unresettable", &at, &path);
+    if path.contains(WITHIN) {
+        let initial = fresh(&holder.get_class().to_string()).ok_or_else(refused)?;
+        let value = initial.get(name.as_str());
+        let done = give(scene, &holder, (&at, &name, &path), &value);
+        return done.then_some(()).ok_or_else(refused);
+    }
     let source = Source::of(scene, &node, &at)?;
-    let refused = || refuse_property("unresettable", &at, &name);
     let done = source
         .value(&node, &name)
-        .is_some_and(|value| give(scene, &node, &at, &name, &value));
+        .is_some_and(|value| give(scene, &holder, (&at, &name, &path), &value));
     source.free();
     if !done {
         return Err(refused());
@@ -390,8 +185,63 @@ pub(super) fn reset_kept(scene: &Scene) -> Result<(), Stop> {
     Ok(())
 }
 
+/// What a row of the list of properties says of `name`.
+fn listed_row(
+    scene: &Scene,
+    name: &str,
+    kind: &Kind,
+    (value, inherited, overridden): (&Variant, String, bool),
+) -> VarDictionary {
+    let (count, classes) = match kind {
+        Kind::Numbers(_, count) | Kind::Packed(_, count) => (count.to_string(), Vec::new()),
+        Kind::Path(classes) | Kind::Paths(classes) | Kind::Node(classes) => {
+            (String::new(), classes.clone())
+        }
+        Kind::Resource(classes) => (String::new(), fitting(classes)),
+        _ => (String::new(), Vec::new()),
+    };
+    let new: Vec<&str> = match kind {
+        Kind::Resource(_) => classes
+            .iter()
+            .filter(|held| creatable(held))
+            .map(String::as_str)
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut row = VarDictionary::new();
+    row.set("name", &name.to_variant());
+    row.set("kind", &kind.word().to_variant());
+    row.set("count", &count.to_variant());
+    row.set("classes", &classes.join(",").to_variant());
+    row.set("creatable", &new.join(",").to_variant());
+    row.set("value", &shown(&scene.root, value).to_variant());
+    row.set("inherited", &inherited.to_variant());
+    row.set("overridden", &overridden.to_variant());
+    row
+}
+
+/// The rows of a resource the scene holds at `outer`, each beside what its class starts with.
+fn within(scene: &Scene, outer: &str, resource: &Gd<Resource>, rows: &mut VarArray) {
+    let Some(initial) = fresh(&resource.get_class().to_string()) else {
+        return;
+    };
+    let object = resource.clone().upcast::<Object>();
+    for (name, item) in declared(&object) {
+        // What every resource has of its own is not what it was made for.
+        if name.starts_with("resource_") || number(&item, "type") == 0 {
+            continue;
+        }
+        let (value, start) = (resource.get(name.as_str()), initial.get(name.as_str()));
+        let changed = !same(&value, &start);
+        let held = (&value, shown(&scene.root, &start), changed);
+        let said = [outer, ":", &name].concat();
+        rows.push(&listed_row(scene, &said, &kind(&item), held).to_variant());
+    }
+}
+
 /// `["inspect", node]`: every property of the node, what it holds, what it would hold if the
-/// scene said nothing and whether the scene writes it.
+/// scene said nothing and whether the scene writes it. A resource the scene holds itself is
+/// followed by its own.
 pub(super) fn inspect(scene: &Scene, edit: &VarArray) -> Result<VarDictionary, Stop> {
     let at = text(edit, 1)?;
     let node = placeable(scene, &at)?;
@@ -399,29 +249,19 @@ pub(super) fn inspect(scene: &Scene, edit: &VarArray) -> Result<VarDictionary, S
     let written = written.get(&at);
     let source = Source::of(scene, &node, &at)?;
     let mut rows = VarArray::new();
-    for (name, item) in declared(&node) {
-        let kind = kind(&item);
+    for (name, item) in declared(&node.clone().upcast::<Object>()) {
         let value = node.get(name.as_str());
         let inherited = match source.value(&node, &name) {
             Some(held) => shown(&scene.root, &held),
             None => String::from("a node of the scene it comes from"),
         };
-        let (count, classes) = match &kind {
-            Kind::Numbers(_, count) => (count.to_string(), String::new()),
-            Kind::Path(classes) | Kind::Node(classes) => (String::new(), classes.join(",")),
-            Kind::Resource(classes) => (String::new(), fitting(classes).join(",")),
-            _ => (String::new(), String::new()),
-        };
-        let mut row = VarDictionary::new();
-        row.set("name", &name.to_variant());
-        row.set("kind", &kind.word().to_variant());
-        row.set("count", &count.to_variant());
-        row.set("classes", &classes.to_variant());
-        row.set("value", &shown(&scene.root, &value).to_variant());
-        row.set("inherited", &inherited.to_variant());
         let over = written.is_some_and(|names| names.contains(&name));
-        row.set("overridden", &over.to_variant());
-        rows.push(&row.to_variant());
+        let held = (&value, inherited, over);
+        rows.push(&listed_row(scene, &name, &kind(&item), held).to_variant());
+        let held = own(scene, &value).filter(|_| over || source.from.is_empty());
+        if let Some(held) = held {
+            within(scene, &name, &held, &mut rows);
+        }
     }
     let mut answer = VarDictionary::new();
     answer.set("properties", &rows.to_variant());

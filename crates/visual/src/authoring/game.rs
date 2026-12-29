@@ -136,6 +136,7 @@ const RULES: [Shape; 8] = [
         &[
             ("Policy", ZERO),
             ("Duration", NONE),
+            ("DurationCaller", EMPTY),
             ("Turns", ZERO),
             ("Period", NONE),
             ("Grants", EMPTY),

@@ -4,10 +4,10 @@
 
 use super::super::access::Workspace;
 use super::super::compile::Compiled;
-use super::super::contract::{Code, Refusal, Verb};
+use super::super::contract::{Code, Refusal, Verb, text};
 use super::super::making::journals;
 use super::super::params::Params;
-use super::{Order, Prepared, prepare, write};
+use super::{Order, Prepared, prepare, reach, report, write};
 use crate::storage::journal::{self, Change, SetResult};
 use crate::storage::{Base, Disk};
 use builder::Json;
@@ -54,7 +54,11 @@ fn all(
 }
 
 /// Write every document or none, and say the revisions they hold.
-fn save(workspace: &Workspace, held: &[Prepared], upgrade: bool) -> Result<Vec<Base>, Refusal> {
+pub(super) fn save(
+    workspace: &Workspace,
+    held: &[Prepared],
+    upgrade: bool,
+) -> Result<Vec<Base>, Refusal> {
     for one in held {
         write::admit_format(&one.path, &one.stamp, one.after.schema(), upgrade)?;
     }
@@ -102,8 +106,13 @@ pub(in crate::api) fn edit_set(
     let dry_run = params.flag("dry_run")? == Some(true);
     let confirmed = params.flag("confirm")? == Some(true);
     let upgrade = params.flag("upgrade")? == Some(true);
+    let follows = reach::stated(&mut params)?;
     params.end()?;
-    let held = all(workspace, orders, confirmed || dry_run)?;
+    let mut held = all(workspace, orders, confirmed || dry_run)?;
+    let given = held.len();
+    reach::reach(workspace, &mut held)?;
+    let followers = held.get(given..).map_or(&[][..], |held| held);
+    reach::agreed(follows, followers, dry_run)?;
     let pending: Vec<&DocumentData> = held.iter().map(|one| &one.after).collect();
     let reports = held.iter().map(|one| one.report(workspace, &pending));
     let reports = reports.collect::<Result<Vec<_>, _>>()?;
@@ -112,6 +121,11 @@ pub(in crate::api) fn edit_set(
     } else {
         Some(save(workspace, &held, upgrade)?)
     };
+    let followed = held.iter().skip(given);
+    let followed = followed.map(|one| text(&one.stamp.path)).collect();
+    let undo = written
+        .as_deref()
+        .map(|bases| report::undo_set(workspace, &held, bases));
     let mut bases = written.iter().flatten().copied();
     let receipts = held.into_iter().zip(reports);
     let receipts = receipts.map(|(one, report)| {
@@ -120,7 +134,12 @@ pub(in crate::api) fn edit_set(
     });
     let result = Vec::from([
         ("documents", Json::List(receipts.collect())),
+        ("followed", Json::List(followed)),
         ("written", Json::Bool(!dry_run)),
+        (
+            "undo",
+            Option::into_iter(undo).fold(Json::Null, |_, held| held),
+        ),
     ]);
     Ok(Compiled::of(Verb::EditDocuments, false, result))
 }

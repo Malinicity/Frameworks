@@ -65,6 +65,15 @@ impl Catalog {
                 self.owners.insert(at, owner.clone());
             }
         }
+        // Without them a member that takes or gives one could not be offered again.
+        for domain in &other.domains {
+            let at = self
+                .domains
+                .binary_search_by(|held| held.name.cmp(&domain.name));
+            if let Err(at) = at {
+                self.domains.insert(at, domain.clone());
+            }
+        }
         self
     }
 

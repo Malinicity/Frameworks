@@ -18,8 +18,8 @@ fn smith() -> Dialogue {
     let offer = |text: &str, shown, usable, then| Offer {
         text: text.into(),
         disabled: Some("Not now.".into()),
-        shown,
-        usable,
+        shown: vec![shown],
+        usable: vec![usable],
         then,
     };
     Dialogue {
@@ -245,17 +245,17 @@ fn a_beat_says_its_fields_and_takes_them_back_typed() -> Outcome {
         }
     );
     let offer = held.beats.get_mut(1).ok_or("no beat")?;
-    offer.set(Part::Answer(0, Answer::Usable), "quest")?;
-    offer.set(Part::Answer(0, Answer::UsableValue), "2")?;
+    offer.set(Part::Answer(0, Answer::Usable(0)), "quest")?;
+    offer.set(Part::Answer(0, Answer::UsableValue(0)), "2")?;
     let Beat::Offer { options } = offer else {
         return Err("no offer".into());
     };
     assert_eq!(
         options.first().map(|o| o.usable.clone()),
-        Some(Check::Quest {
+        Some(vec![Check::Quest {
             key: 0.into(),
             state: 2
-        })
+        }])
     );
     Ok(())
 }
@@ -264,17 +264,17 @@ fn a_beat_says_its_fields_and_takes_them_back_typed() -> Outcome {
 fn a_quest_condition_is_named_by_the_state_it_waits_for() -> Outcome {
     let mut held = smith();
     let offer = held.beats.get_mut(1).ok_or("no beat")?;
-    offer.set(Part::Answer(0, Answer::Usable), "quest")?;
-    offer.set(Part::Answer(0, Answer::UsableValue), "active")?;
+    offer.set(Part::Answer(0, Answer::Usable(0)), "quest")?;
+    offer.set(Part::Answer(0, Answer::UsableValue(0)), "active")?;
     let Beat::Offer { options } = &*offer else {
         return Err("no offer".into());
     };
     assert_eq!(
         options.first().map(|o| o.usable.clone()),
-        Some(Check::Quest {
+        Some(vec![Check::Quest {
             key: 0.into(),
             state: 2
-        })
+        }])
     );
     let fields = offer.fields();
     let state = fields
@@ -285,7 +285,7 @@ fn a_quest_condition_is_named_by_the_state_it_waits_for() -> Outcome {
     assert!(state.choices.contains(&"completed"));
     assert!(
         offer
-            .set(Part::Answer(0, Answer::UsableValue), "asleep")
+            .set(Part::Answer(0, Answer::UsableValue(0)), "asleep")
             .is_err()
     );
     Ok(())
@@ -429,8 +429,8 @@ fn a_run_of_actions_cannot_lead_back_to_itself_but_a_line_may_close_a_loop() -> 
         options: vec![Offer {
             text: "Again.".into(),
             disabled: None,
-            shown: Check::Always,
-            usable: Check::Always,
+            shown: vec![Check::Always],
+            usable: vec![Check::Always],
             then: Then::Beat(1),
         }],
     };
@@ -575,8 +575,8 @@ fn a_trade_is_alone_in_its_run_and_a_line_or_the_end_follows_it() -> Outcome {
         options: vec![Offer {
             text: "Yes.".into(),
             disabled: None,
-            shown: Check::Always,
-            usable: Check::Always,
+            shown: vec![Check::Always],
+            usable: vec![Check::Always],
             then: Then::End,
         }],
     };

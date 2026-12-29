@@ -22,6 +22,9 @@ mod hand;
 mod input;
 mod keys;
 
+/// What `item_rect` answers for no item.
+const NO_FRAME: Rect2 = Rect2::new(Vector2::ZERO, Vector2::ZERO);
+
 #[derive(GodotClass)]
 #[class(base=Control)]
 pub struct ItemGrid {
@@ -119,6 +122,26 @@ impl ItemGrid {
     #[func]
     pub fn focused_item(&self) -> i64 {
         self.index_at(self.cursor)
+    }
+
+    /// The frame the item of that index is drawn in, in the grid's own pixels, or an empty
+    /// one when no item on the grid has it. For a game that draws over an item.
+    #[func]
+    pub fn item_rect(&self, index: i64) -> Rect2 {
+        let Some(bag) = self.live_bag() else {
+            return NO_FRAME;
+        };
+        let held = bag.bind();
+        let found = held.id_of(index).and_then(|id| {
+            let inventory = held.inventory.as_ref()?;
+            let at = inventory.get(id)?.at?;
+            let size = inventory.footprint(id)?;
+            Some(draw::frame(self.cell_size as f32, (at.x, at.y), size))
+        });
+        match found {
+            Some(rect) => rect,
+            None => NO_FRAME,
+        }
     }
 
     /// The bag changed: another item may be under the cursor that is shown.

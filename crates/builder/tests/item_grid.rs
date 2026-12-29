@@ -206,7 +206,7 @@ fn a_bag_is_shown_and_its_items_are_moved_by_mouse_keys_and_gamepad() -> Outcome
     // The side the game starts with is the one the tools say.
     let cell = ["CELL ", &ITEM_CELL.to_string()].concat();
     let expected = [
-        "READS (4, 3) (2, 1) res://sword.tres",
+        "READS (4, 3) (2, 1) res://sword.tres [P: (2, 2), S: (124, 60)] [P: (0, 0), S: (0, 0)]",
         "SIZES (256, 192) (192, 144)",
         "MOVED right true",
         "CROSSED gone | 1 1 2 1 false 1",

@@ -29,6 +29,8 @@ pub struct Interface {
     withheld: Vec<Box<str>>,
     /// Members whose types arrive with them, as their document names those.
     pending: Vec<(Loans, Vec<Taken>)>,
+    /// Every member in the order it is stated in, the waiting ones included.
+    order: Vec<Origin>,
 }
 
 impl Interface {
@@ -143,6 +145,7 @@ impl Authoring {
             members: Vec::new(),
             withheld: Vec::new(),
             pending: Vec::new(),
+            order: Vec::new(),
         };
         let mut lacking: Vec<(&Authoring, Vec<SymbolId>, Vec<Taken>)> = Vec::new();
         let mut names: Vec<(DocumentId, Renamed)> = Vec::new();
@@ -181,11 +184,21 @@ impl Authoring {
                 let named = value.data_type().nominals();
                 unknown.extend(named.filter(|id| !known.iter().any(|(there, _)| there == id)));
             }
+            offered.order.push(taken.origin);
             if unknown.is_empty() {
                 rename(&mut taken.shape, &known.to_vec());
                 offered.members.push(taken);
                 continue;
             }
+            // The engine's are known by name alone: the loan has to carry them too,
+            // held here or not, for what names them to be renamed.
+            let defaults = taken.shape.defaults();
+            let named = defaults.flat_map(|value| value.data_type().nominals());
+            unknown.extend(named.filter(|id| {
+                let engine = source.symbols.enumeration(*id);
+                source.symbols.native(*id).is_some()
+                    || engine.is_some_and(|held| held.source.is_engine())
+            }));
             offered.withheld.push(member.name.into());
             match lacking.iter_mut().find(|(held, ..)| held.id == source.id) {
                 Some((_, ids, members)) => {
@@ -268,6 +281,9 @@ impl Authoring {
                 members.push(member);
             }
         }
+        // Where its document states it, not after those that waited for nothing.
+        let stated = |member: &Taken| interface.order.iter().position(|at| *at == member.origin);
+        members.sort_by_cached_key(stated);
         for member in &mut members {
             let mut held = current.members.iter();
             let known = held.find(|held| held.origin == member.origin);

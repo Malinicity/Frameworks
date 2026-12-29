@@ -164,6 +164,9 @@ impl Authoring {
             }
         }
         for import in &symbols.imports {
+            if !import.withheld.is_empty() {
+                report(Code::WithheldMember, first, import.id);
+            }
             match self.imported_class(import.id, open) {
                 Some(
                     ImportedClass::Unavailable

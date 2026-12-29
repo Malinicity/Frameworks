@@ -13,7 +13,7 @@ use compiler::{Generated, Input, compile};
 use slash::Body;
 use support::{Fixture, Made, Outcome};
 use visual::authoring::Authoring;
-use visual::graph::{AbilityEvent, AbilityNode, DataType, Kind, Literal, Pin};
+use visual::graph::{AbilityEvent, AbilityNode, DataType, Float, Kind, Literal, Pin};
 
 fn written<'g>(generated: &'g Generated, path: &str) -> Made<&'g str> {
     let found = generated.files.iter().find(|file| file.path == path);
@@ -239,6 +239,43 @@ fn a_name_no_table_has_is_refused_at_every_pin_that_takes_one() -> Outcome {
     for (node, names, why) in cases {
         let Err(said) = one_node(node, &names)? else {
             return Err(["a graph was built naming what is ", why].concat().into());
+        };
+        assert!(said.contains(why), "{why}: {said}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_values_of_an_apply_node_are_named_by_rows_of_tags() -> Outcome {
+    let text = |name: &str| Literal::Text(name.into());
+    let no = Literal::Boolean(false);
+    let number = |value: f64| {
+        Float::new(value)
+            .map(Literal::Float)
+            .ok_or("not a finite number")
+    };
+    let pins = |first: &str, second: &str| -> Made<Vec<Literal>> {
+        Ok(vec![
+            text("Hurt"),
+            no.clone(),
+            text(first),
+            number(1.0)?,
+            text(second),
+            number(2.0)?,
+        ])
+    };
+    let generated = one_node(AbilityNode::Apply, &pins("State.Braced", "Event.Strike")?)??;
+    let functions = written(&generated, "src/functions.rs")?;
+    assert!(!functions.contains("String"), "{functions}");
+    assert_eq!(functions.matches("Some(").count(), 2, "{functions}");
+    let cases = [
+        (pins("State.Gone", "")?, "not in the table of tags"),
+        (pins("", "State.Gone")?, "not in the table of tags"),
+        (pins("State.Braced", "State.Braced")?, "under the same tag"),
+    ];
+    for (names, why) in cases {
+        let Err(said) = one_node(AbilityNode::Apply, &names)? else {
+            return Err(["a graph was built that must say ", why].concat().into());
         };
         assert!(said.contains(why), "{why}: {said}");
     }

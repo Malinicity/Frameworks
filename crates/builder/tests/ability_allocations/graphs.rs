@@ -54,7 +54,17 @@ fn drill(fixture: &mut Fixture) -> Outcome {
     let at = step(&mut body, at, AbilityNode::RemoveCue, &[text("Cue.Guard")])?;
     let sent = [text("Event.Strike"), seconds(1.0), no()];
     let at = step(&mut body, at, AbilityNode::Send, &sent)?;
-    let at = step(&mut body, at, AbilityNode::Apply, &[text("Hurt"), no()])?;
+    // Two values that `Hurt` does not read: applying with them asks for no
+    // more than the twin, which brings none.
+    let valued = [
+        text("Hurt"),
+        no(),
+        text("State.Braced"),
+        seconds(1.0),
+        text("Event.Strike"),
+        seconds(2.0),
+    ];
+    let at = step(&mut body, at, AbilityNode::Apply, &valued)?;
     let has = body.with(AbilityNode::HasTag, &[text("State.Braced"), no()])?;
     let branch = body.fixture.place_in(body.graph, Kind::Branch)?;
     body.wire((has, Pin::Slot(0)), (branch, Pin::Condition))?;
@@ -64,7 +74,7 @@ fn drill(fixture: &mut Fixture) -> Outcome {
         &mut body,
         (repeated, Pin::Body),
         AbilityNode::Apply,
-        &[text("Hurt"), no()],
+        &valued,
     )?;
     let asked = [text("Event.Strike"), no(), text("Cooldown.Slash")];
     let at = step(

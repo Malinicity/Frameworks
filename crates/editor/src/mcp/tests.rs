@@ -32,6 +32,7 @@ fn sample(kind: Kind) -> Option<Json> {
         Kind::ReferenceOrNull => "null",
         Kind::References => "[0]",
         Kind::Lines => r#"["a"]"#,
+        Kind::ExportOrNull => "null",
         Kind::Ports => r#"[{"name":"a"}]"#,
         Kind::Texts => r#"{"a":"b"}"#,
         Kind::Target => r#"{"path":"a.fwdoc"}"#,
@@ -44,8 +45,12 @@ fn sample(kind: Kind) -> Option<Json> {
         Kind::Vector(2) => "[0,0]",
         Kind::Vector(_) => "[0,0,0]",
         Kind::SceneValue => r#"{"type":"bool","value":true}"#,
+        Kind::Cells => "[[0,0,-1,0,0]]",
         Kind::Any => "true",
         Kind::SceneEdits => r#"[{"op":"remove_node","node":"A"}]"#,
+        Kind::Follows => {
+            r#"[{"path":"b.fwdoc","revision":{"length":0,"hash":"0000000000000000"}}]"#
+        }
         Kind::Documents => {
             r#"[{"path":"a.fwdoc","revision":{"length":0,"hash":"0000000000000000"},"edits":[{"op":"create_graph","name":"x"}]}]"#
         }

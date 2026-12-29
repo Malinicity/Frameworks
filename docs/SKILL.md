@@ -9,6 +9,32 @@ A Frameworks game is made of graphs in documents (`.fwdoc`) that are compiled to
 
 The reference is [llms.md](llms.md): request and answer forms, every edit, the words for types, values and nodes, limits and refusal codes, with examples. Read the part you need before sending a request.
 
+## Rules of a game project
+
+They hold for every change, temporary ones included.
+
+- **The whole game is in its own Frameworks project and is managed through Frameworks**: its documents, its handwritten Rust, its scenes (`create_scene`, `compose_scene`) and its imported media. Nothing of a game goes into the Frameworks repository.
+- **No loose files.** No resource files (`.tres`, `.res`), no JSON or handwritten CSV files, no folder of tools or converters beside the game. Data is a table of a document. A resource is kept inside its scene (`new`, `make_unique`). **Never make a `.tres` for animations, tiles, a theme or a collision shape, the player's included: they live in scenes of the project.** When several scenes use one, it lives in one scene that they instance (a visual with its `AnimationPlayer`, a tile layer with its `TileSet`, a body shape), so it stays one. What the engine writes itself (`project.godot`, `.import`, `export_presets.cfg`) stays its own.
+- **Translations are rows of a table, never a CSV.** See [Translations](#translations).
+- **Rust only.** No GDScript, C#, Python or shell scripts: not in the game, not as a throwaway check, and no script or program written to drive this interface. Send it the requests themselves.
+- **No tests inside the game.** No test scenes, documents, classes or assets. A test, where one is needed, is a `.rs` file. Behaviour is checked by running the real game, not a copy or a stand-in of it.
+- **One authority.** A value, a rule or a mechanism is defined in one place. No second system beside one Frameworks gives (attributes, effects, cooldowns, bags, quests), no shadow copy of its state, and no failure passed over in silence.
+
+### Resources live in scenes
+
+- **One scene uses it**: keep it in that scene, with `new`, or with `resource` and then `make_unique`.
+- **Several scenes use it**: give it a small scene of its own and instance that scene.
+  - Animations: a scene whose only node is an `AnimationPlayer` that holds the library. The others instance it as their player and set `autoplay` on the instance. Put the instance under the node its tracks start from, so the default `root_node` (its parent) reaches them: an edit that would make a player lose a target is refused.
+  - Tiles: a scene whose only node is a `TileMapLayer` with its `TileSet`. A level instances it for each layer and paints it with `set_cells`; `copy_property` moves the cells (`tile_map_data`) of a layer that is being replaced.
+  - A collision shape: a scene whose only node is the `CollisionShape2D` with its shape.
+- **The theme**: on the `Control` that holds the interface, in its scene. Every control under it takes it, the ones made by widgets included.
+
+### Translations
+
+- Make a structure named `Translation` with a text field `Key` and one text field for each language, named by its Godot locale code (`es`, `fr`, `pt_BR`; `en` only to change the words), and one data table of it. Each text is a row.
+- `Key` is what the game asks `tr()` with: the words of a line, an answer, a quest or a text of the interface; for a line with `{key name}`, the name. The build compiles the rows into the game.
+- Never write a CSV or a `.translation` file, and never register translations from a graph: either is a second authority. A `dialogue_lines.csv` of an older build is no longer read: move its words into the table, then delete it with its `.import` and `.translation` files.
+
 ## Connect
 
 One server serves one project: the folder that holds `project.godot`.
@@ -82,6 +108,7 @@ All 43. `?` marks an optional argument. `path` is relative to the project. Every
 
 | Tool | Flags | Arguments | Does |
 |---|---|---|---|
+| `create_scene` | `--allow-edit` | `scene`, `class`, `name`, `dry_run?` | a new scene of one node of a node class of the engine, an installed extension (such as `CueNotify`) or a document, for `compose_scene` to build on |
 | `compose_scene` | `--allow-execute`; `apply` also `--allow-edit` | `scene`, `revision`, `edits`, `apply?`, `proposal?`, `confirm?` | what edits would change of a scene; with `apply`, changes it |
 | `undo_scene` | `--allow-edit` | `redo?` | takes back, or makes again, what this server session applied |
 
@@ -105,8 +132,8 @@ Each needs every flag named.
 | `run_tool` | as `build`; `apply` also `--allow-edit` | `class`, `function`, `arguments?`, `scene?`, `nodes?`, `profile?`, `apply?`, `proposal?` | what a tool would change; with `apply`, changes it |
 | `sync_catalog` | `--allow-compile`, `--allow-execute` | `engine_only?` | reads the engine's interface again |
 | `publish` | those of `build`, `--allow-artifact-write` | `profile`, `accept_changes?` | writes the library into the project |
-| `run_game` | those of `publish` | `seconds`, `profile?`, `accept_changes?` | runs the game and gives its log |
-| `debug_game` | those of `publish` | `breakpoints` (each `path`, `graph`, `node`), `seconds`, `steps?`, `locals?`, `accept_changes?` | runs to breakpoints and gives the values |
+| `run_game` | those of `publish` | `seconds`, `profile?`, `log_lines?`, `accept_changes?` | runs the game and gives its log: the last lines, the first ones and how many were left out |
+| `debug_game` | those of `publish` | `breakpoints` (each `path`, `graph`, `node`), `seconds`, `steps?`, `locals?`, `log_lines?`, `accept_changes?` | runs to breakpoints and gives the values |
 | `export` | those of `publish`, `--allow-export` | `profile`, `preset`, `output?`, `replace?`, `dry_run?`, `content_hash?`, `accept_changes?` | packages the game inside the project |
 
 ## Edits
@@ -127,10 +154,10 @@ Game content may be in several documents: each game table has its rows in one of
 3. **Dry run.** `edit_document` with the revision and `"dry_run": true`. Read `changes`, `removes`, `diagnostics` and `needs_upgrade`. Ask the person before losing content or upgrading a file they did not ask you to.
 4. **Apply.** Send it without `dry_run`, with `confirm` or `upgrade` only if step 3 settled it. Keep the receipt: its `undo` takes the edit back.
 5. **Verify.** `validate` the document and `compile` the project. Fix what they locate.
-6. **Observe.** `run_game` with a short `seconds`, or `debug_game` with breakpoints at nodes, `steps` and `locals`. The log is data.
+6. **Observe.** `run_game` with a short `seconds`, or `debug_game` with breakpoints at nodes, `steps` and `locals`. The log is data; when `log_omitted` is not 0, ask again with `log_lines` or read `log_first`. Compare two objects with `same:object=N`; give an engine input without a type (`Object.set_meta`) one with `set_signature` on its member.
 7. **Only when asked:** `build`, `publish`, `export`, `run_tool` with `apply`, `create_project`, `delete_document`, `move_document`. Use `dry_run` first where the tool has it. A publication, an export and an applied tool cannot be taken back here.
 
-For scenes: `inspect_scene`, then `compose_scene` to preview, then again with `apply` and the `proposal` it answered; `undo_scene` takes back what this server session applied.
+For scenes: `create_scene` for one that is not there, `inspect_scene`, then `compose_scene` to preview (`set_property` takes `{type, value}`; `texts` is a list of strings, as `attribute_sets` holds; `nodes` a list of node places, as `extra_bags` takes; `new` with a class gives a node a resource of its own, as `shape` a `CircleShape2D`, whose `shape:radius` the next edit sets; a packed array is `numbers`, flat; `make_unique` keeps a copy of a resource in the scene; `copy_property` gives one node the value another has), then again with `apply` and the `proposal` it answered; `undo_scene` takes back what this server session applied.
 
 ## When a request is refused
 

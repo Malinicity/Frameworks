@@ -1,0 +1,159 @@
+revision a50fbfe + uncommitted changes; the steps of xtask native::verify run by hand, no display
+STEP import
+Initialize godot-rust (API v4.8.stable.arch_linux, runtime v4.8.stable.arch_linux, safeguards strict)
+Godot Engine v4.8.stable.arch_linux.6b1d9928d (2026-12-10 10:22:37 UTC) - https://godotengine.org
+
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Started Inicialización del proyecto (5 steps)[39m[0m
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Escaneando la estructura del archivo...[39m[0m
+[  16% ] [90m[1mfirst_scan_filesystem[22m | Cargando nombres de clases globales...[39m[0m
+[  33% ] [90m[1mfirst_scan_filesystem[22m | Verificando GDExtensions...[39m[0m
+[  50% ] [90m[1mfirst_scan_filesystem[22m | Creando scripts de carga automática...[39m[0m
+[  66% ] [90m[1mfirst_scan_filesystem[22m | Inicializando plugins...[39m[0m
+[  83% ] [90m[1mfirst_scan_filesystem[22m | Iniciando escaneo de archivos...[39m[0m
+[92m[ DONE ][39m [1mfirst_scan_filesystem[22m
+[0m
+[   0% ] [90m[1mloading_editor_layout[22m | Started Cargando editor (5 steps)[39m[0m
+[   0% ] [90m[1mloading_editor_layout[22m | Cargando diseño del editor...[39m[0m
+[  16% ] [90m[1mloading_editor_layout[22m | Cargando docks...[39m[0m
+[92m[ DONE ][39m [1mloading_editor_layout[22m
+[0m
+STEP import EXIT 0
+STEP native
+Initialize godot-rust (API v4.8.stable.arch_linux, runtime v4.8.stable.arch_linux, safeguards strict)
+Godot Engine v4.8.stable.arch_linux.6b1d9928d (2026-12-10 10:22:37 UTC) - https://godotengine.org
+
+FRAMEWORKS_NATIVE_PASS
+STEP native EXIT 0
+   Compiling godot-codegen v0.5.6
+   Compiling godot-macros v0.5.6
+error: failed to run custom build command for `godot-codegen v0.5.6`
+
+Caused by:
+  process didn't exit successfully: `~/Proyectos/Frameworks-Linux/target/release/build/godot-codegen/c1ab9c4496ddefae/out/build_script_build` (exit status: 101)
+  --- stdout
+  cargo:rustc-check-cfg=cfg(published_docs, values(none()))
+  cargo:rustc-check-cfg=cfg(since_api, values("4.2"))
+  cargo:rustc-check-cfg=cfg(before_api, values("4.2"))
+  cargo:rustc-check-cfg=cfg(since_api, values("4.3"))
+  cargo:rustc-check-cfg=cfg(before_api, values("4.3"))
+  cargo:rustc-check-cfg=cfg(since_api, values("4.4"))
+  cargo:rustc-check-cfg=cfg(before_api, values("4.4"))
+  cargo:rustc-check-cfg=cfg(since_api, values("4.5"))
+  cargo:rustc-check-cfg=cfg(before_api, values("4.5"))
+  cargo:rustc-check-cfg=cfg(since_api, values("4.6"))
+  cargo:rustc-check-cfg=cfg(before_api, values("4.6"))
+  cargo:rustc-check-cfg=cfg(since_api, values("4.7"))
+  cargo:rustc-check-cfg=cfg(before_api, values("4.7"))
+  cargo:rustc-check-cfg=cfg(since_api, values("4.8"))
+  cargo:rustc-check-cfg=cfg(before_api, values("4.8"))
+  cargo:rerun-if-env-changed=GDRUST_GODOT_BIN
+  cargo:rerun-if-env-changed=GODOT4_BIN
+
+  --- stderr
+
+  thread 'main' (1317676) panicked at ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/godot-bindings-0.5.6/src/godot_exe.rs:181:9:
+  godot-rust with `api-custom` feature requires 'godot4' executable or a GDRUST_GODOT_BIN environment variable (with the path to the executable).
+  note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+warning: build failed, waiting for other jobs to finish...
+error: failed to run custom build command for `godot-macros v0.5.6`
+
+Caused by:
+  process didn't exit successfully: `~/Proyectos/Frameworks-Linux/target/release/build/godot-macros/274ffa9598a3be5d/out/build_script_build` (exit status: 101)
+  --- stdout
+  cargo:rustc-check-cfg=cfg(published_docs, values(none()))
+  cargo:rustc-check-cfg=cfg(since_api, values("4.2"))
+  cargo:rustc-check-cfg=cfg(before_api, values("4.2"))
+  cargo:rustc-check-cfg=cfg(since_api, values("4.3"))
+  cargo:rustc-check-cfg=cfg(before_api, values("4.3"))
+  cargo:rustc-check-cfg=cfg(since_api, values("4.4"))
+  cargo:rustc-check-cfg=cfg(before_api, values("4.4"))
+  cargo:rustc-check-cfg=cfg(since_api, values("4.5"))
+  cargo:rustc-check-cfg=cfg(before_api, values("4.5"))
+  cargo:rustc-check-cfg=cfg(since_api, values("4.6"))
+  cargo:rustc-check-cfg=cfg(before_api, values("4.6"))
+  cargo:rustc-check-cfg=cfg(since_api, values("4.7"))
+  cargo:rustc-check-cfg=cfg(before_api, values("4.7"))
+  cargo:rustc-check-cfg=cfg(since_api, values("4.8"))
+  cargo:rustc-check-cfg=cfg(before_api, values("4.8"))
+  cargo:rerun-if-env-changed=GDRUST_GODOT_BIN
+  cargo:rerun-if-env-changed=GODOT4_BIN
+
+  --- stderr
+
+  thread 'main' (1317677) panicked at ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/godot-bindings-0.5.6/src/godot_exe.rs:181:9:
+  godot-rust with `api-custom` feature requires 'godot4' executable or a GDRUST_GODOT_BIN environment variable (with the path to the executable).
+  note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+STEP runtime-build EXIT 101
+STEP runtime
+Initialize godot-rust (API v4.8.stable.arch_linux, runtime v4.8.stable.arch_linux, safeguards balanced)
+Godot Engine v4.8.stable.arch_linux.6b1d9928d (2026-12-10 10:22:37 UTC) - https://godotengine.org
+
+ERROR: Cannot get class 'FrameworksEditor'.
+   at: _instantiate_internal (core/object/class_db.cpp:575)
+WARNING: Node Editor of type FrameworksEditor cannot be created. A placeholder will be created instead.
+     at: _instantiate (scene/resources/packed_scene.cpp:406)
+ERROR: Cannot get class 'FrameworksRun'.
+   at: _instantiate_internal (core/object/class_db.cpp:575)
+WARNING: Node Run of type FrameworksRun cannot be created. A placeholder will be created instead.
+     at: _instantiate (scene/resources/packed_scene.cpp:406)
+ERROR: Cannot get class 'FrameworksSandbox'.
+   at: _instantiate_internal (core/object/class_db.cpp:575)
+WARNING: Node Sandbox of type FrameworksSandbox cannot be created. A placeholder will be created instead.
+     at: _instantiate (scene/resources/packed_scene.cpp:406)
+ERROR: Cannot get class 'FrameworksPreview'.
+   at: _instantiate_internal (core/object/class_db.cpp:575)
+WARNING: Node Preview of type FrameworksPreview cannot be created. A placeholder will be created instead.
+     at: _instantiate (scene/resources/packed_scene.cpp:406)
+ERROR: Cannot get class 'FrameworksBridge'.
+   at: _instantiate_internal (core/object/class_db.cpp:575)
+WARNING: Node Bridge of type FrameworksBridge cannot be created. A placeholder will be created instead.
+     at: _instantiate (scene/resources/packed_scene.cpp:406)
+ERROR: Cannot get class 'FrameworksInput'.
+   at: _instantiate_internal (core/object/class_db.cpp:575)
+WARNING: Node Input of type FrameworksInput cannot be created. A placeholder will be created instead.
+     at: _instantiate (scene/resources/packed_scene.cpp:406)
+STEP runtime EXIT 0
+BAD runtime ERROR: Cannot get class 'FrameworksEditor'.
+BAD runtime ERROR: Cannot get class 'FrameworksRun'.
+BAD runtime ERROR: Cannot get class 'FrameworksSandbox'.
+BAD runtime ERROR: Cannot get class 'FrameworksPreview'.
+BAD runtime ERROR: Cannot get class 'FrameworksBridge'.
+BAD runtime ERROR: Cannot get class 'FrameworksInput'.
+RERUN with GDRUST_GODOT_BIN
+   Compiling godot-codegen v0.5.6
+   Compiling godot-macros v0.5.6
+   Compiling godot-ffi v0.5.6
+   Compiling godot-core v0.5.6
+   Compiling godot v0.5.6
+   Compiling godot_adapter v0.1.0 (~/Proyectos/Frameworks-Linux/crates/godot)
+    Finished `release` profile [optimized] target(s) in 44.93s
+STEP runtime-build EXIT 0
+STEP runtime
+Initialize godot-rust (API v4.8.stable.arch_linux, runtime v4.8.stable.arch_linux, safeguards balanced)
+Godot Engine v4.8.stable.arch_linux.6b1d9928d (2026-12-10 10:22:37 UTC) - https://godotengine.org
+
+ERROR: Cannot get class 'FrameworksEditor'.
+   at: _instantiate_internal (core/object/class_db.cpp:575)
+WARNING: Node Editor of type FrameworksEditor cannot be created. A placeholder will be created instead.
+     at: _instantiate (scene/resources/packed_scene.cpp:406)
+ERROR: Cannot get class 'FrameworksRun'.
+   at: _instantiate_internal (core/object/class_db.cpp:575)
+WARNING: Node Run of type FrameworksRun cannot be created. A placeholder will be created instead.
+     at: _instantiate (scene/resources/packed_scene.cpp:406)
+ERROR: Cannot get class 'FrameworksSandbox'.
+   at: _instantiate_internal (core/object/class_db.cpp:575)
+WARNING: Node Sandbox of type FrameworksSandbox cannot be created. A placeholder will be created instead.
+     at: _instantiate (scene/resources/packed_scene.cpp:406)
+ERROR: Cannot get class 'FrameworksPreview'.
+   at: _instantiate_internal (core/object/class_db.cpp:575)
+WARNING: Node Preview of type FrameworksPreview cannot be created. A placeholder will be created instead.
+     at: _instantiate (scene/resources/packed_scene.cpp:406)
+ERROR: Cannot get class 'FrameworksBridge'.
+   at: _instantiate_internal (core/object/class_db.cpp:575)
+WARNING: Node Bridge of type FrameworksBridge cannot be created. A placeholder will be created instead.
+     at: _instantiate (scene/resources/packed_scene.cpp:406)
+ERROR: Cannot get class 'FrameworksInput'.
+   at: _instantiate_internal (core/object/class_db.cpp:575)
+WARNING: Node Input of type FrameworksInput cannot be created. A placeholder will be created instead.
+     at: _instantiate (scene/resources/packed_scene.cpp:406)
+STEP runtime EXIT 0

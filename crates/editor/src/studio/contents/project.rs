@@ -8,9 +8,9 @@ use crate::studio::workspace::{Binding, Document, Linked, MAX_DOCUMENTS};
 use builder::Level;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
-use visual::authoring::{Authoring, Plan, Renaming, StructureError};
-use visual::graph::{GraphError, SymbolId};
-use visual::semantic::relations::{Calculations, Subject, functions_named};
+use visual::authoring::{Authoring, Plan, Renaming, across};
+use visual::graph::SymbolId;
+use visual::semantic::relations::{Calculations, Subject};
 use visual::semantic::{RowIndex, RowKind, RowRef, Symbols};
 
 const TOO_MANY: &str = "Close some documents: more of them use that name than can be opened";
@@ -23,16 +23,6 @@ pub fn lost_row(rows: &RowIndex, kind: RowKind, held: &RowRef) -> String {
         _ => " (no such row)",
     };
     [&held.to_string(), said].concat()
-}
-
-/// The change a document takes when something gets another name; none where nothing
-/// there names it. Anything else that keeps it from following is said.
-fn following_of(held: &Authoring, renaming: &Renaming<'_>) -> Result<Option<Plan>, &'static str> {
-    match held.plan_renamed(renaming) {
-        Ok(plan) => Ok(Some(plan)),
-        Err(StructureError::Graph(GraphError::NoChange)) => Ok(None),
-        Err(error) => Err(error.message()),
-    }
 }
 
 /// What a rename does in the documents beside the one that renames.
@@ -86,7 +76,7 @@ impl Studio {
     }
 
     /// The closed documents of the project, read.
-    fn closed_documents(&self) -> Result<Vec<(PathBuf, Authoring)>, String> {
+    pub(in crate::studio) fn closed_documents(&self) -> Result<Vec<(PathBuf, Authoring)>, String> {
         let active = self.workspace.document().and_then(Document::path);
         let folder = self.project_folder();
         let folder = folder.filter(|folder| active.is_some_and(|path| folder.admits(path)));
@@ -138,37 +128,26 @@ impl Studio {
         }
         let shut = self.closed_documents().map_err(|_| UNREAD)?;
         let open = project.iter().map(|held| held.authoring());
-        let mut calculations = Calculations::new();
-        for held in open.chain(shut.iter().map(|(_, held)| held)) {
-            calculations.extend(functions_named(held.symbols()));
-        }
+        let closed = shut.iter().map(|(_, held)| held);
         let mut following = Following {
-            calculations,
+            calculations: across::calculations(open.chain(closed)),
             ..Following::default()
         };
-        let others = project.iter().filter(|held| held.key() != from);
-        // Where another document declares the name too, the cells may mean that one.
-        let declared = |held: &Authoring| held.declares_called(subject, old);
-        if !matches!(subject, Subject::Row(_))
-            && (others.clone().any(|held| declared(held.authoring()))
-                || shut.iter().any(|(_, held)| declared(held)))
-        {
-            return Ok(following);
-        }
         let renaming = Renaming {
             subject,
             old,
             new,
             calculations: &following.calculations,
         };
-        for document in others {
-            if let Some(plan) = following_of(document.authoring(), &renaming)? {
-                following.open.push((document.key(), plan));
-            }
-        }
-        for (path, held) in &shut {
-            if following_of(held, &renaming)?.is_some() {
-                following.closed.push(path.clone());
+        let others = project.iter().filter(|held| held.key() != from);
+        let others = others.map(|held| (Ok(held.key()), held.authoring()));
+        let closed = shut.iter().map(|(path, held)| (Err(path), held));
+        let others: Vec<_> = others.chain(closed).collect();
+        let followers = across::followers(&others, &renaming);
+        for (held, plan) in followers.map_err(|error| error.message())? {
+            match held {
+                Ok(key) => following.open.push((key, plan)),
+                Err(path) => following.closed.push(path.clone()),
             }
         }
         if self.workspace.documents().len() + following.closed.len() > MAX_DOCUMENTS {
@@ -256,8 +235,11 @@ impl Studio {
                 Ok(key) => {
                     closed.push(key);
                     let held = self.workspace.get(key).ok_or(UNREAD);
-                    held.and_then(|held| following_of(held.authoring(), &renaming))
-                        .map(|plan| plan.map(|plan| (key, plan)))
+                    held.and_then(|held| {
+                        let planned = across::following(held.authoring(), &renaming);
+                        planned.map_err(|error| error.message())
+                    })
+                    .map(|plan| plan.map(|plan| (key, plan)))
                 }
                 Err(why) => {
                     self.build.lines.push(Line {

@@ -4,7 +4,7 @@
 use super::is_object;
 use visual::authoring::Authoring;
 use visual::document::GraphId;
-use visual::graph::{About, Audience, Gather, Kind, Refer, Service, SymbolId};
+use visual::graph::{About, Audience, DataType, Gather, Kind, Refer, Service, SymbolId};
 use visual::semantic::Symbols;
 
 /// Every class the document knows whose instances a graph may hold.
@@ -70,6 +70,8 @@ pub(super) fn kinds(authoring: &Authoring, graph: GraphId) -> Vec<(String, Kind)
     kinds.extend(jobs(symbols, graph));
     for class in classes(symbols) {
         kinds.push(Kind::Refer(Refer::Valid(class)));
+        // Whether two references are to one object.
+        kinds.push(Kind::Same(DataType::Object(class)));
         // Anything narrower connects to the widest class by itself.
         if let Some(of) = symbols.widest(class) {
             kinds.push(Kind::Refer(Refer::Is(of, class)));

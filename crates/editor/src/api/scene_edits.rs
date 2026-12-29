@@ -4,7 +4,7 @@ use super::contract::Refusal;
 use super::params::{Params, wrong};
 use builder::{Json, PropertyValue, SceneEdit};
 
-fn decimal(name: &str, held: &Json) -> Result<f64, Refusal> {
+pub(super) fn decimal(name: &str, held: &Json) -> Result<f64, Refusal> {
     let read = match held {
         Json::Number(held) => held.parse::<f64>().ok(),
         _ => None,
@@ -51,8 +51,21 @@ fn value(held: Json) -> Result<PropertyValue, Refusal> {
             PropertyValue::Float(decimal("value", &held)?)
         }
         "text" => PropertyValue::Text(params.text("value")?),
+        "texts" => {
+            let held = params.list("value")?;
+            let held = held.iter().map(|held| held.text().map(str::to_owned));
+            let held = held.collect::<Option<_>>();
+            PropertyValue::Texts(held.ok_or_else(|| wrong("value", "a list of texts"))?)
+        }
         "resource" => PropertyValue::Resource(params.text("value")?),
+        "new" => PropertyValue::New(params.text("value")?),
         "node" => PropertyValue::Node(params.text("value")?),
+        "nodes" => {
+            let held = params.list("value")?;
+            let held = held.iter().map(|held| held.text().map(str::to_owned));
+            let held = held.collect::<Option<_>>();
+            PropertyValue::Nodes(held.ok_or_else(|| wrong("value", "a list of node places"))?)
+        }
         "numbers" => {
             let held = params.list("value")?;
             let held = held.iter().map(|held| decimal("value", held));
@@ -60,12 +73,29 @@ fn value(held: Json) -> Result<PropertyValue, Refusal> {
         }
         "nothing" => PropertyValue::Nothing,
         _ => {
-            let kinds = "bool, int, float, text, numbers, resource, node or nothing";
+            let kinds =
+                "bool, int, float, text, texts, numbers, resource, new, node, nodes or nothing";
             return Err(wrong("type", kinds));
         }
     };
     params.end()?;
     Ok(made)
+}
+
+/// Each `[x, y, source, atlas_x, atlas_y]`, with the alternative or without it.
+fn cells(held: Vec<Json>) -> Result<Vec<[i32; 6]>, Refusal> {
+    let shape = "a list of [x, y, source, atlas_x, atlas_y] or with the alternative after them";
+    let bad = || wrong("cells", shape);
+    let one = |held: &Json| {
+        let numbers = held.list().iter();
+        let numbers = numbers.map(|held| held.whole().and_then(|held| i32::try_from(held).ok()));
+        let mut numbers = numbers.collect::<Option<Vec<i32>>>().ok_or_else(bad)?;
+        if numbers.len() == 5 {
+            numbers.push(0);
+        }
+        <[i32; 6]>::try_from(numbers).map_err(|_| bad())
+    };
+    held.iter().map(one).collect()
 }
 
 fn edit(held: Json) -> Result<SceneEdit, Refusal> {
@@ -114,7 +144,20 @@ fn edit(held: Json) -> Result<SceneEdit, Refusal> {
             property: params.text("property")?,
             value: value(params.given("value")?)?,
         },
+        "set_cells" => SceneEdit::Cells {
+            node: params.text("node")?,
+            cells: cells(params.list("cells")?)?,
+        },
         "reset_property" => SceneEdit::Reset {
+            node: params.text("node")?,
+            property: params.text("property")?,
+        },
+        "make_unique" => SceneEdit::MakeUnique {
+            node: params.text("node")?,
+            property: params.text("property")?,
+        },
+        "copy_property" => SceneEdit::CopyProperty {
+            from: params.text("from")?,
             node: params.text("node")?,
             property: params.text("property")?,
         },

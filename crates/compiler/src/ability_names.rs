@@ -14,6 +14,14 @@ use visual::semantic::{RowIndex, RowKind};
 /// The place of a name that was left empty, where that is a choice.
 pub(crate) const NO_ROW: i64 = -1;
 
+const TWICE: &str = "An Apply Effect node brings two values under the same tag.";
+
+/// Whether the two caller tags of an `Apply` node, at the slots 2 and 4, name one row.
+fn repeated(node: AbilityNode, places: &[(u8, i64)]) -> bool {
+    let at = |slot| places.iter().find(|held| held.0 == slot).map(|held| held.1);
+    node == AbilityNode::Apply && at(2) != Some(NO_ROW) && at(2).is_some() && at(2) == at(4)
+}
+
 const WIRED: &str = "The name of an effect, an attribute or a tag is written on the pin of an \
     ability node, not wired to it: it is checked while building.";
 
@@ -125,6 +133,7 @@ pub(crate) fn resolve(input: &Input<'_>, program: &Program, found: &mut Gathered
                 let Some((node, args, site)) = node_of(stmt, &body.term) else {
                     continue;
                 };
+                let mut places = Vec::new();
                 for (slot, atom) in (0..).zip(args) {
                     let Some(named) = node.names(slot) else {
                         continue;
@@ -141,18 +150,25 @@ pub(crate) fn resolve(input: &Input<'_>, program: &Program, found: &mut Gathered
                         }
                     };
                     match place {
-                        Ok(place) => patches.push(Patch {
-                            function,
-                            block,
-                            stmt: stmt.map(|_| at),
-                            slot: usize::from(slot),
-                            place,
-                        }),
+                        Ok(place) => {
+                            places.push((slot, place));
+                            patches.push(Patch {
+                                function,
+                                block,
+                                stmt: stmt.map(|_| at),
+                                slot: usize::from(slot),
+                                place,
+                            });
+                        }
                         Err(why) => {
                             let origin = site.and_then(|site| program.sites.get(site));
                             found.add(Refusal::new(Reason::Ability(why)).found_at(origin));
                         }
                     }
+                }
+                if repeated(node, &places) {
+                    let origin = site.and_then(|site| program.sites.get(site));
+                    found.add(Refusal::new(Reason::Ability(TWICE)).found_at(origin));
                 }
             }
         }

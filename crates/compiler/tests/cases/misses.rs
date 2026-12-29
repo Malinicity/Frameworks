@@ -3,7 +3,9 @@
 
 use super::support::*;
 use compiler::{Input, compile};
+use visual::authoring::Refactor;
 use visual::graph::{DataType, Element, Kind, Literal, Operation, Pin};
+use visual::semantic::Visibility;
 
 #[test]
 fn a_missed_object_is_none_and_a_missed_enumeration_is_its_first_case() -> Outcome {
@@ -48,5 +50,57 @@ fn a_missed_object_is_none_and_a_missed_enumeration_is_its_first_case() -> Outco
     assert!(text.contains("::Ref::null(); "), "{text}");
     assert!(text.contains("::Red"), "{text}");
     assert!(!text.contains("::Green"), "{text}");
+    Ok(())
+}
+
+/// A structure with such fields has no default of its own either: a miss
+/// hands out one with no object and the first case, at any depth.
+#[test]
+fn a_missed_structure_fills_in_its_objects_and_enumerations() -> Outcome {
+    let mut fixture = Fixture::new(5)?;
+    let class = fixture.class("Target")?;
+    let (colour, _) = fixture.enumeration("Colour", &["Red", "Green"])?;
+    let inner = fixture.declare(&Refactor::CreateStructure)?;
+    let fields = vec![port("source", Literal::Absent(DataType::Object(class)))];
+    fixture.commit(&Refactor::SetFields { id: inner, fields })?;
+    let blow = fixture.declare(&Refactor::CreateStructure)?;
+    fixture.commit(&Refactor::Rename {
+        id: blow,
+        name: "Blow".into(),
+    })?;
+    let fields = vec![
+        port("from", Literal::default_of(DataType::Struct(inner))),
+        port("shade", Literal::Absent(DataType::Enum(colour))),
+    ];
+    fixture.commit(&Refactor::SetFields { id: blow, fields })?;
+
+    let empty = Literal::default_of(DataType::Struct(blow));
+    let mut hurt = fixture.function("take_damage", vec![port("info", empty)], vec![])?;
+    let info = fixture.port_of(hurt.id, true, 0)?;
+    let done = fixture.returns(&mut hurt)?;
+    fixture.connect_in(hurt.graph, (hurt.entry, Pin::Next), (done, Pin::Enter))?;
+
+    let takes = vec![port(
+        "blows",
+        Literal::default_of(DataType::List(Element::Struct(blow))),
+    )];
+    let mut taker = fixture.function("land", takes, vec![])?;
+    let taken = fixture.port_of(taker.id, true, 0)?;
+    let ty = DataType::List(Element::Struct(blow));
+    let got = fixture.place_in(taker.graph, Kind::Collection(Operation::Get, ty))?;
+    let call = fixture.place_in(taker.graph, Kind::Call(hurt.id))?;
+    let ret = fixture.returns(&mut taker)?;
+    fixture.connect_in(taker.graph, (taker.entry, taken), (got, Pin::Value))?;
+    fixture.connect_in(taker.graph, (got, Pin::Item), (call, info))?;
+    fixture.connect_in(taker.graph, (taker.entry, Pin::Next), (call, Pin::Enter))?;
+    fixture.connect_in(taker.graph, (call, Pin::Next), (ret, Pin::Enter))?;
+
+    let whole = Literal::default_of(DataType::Struct(blow));
+    let last = fixture.member(class, "last", DataType::Struct(blow), whole)?;
+    fixture.commit(&Refactor::SetVisibility {
+        id: last,
+        visibility: Visibility::Private,
+    })?;
+    compile(&Input::capture(&fixture.authoring, |_| None)?)?;
     Ok(())
 }

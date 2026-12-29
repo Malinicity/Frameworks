@@ -171,7 +171,7 @@ impl GridDriver {
         ItemBag::add_item_at(chest.clone(), "gem".into(), 1, 0, 0);
         grid.bind_mut().set_bag(Some(hero.clone()));
         other.bind_mut().set_bag(Some(chest));
-        listen(grid, "left");
+        listen(grid.clone(), "left");
         listen(other, "right");
         let index = hero.bind_mut().find_item("sword".into());
         let held = hero.bind();
@@ -180,6 +180,8 @@ impl GridDriver {
             &held.grid_size().to_string(),
             &held.item_size(index).to_string(),
             &held.item_icon(index).to_string(),
+            &grid.bind().item_rect(index).to_string(),
+            &grid.bind().item_rect(-1).to_string(),
         ]);
     }
 

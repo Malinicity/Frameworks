@@ -6,6 +6,7 @@
 //! is refused, and every import that is missing or stale. Nothing is
 //! executed, and the documents are only read.
 
+use crate::limits::Bound;
 use crate::origin::Origin;
 use crate::refusal::{Gathered, Reason, Refusal, Refusals, Unsupported, Warning};
 use visual::authoring::{Authoring, Code, Drift, MAX_DOCUMENTS, Severity};
@@ -54,7 +55,7 @@ impl<'a> Input<'a> {
                     return Err(missing(Reason::MissingDocument, current).into());
                 };
                 if documents.len() == MAX_DOCUMENTS {
-                    return Err(Refusal::new(Reason::TooLarge).into());
+                    return Err(Refusal::new(Reason::TooLarge(Bound::Documents)).into());
                 }
                 documents.push(found);
             }
@@ -85,7 +86,7 @@ impl<'a> Input<'a> {
         }
         let held: Vec<_> = held.into_iter().filter(|held| !is_tool(held)).collect();
         if held.len() > MAX_DOCUMENTS {
-            return Err(Refusal::new(Reason::TooLarge).into());
+            return Err(Refusal::new(Reason::TooLarge(Bound::Documents)).into());
         }
         for document in &held {
             for needed in document.symbols().documents() {

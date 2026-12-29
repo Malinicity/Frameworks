@@ -13,6 +13,7 @@ use super::rest::{RestId, Rests};
 use super::shared::Shared;
 use super::state::States;
 use crate::ir::{Atom, Block, BlockId, Const, Local, LocalId, Moment, Qual, Rvalue, Stmt, Term};
+use crate::limits::Bound;
 use crate::limits::Budget;
 use crate::origin::{Origin, SiteId, Sites};
 use crate::readable::Label;
@@ -190,13 +191,13 @@ impl<'a, 'i> Builder<'a, 'i> {
         let through = self.frames.through(frame)?;
         let origin = Origin::node(self.doc.authoring.id(), graph, node, &through);
         // Checked before the number is made, which would not fit in the table.
-        self.paid(self.sites.len() < self.budget.sites)?;
+        self.paid(self.sites.len() < self.budget.sites, Bound::Sites)?;
         let known = self.sites.len();
         let site = self.sites.intern(origin.clone());
         if self.sites.len() > known {
             let held = self.node(frame, node)?;
             for pin in blamed(self.doc.symbols(), held) {
-                self.paid(self.sites.len() < self.budget.sites)?;
+                self.paid(self.sites.len() < self.budget.sites, Bound::Sites)?;
                 self.sites.intern(origin.input(pin));
             }
         }
@@ -256,7 +257,7 @@ impl<'a, 'i> Builder<'a, 'i> {
 
     pub fn emit(&mut self, stmt: Stmt) -> Result<(), Refusal> {
         let paid = self.budget.statements.take(1);
-        self.paid(paid)?;
+        self.paid(paid, Bound::Statements)?;
         self.cur.push(stmt);
         Ok(())
     }
@@ -304,13 +305,14 @@ impl<'a, 'i> Builder<'a, 'i> {
 
     pub(super) fn reserve(&mut self) -> Result<BlockId, Refusal> {
         let paid = self.budget.blocks.take(1);
-        self.paid(paid)?;
+        self.paid(paid, Bound::Blocks)?;
         self.blocks.push(None);
         Ok(BlockId(crate::origin::number(self.blocks.len() - 1)))
     }
 
     pub(super) fn fill(&mut self, id: BlockId, block: Block) -> Result<(), Refusal> {
-        let index = usize::try_from(id.0).map_err(|_| Refusal::new(Reason::TooLarge))?;
+        let index =
+            usize::try_from(id.0).map_err(|_| Refusal::new(Reason::TooLarge(Bound::Blocks)))?;
         let slot = self.blocks.get_mut(index);
         *slot.ok_or(Refusal::internal("block was never reserved"))? = Some(block);
         Ok(())
@@ -329,7 +331,7 @@ impl<'a, 'i> Builder<'a, 'i> {
             self.control -= 1;
             answer
         } else {
-            Err(self.too_large())
+            Err(self.too_large(Bound::Chain))
         };
         self.at = outer;
         answer

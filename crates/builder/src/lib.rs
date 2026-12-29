@@ -63,7 +63,7 @@ pub use project::{
     SceneNode, Scenes, ScriptLink, ScriptUse, Setting, Use, Writer, action_name, actions, import,
     import_due, import_mark, imported, input_actions, is_scene, is_skipped, joy_axes, joy_buttons,
     key_code, key_name, migration, mouse_buttons, never_imported, presets, project_files, quoted,
-    setting, summary, with_input, write_dialogue_lines, write_settings,
+    retire_dialogue_lines, setting, summary, with_input, write_settings,
 };
 pub use project::{
     WORLD_LIMITS_SECTION, with_world_limits, world_limit_key, world_limit_value, world_limits,

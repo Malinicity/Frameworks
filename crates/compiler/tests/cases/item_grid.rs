@@ -10,7 +10,7 @@ use super::{add, compiled, connect, engine, holds, menu, refused, set, text};
 use compiler::{Input, Reason, compile};
 use tables::Said;
 use visual::authoring::Authoring;
-use visual::document::{SCHEMA_VERSION, decode, encode};
+use visual::document::{decode, encode};
 use visual::graph::{Element, Literal};
 use visual::semantic::{Symbols, WidgetClass, WidgetEdit, WidgetProperty, WidgetSignal};
 
@@ -120,7 +120,7 @@ fn an_item_grid_is_written_in_the_document_and_refuses_what_it_is_not() -> Outco
     )?;
 
     let document = fixture.authoring.snapshot().map_err(|_| "no snapshot")?;
-    assert_eq!(document.schema(), SCHEMA_VERSION);
+    assert_eq!(document.schema(), 20);
     let written = encode(&document).map_err(|_| "it does not encode")?;
     let read = decode(&written).map_err(|_| "it does not decode")?;
     let id = held.widget;

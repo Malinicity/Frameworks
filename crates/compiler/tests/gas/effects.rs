@@ -71,6 +71,7 @@ fn symbols(game: &Game<'_>) -> Symbols {
         &[
             ("Policy", whole(0)),
             ("Duration", seconds(0.0)),
+            ("DurationCaller", text("")),
             ("Period", seconds(0.0)),
             ("Grants", text("")),
             ("Stacking", whole(0)),
@@ -311,6 +312,28 @@ fn an_effect_plays_its_cues_while_it_lasts() -> Result<(), Box<dyn std::error::E
 }
 
 #[test]
+fn an_effect_can_take_its_duration_from_its_caller() -> Result<(), Box<dyn std::error::Error>> {
+    let aura = vec![
+        ("Policy", Literal::Integer(1)),
+        ("Duration", seconds(5.0)),
+        ("DurationCaller", text("Effect.Poison")),
+    ];
+    holds(
+        &Game {
+            aura,
+            ..Game::default()
+        },
+        &[
+            "effect.duration = 5.0;",
+            "effect.duration_magnitude = Some(gas_core::magnitudes::Magnitude::SetByCaller(gas_core::magnitudes::SetByCaller { tag: table.find(\"Effect.Poison\")?, default: 5.0, required: false }));",
+        ],
+    )?;
+    let source = written(&symbols(&Game::default()))?;
+    assert!(!source.contains("duration_magnitude"), "{source}");
+    Ok(())
+}
+
+#[test]
 fn a_wrong_column_or_row_says_why() {
     let (whole, yes) = (Literal::Integer, Literal::Boolean);
     let stacked = |said: &[(&'static str, Literal)]| {
@@ -357,6 +380,17 @@ fn a_wrong_column_or_row_says_why() {
             "Overflow names an effect",
         ),
         (aura(vec![("Chance", seconds(1.5))]), "Chance"),
+        (
+            aura(vec![("DurationCaller", text("State.Guard"))]),
+            "only for an effect with a duration",
+        ),
+        (
+            aura(vec![
+                ("Policy", whole(1)),
+                ("DurationCaller", text("Nowhere")),
+            ]),
+            "tag that is not in the table of tags",
+        ),
         (
             tag(&[("Nowhere", "Asset", "State.Guard")]),
             "table of effects",

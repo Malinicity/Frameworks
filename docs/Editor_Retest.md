@@ -7234,3 +7234,125 @@ version and name.
 | Silent uninstall with `--keep-requirements` | `PASS` |
 | Installer and uninstaller windows, looked at and clicked | `NOT_RUN` |
 | Downloading missing requirements | `NOT_RUN`: none were missing |
+
+## Project-wide refactoring, condition lists, effect callers, bag trade (2026-12-28)
+
+Base `a50fbfe` with uncommitted changes. Linux x86_64, Godot 4.8, rustc 1.100.1,
+run without a display (`DISPLAY` and `WAYLAND_DISPLAY` unset); the window tests
+and the editor checks ran on the owner's COSMIC desktop.
+
+Added: an effect can be applied with two caller values and with a caller
+duration; a dialogue answer, its visibility and a branch take one to eight
+conditions; renaming and deleting through the API and MCP read every document of
+the project, and the editor refuses to delete what is still used; an item bag
+commits an exchange over several bags and one attribute in one step; turning an
+interface on again brings a method left with its old signature up to date;
+`compile` over the API refuses a name the engine takes, once its catalog is
+stored; `set_export` shows a member of a class in Godot; `update_members` takes
+again what the engine changed, and joining the engine catalog with that of the
+extensions keeps its enumerations; instantiating and duplicating are nodes with
+execution pins; `compose_scene` gives and takes an animation library; `run_game`
+and `debug_game` run without a window when asked; an updated import keeps the
+order of its source and may start from a class of the engine the document already
+holds; `create_scene` writes a scene of one node; `compose_scene` paints and
+erases cells of a tile map layer (`set_cells`); a node of the canvas is wide
+enough for the value of each unconnected input. The test that cancels a compiling build now gives Cargo new
+work on every run.
+
+| Check | Result |
+|---|---|
+| `cargo xtask export --templates target/templates`, with the 9 tests below ignored for that run only: 3412 tests, engine selections, debug and release export and network run | `PASS` |
+| The 9 tests that draw the widget preview in a window (`item_grid`; widget and construct cases of `native`; two of `studio::designer`), on the desktop | `PASS` |
+| `cargo test --release -p gas_core -- --ignored` (5) | `PASS` |
+| `cargo test -p builder --test perf -- --ignored` (1) | `PASS` |
+| `cargo test -p editor unattended -- --ignored` (2) | `PASS` |
+| On the desktop, on a disposable copy of a game project: rename in the project over four documents; refused delete of a function another document uses; several conditions on an answer and a branch, removed and restored with undo; the value box of every input of *Apply Effect*; recovery of an unsaved document; Run, debug export and release export, each game run in a window | `PASS` |
+| `create_scene`, then a `TileMapLayer` composed into it and painted with `set_cells`, with the real engine | `PASS` |
+| A node with long input names keeps the value box of each (`graph::` tests of the editor, 100) | `PASS` |
+| Gamepad in a running game | `NOT_RUN` |
+| On a game project, with the real engine: `update_members` and two wires bring a stale instantiating node back to a publishable document; `compose_scene` sets an animation library; `run_game` with `headless` runs two in-game test scenes | `PASS` |
+| On a copy of a project, with the real engine: `compile` refuses a class named `Node2D` with `FC0018`; a variable exported by `set_export` is set on a node of a scene with `compose_scene` and read back by `inspect_scene` | `PASS` |
+| 40 actors with abilities, state trees and animation in one exported release build, headless (CPU time per physics frame, p99 1.45 ms); drawing not measured | `PASS` |
+| Behaviour compared with the pinned Unreal sources | `NOT_RUN`: the sources are not on this PC |
+| An effect of a table blocks and cancels abilities, stacks apart by source up to its limit, and refreshes its duration or resets its period (`builder`, `effect_tables`) | `PASS` |
+| An ability the authority starts, seen by a replica over ENet in a second process (`builder`, `network_graph`) | `PASS` |
+| A graph writes a typed list of texts and one of resources to properties of the runtime by their names, and reads the seconds a tag and an effect still have (`builder`, `ability_graphs`) | `PASS` |
+| `compose_scene` gives a list of texts to a member of a game class and refuses another kind of value (`builder`, `native`, `compose::`) | `PASS` |
+| The time left by effect and by a family of tags; what one frame clock owes reserves no ticks in the frames of another (`gas_core`) | `PASS` |
+| An `AbilitySystemComponent` on the physics step and one on the drawn frames, with two physics steps to each frame, each advance once per frame of its kind (`gas_godot`, `engine`) | `PASS` |
+| On a game project, with the real engine: `compose_scene` sets `process_callback` and previews `attribute_sets` on a component; four in-game test scenes run headless | `PASS` |
+| On a copy of that project: `create_scene` of a `CueNotify`, a child composed into it, a row of the cue table, and the scene spawned by hits of a run | `PASS` |
+| `compose_scene` writes packed arrays from a flat list, gives a node a resource of its own (`new`) and sets what it holds (`shape:radius`), and changes nothing an instance inherits (`builder`, `native`, `compose::`, 13). Unity and Unreal edit both in the Inspector/Details; their sources are not on this PC | `PASS` |
+| A cast to an interface from a class that does not have it is admitted and answers no object at run time (`visual`, `semantics`; `builder`, `native`, `promises::objects_go_where_their_interface_is_asked_for`), as a Blueprint interface cast and a C# `as` do | `PASS` |
+| A refused name says what declares both uses of it (`editor`, `api::tests::nodes`) | `PASS` |
+| Two object references are compared by `same:object=N`, offered in the palette of the class, as Blueprint `==` (`editor`, `declare::tests::interfaces`; the `promises` scenario above) | `PASS` |
+| A pin the engine gives no type is refused naming the member to give one with `set_signature`, and takes it (`editor`, `api::tests::catalog`). A Blueprint wildcard pin is typed per node; here one type serves the member in a document | `PASS` |
+| `FC0009` names the limit passed and, where there is one, the node (`compiler`, `limits::`, `cases`, `scale::`) | `PASS` |
+| A class deleted and declared again under its name keeps the type and values of its nodes; a refused publication says what each place would say (`builder`, `project::`; `editor`, `release`). The engine finds the class by its name, as Unreal finds an asset recreated at its path | `PASS` |
+| `run_game` and `debug_game` answer the last lines (`log_lines`), the first ones, the total and what was left out (`editor`, `run::printout`, `run::tests::unattended` with the real engine) | `PASS` |
+| A `StateTreeRunner` with `process_callback` `Physics` advances once in every physics step, also in those that share a drawn frame, as Unity's `Animator.updateMode` (`states_godot`, `engine`) | `PASS` |
+| On a game project, with the real engine: the attack shape of the player is given its circle and radius by `compose_scene` instead of its `_ready`, the project is published, and its seven in-game test scenes pass headless | `PASS` |
+
+Two limits found by the last test, described in `GAS_Core_API.md`: a replica
+cannot ask for an ability from a signal raised while the network applies what
+arrived, and no signal tells a graph replica that an ability is running on the
+authority.
+
+## Game data kept in scenes and tables (2026-12-28)
+
+Base `a50fbfe` with uncommitted changes. Linux x86_64, Godot 4.8.
+
+Added: `compose_scene` takes `make_unique` and `copy_property`; translations are
+rows of a `Translation` table compiled into the game library, and no CSV is
+written or read (a game that translated through `dialogue_lines.csv` has to move
+its words into the table); `SKILL.md` and `llms.md` state the rules of a game
+project.
+
+| Check | Result |
+|---|---|
+| builder engine `compose::` tests (20) and editor `api::tests` (70, 2 ignored), clippy, fmt | `PASS` |
+| compiler, builder and editor tests (2014, 24 ignored; the ignored API build test by name), clippy, fmt | `PASS` |
+| `tr()` under `es` and `en` with the real engine, headless | `PASS` |
+| On the game project: animation libraries, a tile set, a theme and painted cells moved into scenes; published and booted headless without warnings | `PASS` |
+| The editor window by hand with these changes | `NOT_RUN` |
+| Full gates and heavy tests with these changes | `NOT_RUN` |
+
+## An item grid tells where it draws each item (2026-12-28)
+
+`ItemGrid.item_rect(index)` answers the frame an item is drawn in, so a game draws
+over it (a rarity frame) without repeating the layout.
+
+| Check | Result |
+|---|---|
+| `builder --test item_grid` with the real engine, `cargo lint`, fmt | `PASS` |
+| On the game project: rarity frames drawn from `item_rect`, published and booted headless without warnings | `PASS` |
+| Seen on screen | `NOT_RUN` |
+
+## A document that takes a constant opens again (2026-12-28)
+
+The encoder wrote the `constant` members of an import and the decoder of
+interfaces refused them, so every document importing one became unreadable.
+Documents already written open as they are.
+
+| Check | Result |
+|---|---|
+| `visual --test semantics a_constant_taken_from_a_document_is_read_back` | `PASS` |
+| `cargo lint`, fmt | `PASS` |
+| On the game project: the six documents that refused to open read and compile | `PASS` |
+| `cargo xtask check` and `visual` on this state: 2240 tests, 0 failed, 14 ignored (`artifacts/retest/2026-12-28-fw075-gates.log`) | `PASS` |
+| `cargo xtask test` and `verify` (open windows) | `NOT_RUN` |
+
+## Full verification without a display (2026-12-28)
+
+`a50fbfe` with uncommitted changes. Run with `DISPLAY` and `WAYLAND_DISPLAY`
+unset, so nothing could open on the owner's screen. `cargo xtask verify` stops at
+the first window test, so its steps were run one by one.
+
+| Check | Result |
+|---|---|
+| `cargo xtask check`, `cargo xtask visual` | `PASS` |
+| `cargo test --workspace --all-features --no-fail-fast` | 9 window tests fail for lack of a display; every other test passes |
+| The five engine selections of `xtask/src/mandatory.rs` | `PASS` |
+| Steps of `native::verify` run by hand: import, native check, release library, runtime check (`artifacts/retest/2026-12-28-native-checks.log`) | `PASS` |
+| The 9 window tests: `builder --test item_grid` (1), `builder --test native` preview and widget cases (6), `editor` designer layout (2) | `NOT_RUN`: need the owner's screen |
+| `cargo xtask verify` as one gate | `NOT_RUN`: needs the owner's screen |

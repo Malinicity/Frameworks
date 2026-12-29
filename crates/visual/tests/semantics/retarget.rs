@@ -44,7 +44,7 @@ fn game() -> Made<Game> {
     let dialogue = fixture.declare(&Refactor::CreateDialogue)?;
     let beats = vec![
         Beat::Branch {
-            check: Check::Tag { key: 1.into() },
+            checks: vec![Check::Tag { key: 1.into() }],
             then: Then::Beat(1),
             otherwise: Then::End,
         },
@@ -86,8 +86,11 @@ impl Game {
             .content(self.dialogue)
             .and_then(|held| held.dialogue());
         let beats = &held.ok_or("no dialogue")?.beats;
-        let [Beat::Branch { check, .. }, Beat::Do { act, .. }] = beats.as_slice() else {
+        let [Beat::Branch { checks, .. }, Beat::Do { act, .. }] = beats.as_slice() else {
             return Err("two beats".into());
+        };
+        let [check] = checks.as_slice() else {
+            return Err("one condition".into());
         };
         let held = symbols
             .content(self.tree)

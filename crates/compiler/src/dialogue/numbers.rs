@@ -29,10 +29,10 @@ fn numbered(held: &Dialogue) -> impl Iterator<Item = u32> {
             act: Act::SetNumber { key, .. } | Act::AddNumber { key, .. },
             ..
         } => vec![*key],
-        Beat::Branch { check, .. } => slot(check).into_iter().collect(),
+        Beat::Branch { checks, .. } => checks.iter().filter_map(slot).collect(),
         Beat::Offer { options } => options
             .iter()
-            .flat_map(|offer| [&offer.shown, &offer.usable])
+            .flat_map(|offer| offer.shown.iter().chain(&offer.usable))
             .filter_map(slot)
             .collect(),
         _ => Vec::new(),
@@ -107,9 +107,12 @@ impl File {
         .concat()
     }
 
-    /// Notes what a condition that is written needs in scope.
-    pub(super) fn needs(&mut self, check: &Check) {
-        if matches!(check, Check::Number { .. }) {
+    /// Notes what conditions that are written need in scope.
+    pub(super) fn needs(&mut self, checks: &[Check]) {
+        if checks
+            .iter()
+            .any(|check| matches!(check, Check::Number { .. }))
+        {
             self.uses.extend(["Value", "VarId"]);
         }
     }

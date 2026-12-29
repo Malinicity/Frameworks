@@ -64,6 +64,26 @@ pub enum SceneEdit {
         node: String,
         property: String,
     },
+    /// Keep in the scene a copy of the resource a property of a node holds, with what that
+    /// resource holds inside its file; the files it uses stay references. Every such edit of
+    /// one request shares the copy of a resource they hold.
+    MakeUnique {
+        node: String,
+        property: String,
+    },
+    /// Give a property of a node the value it has on the node `from`, as the Inspector's Copy
+    /// Value and Paste Value. A resource stays the one it is.
+    CopyProperty {
+        from: String,
+        node: String,
+        property: String,
+    },
+    /// Paint cells of a `TileMapLayer` with tiles of its set, each
+    /// `[x, y, source, atlas x, atlas y, alternative]`. A source of -1 erases.
+    Cells {
+        node: String,
+        cells: Vec<[i32; 6]>,
+    },
 }
 
 /// What a row of a change of a node takes and puts, as the edit that makes it does.
@@ -155,6 +175,20 @@ impl SceneEdit {
                 value,
             } => list("set", &[node, property], &[value.written()]),
             Self::Reset { node, property } => list("reset", &[node, property], &[]),
+            Self::MakeUnique { node, property } => list("make_unique", &[node, property], &[]),
+            Self::CopyProperty {
+                from,
+                node,
+                property,
+            } => list("copy_property", &[from, node, property], &[]),
+            Self::Cells { node, cells } => {
+                let cells: Vec<String> = cells
+                    .iter()
+                    .map(|cell| numbers(Some(&cell.map(f64::from))))
+                    .collect();
+                let cells = ["[", &cells.join(","), "]"].concat();
+                list("cells", &[node], &[cells])
+            }
         }
     }
 
@@ -218,7 +252,10 @@ impl SceneEdit {
             | Self::Transform2D { .. }
             | Self::Transform3D { .. }
             | Self::Set { .. }
-            | Self::Reset { .. } => Vec::new(),
+            | Self::Reset { .. }
+            | Self::MakeUnique { .. }
+            | Self::CopyProperty { .. }
+            | Self::Cells { .. } => Vec::new(),
         }
     }
 }

@@ -24,7 +24,7 @@ mod tests;
 const EXTENSION: &str = "fwproject";
 const SETTINGS: &str = "project.godot";
 /// The way what a project says is read and kept. Another one asks it again.
-const PROJECT_READER: &str = "11";
+const PROJECT_READER: &str = "12";
 /// How the first line of what is kept starts.
 const HEAD: &str = "frameworks-project";
 /// What the engine side prints once it has written its answer.

@@ -13,6 +13,7 @@ mod offer;
 mod shape;
 mod trade;
 
+use check::change_at;
 pub(in crate::semantic::content) use check::{Slot, change};
 
 /// A part of a beat that is edited by itself.
@@ -33,11 +34,12 @@ pub enum Part {
     Millis,
     /// Where a beat leads; for a branch, where it leads when its condition holds.
     Then,
-    /// The condition of a branch, the number it reads and what it compares with.
-    If,
-    IfKey,
-    IfValue,
-    /// Where a branch leads when its condition does not hold.
+    /// The condition of a branch at this place, the number it reads and what it
+    /// compares with.
+    If(u8),
+    IfKey(u8),
+    IfValue(u8),
+    /// Where a branch leads when one of its conditions does not hold.
     Else,
     /// The name a line is asked by in a translation; empty for none.
     LineKey,
@@ -53,13 +55,44 @@ pub enum Answer {
     LineKey,
     Text,
     Disabled,
-    Shown,
-    ShownKey,
-    ShownValue,
-    Usable,
-    UsableKey,
-    UsableValue,
+    /// A condition to be shown, by its place among them.
+    Shown(u8),
+    ShownKey(u8),
+    ShownValue(u8),
+    /// A condition to be taken, by its place among them.
+    Usable(u8),
+    UsableKey(u8),
+    UsableValue(u8),
     Then,
+}
+
+/// A list of conditions of a beat.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Gate {
+    /// What a branch asks.
+    Branch,
+    /// What the answer at this place asks to be shown.
+    Shown(u8),
+    /// What the answer at this place asks to be taken.
+    Usable(u8),
+}
+
+impl Part {
+    /// The list and the place of the condition this is a part of.
+    pub const fn condition(self) -> Option<(Gate, u8)> {
+        match self {
+            Self::If(row) | Self::IfKey(row) | Self::IfValue(row) => Some((Gate::Branch, row)),
+            Self::Answer(
+                at,
+                Answer::Shown(row) | Answer::ShownKey(row) | Answer::ShownValue(row),
+            ) => Some((Gate::Shown(at), row)),
+            Self::Answer(
+                at,
+                Answer::Usable(row) | Answer::UsableKey(row) | Answer::UsableValue(row),
+            ) => Some((Gate::Usable(at), row)),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -205,12 +238,16 @@ impl Beat {
                 .flat_map(|(at, offer)| offer.fields(at))
                 .collect(),
             Self::Branch {
-                check,
+                checks,
                 then,
                 otherwise,
             } => {
-                let parts = [Part::If, Part::IfKey, Part::IfValue];
-                let mut fields = check.fields("If", parts, &CONDITIONS);
+                let mut fields = Vec::new();
+                for (row, check) in (0..).zip(checks) {
+                    let label = if row == 0 { "If" } else { "And if" };
+                    let parts = [Part::If(row), Part::IfKey(row), Part::IfValue(row)];
+                    fields.extend(check.fields(label, parts, &CONDITIONS));
+                }
                 fields.push(field(Part::Then, "True", then.said()));
                 fields.push(field(Part::Else, "False", otherwise.said()));
                 fields
@@ -279,10 +316,14 @@ impl Beat {
                 let offer = options.get_mut(usize::from(at)).ok_or("No such answer")?;
                 return offer.set(part, text);
             }
-            (Self::Branch { check, .. }, Part::If) => *check = change(check, Slot::Word, text)?,
-            (Self::Branch { check, .. }, Part::IfKey) => *check = change(check, Slot::Key, text)?,
-            (Self::Branch { check, .. }, Part::IfValue) => {
-                *check = change(check, Slot::Value, text)?;
+            (Self::Branch { checks, .. }, Part::If(row)) => {
+                change_at(checks, row, Slot::Word, text)?;
+            }
+            (Self::Branch { checks, .. }, Part::IfKey(row)) => {
+                change_at(checks, row, Slot::Key, text)?;
+            }
+            (Self::Branch { checks, .. }, Part::IfValue(row)) => {
+                change_at(checks, row, Slot::Value, text)?;
             }
             (Self::Branch { otherwise, .. }, Part::Else) => *otherwise = Then::typed(text)?,
             (Self::Random { ways }, Part::Weight(at)) => {

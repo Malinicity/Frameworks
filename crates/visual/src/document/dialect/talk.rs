@@ -21,11 +21,10 @@ impl DocumentData {
         contents.any(|dialogue| {
             dialogue.beats.iter().any(|beat| match beat {
                 Beat::Random { .. } => true,
-                Beat::Branch { check, .. } => ready(check),
+                Beat::Branch { checks, .. } => checks.iter().any(ready),
                 Beat::Say { text, .. } => named(text),
                 Beat::Offer { options } => options.iter().any(|offer| {
-                    ready(&offer.shown)
-                        || ready(&offer.usable)
+                    offer.shown.iter().chain(&offer.usable).any(ready)
                         || named(&offer.text)
                         || offer.disabled.as_deref().is_some_and(named)
                 }),
@@ -52,10 +51,10 @@ impl DocumentData {
                 Beat::Do { act, .. } => {
                     matches!(act, Act::SetNumber { .. } | Act::AddNumber { .. })
                 }
-                Beat::Branch { check, .. } => number(check),
+                Beat::Branch { checks, .. } => checks.iter().any(number),
                 Beat::Offer { options } => options
                     .iter()
-                    .any(|offer| number(&offer.shown) || number(&offer.usable)),
+                    .any(|offer| offer.shown.iter().chain(&offer.usable).any(number)),
                 _ => false,
             }),
             _ => false,
@@ -71,10 +70,25 @@ impl DocumentData {
                 Beat::Branch { .. } => true,
                 Beat::Offer { options } => options
                     .iter()
-                    .any(|offer| tag(&offer.shown) || tag(&offer.usable)),
+                    .any(|offer| offer.shown.iter().chain(&offer.usable).any(tag)),
                 _ => false,
             }),
             _ => false,
+        })
+    }
+
+    /// Whether an answer or a branch asks several conditions at once.
+    pub(super) fn gathers_conditions(&self) -> bool {
+        let several = |checks: &[Check]| checks.len() > 1;
+        let mut contents = self.symbols.contents.iter().filter_map(Content::dialogue);
+        contents.any(|dialogue| {
+            dialogue.beats.iter().any(|beat| match beat {
+                Beat::Branch { checks, .. } => several(checks),
+                Beat::Offer { options } => options
+                    .iter()
+                    .any(|offer| several(&offer.shown) || several(&offer.usable)),
+                _ => false,
+            })
         })
     }
 

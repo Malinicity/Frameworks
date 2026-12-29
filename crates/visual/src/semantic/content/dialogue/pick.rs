@@ -14,14 +14,17 @@ impl Beat {
         let (kind, held) = match (self, part) {
             (Self::Do { act, .. }, Part::Key) => RowKind::of(act.reads()?.0).zip(act.row())?,
             (Self::Do { act, .. }, Part::GiveKey) => (RowKind::Item, act.handed()?.0),
-            (Self::Branch { check, .. }, Part::IfKey) => checked(check)?,
+            (Self::Branch { checks, .. }, Part::IfKey(row)) => {
+                checked(checks.get(usize::from(row))?)?
+            }
             (Self::Offer { options }, Part::Answer(at, part)) => {
                 let offer = options.get(usize::from(at))?;
-                match part {
-                    Answer::ShownKey => checked(&offer.shown)?,
-                    Answer::UsableKey => checked(&offer.usable)?,
+                let (checks, row) = match part {
+                    Answer::ShownKey(row) => (&offer.shown, row),
+                    Answer::UsableKey(row) => (&offer.usable, row),
                     _ => return None,
-                }
+                };
+                checked(checks.get(usize::from(row))?)?
             }
             _ => return None,
         };
@@ -34,13 +37,18 @@ impl Beat {
         let held = match (self, part) {
             (Self::Do { act, .. }, Part::Key) => act.row_mut(),
             (Self::Do { act, .. }, Part::GiveKey) => act.given_mut(),
-            (Self::Branch { check, .. }, Part::IfKey) => check.row_mut(),
+            (Self::Branch { checks, .. }, Part::IfKey(row)) => {
+                checks.get_mut(usize::from(row)).and_then(Check::row_mut)
+            }
             (Self::Offer { options }, Part::Answer(at, part)) => {
                 let offer = options.get_mut(usize::from(at));
-                offer.and_then(|offer| match part {
-                    Answer::ShownKey => offer.shown.row_mut(),
-                    Answer::UsableKey => offer.usable.row_mut(),
-                    _ => None,
+                offer.and_then(|offer| {
+                    let (checks, row) = match part {
+                        Answer::ShownKey(row) => (&mut offer.shown, row),
+                        Answer::UsableKey(row) => (&mut offer.usable, row),
+                        _ => return None,
+                    };
+                    checks.get_mut(usize::from(row)).and_then(Check::row_mut)
                 })
             }
             _ => None,

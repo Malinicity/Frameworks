@@ -44,6 +44,11 @@ pub(super) struct Of<'a> {
 
 /// The class every stored value comes from.
 const RESOURCE: &str = "Resource";
+/// The method that makes an object of what it is asked of.
+const INSTANTIATE: &str = "instantiate";
+/// How the engine names the others that answer with an object made for the
+/// call, so that asking again would answer another.
+const MAKING: [&str; 4] = ["duplicate", "create_", "generate_", "make_"];
 /// Sorts of functions that only compute.
 const PURE: [&str; 1] = ["math"];
 /// Functions of other sorts that only compute.
@@ -73,6 +78,10 @@ impl<'j> Reader<'j> {
         };
         let meta = held.get("meta").and_then(Json::text);
         let mut slot = types::slot(&self.names, text, meta)?;
+        // Still passed as a plain list: a graph names its objects by their engine class.
+        if let Some(class) = binding::listed(of.owner, of.method, name) {
+            slot.ty = Type::List(Box::new(Type::Object(class.into())));
+        }
         if binding::is_required(of.owner, of.method, name) {
             slot.passing = Passing::Required;
         }
@@ -111,6 +120,13 @@ impl<'j> Reader<'j> {
         (ports, None)
     }
 
+    fn makes(&self, name: &str, held: &Json) -> bool {
+        let returned = held.get("return_value");
+        let returned = returned.map_or("", |held| named(held, "type"));
+        let object = self.names.has_class(returned);
+        name == INSTANTIATE || object && MAKING.iter().any(|word| name.starts_with(word))
+    }
+
     /// What a method, a function or a method of a value type is.
     pub(super) fn method(&self, owner: &str, held: &Json, excluded: Option<Unavailable>) -> Entry {
         let name = named(held, "name");
@@ -145,7 +161,10 @@ impl<'j> Reader<'j> {
                 },
                 overridable: is(held, "is_virtual"),
                 dynamic: is(held, "is_vararg"),
-                reads: reads && output.is_some() && !binding::advances(owner, name),
+                reads: reads
+                    && output.is_some()
+                    && !binding::advances(owner, name)
+                    && !self.makes(name, held),
                 inputs,
                 output,
             },
@@ -240,10 +259,11 @@ impl<'j> Reader<'j> {
     pub(super) fn named_type(&self, text: &str) -> Result<Slot, Unavailable> {
         let text = if text.contains(',') { RESOURCE } else { text };
         let slot = types::slot(&self.names, text, None)?;
-        Ok(Slot {
-            passing: Passing::Variant,
-            ..slot
-        })
+        // A typed list or map keeps saying so: the engine takes one only as
+        // such. A packed one it converts by itself.
+        let kept = slot.ty.is_collection() && slot.passing == Passing::Natural;
+        let passing = if kept { slot.passing } else { Passing::Variant };
+        Ok(Slot { passing, ..slot })
     }
 
     fn constant(&self, owner: &str, held: &Json) -> Option<Entry> {

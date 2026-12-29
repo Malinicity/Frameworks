@@ -1,7 +1,7 @@
 //! What is written for a random point, for a quest that is ready and for a line with a key.
 
 use visual::graph::SymbolId;
-use visual::semantic::{Beat, Check, Content, Dialogue, Held, Symbols, Then};
+use visual::semantic::{Beat, Check, Content, Dialogue, Held, Offer, Symbols, Then};
 
 fn say(text: &str, then: Then) -> Beat {
     Beat::Say {
@@ -53,7 +53,7 @@ fn a_quest_that_is_ready_is_asked_as_such() -> Result<(), &'static str> {
     };
     let text = written(vec![
         Beat::Branch {
-            check: ready,
+            checks: vec![ready],
             then: Then::Beat(1),
             otherwise: Then::End,
         },
@@ -80,11 +80,67 @@ fn a_key_goes_first_and_is_not_part_of_the_words() -> Result<(), &'static str> {
 }
 
 #[test]
-fn a_key_names_one_text() {
+fn a_key_belongs_to_one_line_or_answer() {
     let two = |first: &str, second: &str| {
         let beats = vec![say(first, Then::Beat(1)), say(second, Then::End)];
         compiler::content(&symbols(beats)).is_ok()
     };
-    assert!(two("Hail.{key hail}", "{key hail}Hail."));
+    assert!(two("Hail.{key hail}", "Hail.{key bye}"));
+    assert!(!two("Hail.{key hail}", "{key hail}Hail."));
     assert!(!two("Hail.{key hail}", "Good day.{key hail}"));
+    let answer = |text: &str, disabled: Option<&str>| Offer {
+        text: text.into(),
+        disabled: disabled.map(Into::into),
+        shown: vec![Check::Always],
+        usable: vec![Check::Always],
+        then: Then::End,
+    };
+    let offered = |options| {
+        let beats = vec![
+            say("Hail.{key hail}", Then::Beat(1)),
+            Beat::Offer { options },
+        ];
+        compiler::content(&symbols(beats)).is_ok()
+    };
+    assert!(offered(vec![answer(
+        "Buy.{key buy}",
+        Some("Buy.{key buy}")
+    )]));
+    assert!(offered(vec![answer(
+        "Buy.{key buy}",
+        Some("No coin.{key poor}")
+    )]));
+    assert!(!offered(vec![answer(
+        "Buy.{key buy}",
+        Some("No coin.{key buy}")
+    )]));
+    assert!(!offered(vec![
+        answer("Buy.{key buy}", None),
+        answer("Buy.{key buy}", None)
+    ]));
+    assert!(!offered(vec![answer("Buy.{key hail}", None)]));
+    assert!(!offered(vec![answer("Buy.", Some("No coin.{key hail}"))]));
+}
+
+#[test]
+fn a_key_is_one_in_the_whole_project() {
+    let mut held = symbols(vec![say("Hail.{key hail}", Then::End)]);
+    held.contents.push(Content {
+        id: SymbolId::new(2),
+        name: "Other".into(),
+        what: Held::Dialogue(Dialogue {
+            beats: vec![say("Hail.{key hail}", Then::End)],
+        }),
+    });
+    assert!(compiler::content(&held).is_err());
+}
+
+#[test]
+fn a_key_mark_with_no_name_is_refused() {
+    for line in ["Hail.{key}", "Hail.{key }", "{key   }Hail.", "{Hail {key }"] {
+        let beats = vec![say(line, Then::End)];
+        assert!(compiler::content(&symbols(beats)).is_err(), "{line}");
+    }
+    let beats = vec![say("The {keys} are {key two words}.", Then::End)];
+    assert!(compiler::content(&symbols(beats)).is_ok());
 }

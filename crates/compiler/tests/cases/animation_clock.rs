@@ -4,7 +4,7 @@
 use super::{compiled, edit, machine, position};
 use crate::support::{Fixture, Outcome};
 use visual::authoring::Authoring;
-use visual::document::{SCHEMA_VERSION, decode, encode};
+use visual::document::{decode, encode};
 use visual::semantic::{AnimationEdit, Clock};
 
 fn classes(fixture: &Fixture) -> crate::support::Made<String> {
@@ -64,7 +64,7 @@ fn a_document_keeps_the_step_of_its_machine() -> Outcome {
         edit(&mut fixture, held.id, AnimationEdit::SetClock(clock))?;
         let data = fixture.authoring.snapshot().map_err(|_| "no snapshot")?;
         // An editor that does not know the record does not open the document.
-        assert_eq!(data.schema() == SCHEMA_VERSION, clock == Clock::Physics);
+        assert_eq!(data.schema() == 20, clock == Clock::Physics);
         let text = encode(&data).map_err(|error| error.problem.message())?;
         assert_eq!(text.contains("clock physics"), clock == Clock::Physics);
         let data = decode(&text).map_err(|error| error.problem.message())?;

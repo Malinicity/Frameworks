@@ -32,13 +32,14 @@ pub use admission::{SymbolError, valid_identifier};
 pub use classes::unqualified;
 pub use content::{
     ACTS, Act, ActPart, Answer, AskPart, Beat, CHECKS, CellError, CellFault, Check, Clock, Content,
-    ContentError, Curve, Dialogue, Field, Held, Key, Lanes, LineMark, MAX_ASKED, MAX_BEATS,
-    MAX_KEYS, MAX_LANES, MAX_LINE, MAX_OFFERS, MAX_PATH_TASKS, MAX_QUEUED_ACTIONS, MAX_ROWS,
-    MAX_STATE_RULES, MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES, MAX_TRACKS, MAX_TREE_DEPTH,
-    MAX_TREE_VARIABLES, Offer, PICKS_OF_CHILD, PRIORITIES, Part, REMOVED, Row, RulePriority,
-    SCORES, STATES, StateTree, TAG_ASKS, Table, TagAsk, TagGroup, Then, Timeline, Track, TrackSort,
-    TreeField, TreeLink, TreeNeed, TreePick, TreeRule, TreeScore, TreeState, TreeTask, TreeUse,
-    TreeValue, TreeVariable, TreeWhen, VARIABLE_KINDS, VariablePart, WHENS, Weight, is_row_name,
+    ContentError, Curve, Dialogue, Field, Gate, Held, Key, Lanes, LineMark, MAX_ASKED, MAX_BEATS,
+    MAX_CHECKS, MAX_KEYS, MAX_LANES, MAX_LINE, MAX_OFFERS, MAX_PATH_TASKS, MAX_QUEUED_ACTIONS,
+    MAX_ROWS, MAX_STATE_RULES, MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES, MAX_TRACKS,
+    MAX_TREE_DEPTH, MAX_TREE_VARIABLES, Offer, PICKS_OF_CHILD, PRIORITIES, Part, REMOVED, Row,
+    RulePriority, SCORES, STATES, StateTree, TAG_ASKS, Table, TagAsk, TagGroup, Then, Timeline,
+    Track, TrackSort, TreeField, TreeLink, TreeNeed, TreePick, TreeRule, TreeScore, TreeState,
+    TreeTask, TreeUse, TreeValue, TreeVariable, TreeWhen, VARIABLE_KINDS, VariablePart, WHENS,
+    Weight, is_row_name,
 };
 pub use content::{
     Animation, AnimationCondition, AnimationCurve, AnimationEdit, AnimationError, AnimationFault,

@@ -8,7 +8,6 @@
 
 use crate::report::report;
 use crate::{AbilitySystemComponent, library, with_world};
-use gas_core::effects::ApplicationStatus;
 use gas_core::identity::EntityId;
 use gas_core::library::Library;
 use gas_core::signals::{CueParams, EventData};
@@ -17,11 +16,13 @@ use gas_core::world::{ActivationContext, RemovalPolicy, World};
 use godot::prelude::*;
 use std::rc::Rc;
 
+mod apply;
 mod cooldowns;
 mod grants;
 mod names;
 mod net;
 mod save;
+mod timing;
 
 pub(crate) use names::{Names, attribute_name, failure_name, tag_name};
 
@@ -54,24 +55,6 @@ fn on_entity(
             false
         }
     }
-}
-
-fn apply(
-    world: &mut World,
-    library: &Library,
-    from: EntityId,
-    to: EntityId,
-    (name, level): (&StringName, f64),
-) -> bool {
-    let Some(definition) = names::effect(library, name) else {
-        report(&["GAS_Core: no effect is named ", &name.to_string()]);
-        return false;
-    };
-    let mut spec = world.make_spec(Some(from), &definition, level);
-    matches!(
-        world.apply_spec_to_target(from, &mut spec, to).status,
-        ApplicationStatus::Success
-    )
 }
 
 #[godot_api(secondary)]
@@ -129,37 +112,6 @@ impl AbilitySystemComponent {
                 return false;
             };
             world.set_base(entity, id, value).is_ok()
-        })
-    }
-
-    /// Applies an effect of the library to this entity, as its own source.
-    #[func]
-    pub fn apply_effect(&self, name: StringName, level: f64) -> bool {
-        on_entity(self, |world, library, entity| {
-            apply(world, library, entity, entity, (&name, level))
-        })
-    }
-
-    /// Applies an effect of the library to another entity, with this one as its source.
-    #[func]
-    pub fn apply_effect_to(
-        &self,
-        target: Gd<AbilitySystemComponent>,
-        name: StringName,
-        level: f64,
-    ) -> bool {
-        // The target may be this very component, already borrowed by the call.
-        let to = if target.instance_id() == self.to_gd().instance_id() {
-            self.entity()
-        } else {
-            target.bind().entity()
-        };
-        let Some(to) = to else {
-            report(&["GAS_Core: the target component is not ready."]);
-            return false;
-        };
-        on_entity(self, |world, library, entity| {
-            apply(world, library, entity, to, (&name, level))
         })
     }
 
@@ -279,14 +231,7 @@ impl AbilitySystemComponent {
         magnitude: f64,
         target: Gd<AbilitySystemComponent>,
     ) -> bool {
-        // The target may be this very component, already borrowed by the call.
-        let about = if target.instance_id() == self.to_gd().instance_id() {
-            self.entity()
-        } else {
-            target.bind().entity()
-        };
-        let Some(about) = about else {
-            report(&["GAS_Core: the target component is not ready."]);
+        let Some(about) = self.entity_of(&target) else {
             return false;
         };
         on_entity(self, |world, _, entity| {
@@ -314,6 +259,20 @@ impl AbilitySystemComponent {
 }
 
 impl AbilitySystemComponent {
+    /// The entity of `target`, said to be missing when it is not ready.
+    fn entity_of(&self, target: &Gd<AbilitySystemComponent>) -> Option<EntityId> {
+        // The target may be this very component, already borrowed by the call.
+        let of = if target.instance_id() == self.to_gd().instance_id() {
+            self.entity()
+        } else {
+            target.bind().entity()
+        };
+        if of.is_none() {
+            report(&["GAS_Core: the target component is not ready."]);
+        }
+        of
+    }
+
     fn reading(&self, name: &StringName, base: bool) -> f64 {
         let mut value = 0.0;
         on_entity(self, |world, library, entity| {

@@ -5,7 +5,7 @@ use super::support::{Fixture, Made, Outcome, port};
 use compiler::{Input, Origin, compile};
 use visual::authoring::{Refactor, Usage, Use};
 use visual::catalog::{Availability, Catalog, Entry, Form, Owner, Parameter, Slot, Type};
-use visual::graph::{DataType, Literal, Pin, Position};
+use visual::graph::{DataType, Kind, Literal, Pin, Position, Service};
 use visual::semantic::{Holding, NativeSort, Passing, Receiver};
 
 fn class(name: &str, sort: NativeSort, lineage: &[&str]) -> Owner {
@@ -162,5 +162,39 @@ fn a_function_of_any_number_of_arguments_of_an_extension_class_is_called() -> Ou
     let text = calls(member("gather", Receiver::Instance, true))?;
     assert!(text.contains("support::invoke("), "{text}");
     assert!(text.contains("\"gather\", &["), "{text}");
+    Ok(())
+}
+
+/// The binding has no type for a class of an extension, so the engine is asked
+/// for one by name, and nothing of the sort runs while the editor constructs.
+#[test]
+fn an_object_of_an_extension_class_is_asked_of_the_engine_by_its_name() -> Outcome {
+    let catalog = read(Some(&["Node"])).ok_or("not well formed")?;
+    for name in ["work", "Construction"] {
+        let mut fixture = Fixture::new(83)?;
+        let offer = catalog.offer_class("Enemy").ok_or("it cannot be used")?;
+        let enemy = fixture.declare(&Refactor::Take(Box::new(offer)))?;
+        let offer = catalog.offer_class("Node").ok_or("no class")?;
+        let node = fixture.declare(&Refactor::Take(Box::new(offer)))?;
+        let class = fixture.class("Maker")?;
+        fixture.commit(&Refactor::Reparent {
+            class,
+            base: Some(node),
+        })?;
+        let work = fixture.method(class, name, Vec::new(), Vec::new())?;
+        let made = Kind::Service(Service::Create, Some(enemy));
+        let made = fixture.place_in(work.graph, made)?;
+        fixture.connect_in(work.graph, (work.entry, Pin::Next), (made, Pin::Enter))?;
+        let compiled = compile(&Input::capture(&fixture.authoring, |_| None)?);
+        if name == "Construction" {
+            let told = compiled.err().ok_or("the construction was admitted")?;
+            let first = told.all().first().ok_or("no refusal")?;
+            assert_eq!(first.reason.id(), "FC0025", "{told}");
+            continue;
+        }
+        let files = compiled?.files;
+        let asked = "support::made::<godot::classes::Node>(\"Enemy\", ";
+        assert!(files.iter().any(|file| file.text.contains(asked)));
+    }
     Ok(())
 }

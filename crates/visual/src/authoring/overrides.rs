@@ -242,6 +242,36 @@ impl Authoring {
         Ok(())
     }
 
+    /// Give `own` the inputs, outputs and purity `stated` now has. A port keeps
+    /// its identity by its name, so what is wired to it stays.
+    pub(super) fn conform(
+        draft: &mut Draft,
+        own: SymbolId,
+        stated: SymbolId,
+    ) -> Result<(), StructureError> {
+        let signature = draft.symbols.signature(stated);
+        let mut signature = signature.ok_or(StructureError::IncompatibleOverride)?;
+        let current = draft.symbols.function(own);
+        let current = current.ok_or(StructureError::MissingSymbol)?;
+        let inputs = (&mut signature.inputs, current.inputs.clone());
+        let outputs = (&mut signature.outputs, current.outputs.clone());
+        for (ports, before) in [inputs, outputs] {
+            for port in ports {
+                port.id = match before.iter().find(|held| held.name == port.name) {
+                    Some(held) => held.id,
+                    None => draft.allocate()?,
+                };
+            }
+        }
+        let mut functions = draft.symbols.functions.iter_mut();
+        let function = functions.find(|held| held.id == own);
+        let function = function.ok_or(StructureError::MissingSymbol)?;
+        function.inputs = signature.inputs;
+        function.outputs = signature.outputs;
+        function.purity = signature.purity;
+        Ok(())
+    }
+
     /// The functions that `function` could be declared to override, each with
     /// the name it is offered under.
     pub fn override_targets(&self, function: SymbolId) -> Vec<(SymbolId, String)> {

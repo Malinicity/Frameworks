@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::iter::successors;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use support::{Made, Outcome};
 
 const COMPILER: &str = "rustc";
@@ -42,13 +42,20 @@ fn compilers() -> Made<BTreeSet<u32>> {
 #[test]
 fn cancelling_a_build_that_is_compiling_leaves_no_compiler_running() -> Outcome {
     let mut program = generated()?;
-    // A source of its own, so that Cargo has something to compile.
+    // Work of its own on every run: a build the store already holds would be handed
+    // back, and a small change compiles incrementally before it can be seen at work.
+    let run = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     let file = program
         .files
         .iter_mut()
         .find(|item| item.path.ends_with("functions.rs"))
         .ok_or("no functions file")?;
-    file.text.push_str("\n// cancelled while compiling\n");
+    let slow = [
+        "\n#[allow(dead_code, long_running_const_eval)]\nconst CANCELLED_WHILE_COMPILING: u128 = {\n    let mut at: u128 = ",
+        &run.to_string(),
+        ";\n    let mut left = 40_000_000u32;\n    while left > 0 {\n        at = at.wrapping_add(1);\n        left -= 1;\n    }\n    at\n};\n",
+    ];
+    file.text.push_str(&slow.concat());
     let store = Store::open(&repository().join("target/game-store-debug"))?;
     let cancel = AtomicBool::new(false);
     let mut seen = BTreeSet::new();

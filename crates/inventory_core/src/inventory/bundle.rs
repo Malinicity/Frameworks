@@ -12,7 +12,7 @@ pub struct Need {
 }
 
 impl Inventory {
-    fn take_units(&mut self, need: Need) -> Result<(), InventoryError> {
+    pub(crate) fn take_units(&mut self, need: Need) -> Result<(), InventoryError> {
         if need.count == 0 {
             return Err(InventoryError::BadCount);
         }

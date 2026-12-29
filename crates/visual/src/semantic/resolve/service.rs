@@ -49,12 +49,19 @@ impl Symbols {
         of.is_some_and(is_one)
     }
 
-    /// Whether there are objects of the class and not only of its heirs.
+    /// Whether there are objects of the class and not only of its heirs. A
+    /// class of another extension is one; whether the engine can instantiate
+    /// it is asked when the node runs.
     fn is_made(&self, class: SymbolId) -> bool {
         let own = self.class(class);
         let own = own.is_none_or(|held| held.sort == ClassSort::Concrete);
         let native = self.native(class);
-        own && native.is_none_or(|held| held.sort == NativeSort::Class) && self.is_class(class)
+        let made = native.is_none_or(|held| match held.sort {
+            NativeSort::Class => true,
+            NativeSort::Script { .. } => !held.is_scripting(),
+            NativeSort::Singleton | NativeSort::Builtin | NativeSort::Utility => false,
+        });
+        own && made && self.is_class(class)
     }
 
     /// The type of a part, or nothing for one that says what class a node

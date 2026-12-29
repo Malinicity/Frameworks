@@ -26,6 +26,11 @@ fn area(side: f32, cell: (u8, u8), size: (u8, u8)) -> Rect2 {
     Rect2::new(pair(cell), pair(size))
 }
 
+/// The frame an item of `size` cells from `cell` is drawn in.
+pub(super) fn frame(side: f32, cell: (u8, u8), size: (u8, u8)) -> Rect2 {
+    area(side, cell, size).grow(-2.0)
+}
+
 impl ItemGrid {
     fn color(&self, Themed(name, fallback): &Themed) -> Color {
         if self.base().has_theme_color(name) {
@@ -110,7 +115,7 @@ impl ItemGrid {
             let (Some(at), Some(size)) = (item.at, inventory.footprint(id)) else {
                 continue;
             };
-            let rect = area(side, (at.x, at.y), size).grow(-2.0);
+            let rect = frame(side, (at.x, at.y), size);
             self.base_mut().draw_rect(rect, fill);
             self.base_mut()
                 .draw_rect_ex(rect, border)

@@ -12,6 +12,7 @@
 use super::frames::FrameId;
 use super::function::{At, Builder};
 use crate::ir::{Atom, Block, BlockId, LocalId, Rvalue, Stmt, Term, Ty};
+use crate::limits::Bound;
 use crate::origin::SiteId;
 use crate::refusal::Refusal;
 use std::collections::{BTreeMap, BTreeSet};
@@ -154,7 +155,7 @@ impl Builder<'_, '_> {
         let (mut frame, mut node, mut pin) = (demand.frame, demand.node, demand.pin);
         loop {
             let paid = self.budget.visits.take(1);
-            self.paid(paid)?;
+            self.paid(paid, Bound::Visits)?;
             let wired = self.view(frame)?.source.get(&(node, pin)).copied();
             let Some((from, out)) = wired else {
                 return Ok(None);
@@ -361,7 +362,7 @@ impl Builder<'_, '_> {
     /// A copy of what is at hand, paid for by the entry.
     pub(super) fn copy_memo(&mut self) -> Result<Memo, Refusal> {
         let paid = self.budget.visits.take(self.memo.len());
-        self.paid(paid)?;
+        self.paid(paid, Bound::Visits)?;
         Ok(self.memo.clone())
     }
 
@@ -371,7 +372,7 @@ impl Builder<'_, '_> {
             return Ok(());
         }
         let paid = self.shared.charge_resets(&mut self.budget.statements);
-        self.paid(paid)?;
+        self.paid(paid, Bound::Visits)?;
         let mut stmts: Vec<Stmt> = std::mem::take(&mut self.shared.made)
             .into_iter()
             .map(|(dst, held)| Stmt::Assign {

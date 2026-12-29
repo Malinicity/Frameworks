@@ -249,7 +249,7 @@ Use `crates/states_godot/src/{lib,runner,probe}.rs` as the initial split. Keep o
 
 For query users, the existing game update drives the physics boundary. Disable automatic advancement on those runners. Deliver completed answers, advance trees in stable owner and authored runner order, then spend the shared query budget once. New answers are visible at the next boundary. A request submitted during a tree tick cannot complete back into that tick. The game owns this ordering through its existing update call. The service never starts a timer, thread or second main loop. Disconnection, scene exit, destruction and reload converge on the same cleanup path. Emit only connected signals after releasing mutable guards.
 
-**Status.** A runner whose tree runs a query is driven by the physics clock, otherwise by the process clock; with `auto_tick` off the game calls `tick_tree`. Query users keep automatic advancement: the first runner to advance in a physics frame spends the shared budget (§6.4), not an ordering made by the game's own update. From outside the tree the operations are `request_query`, `query_answer`, `query_points` and `cancel_query`; there is no separate take.
+**Status.** A runner whose tree runs a query, or whose `process_callback` is `Physics`, is driven by the physics clock, otherwise by the process clock; with `auto_tick` off the game calls `tick_tree`. Query users keep automatic advancement: the first runner to advance in a physics frame spends the shared budget (§6.4), not an ordering made by the game's own update. From outside the tree the operations are `request_query`, `query_answer`, `query_points` and `cancel_query`; there is no separate take.
 
 | Public capability | Required visual operation and observable result |
 |---|---|

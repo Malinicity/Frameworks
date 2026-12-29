@@ -27,6 +27,7 @@ mod stack_index;
 mod stacking;
 pub mod standard;
 mod targeting;
+mod whole;
 
 pub use ability::{
     Ability, AbilityCx, AbilityDefinition, AbilityFactory, AbilityReading, AbilitySet,
@@ -47,6 +48,7 @@ pub use notice::{CuePhase, Listener, ListenerId, Notice};
 pub use persist::{Derived, MAX_SNAPSHOT, RestoreError, SaveError};
 pub use room::Room;
 pub use scope::{ScopeChange, ScopeHold, ScopeRefusal, ScopeSet, holdable};
+pub use whole::{WholeWrite, WholeWritten};
 
 use crate::attributes::{AttributeError, Attributes, Mutation};
 use crate::effects::{

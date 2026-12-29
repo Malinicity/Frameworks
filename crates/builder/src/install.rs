@@ -6,6 +6,7 @@
 
 mod formats;
 mod list;
+mod prune;
 mod transaction;
 
 use crate::held;
@@ -226,7 +227,8 @@ pub fn discard(dir: &Path) -> io::Result<()> {
 /// extension at it, as one recoverable change. Returns the installed library.
 ///
 /// The library goes into a directory of its own named by its content, so an
-/// engine that has an earlier one open keeps it. A project the installer did
+/// engine that has an earlier one open keeps it; older ones that nothing names
+/// are then removed. A project the installer did
 /// not set up, or that someone else changed, is refused and left as it was.
 pub fn install(generation: &Generation, project: &Path) -> io::Result<PathBuf> {
     install_with(generation, project, &|_| Ok(()))
@@ -381,6 +383,10 @@ fn publish_locked(
     target.publish(&mut record, &library, &bytes, after)?;
     // Nothing kept the selected project as it was while its files were written.
     drop(own.map(Project::pin).transpose()?);
+    // The installation is made: what could not be removed changes nothing of it.
+    if let Err(error) = prune::prune(&project) {
+        prune::tell(&error);
+    }
     // Spelled from the path the caller gave, without the canonical prefix.
     Ok(Installed {
         descriptor: record.descriptor().into_bytes(),

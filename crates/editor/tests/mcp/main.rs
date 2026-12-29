@@ -44,7 +44,7 @@ const WRITES: [&str; 12] = [
     "run_tool",
 ];
 /// What was added after them, in the order of the list.
-const LATER: [&str; 13] = [
+const LATER: [&str; 14] = [
     "run_game",
     "debug_game",
     "sync_catalog",
@@ -57,6 +57,7 @@ const LATER: [&str; 13] = [
     "read_drafts",
     "inspect_scene",
     "compose_scene",
+    "create_scene",
     "undo_scene",
 ];
 /// The ones of those that only read.

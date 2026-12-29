@@ -3,7 +3,8 @@
 
 use crate::drive::{frame, junk, listen, refusal, tick};
 use crate::{active, check, replaced, written};
-use godot::classes::Node;
+use godot::classes::{Engine, Node};
+use godot::obj::Singleton;
 use godot::prelude::*;
 use states_core::{
     Board, Compiled, Duty, Facts, Failed, Level, Move, Priority, Reads, Selection, StateId,
@@ -147,6 +148,7 @@ pub(crate) fn install() {
 pub(crate) async fn drive(root: &Gd<Node>) -> bool {
     let mut held = cancelled(root);
     held &= once_a_frame(root).await;
+    held &= every_physics_step(root).await;
     held &= waited(root).await;
     held &= doomed(root).await;
     held &= stopped_by_a_listener(root);
@@ -184,6 +186,34 @@ async fn once_a_frame(root: &Gd<Node>) -> bool {
     let next = guard.bind_mut().tick_tree(0.1);
     guard.bind_mut().stop();
     check("one_frame_advances_a_tree_once", first && !second && next)
+}
+
+/// On the physics clock a tree advances once in every physics step, also in
+/// those that share a drawn frame.
+async fn every_physics_step(root: &Gd<Node>) -> bool {
+    let mut watch = runner(root, "Watch");
+    watch.set("process_callback", &1.to_variant());
+    watch.bind_mut().start();
+    let mut engine = Engine::singleton();
+    let ticks = engine.get_physics_ticks_per_second();
+    engine.set_physics_ticks_per_second(ticks * 4);
+    let tree = root.get_tree();
+    frame(root).await;
+    frame(root).await;
+    tree.signals().physics_frame().to_future().await;
+    let drawn = engine.get_process_frames();
+    let first = watch.bind_mut().tick_tree(0.1);
+    let again = watch.bind_mut().tick_tree(0.1);
+    tree.signals().physics_frame().to_future().await;
+    let next = watch.bind_mut().tick_tree(0.1);
+    let shared = engine.get_process_frames() == drawn;
+    engine.set_physics_ticks_per_second(ticks);
+    watch.bind_mut().stop();
+    watch.set("process_callback", &0.to_variant());
+    check(
+        "a_tree_on_the_physics_clock_advances_every_physics_step",
+        shared && first && !again && next,
+    )
 }
 
 /// A task the tree does itself by waiting.

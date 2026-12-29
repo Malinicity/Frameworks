@@ -250,11 +250,16 @@ impl Held {
                     let place = RowPlace::Beat(at);
                     match beat {
                         Beat::Do { act: held, .. } => act(place, held, visit)?,
-                        Beat::Branch { check: held, .. } => check(place, held, visit)?,
+                        Beat::Branch { checks, .. } => {
+                            for held in checks {
+                                check(place, held, visit)?;
+                            }
+                        }
                         Beat::Offer { options } => {
                             for offer in options {
-                                check(place, &mut offer.shown, visit)?;
-                                check(place, &mut offer.usable, visit)?;
+                                for held in offer.shown.iter_mut().chain(&mut offer.usable) {
+                                    check(place, held, visit)?;
+                                }
                             }
                         }
                         // The key of an event waited for is the game's, not a row.

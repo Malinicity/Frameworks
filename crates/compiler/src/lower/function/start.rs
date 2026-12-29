@@ -4,6 +4,7 @@
 use super::{At, Builder, Start};
 use crate::aid::Aid;
 use crate::ir::{Atom, Block, BlockId, Function, Role, Stmt, Term, Ty, Variant};
+use crate::limits::Bound;
 use crate::lower::frames::Frames;
 use crate::lower::rest::RestId;
 use crate::origin::{Origin, SiteId};
@@ -30,7 +31,8 @@ fn built(
             block.stmts.push(serve(Aid::Built));
         }
     }
-    let id = u32::try_from(blocks.len()).map_err(|_| Refusal::new(Reason::TooLarge))?;
+    let id =
+        u32::try_from(blocks.len()).map_err(|_| Refusal::new(Reason::TooLarge(Bound::Blocks)))?;
     blocks.push(Block {
         stmts: Vec::from([serve(Aid::Rebuild)]),
         term: Term::Goto(begin),

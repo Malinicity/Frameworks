@@ -102,6 +102,18 @@ pub(super) fn described(edit: &SceneEdit) -> String {
         ]
         .concat(),
         SceneEdit::Reset { node, property } => ["Reset ", property, " of ", named(node)].concat(),
+        SceneEdit::MakeUnique { node, property } => {
+            ["Make ", property, " of ", named(node), " unique"].concat()
+        }
+        SceneEdit::CopyProperty {
+            from,
+            node,
+            property,
+        } => ["Copy ", property, " of ", named(from), " to ", named(node)].concat(),
+        SceneEdit::Cells { node, cells } => {
+            let count = cells.len().to_string();
+            ["Paint ", &count, " cells of ", named(node)].concat()
+        }
     }
 }
 
@@ -113,8 +125,17 @@ pub(super) fn valued(value: &PropertyValue) -> String {
         PropertyValue::Float(held) => held.to_string(),
         PropertyValue::Text(held) => ["“", held, "”"].concat(),
         PropertyValue::Numbers(held) => listed(held),
+        PropertyValue::Texts(held) => {
+            let held: Vec<String> = held.iter().map(|held| ["“", held, "”"].concat()).collect();
+            held.join(", ")
+        }
         PropertyValue::Resource(path) => path.clone(),
+        PropertyValue::New(class) => ["a new ", class].concat(),
         PropertyValue::Node(node) => ["the node ", named(node)].concat(),
+        PropertyValue::Nodes(nodes) => {
+            let nodes: Vec<&str> = nodes.iter().map(|node| named(node)).collect();
+            ["the nodes ", &nodes.join(", ")].concat()
+        }
         PropertyValue::Nothing => String::from("nothing"),
     }
 }

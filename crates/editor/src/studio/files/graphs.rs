@@ -183,9 +183,15 @@ impl Studio {
             return Task::none();
         };
         let owner = document.authoring().symbols().function_of(tab.graph());
-        if let Some(function) = owner {
+        if let Some(id) = owner.map(|function| function.id) {
             // A body leaves with its function and every call to it.
-            let refactor = visual::authoring::Refactor::DeleteFunction(function.id);
+            let refactor = visual::authoring::Refactor::DeleteFunction(id);
+            if self.kept_by_uses(tab.document(), &refactor) {
+                return iced::widget::operation::focus(super::NO_FIELD_ID);
+            }
+            let Some(document) = self.workspace.get(tab.document()) else {
+                return Task::none();
+            };
             match document.plan(&refactor) {
                 Ok(plan) => self.files.ask(Dialog::Impact {
                     key: tab.document(),

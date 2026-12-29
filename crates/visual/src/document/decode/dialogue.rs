@@ -6,7 +6,8 @@ use super::symbols::identity;
 use super::{admit, reserve};
 use crate::graph::SymbolId;
 use crate::semantic::{
-    Act, Beat, Check, Content, Dialogue, Held, MAX_BEATS, MAX_OFFERS, Offer, RowRef, Symbols, Then,
+    Act, Beat, Check, Content, Dialogue, Held, MAX_BEATS, MAX_CHECKS, MAX_OFFERS, Offer, RowRef,
+    Symbols, Then,
 };
 
 pub(super) fn dialogue(
@@ -73,7 +74,7 @@ fn beat(word: &str, line: &mut Line<'_>, lines: &mut Lines<'_>) -> Result<Beat, 
             then: then(line)?,
         },
         "branch" => Beat::Branch {
-            check: check(line)?,
+            checks: checks(line)?,
             then: then(line)?,
             otherwise: then(line)?,
         },
@@ -106,7 +107,7 @@ fn offers(count: usize, lines: &mut Lines<'_>) -> Result<Beat, FormatError> {
             "disabled" => Some(line.text()?.into_boxed_str()),
             _ => return Err(line.fail(Problem::Malformed)),
         };
-        let (shown, usable) = (check(&mut line)?, check(&mut line)?);
+        let (shown, usable) = (checks(&mut line)?, checks(&mut line)?);
         let then = then(&mut line)?;
         line.finish()?;
         options.push(Offer {
@@ -141,8 +142,27 @@ fn then(line: &mut Line<'_>) -> Result<Then, FormatError> {
     }
 }
 
+/// The conditions of an answer or a branch: one as it has always been written, or `all`
+/// and how many, then each of them.
+fn checks(line: &mut Line<'_>) -> Result<Vec<Check>, FormatError> {
+    let word = line.word()?;
+    if word != "all" {
+        return Ok(vec![asked(word, line)?]);
+    }
+    let count: usize = line.parse()?;
+    if !(2..=MAX_CHECKS).contains(&count) {
+        return Err(line.fail(Problem::Malformed));
+    }
+    (0..count).map(|_| check(line)).collect()
+}
+
 pub(super) fn check(line: &mut Line<'_>) -> Result<Check, FormatError> {
     let word = line.word()?;
+    asked(word, line)
+}
+
+/// The condition that starts with `word`.
+fn asked(word: &str, line: &mut Line<'_>) -> Result<Check, FormatError> {
     let malformed = line.fail(Problem::Malformed);
     if Check::make(word, RowRef::Number(0), 0).ok_or(malformed)? == Check::Always {
         return Ok(Check::Always);

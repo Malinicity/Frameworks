@@ -28,6 +28,8 @@ pub(super) enum Kind {
     References,
     /// Lines of text.
     Lines,
+    /// How Godot shows a member of a class, or `null` to stop showing it.
+    ExportOrNull,
     /// The ports of one side of a signature.
     Ports,
     Edits,
@@ -37,6 +39,8 @@ pub(super) enum Kind {
     Target,
     /// The documents one set of edits changes.
     Documents,
+    /// The documents that a new name reaches besides those edited.
+    Follows,
     /// The nodes a debug session stops at.
     Breakpoints,
     /// What is done after each stop.
@@ -53,6 +57,8 @@ pub(super) enum Kind {
     Vector(usize),
     /// What `set_property` gives a property: its type and, but for nothing, its value.
     SceneValue,
+    /// Cells of a `TileMapLayer`, each a short list of whole numbers.
+    Cells,
     /// Whatever the type beside it says.
     Any,
     /// The edits of a scene.
@@ -156,7 +162,8 @@ const VALUE: [Param; 2] = [
     needed(
         "type",
         Kind::OneOf(&[
-            "bool", "int", "float", "text", "numbers", "resource", "node", "nothing",
+            "bool", "int", "float", "text", "texts", "numbers", "resource", "new", "node", "nodes",
+            "nothing",
         ]),
     ),
     optional("value", Kind::Any),
@@ -203,11 +210,53 @@ const EVENT: [Param; 12] = [
     optional("label", Kind::Text),
 ];
 
+/// How the Inspector of Godot edits a member; which members it takes depends
+/// on `kind`.
+const HINT: [Param; 10] = [
+    needed(
+        "kind",
+        Kind::OneOf(&[
+            "none",
+            "range",
+            "multiline",
+            "file",
+            "folder",
+            "layers",
+            "flags",
+            "easing",
+        ]),
+    ),
+    optional("min", Kind::Decimal),
+    optional("max", Kind::Decimal),
+    optional("step", Kind::Decimal),
+    optional("suffix", Kind::Text),
+    optional("below", Kind::Flag),
+    optional("above", Kind::Flag),
+    optional("filter", Kind::Text),
+    optional(
+        "layers",
+        Kind::OneOf(&[
+            "render_2d",
+            "physics_2d",
+            "navigation_2d",
+            "render_3d",
+            "physics_3d",
+            "navigation_3d",
+        ]),
+    ),
+    optional("names", Kind::Lines),
+];
+
 /// The edits of one document of a set.
 const DOCUMENT: [Param; 3] = [
     needed("path", Kind::Text),
     needed("revision", Kind::Revision),
     needed("edits", Kind::Edits),
+];
+
+const FOLLOWED: [Param; 2] = [
+    needed("path", Kind::Text),
+    needed("revision", Kind::Revision),
 ];
 
 fn counting(most: usize) -> Json {
@@ -239,6 +288,21 @@ fn edit(op: &str, creates: bool, params: &[Param], most: usize) -> Json {
         properties.push(("as", typed("string")));
     }
     Json::Object(closed(properties, &required))
+}
+
+fn exported(most: usize) -> Json {
+    let params = [
+        optional("name", Kind::Text),
+        optional("group", Kind::TextOrNull),
+        optional("subgroup", Kind::TextOrNull),
+        optional("help", Kind::Text),
+        optional("get", Kind::ReferenceOrNull),
+        optional("set", Kind::ReferenceOrNull),
+    ];
+    let (mut properties, required) = taking(&params, most);
+    properties.push(("hint", shape(&HINT, most)));
+    let held = Json::Object(closed(properties, &required));
+    object([("anyOf", Json::List(Vec::from([held, typed("null")])))])
 }
 
 fn schema(kind: Kind, most: usize) -> Json {
@@ -279,6 +343,7 @@ fn schema(kind: Kind, most: usize) -> Json {
         }
         Kind::References => list(schema(Kind::Reference, most)),
         Kind::Lines => list(typed("string")),
+        Kind::ExportOrNull => exported(most),
         Kind::Texts => object([
             ("type", text("object")),
             ("additionalProperties", typed("string")),
@@ -290,6 +355,7 @@ fn schema(kind: Kind, most: usize) -> Json {
         Kind::Capacities => shape(&CAPACITIES, most),
         Kind::Actions => list(shape(&ACTION, most)),
         Kind::Documents => some(shape(&DOCUMENT, most), most),
+        Kind::Follows => some(shape(&FOLLOWED, most), most),
         Kind::Breakpoints => some(shape(&BREAKPOINT, most), POINTS),
         Kind::Steps => object([
             ("type", text("array")),
@@ -303,6 +369,12 @@ fn schema(kind: Kind, most: usize) -> Json {
             ("items", typed("number")),
         ]),
         Kind::SceneValue => shape(&VALUE, most),
+        Kind::Cells => list(object([
+            ("type", text("array")),
+            ("items", typed("integer")),
+            ("minItems", number(5)),
+            ("maxItems", number(6)),
+        ])),
         Kind::Any => object([]),
         Kind::SceneEdits => {
             let each = SCENE_EDITS.iter();

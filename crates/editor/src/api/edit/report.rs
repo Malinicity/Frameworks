@@ -6,10 +6,11 @@ use super::super::check::judge;
 use super::super::contract::{DocumentStamp, Refusal, Revision, number, object, text};
 use super::super::project::Listed;
 use super::super::query::{count, graph_json, opened, pin_json, restore, symbol_json};
-use super::batch::Batch;
+use super::Prepared;
+use super::batch::Step;
 use crate::storage::Base;
 use builder::Json;
-use visual::authoring::Authoring;
+use visual::authoring::{Authoring, Impact};
 use visual::document::{
     Difference, DocumentData, DocumentId, Edited as Change, Subject, differences, encode,
 };
@@ -107,8 +108,8 @@ pub(super) fn outcome(
 }
 
 /// The identities the steps of a batch made, and what they took away.
-pub(super) fn batch(held: &Batch<'_>) -> [(String, Json); 2] {
-    let made = held.made.iter().map(|step| {
+pub(super) fn steps(made: &[Step], impact: Impact) -> [(String, Json); 2] {
+    let made = made.iter().map(|step| {
         let made = step.made;
         object([
             ("edit", count(step.edit)),
@@ -119,7 +120,6 @@ pub(super) fn batch(held: &Batch<'_>) -> [(String, Json); 2] {
             ("frame", made.frame.map_or(Json::Null, count)),
         ])
     });
-    let impact = held.impact;
     let amount = |held: usize| number(held as u64);
     let removes = object([
         ("nodes", amount(impact.nodes)),
@@ -138,6 +138,30 @@ pub(super) fn batch(held: &Batch<'_>) -> [(String, Json); 2] {
     ]
 }
 
+/// The edit that makes a document equal to `before` again, over the revision written.
+fn restoring(
+    path: &str,
+    revision: Revision,
+    before: &DocumentData,
+) -> Option<[(&'static str, Json); 3]> {
+    let held = encode(before).ok()?;
+    let restore = object([("op", text("restore")), ("document", Json::Text(held))]);
+    Some([
+        ("path", text(path)),
+        ("revision", revision.json()),
+        ("edits", Json::List(Vec::from([restore]))),
+    ])
+}
+
+/// The request of `verb`, `null` when it is too long to be asked.
+fn request(workspace: &Workspace, verb: &str, params: Json) -> Json {
+    let most = workspace.limits().request.saturating_sub(ENVELOPE);
+    if params.write().is_none_or(|held| held.len() > most) {
+        return Json::Null;
+    }
+    object([("verb", text(verb)), ("params", params)])
+}
+
 /// The request that takes an edit back: the document as it was, restored over
 /// the revision that was written. `null` when it is too long to be asked.
 pub(super) fn undo(
@@ -146,19 +170,25 @@ pub(super) fn undo(
     revision: Revision,
     before: &DocumentData,
 ) -> Json {
-    let Ok(held) = encode(before) else {
+    let Some([path, revision, edits]) = restoring(path, revision, before) else {
         return Json::Null;
     };
-    let restore = object([("op", text("restore")), ("document", Json::Text(held))]);
-    let params = object([
-        ("path", text(path)),
-        ("revision", revision.json()),
-        ("confirm", Json::Bool(true)),
-        ("edits", Json::List(Vec::from([restore]))),
-    ]);
-    let most = workspace.limits().request.saturating_sub(ENVELOPE);
-    if params.write().is_none_or(|held| held.len() > most) {
+    let params = object([path, revision, ("confirm", Json::Bool(true)), edits]);
+    request(workspace, "edit_document", params)
+}
+
+/// The one request that takes back every document that was written together.
+pub(super) fn undo_set(workspace: &Workspace, held: &[Prepared], written: &[Base]) -> Json {
+    let documents = held
+        .iter()
+        .zip(written)
+        .map(|(one, base)| restoring(&one.stamp.path, Revision(*base), &one.before).map(object));
+    let Some(documents) = documents.collect::<Option<Vec<_>>>() else {
         return Json::Null;
-    }
-    object([("verb", text("edit_document")), ("params", params)])
+    };
+    let params = object([
+        ("documents", Json::List(documents)),
+        ("confirm", Json::Bool(true)),
+    ]);
+    request(workspace, "edit_documents", params)
 }
