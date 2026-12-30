@@ -1,6 +1,7 @@
 //! The edits of a scene.
 
 use super::super::{SetRow, quote};
+use super::keys::Clip;
 use super::value::PropertyValue;
 
 /// One edit. A node is named by its place from the root of the scene, `.` for the root, as
@@ -25,6 +26,13 @@ pub enum SceneEdit {
     Rename {
         node: String,
         name: String,
+    },
+    /// Make a node one of another class where it stands, as Change Type does: its name,
+    /// children and groups stay, with every property and connection the new class accepts. What
+    /// it does not accept is said in the rows.
+    ChangeClass {
+        node: String,
+        class: String,
     },
     /// Put a node under another, as its last child. Its place relative to its parent is kept.
     Reparent {
@@ -71,8 +79,25 @@ pub enum SceneEdit {
         node: String,
         property: String,
     },
+    /// The nodes of an instance of an imported file become nodes of the scene, and every
+    /// resource they use is kept inside it.
+    MakeLocal {
+        node: String,
+    },
+    /// Every clip of the player at `from` is kept in the scene and added to the player `node`.
+    CopyAnimations {
+        from: String,
+        node: String,
+    },
+    /// Give a clip of the unnamed library of the player `node` another name.
+    RenameAnimation {
+        node: String,
+        animation: String,
+        name: String,
+    },
     /// Give a property of a node the value it has on the node `from`, as the Inspector's Copy
-    /// Value and Paste Value. A resource stays the one it is.
+    /// Value and Paste Value. A resource stays the one it is, but for one inside an imported
+    /// file, of which the scene keeps a copy.
     CopyProperty {
         from: String,
         node: String,
@@ -84,6 +109,15 @@ pub enum SceneEdit {
         node: String,
         cells: Vec<[i32; 6]>,
     },
+    /// Bake the navigation mesh of a `NavigationRegion3D` or `NavigationRegion2D` from the
+    /// nodes of the scene, as its own settings say, and keep it in the scene. An `outline`
+    /// replaces the outlines of a 2D region before it is baked.
+    BakeNavigation {
+        node: String,
+        outline: Option<Vec<[f64; 2]>>,
+    },
+    /// Key a clip on a player of this scene, as the Animation panel does.
+    Key(Clip),
 }
 
 /// What a row of a change of a node takes and puts, as the edit that makes it does.
@@ -143,6 +177,7 @@ impl SceneEdit {
             Self::Remove { node } => list("remove", &[node], &[]),
             Self::Rename { node, name } => list("rename", &[node, name], &[]),
             Self::Reparent { node, parent } => list("reparent", &[node, parent], &[]),
+            Self::ChangeClass { node, class } => list("change_class", &[node, class], &[]),
             Self::Reorder { node, index } => list("reorder", &[node], &[index.to_string()]),
             Self::Transform2D {
                 node,
@@ -176,6 +211,13 @@ impl SceneEdit {
             } => list("set", &[node, property], &[value.written()]),
             Self::Reset { node, property } => list("reset", &[node, property], &[]),
             Self::MakeUnique { node, property } => list("make_unique", &[node, property], &[]),
+            Self::MakeLocal { node } => list("make_local", &[node], &[]),
+            Self::CopyAnimations { from, node } => list("copy_animations", &[from, node], &[]),
+            Self::RenameAnimation {
+                node,
+                animation,
+                name,
+            } => list("rename_animation", &[node, animation, name], &[]),
             Self::CopyProperty {
                 from,
                 node,
@@ -189,6 +231,18 @@ impl SceneEdit {
                 let cells = ["[", &cells.join(","), "]"].concat();
                 list("cells", &[node], &[cells])
             }
+            Self::BakeNavigation { node, outline } => {
+                let points = outline.as_ref().map_or_else(
+                    || numbers(None),
+                    |held| {
+                        let points: Vec<String> =
+                            held.iter().map(|point| numbers(Some(&point[..]))).collect();
+                        ["[", &points.join(","), "]"].concat()
+                    },
+                );
+                list("bake_navigation", &[node], &[points])
+            }
+            Self::Key(clip) => clip.written(),
         }
     }
 
@@ -217,6 +271,11 @@ impl SceneEdit {
                 (node, held.all(|held| finite(held)))
             }
             Self::Set { node, value, .. } => (node, value.finite()),
+            Self::BakeNavigation { node, outline } => {
+                let mut held = outline.iter().flatten();
+                (node, held.all(|held| finite(held)))
+            }
+            Self::Key(clip) => (&clip.player, clip.finite()),
             _ => return None,
         };
         (!all).then_some(node)
@@ -229,7 +288,8 @@ impl SceneEdit {
             Self::Add { parent, name, .. } | Self::Instance { parent, name, .. } => {
                 vec![child(parent, name)]
             }
-            Self::Remove { node } => vec![node.clone()],
+            // What another scene overrides on the node could be lost without a word.
+            Self::Remove { node } | Self::ChangeClass { node, .. } => vec![node.clone()],
             Self::Rename { node, name } => {
                 let parent = node.rsplit_once('/').map_or(".", |(parent, _)| parent);
                 let renamed = child(parent, name);
@@ -254,8 +314,13 @@ impl SceneEdit {
             | Self::Set { .. }
             | Self::Reset { .. }
             | Self::MakeUnique { .. }
+            | Self::MakeLocal { .. }
+            | Self::CopyAnimations { .. }
+            | Self::RenameAnimation { .. }
             | Self::CopyProperty { .. }
-            | Self::Cells { .. } => Vec::new(),
+            | Self::Cells { .. }
+            | Self::BakeNavigation { .. }
+            | Self::Key(_) => Vec::new(),
         }
     }
 }

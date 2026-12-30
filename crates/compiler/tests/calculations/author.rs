@@ -123,7 +123,33 @@ pub fn functions(fixture: &mut Fixture) -> Outcome {
     let nothing = broken.of(Kind::Multiply, attack, none)?;
     let amount = broken.of(Kind::Divide, attack, nothing)?;
     broken.gives(&[amount])?;
-    Ok(())
+    tagged(fixture)
+}
+
+/// `blow` takes 5 health, 10 more from a target with the tag and 1 more from a
+/// source with it, and marks a target that lacks it. Its rolls weigh nothing.
+fn tagged(fixture: &mut Fixture) -> Outcome {
+    let inputs = [
+        ("SourceTag_Damage_Bonus", 0.0),
+        ("TargetTag_Damage_Bonus", 0.0),
+        ("Roll", 0.0),
+        ("Roll_Block", 0.0),
+    ];
+    let mut blow = Body::pure(fixture, "blow", &inputs, &["Health", "Apply_Marked"])?;
+    let (source, target) = (blow.input(0)?, blow.input(1)?);
+    let (first, second) = (blow.input(2)?, blow.input(3)?);
+    let ten = blow.number(-10.0)?;
+    let extra = blow.of(Kind::Multiply, target, ten)?;
+    let five = blow.number(-5.0)?;
+    let taken = blow.of(Kind::Add, five, extra)?;
+    let taken = blow.of(Kind::Subtract, taken, source)?;
+    let rolls = blow.of(Kind::Add, first, second)?;
+    let zero = blow.number(0.0)?;
+    let weightless = blow.of(Kind::Multiply, rolls, zero)?;
+    let health = blow.of(Kind::Add, taken, weightless)?;
+    let one = blow.number(1.0)?;
+    let mark = blow.of(Kind::Subtract, one, target)?;
+    blow.gives(&[health, mark])
 }
 
 /// What a test changes of the tables before they are declared.
@@ -189,6 +215,11 @@ pub fn tables(authoring: &Authoring, named: &Named<'_>) -> Made<Authoring> {
             ("Buff", vec![("Policy", whole(2))]),
             ("Drain", drain),
             ("Broken", vec![]),
+            ("Blow", vec![("Execution", text("blow"))]),
+            (
+                "Marked",
+                vec![("Policy", whole(2)), ("Grants", text("Damage.Bonus"))],
+            ),
         ],
     );
     let mut strike = vec![

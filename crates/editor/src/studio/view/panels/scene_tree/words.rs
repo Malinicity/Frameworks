@@ -17,6 +17,7 @@ pub(super) fn node_label(node: &Node) -> String {
         Origin::Instance(scene) if root => ["  · inherits ", scene].concat(),
         Origin::Instance(scene) => ["  · instance of ", scene].concat(),
         Origin::Within => String::from("  · from an instanced scene"),
+        Origin::Inherited(scene) => ["  · inherited from ", scene].concat(),
     };
     [name, &class, &mark].concat()
 }
@@ -53,6 +54,9 @@ pub(super) fn described(edit: &SceneEdit) -> String {
         } => ["Instance ", scene, " as “", name, "” under ", named(parent)].concat(),
         SceneEdit::Remove { node } => ["Delete ", named(node)].concat(),
         SceneEdit::Rename { node, name } => ["Rename ", named(node), " to “", name, "”"].concat(),
+        SceneEdit::ChangeClass { node, class } => {
+            ["Change type of ", named(node), " to ", class].concat()
+        }
         SceneEdit::Reparent { node, parent } => {
             ["Move ", named(node), " under ", named(parent)].concat()
         }
@@ -105,15 +109,34 @@ pub(super) fn described(edit: &SceneEdit) -> String {
         SceneEdit::MakeUnique { node, property } => {
             ["Make ", property, " of ", named(node), " unique"].concat()
         }
+        SceneEdit::MakeLocal { node } => ["Make ", named(node), " local"].concat(),
+        SceneEdit::CopyAnimations { from, node } => {
+            ["Copy the clips of ", named(from), " to ", named(node)].concat()
+        }
+        SceneEdit::RenameAnimation {
+            node,
+            animation,
+            name,
+        } => [
+            "Rename the clip ",
+            animation,
+            " of ",
+            named(node),
+            " to ",
+            name,
+        ]
+        .concat(),
         SceneEdit::CopyProperty {
             from,
             node,
             property,
         } => ["Copy ", property, " of ", named(from), " to ", named(node)].concat(),
+        SceneEdit::BakeNavigation { node, .. } => ["Bake the navigation of ", named(node)].concat(),
         SceneEdit::Cells { node, cells } => {
             let count = cells.len().to_string();
             ["Paint ", &count, " cells of ", named(node)].concat()
         }
+        SceneEdit::Key(clip) => ["Key the clip ", &clip.name, " of ", named(&clip.player)].concat(),
     }
 }
 

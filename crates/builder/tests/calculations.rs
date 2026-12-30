@@ -46,6 +46,7 @@ const SAID: &[&str] = &[
     "the attack of the source",
     "two stacks taken with the attack the source had",
     "half the mana the target had then",
+    "a tag read, a roll drawn and an effect asked for",
     "a faulting function refused it",
     "DONE",
 ];

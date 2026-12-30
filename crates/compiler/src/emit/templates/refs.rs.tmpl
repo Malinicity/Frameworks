@@ -96,6 +96,13 @@ impl Held {
         Self(Some(object.clone().upcast()))
     }
 
+    /// The object a weak reference names, counted from here on; none when it
+    /// is gone.
+    pub fn found(reference: impl Reference) -> Self {
+        let id = reference.id();
+        Self(id.and_then(|id| Gd::<RefCounted>::try_from_instance_id(id).ok()))
+    }
+
     /// The object `reference` names, which is counted from here on.
     pub fn gained(reference: impl Reference, site: u32) -> Outcome<Self> {
         resolve::<RefCounted>(reference, site).map(Self::from)

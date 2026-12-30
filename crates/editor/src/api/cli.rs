@@ -71,9 +71,9 @@ and start no engine:
                               text and owner it lists the classes
   describe_catalog            graph, kind; optional class
 These write, and take --allow-edit:
-  create_scene                scene (res://….tscn), class, name; optional dry_run.
-                              A scene of one node, which compose_scene builds on.
-                              It needs sync_catalog first
+  create_scene                scene (res://….tscn), name, class or inherits; optional dry_run.
+                              A scene of one node, or one inherited from another scene, which
+                              compose_scene builds on. With class it needs sync_catalog first
   create_document             optional graph, dry_run. The class for its
                               functions is named like the file
   edit_document               revision, edits; optional dry_run, confirm,
@@ -177,7 +177,10 @@ These run the game of the project, built and guarded as Run does it, for at
 most 600 seconds. Each takes --allow-compile, --allow-execute,
 --allow-artifact-write and --godot:
   run_game                    seconds; optional profile (debug, release),
-                              headless (no window), log_lines, accept_changes.
+                              headless (no window), log_lines, accept_changes,
+                              scene (res:// started instead of the main one),
+                              input (debug: steps {at, action, for} or
+                              {at, x, y}, times in milliseconds).
                               No breakpoint stops it. The answer holds how it
                               ended, the end of its log (log, 100 lines or
                               log_lines, up to 500), its first lines (log_first)
@@ -198,11 +201,15 @@ These do what the dialogs of the editor do:
   write_source                path (a .rs under rust_modules/), text; revision
                               and confirm to replace; optional dry_run. Takes
                               --allow-edit
-  read_settings               name, main scene, input actions and their revision
+  read_settings               name, main scene, input actions, limits, named
+                              layers and their revision
   change_settings             revision; optional name, main_scene (a scene or
                               null), actions (each {name, optional remove,
                               deadzone, events}; an action not listed stays),
-                              limits ({name: number or null}),
+                              limits ({name: number or null}), layers
+                              ({3d_physics: {"1": name or null}}; also
+                              2d_physics, 2d_render, 3d_render, 2d_navigation,
+                              3d_navigation, avoidance),
                               dry_run. An event is {type key, key, physical},
                               {type mouse or joy_button, button}, {type
                               joy_axis, axis, direction 1 or -1}, or {type
@@ -210,9 +217,17 @@ These do what the dialogs of the editor do:
                               take ctrl, alt, shift, meta. Takes --allow-edit,
                               and for new events --allow-execute and --godot
   list_assets                 optional offset, limit
+  read_import_options         path of a file the engine imports: its options
+  change_import_options       path, options {name: value}; optional revision,
+                              dry_run. Imports again: takes --allow-edit, and
+                              without dry_run --allow-execute and --godot
+  run_tests                   profile; optional filter. Builds, then runs the
+                              tests of rust_modules whose names hold the filter;
+                              none is a refusal. Takes what build takes
   read_drafts                 what editors have not saved of these documents
   create_project              name; optional template (2d, 3d). A new folder
-                              beside the project, with no trust recorded; takes
+                              beside the project, or inside --project when that
+                              holds none, with no trust recorded; takes
                               --allow-create
 These compose scenes, as the Scene panel does. A node is named by its path from
 the root of the scene, "." for the root:
@@ -246,11 +261,24 @@ An edit of a scene is one of:
   reset_property              node, property
   make_unique                 node, property: the resource it holds is copied
                               into the scene
+  make_local                  node: an instance of an imported file becomes
+                              nodes of the scene, with their meshes, materials,
+                              textures, sounds and clips inside it
+  copy_animations             from, node: every clip of the player from is kept
+                              in the scene and added to the player node
+  rename_animation            node, animation, name: a clip of the player
+  key_animation              node, clip, length, tracks; optional loop (none,
+                              linear, pingpong). A track is node, property,
+                              keys [[time, value]], or with bone for one of a
+                              skeleton. Replaces the whole clip of that name
   copy_property               from, node, property: node takes the value the
                               property has on the node from
   set_cells                  node (a TileMapLayer with a tile set), cells: each
                               [x, y, source, atlas_x, atlas_y] or with the
                               alternative after them; a source of -1 erases
+  bake_navigation             node (a NavigationRegion3D or 2D); optional
+                              outline [[x, y], ...] for a 2D one. The mesh is
+                              kept in the scene
 build, publish, export, run_tool, run_game and debug_game run code of the
 project: it has to be one that was allowed to run in the editor, or --trust has
 to say so, for this invocation alone. Ctrl+C stops the command and what it
@@ -333,10 +361,12 @@ pub(crate) fn serve(
         let _told = errors.write_all(why.as_bytes());
         return REFUSED;
     }
-    let response = match Workspace::open(&asked.root, Permissions::of(&asked.given)) {
+    let read = Request::read(&request, limits).ok();
+    let verb = read.as_ref().map(|held| held.verb);
+    let response = match Workspace::open_for(&asked.root, Permissions::of(&asked.given), verb) {
         Ok(workspace) => super::answer(&workspace.with(asked.toolchain()), &request),
         Err(why) => Response {
-            id: Request::read(&request, limits).ok().map(|held| held.id),
+            id: read.map(|held| held.id),
             outcome: Err(why),
         },
     };

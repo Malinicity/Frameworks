@@ -12,6 +12,8 @@ use visual::graph::{AbilityEvent, AbilityNode, DataType, Float, Kind, Literal, P
 use visual::graph::{Edit, Endpoint, Service, Session, SymbolId};
 use visual::semantic::{Act, Beat, Dialogue, Held, Row, Scope, Table, Then};
 
+mod tables;
+
 type Made<T> = Result<T, Box<dyn Error>>;
 
 fn commit(held: &mut Authoring, refactor: &Refactor) -> Made<visual::authoring::Outcome> {

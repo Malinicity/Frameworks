@@ -37,6 +37,61 @@ pub(super) fn state(
 }
 
 #[test]
+fn further_conditions_and_task_values_are_edited_in_the_panel_and_kept() -> Result<(), GraphError> {
+    use super::super::TreeMsg;
+    use visual::semantic::{Amount, Compare, TreeField};
+    let mut studio = Studio::new()?;
+    studio.workspace.create()?;
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::StateTree))));
+    drop(studio.update(Message::Search(String::new())));
+    tree(&mut studio, TreeMsg::AddVariable);
+    tree(&mut studio, TreeMsg::AddVariable);
+    tree(&mut studio, TreeMsg::AddState);
+    tree(&mut studio, TreeMsg::AddCompare(0));
+    tree(&mut studio, TreeMsg::AddCompare(0));
+    tree(&mut studio, TreeMsg::CompareVariable(1, 1));
+    tree(&mut studio, TreeMsg::CompareJoin(1, true));
+    tree(&mut studio, TreeMsg::CompareOp(1, Compare::Less));
+    set(&mut studio, TreeField::Compared(1), "@Balance.Walk.speed");
+    tree(&mut studio, TreeMsg::AddTask("game"));
+    set(&mut studio, TreeField::Given(0), "3, @Balance.Walk.speed");
+    let held = state(&studio, 1)?;
+    assert_eq!(held.shown(TreeField::Given(0)), "3, @Balance.Walk.speed");
+    assert_eq!(held.shown(TreeField::Compared(1)), "@Balance.Walk.speed");
+    let second = held.compares.get(1).ok_or(GraphError::Unresolved)?;
+    assert_eq!(
+        (second.variable, second.or, second.op),
+        (1, true, Compare::Less)
+    );
+    let compares = held.compares.clone();
+    let tasks = held.tasks.clone();
+
+    // Editing the rest of the state keeps them.
+    set(&mut studio, TreeField::Name, "Walk");
+    set(&mut studio, TreeField::Task(0), "Task");
+    tree(&mut studio, TreeMsg::PickNeeds(Some(0)));
+    tree(&mut studio, TreeMsg::PickNeeds(None));
+    tree(&mut studio, TreeMsg::Optional(0));
+    tree(&mut studio, TreeMsg::AddRule);
+    tree(&mut studio, TreeMsg::Breakpoint(true));
+    let held = state(&studio, 1)?;
+    assert_eq!((&held.compares, &held.tasks), (&compares, &tasks));
+
+    // What says neither a number nor a cell stays typed.
+    set(&mut studio, TreeField::Given(0), "far");
+    assert!(studio.declarations.error.is_some());
+    set(&mut studio, TreeField::Given(0), "");
+    let held = state(&studio, 1)?;
+    assert_eq!(held.shown(TreeField::Given(0)), "");
+    tree(&mut studio, TreeMsg::RemoveCompare(0));
+    let left = &state(&studio, 1)?.compares;
+    assert_eq!(left.len(), 1);
+    let cell = |held: &Amount| matches!(held, Amount::Cell(_));
+    assert!(left.iter().all(|held| cell(&held.value)));
+    Ok(())
+}
+
+#[test]
 fn a_state_tree_is_made_in_its_panel_and_each_gesture_is_one_step() -> Result<(), GraphError> {
     use super::super::TreeMsg;
     use visual::semantic::{TreeField, TreeWhen};

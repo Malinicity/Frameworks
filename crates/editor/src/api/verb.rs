@@ -73,10 +73,16 @@ pub(crate) enum Verb {
     CreateScene,
     /// The last scene edits of the session, taken back or made again.
     UndoScene,
+    /// How the engine imports one file.
+    ReadImportOptions,
+    /// The same, changed, and the file imported again.
+    ChangeImportOptions,
+    /// The unit tests of the handwritten modules, built and run.
+    RunTests,
 }
 
 impl Verb {
-    pub(crate) const ALL: [Self; 44] = [
+    pub(crate) const ALL: [Self; 47] = [
         Self::DescribeProject,
         Self::ListGraphs,
         Self::ListSymbols,
@@ -121,6 +127,9 @@ impl Verb {
         Self::ComposeScene,
         Self::CreateScene,
         Self::UndoScene,
+        Self::ReadImportOptions,
+        Self::ChangeImportOptions,
+        Self::RunTests,
     ];
 
     pub(crate) const fn name(self) -> &'static str {
@@ -169,6 +178,9 @@ impl Verb {
             Self::ComposeScene => "compose_scene",
             Self::CreateScene => "create_scene",
             Self::UndoScene => "undo_scene",
+            Self::ReadImportOptions => "read_import_options",
+            Self::ChangeImportOptions => "change_import_options",
+            Self::RunTests => "run_tests",
         }
     }
 
@@ -198,6 +210,7 @@ impl Verb {
             | Self::ReadSettings
             | Self::ListAssets
             | Self::ReadDrafts
+            | Self::ReadImportOptions
             // The properties of a node also take Execute, asked then.
             | Self::InspectScene => &[Permission::Read],
             // Applying also takes Edit, asked then.
@@ -209,14 +222,16 @@ impl Verb {
             | Self::Recover
             | Self::WriteSource
             | Self::ChangeSettings
-            | Self::UndoScene => &[Permission::Edit],
+            | Self::UndoScene
+            // Importing again also takes Execute, asked then.
+            | Self::ChangeImportOptions => &[Permission::Edit],
             Self::CreateProject => &[Permission::Create],
             // The classes of the project also take its trust, asked then.
             Self::SyncCatalog => &[Permission::Compile, Permission::Execute],
             Self::DeleteDocument | Self::MoveDocument => &[Permission::Delete],
             Self::Compile | Self::ListTools => &[Permission::Compile],
             // Applying what a tool proposes also takes Edit, asked then.
-            Self::Build | Self::RunTool => &[Permission::Compile, Permission::Execute],
+            Self::Build | Self::RunTool | Self::RunTests => &[Permission::Compile, Permission::Execute],
             // Running also puts the library in the project, as publishing does.
             Self::Publish | Self::RunGame | Self::DebugGame => &[
                 Permission::Compile,

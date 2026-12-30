@@ -6,7 +6,7 @@
 
 The owner defines the active task. `docs/Frameworks_Canon.md` governs the product and acceptance. This file governs execution. Consult applicable `AGENTS.md` files. Older plans and logs cannot override a later owner decision.
 
-Confirm root, revision and local changes. Read the brief, relevant canon sections and latest applicable decision in `docs/Editor_Retest.md`. If the checkout predates 5.14, use the owner-supplied canon when available. Flag any missing governing text. Report unresolved conflicts, continue independent work and never amend the canon implicitly.
+Confirm root, revision and local changes. Read the brief, relevant canon sections and latest applicable decision in `docs/Editor_Retest2.md` (history before 2026-12-30: `docs/Editor_Retest.md`). If the checkout predates 5.14, use the owner-supplied canon when available. Flag any missing governing text. Report unresolved conflicts, continue independent work and never amend the canon implicitly.
 
 | Work | Read as needed |
 |---|---|
@@ -107,7 +107,7 @@ Run affected regressions per coherent change and applicable final gates on the d
 
 ## 12. Evidence
 
-For implementation, update `docs/Editor_Retest.md` at meaningful checkpoints. Keep raw evidence in `artifacts/retest/`. Record revision, local changes, environment, case, command, result, risks and next action. Preserve existing evidence. Link parity and GAS records instead of duplicating status. No fictitious retests for prose.
+For implementation, update `docs/Editor_Retest2.md` at meaningful checkpoints. Do not add to `docs/Editor_Retest.md`. Keep raw evidence in `artifacts/retest/`. Record revision, local changes, environment, case, command, result, risks and next action. Preserve existing evidence. Link parity and GAS records instead of duplicating status. No fictitious retests for prose.
 
 ## 13. Context
 

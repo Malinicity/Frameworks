@@ -7,8 +7,11 @@
 
 use super::{DataType, GraphError, SymbolId, ValueType};
 
-#[derive(Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Nominals {
+    /// Whether a weak reference is kept apart from the object it names, as
+    /// documents of a schema before 22 had it.
+    apart: bool,
     /// Structures, enumerations, classes and imports, ascending.
     declared: Vec<SymbolId>,
     /// Each class or import with the nearest class or import it inherits from,
@@ -24,9 +27,29 @@ impl Nominals {
         bases.sort_unstable();
         let interfaces = Vec::new();
         Self {
+            apart: false,
             declared,
             bases,
             interfaces,
+        }
+    }
+
+    /// The same rules without the one between weak references and objects.
+    pub(crate) fn keeping_weak_apart(&self) -> Self {
+        let mut apart = self.clone();
+        apart.apart = true;
+        apart
+    }
+
+    /// Whether a connection holds a reference weakly at one end at least, of a
+    /// class that is or inherits from the class at the other.
+    fn refers(&self, output: DataType, input: DataType) -> bool {
+        match (output, input) {
+            (DataType::Weak(class), DataType::Object(base))
+            | (DataType::Object(class) | DataType::Weak(class), DataType::Weak(base)) => {
+                !self.apart && self.is_a(class, base)
+            }
+            _ => false,
         }
     }
 
@@ -65,7 +88,8 @@ impl Nominals {
 
     /// The type a connection from `output` to `input` carries. Types match
     /// exactly, except that a reference to a class satisfies a reference to
-    /// one of its bases; collections are invariant and conversions are nodes.
+    /// one of its bases, held weakly or not at either end; collections are
+    /// invariant and conversions are nodes.
     /// A data pin of unknown type gives no evidence against another data pin.
     pub(crate) fn carried(
         &self,
@@ -88,6 +112,7 @@ impl Nominals {
             {
                 Ok(output)
             }
+            (ValueType::Data(from), ValueType::Data(to)) if self.refers(from, to) => Ok(output),
             (ValueType::INTEGER, ValueType::FLOAT) | (ValueType::FLOAT, ValueType::INTEGER) => {
                 Err(GraphError::NeedsConversion)
             }

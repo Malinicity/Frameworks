@@ -66,9 +66,54 @@ impl AbilitySystemComponent {
         let Some(values) = resolved(world, brought) else {
             return false;
         };
-        let fresh = world.make_spec(Some(from), &definition, level);
         // Without a value there is no list to make room for, and the spare is left alone.
         let carries = values.iter().any(Option::is_some);
+        let fresh = world.make_spec(Some(from), &definition, level);
+        let values = values.into_iter().flatten();
+        self.applied(world, (from, to), fresh, carries, values)
+    }
+
+    /// As `apply_from`, with every number of `map` under the tag that is its key.
+    fn apply_mapped(
+        &self,
+        world: &mut World,
+        library: &Library,
+        (from, to): (EntityId, EntityId),
+        (name, level): (&StringName, f64),
+        map: &Dictionary<StringName, f64>,
+    ) -> bool {
+        let Some(definition) = names::effect(library, name) else {
+            report(&["GAS_Core: no effect is named ", &name.to_string()]);
+            return false;
+        };
+        let mut values = Vec::with_capacity(map.len());
+        for (tag, value) in map.iter_shared() {
+            if !value.is_finite() {
+                report(&[
+                    "GAS_Core: the value under ",
+                    &tag.to_string(),
+                    " is not a finite number.",
+                ]);
+                return false;
+            }
+            let Some(tag) = tag_of(world, &tag) else {
+                return false;
+            };
+            values.push((tag, value));
+        }
+        let carries = !values.is_empty();
+        let fresh = world.make_spec(Some(from), &definition, level);
+        self.applied(world, (from, to), fresh, carries, values)
+    }
+
+    fn applied(
+        &self,
+        world: &mut World,
+        (from, to): (EntityId, EntityId),
+        fresh: EffectSpec,
+        carries: bool,
+        values: impl IntoIterator<Item = (TagId, f64)>,
+    ) -> bool {
         // A call made while this one announces itself finds no spare and uses its own.
         let kept = if carries { self.spare.take() } else { None };
         let mut spec = match kept {
@@ -78,7 +123,7 @@ impl AbilitySystemComponent {
             }
             None => fresh,
         };
-        for (tag, value) in values.into_iter().flatten() {
+        for (tag, value) in values {
             spec.set_by_caller(tag, value);
         }
         let status = world.apply_spec_to_target(from, &mut spec, to).status;
@@ -125,6 +170,40 @@ impl AbilitySystemComponent {
         on_entity(self, |world, library, entity| {
             let brought = [(&tag, value), (&second_tag, second_value)];
             self.apply_from(world, library, (entity, entity), (&name, level), brought)
+        })
+    }
+
+    /// As `apply_effect`, with any number of numbers, each under the tag that
+    /// is its key. A tag nobody declared or a value that is not finite applies
+    /// nothing.
+    #[func]
+    pub fn apply_effect_with_values(
+        &self,
+        name: StringName,
+        level: f64,
+        values: Dictionary<StringName, f64>,
+    ) -> bool {
+        on_entity(self, |world, library, entity| {
+            let ends = (entity, entity);
+            self.apply_mapped(world, library, ends, (&name, level), &values)
+        })
+    }
+
+    /// As `apply_effect_to`, with the numbers of `apply_effect_with_values`.
+    #[func]
+    pub fn apply_effect_to_with_values(
+        &self,
+        target: Gd<AbilitySystemComponent>,
+        name: StringName,
+        level: f64,
+        values: Dictionary<StringName, f64>,
+    ) -> bool {
+        let Some(to) = self.entity_of(&target) else {
+            return false;
+        };
+        on_entity(self, |world, library, entity| {
+            let ends = (entity, to);
+            self.apply_mapped(world, library, ends, (&name, level), &values)
         })
     }
 

@@ -84,7 +84,51 @@ fn count(calls: &Cell<usize>) -> usize {
 
 fn is_document(path: &Path) -> bool {
     let name = path.file_name().map(|name| name.to_string_lossy());
-    name.is_some_and(|name| name.contains(".fwdoc"))
+    name.is_some_and(|name| name.contains(".fwdoc") || name.contains(".tscn"))
+}
+
+#[test]
+fn large_scenes_stopped_between_them_are_finished_by_recovery() -> Outcome {
+    let scratch = Scratch::new()?;
+    let journals = scratch.file("journals");
+    std::fs::create_dir_all(&journals)?;
+    let journals = Disk.resolve(&journals).map_err(|error| error.message())?;
+    let scene = |held: &str| {
+        let data = held.repeat(40 << 20);
+        [
+            "[gd_scene format=3]\n\n[resource]\ndata = \"",
+            &data,
+            "\"\n",
+        ]
+        .concat()
+    };
+    let (before, after) = (scene("A"), scene("B"));
+    let mut changes = Vec::new();
+    for name in ["one.tscn", "two.tscn"] {
+        std::fs::write(scratch.file(name), &before)?;
+        changes.push(Change {
+            path: Disk
+                .resolve(&scratch.file(name))
+                .map_err(|error| error.message())?,
+            bytes: after.clone().into_bytes(),
+            expect: Base::of(before.as_bytes()),
+        });
+    }
+    let files = Failing {
+        replace_at: Some(1),
+        ..Failing::default()
+    };
+    let result = journal::publish(&files, &journals, &changes);
+    assert!(matches!(result, SetResult::Incomplete { .. }));
+    journal::recover(&Disk, &journals);
+    for change in &changes {
+        assert!(
+            std::fs::read(&change.path)? == change.bytes,
+            "{:?}",
+            change.path
+        );
+    }
+    Ok(())
 }
 
 impl Fs for Failing {

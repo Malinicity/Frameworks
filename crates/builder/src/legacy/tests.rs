@@ -96,15 +96,36 @@ fn what_cannot_be_read_is_refused_and_not_passed_over() -> Made<()> {
         &told("broken-scene", &[("main.tscn", "[gd_scene format=3\n")])?,
         &["res://main.tscn", "cannot be read"],
     );
-    let large = " ".repeat((16 << 20) + 1);
-    holds(
-        &told("large", &[("big.tres", &large)])?,
-        &["res://big.tres", "too large"],
-    );
     holds(
         &told("binary", &[("mesh.res", "RSRC")])?,
         &["res://mesh.res", "could not be verified"],
     );
+    let large = project("large", &[("big.tres", "123456789")])?.join("big.tres");
+    assert_eq!(bytes(&large, 8), Err(inspect::LARGE));
+    assert_eq!(bytes(&large, 9).map(|held| held.len()), Ok(9));
+    Ok(())
+}
+
+#[test]
+fn a_scene_that_carries_its_model_and_textures_is_inspected_whole() -> Made<()> {
+    // Past the 16 MiB a real character with its textures inside already takes.
+    let pixels = "A".repeat(24 << 20);
+    let scene = [
+        SCENE,
+        "\n[sub_resource type=\"PortableCompressedTexture2D\" id=\"1\"]\n",
+        "_data = PackedByteArray(\"",
+        &pixels,
+        "\")\n\n[node name=\"Hero\" type=\"Node3D\"]\n",
+    ]
+    .concat();
+    assert_eq!(told("carried", &[("hero.tscn", &scene)])?, "");
+    let hidden = [
+        &scene,
+        "script = ExtResource(\"2\")\n\n[sub_resource type=\"GDScript\" id=\"3\"]\n",
+    ]
+    .concat();
+    let why = told("carried-script", &[("hero.tscn", &hidden)])?;
+    holds(&why, &["res://hero.tscn", "a script kept inside the file"]);
     Ok(())
 }
 

@@ -1,5 +1,6 @@
 //! What a tree must not be: rules that fire at once and never stop.
 
+use std::collections::BTreeMap;
 use visual::semantic::{
     Check, RulePriority, StateTree, TreePick, TreeScore, TreeState, TreeTask, TreeValue, TreeWhen,
 };
@@ -13,6 +14,23 @@ const PRIORITIES: [RulePriority; 3] = [
 fn child(tree: &StateTree, of: usize) -> Option<usize> {
     let mut states = tree.states.iter();
     states.position(|state| state.parent.map(usize::from) == Some(of))
+}
+
+/// One answer ends every waiting task of a name, so the ones that wait
+/// together are told the same.
+pub(super) fn told(tree: &StateTree) -> Result<(), &'static str> {
+    for leaf in 0..tree.states.len() {
+        let mut said = BTreeMap::new();
+        let way = up(tree, leaf);
+        for task in way.iter().flat_map(|(_, state)| &state.tasks) {
+            if let TreeTask::Game(game) = task
+                && *said.entry(&game.name).or_insert(&game.values) != &game.values
+            {
+                return Err("Two tasks of one name that wait together are told different values.");
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Where entering a state, or following the rules of a leaf, can lead.
@@ -41,7 +59,10 @@ fn entry(tree: &StateTree, at: usize) -> Ways {
         return Ways::default();
     };
     let tagged = !state.requires.is_empty() || !state.groups.is_empty();
-    let free = !tagged && state.asks == Check::Always && state.needs.is_none();
+    let free = !tagged
+        && state.asks == Check::Always
+        && state.needs.is_none()
+        && state.compares.is_empty();
     if child(tree, at).is_none() {
         return Ways {
             leaves: vec![at],

@@ -105,8 +105,14 @@ fn tidy(folder: &Path, prefix: &str, files: &BTreeMap<&str, &str>) -> Result<boo
             clean &= tidy(&entry.path(), &[&name, "/"].concat(), files)?;
             continue;
         }
-        managed(&entry.path(), false)?;
-        clean &= name == "Cargo.lock" || files.contains_key(name.as_str());
+        let folder = entry.file_type()?.is_dir();
+        managed(&entry.path(), folder)?;
+        // Where Cargo builds a crate it is run in by hand, as to test it: the editor
+        // builds elsewhere and reads nothing there.
+        if folder && name == "target" {
+            continue;
+        }
+        clean &= name == "Cargo.lock" || (!folder && files.contains_key(name.as_str()));
     }
     Ok(clean)
 }
@@ -168,6 +174,19 @@ mod tests {
         assert!(!ours(&folder, &BTreeMap::new())?);
         fs::remove_file(&lock)?;
         assert!(ours(&folder, &BTreeMap::new())?);
+        Ok(())
+    }
+
+    #[test]
+    fn what_cargo_left_in_the_crate_does_not_stop_a_build() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/crate-leftover");
+        fs::create_dir_all(folder.join("target/debug"))?;
+        fs::write(folder.join("target/debug/a"), "built")?;
+        assert!(ours(&folder, &BTreeMap::new())?);
+        fs::create_dir_all(folder.join("other"))?;
+        assert!(!ours(&folder, &BTreeMap::new())?);
+        fs::remove_dir(folder.join("other"))?;
         Ok(())
     }
 

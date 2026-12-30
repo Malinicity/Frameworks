@@ -137,6 +137,87 @@ fn a_connection_with_binds_is_read_as_godot_writes_it() -> Outcome {
     Ok(())
 }
 
+/// A scene carries its textures: what is written after one is read as fast as before it.
+#[test]
+fn a_text_is_read_in_time_of_its_length_whatever_stands_before_a_value() -> Outcome {
+    let data = ["data = \"", &"A".repeat(8 << 20), "\"\n"].concat();
+    let rest = "[node name=\"A\" type=\"Node\" parent=\".\"]\nname = \"a\"\n".repeat(2000);
+    let source = ["[sub_resource type=\"Image\" id=\"1\"]\n", &data, &rest].concat();
+    let began = Instant::now();
+    let text = Text::read(source).map_err(|_| "unread")?;
+    let took = began.elapsed();
+    assert_eq!(text.sections.len(), 2002);
+    assert!(took < Duration::from_secs(3), "{took:?}");
+    // The line a text stops at is still told.
+    let broken = Text::read("a = 1\nb = (\n".into()).err().ok_or("read")?;
+    assert_eq!(broken.0, 2);
+    Ok(())
+}
+
+#[test]
+fn a_scene_larger_than_32_mib_is_read_as_a_scene() -> Outcome {
+    let root = folder("large")?;
+    let pixels = "A".repeat(40 << 20);
+    let large = [
+        "[gd_scene format=3]\n\n[sub_resource type=\"Image\" id=\"1\"]\ndata = \"",
+        &pixels,
+        "\"\n\n[node name=\"Large\" type=\"Node2D\"]\n",
+    ];
+    fs::write(root.join("large.tscn"), large.concat())?;
+    let scenes = Scenes::read(&root, &AtomicBool::new(false))?;
+    assert_eq!(scenes.broken(), []);
+    assert_eq!(scenes.assets().len(), 1);
+    fs::remove_dir_all(&root)?;
+    Ok(())
+}
+
+/// A scene inherited from another lists the nodes it takes from it, as the engine's tree does.
+#[test]
+fn an_inherited_scene_lists_the_nodes_of_its_base_marked_as_inherited() -> Outcome {
+    let root = folder("heir")?;
+    let base = "[gd_scene format=3 uid=\"uid://base\"]\n\n[node name=\"Base\" type=\"Node2D\"]\n\n[node name=\"A\" type=\"Node2D\" parent=\".\"]\n\n[node name=\"B\" type=\"Sprite2D\" parent=\"A\"]\n";
+    let heir = "[gd_scene format=3 uid=\"uid://heir\"]\n\n[ext_resource type=\"PackedScene\" uid=\"uid://base\" path=\"res://base.tscn\" id=\"1\"]\n\n[node name=\"Heir\" instance=ExtResource(\"1\")]\n\n[node name=\"Mine\" type=\"Node\" parent=\"A\"]\n\n[node name=\"B\" parent=\"A\"]\nvisible = false\n";
+    let last = "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" uid=\"uid://heir\" path=\"res://heir.tscn\" id=\"1\"]\n\n[node name=\"Last\" instance=ExtResource(\"1\")]\n";
+    fs::write(root.join("base.tscn"), base)?;
+    fs::write(root.join("heir.tscn"), heir)?;
+    fs::write(root.join("last.tscn"), last)?;
+    let scenes = Scenes::read(&root, &AtomicBool::new(false))?;
+    let listed = |scene: &str| {
+        let held = scenes.assets().into_iter().find(|held| held.path == scene);
+        let nodes = held.map(|held| held.nodes).into_iter().flatten();
+        nodes
+            .map(|node| {
+                let class = node.held.map(|held| held.class).into_iter().collect();
+                let class: String = class;
+                (node.path, class, node.origin)
+            })
+            .collect::<Vec<_>>()
+    };
+    let inherited = |from: &str| Origin::Inherited(from.into());
+    let expected = |path: &str, class: &str, origin: Origin| (path.into(), class.into(), origin);
+    let base = || Origin::Instance("res://base.tscn".into());
+    assert_eq!(
+        listed("res://heir.tscn"),
+        [
+            expected(".", "Node2D", base()),
+            expected("A", "Node2D", inherited("res://base.tscn")),
+            expected("A/B", "Sprite2D", inherited("res://base.tscn")),
+            expected("A/Mine", "Node", Origin::Here),
+        ]
+    );
+    let heir = Origin::Instance("res://heir.tscn".into());
+    assert_eq!(
+        listed("res://last.tscn"),
+        [
+            expected(".", "Node2D", heir),
+            expected("A", "Node2D", inherited("res://heir.tscn")),
+            expected("A/B", "Sprite2D", inherited("res://heir.tscn")),
+            expected("A/Mine", "Node", inherited("res://heir.tscn")),
+        ]
+    );
+    Ok(())
+}
+
 #[test]
 fn a_scene_says_the_class_of_every_node_through_those_it_is_made_of() -> Outcome {
     let root = folder("scenes")?;
@@ -160,6 +241,33 @@ fn a_scene_says_the_class_of_every_node_through_those_it_is_made_of() -> Outcome
     assert_eq!(scenes.using("Hero").len(), 2);
     assert_eq!(scenes.broken.len(), 1);
     assert_eq!(scenes.binary, ["res://old.scn"]);
+    Ok(())
+}
+
+#[test]
+fn an_instance_of_an_imported_model_has_the_class_of_the_model() -> Outcome {
+    let root = folder("models")?;
+    let record = "[remap]\n\nimporter=\"scene\"\ntype=\"PackedScene\"\nuid=\"uid://hero\"\n";
+    let typed = "[remap]\n\nimporter=\"scene\"\ntype=\"PackedScene\"\n\n[params]\n\nnodes/root_type=\"CharacterBody3D\"\n";
+    for (model, record) in [("hero.glb", record), ("body.glb", typed)] {
+        fs::write(root.join(model), "model")?;
+        fs::write(root.join([model, ".import"].concat()), record)?;
+    }
+    // The model was moved: its identity leads to where it is.
+    let level = "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" uid=\"uid://hero\" path=\"res://old.glb\" id=\"1\"]\n[ext_resource type=\"PackedScene\" path=\"res://body.glb\" id=\"2\"]\n\n[node name=\"Level\" type=\"Node3D\"]\n\n[node name=\"Hero\" parent=\".\" instance=ExtResource(\"1\")]\n\n[node name=\"Body\" parent=\".\" instance=ExtResource(\"2\")]\n";
+    fs::write(root.join("level.tscn"), level)?;
+    let assets = Scenes::read(&root, &AtomicBool::new(false))?.assets();
+    let nodes = assets.iter().flat_map(|held| held.nodes.iter());
+    let said: Vec<_> = nodes
+        .filter_map(|node| Some((node.path.as_str(), node.held.as_ref()?.class.as_str())))
+        .collect();
+    let expected = [
+        (".", "Node3D"),
+        ("Hero", "Node3D"),
+        ("Body", "CharacterBody3D"),
+    ];
+    assert_eq!(said, expected);
+    fs::remove_dir_all(&root)?;
     Ok(())
 }
 
@@ -193,7 +301,8 @@ fn a_scene_says_which_nodes_it_writes_whole_instances_or_only_changes() -> Outco
         written("res://heir.tscn"),
         [
             (".", instance("res://level.tscn")),
-            ("First", Origin::Within),
+            ("First", Origin::Inherited("res://level.tscn".into())),
+            ("First/Hat", Origin::Inherited("res://level.tscn".into())),
             ("Later", instance("res://hero.tscn")),
         ]
     );

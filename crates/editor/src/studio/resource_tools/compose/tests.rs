@@ -15,6 +15,7 @@ use std::fs;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod commands;
 mod properties;
 mod written;
 
@@ -357,7 +358,11 @@ fn a_preview_is_stopped_and_only_the_one_awaited_is_taken() -> Outcome {
     assert_eq!(desk.ticket()?, second);
     desk.say(Msg::Previewed(
         second,
-        Err("No node can be made of Node".into()),
+        Err(
+            "No node can be made of Node; a class of the game, of Frameworks or of an extension \
+             is there once the project is published"
+                .into(),
+        ),
     ));
     assert!(desk.note().contains("can be made"));
     desk.say(Msg::Preview);

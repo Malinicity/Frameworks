@@ -1,15 +1,15 @@
-//! A new scene of one node, of any class of nodes the stored catalog knows, for
-//! `compose_scene` to build on. It starts no engine.
+//! A new scene of one node, of any class of nodes the stored catalog knows, or one that
+//! inherits another scene, for `compose_scene` to build on. It starts no engine.
 
 use super::access::Workspace;
 use super::catalog;
 use super::compile::Compiled;
 use super::contract::{Code, Refusal, Revision, Verb, text};
 use super::params::{Params, wrong};
-use super::project::whole;
+use super::project::{going_on, whole};
 use super::tools::inside;
 use crate::storage::{self, Base, Disk, Expect, StoreError};
-use builder::Json;
+use builder::{Json, Scenes, quoted};
 use std::fs;
 use visual::catalog::Catalog;
 use visual::semantic::{ClassSort, Symbols};
@@ -55,10 +55,74 @@ fn root_class(workspace: &Workspace, class: &str, catalog: &Catalog) -> Result<b
     Ok(declared.next() == Some(true))
 }
 
+/// The text of a scene whose root is that of the scene at `base`, which the
+/// engine calls an inherited scene: what `base` holds stays in `base`.
+fn heir(workspace: &Workspace, base: &str, name: &str) -> Result<String, Refusal> {
+    inside(workspace, base)?;
+    let not_a_scene = || {
+        wrong(
+            "inherits",
+            "a scene of text of the project, as res://….tscn",
+        )
+    };
+    let relative = base.strip_prefix("res://");
+    let relative = relative.filter(|held| held.ends_with(".tscn"));
+    let relative = relative.ok_or_else(not_a_scene)?;
+    if !workspace.locate(relative)?.is_file() {
+        let message = [base, " is not there"].concat();
+        return Err(Refusal::new(Code::NotFound, message));
+    }
+    workspace.as_on_disk(relative)?;
+    going_on(workspace)?;
+    let cancel = &workspace.toolchain().cancel;
+    let scenes = Scenes::read(workspace.folder().path(), cancel);
+    going_on(workspace)?;
+    let scenes = scenes.map_err(|error| Refusal::new(Code::Unreadable, error.to_string()))?;
+    let mut held = scenes.assets().into_iter();
+    let held = held
+        .find(|held| held.path == base && held.class == "PackedScene" && !held.nodes.is_empty());
+    let uid = held.ok_or_else(not_a_scene)?.uid;
+    // The engine finds by it a scene that was moved.
+    let uid = if uid.is_empty() {
+        uid
+    } else {
+        [" uid=", &quoted(&uid)].concat()
+    };
+    Ok([
+        "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\"",
+        &uid,
+        " path=",
+        &quoted(base),
+        " id=\"1\"]\n\n[node name=\"",
+        name,
+        "\" instance=ExtResource(\"1\")]\n",
+    ]
+    .concat())
+}
+
+/// The text of a scene of one node of the class `class`.
+fn lone(workspace: &Workspace, class: &str, name: &str) -> Result<String, Refusal> {
+    let offers = catalog::open(workspace)?;
+    if !root_class(workspace, class, offers.catalog())? {
+        let why = "a class of the engine, of an extension as sync_catalog last read them or of a \
+                   document, whose objects are nodes";
+        return Err(wrong("class", why));
+    }
+    Ok([
+        "[gd_scene format=3]\n\n[node name=\"",
+        name,
+        "\" type=\"",
+        class,
+        "\"]\n",
+    ]
+    .concat())
+}
+
 /// `create_scene`.
 pub(super) fn create(workspace: &Workspace, mut params: Params) -> Result<Compiled, Refusal> {
     let scene = params.text("scene")?;
-    let class = params.text("class")?;
+    let class = params.optional_text("class")?;
+    let base = params.optional_text("inherits")?;
     let name = params.text("name")?;
     let dry_run = params.flag("dry_run")? == Some(true);
     params.end()?;
@@ -71,12 +135,16 @@ pub(super) fn create(workspace: &Workspace, mut params: Params) -> Result<Compil
     if name.is_empty() || name.chars().any(refused) {
         return Err(wrong("name", "a name a node may have"));
     }
-    let offers = catalog::open(workspace)?;
-    if !root_class(workspace, &class, offers.catalog())? {
-        let why = "a class of the engine, of an extension as sync_catalog last read them or of a \
-                   document, whose objects are nodes";
-        return Err(wrong("class", why));
-    }
+    let written = match (class, base) {
+        (Some(class), None) => lone(workspace, &class, &name)?,
+        (None, Some(base)) => heir(workspace, &base, &name)?,
+        _ => {
+            return Err(wrong(
+                "class",
+                "given, or `inherits` in its place, and not both",
+            ));
+        }
+    };
     let path = workspace.locate_for_writing(relative)?;
     let there = || {
         let message = [&scene, " is already there"].concat();
@@ -86,14 +154,6 @@ pub(super) fn create(workspace: &Workspace, mut params: Params) -> Result<Compil
         return Err(there());
     }
     workspace.as_on_disk(relative)?;
-    let written = [
-        "[gd_scene format=3]\n\n[node name=\"",
-        &name,
-        "\" type=\"",
-        &class,
-        "\"]\n",
-    ]
-    .concat();
     if !dry_run {
         let failed = |why: &dyn std::fmt::Display| {
             let message = [&scene, ": ", &why.to_string()].concat();

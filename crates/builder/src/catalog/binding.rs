@@ -232,6 +232,7 @@ pub(super) fn asks(class: &str, method: &str) -> bool {
             "query_answer",
             "query_points",
             "state_time",
+            "task_numbers",
         ],
         _ => &[],
     };

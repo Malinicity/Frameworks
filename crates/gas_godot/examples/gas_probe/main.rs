@@ -8,6 +8,7 @@ mod clocks;
 mod counted;
 mod cued;
 mod dash;
+mod mapped;
 mod noticed;
 mod save;
 mod setup;
@@ -409,6 +410,7 @@ impl INode for GasProbe {
         held &= self.noticed();
         held &= self.cued();
         held &= self.called();
+        held &= self.mapped();
         self.expiry();
         self.held = held;
     }

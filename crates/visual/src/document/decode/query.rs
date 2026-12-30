@@ -6,14 +6,15 @@ use super::state_tree::counted;
 use super::symbols::identity;
 use super::{admit, reserve};
 use crate::semantic::{
-    Content, FROM, Held, MAX_QUERY_TESTS, Measure, Query, QueryGenerator, QueryPick, QueryTest,
-    SPACES, Symbols, TestPart,
+    Content, FROM, Held, MAX_QUERY_TESTS, Measure, Query, QueryField, QueryGenerator, QueryPick,
+    QueryTest, SPACES, Symbols, TestPart,
 };
 
 pub(super) fn query(
     mut head: Line<'_>,
     lines: &mut Lines<'_>,
     symbols: &mut Symbols,
+    binds: bool,
 ) -> Result<(), FormatError> {
     let id = identity(&mut head)?;
     let name = head.text()?.into_boxed_str();
@@ -58,7 +59,7 @@ pub(super) fn query(
                 return Ok(());
             }
             "points" if !shaped => {
-                held.generator = generator(&mut line)?;
+                generator(&mut line, &mut held, binds)?;
                 shaped = true;
             }
             "ids" => {
@@ -71,16 +72,14 @@ pub(super) fn query(
             "test" => {
                 admit(&line, held.tests.len(), MAX_QUERY_TESTS)?;
                 reserve(&mut held.tests, line.number())?;
-                test(&mut line, &mut held)?;
+                test(&mut line, &mut held, binds)?;
             }
             "keep" if !kept => {
                 held.pick =
                     QueryPick::of(line.word()?).map_err(|_| line.fail(Problem::Malformed))?;
                 if held.pick.amount().is_some() {
                     let amount = line.word()?;
-                    held.pick
-                        .set_amount(amount)
-                        .map_err(|_| line.fail(Problem::Malformed))?;
+                    set(&line, &mut held, QueryField::Amount, amount, binds)?;
                 }
                 kept = true;
             }
@@ -90,20 +89,32 @@ pub(super) fn query(
     }
 }
 
-fn generator(line: &mut Line<'_>) -> Result<QueryGenerator, FormatError> {
+/// One number of the query: written in place, or the cell it is read from.
+fn set(
+    line: &Line<'_>,
+    held: &mut Query,
+    field: QueryField,
+    text: &str,
+    binds: bool,
+) -> Result<(), FormatError> {
+    let cell = text.starts_with('@');
+    let taken = (binds || !cell) && held.take(field, text).is_ok();
+    taken.then_some(()).ok_or(line.fail(Problem::Malformed))
+}
+
+fn generator(line: &mut Line<'_>, held: &mut Query, binds: bool) -> Result<(), FormatError> {
     let word = line.word()?;
-    let mut held = QueryGenerator::of(word).map_err(|_| line.fail(Problem::Malformed))?;
-    for at in 0..held.numbers().count() {
+    held.generator = QueryGenerator::of(word).map_err(|_| line.fail(Problem::Malformed))?;
+    for at in 0..held.generator.numbers().count() {
         let number = line.word()?;
-        held.set(at, number)
-            .map_err(|_| line.fail(Problem::Malformed))?;
+        set(line, held, QueryField::Number(at), number, binds)?;
     }
-    Ok(held)
+    Ok(())
 }
 
 /// One test, read through the same gestures that edit it; the whole query is
 /// checked with the document.
-fn test(line: &mut Line<'_>, held: &mut Query) -> Result<(), FormatError> {
+fn test(line: &mut Line<'_>, held: &mut Query, binds: bool) -> Result<(), FormatError> {
     let word = line.word()?;
     let what = Measure::of(word).map_err(|_| line.fail(Problem::Malformed))?;
     held.tests.push(QueryTest::new(what));
@@ -123,8 +134,7 @@ fn test(line: &mut Line<'_>, held: &mut Query) -> Result<(), FormatError> {
     };
     test.from_target = found == 1;
     for (part, text) in parts.into_iter().zip(numbers) {
-        test.set(part, text)
-            .map_err(|_| line.fail(Problem::Malformed))?;
+        set(line, held, QueryField::Test(at, part), text, binds)?;
     }
     Ok(())
 }

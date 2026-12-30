@@ -2,7 +2,7 @@
 
 use super::contract::Refusal;
 use super::params::{Params, wrong};
-use builder::{Json, PropertyValue, SceneEdit};
+use builder::{Clip, Json, Looping, PropertyValue, SceneEdit, Track};
 
 pub(super) fn decimal(name: &str, held: &Json) -> Result<f64, Refusal> {
     let read = match held {
@@ -98,6 +98,77 @@ fn cells(held: Vec<Json>) -> Result<Vec<[i32; 6]>, Refusal> {
     held.iter().map(one).collect()
 }
 
+/// The `[x, y]` points of the outline of a 2D region, when one is given.
+fn outline(params: &mut Params) -> Result<Option<Vec<[f64; 2]>>, Refusal> {
+    let shape = "a list of at least three [x, y] points";
+    let bad = || wrong("outline", shape);
+    let held = match params.take("outline") {
+        None => return Ok(None),
+        Some(Json::List(held)) if held.len() >= 3 => held,
+        Some(_) => return Err(bad()),
+    };
+    let point = |held: &Json| match held.list() {
+        [x, y] => Ok([decimal("outline", x)?, decimal("outline", y)?]),
+        _ => Err(bad()),
+    };
+    held.iter().map(point).collect::<Result<_, _>>().map(Some)
+}
+
+/// The clip of a `key_animation`, on the player `node`.
+fn clip(params: &mut Params) -> Result<Clip, Refusal> {
+    let player = params.text("node")?;
+    let name = params.text("clip")?;
+    let length = params.given("length")?;
+    let length = decimal("length", &length)?;
+    let looping = match params.take("loop") {
+        None => Looping::Once,
+        Some(held) => match held.text() {
+            Some("none") => Looping::Once,
+            Some("linear") => Looping::Linear,
+            Some("pingpong") => Looping::PingPong,
+            _ => return Err(wrong("loop", "none, linear or pingpong")),
+        },
+    };
+    let tracks = params.list("tracks")?.into_iter().map(track);
+    Ok(Clip {
+        player,
+        name,
+        length,
+        looping,
+        tracks: tracks.collect::<Result<_, _>>()?,
+    })
+}
+
+/// `{node, bone?, property, keys}`, each key `[time, {type, value}]`.
+fn track(held: Json) -> Result<Track, Refusal> {
+    let mut params = Params::within("tracks", held)?;
+    let node = params.text("node")?;
+    let bone = match params.take("bone") {
+        None => None,
+        Some(Json::Text(held)) => Some(held),
+        Some(_) => return Err(wrong("bone", "the name of a bone")),
+    };
+    let property = params.text("property")?;
+    let keys = params.list("keys")?.into_iter().map(key);
+    let keys = keys.collect::<Result<_, _>>()?;
+    params.end()?;
+    Ok(Track {
+        node,
+        bone,
+        property,
+        keys,
+    })
+}
+
+fn key(held: Json) -> Result<(f64, PropertyValue), Refusal> {
+    let shape = || wrong("keys", "a list of [time, {type, value}]");
+    let Json::List(held) = held else {
+        return Err(shape());
+    };
+    let [time, held] = <[Json; 2]>::try_from(held).map_err(|_| shape())?;
+    Ok((decimal("keys", &time)?, value(held)?))
+}
+
 fn edit(held: Json) -> Result<SceneEdit, Refusal> {
     let mut params = Params::within("edits", held)?;
     let made = match params.text("op")?.as_str() {
@@ -117,6 +188,10 @@ fn edit(held: Json) -> Result<SceneEdit, Refusal> {
         "rename_node" => SceneEdit::Rename {
             node: params.text("node")?,
             name: params.text("name")?,
+        },
+        "change_class" => SceneEdit::ChangeClass {
+            node: params.text("node")?,
+            class: params.text("class")?,
         },
         "reparent_node" => SceneEdit::Reparent {
             node: params.text("node")?,
@@ -148,6 +223,10 @@ fn edit(held: Json) -> Result<SceneEdit, Refusal> {
             node: params.text("node")?,
             cells: cells(params.list("cells")?)?,
         },
+        "bake_navigation" => SceneEdit::BakeNavigation {
+            node: params.text("node")?,
+            outline: outline(&mut params)?,
+        },
         "reset_property" => SceneEdit::Reset {
             node: params.text("node")?,
             property: params.text("property")?,
@@ -155,6 +234,19 @@ fn edit(held: Json) -> Result<SceneEdit, Refusal> {
         "make_unique" => SceneEdit::MakeUnique {
             node: params.text("node")?,
             property: params.text("property")?,
+        },
+        "key_animation" => SceneEdit::Key(clip(&mut params)?),
+        "make_local" => SceneEdit::MakeLocal {
+            node: params.text("node")?,
+        },
+        "copy_animations" => SceneEdit::CopyAnimations {
+            from: params.text("from")?,
+            node: params.text("node")?,
+        },
+        "rename_animation" => SceneEdit::RenameAnimation {
+            node: params.text("node")?,
+            animation: params.text("animation")?,
+            name: params.text("name")?,
         },
         "copy_property" => SceneEdit::CopyProperty {
             from: params.text("from")?,
@@ -173,4 +265,36 @@ pub(super) fn read(held: Vec<Json>) -> Result<Vec<SceneEdit>, Refusal> {
         return Err(wrong("edits", "a list of at least one edit"));
     }
     held.into_iter().map(edit).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read;
+    use builder::{SceneEdit, parse_json};
+
+    #[test]
+    fn a_clip_of_keys_is_read_as_one_edit() -> Result<(), Box<dyn std::error::Error>> {
+        let asked = r#"{"op":"key_animation","node":"AnimationPlayer","clip":"death","length":1.2,
+            "loop":"none","tracks":[{"node":"Model","property":"rotation","keys":
+            [[0,{"type":"numbers","value":[0,0,0]}],[1.2,{"type":"numbers","value":[1.57,0,0]}]]},
+            {"node":"Skeleton","bone":"Hips","property":"position","keys":
+            [[0,{"type":"numbers","value":[0,1,0]}]]}]}"#;
+        let asked = parse_json(asked).ok_or("not JSON")?;
+        let edits = read(vec![asked]).map_err(|_| "refused")?;
+        let [SceneEdit::Key(clip)] = edits.as_slice() else {
+            return Err("not a clip".into());
+        };
+        assert_eq!(
+            (clip.player.as_str(), clip.name.as_str()),
+            ("AnimationPlayer", "death")
+        );
+        let bones: Vec<_> = clip
+            .tracks
+            .iter()
+            .map(|held| held.bone.as_deref())
+            .collect();
+        assert_eq!(bones, [None, Some("Hips")]);
+        assert_eq!(clip.tracks.first().map(|held| held.keys.len()), Some(2));
+        Ok(())
+    }
 }

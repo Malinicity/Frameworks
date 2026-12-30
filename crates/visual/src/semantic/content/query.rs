@@ -2,12 +2,13 @@
 //! and how many are kept. The compiler writes it as the Rust of the query
 //! runtime; nothing here is run.
 
+mod bound;
 mod edit;
 mod identity;
 
 pub use edit::{CURVES, FROM, GENERATORS, MEASURES, PICKS, QueryField, SPACES, TestPart};
 
-use super::ContentError;
+use super::{CellRef, ContentError};
 use crate::graph::Float;
 
 /// Points one query may make, the same the runtime holds.
@@ -29,6 +30,9 @@ pub struct Query {
     pub pick: QueryPick,
     /// The counter the identities of the tests are given from.
     pub issued: u32,
+    /// The numbers read from table cells, in the order of their fields. What a
+    /// bound field holds itself is not read.
+    pub bound: Vec<(QueryField, CellRef)>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -156,6 +160,7 @@ impl Default for Query {
             tests: vec![QueryTest::new(Measure::Distance)],
             pick: QueryPick::Best,
             issued: 0,
+            bound: Vec::new(),
         }
     }
 }
@@ -237,7 +242,9 @@ impl Query {
 
     pub fn admit(&self) -> Result<(), ContentError> {
         let points = self.generator.count();
-        if !points.is_some_and(|count| (1..=MAX_QUERY_POINTS).contains(&count)) {
+        let counted = points.is_some_and(|count| (1..=MAX_QUERY_POINTS).contains(&count));
+        // The compiler checks again with the numbers of the cells in place.
+        if !counted && !self.shape_is_bound() {
             return Err(ContentError::QueryPoints);
         }
         let named =
@@ -249,10 +256,12 @@ impl Query {
         if around && self.targets.is_empty() {
             return Err(ContentError::QueryTest);
         }
-        for test in &self.tests {
+        for (at, test) in self.tests.iter().enumerate() {
             let (low, high) = (test.low.get(), test.high.get());
-            let ranged = !test.what.is_measured() || high > low;
+            let waits = self.range_is_bound(at);
+            let ranged = waits || !test.what.is_measured() || high > low;
             let room = match test.what {
+                _ if waits => true,
                 Measure::Free => low > 0.0,
                 Measure::Visible => low >= 0.0 && high >= 0.0,
                 _ => true,
@@ -266,6 +275,7 @@ impl Query {
             return Err(ContentError::QueryId);
         }
         match self.pick {
+            _ if self.cell(QueryField::Amount).is_some() => Ok(()),
             QueryPick::Top(0) => Err(ContentError::QueryPick),
             QueryPick::Random(percent) if !(1..=100).contains(&percent) => {
                 Err(ContentError::QueryPick)

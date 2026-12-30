@@ -288,6 +288,7 @@ impl Held {
                                 row(place, Some(("Tag", 0)), event, visit)?;
                             }
                             TreeTask::Wait(_)
+                            | TreeTask::WaitFor(_)
                             | TreeTask::Game(_)
                             | TreeTask::Talk(_)
                             | TreeTask::Query(..)

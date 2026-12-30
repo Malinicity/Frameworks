@@ -12,9 +12,9 @@ use crate::storage;
 use builder::Json;
 use visual::authoring::across::{self, Given};
 use visual::authoring::uses::{Names, Renamed, Used, left_behind};
-use visual::authoring::{Authoring, Impact, Renaming};
+use visual::authoring::{Authoring, Impact};
 use visual::document::DocumentData;
-use visual::semantic::relations::{Calculations, Subject};
+use visual::semantic::relations::Calculations;
 
 /// A document of the project that the request did not name.
 struct Other {
@@ -67,39 +67,36 @@ fn rest(workspace: &Workspace, given: &[Prepared]) -> Result<Vec<Other>, Refusal
     Ok(held)
 }
 
-/// Do in `target` what the new name `renamed` of `source` asks of it; whether it changed.
+/// Do in `target` what the new names one step gave in `source` ask of it; whether it
+/// changed. Its rows and columns follow together, so that two may trade names.
 fn follow(
     target: &mut Authoring,
     source: &Authoring,
-    renamed: &Renamed,
+    renamed: &[Renamed],
     others: &[&Authoring],
     calculations: &Calculations,
 ) -> Result<bool, &'static str> {
-    match renamed {
-        Renamed::Row { table, old, new } => {
-            let renaming = Renaming {
-                subject: Subject::Row(table),
-                old,
-                new,
-                calculations,
-            };
-            let planned = across::following(target, &renaming);
-            let Some(plan) = planned.map_err(|error| error.message())? else {
-                return Ok(false);
-            };
-            target.commit(plan).map_err(|error| error.message())?;
-            Ok(true)
-        }
-        Renamed::Declaration { symbol, old, new } => {
+    let mut changed = false;
+    for held in renamed {
+        if let Renamed::Declaration { symbol, old, new } = held {
             let given = Given {
                 source,
                 symbol: *symbol,
                 old,
                 new,
             };
-            Ok(!across::takes(target, given, others)?.is_empty())
+            changed |= !across::takes(target, given, others)?.is_empty();
         }
     }
+    let rows = renamed.iter();
+    let rows = rows.filter(|held| !held.meant_elsewhere(others.iter().copied()));
+    let rows: Vec<Renamed> = rows.cloned().collect();
+    let planned = target.plan_carried(&rows, calculations);
+    if let Some(plan) = planned.map_err(|error| error.message())? {
+        target.commit(plan).map_err(|error| error.message())?;
+        changed = true;
+    }
+    Ok(changed)
 }
 
 /// Give every document of the project the new names of the edited ones, in memory.

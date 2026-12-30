@@ -49,6 +49,10 @@ pub(super) enum Kind {
     Actions,
     /// The capacities of the world of a game.
     Capacities,
+    /// The names of the layers, by set and number.
+    LayerNames,
+    /// Values of import options, by name: true or false, a number or a text.
+    Options,
     /// The events of one of them.
     Events,
     /// A number with decimals.
@@ -63,6 +67,8 @@ pub(super) enum Kind {
     Any,
     /// The edits of a scene.
     SceneEdits,
+    /// The actions and pointer moves a run is driven with.
+    Inputs,
 }
 
 #[derive(Clone, Copy)]
@@ -181,6 +187,17 @@ const CAPACITIES: [Param; 10] = [
     optional("tasks", Kind::Any),
     optional("commands", Kind::Any),
     optional("receipts", Kind::Any),
+];
+
+/// The sets of layers, each an object of layer numbers to a name or null.
+const LAYER_SETS: [Param; 7] = [
+    optional("2d_physics", Kind::Any),
+    optional("3d_physics", Kind::Any),
+    optional("2d_render", Kind::Any),
+    optional("3d_render", Kind::Any),
+    optional("2d_navigation", Kind::Any),
+    optional("3d_navigation", Kind::Any),
+    optional("avoidance", Kind::Any),
 ];
 
 /// A change to one input action.
@@ -353,9 +370,22 @@ fn schema(kind: Kind, most: usize) -> Json {
         Kind::Decimal => typed("number"),
         Kind::Events => list(shape(&EVENT, most)),
         Kind::Capacities => shape(&CAPACITIES, most),
+        Kind::LayerNames => shape(&LAYER_SETS, most),
+        Kind::Options => object([
+            ("type", text("object")),
+            (
+                "additionalProperties",
+                object([(
+                    "type",
+                    Json::List(Vec::from([text("boolean"), text("number"), text("string")])),
+                )]),
+            ),
+        ]),
         Kind::Actions => list(shape(&ACTION, most)),
         Kind::Documents => some(shape(&DOCUMENT, most), most),
         Kind::Follows => some(shape(&FOLLOWED, most), most),
+        // The steps of `run_game`, which checks each of them itself.
+        Kind::Inputs => list(typed("object")),
         Kind::Breakpoints => some(shape(&BREAKPOINT, most), POINTS),
         Kind::Steps => object([
             ("type", text("array")),

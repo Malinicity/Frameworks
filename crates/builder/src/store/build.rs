@@ -29,7 +29,7 @@ fn checkpoint(cancel: &AtomicBool) -> Result<(), StoreError> {
     }
 }
 
-fn await_build_lock(file: &File, cancel: &AtomicBool) -> Result<(), StoreError> {
+pub(super) fn await_build_lock(file: &File, cancel: &AtomicBool) -> Result<(), StoreError> {
     loop {
         checkpoint(cancel)?;
         match file.try_lock() {
@@ -146,6 +146,12 @@ impl Store {
         checkpoint(cancel)?;
         let handwritten = self.handwritten(generated, cancel)?;
         let handwritten = handwritten.as_ref();
+        let typed = handwritten.map(|_| Handwritten::typed(generated));
+        let typed = typed.transpose()?;
+        let generated = match &typed {
+            Some(made) => made,
+            None => generated,
+        };
         let lock = lock_file(self.root.join(BUILD_LOCK))?;
         await_build_lock(&lock, cancel)?;
 

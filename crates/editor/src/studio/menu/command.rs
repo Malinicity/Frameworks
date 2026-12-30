@@ -69,6 +69,7 @@ pub enum Command {
     UpdateMembers,
     Assets(crate::studio::assets::Sort),
     ResourceTools,
+    ImportOptions,
     /// Run the tool at this place of the last build.
     RunTool(usize),
     Compile,
@@ -248,6 +249,9 @@ impl Command {
             Self::SyncReference => Some(Message::Reference(crate::studio::reference::Msg::Sync)),
             Self::UpdateMembers => Some(Message::Reference(crate::studio::reference::Msg::Update)),
             Self::Assets(sort) => Some(Message::Assets(Asset::Pick(sort))),
+            Self::ImportOptions => Some(Message::ImportOptions(
+                crate::studio::import_options::Msg::Open,
+            )),
             Self::ResourceTools => Some(Message::ResourceTools(
                 crate::studio::resource_tools::Msg::Open,
             )),

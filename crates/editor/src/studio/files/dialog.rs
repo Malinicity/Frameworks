@@ -81,6 +81,8 @@ pub enum Dialog {
     Spread(Box<crate::studio::navigate::Spread>),
     /// A tool of the project is chosen, shown and applied.
     ResourceTools(Box<crate::studio::resource_tools::Form>),
+    /// How one file of the project is imported.
+    ImportOptions(Box<crate::studio::import_options::Form>),
     DeleteGraph {
         tab: GraphTab,
     },

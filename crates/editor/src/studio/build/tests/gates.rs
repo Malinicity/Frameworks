@@ -64,7 +64,7 @@ fn summed(bytes: &[u8]) -> String {
 
 /// The active generation of a store written by hand. Its library is not one:
 /// only what refuses before loading it may be asked about it.
-pub(in crate::studio) fn generation(store: &Path) -> Result<Generation, &'static str> {
+pub(crate) fn generation(store: &Path) -> Result<Generation, &'static str> {
     let folder = store.join("generations").join("1");
     fs::create_dir_all(&folder).map_err(|_| "no store")?;
     let library: &[u8] = b"not a library";

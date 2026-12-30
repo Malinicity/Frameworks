@@ -18,6 +18,7 @@ mod files;
 mod frames;
 mod given;
 mod help;
+mod import_options;
 mod keys;
 mod menu;
 pub(crate) mod node_palette;
@@ -45,6 +46,8 @@ mod workspace;
 pub(crate) use assets::listed_assets;
 pub(crate) use authoring::requirements;
 pub(crate) use build::project::{Folder, class_name};
+#[cfg(test)]
+pub(crate) use build::tests::gates::generation as written_generation;
 pub(crate) use build::{Consent, Making, Target, listed_changes, told as exported};
 pub(crate) use files::Diff;
 pub(crate) use navigate::{matching, named};
@@ -128,6 +131,7 @@ pub enum FrameAction {
 pub enum Message {
     Assets(assets::Msg),
     ResourceTools(resource_tools::Msg),
+    ImportOptions(import_options::Msg),
     Authoring(authoring::Msg),
     Build(build::Msg),
     Resize(resize::Msg),

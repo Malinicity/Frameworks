@@ -67,11 +67,12 @@ impl Studio {
 
     fn query_input<'a>(
         &'a self,
+        query: &Query,
         label: &'static str,
         part: QueryField,
         held: String,
     ) -> Element<'a, Message> {
-        let shown = self.contents.query.text(part, held);
+        let shown = self.contents.query.text(query, part, held);
         let input = text_input(label, &shown)
             .on_input(move |text| say(QueryMsg::Type(part, text)))
             .on_submit(say(QueryMsg::Commit(part)))
@@ -93,8 +94,13 @@ impl Studio {
         let group = String::from(&*query.targets);
         row![
             world,
-            self.query_input("Group of targets", QueryField::Targets, group),
-            self.query_input("Layer mask", QueryField::Mask, query.mask.to_string()),
+            self.query_input(query, "Group of targets", QueryField::Targets, group),
+            self.query_input(
+                query,
+                "Layer mask",
+                QueryField::Mask,
+                query.mask.to_string()
+            ),
         ]
         .spacing(8)
         .align_y(iced::alignment::Vertical::Bottom)
@@ -109,7 +115,7 @@ impl Studio {
             .spacing(8)
             .align_y(iced::alignment::Vertical::Bottom);
         for (at, (label, number)) in query.generator.numbers().enumerate() {
-            line = line.push(self.query_input(label, QueryField::Number(at), number));
+            line = line.push(self.query_input(query, label, QueryField::Number(at), number));
         }
         line.wrap().into()
     }
@@ -136,17 +142,17 @@ impl Studio {
         }
         let (low, high) = (part(TestPart::Low), part(TestPart::High));
         line = match test.what {
-            Measure::Free => line.push(self.query_input("Radius", low, value(test.low))),
+            Measure::Free => line.push(self.query_input(query, "Radius", low, value(test.low))),
             Measure::Visible => line
-                .push(self.query_input("Point height", low, value(test.low)))
-                .push(self.query_input("Viewer height", high, value(test.high))),
+                .push(self.query_input(query, "Point height", low, value(test.low)))
+                .push(self.query_input(query, "Viewer height", high, value(test.high))),
             Measure::Project => line,
             Measure::Distance | Measure::Height | Measure::Path => {
                 let weight = part(TestPart::Weight);
                 let pick = move |word| say(QueryMsg::Set(part(TestPart::Curve), word));
-                line.push(self.query_input("At least", low, value(test.low)))
-                    .push(self.query_input("At most", high, value(test.high)))
-                    .push(self.query_input("Weight", weight, value(test.weight)))
+                line.push(self.query_input(query, "At least", low, value(test.low)))
+                    .push(self.query_input(query, "At most", high, value(test.high)))
+                    .push(self.query_input(query, "Weight", weight, value(test.weight)))
                     .push(words("Scores", CURVES.to_vec(), test.curve.word(), pick))
             }
         };
@@ -168,7 +174,8 @@ impl Studio {
             } else {
                 "Best percent"
             };
-            line = line.push(self.query_input(label, QueryField::Amount, amount.to_string()));
+            let amount = amount.to_string();
+            line = line.push(self.query_input(query, label, QueryField::Amount, amount));
         }
         line.wrap().into()
     }

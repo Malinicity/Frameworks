@@ -25,9 +25,18 @@ pub(super) fn assign(
     }
     let read = |at: usize| cx.read(atoms, at, live);
     match value {
-        Rvalue::Recast(from, Ty::Object(_, Holding::Identity)) if !cx.is_plain(*from) => {
+        Rvalue::Recast(from, Ty::Object(_, Holding::Identity) | Ty::Weak(_))
+            if !cx.is_plain(*from) =>
+        {
             uses.require(Need::Support);
             ["support::Ref::to(&", &cx.seen(*from), ")"].concat()
+        }
+        // What a weak reference names may be gone, which is no fault to hold.
+        Rvalue::Recast(from, Ty::Object(_, Holding::Counted))
+            if matches!(cx.atom_ty(*from), Some(Ty::Weak(_))) =>
+        {
+            uses.require(Need::Support);
+            ["support::Held::found(", &cx.seen(*from), ")"].concat()
         }
         Rvalue::Recast(from, Ty::Object(_, Holding::Counted)) if cx.is_plain(*from) => {
             uses.require(Need::Support);

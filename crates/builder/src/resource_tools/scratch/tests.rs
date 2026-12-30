@@ -158,3 +158,40 @@ fn a_bus_layout_named_by_identity_is_laid_where_the_engine_looks() -> Made<()> {
     );
     Ok(())
 }
+
+/// The engine's imported scene names the pictures of a model, and it is not text: they are told
+/// by what the engine recorded and by the model itself.
+#[test]
+fn the_pictures_of_a_model_are_copied_with_it() -> Made<()> {
+    let json = r#"{"images":[{"uri":"maps/wood%20grain.png"},{"name":"Paint","mimeType":"image/png","bufferView":0}]}"#;
+    let record =
+        "[remap]\nimporter=\"scene\"\n\n[deps]\ndest_files=[\"res://.godot/imported/m.scn\"]\n";
+    let (project, copy) = folders(
+        "builder-unit-scratch-model",
+        &[
+            (
+                "main.tscn",
+                "[gd_scene format=3]\n[ext_resource type=\"PackedScene\" path=\"res://a/hero.gltf\" id=\"1\"]\n",
+            ),
+            ("a/hero.gltf", json),
+            ("a/hero.gltf.import", record),
+            (".godot/imported/m.scn", "binary"),
+            ("a/hero_Paint.png", "pixels"),
+            ("a/hero_Paint.png.import", "[remap]\n"),
+            ("a/maps/wood grain.png", "pixels"),
+            ("a/heron.png", "another's"),
+            ("a/hero_sword_Steel.png", "another model's"),
+            (
+                ".godot/editor/filesystem_cache10",
+                "::res://a/::1\nhero.gltf::PackedScene::1::1::1::1::::<><><>0<>0<>x<>res://.godot/imported/m.scn::uid://b::::res://a/hero_Paint.png\nhero_sword.glb::PackedScene::2::1::1::1::::<><><>0<>0<>x<>res://.godot/imported/s.scn::uid://c::::res://a/hero_sword_Steel.png\n",
+            ),
+        ],
+    )?;
+    scene(&project, &copy, "res://main.tscn")?;
+    assert!(!copy.join("a/hero_sword_Steel.png").exists());
+    assert!(copy.join("a/hero_Paint.png").is_file());
+    assert!(copy.join("a/hero_Paint.png.import").is_file());
+    assert!(copy.join("a/maps/wood grain.png").is_file());
+    assert!(!copy.join("a/heron.png").exists());
+    Ok(())
+}

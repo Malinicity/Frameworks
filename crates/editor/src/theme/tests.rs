@@ -62,22 +62,20 @@ fn the_row_of_a_menu_under_the_pointer_stands_out_from_the_menu() {
     }
 }
 
-/// The interface is graphite, and what is chosen is the light of that graphite:
-/// no hue of its own. Amber stays for warnings alone, and text pins have theirs.
+/// The interface is graphite and what is chosen is amber, softer in the
+/// standard palette than the amber of the first design. Text pins have theirs.
 #[test]
-fn what_is_chosen_is_neutral_and_only_a_warning_is_amber() {
+fn what_is_chosen_is_a_soft_amber() {
+    let first = Color::from_rgb8(212, 168, 106);
+    let soft = Contrast::Standard.colors().accent;
+    assert!(soft.relative_luminance() < first.relative_luminance());
     for c in [Contrast::Standard.colors(), high()] {
-        for chosen in [c.accent, c.selected, c.selected_border] {
-            let channels = [chosen.r, chosen.g, chosen.b];
-            let spread =
-                channels.into_iter().fold(0.0, f32::max) - channels.into_iter().fold(1.0, f32::min);
-            assert!(spread <= 8.0 / 255.0);
+        for chosen in [c.accent, c.selected, c.selected_border, c.warning] {
+            assert!(chosen.r > chosen.g && chosen.g > chosen.b);
         }
-        assert!(c.warning.r > c.warning.b);
         assert_ne!(c.string, c.accent);
         assert_ne!(c.string, c.warning);
         assert!(ratio(c.accent, c.selected) >= 4.5);
-        assert!(ratio(c.selected_border, c.selected) >= 3.0);
         for color in [c.accent, c.warning, c.string] {
             assert!(ratio(color, c.canvas) >= 3.0);
             assert!(ratio(color, c.panel) >= 4.5);
@@ -115,11 +113,9 @@ fn a_wire_behind_a_node_only_hints_at_itself() {
     assert_eq!(high().node_body.a, 1.0);
 }
 
-/// The white of the text is softened, short of the glare of pure white.
 #[test]
-fn text_is_a_soft_white_that_still_reads() {
+fn text_reads_on_the_standard_surfaces() {
     let c = Contrast::Standard.colors();
-    assert!(ratio(c.text, c.canvas) <= 13.0);
     for surface in [c.panel, c.raised, c.selected, c.hover] {
         assert!(ratio(c.text, surface) >= 4.5);
     }

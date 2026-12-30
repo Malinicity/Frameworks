@@ -199,8 +199,8 @@ struct Prepared {
     steps: [(String, Json); 2],
     /// What the document called things before the edits.
     names: Names,
-    /// What the edits gave another name, in their order.
-    renamed: Vec<Renamed>,
+    /// What each edit gave another name, in their order.
+    renamed: Vec<Vec<Renamed>>,
     /// Whether the document was given whole.
     restored: bool,
 }

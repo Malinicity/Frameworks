@@ -5,7 +5,7 @@ use super::Hit;
 use crate::storage;
 use crate::studio::Studio;
 use crate::studio::workspace::Document;
-use visual::authoring::uses::{Names, left_behind};
+use visual::authoring::uses::{Names, Renamed, left_behind};
 use visual::authoring::{Authoring, Plan, Refactor, across};
 
 const USED: &str = "Still used elsewhere · nothing was deleted · see Search";
@@ -14,13 +14,15 @@ const UNKNOWN: &str = "Whether it is used elsewhere cannot be told · nothing wa
 impl Studio {
     /// Commit a plan the user has confirmed, including what it removes.
     pub(in crate::studio) fn confirm_impact(&mut self, key: u64, plan: Plan) {
-        match self.workspace.commit(key, plan) {
-            Ok(_) => {
+        match self.commit_carried(key, plan) {
+            Some(Ok(_)) => {
                 self.status = "Change applied · Ctrl+Z restores what it removed";
                 self.declarations.forget_buffers();
                 self.refresh_selection_keeping_symbol();
             }
-            Err(error) => self.refuse(error.message()),
+            Some(Err(error)) => self.refuse(error.message()),
+            // Why a document cannot follow has been said.
+            None => {}
         }
     }
 
@@ -34,6 +36,7 @@ impl Studio {
                 | Refactor::DeleteFunction(_)
                 | Refactor::DeleteVariable(_)
                 | Refactor::SetContent { .. }
+                | Refactor::SetFields { .. }
         );
         if !takes {
             return false;
@@ -66,23 +69,48 @@ impl Studio {
         if !before.lost(&Names::of(&after)) {
             return Ok(Vec::new());
         }
-        let closed = self.closed_documents()?;
-        let open = self.project_documents();
+        let renames = before.renamed(&Names::of(&after));
         let mut names = Vec::from([Document::name(changed).to_owned()]);
-        let mut held: Vec<&Authoring> = Vec::from([&after]);
-        for other in open.into_iter().filter(|other| other.key() != key) {
+        let mut others: Vec<Authoring> = Vec::new();
+        let open = self.project_documents().into_iter();
+        for other in open.filter(|other| other.key() != key) {
             names.push(Document::name(other).to_owned());
-            held.push(other.authoring());
+            others.push(across::copy(other.authoring())?);
         }
-        for (path, other) in &closed {
-            names.push(storage::display(path));
-            held.push(other);
+        for (path, other) in self.closed_documents()? {
+            names.push(storage::display(&path));
+            others.push(other);
         }
-        let used = left_behind(&[before], &held)?;
+        carry(&mut others, &after, &renames)?;
+        let held = std::iter::once(&after).chain(&others);
+        let used = left_behind(&[before], &held.collect::<Vec<_>>())?;
         let rows = used.into_iter().map(|used| {
             let at = names.get(used.document).map_or("?", |name| name);
             [&used.name, " is used by ", at, ": ", &used.place].concat()
         });
         Ok(rows.collect())
     }
+}
+
+/// Say in `others` the rows and columns that `source` renames, as committing would, so
+/// that only what the change takes away counts as left behind.
+fn carry(others: &mut [Authoring], source: &Authoring, renames: &[Renamed]) -> Result<(), String> {
+    let all = std::iter::once(source).chain(others.iter());
+    let calculations = across::calculations(all);
+    let followed = others.iter().map(|held| {
+        let rest = others.iter().filter(|other| other.id() != held.id());
+        let rest: Vec<&Authoring> = rest.collect();
+        let kept = renames.iter();
+        let kept = kept.filter(|one| !one.meant_elsewhere(rest.iter().copied()));
+        let kept: Vec<Renamed> = kept.cloned().collect();
+        held.plan_carried(&kept, &calculations)
+    });
+    let plans = followed.collect::<Result<Vec<_>, _>>();
+    let plans = plans.map_err(|error| error.message())?;
+    for (held, plan) in others.iter_mut().zip(plans) {
+        if let Some(plan) = plan {
+            held.commit(plan).map_err(|error| error.message())?;
+        }
+    }
+    Ok(())
 }

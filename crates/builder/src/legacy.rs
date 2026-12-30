@@ -7,7 +7,7 @@ mod inspect;
 mod migrate;
 
 use crate::paths;
-use crate::project::project_files;
+use crate::project::{LARGEST_SCENE, project_files};
 use inspect::Kind;
 use std::collections::BTreeSet;
 use std::fs;
@@ -21,8 +21,8 @@ const SETTINGS: &str = "project.godot";
 /// Where the engine keeps which file each `uid://` names: the second when the
 /// project asks for its folder without the dot.
 const IDENTITIES: [&str; 2] = [".godot/uid_cache.bin", "godot/uid_cache.bin"];
-/// The most of one text that is read to inspect it.
-const LARGEST: u64 = 16 << 20;
+/// The most of the settings and of a cache of identities that is read to inspect them.
+const LARGEST: u64 = 256 << 20;
 /// The most that is told to the author at once.
 const SHOWN: usize = 8;
 
@@ -46,23 +46,23 @@ fn named(root: &Path, path: &Path) -> String {
     ["res://", &spelled].concat()
 }
 
-/// The bytes of the file at `path`, or why it cannot be inspected.
-fn bytes(path: &Path) -> Result<Vec<u8>, &'static str> {
+/// The bytes of the file at `path`, at most `most` of them, or why it cannot be inspected.
+fn bytes(path: &Path, most: u64) -> Result<Vec<u8>, &'static str> {
     let file = fs::File::open(path).map_err(|_| inspect::UNREAD)?;
     let mut held = Vec::new();
-    let read = file.take(LARGEST + 1).read_to_end(&mut held);
+    let read = file.take(most + 1).read_to_end(&mut held);
     if read.is_err() {
         return Err(inspect::UNREAD);
     }
-    if held.len() as u64 > LARGEST {
+    if held.len() as u64 > most {
         return Err(inspect::LARGE);
     }
     Ok(held)
 }
 
-/// The text of the file at `path`, or why it cannot be inspected.
-fn source(path: &Path) -> Result<String, &'static str> {
-    String::from_utf8(bytes(path)?).map_err(|_| inspect::UNREAD)
+/// The text of the file at `path`, at most `most` bytes of it, or why it cannot be inspected.
+fn source(path: &Path, most: u64) -> Result<String, &'static str> {
+    String::from_utf8(bytes(path, most)?).map_err(|_| inspect::UNREAD)
 }
 
 /// The next `N` bytes of `rest`.
@@ -142,7 +142,7 @@ impl Scan<'_> {
     /// by identity before it looks at a path, wherever the cache leads.
     fn identities(&mut self, path: &Path) -> Vec<PathBuf> {
         let place = named(self.root, path);
-        let held = bytes(path);
+        let held = bytes(path, LARGEST);
         let names = held.as_deref().map_err(|why| *why);
         match names.and_then(|held| identified(held).ok_or(inspect::UNREAD)) {
             Ok(names) => names
@@ -161,7 +161,7 @@ impl Scan<'_> {
         match inspect::kind(&place) {
             Kind::Program => self.tell(place, 0, String::new(), inspect::SCRIPT),
             Kind::Binary => self.tell(place, 0, String::new(), inspect::OPAQUE),
-            Kind::Data => match source(path) {
+            Kind::Data => match source(path, LARGEST_SCENE) {
                 Ok(text) => {
                     let refers = self.take(&place, inspect::data(text));
                     self.queue.extend(refers);
@@ -190,7 +190,7 @@ pub fn scan(root: &Path, cancel: &AtomicBool) -> io::Result<Vec<Leftover>> {
     let settings = root.join(SETTINGS);
     if settings.try_exists()? {
         let place = named(root, &settings);
-        match source(&settings) {
+        match source(&settings, LARGEST) {
             Ok(text) => loaded = scan.take(&place, inspect::settings(text)),
             Err(why) => scan.tell(place, 0, String::new(), why),
         }

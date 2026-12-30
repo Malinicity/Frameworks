@@ -137,6 +137,23 @@ fn the_largest_admitted_graph_count_roundtrips() -> Outcome {
     Ok(())
 }
 
+fn numbered(count: u32) -> DocumentData {
+    document((0..count).map(|id| graph(id, &["Graph ", &id.to_string()].concat())))
+}
+
+#[test]
+fn a_class_holds_far_more_graphs_than_sixty_four() -> Outcome {
+    let older = text(&numbered(64))?;
+    assert!(older.starts_with("frameworks-document 1\n"));
+    let many = numbered(200);
+    let written = text(&many)?;
+    assert!(written.starts_with("frameworks-document 22\n"));
+    assert_eq!(decode(&written), Ok(many));
+    let altered = written.replacen("frameworks-document 22", "frameworks-document 21", 1);
+    assert_eq!(refused(decode(&altered)), Some(Problem::UnknownRecord));
+    Ok(())
+}
+
 #[test]
 fn graph_names_that_differ_only_in_case_are_refused_both_ways() -> Outcome {
     for (first, second) in [("Combat", "COMBAT"), ("Énergie", "éNERGIE"), ("ΔΩ", "δω")] {

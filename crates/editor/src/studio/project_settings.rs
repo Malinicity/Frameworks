@@ -2,7 +2,9 @@
 //! capacity of the open project, as its `project.godot` keeps them.
 
 pub(in crate::studio) mod capture;
+mod file;
 pub(in crate::studio) mod input;
+pub(in crate::studio) mod layers;
 mod limits;
 mod machine;
 #[cfg(test)]
@@ -14,14 +16,16 @@ pub(in crate::studio) use capture::Capture;
 pub(crate) use machine::{Asked, Kept, change_settings, shown_settings};
 pub(in crate::studio) use text::main_scene;
 
-use super::assets::{NO_PROJECT, resource_path};
+use file::{changed, composed, layered, limited, read, unread, unsaved, write};
+
+use super::assets::NO_PROJECT;
 use super::files::{Action, Dialog};
 use super::reference;
 use super::run::project::ENGINE;
 use super::settings::HELD;
 use super::{Message, Studio};
-use crate::storage::{self, Base, Disk, Expect, Fs as _, StoreError, Warning, manifest};
-use builder::{InputAction, Writer};
+use crate::storage::{Base, StoreError, Warning};
+use builder::{InputAction, LayerNames, Writer};
 use compiler::WorldLimit;
 use iced::Task;
 use iced::widget::operation;
@@ -30,9 +34,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 pub const NAME_FIELD: &str = "frameworks-project-name";
-const SETTINGS: &str = "project.godot";
-/// The largest settings file the reader of the format takes.
-const LARGEST: usize = 16 << 20;
 pub(in crate::studio) const UNNAMED: &str = "Enter a project name.";
 
 /// What the main scene can be.
@@ -61,6 +62,7 @@ pub struct Held {
     choices: Vec<Choice>,
     actions: Vec<InputAction>,
     limits: limits::Texts,
+    layers: LayerNames,
 }
 
 #[derive(Clone, Debug)]
@@ -72,6 +74,7 @@ pub struct Form {
     scene: Choice,
     input: input::Panel,
     limits: limits::Texts,
+    layers: layers::Panel,
     error: Option<String>,
     saving: bool,
 }
@@ -87,6 +90,10 @@ impl Form {
 
     pub const fn input(&self) -> &input::Panel {
         &self.input
+    }
+
+    pub const fn layers(&self) -> &layers::Panel {
+        &self.layers
     }
 
     /// What is typed for a capacity of the world; empty leaves it to the core.
@@ -122,6 +129,7 @@ pub enum Msg {
     Scene(Choice),
     Input(input::Msg),
     Limit(WorldLimit, String),
+    Layers(layers::Msg),
     Read(u64, Result<Held, String>),
     Saved(u64, Result<Written, String>),
 }
@@ -132,130 +140,6 @@ pub struct Written {
     warning: Option<Warning>,
     /// Whether the input actions changed, which the catalog lists.
     input: bool,
-}
-
-fn unread(why: &str) -> String {
-    ["Cannot read project.godot: ", why].concat()
-}
-
-fn unsaved(error: StoreError) -> String {
-    // A game that runs from Frameworks keeps project.godot from being written until it stops.
-    let held = match error {
-        // The message before it already ends its own sentence.
-        StoreError::Denied => " Stop the game if it is running: its run holds the file",
-        _ => "",
-    };
-    ["Cannot save project.godot: ", error.message(), held].concat()
-}
-
-/// The settings file of the project in `root`, unless a link leads elsewhere.
-fn file_of(root: &Path) -> Result<PathBuf, StoreError> {
-    manifest::contained(&storage::resolve(root)?, Path::new(SETTINGS))
-}
-
-fn read(root: &Path) -> Result<Held, String> {
-    let file = file_of(root).map_err(|error| unread(error.message()))?;
-    let bytes = Disk
-        .read(&file, LARGEST)
-        .map_err(|error| unread(storage::classify(&error).message()))?;
-    // The one reader of the format says whether it is sound, and the name.
-    let (name, _) = builder::summary(root).map_err(|error| unread(&error.to_string()))?;
-    let base = Base::of(&bytes);
-    let text = String::from_utf8(bytes).map_err(|_| unread(StoreError::NotText.message()))?;
-    let cancel = AtomicBool::new(false);
-    let said = |error: std::io::Error| error.to_string();
-    let files = builder::project_files(root, &["tscn", "scn"], &cancel).map_err(said)?;
-    let mut paths: Vec<_> = files
-        .iter()
-        .filter_map(|file| resource_path(root, file))
-        .collect();
-    let scene = match main_scene(&text) {
-        None => Choice::Unset,
-        // The engine names it by unique id: show the scene that has it.
-        Some(named) if named.starts_with("uid://") => {
-            let scenes = builder::Scenes::read(root, &cancel).map_err(said)?;
-            let mut assets = scenes.assets().into_iter();
-            let of = assets.find(|held| held.uid == named);
-            Choice::Scene(of.map_or_else(|| String::from(named), |held| held.path))
-        }
-        Some(named) => Choice::Scene(String::from(named)),
-    };
-    if let Choice::Scene(current) = &scene
-        && !paths.contains(current)
-    {
-        paths.push(current.clone());
-    }
-    paths.sort();
-    let scenes = paths.into_iter().map(Choice::Scene);
-    let actions = builder::input_actions(&text).map_err(|error| unread(&error.to_string()))?;
-    let limits = limits::texts(&text);
-    Ok(Held {
-        base,
-        text,
-        limits,
-        name: name.into_iter().collect(),
-        scene,
-        choices: std::iter::once(Choice::Unset).chain(scenes).collect(),
-        actions,
-    })
-}
-
-/// The settings with the name and main scene the form changed, or nothing when
-/// it changed neither.
-fn changed(held: &Held, name: &str, scene: &Choice) -> Result<Option<String>, String> {
-    let said = |error: std::io::Error| ["Cannot save project.godot: ", &error.to_string()].concat();
-    let mut made = held.text.clone();
-    if name != held.name {
-        let name = quoted(name.trim());
-        made = text::with_entry(&made, text::NAME, Some(&name)).map_err(said)?;
-    }
-    if *scene != held.scene {
-        let value = match scene {
-            Choice::Unset => None,
-            Choice::Scene(path) => Some(quoted(path)),
-        };
-        made = text::with_entry(&made, text::MAIN_SCENE, value.as_deref()).map_err(said)?;
-    }
-    Ok((made != held.text).then_some(made))
-}
-
-/// `made`, or else what was read, with the capacities of the world changed.
-fn limited(
-    held: &Held,
-    made: Option<String>,
-    changes: &[(WorldLimit, Option<u32>)],
-) -> Result<Option<String>, String> {
-    if changes.is_empty() {
-        return Ok(made);
-    }
-    let text = made.as_deref().map_or(held.text.as_str(), |made| made);
-    let written = builder::with_world_limits(text, changes)
-        .map_err(|error| ["Cannot save project.godot: ", &error.to_string()].concat())?;
-    Ok((written != held.text).then_some(written))
-}
-
-/// The text to publish: `made` with the input map, which may run the engine.
-fn composed(
-    held: &Held,
-    made: Option<String>,
-    input: Option<&[InputAction]>,
-    writer: &Writer,
-) -> std::io::Result<String> {
-    let made = match made {
-        Some(made) => made,
-        None => held.text.clone(),
-    };
-    match input {
-        Some(actions) => builder::with_input(&made, actions, writer),
-        None => Ok(made),
-    }
-}
-
-fn write(root: &Path, base: Base, made: &str) -> Result<Option<Warning>, String> {
-    let file = file_of(root).map_err(unsaved)?;
-    storage::publish(&Disk, &file, made.as_bytes(), Expect::Matches(base))
-        .map(|published| published.warning)
-        .map_err(|failed| unsaved(failed.error))
 }
 
 fn say(message: Msg) -> Action {
@@ -290,6 +174,7 @@ impl Studio {
             scene: Choice::Unset,
             input: input::Panel::default(),
             limits: limits::Texts::default(),
+            layers: layers::Panel::default(),
             error: None,
             saving: false,
         })));
@@ -319,6 +204,7 @@ impl Studio {
                             form.scene = held.scene.clone();
                             form.input = input::Panel::of(&held.actions);
                             form.limits.clone_from(&held.limits);
+                            form.layers = layers::Panel::of(&held.layers);
                             form.held = Some(held);
                             return operation::focus(NAME_FIELD);
                         }
@@ -330,6 +216,13 @@ impl Studio {
                 let ready = |form: &&mut Form| form.ready() && !form.saving;
                 if let Some(form) = self.project_form(None).filter(ready) {
                     form.limits.insert(limit, typed);
+                    form.error = None;
+                }
+            }
+            Msg::Layers(message) => {
+                let ready = |form: &&mut Form| form.ready() && !form.saving;
+                if let Some(form) = self.project_form(None).filter(ready) {
+                    form.layers.apply(message);
                     form.error = None;
                 }
             }
@@ -365,6 +258,7 @@ impl Studio {
             let made = changed(held, &form.name, &form.scene)?;
             let asked = limits::changes(&held.limits, &form.limits)?;
             let made = limited(held, made, &asked)?;
+            let made = layered(held, made, &form.layers.changes(&held.layers))?;
             Ok((made, (actions != held.actions).then_some(actions)))
         });
         let (made, actions) = match prepared {

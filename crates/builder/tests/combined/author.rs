@@ -77,6 +77,7 @@ fn asked(mut query: Query, words: &[&str], edits: &[(QueryField, &str)]) -> Made
 /// Three places round a foe in a world of volumes.
 fn flank() -> Made<Query> {
     let query = Query {
+        bound: Vec::new(),
         targets: "foes".into(),
         mask: 2,
         generator: QueryGenerator::of("cone").map_err(|_| "no cone")?,
@@ -104,6 +105,7 @@ fn flank() -> Made<Query> {
 /// The best place round a foe in a flat world.
 fn surround() -> Made<Query> {
     let query = Query {
+        bound: Vec::new(),
         volume: false,
         targets: "flat_foes".into(),
         mask: 2,

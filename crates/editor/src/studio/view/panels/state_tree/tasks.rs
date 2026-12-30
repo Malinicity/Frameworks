@@ -139,13 +139,15 @@ impl Studio {
         for (at, task) in state.tasks.iter().enumerate() {
             let mut line = row![].spacing(8).align_y(iced::alignment::Vertical::Bottom);
             line = match task {
-                TreeTask::Wait(_) => {
+                TreeTask::Wait(_) | TreeTask::WaitFor(_) => {
                     let part = TreeField::Task(at);
                     line.push(self.state_input(state, "Wait, in seconds", part))
                 }
                 TreeTask::Game(_) => {
                     let part = TreeField::Task(at);
+                    let given = TreeField::Given(at);
                     line.push(self.state_input(state, "Task of the game", part))
+                        .push(self.state_input(state, "Values: numbers or @cells", given))
                 }
                 TreeTask::Do(act) => {
                     let pick = move |word| say(TreeMsg::PickAct(at, word));

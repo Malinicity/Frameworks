@@ -115,13 +115,16 @@ pub(crate) fn abilities(
     effects: &[&str],
     attributes: &[&str],
     tags: &[&str],
+    // Left at the row being written, counted from one, when that row is refused.
+    at: &mut usize,
 ) -> Result<Option<(&'static str, String)>, &'static str> {
     let Some((structure, held)) = table(symbols, "Ability", SEVERAL)? else {
         return Ok(None);
     };
     let mut out = String::new();
     let (mut applies, mut runs) = (false, false);
-    for row in &held.rows {
+    for (number, row) in (1..).zip(&held.rows) {
+        *at = number;
         if row.name.is_empty() {
             return Err("An ability needs a name.");
         }
@@ -130,7 +133,7 @@ pub(crate) fn abilities(
         if graph.is_empty() {
             applies = true;
             if effect.is_empty() {
-                return Err(lacks("Ability", "Effect"));
+                return Err("An ability needs an Effect, or a Graph that applies its own.");
             }
         } else if !effect.is_empty() || !text(structure, &row.value, "Cue", WRONG)?.is_empty() {
             return Err(

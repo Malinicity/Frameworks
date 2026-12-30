@@ -639,3 +639,32 @@ fn what_another_document_declares_is_imported_and_taken_again() -> Outcome {
     );
     Ok(())
 }
+
+const FIRST_WORK: &str = r#"
+{"op":"add_symbol","sort":"class","name":"Door","as":"door"},
+{"op":"add_symbol","sort":"function","name":"open","owner":"@door","as":"open"},
+{"op":"set_symbol","symbol":"@door","ability":true}"#;
+
+#[test]
+fn a_document_that_holds_nothing_takes_its_first_edit_without_asking() -> Outcome {
+    let desk = desk("first-edit")?;
+    desk.create("fresh.fwdoc")?;
+    let tried = desk.send("fresh.fwdoc", r#","dry_run":true"#, FIRST_WORK)?;
+    let needs = tried.receipt()?.get("needs_upgrade").cloned();
+    assert_eq!(needs, Some(Json::Bool(false)));
+    desk.send("fresh.fwdoc", "", FIRST_WORK)?.receipt()?;
+    let kept: Vec<_> = fs::read_dir(&desk.0)?
+        .filter_map(Result::ok)
+        .filter(|held| held.file_name().to_string_lossy().ends_with(".bak"))
+        .collect();
+    assert!(kept.is_empty(), "{kept:?}");
+    // Once it holds something, a newer format is asked about again.
+    desk.create("held.fwdoc")?;
+    let class = r#"{"op":"add_symbol","sort":"class","name":"Gate"}"#;
+    desk.send("held.fwdoc", "", class)?.receipt()?;
+    let newer = r#"{"op":"add_symbol","sort":"variable","name":"old","type":"i64","as":"old"},
+        {"op":"set_symbol","symbol":"@old","deprecated":"gone"}"#;
+    let said = desk.send("held.fwdoc", "", newer)?;
+    assert_eq!(said.refusal()?, "confirmation_required");
+    Ok(())
+}

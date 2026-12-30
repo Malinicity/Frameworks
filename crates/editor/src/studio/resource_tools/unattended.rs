@@ -138,7 +138,12 @@ impl Making {
         let places = (&*self.state, &*self.project, &*self.engine);
         publish(self.warrant.as_ref(), places, &batch, cancel, still).0?;
         let name = String::from(SCENE_CHANGES);
-        history.record(Change { name, batch }, Direction::Forward);
+        let change = Change {
+            name,
+            batch,
+            made: None,
+        };
+        history.record(change, Direction::Forward);
         Ok(())
     }
 }

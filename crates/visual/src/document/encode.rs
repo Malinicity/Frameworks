@@ -47,12 +47,11 @@ pub fn encode(document: &DocumentData) -> Result<String, FormatError> {
     out.0
         .try_reserve(records.saturating_mul(48).saturating_add(256))
         .map_err(|_| whole(Problem::Exhausted))?;
-    out.word("frameworks-document ")
-        .number(document.schema())
-        .line();
+    // Asking for the schema materializes graphs, so it is asked once.
+    let schema = document.schema();
+    out.word("frameworks-document ").number(schema).line();
     out.word("catalog core ").number(CATALOG_VERSION).line();
     out.word("document ").identity(document.id.number()).line();
-    let schema = document.schema();
     if schema != IMPLIED_COUNTER_SCHEMA {
         out.word("graphs next=").number(document.next_graph).line();
     }

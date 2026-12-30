@@ -160,9 +160,10 @@ impl Builder<'_, '_> {
     }
 
     /// `atom` as a value of type `wanted`: a reference to an instance of a
-    /// class is one to an instance of any class it inherits from.
+    /// class is one to an instance of any class it inherits from, and it is
+    /// held weakly or not as `wanted` says.
     pub(super) fn fit(&mut self, atom: Atom, wanted: &Ty, site: SiteId) -> Result<Atom, Refusal> {
-        let (Ty::Object(..) | Ty::Stored(_)) = wanted else {
+        let (Ty::Object(..) | Ty::Weak(_) | Ty::Stored(_)) = wanted else {
             return Ok(atom);
         };
         if self.atom_type(atom)? == *wanted {

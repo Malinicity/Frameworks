@@ -3,6 +3,7 @@ use std::io;
 
 type Made<T> = Result<T, Box<dyn std::error::Error>>;
 
+mod removal;
 mod rewrite;
 
 fn project(name: &str, files: &[(&str, &str)]) -> Made<PathBuf> {
@@ -364,6 +365,28 @@ fn a_binary_material_is_looked_at_like_any_resource() -> Made<()> {
     let refused = moved(&root, "res://a/one.png", "res://b/one.png");
     let why = refused.err().ok_or("it was moved")?;
     assert!(why.contains("res://c/look.material"), "{why}");
+    Ok(())
+}
+
+#[test]
+fn a_scene_as_large_as_one_that_is_read_is_moved() -> Made<()> {
+    let scene = [
+        "[gd_scene format=3]\n\n[sub_resource type=\"Image\" id=\"1\"]\ndata = \"",
+        &"A".repeat(65 << 20),
+        "\"\n\n[node name=\"Large\" type=\"Node2D\"]\n",
+    ]
+    .concat();
+    let root = project(
+        "builder-unit-moves-large",
+        &[("a/large.tscn", &scene), ("b/keep.txt", "")],
+    )?;
+    let moving = pair("res://a/large.tscn", "res://b/large.tscn");
+    let rows = expand(&root, &moving, &AtomicBool::new(false))?;
+    assert_eq!(rows.len(), 1);
+    for row in &rows {
+        assert_eq!(ready(&root, row), Ok(()));
+    }
+    fs::remove_dir_all(&root)?;
     Ok(())
 }
 

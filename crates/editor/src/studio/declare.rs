@@ -314,7 +314,12 @@ impl Studio {
             });
             return None;
         }
-        match self.workspace.commit(key, plan) {
+        // A renamed row is carried by what renames it, which also knows its named uses.
+        let committed = match refactor {
+            Refactor::RenameRow { .. } => self.workspace.commit(key, plan),
+            _ => self.commit_carried(key, plan)?,
+        };
+        match committed {
             Ok(outcome) => {
                 self.status = status;
                 self.declarations.forget_buffers();

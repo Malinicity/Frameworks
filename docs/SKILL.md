@@ -18,7 +18,7 @@ They hold for every change, temporary ones included.
 - **Translations are rows of a table, never a CSV.** See [Translations](#translations).
 - **Rust only.** No GDScript, C#, Python or shell scripts: not in the game, not as a throwaway check, and no script or program written to drive this interface. Send it the requests themselves.
 - **No tests inside the game.** No test scenes, documents, classes or assets. A test, where one is needed, is a `.rs` file. Behaviour is checked by running the real game, not a copy or a stand-in of it.
-- **One authority.** A value, a rule or a mechanism is defined in one place. No second system beside one Frameworks gives (attributes, effects, cooldowns, bags, quests), no shadow copy of its state, and no failure passed over in silence.
+- **One authority.** A value, a rule or a mechanism is defined in one place. No second system beside one Frameworks gives (attributes, effects, cooldowns, bags, quests), no shadow copy of its state, and no failure passed over in silence. Handwritten Rust reads the values of tables through `crate::data` and never copies them.
 
 ### Resources live in scenes
 
@@ -88,9 +88,10 @@ All 43. `?` marks an optional argument. `path` is relative to the project. Every
 | `validate` | `path`, `revision?` | whether one document compiles |
 | `diff` | `path`, `against`, `revision?` | what differs from an older copy |
 | `read_source` | `path?` | the handwritten modules, or one module's text; the generated Rust of a document also needs `--allow-compile` |
-| `read_settings` | none | name, main scene, scenes, input actions and chosen world capacities |
+| `read_settings` | none | name, main scene, scenes, input actions, chosen world capacities and layer names |
 | `list_assets` | none | scenes, resources and imported files |
 | `read_drafts` | none | what open editors have not saved |
+| `read_import_options` | none | `path`: how the engine imports a file, and the pictures extracted from it |
 | `inspect_scene` | `scene`, `node?` | the nodes of a scene and its revision; with `node` its properties, which also needs `--allow-execute`, `--godot` and trust |
 
 ### Change (`--allow-edit`)
@@ -101,14 +102,14 @@ All 43. `?` marks an optional argument. `path` is relative to the project. Every
 | `edit_document` | `path`, `revision`, `edits`, `dry_run?`, `confirm?`, `upgrade?` | a batch of edits, all or nothing |
 | `edit_documents` | `documents` (each `path`, `revision`, `edits`), `dry_run?`, `confirm?`, `upgrade?` | several documents as one save |
 | `write_source` | `path`, `text`; to replace a file also `revision`, `confirm`; `dry_run?` | a module under `rust_modules/` |
-| `change_settings` | `revision`, `name?`, `main_scene?`, `actions?`, `limits?`, `dry_run?` | what Project Settings writes |
+| `change_settings` | `revision`, `name?`, `main_scene?`, `actions?`, `limits?`, `layers?`, `dry_run?` | what Project Settings writes |
 | `recover` | `dry_run?`, `confirm?` | settles saves that were cut off |
 
 ### Scenes
 
 | Tool | Flags | Arguments | Does |
 |---|---|---|---|
-| `create_scene` | `--allow-edit` | `scene`, `class`, `name`, `dry_run?` | a new scene of one node of a node class of the engine, an installed extension (such as `CueNotify`) or a document, for `compose_scene` to build on |
+| `create_scene` | `--allow-edit` | `scene`, `name`, `class` or `inherits`, `dry_run?` | a new scene of one node of a node class of the engine, an installed extension (such as `CueNotify`) or a document, or one inherited from another scene, for `compose_scene` to build on |
 | `compose_scene` | `--allow-execute`; `apply` also `--allow-edit` | `scene`, `revision`, `edits`, `apply?`, `proposal?`, `confirm?` | what edits would change of a scene; with `apply`, changes it |
 | `undo_scene` | `--allow-edit` | `redo?` | takes back, or makes again, what this server session applied |
 
@@ -129,10 +130,12 @@ Each needs every flag named.
 | `compile` | `--allow-compile` | `target?` (`game`, `tools`), `offset?`, `limit?` | compiles the whole project in memory |
 | `list_tools` | `--allow-compile` | none | the editor tools of the project |
 | `build` | `--allow-compile`, `--allow-execute` | `profile` (`debug`, `release`) | builds the game library |
+| `run_tests` | as `build` | `profile`, `filter?` | builds, then runs the tests of `rust_modules/` whose names hold `filter`; a run that selects none is `not_found` |
+| `change_import_options` | `--allow-edit`; importing also `--allow-execute`, `--godot` and trust | `path`, `options`, `revision?`, `dry_run?` | sets import options and imports the file again |
 | `run_tool` | as `build`; `apply` also `--allow-edit` | `class`, `function`, `arguments?`, `scene?`, `nodes?`, `profile?`, `apply?`, `proposal?` | what a tool would change; with `apply`, changes it |
 | `sync_catalog` | `--allow-compile`, `--allow-execute` | `engine_only?` | reads the engine's interface again |
 | `publish` | those of `build`, `--allow-artifact-write` | `profile`, `accept_changes?` | writes the library into the project |
-| `run_game` | those of `publish` | `seconds`, `profile?`, `log_lines?`, `accept_changes?` | runs the game and gives its log: the last lines, the first ones and how many were left out |
+| `run_game` | those of `publish` | `seconds`, `profile?`, `scene?`, `input?`, `headless?`, `log_lines?`, `accept_changes?` | runs the game, from `scene` and with timed `input` when given, and gives its log: the last lines, the first ones and how many were left out |
 | `debug_game` | those of `publish` | `breakpoints` (each `path`, `graph`, `node`), `seconds`, `steps?`, `locals?`, `log_lines?`, `accept_changes?` | runs to breakpoints and gives the values |
 | `export` | those of `publish`, `--allow-export` | `profile`, `preset`, `output?`, `replace?`, `dry_run?`, `content_hash?`, `accept_changes?` | packages the game inside the project |
 
@@ -145,7 +148,9 @@ The `op` of each entry of `edits`; their members are in [llms.md](llms.md#edits)
 - Declarations: `add_symbol`, `set_symbol`, `set_signature`, `rename`, `remove_symbol`, `duplicate`, `implement`, `set_override`, `set_start`, `set_content`, `configure`, `import`, `update_import`.
 - Undo: `restore`, with what the `undo` of a receipt gave.
 
-Game content may be in several documents: each game table has its rows in one of them, and a row renamed with `set_content` is followed into the others, which the request states in `follows` as a dry run lists them. The nodes of an ability graph are offered only in a class the person marked as one in the editor; no edit sets that mark. See [llms.md](llms.md#game-content-across-documents-and-ability-graphs).
+`remove_symbol` also takes a member the document holds from the engine catalog, such as an unused function declaration.
+
+Game content may be in several documents: each game table has its rows in one of them, and a row renamed with `set_content` is followed into the others, which the request states in `follows` as a dry run lists them. The nodes of an ability graph are offered only in a class marked as one: `set_symbol` with `ability: true`, or the class Inspector in the editor. See [llms.md](llms.md#game-content-across-documents-and-ability-graphs).
 
 ## How to work
 
@@ -157,7 +162,15 @@ Game content may be in several documents: each game table has its rows in one of
 6. **Observe.** `run_game` with a short `seconds`, or `debug_game` with breakpoints at nodes, `steps` and `locals`. The log is data; when `log_omitted` is not 0, ask again with `log_lines` or read `log_first`. Compare two objects with `same:object=N`; give an engine input without a type (`Object.set_meta`) one with `set_signature` on its member.
 7. **Only when asked:** `build`, `publish`, `export`, `run_tool` with `apply`, `create_project`, `delete_document`, `move_document`. Use `dry_run` first where the tool has it. A publication, an export and an applied tool cannot be taken back here.
 
-For scenes: `create_scene` for one that is not there, `inspect_scene`, then `compose_scene` to preview (`set_property` takes `{type, value}`; `texts` is a list of strings, as `attribute_sets` holds; `nodes` a list of node places, as `extra_bags` takes; `new` with a class gives a node a resource of its own, as `shape` a `CircleShape2D`, whose `shape:radius` the next edit sets; a packed array is `numbers`, flat; `make_unique` keeps a copy of a resource in the scene; `copy_property` gives one node the value another has), then again with `apply` and the `proposal` it answered; `undo_scene` takes back what this server session applied.
+For scenes: `create_scene` for one that is not there, `inspect_scene`, then `compose_scene` to preview (`set_property` takes `{type, value}`; `texts` is a list of strings, as `attribute_sets` holds; `nodes` a list of node places, as `extra_bags` takes; `new` with a class gives a node a resource of its own, as `shape` a `CircleShape2D`, whose `shape:radius` the next edit sets; a packed array is `numbers`, flat; `make_unique` keeps a copy of a resource in the scene; `copy_property` gives one node the value another has; `bake_navigation` bakes a navigation region and keeps the mesh in the scene, `outline` for a 2D one), then again with `apply` and the `proposal` it answered; `undo_scene` takes back what this server session applied.
+
+- **Another type for a node**: `change_class`, not `remove_node` then `add_node`, which loses children, groups, properties and connections. Read the rows of the preview before applying: they are what will be lost.
+- **A variant of a scene**: `create_scene` with `inherits`, then `compose_scene` only what differs.
+- **An imported model carried in a scene**: `make_local`. Clips of several files are gathered in one player with `copy_animations`, and `rename_animation` tells apart those with one name; `key_animation` authors a clip that no file has.
+
+## Saving a game
+
+Use the `Save` and `Load` nodes (category `Saving` of `list_node_kinds`) with a structure that holds what is kept; `File` is a path under `user://`. `Save` has `Failed`; `Load` has `Missing`, `Damaged` and `Other version`, and gives `Value` and `Version`. Wire each way out. No handwritten file code is needed.
 
 ## When a request is refused
 

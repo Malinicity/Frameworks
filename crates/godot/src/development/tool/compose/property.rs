@@ -2,6 +2,7 @@
 //! held to the type the node declares, and read back once set.
 
 mod copy;
+mod keyed;
 mod kinds;
 mod library;
 mod nested;
@@ -10,6 +11,7 @@ mod texts;
 mod unique;
 
 pub(super) use self::copy::paste;
+pub(super) use self::keyed::key;
 use self::kinds::{Kind, converted, creatable, declared, fitting, fresh, kind};
 use self::library::{new_library, new_theme_item, write};
 use self::nested::{WITHIN, own};

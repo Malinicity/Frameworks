@@ -1,7 +1,7 @@
 //! What the panel of a state tree asks for.
 
 use visual::graph::SymbolId;
-use visual::semantic::{RulePriority, TreeField, TreePick, VariablePart};
+use visual::semantic::{Compare, RulePriority, TreeField, TreePick, VariablePart};
 
 #[derive(Clone, Debug)]
 pub enum Msg {
@@ -45,6 +45,13 @@ pub enum Msg {
     PickSource(usize, VariablePart, String),
     /// The variable the open state needs, or none.
     PickNeeds(Option<u16>),
+    /// A further condition of the open state, on the variable it starts on.
+    AddCompare(u16),
+    RemoveCompare(usize),
+    /// Whether a further condition is enough alone instead of one more.
+    CompareJoin(usize, bool),
+    CompareVariable(usize, u16),
+    CompareOp(usize, Compare),
     /// A task that sets a variable.
     AddWrite(u16),
     /// A task that activates an ability on the actor of a variable.

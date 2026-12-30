@@ -46,8 +46,8 @@ pub(super) struct Batch<'a> {
     pub(super) impact: Impact,
     /// The stored catalog, read by the first step that adds from it.
     pub(super) offers: Option<Offers>,
-    /// What the steps gave another name, in their order.
-    pub(super) renamed: Vec<Renamed>,
+    /// What each step gave another name, in their order.
+    pub(super) renamed: Vec<Vec<Renamed>>,
     /// Whether a step gave the document whole.
     pub(super) restored: bool,
 }
@@ -117,7 +117,10 @@ impl<'a> Batch<'a> {
         let label = params.optional_text("as").map_err(|why| at(&named, why))?;
         let before = Names::of(&self.held);
         let made = self.step(&op, params).map_err(|why| at(&named, why))?;
-        self.renamed.extend(before.renamed(&Names::of(&self.held)));
+        let renamed = before.renamed(&Names::of(&self.held));
+        if !renamed.is_empty() {
+            self.renamed.push(renamed);
+        }
         let created = made.anything();
         if label.is_some() && !created {
             let why = Refusal::new(Code::Malformed, "The step makes nothing to name");

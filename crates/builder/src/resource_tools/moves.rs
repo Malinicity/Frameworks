@@ -2,15 +2,21 @@
 //! still be done. Nothing here moves a file; it settles what would move and what stops it.
 
 mod refs;
+mod removal;
 mod rewrite;
+mod users;
 mod written;
 
 pub(super) use refs::{folder_of, resolved};
+pub use removal::{
+    Doomed, Kept, Referencer, Removal, Unused, Used, asset_removal, remove_assets, unused_assets,
+};
 pub(super) use written::external;
 
 use super::Replace;
 use super::others::untouched;
 use crate::paths;
+use crate::project::LARGEST_SCENE;
 use compiler::Fnv;
 use std::collections::BTreeMap;
 use std::fs;
@@ -23,7 +29,8 @@ const BESIDE: [&str; 3] = ["", ".import", ".uid"];
 const OWN: [&str; 2] = ["frameworks_generated", "frameworks_tools"];
 /// The manifests and documents, which are managed in the editor.
 const AUTHORED: [&str; 2] = ["fwks", "fwdoc"];
-/// The most of a file that is read to look for what names a moved one.
+/// The most of a file that is read to look for what names a moved one, unless it is a scene or
+/// a resource of text.
 const LARGEST: u64 = 64 << 20;
 /// What a tool may move: resources and the files assets are made of. Code, the files of the
 /// engine and everything else stay, whatever the case they are written in.
@@ -175,7 +182,11 @@ fn single(path: &Path) -> bool {
 }
 
 fn read(path: &Path) -> Result<Vec<u8>, String> {
-    let held = paths::read(path, LARGEST).map_err(|error| error.to_string())?;
+    let text = path
+        .extension()
+        .is_some_and(|held| held.eq_ignore_ascii_case("tscn") || held.eq_ignore_ascii_case("tres"));
+    let most = if text { LARGEST_SCENE } else { LARGEST };
+    let held = paths::read(path, most).map_err(|error| error.to_string())?;
     held.ok_or_else(|| ["Not read, so nothing moves: ", &path.to_string_lossy()].concat())
 }
 

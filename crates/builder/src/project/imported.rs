@@ -19,13 +19,24 @@ fn asset(path: String, source: Vec<u8>) -> Option<Asset> {
     let remap = text.section("remap")?;
     let said = |key: &str| text.value(remap, key).and_then(unquoted);
     let is_model = said("importer").as_deref() == Some("scene");
-    let root = is_model.then(|| SceneNode {
-        path: String::from("."),
-        held: Some(Held {
-            class: String::from("Node3D"),
-            script: None,
-        }),
-        origin: Origin::Here,
+    let root = is_model.then(|| {
+        // The import options may give the root another class than the default.
+        let chosen = text
+            .section("params")
+            .and_then(|params| text.value(params, "nodes/root_type"))
+            .and_then(unquoted)
+            .filter(|class| !class.is_empty());
+        SceneNode {
+            path: String::from("."),
+            held: Some(Held {
+                class: match chosen {
+                    Some(class) => class,
+                    None => String::from("Node3D"),
+                },
+                script: None,
+            }),
+            origin: Origin::Here,
+        }
     });
     Some(Asset {
         path,

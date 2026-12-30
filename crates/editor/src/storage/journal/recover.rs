@@ -10,12 +10,12 @@ use super::{
     Claim, EXTENSION, Entry, MAX_JOURNAL_BYTES, MAX_JOURNALS, Parsed, Recovered, discard, origin,
     parse,
 };
-use crate::storage::disk::{Fs, Held, classify, is_staging_of};
+use crate::storage::disk::{self, Fs, Held, classify, is_staging_of};
 use crate::storage::{Base, StoreError};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use visual::document::{MAX_BYTES, decode};
+use visual::document::decode;
 
 enum State {
     Published,
@@ -64,7 +64,7 @@ fn state(files: &impl Fs, entry: &Entry) -> Result<State, StoreError> {
     if current != entry.before {
         return Ok(State::Conflicting);
     }
-    let staged = match files.read(&entry.staged, MAX_BYTES) {
+    let staged = match files.read(&entry.staged, disk::most(&entry.path)) {
         Ok(staged) => staged,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(State::Conflicting),
         // Not read is not different: it is read again later.

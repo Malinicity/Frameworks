@@ -120,6 +120,7 @@ pub fn bare() -> StateTree {
 /// A query with these tests alone: none, or arithmetic only.
 pub fn sparse(words: &[&str]) -> Result<Query, &'static str> {
     let mut query = Query {
+        bound: Vec::new(),
         tests: Vec::new(),
         ..Query::default()
     };

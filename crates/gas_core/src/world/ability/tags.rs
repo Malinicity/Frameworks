@@ -136,9 +136,11 @@ impl World {
         self.recycle_abilities(granted);
     }
 
-    /// Cancel the runs of every ability that carries one of `tags`.
-    pub fn cancel_abilities_with_tags(&mut self, entity: EntityId, tags: &[TagId]) {
+    /// Cancel the runs of every ability that carries one of `tags`. Whether
+    /// any was.
+    pub fn cancel_abilities_with_tags(&mut self, entity: EntityId, tags: &[TagId]) -> bool {
         let granted = self.granted_list(entity);
+        let mut any = false;
         for &handle in &granted {
             let picked = self.grant_ref(handle).is_some_and(|grant| {
                 tags.iter().any(|&tag| {
@@ -147,20 +149,54 @@ impl World {
                 })
             });
             if picked {
-                self.cancel_runs(handle);
+                any |= self.cancel_runs(handle);
             }
         }
         self.recycle_abilities(granted);
+        any
     }
 
-    fn cancel_runs(&mut self, handle: AbilityHandle) {
+    fn cancel_runs(&mut self, handle: AbilityHandle) -> bool {
+        self.cancel_cancellable(handle, CancelReason::CancelledByTag)
+    }
+
+    /// Cancel the runs of one grant that can be cancelled, as something outside
+    /// the ability asks. Whether any was.
+    pub fn cancel_ability(&mut self, handle: AbilityHandle) -> bool {
+        self.cancel_cancellable(handle, CancelReason::Manual)
+    }
+
+    /// Cancel what runs of every grant of `definition` the entity holds, as the
+    /// original's `CancelAbility` does by class. Whether any run was.
+    pub fn cancel_ability_definition(
+        &mut self,
+        entity: EntityId,
+        definition: &std::rc::Rc<super::AbilityDefinition>,
+    ) -> bool {
+        let granted = self.granted_list(entity);
+        let mut any = false;
+        for &handle in &granted {
+            let named = self
+                .grant_ref(handle)
+                .is_some_and(|grant| std::rc::Rc::ptr_eq(&grant.definition, definition));
+            if named {
+                any |= self.cancel_ability(handle);
+            }
+        }
+        self.recycle_abilities(granted);
+        any
+    }
+
+    fn cancel_cancellable(&mut self, handle: AbilityHandle, reason: CancelReason) -> bool {
         let runs = self.runs_of(handle);
+        let mut any = false;
         for &activation in &runs {
             if self.is_cancellable(handle, activation) {
-                self.finish(handle, activation, true, CancelReason::CancelledByTag);
+                any |= self.finish(handle, activation, true, reason);
             }
         }
         self.recycle_runs(runs);
+        any
     }
 
     /// Refuse, from outside, the abilities `query` picks. Each block has to

@@ -208,18 +208,23 @@ impl Studio {
             let symbols = self.workspace.document()?.authoring().symbols();
             let structure = symbols.structure(table.of)?.name.clone();
             Some((
-                content.id,
+                (content.id, content.name.clone()),
                 row,
                 structure,
                 table.rows.get(row)?.name.clone(),
             ))
         });
-        let Some((table, row, structure, old)) = found.filter(|held| held.3 != name) else {
+        let Some(((table, called), row, structure, old)) = found.filter(|held| held.3 != name)
+        else {
             return;
         };
         let new = name.clone();
         let from = self.workspace.active.document();
-        let renamed = (Subject::Row(&structure), &*old, &*new);
+        let subject = Subject::TableRow {
+            of: &structure,
+            table: &called,
+        };
+        let renamed = (subject, &*old, &*new);
         self.rename_across(from, renamed, |studio, calculations| {
             let calculations = calculations.clone();
             let refactor = Refactor::RenameRow {

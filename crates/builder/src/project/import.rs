@@ -2,6 +2,7 @@
 //! Godot imports changed since.
 
 use super::files::project_files;
+use super::import_defaults::embed_by_default;
 use super::imported::{invalid_import, retry_invalid};
 use crate::paths;
 use crate::run::{Failure, capture, tail};
@@ -96,6 +97,7 @@ pub fn import(engine: &Path, root: &Path, cancel: &AtomicBool) -> io::Result<()>
         }
         paths::replace(&ready, &cache, Some(&before), None)?;
     }
+    embed_by_default(root, &cache)?;
     let retried = retry_invalid(root, &cache, cancel)?;
     let started = SystemTime::now();
     let asked = asked_twice(engine, root, cancel);

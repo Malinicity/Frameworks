@@ -22,11 +22,12 @@ pub struct State {
 }
 
 impl State {
-    /// What the field shows: what is typed in it, or else what `held` says.
-    pub fn text(&self, part: QueryField, held: String) -> String {
+    /// What the field shows: what is typed in it, or else what `query` says it
+    /// is, `held` being its number.
+    pub fn text(&self, query: &Query, part: QueryField, held: String) -> String {
         match &self.typed {
             Some((typed, text)) if *typed == part => text.clone(),
-            _ => held,
+            _ => query.said(part, held),
         }
     }
 }

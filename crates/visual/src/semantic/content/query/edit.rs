@@ -12,7 +12,7 @@ pub const PICKS: [&str; 3] = ["best", "top", "random"];
 /// Where a test measures from.
 pub const FROM: [&str; 2] = ["asker", "target"];
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum TestPart {
     From,
     Low,
@@ -22,7 +22,7 @@ pub enum TestPart {
 }
 
 /// One thing of a query that can be set from text or from a word.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum QueryField {
     Space,
     Targets,
@@ -285,18 +285,30 @@ impl Query {
     /// Set one field; nothing changes when the query could not run so.
     pub fn set(&mut self, field: QueryField, text: &str) -> Result<(), ContentError> {
         let mut next = self.clone();
+        let cell = text.trim().starts_with('@') && field != QueryField::Targets;
         match field {
+            _ if cell => next.bind(field, text)?,
             QueryField::Space => next.volume = held(text, &SPACES)? == 1,
             QueryField::Targets => next.targets = text.into(),
             QueryField::Mask => next.mask = whole(text)?,
-            QueryField::Generator => next.generator = QueryGenerator::of(text)?,
+            QueryField::Generator => {
+                next.generator = QueryGenerator::of(text)?;
+                next.bound
+                    .retain(|(held, _)| !matches!(held, QueryField::Number(_)));
+            }
             QueryField::Number(at) => next.generator.set(at, text)?,
             QueryField::Test(at, part) => {
                 let test = next.tests.get_mut(at).ok_or(ContentError::QueryTest)?;
                 test.set(part, text)?;
             }
-            QueryField::Pick => next.pick = QueryPick::of(text)?,
+            QueryField::Pick => {
+                next.pick = QueryPick::of(text)?;
+                next.unbind(QueryField::Amount);
+            }
             QueryField::Amount => next.pick.set_amount(text)?,
+        }
+        if !cell {
+            next.unbind(field);
         }
         next.admit()?;
         *self = next;
@@ -316,6 +328,7 @@ impl Query {
             return Err(ContentError::QueryTest);
         }
         self.tests.remove(at);
+        self.moved_cells(at, None);
         Ok(())
     }
 
@@ -327,7 +340,9 @@ impl Query {
             at.checked_add(1)
         };
         let other = other.filter(|other| *other < self.tests.len() && at < self.tests.len());
-        self.tests.swap(at, other.ok_or(ContentError::QueryTest)?);
+        let other = other.ok_or(ContentError::QueryTest)?;
+        self.tests.swap(at, other);
+        self.moved_cells(at, Some(other));
         Ok(())
     }
 }

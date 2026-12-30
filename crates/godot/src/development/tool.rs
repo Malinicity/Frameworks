@@ -18,7 +18,9 @@ use godot::classes::ResourceLoader;
 use godot::classes::file_access::ModeFlags;
 use godot::classes::packed_scene::GenEditState;
 use godot::classes::resource_loader::CacheMode;
-use godot::classes::{ClassDb, FileAccess, Json, Node, PackedScene, Resource};
+use godot::classes::{
+    ClassDb, FileAccess, Json, Node, PackedScene, PortableCompressedTexture2D, Resource,
+};
 use godot::global::var_to_str;
 use godot::prelude::*;
 
@@ -314,6 +316,9 @@ fn composed(scene: &str, edits: &VarArray) -> VarDictionary {
 /// Read the question, run the tool and write the answer. The process ends well when the answer
 /// is written, whatever it says.
 pub(super) fn run() -> Result<String, String> {
+    // As the engine's editor does, before anything is loaded: a compressed texture read without
+    // this forgets its pixels, and saving what holds it would write none.
+    PortableCompressedTexture2D::set_keep_all_compressed_buffers(true);
     let (token, asked) = read()?;
     let mut answer = match &asked.composed {
         Some((scene, edits)) => composed(scene, edits),

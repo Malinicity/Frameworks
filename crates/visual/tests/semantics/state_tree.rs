@@ -376,6 +376,28 @@ fn a_task_may_be_optional_and_keeps_that_when_one_before_it_goes() -> Outcome {
 }
 
 #[test]
+fn a_game_task_keeps_the_values_it_is_written_with() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    kept(&mut fixture, fighter()?)?;
+    let data = fixture.authoring.snapshot().map_err(|e| e.message())?;
+    let text = encode(&data).map_err(|_| "the document did not encode")?;
+    let valued = |values: &str| {
+        let line = ["game \"Swing\" ", values].concat();
+        text.replacen("frameworks-document 12", "frameworks-document 23", 1)
+            .replacen("game \"Swing\"", &line, 1)
+    };
+    let said = valued("3 @Ranges.Melee.radius");
+    let read = decode(&said).map_err(|_| "a task does not take values")?;
+    assert_eq!(encode(&read).map_err(|_| "no encode")?, said);
+    assert!(decode(&valued("1 2 3 4")).is_ok());
+    assert!(decode(&valued("1 2 3 4 5")).is_err(), "four at most");
+    assert!(decode(&valued("far")).is_err(), "a number or a cell");
+    let older = said.replacen("frameworks-document 23", "frameworks-document 22", 1);
+    assert!(decode(&older).is_err(), "no older format says it");
+    Ok(())
+}
+
+#[test]
 fn what_a_variable_takes_with_it_leaves_the_optional_tasks_optional() -> Outcome {
     let mut held = StateTree::new();
     held.add_variable("number").ok_or("no variable")?;

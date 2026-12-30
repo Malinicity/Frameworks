@@ -80,6 +80,10 @@ impl Studio {
     /// Running each tool of the last build on the node at `path` of the scene.
     fn node_actions<'a>(&self, state: &State, path: String) -> Column<'a, Message> {
         let mut actions = column![].spacing(1);
+        let at = state.tree.find(&path);
+        for (label, message) in at.map(|at| state.menu(at)).into_iter().flatten() {
+            actions = actions.push(chip(label, Some(say(message)), false).width(Fill));
+        }
         let tools = self.offered_tools();
         if tools.is_empty() {
             return actions.push(muted(self.no_tools()));

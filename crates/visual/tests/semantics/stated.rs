@@ -94,7 +94,8 @@ fn an_author_states_a_function_nobody_declares() -> Outcome {
         name: String::from("hit"),
     };
     assert!(refused(&fixture, &rename(strike)).is_some());
-    assert!(refused(&fixture, &Refactor::Delete(strike)).is_some());
+    // Dropping the record the document keeps of it changes nothing of it.
+    assert!(refused(&fixture, &Refactor::Delete(strike)).is_none());
     let other = Refactor::SetSignature {
         id: strike,
         inputs: Vec::new(),

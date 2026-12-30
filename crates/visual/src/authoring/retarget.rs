@@ -6,6 +6,33 @@ use super::StructureError;
 use crate::semantic::{Held, RowKind, RowRef, Table};
 use std::collections::{BTreeMap, BTreeSet};
 
+type Changed = (BTreeMap<Box<str>, Box<str>>, BTreeSet<Box<str>>);
+
+/// The rows of `before` that got another name and those that are gone. A row
+/// renamed where it stood, among as many rows as before, is the same row.
+pub(super) fn moved(before: &[Box<str>], after: &[Box<str>]) -> Changed {
+    let same_count = before.len() == after.len();
+    let mut renamed = BTreeMap::new();
+    let mut removed = BTreeSet::new();
+    for (at, row) in before.iter().enumerate() {
+        if after.contains(row) {
+            continue;
+        }
+        match after
+            .get(at)
+            .filter(|now| same_count && !before.contains(now))
+        {
+            Some(now) => {
+                renamed.insert(row.clone(), now.clone());
+            }
+            None => {
+                removed.insert(row.clone());
+            }
+        }
+    }
+    (renamed, removed)
+}
+
 /// What became of the rows of one kind of table.
 pub(super) struct Moved {
     kind: Option<RowKind>,
@@ -19,24 +46,10 @@ impl Moved {
     /// A row is the one of its name. A row renamed where it stood, among as many
     /// rows as before, is the same row.
     pub(super) fn new(table: &str, before: &Table, after: &Table) -> Self {
-        let holds = |held: &Table, name: &str| held.rows.iter().any(|row| *row.name == *name);
-        let same_count = before.rows.len() == after.rows.len();
-        let mut renamed = BTreeMap::new();
-        let mut removed = BTreeSet::new();
-        for (at, row) in before.rows.iter().enumerate() {
-            if holds(after, &row.name) {
-                continue;
-            }
-            let now = after.rows.get(at);
-            match now.filter(|now| same_count && !holds(before, &now.name)) {
-                Some(now) => {
-                    renamed.insert(row.name.clone(), now.name.clone());
-                }
-                None => {
-                    removed.insert(row.name.clone());
-                }
-            }
-        }
+        let names = |held: &Table| -> Vec<Box<str>> {
+            held.rows.iter().map(|row| row.name.clone()).collect()
+        };
+        let (renamed, removed) = moved(&names(before), &names(after));
         let kind = RowKind::of(table);
         Self {
             kind,

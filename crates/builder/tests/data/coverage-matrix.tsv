@@ -58,6 +58,11 @@ func	AbilitySystemComponent	remove_ability(name: StringName) -> bool	gas_godot/s
 func	AbilitySystemComponent	has_ability(name: StringName) -> bool	gas_godot/src/facade.rs:220	pendiente	ejecutado	ejecutado	2	lib.rs::by_name
 func	AbilitySystemComponent	try_activate_ability(name: StringName) -> bool	gas_godot/src/facade.rs:226	pendiente	ejecutado	ejecutado	3	nodes.rs::component
 func	AbilitySystemComponent	cancel_all_abilities() -> bool	gas_godot/src/facade.rs:235	pendiente	ejecutado	ejecutado	1	nodes.rs::component
+func	AbilitySystemComponent	cancel_ability(name: StringName) -> bool	gas_godot/src/facade.rs:214	pendiente	ejecutado	ejecutado	1	gas_probe/mapped.rs
+func	AbilitySystemComponent	cancel_abilities_with_tag(tag: StringName) -> bool	gas_godot/src/facade.rs:221	pendiente	ejecutado	ejecutado	1	gas_probe/mapped.rs
+func	AbilitySystemComponent	cancel_grant(grant: Gd<GasGrant>) -> bool	gas_godot/src/facade/grants.rs:158	pendiente	ejecutado	ejecutado	1	gas_probe/mapped.rs
+func	AbilitySystemComponent	apply_effect_with_values(name: StringName, level: f64, values: Dictionary<StringName, f64>) -> bool	gas_godot/src/facade/apply.rs:180	pendiente	ejecutado	ejecutado	1	gas_probe/mapped.rs
+func	AbilitySystemComponent	apply_effect_to_with_values(target: Gd<AbilitySystemComponent>, name: StringName, level: f64, values: Dictionary<StringName, f64>) -> bool	gas_godot/src/facade/apply.rs:194	pendiente	ejecutado	ejecutado	1	gas_probe/mapped.rs
 func	AbilitySystemComponent	send_gameplay_event(tag: StringName, magnitude: f64) -> bool	gas_godot/src/facade.rs:244	pendiente	ejecutado	ejecutado	1	lib.rs::by_name
 func	AbilitySystemComponent	execute_gameplay_cue(tag: StringName) -> bool	gas_godot/src/facade.rs:258	pendiente	ejecutado	ejecutado	1	nodes.rs::component
 func	AbilitySystemComponent	grant_ability_ref(name: StringName) -> Option<Gd<GasGrant>>	gas_godot/src/facade/grants.rs:66	pendiente	ejecutado	ejecutado	3	audit.rs::grants, audit.rs::notices

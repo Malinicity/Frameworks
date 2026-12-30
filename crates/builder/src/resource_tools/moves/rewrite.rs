@@ -30,7 +30,7 @@ fn slice(text: &str, span: Range<usize>) -> &str {
 }
 
 /// The texts between quotes of `text`, each with where it is, quotes and all.
-fn quoted_strings(text: &str) -> Vec<(Range<usize>, String)> {
+pub(super) fn quoted_strings(text: &str) -> Vec<(Range<usize>, String)> {
     let mut found = Vec::new();
     let (mut open, mut escaped) = (None, false);
     for (at, letter) in text.char_indices() {
@@ -130,7 +130,7 @@ fn another(root: &Path, value: &str, moved: &Moved<'_>) -> bool {
 }
 
 /// The first moved file `text` still names, between quotes or outside them.
-fn named<'a>(root: &Path, text: &str, moved: &Moved<'a>) -> Option<&'a str> {
+pub(super) fn named<'a>(root: &Path, text: &str, moved: &Moved<'a>) -> Option<&'a str> {
     let strings = quoted_strings(text);
     moved.keys().copied().find(|from| {
         let name = ["res://", from].concat();

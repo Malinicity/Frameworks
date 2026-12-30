@@ -50,6 +50,8 @@ impl Tree<'_> {
         let target = self.tree.depth(to).saturating_sub(1).to_string();
         let (condition, chosen) = match &rule.when {
             TreeWhen::Tick | TreeWhen::Now => (None, "go"),
+            // `states` refuses a cell that was not read before anything is written.
+            TreeWhen::AfterCell(_) => (None, "go"),
             TreeWhen::After(seconds) => (
                 Some(text(&[
                     "select.elapsed(",

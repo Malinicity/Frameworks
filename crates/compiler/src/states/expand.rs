@@ -213,6 +213,9 @@ fn moved(state: &TreeState, ours: &[u16]) -> Result<TreeState, &'static str> {
     if let Some(need) = &mut out.needs {
         need.variable = place(need.variable)?;
     }
+    for held in &mut out.compares {
+        held.variable = place(held.variable)?;
+    }
     if let TreeScore::Variable(variable) = out.score {
         out.score = TreeScore::Variable(place(variable)?);
     }

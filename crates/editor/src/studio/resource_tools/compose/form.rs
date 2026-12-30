@@ -7,6 +7,10 @@ const NO_NODE: &str = "Choose a scene and a node first";
 const NO_CLASS: &str = "Write the class of the new node, such as Node2D or Button";
 const SAME_NAME: &str = "The node is already called that";
 const NO_VALUE: &str = "Write at least one value to change";
+const NO_NEW_CLASS: &str = "Write the class the node is to be of, such as Sprite2D";
+const SAME_CLASS: &str = "The node is already of that class";
+const NO_SOURCE: &str = "Write the path of the player to copy the clips from";
+const NO_NAMES: &str = "Write the clip and its new name";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Field {
@@ -19,6 +23,19 @@ pub enum Field {
     Rotation,
     Scale,
     Skew,
+    /// The class the chosen node is to be of.
+    Retype,
+    /// The player clips are copied from.
+    Source,
+    Clip,
+    /// The new name of a clip.
+    Renamed,
+    Length,
+    /// The node a track moves.
+    Track,
+    Bone,
+    Property,
+    Keys,
 }
 
 /// Which kind of node the transform fields are of.
@@ -38,6 +55,15 @@ pub struct Typed {
     pub rotation: String,
     pub scale: String,
     pub skew: String,
+    pub retype: String,
+    pub source: String,
+    pub clip: String,
+    pub renamed: String,
+    pub length: String,
+    pub track: String,
+    pub bone: String,
+    pub property: String,
+    pub keys: String,
 }
 
 impl Typed {
@@ -50,6 +76,15 @@ impl Typed {
             Field::Rotation => &mut self.rotation,
             Field::Scale => &mut self.scale,
             Field::Skew => &mut self.skew,
+            Field::Retype => &mut self.retype,
+            Field::Source => &mut self.source,
+            Field::Clip => &mut self.clip,
+            Field::Renamed => &mut self.renamed,
+            Field::Length => &mut self.length,
+            Field::Track => &mut self.track,
+            Field::Bone => &mut self.bone,
+            Field::Property => &mut self.property,
+            Field::Keys => &mut self.keys,
         };
         *held = text;
     }
@@ -185,6 +220,10 @@ impl State {
                 }
             }
             Msg::Remove => SceneEdit::Remove { node },
+            Msg::Bake => SceneEdit::BakeNavigation {
+                node,
+                outline: None,
+            },
             Msg::Rename => {
                 let name = self.typed.rename.trim().to_owned();
                 if self.tree.node(at).is_some_and(|held| held.name == name) {
@@ -205,6 +244,43 @@ impl State {
                 return Ok(index.map(|index| SceneEdit::Reorder { node, index }));
             }
             Msg::Transform => self.transform(node)?,
+            Msg::Retype => {
+                let class = self.typed.retype.trim();
+                if class.is_empty() {
+                    return Err(NO_NEW_CLASS.to_owned());
+                }
+                if self.tree.node(at).is_some_and(|held| held.class == class) {
+                    return Err(SAME_CLASS.to_owned());
+                }
+                SceneEdit::ChangeClass {
+                    node,
+                    class: class.to_owned(),
+                }
+            }
+            Msg::MakeLocal => SceneEdit::MakeLocal { node },
+            Msg::CopyClips => {
+                let from = self.typed.source.trim();
+                if from.is_empty() {
+                    return Err(NO_SOURCE.to_owned());
+                }
+                SceneEdit::CopyAnimations {
+                    from: from.to_owned(),
+                    node,
+                }
+            }
+            Msg::RenameClip => {
+                let animation = self.typed.clip.trim();
+                let name = self.typed.renamed.trim();
+                if animation.is_empty() || name.is_empty() {
+                    return Err(NO_NAMES.to_owned());
+                }
+                SceneEdit::RenameAnimation {
+                    node,
+                    animation: animation.to_owned(),
+                    name: name.to_owned(),
+                }
+            }
+            Msg::Key => self.keyed(node)?,
             _ => return Ok(None),
         };
         Ok(Some(edit))

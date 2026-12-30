@@ -58,8 +58,10 @@ pub(super) fn declaration(
         "table" if dialect.engine() => contents::table(head, lines, symbols, dialect),
         "timeline" if dialect.engine() => contents::timeline(head, lines, symbols),
         "dialogue" if dialect.engine() => dialogue::dialogue(head, lines, symbols),
-        "statetree" if dialect.states() => state_tree::state_tree(head, lines, symbols),
-        "query" if dialect.states() => query::query(head, lines, symbols),
+        "statetree" if dialect.states() => {
+            state_tree::state_tree(head, lines, symbols, dialect.binds())
+        }
+        "query" if dialect.states() => query::query(head, lines, symbols, dialect.binds()),
         "widget" if dialect.screens() => screens::widget(head, lines, symbols),
         "animation" if dialect.screens() => screens::animation(head, lines, symbols),
         "native" if dialect.engine() => natives::native(head, lines, symbols, dialect),

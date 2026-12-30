@@ -79,7 +79,11 @@ impl Desk {
 
 fn change(batch: Batch) -> Change {
     let name = String::from("Move");
-    Change { name, batch }
+    Change {
+        name,
+        batch,
+        made: None,
+    }
 }
 
 fn moved() -> Batch {

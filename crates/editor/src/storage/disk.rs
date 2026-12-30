@@ -1,6 +1,7 @@
 //! Single-file publication: stage, verify, revalidate, then give it its name.
 
 use super::{Base, Expect, Loaded, StoreError, nonce, resolve};
+use builder::LARGEST_SCENE;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -91,7 +92,7 @@ impl Fs for Disk {
     fn hold(&self, path: &Path) -> io::Result<Held> {
         let file = guarded(path)?;
         Ok(Held {
-            bytes: read_from(&file, MAX_BYTES)?,
+            bytes: read_from(&file, most(path))?,
             _guard: Some(file),
         })
     }
@@ -102,6 +103,18 @@ impl Fs for Disk {
 
     fn remove(&self, path: &Path) -> io::Result<()> {
         fs::remove_file(path)
+    }
+}
+
+/// The most of the file at `path` that is read while it is replaced: the text of a scene or of
+/// a resource may be far larger than a document.
+pub(super) fn most(path: &Path) -> usize {
+    let text = path
+        .extension()
+        .is_some_and(|held| held.eq_ignore_ascii_case("tscn") || held.eq_ignore_ascii_case("tres"));
+    match usize::try_from(LARGEST_SCENE) {
+        Ok(scene) if text => scene,
+        _ => MAX_BYTES,
     }
 }
 
@@ -307,6 +320,8 @@ fn commit(
 /// Clear `bytes` of schema `schema` to replace a file that still holds `base`.
 /// A file is only replaced by content in a newer schema than its own once the
 /// user has allowed it, and then a verified copy of it is kept next to it first.
+/// A document nothing was written in yet has no content to keep: it is
+/// replaced without asking and leaves no copy.
 pub fn admit_format(
     files: &impl Fs,
     path: &Path,
@@ -326,9 +341,17 @@ pub fn admit_format(
     };
     match declared_schema(&current).filter(|found| *found < schema) {
         None => Ok(()),
+        Some(_) if holds_nothing(&current) => Ok(()),
         Some(_) if !allowed => Err(StoreError::OlderFormat),
         Some(older) => backup(files, path, &current, older),
     }
+}
+
+/// Whether these bytes are a readable document no work was put in.
+fn holds_nothing(bytes: &[u8]) -> bool {
+    let text = std::str::from_utf8(bytes).ok();
+    text.and_then(|text| decode(text).ok())
+        .is_some_and(|data| data.holds_nothing())
 }
 
 /// The schema a document's first line declares, if it declares one.

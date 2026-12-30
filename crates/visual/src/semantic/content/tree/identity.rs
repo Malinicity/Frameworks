@@ -13,7 +13,8 @@ impl TreeState {
 
     /// Whether it uses a variable that was removed.
     pub fn lost_variable(&self) -> bool {
-        let needs = self.needs.is_some_and(|need| need.variable == REMOVED);
+        let needs = self.needs.is_some_and(|need| need.variable == REMOVED)
+            || self.compares.iter().any(|held| held.variable == REMOVED);
         let scores = self.score == TreeScore::Variable(REMOVED);
         let linked = self.runs.iter().flat_map(|link| &link.uses);
         let mut tasks = self.tasks.iter();
@@ -25,6 +26,7 @@ impl TreeState {
                 | TreeTask::Write { variable: at, .. }
                 | TreeTask::Query(_, Some(at)) => *at == REMOVED,
                 TreeTask::Wait(_)
+                | TreeTask::WaitFor(_)
                 | TreeTask::Game(_)
                 | TreeTask::Do(_)
                 | TreeTask::Talk(_)

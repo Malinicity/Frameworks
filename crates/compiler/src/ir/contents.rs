@@ -15,6 +15,15 @@ pub struct Table {
     pub start: Const,
 }
 
+/// A table of the documents, whether a graph reads it or not, for the
+/// handwritten Rust of the game.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Declared {
+    pub name: String,
+    pub of: Qual,
+    pub rows: Vec<(String, Const)>,
+}
+
 /// A timeline that each object of a class has.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Timeline {

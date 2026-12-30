@@ -26,6 +26,7 @@ pub(super) fn sync(workspace: &Workspace, mut params: Params) -> Result<Compiled
         going_on(workspace)?;
         studio::sync_catalog((&root, engine), None, cancel)
     } else {
+        workspace.project()?;
         let making = admitted(workspace, Profile::Debug)?;
         going_on(workspace)?;
         let project = Some((making.warrant.as_ref(), workspace.folder()));

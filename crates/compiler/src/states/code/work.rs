@@ -1,11 +1,11 @@
 //! `tasks`, `enter`, `tick` and `duty`: what each state has to do.
 
-use super::{Tree, arms, id, method, text};
+use super::{Tree, arms, id, method, slice, text};
 use crate::origin::PartKind;
 use crate::states::parts::part;
 use crate::states::{Duty, Words};
 use visual::graph::Float;
-use visual::semantic::{Check, TreeTask, TreeValue};
+use visual::semantic::{Amount, Check, TreeState, TreeTask, TreeValue};
 
 /// A task that writes its variable and succeeds.
 fn writing(need: &str, slot: &str, write: &str) -> String {
@@ -48,6 +48,35 @@ pub(super) fn duty(duties: &[Duty]) -> String {
     method(
         "duty(&self, state: StateId, task: u8) -> Option<Duty>",
         &arms("(state.0, task)", said.collect(), "None"),
+    )
+}
+
+/// `task_numbers` of a tree with a game task that is told something.
+pub(super) fn numbers(states: &[TreeState]) -> String {
+    let mut held = Vec::new();
+    for (at, state) in states.iter().enumerate() {
+        for (slot, task) in state.tasks.iter().enumerate() {
+            let TreeTask::Game(game) = task else {
+                continue;
+            };
+            // `states` refuses a cell that was not read before this.
+            let numbers = game.values.iter().filter_map(|value| match value {
+                Amount::Fixed(value) => Some(text(&[&value.get().to_string(), "_f64"])),
+                Amount::Cell(_) => None,
+            });
+            let numbers: Vec<String> = numbers.collect();
+            if !numbers.is_empty() {
+                let place = text(&["(", &at.to_string(), ", ", &slot.to_string(), ")"]);
+                held.push((place, slice(numbers.into_iter())));
+            }
+        }
+    }
+    if held.is_empty() {
+        return String::new();
+    }
+    method(
+        "task_numbers(&self, state: StateId, task: u8) -> &'static [f64]",
+        &arms("(state.0, task)", held, "&[]"),
     )
 }
 
@@ -159,8 +188,8 @@ impl Tree<'_> {
                 let (place, slot) = (slot, slot.to_string());
                 let marked = |written: String| part(PartKind::Task, at, place, &written);
                 match task {
-                    TreeTask::Game(name) => {
-                        let name = Words::number(&self.words.tasks, name).to_string();
+                    TreeTask::Game(game) => {
+                        let name = Words::number(&self.words.tasks, &game.name).to_string();
                         opened.push_str(&marked(text(&[
                             "                board.open(",
                             &id(at),
@@ -193,6 +222,8 @@ impl Tree<'_> {
                         let write = self.write(*variable, *add, *value);
                         run.push_str(&marked(writing(need, &slot, &write)));
                     }
+                    // `states` refuses a cell that was not read before this.
+                    TreeTask::WaitFor(_) => {}
                     TreeTask::Wait(seconds) => run.push_str(&marked(text(&[
                         "                let over = level.elapsed() >= ",
                         &seconds.get().to_string(),

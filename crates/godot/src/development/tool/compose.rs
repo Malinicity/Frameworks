@@ -3,7 +3,11 @@
 //! meant, or would leave something pointing nowhere, is refused before the scene is written.
 
 mod act;
+mod bake;
 mod cells;
+mod class;
+mod clips;
+mod local;
 mod planned;
 mod property;
 
@@ -101,8 +105,8 @@ fn answer(scene: &Scene) -> VarDictionary {
 
 /// Make one edit, held to what the scene said just before it, and give back what it took out.
 fn one(scene: &mut Scene, edit: &VarArray) -> Result<Vec<Gd<Node>>, Stop> {
-    let references = refs::gather(&scene.root);
-    let removed = act::make(scene, edit)?;
+    let mut references = refs::gather(&scene.root);
+    let removed = act::make(scene, edit, &mut references)?;
     if let Some(broken) = refs::broken(&scene.root, &references) {
         for node in removed {
             node.free();

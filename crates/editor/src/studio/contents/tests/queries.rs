@@ -64,8 +64,30 @@ fn a_query_is_edited_from_its_panel_and_run_by_a_state() -> Result<(), GraphErro
 }
 
 #[test]
+fn a_field_bound_to_a_cell_shows_the_cell() -> Result<(), GraphError> {
+    use super::super::QueryMsg;
+    use visual::semantic::QueryField;
+    let mut studio = Studio::new()?;
+    studio.workspace.create()?;
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Query))));
+    let radius = QueryField::Number(0);
+    for message in [
+        QueryMsg::Type(radius, "@Motion.Basic.range".into()),
+        QueryMsg::Commit(radius),
+    ] {
+        drop(studio.update(Message::Content(Msg::Query(message))));
+    }
+    let held = studio.content().and_then(|held| held.query());
+    let held = held.ok_or(GraphError::Unresolved)?;
+    let shown = studio.contents.query.text(held, radius, "6".into());
+    assert_eq!(shown, "@Motion.Basic.range");
+    Ok(())
+}
+
+#[test]
 fn a_query_says_the_order_it_runs_in() {
     let mut query = visual::semantic::Query {
+        bound: Vec::new(),
         tests: Vec::new(),
         ..Default::default()
     };

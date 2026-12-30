@@ -300,6 +300,7 @@ impl Studio {
         let change = Change {
             name: String::from(SCENE_CHANGES),
             batch: batch.clone(),
+            made: None,
         };
         let operation = self.begin_write(project.clone(), Some((change, Direction::Forward)));
         let held = &mut self.resources.composing;

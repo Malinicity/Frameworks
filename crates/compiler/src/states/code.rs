@@ -242,6 +242,7 @@ pub(super) fn tree(
     if !duties.is_empty() {
         body.push_str(&work::duty(duties));
     }
+    body.push_str(&work::numbers(&held.states));
     body.push_str(&method(
         "enter(&self, state: StateId, board: &mut Board)",
         &enter,

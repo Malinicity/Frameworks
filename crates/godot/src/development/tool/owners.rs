@@ -7,7 +7,8 @@ use super::sets::Set;
 use godot::classes::packed_scene::GenEditState;
 use godot::classes::resource_loader::CacheMode;
 use godot::classes::{
-    FileAccess, Node, Object, PackedScene, Resource, ResourceLoader, ResourceSaver, ResourceUid,
+    FileAccess, Node, Object, PackedScene, PortableCompressedTexture2D, Resource, ResourceLoader,
+    ResourceSaver, ResourceUid,
 };
 use godot::global::{Error, var_to_str};
 use godot::prelude::*;
@@ -154,6 +155,19 @@ impl Said {
             }
             _ => var_to_str(value).to_string(),
         }
+    }
+
+    /// Where a compressed texture held here has no data to write: the file would say the same
+    /// as the memory, and the pixels would be gone.
+    fn without_pixels(&self) -> Option<&str> {
+        let empty = |id: i64| {
+            let held = Gd::<Object>::try_from_instance_id(InstanceId::from_i64(id)).ok()?;
+            let texture = held.try_cast::<PortableCompressedTexture2D>().ok()?;
+            let data = texture.get("_data").try_to::<PackedByteArray>().ok()?;
+            data.is_empty().then_some(())
+        };
+        let found = self.held.iter().find(|(id, _)| empty(**id).is_some());
+        found.map(|(_, at)| at.as_str())
     }
 
     /// The first thing `other` does not say the same, apart from ids it only now has.
@@ -344,6 +358,15 @@ fn keep_uid(file: &str, uid: &str) -> bool {
 pub(super) fn save(owners: &BTreeMap<String, Owner>) -> Result<(), String> {
     for (file, owner) in owners {
         let expected = Said::of(owner, file);
+        if let Some(at) = expected.without_pixels() {
+            return Err([
+                file,
+                " holds a texture with no pixels at ",
+                at,
+                "; saving would keep it empty, so nothing was proposed",
+            ]
+            .concat());
+        }
         let uid = header_uid(file);
         let (resource, scene) = match owner {
             Owner::Scene(root) => {

@@ -16,6 +16,7 @@ use visual::semantic::{
 };
 
 mod choice;
+mod compares;
 mod link;
 mod scope;
 mod tasks;
@@ -212,6 +213,7 @@ impl Studio {
         .padding([4, 10]);
         fields = fields.push(self.state_asks(state));
         fields = fields.push(self.state_needs(tree, state));
+        fields = fields.push(self.state_compares(tree, state));
         fields = fields.push(self.state_choice(tree, self.contents.tree.open, state));
         fields = fields.push(self.state_runs(tree, self.contents.tree.open, state));
         let stop = state.breakpoint;
@@ -261,7 +263,7 @@ impl Studio {
         .spacing(8)
         .align_y(iced::alignment::Vertical::Bottom);
         let value = match rule.when {
-            TreeWhen::After(_) => Some("Seconds"),
+            TreeWhen::After(_) | TreeWhen::AfterCell(_) => Some("Seconds"),
             TreeWhen::Event(_) => Some("Event"),
             TreeWhen::Tick | TreeWhen::Succeeded | TreeWhen::Failed | TreeWhen::Now => None,
         };

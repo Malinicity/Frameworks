@@ -1,5 +1,6 @@
 mod capacity;
 mod input_map;
+mod layers;
 
 use super::{Choice, Form, Msg, UNNAMED};
 use crate::storage::tests::Scratch;

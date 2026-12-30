@@ -87,6 +87,11 @@ impl Plan {
         self.impact
     }
 
+    /// The declarations as committing it leaves them.
+    pub(super) const fn symbols_then(&self) -> &Symbols {
+        &self.draft.symbols
+    }
+
     /// What the tables of the document lose, value by value.
     pub fn cells(&self) -> &[Cell] {
         &self.cells
@@ -115,7 +120,7 @@ impl Authoring {
         {
             return Err(StructureError::DeclaredElsewhere);
         }
-        let draft = match refactor {
+        let mut draft = match refactor {
             Refactor::Express {
                 graph,
                 formula,
@@ -262,6 +267,11 @@ impl Authoring {
                 self.replace_node(*graph, *node, *kind)?
             }
         };
+        // A merged document is taken as it is. Every other change keeps the cells
+        // of queries and trees on what they read.
+        if !matches!(refactor, Refactor::Adopt(_)) {
+            super::bound_names::follow(&self.symbols, &mut draft.symbols)?;
+        }
         Ok(draft)
     }
 

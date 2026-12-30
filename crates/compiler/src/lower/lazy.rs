@@ -72,16 +72,16 @@ impl Builder<'_, '_> {
             let chosen = if decided { then } else { otherwise };
             return self.arm(frame, from, chosen);
         }
-        if let (Arm::Input(first), Arm::Input(second)) = (then, otherwise) {
+        if let (Arm::Input(taken), Arm::Input(second)) = (then, otherwise) {
             // One wire on both sides is needed whichever is taken. Two
             // inputs without a wire may hold different values.
             let view = self.view(frame)?;
-            let first = view.source.get(&(from, first)).copied();
+            let first = view.source.get(&(from, taken)).copied();
             let second = view.source.get(&(from, second)).copied();
             if let (Some(one), Some(other)) = (first, second)
                 && one == other
             {
-                return self.value(frame, one.0, one.1);
+                return self.demand(frame, from, taken);
             }
         }
         let result = self.temp(ty)?;

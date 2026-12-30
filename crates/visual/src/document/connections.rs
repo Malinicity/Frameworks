@@ -1,17 +1,21 @@
 //! The connections of a document that is read: each is admitted as it will be when the document
 //! is opened, and the one that cannot be is told by graph, identity, ends and line.
 
-use super::{DocumentData, FormatError, GraphId, Problem, names};
+use super::{DocumentData, FormatError, GraphId, Problem, ROOMY_SCHEMA, names};
 use crate::graph::{Broken, ImportError, Pin, RING, Ring};
+use std::sync::Arc;
 
 /// Refuse `document` for the first connection that is not admitted. Anything else of a graph is
 /// told when it is materialized, as before.
-pub(super) fn admit(document: &DocumentData, text: &str) -> Result<(), FormatError> {
+pub(super) fn admit(document: &DocumentData, text: &str, schema: u32) -> Result<(), FormatError> {
     let name_of = |id| {
         let graph = document.graphs.iter().find(|graph| graph.id == id);
         graph.map(|graph| &*graph.name)
     };
-    let nominals = document.symbols.nominals();
+    let mut nominals = document.symbols.nominals();
+    if schema < ROOMY_SCHEMA {
+        nominals = Arc::new(nominals.keeping_weak_apart());
+    }
     for graph in &document.graphs {
         let resolve = |kind| document.symbols.contract(kind, name_of);
         let Err(error) = graph.data.admit_with(resolve, &nominals) else {

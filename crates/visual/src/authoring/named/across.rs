@@ -35,14 +35,15 @@ pub fn following(
 }
 
 /// Whether cells may mean something else: where another document declares the name too,
-/// they stay as they are. A row is always the one of its table.
+/// they stay as they are. A row of a structure is always the one of its table; a
+/// `@Table.Row.column` cell can mean a table of the same name elsewhere.
 pub fn meant_elsewhere<'a>(
     others: impl IntoIterator<Item = &'a Authoring>,
     subject: Subject<'_>,
     old: &str,
 ) -> bool {
     let mut others = others.into_iter();
-    !matches!(subject, Subject::Row(_)) && others.any(|held| held.declares_called(subject, old))
+    subject.rows_of().is_none() && others.any(|held| held.declares_called(subject, old))
 }
 
 /// Plan what follows in `others` from a new name. Each plan goes with the key of its

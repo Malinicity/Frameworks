@@ -37,7 +37,7 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
     document
         .admit_declarations()
         .map_err(|problem| FormatError::new(0, problem))?;
-    connections::admit(&document, text)?;
+    connections::admit(&document, text, header(&mut Lines::over(text))?)?;
     Ok(document)
 }
 

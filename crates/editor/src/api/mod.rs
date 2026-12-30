@@ -11,10 +11,12 @@ mod cli;
 mod compile;
 mod contract;
 mod diff;
+mod driven;
 mod edit;
 mod export;
 mod files;
 mod graph;
+mod importing;
 mod input;
 mod making;
 mod manifests;
@@ -29,19 +31,20 @@ mod scene_create;
 mod scene_edits;
 mod source;
 mod sync;
+mod testing;
 #[cfg(test)]
 mod tests;
 mod tools;
 mod verb;
 mod workshop;
 
-pub(crate) use access::{Permissions, Workspace};
+#[cfg(test)]
+pub(crate) use access::Toolchain;
+pub(crate) use access::{Permission, Permissions, Workspace};
 pub(crate) use cli::{USAGE, asked, run};
 pub(crate) use contract::{VERSION, Verb, members, number, object, text};
 pub(crate) use graph::{DEPTH, HOPS};
 pub(crate) use play::{POINTS, SECONDS};
-#[cfg(test)]
-pub(crate) use {access::Permission, access::Toolchain};
 
 use contract::{Receipt, Refusal, Request, Response};
 use params::Params;
@@ -119,6 +122,13 @@ fn done(workspace: &Workspace, request: &Request) -> Result<Receipt, Refusal> {
         Verb::ComposeScene => return scene::compose(workspace, params).map(Receipt::Compiled),
         Verb::CreateScene => return scene_create::create(workspace, params).map(Receipt::Compiled),
         Verb::UndoScene => return scene::undo(workspace, params).map(Receipt::Compiled),
+        Verb::ReadImportOptions => {
+            return importing::read(workspace, params).map(Receipt::Compiled);
+        }
+        Verb::ChangeImportOptions => {
+            return importing::change(workspace, params).map(Receipt::Compiled);
+        }
+        Verb::RunTests => return testing::run(workspace, params).map(Receipt::Compiled),
     };
     let path = params.text("path")?;
     let expected = params.revision()?;

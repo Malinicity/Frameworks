@@ -64,7 +64,7 @@ pub(super) fn variable_picker<'a>(
 }
 
 /// Whether a state may need it: a place says nothing to compare.
-fn can_be_needed(value: &TreeValue) -> bool {
+pub(super) fn can_be_needed(value: &TreeValue) -> bool {
     *value != TreeValue::Place
 }
 

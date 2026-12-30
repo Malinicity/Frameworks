@@ -51,7 +51,8 @@ impl Dialog {
             | Self::Formula { .. }
             | Self::Export(_)
             | Self::Assets(_)
-            | Self::ResourceTools(_) => Vec::new(),
+            | Self::ResourceTools(_)
+            | Self::ImportOptions(_) => Vec::new(),
             Self::Confirm { .. }
             | Self::Startup(_)
             | Self::DeleteGraph { .. }

@@ -1,5 +1,5 @@
 mod answers;
-pub(in crate::studio) mod gates;
+pub(crate) mod gates;
 mod iteration;
 mod pins;
 mod refusals;

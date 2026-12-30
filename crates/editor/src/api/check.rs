@@ -10,6 +10,7 @@ use super::project::{Listed, read_document};
 use super::query::{count, finding, graph_json, opened, pin_json, restore, symbol_json};
 use builder::Json;
 use compiler::{Generated, Input, Origin, Reason, Refusals, Warning, compile};
+use rows::row;
 use visual::authoring::{Authoring, Severity};
 use visual::document::DocumentId;
 
@@ -37,6 +38,8 @@ impl Validated {
         ])
     }
 }
+
+mod rows;
 
 /// The document of the compilation that has an identity, to name its pins.
 pub(super) type Documents<'a> = dyn Fn(DocumentId) -> Option<&'a Authoring> + 'a;
@@ -105,7 +108,10 @@ pub(super) fn located<'a>(
             other => other.id(),
         };
         let origin = refusal.origin.as_ref();
-        said(code, &refusal.to_string(), origin, documents)
+        match row(refusal, documents) {
+            Some(row) => row.told(said(code, &row.message(refusal), origin, documents)),
+            None => said(code, &refusal.to_string(), origin, documents),
+        }
     });
     let warnings = warnings.iter().take(most);
     let warnings = warnings.map(|held| said(held.id, held.message, Some(&held.origin), documents));

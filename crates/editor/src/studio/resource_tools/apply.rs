@@ -141,6 +141,7 @@ impl Studio {
         let change = Change {
             name: name.to_owned(),
             batch: batch.clone(),
+            made: None,
         };
         let operation = self.begin_write(project.clone(), Some((change, Direction::Forward)));
         spawn(
@@ -178,7 +179,19 @@ impl Studio {
         let Some((change, run, direction)) = self.resources.step(forward) else {
             return Task::none();
         };
+        let made = change.made.clone();
         let operation = self.begin_write(project.clone(), Some((change, direction)));
+        if let Some(made) = made {
+            return spawn(
+                move || {
+                    let done = settled(&state, &project)
+                        .and_then(|()| trust::check(Some(&warrant)))
+                        .and_then(|()| made.replay(direction == Direction::Redo));
+                    (done, Ok(()))
+                },
+                move |answer| answered(operation, answer),
+            );
+        }
         spawn(
             move || {
                 let (places, never) = ((&*state, &*project, &*engine), AtomicBool::new(false));

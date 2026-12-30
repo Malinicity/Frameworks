@@ -112,6 +112,36 @@ fn the_ports_of_a_calculation_follow_the_attribute_and_the_tag_they_read() -> Ou
 }
 
 #[test]
+fn the_tag_and_effect_ports_of_an_execution_follow_their_rows() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    fixture.declare(&Refactor::CreateRules)?;
+    let strike = calculation(
+        &mut fixture,
+        "strike",
+        &["SourceTag_Hit_Kind", "TargetTag_Hit_Kind", "Roll"],
+        &["Apply_Burn_Deep"],
+    )?;
+    fill(&mut fixture, "Tag", &[("Hit.Kind", &[])])?;
+    let named: Cells<'_> = &[("Execution", said("strike"))];
+    fill(
+        &mut fixture,
+        "Effect",
+        &[("Drain", named), ("Burn.Deep", &[])],
+    )?;
+
+    rename_row(&mut fixture, "Tag", 0, "Hit.Sort")?;
+    rename_row(&mut fixture, "Effect", 1, "Scorch")?;
+    let read = [
+        "SourceTag_Hit_Sort",
+        "TargetTag_Hit_Sort",
+        "Roll",
+        "Apply_Scorch",
+    ];
+    assert_eq!(ports(&fixture, strike)?, read);
+    Ok(())
+}
+
+#[test]
 fn a_rename_that_a_port_cannot_follow_is_refused_whole() -> Outcome {
     let mut fixture = Fixture::new()?;
     fixture.declare(&Refactor::CreateRules)?;

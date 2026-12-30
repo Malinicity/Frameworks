@@ -20,7 +20,28 @@ fn opening_the_palette_searches_from_nothing() -> Result<(), GraphError> {
 mod popup {
     use super::*;
     use crate::graph::{ContextRequest, ContextTarget};
-    use crate::studio::{Menu, menu::Submenu};
+    use crate::studio::assets::Sort;
+    use crate::studio::{Command, Menu, menu::Submenu};
+
+    #[test]
+    fn choosing_a_command_that_opens_a_window_closes_the_menu() -> Result<(), GraphError> {
+        let mut studio = Studio::new()?;
+        for command in [
+            Command::Assets(Sort::Resources),
+            Command::ImportOptions,
+            Command::ResourceTools,
+        ] {
+            drop(studio.update(Message::Menu(Menu::Tools)));
+            let message = command.message(&studio);
+            assert!(message.is_some(), "{command:?}");
+            if let Some(message) = message {
+                drop(studio.update(message));
+            }
+            assert!(studio.menu.is_none(), "{command:?}");
+            drop(studio.update(Message::DismissPopup));
+        }
+        Ok(())
+    }
 
     #[test]
     fn popup_dismissal_preserves_document_and_menu_switching() -> Result<(), GraphError> {

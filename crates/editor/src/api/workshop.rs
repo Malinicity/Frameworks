@@ -12,7 +12,7 @@ use super::project::{going_on, spelled};
 use super::query::count;
 use crate::storage::{self, Base};
 use crate::studio::{self, AskedSettings, Kept};
-use builder::{InputAction, Json, Writer};
+use builder::{InputAction, Json, LayerChange, LayerKind, LayerNames, Writer};
 use compiler::WorldLimit;
 use std::path::{Path, PathBuf};
 use visual::document::encode;
@@ -41,6 +41,7 @@ pub(super) fn settings(workspace: &Workspace, params: Params) -> Result<Compiled
             input::shown(&held.actions, workspace.limits().items),
         ),
         ("limits", chosen(&held.limits)),
+        ("layers", layers(&held.layers)),
     ]);
     Ok(Compiled::of(Verb::ReadSettings, false, result))
 }
@@ -72,6 +73,41 @@ fn capacity((name, value): (String, Json)) -> Result<(WorldLimit, Option<u32>), 
     Ok((limit, value))
 }
 
+/// The layers that have a name: by set, then by number.
+fn layers(names: &LayerNames) -> Json {
+    let sets = LayerKind::ALL.into_iter().filter_map(|kind| {
+        let named = names.iter().filter(|((held, _), _)| *held == kind);
+        let named: Vec<_> = named
+            .map(|((_, number), name)| (number.to_string(), text(name)))
+            .collect();
+        (!named.is_empty()).then(|| (kind.name().to_owned(), Json::Object(named)))
+    });
+    Json::Object(sets.collect())
+}
+
+/// The layers one set asks to name: each a number, to a name or null.
+fn named((set, held): (String, Json)) -> Result<Vec<LayerChange>, Refusal> {
+    let why = || {
+        wrong(
+            "layers",
+            "sets such as 3d_physics, each layer numbers to a name or null",
+        )
+    };
+    let kind = LayerKind::named(&set).ok_or_else(why)?;
+    let Json::Object(held) = held else {
+        return Err(why());
+    };
+    let layer = |(number, name): (String, Json)| {
+        let number = number.parse::<u8>().map_err(|_| why())?;
+        match name {
+            Json::Null => Ok(((kind, number), None)),
+            Json::Text(name) => Ok(((kind, number), Some(name))),
+            _ => Err(why()),
+        }
+    };
+    held.into_iter().map(layer).collect()
+}
+
 /// `change_settings`, from the revision `read_settings` answered.
 pub(super) fn change(workspace: &Workspace, mut params: Params) -> Result<Compiled, Refusal> {
     let expected = params.revision()?.ok_or_else(|| {
@@ -94,6 +130,14 @@ pub(super) fn change(workspace: &Workspace, mut params: Params) -> Result<Compil
         None => Vec::new(),
         Some(Json::Object(held)) => held.into_iter().map(capacity).collect::<Result<_, _>>()?,
         Some(_) => return Err(wrong("limits", "an object of capacity names")),
+    };
+    let layers = match params.take("layers") {
+        None => Vec::new(),
+        Some(Json::Object(held)) => {
+            let sets = held.into_iter().map(named);
+            sets.collect::<Result<Vec<_>, _>>()?.concat()
+        }
+        Some(_) => return Err(wrong("layers", "an object of layer sets")),
     };
     let dry_run = params.flag("dry_run")? == Some(true);
     params.end()?;
@@ -122,6 +166,7 @@ pub(super) fn change(workspace: &Workspace, mut params: Params) -> Result<Compil
         name: name.as_deref(),
         main_scene: scene,
         input: actions,
+        layers,
     };
     let root = workspace.folder().path();
     let done = studio::change_settings(root, expected.0, asked, &limits, &writer, dry_run);
@@ -193,8 +238,9 @@ pub(super) fn assets(workspace: &Workspace, mut params: Params) -> Result<Compil
     Ok(Compiled::of(Verb::ListAssets, false, result))
 }
 
-/// `create_project`: a new folder beside the project of the session. Nothing is
-/// opened and no trust is recorded.
+/// `create_project`: a new folder beside the project of the session, or inside
+/// the folder of a session that holds no project. Nothing is opened and no
+/// trust is recorded.
 pub(super) fn create(workspace: &Workspace, mut params: Params) -> Result<Compiled, Refusal> {
     let name = params.text("name")?;
     let three = match params.optional_text("template")?.as_deref() {
@@ -203,7 +249,11 @@ pub(super) fn create(workspace: &Workspace, mut params: Params) -> Result<Compil
         Some(_) => return Err(wrong("template", "\"2d\" or \"3d\"")),
     };
     params.end()?;
-    let beside = workspace.folder().path().parent();
+    let held = workspace.folder().path();
+    let beside = match workspace.project() {
+        Ok(()) => held.parent(),
+        Err(_) => Some(held),
+    };
     let beside = beside.ok_or_else(|| {
         let why = "The project has no folder around it";
         Refusal::new(Code::NotFound, why)

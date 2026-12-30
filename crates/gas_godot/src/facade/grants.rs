@@ -152,6 +152,13 @@ impl AbilitySystemComponent {
         })
     }
 
+    /// Cancels what runs of this grant and keeps it granted. `false` when
+    /// nothing that can be cancelled was running.
+    #[func]
+    pub fn cancel_grant(&self, grant: Gd<GasGrant>) -> bool {
+        self.on_grant(&grant, |world, _, handle| world.cancel_ability(handle))
+    }
+
     /// Takes this grant away at once; the other grants of the ability stay.
     #[func]
     pub fn remove_grant(&self, grant: Gd<GasGrant>) -> bool {

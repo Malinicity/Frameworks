@@ -36,7 +36,7 @@ pub(super) fn merge(before: &[Mutation], moved: &mut Vec<Mutation>) {
 
 impl World {
     pub(super) fn evaluate(
-        &self,
+        &mut self,
         target: EntityId,
         spec: &EffectSpec,
         stacks: u32,
@@ -44,6 +44,7 @@ impl World {
         order: u64,
         evaluation: &mut Evaluation,
     ) -> Result<(), Refusal> {
+        evaluation.draw(spec, &mut *self.random);
         let held = self
             .entity(target)
             .ok_or(Refusal::of(EvaluationStatus::InvalidSpec))?;

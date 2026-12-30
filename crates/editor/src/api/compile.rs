@@ -281,18 +281,18 @@ pub(super) fn artifact(generation: &builder::Generation) -> Json {
 }
 
 /// What came of a build, with the lines it left.
-struct Built {
+pub(super) struct Built {
     profile: Profile,
     program: Program,
     content_hash: Json,
     /// Null when nothing was built.
-    artifact: Json,
+    pub(super) artifact: Json,
     identity: Option<String>,
     lines: Vec<Json>,
 }
 
 impl Built {
-    fn answer(self, verb: Verb, published: bool) -> Compiled {
+    pub(super) fn answer(self, verb: Verb, published: bool) -> Compiled {
         let failed = self.artifact == Json::Null;
         Compiled {
             verb,
@@ -312,7 +312,7 @@ impl Built {
 }
 
 /// Build the library in the store of the editor. The project is not written to.
-fn built(workspace: &Workspace, making: &Making) -> Result<Built, Refusal> {
+pub(super) fn built(workspace: &Workspace, making: &Making) -> Result<Built, Refusal> {
     let held = whole(workspace)?;
     let program = program(workspace, &held, false)?;
     let mut done = Built {

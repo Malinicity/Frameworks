@@ -2,8 +2,10 @@
 //! makes them on a copy, and what it proposes is applied, undone and redone as Resource Tools
 //! does. Looking and staging run nothing.
 
+mod clips;
 mod flow;
 mod form;
+mod heir;
 mod listing;
 mod properties;
 #[cfg(test)]
@@ -12,9 +14,12 @@ mod tree;
 
 use crate::studio::Studio;
 pub use builder::Origin;
-use builder::{Inspection, Proposal, SceneEdit};
+use builder::{Inspection, Looping, Proposal, SceneEdit, Track};
 pub use flow::Ticket;
 pub use form::{Field, Space, Typed, parents};
+#[cfg(test)]
+pub use heir::Asked;
+pub use heir::{Form, Heir, Made};
 pub use listing::Listing;
 pub(in crate::studio) use listing::read as read_files;
 pub use properties::{Change, Properties};
@@ -68,6 +73,8 @@ pub enum Msg {
     Add,
     Instance(String),
     Remove,
+    /// Bake the navigation mesh of the chosen region.
+    Bake,
     Rename,
     Reparent(String),
     /// Change places with the sibling before or after.
@@ -85,6 +92,16 @@ pub enum Msg {
     Inspect,
     Inspected(Ticket, Result<Arc<Inspection>, String>),
     Property(Change),
+    /// Make the chosen node one of the written class.
+    Retype,
+    MakeLocal,
+    CopyClips,
+    RenameClip,
+    AddTrack,
+    DropTrack,
+    Loop(Looping),
+    Key,
+    Heir(Heir),
 }
 
 #[derive(Debug, Default)]
@@ -104,6 +121,11 @@ pub struct State {
     pub unfolded: bool,
     pub typed: Typed,
     pub properties: Properties,
+    /// The tracks of the clip being keyed.
+    pub tracks: Vec<Track>,
+    pub looping: Looping,
+    /// The form of a scene that inherits this one, while it is open.
+    pub heir: Option<Form>,
     pub picking: Option<Pick>,
     /// The space of the transform fields, when chosen over what the class says.
     space: Option<Space>,
@@ -122,6 +144,21 @@ impl Drop for State {
 }
 
 impl State {
+    /// The commands the menu of the node at `at` offers, besides the tools.
+    pub fn menu(&self, at: usize) -> Vec<(&'static str, Msg)> {
+        let Some(node) = self.tree.node(at) else {
+            return Vec::new();
+        };
+        if node.parent.is_none() {
+            return Vec::from([("New inherited scene…", Msg::Heir(Heir::Open))]);
+        }
+        let instance = matches!(node.origin, Origin::Instance(_));
+        instance
+            .then_some(("Make local", Msg::MakeLocal))
+            .into_iter()
+            .collect()
+    }
+
     /// The chosen node; the root when there is none or it is gone.
     pub fn chosen(&self) -> Option<usize> {
         let held = self.tree.find(&self.selected);
@@ -210,6 +247,8 @@ impl State {
         self.stop();
         self.scene = Some(path);
         self.properties = Properties::default();
+        self.tracks.clear();
+        self.heir = None;
         self.picking = None;
         self.note = None;
         self.rebuild();
@@ -257,6 +296,9 @@ impl State {
                 // What was read holds for the other properties of the nodes where they are.
                 if !matches!(edit, SceneEdit::Set { .. } | SceneEdit::Reset { .. }) {
                     self.properties.read = None;
+                }
+                if matches!(edit, SceneEdit::Key(_)) {
+                    self.tracks.clear();
                 }
                 self.staged.push(edit);
                 self.note = None;
@@ -315,6 +357,7 @@ impl Studio {
                 return iced::Task::none();
             }
             Msg::Apply => return self.apply_composition(),
+            Msg::Heir(message) => return self.heir_message(message),
             Msg::Inspect => return self.inspect_composition(),
             Msg::Inspected(ticket, read) => {
                 self.composition_inspected(&ticket, read);
@@ -336,6 +379,9 @@ impl Studio {
             Msg::Type(field, text) => state.typed.set(field, text),
             Msg::Space(space) => state.space = Some(space),
             Msg::Unstage => state.unstage(false),
+            Msg::AddTrack => state.add_track(),
+            Msg::DropTrack => drop(state.tracks.pop()),
+            Msg::Loop(looping) => state.looping = looping,
             Msg::Discard => state.unstage(true),
             // A write that started is not stopped.
             Msg::Stop if matches!(state.stage, Stage::Running(_) | Stage::Reading(_)) => {

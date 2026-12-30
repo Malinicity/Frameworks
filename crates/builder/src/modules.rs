@@ -182,10 +182,21 @@ impl Handwritten {
         Ok(now.is_some_and(|held| held.digest == self.digest))
     }
 
+    /// What the compiler wrote, with the `crate::data` the modules read the
+    /// documents by.
+    pub(crate) fn typed(generated: &Generated) -> Result<Generated, StoreError> {
+        let data = generated.data.clone();
+        let data = data.map_err(|why| refused(&[MODULES, ": crate::data: ", &why]))?;
+        let mut made = generated.clone();
+        made.files.push(data);
+        Ok(made)
+    }
+
     /// What the root of the generated crate says of them.
     pub(crate) fn declarations(&self) -> Result<String, StoreError> {
         let mut out = String::from(
-            "\n// The handwritten modules of the project, compiled where they are.\n\
+            "\npub mod data;\n\
+             \n// The handwritten modules of the project, compiled where they are.\n\
              #[warn(warnings)]\npub mod modules {\n",
         );
         for module in &self.modules {

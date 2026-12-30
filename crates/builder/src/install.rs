@@ -26,6 +26,8 @@ pub(crate) use transaction::Step;
 
 /// How the engine names the extension this installs.
 pub const RESOURCE: &str = "res://frameworks_generated/frameworks_game.gdextension";
+/// What an installation says while another session holds the project.
+pub const OWNED_ELSEWHERE: &str = "another session owns this project";
 
 pub(crate) const OWNED: &str = "frameworks_generated";
 pub(crate) const EXT: &str = "frameworks_game.gdextension";
@@ -365,7 +367,7 @@ fn publish_locked(
     let state = owned.join("state");
     let lock = crate::store::lock_file(state.join("lock"))?;
     lock.try_lock().map_err(|err| match err {
-        fs::TryLockError::WouldBlock => io::Error::other("another session owns this project"),
+        fs::TryLockError::WouldBlock => io::Error::other(OWNED_ELSEWHERE),
         fs::TryLockError::Error(error) => error,
     })?;
     let engine = paths::descend(&project, ".godot")?;

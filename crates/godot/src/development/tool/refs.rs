@@ -41,7 +41,7 @@ pub(super) fn tree(root: &Gd<Node>) -> Vec<Gd<Node>> {
     found
 }
 
-fn stored(object: &Gd<Object>) -> Vec<String> {
+pub(super) fn stored(object: &Gd<Object>) -> Vec<String> {
     let stored = PropertyUsageFlags::STORAGE.ord() as i64;
     object
         .get_property_list()
@@ -195,6 +195,41 @@ pub(super) fn reached(
     };
     walk.value(value, property, false);
     walk.found
+}
+
+/// Point what pointed at or from `old` at `new`, which took its place. A property that holds
+/// the node as a value is given the new one; one that does not take it is said.
+pub(super) fn retarget(
+    references: &mut [Reference],
+    root: &Gd<Node>,
+    (old, new): (&Gd<Node>, &Gd<Node>),
+) -> Option<Broken> {
+    for held in references {
+        if held.holder == *old {
+            held.holder = new.clone();
+        }
+        if held.target != *old {
+            continue;
+        }
+        held.target = new.clone();
+        if held.path.is_some() {
+            continue;
+        }
+        let value = held.holder.get(held.property.as_str());
+        if value.try_to::<Gd<Node>>().is_ok_and(|held| held == *old) {
+            held.holder.set(held.property.as_str(), &new.to_variant());
+        }
+        // Where the old node was not held whole, or the new one is not taken.
+        let now = held.holder.get(held.property.as_str());
+        if now.try_to::<Gd<Node>>().map_or(true, |held| held == *old) {
+            return Some(Broken {
+                by: place(root, &held.holder),
+                property: held.property.clone(),
+                path: String::new(),
+            });
+        }
+    }
+    None
 }
 
 /// The first of `references` that does not reach what it reached, among those whose node is

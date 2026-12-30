@@ -148,15 +148,16 @@ impl Authoring {
         Ok(draft)
     }
 
-    /// Take back a function its author declared.
+    /// Take away a member the document holds: one its author declared, or one
+    /// taken from a catalog. The nodes over it are a consequence of the plan.
     pub(super) fn withdraw(&self, draft: &mut Draft, id: SymbolId) -> bool {
-        let stated = |held: &NativeMember| held.id == id && held.route == Route::Stated;
-        let mut natives = self.symbols.natives.iter();
-        let found = natives.any(|native| native.members.iter().any(stated));
-        for native in &mut draft.symbols.natives {
-            native.members.retain(|held| !stated(held));
+        if self.symbols.native_member(id).is_none() {
+            return false;
         }
-        found
+        for native in &mut draft.symbols.natives {
+            native.members.retain(|held| held.id != id);
+        }
+        true
     }
 }
 

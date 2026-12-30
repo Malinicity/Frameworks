@@ -15,6 +15,7 @@ const HEADER: &str = "frameworks-migration 1";
 const PLAN: &str = "plan";
 /// What a record that needs nothing more is marked with.
 const DONE: &str = "done";
+/// The most of the record of what was changed that is read.
 const LARGEST: usize = 32 << 20;
 
 struct Kept {
@@ -156,11 +157,11 @@ impl Pending {
     pub fn undo(&self, journals: &Path) -> Result<(), String> {
         let mut changes = Vec::new();
         for (at, file) in self.files.iter().enumerate() {
-            let held = Disk.read(&file.path, LARGEST);
+            let held = Disk.read(&file.path, disk::most(&file.path));
             if !held.is_ok_and(|held| Base::of(&held) == file.after) {
                 continue;
             }
-            let bytes = Disk.read(&self.folder.join(at.to_string()), LARGEST);
+            let bytes = Disk.read(&self.folder.join(at.to_string()), disk::most(&file.path));
             changes.push(Change {
                 path: super::resolve(&file.path).map_err(|error| error.message())?,
                 bytes: bytes.map_err(|error| error.to_string())?,
@@ -169,5 +170,35 @@ impl Pending {
         }
         replace(journals, &changes)?;
         self.settle().map_err(|error| String::from(error.message()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::tests::Scratch;
+
+    #[test]
+    fn a_scene_as_large_as_one_that_is_read_is_changed_and_put_back()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let scratch = Scratch::new()?;
+        let path = scratch.file("large.tscn");
+        let before = ["[gd_scene format=3]\n", &"A".repeat(40 << 20), "\n"].concat();
+        let after = before.replace("format=3", "format=4");
+        fs::write(&path, &before)?;
+        let edits = [Edit {
+            path: super::super::resolve(&path).map_err(|error| error.message())?,
+            before: before.clone(),
+            after: after.clone(),
+        }];
+        let journals = scratch.file("journals");
+        let project = scratch.file("project");
+        let kept =
+            keep(&scratch.file("kept"), &project, 1, &edits).map_err(|error| error.message())?;
+        change(&journals, &edits)?;
+        assert!(fs::read_to_string(&path)? == after);
+        kept.undo(&journals)?;
+        assert!(fs::read_to_string(&path)? == before);
+        Ok(())
     }
 }

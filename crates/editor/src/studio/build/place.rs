@@ -89,6 +89,28 @@ pub(super) fn state_named<'a>(parts: &'a [Part], origin: &Origin, at: u32) -> Op
     Some(&state.name)
 }
 
+/// The name of the row of the table `origin` declares, or of the field of its
+/// structure when `field`, counted from one.
+pub(super) fn cell_named<'a>(
+    parts: &'a [Part],
+    origin: &Origin,
+    field: bool,
+    at: u32,
+) -> Option<&'a str> {
+    let Origin::Declaration { document, symbol } = origin else {
+        return None;
+    };
+    let same = |part: &&Part| part.authoring.id().number() == *document;
+    let symbols = parts.iter().find(same)?.authoring.symbols();
+    let table = symbols.content(*symbol)?.table()?;
+    let index = usize::try_from(at.checked_sub(1)?).ok()?;
+    if field {
+        let held = symbols.structure(table.of)?.fields.get(index)?;
+        return Some(&held.name);
+    }
+    Some(&table.rows.get(index)?.name)
+}
+
 /// What the part `id` of the state machine `origin` declares is called.
 pub(super) fn machine_part_named(parts: &[Part], origin: &Origin, id: u32) -> Option<String> {
     let Origin::Declaration { document, symbol } = origin else {

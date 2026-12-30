@@ -19,3 +19,23 @@ pub(super) fn arrived(scratch: &Scratch) -> io::Result<()> {
     }
     Ok(())
 }
+
+use super::{Desk, Field, Msg, Outcome, SceneEdit, Tree};
+
+#[test]
+fn a_navigation_region_stages_the_bake_of_its_mesh() -> Outcome {
+    let mut desk = Desk::open()?;
+    desk.say(Msg::Select(".".into()));
+    desk.typed(Field::Class, "NavigationRegion3D");
+    desk.typed(Field::Child, "Region");
+    desk.say(Msg::Add);
+    desk.say(Msg::Select("Region".into()));
+    drop(Tree::new(desk.studio.view().as_widget()));
+    desk.say(Msg::Bake);
+    let asked = SceneEdit::BakeNavigation {
+        node: "Region".into(),
+        outline: None,
+    };
+    assert_eq!(desk.state()?.staged.last(), Some(&asked));
+    Ok(())
+}

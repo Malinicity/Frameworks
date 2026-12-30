@@ -41,8 +41,8 @@ pub use environment::{
 };
 pub use export::{ExportError, Order, Receipt, export_checked};
 pub use install::{
-    Installed, Project, RESOURCE, discard, has_legacy_tools, install, install_for_run, published,
-    remove_legacy_tools, sandbox,
+    Installed, OWNED_ELSEWHERE, Project, RESOURCE, discard, has_legacy_tools, install,
+    install_for_run, published, remove_legacy_tools, sandbox,
 };
 pub use json::{Json, parse as parse_json};
 pub use layout::{
@@ -53,7 +53,6 @@ pub use layout::{
 pub use legacy::{Leftover, Legacy, admit, find, remove, scan};
 pub use modules::{MODULES, RustModule, rust_modules};
 pub use paths::{contained, identity as file_identity};
-pub use project::DIALOGUE_LINES;
 pub use project::{
     AdoptError, AdoptionReport, Asset, Autoload, Binding, DEADZONE, DeclaredVersion, Edit, Held,
     IGNORED, InputAction, InputEvent, Layer, Migration, Modifiers, Origin, Preset, Problem,
@@ -62,15 +61,20 @@ pub use project::{
     key_code, key_name, migration, mouse_buttons, never_imported, presets, project_files, quoted,
     retire_dialogue_lines, setting, summary, with_input, write_settings,
 };
+pub use project::{DIALOGUE_LINES, LARGEST_SCENE};
+pub use project::{ImportOption, ImportRecord, import_record, reimport, with_import_options};
+pub use project::{LayerChange, LayerKind, LayerNames, layer_names, with_layer_names};
 pub use project::{
     WORLD_LIMITS_SECTION, with_world_limits, world_limit_key, world_limit_value, world_limits,
     world_memory,
 };
+pub use project::{record_options, record_to_change};
 pub use report::{Diagnostic, Level, Located, Place, Report};
 pub use resource_tools::{
-    Argument, BadArgument, Chosen, ComposeError, Composition, Inspection, Property, PropertyValue,
-    Proposal, Refusal, Replace, ReportRow, Request, Row, SceneEdit, SetRow, ToolError, ValueKind,
-    compose, expand, inspect, installed_by_others, preview, ready,
+    Argument, BadArgument, Call, Calls, Chosen, Clip, ComposeError,Composition, Doomed, Inspection, Kept,
+    Looping, Property, PropertyValue, Proposal, Referencer, Refusal, Removal, Replace, ReportRow,
+    Request, Row, SceneEdit, SetRow, ToolError, Track, Unused, Used, ValueKind, asset_removal,
+    compose, expand, inspect, installed_by_others, preview, ready, remove_assets, unused_assets,
 };
 pub use run::{Failure, Output};
 pub use spelling::spelled_as_on_disk;

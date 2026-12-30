@@ -76,6 +76,7 @@ fn the_machine_change_writes_capacities_and_refuses_one_out_of_range() -> Outcom
         name: None,
         main_scene: None,
         input: None,
+        layers: Vec::new(),
     };
     let base = shown_settings(&dir)?.base;
     let over = [(WorldLimit::Instances, Some(65))];

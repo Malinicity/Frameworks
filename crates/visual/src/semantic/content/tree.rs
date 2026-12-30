@@ -4,22 +4,26 @@
 
 mod asks;
 mod choose;
+mod compare;
 mod edit;
 mod fields;
 mod identity;
+mod inputs;
 mod link;
 mod tasks;
 mod variables;
 
 pub use asks::{TAG_ASKS, TagAsk, TagGroup};
 pub use choose::{PICKS_OF_CHILD, SCORES, TreePick, TreeScore, Weight};
+pub use compare::{Amount, Compare, MAX_STATE_COMPARES, TreeCompare};
 pub use fields::{ActPart, AskPart, PRIORITIES, TreeField, WHENS};
+pub use inputs::{GameTask, MAX_TASK_VALUES};
 pub use link::{TreeLink, TreeUse};
 pub use variables::{
     MAX_TREE_VARIABLES, TreeNeed, TreeValue, TreeVariable, VARIABLE_KINDS, VariablePart,
 };
 
-use super::{Act, Check, ContentError, RowRef};
+use super::{Act, CellRef, Check, ContentError, RowRef};
 use crate::graph::{Float, SymbolId, Trigger};
 use std::collections::BTreeSet;
 
@@ -62,6 +66,8 @@ pub struct TreeState {
     pub asks: Check,
     /// A variable it needs for the state to be chosen.
     pub needs: Option<TreeNeed>,
+    /// Further conditions, folded after `needs`.
+    pub compares: Vec<TreeCompare>,
     /// How it chooses among its children.
     pub pick: TreePick,
     /// Its chances when its parent draws by weight.
@@ -91,8 +97,10 @@ pub struct TreeState {
 pub enum TreeTask {
     /// Succeeds once the state has been active this many seconds.
     Wait(Float),
-    /// Runs until the game says how it went, by this name.
-    Game(Box<str>),
+    /// The same, with the seconds of a table cell.
+    WaitFor(CellRef),
+    /// Runs until the game says how it went, by its name.
+    Game(GameTask),
     /// Asks another system for this once, as a beat of a dialogue does, and
     /// succeeds or fails with it.
     Do(Act),
@@ -122,6 +130,8 @@ pub enum TreeWhen {
     Tick,
     /// Once the state has been active this many seconds.
     After(Float),
+    /// The same, with the seconds of a table cell.
+    AfterCell(CellRef),
     Event(Box<str>),
     Succeeded,
     Failed,
@@ -237,6 +247,7 @@ impl StateTree {
         let run = self.tasks().filter_map(|task| match task {
             TreeTask::Talk(id) | TreeTask::Query(id, _) => *id,
             TreeTask::Wait(_)
+            | TreeTask::WaitFor(_)
             | TreeTask::Game(_)
             | TreeTask::Do(_)
             | TreeTask::Aim { .. }
@@ -328,11 +339,17 @@ impl TreeState {
         }
         let task = |task: &TreeTask| match task {
             TreeTask::Wait(seconds) => seconds.get() >= 0.0,
-            TreeTask::Game(name) => is_word(name),
+            TreeTask::Game(game) => is_word(&game.name) && game.values.len() <= MAX_TASK_VALUES,
             TreeTask::Do(act) => act.admit(),
             TreeTask::Aim { ability, event, .. } => ability.admitted() && event.admitted(),
-            TreeTask::Talk(_) | TreeTask::Query(..) | TreeTask::Write { .. } => true,
+            TreeTask::Talk(_)
+            | TreeTask::Query(..)
+            | TreeTask::Write { .. }
+            | TreeTask::WaitFor(_) => true,
         };
+        if self.compares.len() > MAX_STATE_COMPARES {
+            return Err(ContentError::StateAsks);
+        }
         if self.tasks.len() > MAX_STATE_TASKS || !self.tasks.iter().all(task) {
             return Err(ContentError::StateTasks);
         }
@@ -343,7 +360,11 @@ impl TreeState {
             let when = match &rule.when {
                 TreeWhen::After(seconds) => seconds.get() >= 0.0,
                 TreeWhen::Event(name) => is_word(name),
-                TreeWhen::Tick | TreeWhen::Succeeded | TreeWhen::Failed | TreeWhen::Now => true,
+                TreeWhen::AfterCell(_)
+                | TreeWhen::Tick
+                | TreeWhen::Succeeded
+                | TreeWhen::Failed
+                | TreeWhen::Now => true,
             };
             when && (usize::from(rule.to) < states || rule.to == REMOVED)
         };

@@ -12,7 +12,7 @@ use crate::effects::execution::last_channel;
 use crate::effects::{CaptureActor, CapturePolicy};
 use crate::identity::AttributeId;
 use crate::magnitudes::{Magnitude, MagnitudeError};
-use crate::values::is_zero_approx;
+use crate::values::{RandomSource, is_zero_approx};
 
 /// A base write an execution rule heard about.
 #[derive(Clone, Copy, Debug)]
@@ -31,6 +31,8 @@ pub struct Evaluation {
     pub contributions: Vec<Contribution>,
     pub output: ExecutionOutput,
     pub magnitudes: Vec<f64>,
+    /// The rolls of the executions, one after another in their order.
+    rolls: Vec<f64>,
     /// The attributes the modifiers aim at, each once.
     targets: Vec<AttributeId>,
     /// The writes of the executions, as contributions.
@@ -85,6 +87,16 @@ impl Evaluation {
         self.executions.clear();
     }
 
+    /// Draw what the executions of `spec` roll, before `run` works it out.
+    pub fn draw(&mut self, spec: &EffectSpec, random: &mut dyn RandomSource) {
+        self.rolls.clear();
+        for execution in &spec.definition.executions {
+            for _ in 0..execution.rolls() {
+                self.rolls.push(f64::from(random.randf()));
+            }
+        }
+    }
+
     pub fn changed_a_number(&self) -> bool {
         !self.writes.is_empty() || !self.contributions.is_empty()
     }
@@ -125,7 +137,12 @@ impl Evaluation {
     }
 
     fn execute(&mut self, request: &Request<'_>) {
+        let mut left = self.rolls.as_slice();
         for execution in &request.spec.definition.executions {
+            // Without its draw an execution is given no rolls at all.
+            let wanted = execution.rolls().min(left.len());
+            let (rolls, rest) = left.split_at(wanted);
+            left = rest;
             let context = ExecutionContext {
                 spec: request.spec,
                 stacks: request.stacks,
@@ -133,6 +150,7 @@ impl Evaluation {
                 magnitudes: &self.magnitudes,
                 scoped: execution.scoped_modifiers(),
                 profile: request.target.profile(),
+                rolls,
             };
             execution.execute(&context, &mut self.output);
         }

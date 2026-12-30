@@ -114,6 +114,8 @@ impl Drop for Form {
 pub(super) struct Change {
     pub(super) name: String,
     pub(super) batch: Batch,
+    /// The file the change made, which its batch cannot say.
+    pub(super) made: Option<compose::Made>,
 }
 
 /// What was applied in this project, to be undone and redone.

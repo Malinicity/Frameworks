@@ -3,8 +3,8 @@
 
 use super::Writer;
 use crate::semantic::{
-    Check, REMOVED, RulePriority, StateTree, TagAsk, TreePick, TreeScore, TreeTask, TreeValue,
-    TreeWhen, Weight,
+    Amount, Check, REMOVED, RulePriority, StateTree, TagAsk, TreePick, TreeScore, TreeTask,
+    TreeValue, TreeWhen, Weight,
 };
 
 impl Writer {
@@ -49,6 +49,11 @@ impl Writer {
             if let Some(need) = state.needs {
                 self.word("needs ").place(need.variable).word(" ");
                 self.number(need.at_least.get()).line();
+            }
+            for held in &state.compares {
+                self.word(if held.or { "needs or " } else { "needs " });
+                self.place(held.variable).word(" ").word(held.op.word());
+                self.word(" ").amount(&held.value).line();
             }
             match state.pick {
                 TreePick::Ordered => {}
@@ -96,7 +101,14 @@ impl Writer {
             for task in &state.tasks {
                 match task {
                     TreeTask::Wait(seconds) => self.word("wait ").number(seconds.get()),
-                    TreeTask::Game(name) => self.word("game ").text(name),
+                    TreeTask::WaitFor(cell) => self.word("wait ").word(&cell.shown()),
+                    TreeTask::Game(game) => {
+                        self.word("game ").text(&game.name);
+                        for value in &game.values {
+                            self.word(" ").amount(value);
+                        }
+                        &mut *self
+                    }
                     TreeTask::Do(act) => self.word("do ").act(act),
                     TreeTask::Talk(Some(id)) => self.word("talk ").number(id.number()),
                     TreeTask::Talk(None) => self.word("talk none"),
@@ -142,6 +154,9 @@ impl Writer {
                     TreeWhen::Event(name) => {
                         self.word(" ").text(name);
                     }
+                    TreeWhen::AfterCell(cell) => {
+                        self.word(" ").word(&cell.shown());
+                    }
                     TreeWhen::Tick | TreeWhen::Succeeded | TreeWhen::Failed | TreeWhen::Now => {}
                 }
                 self.word(" to=").place(rule.to).word(match rule.priority {
@@ -163,6 +178,14 @@ impl Writer {
             self.line();
         }
         self.word("end statetree").line();
+    }
+
+    /// A number written in place, or the cell it is read from.
+    fn amount(&mut self, value: &Amount) -> &mut Self {
+        match value {
+            Amount::Fixed(value) => self.number(value.get()),
+            Amount::Cell(cell) => self.word(&cell.shown()),
+        }
     }
 
     /// The place of a state or of a variable, or that it was removed.

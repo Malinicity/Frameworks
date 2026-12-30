@@ -93,7 +93,16 @@ pub(super) fn stopped(workspace: &Workspace, making: &Making, why: String) -> Re
     }
     match studio::listed_changes(&why) {
         Some(digest) => unaccepted(&making.consent, digest, &why),
-        None => Refusal::new(Code::BuildFailed, why),
+        None => Refusal::new(code_of(&why), why),
+    }
+}
+
+/// A project another session owns is busy: nothing of it failed to build.
+fn code_of(why: &str) -> Code {
+    if why.contains(builder::OWNED_ELSEWHERE) {
+        Code::InUse
+    } else {
+        Code::BuildFailed
     }
 }
 
@@ -118,6 +127,32 @@ fn unaccepted(consent: &Consent, digest: &str, why: &str) -> Refusal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_project_another_session_owns_is_in_use_not_a_broken_build()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let name = ["fw-owned-", &std::process::id().to_string()].concat();
+        let root = std::env::temp_dir().join(name);
+        let project = root.join("game");
+        std::fs::create_dir_all(&project)?;
+        std::fs::write(project.join("project.godot"), "")?;
+        let generation = studio::written_generation(&root.join("store"))?;
+        builder::install(&generation, &project)?;
+        // Another session holds the project while this one installs into it.
+        let lock = project.join("frameworks_generated").join("state");
+        let lock = std::fs::File::options()
+            .write(true)
+            .open(lock.join("lock"))?;
+        lock.try_lock()?;
+        let said = builder::install(&generation, &project).map(drop);
+        drop((lock, generation));
+        std::fs::remove_dir_all(&root)?;
+        let why = said.err().ok_or("it installed into an owned project")?;
+        let why = ["Install: ", &why.to_string()].concat();
+        assert_eq!(code_of(&why), Code::InUse, "{why}");
+        assert_eq!(code_of("error[E0308]: mismatched types"), Code::BuildFailed);
+        Ok(())
+    }
 
     #[test]
     fn a_list_that_is_no_longer_the_one_accepted_is_refused_as_stale() {

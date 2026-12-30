@@ -28,8 +28,9 @@ impl Builder<'_, '_> {
         if let Some((from, out)) = source {
             let atom = self.value(frame, from, out)?;
             let wanted = self.node(frame, node)?.input_type(pin);
-            let Some(ValueType::Data(wanted @ (DataType::Object(_) | DataType::Stored(_)))) =
-                wanted
+            let Some(ValueType::Data(
+                wanted @ (DataType::Object(_) | DataType::Weak(_) | DataType::Stored(_)),
+            )) = wanted
             else {
                 return Ok(atom);
             };

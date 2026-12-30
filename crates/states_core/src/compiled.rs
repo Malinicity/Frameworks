@@ -168,6 +168,10 @@ pub trait TreeCode: Sync {
     fn duty(&self, _state: StateId, _task: u8) -> Option<Duty> {
         None
     }
+    /// The numbers the game task at this place of a state is told with.
+    fn task_numbers(&self, _state: StateId, _task: u8) -> &'static [f64] {
+        &[]
+    }
     /// Open the game tasks of `state`.
     fn enter(&self, state: StateId, board: &mut Board);
     fn tick(&self, state: StateId, level: &mut Level<'_, Failed>, board: &mut Board);

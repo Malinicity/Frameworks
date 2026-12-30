@@ -44,9 +44,15 @@ impl Reader<'_> {
         self.source.as_bytes().get(self.at).copied()
     }
 
-    fn broken(&self) -> Malformed {
-        let read = self.source.as_bytes().iter().take(self.at);
+    /// Where the text stops being one Godot writes, at the byte `at`. It reads everything
+    /// before it, so it is asked only of a text that is refused.
+    fn broken_at(&self, at: usize) -> Malformed {
+        let read = self.source.as_bytes().iter().take(at);
         Malformed(read.filter(|byte| **byte == b'\n').count() + 1)
+    }
+
+    fn broken(&self) -> Malformed {
+        self.broken_at(self.at)
     }
 
     fn skip(&mut self, held: impl Fn(u8) -> bool) {
@@ -63,10 +69,10 @@ impl Reader<'_> {
 
     /// Past a text between quotes.
     fn quoted(&mut self) -> Result<(), Malformed> {
-        let broken = self.broken();
+        let start = self.at;
         self.at += 1;
         loop {
-            match self.peek().ok_or(broken)? {
+            match self.peek().ok_or_else(|| self.broken_at(start))? {
                 b'"' => break,
                 b'\\' => self.at += 2,
                 _ => self.at += 1,
@@ -78,7 +84,7 @@ impl Reader<'_> {
 
     /// A value up to the first byte that `ends` it outside every bracket.
     fn value(&mut self, ends: impl Fn(u8) -> bool) -> Result<Span, Malformed> {
-        let (start, broken) = (self.at, self.broken());
+        let start = self.at;
         let mut depth = 0_usize;
         while let Some(byte) = self.peek() {
             if depth == 0 && ends(byte) {
@@ -90,13 +96,15 @@ impl Reader<'_> {
                     continue;
                 }
                 b'(' | b'[' | b'{' => depth += 1,
-                b')' | b']' | b'}' => depth = depth.checked_sub(1).ok_or(broken)?,
+                b')' | b']' | b'}' => {
+                    depth = depth.checked_sub(1).ok_or_else(|| self.broken_at(start))?;
+                }
                 _ => {}
             }
             self.at += 1;
         }
         if depth > 0 || self.at > self.source.len() {
-            return Err(broken);
+            return Err(self.broken_at(start));
         }
         Ok(start..self.at)
     }
@@ -111,7 +119,7 @@ impl Reader<'_> {
         };
         loop {
             self.skip(|byte| byte.is_ascii_whitespace());
-            match self.peek().ok_or(self.broken())? {
+            match self.peek().ok_or_else(|| self.broken())? {
                 b']' => break,
                 _ => {
                     let start = self.at;
@@ -177,7 +185,7 @@ impl Text {
                 Some(b'[') => sections.push(reader.header()?),
                 Some(_) => {
                     let entry = reader.entry()?;
-                    let last = sections.last_mut().ok_or(reader.broken())?;
+                    let last = sections.last_mut().ok_or_else(|| reader.broken())?;
                     last.entries.push(entry);
                 }
             }

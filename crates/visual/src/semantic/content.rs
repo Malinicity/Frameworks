@@ -6,6 +6,7 @@
 //! the result of a function.
 
 mod animation;
+mod cell;
 mod dialogue;
 mod query;
 mod rows;
@@ -32,6 +33,7 @@ pub use widget::{
 };
 pub use widget::{ITEM_CELL, ITEM_CELL_HINT};
 
+pub use cell::CellRef;
 pub use dialogue::{
     ACTS, Act, Answer, Beat, CHECKS, Check, Dialogue, Field, Gate, LineMark, MAX_ASKED, MAX_BEATS,
     MAX_CHECKS, MAX_LINE, MAX_OFFERS, MAX_QUEUED_ACTIONS, Offer, Part, STATES, Then,
@@ -53,6 +55,8 @@ pub use tree::{
     TreeScore, TreeState, TreeTask, TreeUse, TreeValue, TreeVariable, TreeWhen, VARIABLE_KINDS,
     VariablePart, WHENS, Weight,
 };
+pub use tree::{Amount, Compare, MAX_STATE_COMPARES, TreeCompare};
+pub use tree::{GameTask, MAX_TASK_VALUES};
 
 use super::Source;
 use crate::graph::{DataType, Literal, SymbolId};

@@ -12,8 +12,8 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use visual::authoring::Authoring;
 use visual::document::{DocumentId, encode};
-use visual::graph::{GraphError, Session, SymbolId};
-use visual::semantic::{Beat, Content, Dialogue, Held, Then};
+use visual::graph::{GraphError, Literal, Session, SymbolId};
+use visual::semantic::{Beat, Content, Dialogue, Held, Port, Row, Source, Structure, Table, Then};
 
 type Made<T> = Result<T, Box<dyn Error>>;
 
@@ -327,4 +327,84 @@ fn the_usage_names_every_verb_and_flag() {
     }
     // The limits of a session are not changed by naming them.
     assert_eq!(Limits::default().items, 500);
+}
+
+#[test]
+fn a_refusal_of_a_row_names_its_table_and_row() -> Outcome {
+    let door = whole(true)?;
+    let session = Session::new(16, 16).map_err(GraphError::message)?;
+    let authoring = Authoring::new(DocumentId::new(0xAB1), [(Box::from("Main"), session)]);
+    let held = authoring.map_err(|error| error.message())?;
+    let mut held = held.snapshot().map_err(|error| error.message())?;
+    held.next_symbol = 96_200;
+    let field = |id, name: &str| Port {
+        id: SymbolId::new(id),
+        name: name.into(),
+        default: Literal::Text("".into()),
+    };
+    held.symbols.structures.push(Structure {
+        id: SymbolId::new(96_100),
+        name: "Ability".into(),
+        version: 0,
+        fields: Vec::from([field(96_101, "Effect"), field(96_102, "Graph")]),
+        source: Source::Here,
+    });
+    held.symbols.contents.push(Content {
+        id: SymbolId::new(96_103),
+        name: "Abilities".into(),
+        what: Held::Table(Table {
+            of: SymbolId::new(96_100),
+            rows: Vec::from([Row {
+                name: "Strike".into(),
+                value: Literal::Record {
+                    of: SymbolId::new(96_100),
+                    fields: Box::default(),
+                },
+            }]),
+            source: Source::Here,
+        }),
+    });
+    // The rules of the game, which the rows of abilities are part of.
+    held.symbols.structures.push(Structure {
+        id: SymbolId::new(96_110),
+        name: "Tag".into(),
+        version: 0,
+        fields: Vec::new(),
+        source: Source::Here,
+    });
+    held.symbols.contents.push(Content {
+        id: SymbolId::new(96_111),
+        name: "Tags".into(),
+        what: Held::Table(Table {
+            of: SymbolId::new(96_110),
+            rows: Vec::from([Row {
+                name: "Event.Strike".into(),
+                value: Literal::Record {
+                    of: SymbolId::new(96_110),
+                    fields: Box::default(),
+                },
+            }]),
+            source: Source::Here,
+        }),
+    });
+    let written = encode(&held).map_err(|error| error.problem.message())?;
+    fs::write(door.scratch.file("abilities.fwdoc"), written)?;
+    let (held, done) = answered(&compiler(&door.scratch)?, "compile", "{}")?;
+    assert!(!done);
+    let refusals = result(&held)?.get("refusals").ok_or("no refusals")?.list();
+    let at = refusals.first().ok_or("no refusal")?;
+    assert_eq!(text(at, "code"), Some("FC0033"));
+    let document = text(at, "document");
+    assert_eq!(document, Some("00000000000000000000000000000ab1"));
+    assert_eq!(number(at, "symbol"), Some(96_103));
+    let row = at.get("row").ok_or("no row")?;
+    assert_eq!(text(row, "table"), Some("Abilities"));
+    assert_eq!(text(row, "name"), Some("Strike"));
+    assert_eq!(number(row, "number"), Some(1));
+    let message = text(at, "message").ok_or("no message")?;
+    assert!(
+        message.ends_with("of table Abilities, row Strike"),
+        "{message}"
+    );
+    Ok(())
 }

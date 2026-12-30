@@ -163,6 +163,39 @@ impl Tree {
         })
     }
 
+    /// A node an edit only reads from or moves: one listed, or one that may be inside an
+    /// instanced or inherited scene, which is not listed and which the engine finds or refuses.
+    fn read(&self, path: &str) -> Result<(), Refusal> {
+        let mut above = Some(0);
+        for name in path.split('/') {
+            let Some(held) = above else {
+                break;
+            };
+            let instance = |node: &Node| matches!(node.origin, Origin::Instance(_));
+            if self.node(held).is_some_and(instance) {
+                return Ok(());
+            }
+            above = self.child(held, name);
+        }
+        self.at(path).map(drop)
+    }
+
+    /// The instance at `at` and what it holds are written by this scene from now on.
+    fn localize(&mut self, at: usize) {
+        let within: Vec<usize> = (0..self.nodes.len())
+            .filter(|held| self.holds(at, *held))
+            .filter(|held| {
+                let node = self.node(*held);
+                *held == at || node.is_some_and(|node| node.origin == Origin::Within)
+            })
+            .collect();
+        for held in within {
+            if let Some(node) = self.nodes.get_mut(held) {
+                node.origin = Origin::Here;
+            }
+        }
+    }
+
     /// The node at `path`, when this scene writes it.
     fn written(&self, path: &str) -> Result<usize, Refusal> {
         let at = self.at(path)?;
@@ -183,7 +216,20 @@ impl Tree {
         let parent = self.node(at).and_then(|node| node.parent);
         let parent = parent.ok_or(Refusal::Root)?;
         self.written(path)?;
+        self.not_inherited(at, path)?;
         Ok((at, parent))
+    }
+
+    /// An inherited node stays as the scene it comes from has it: it is not taken out, called
+    /// otherwise, moved or made of another class.
+    fn not_inherited(&self, at: usize, path: &str) -> Result<(), Refusal> {
+        let node = self.node(at);
+        if node.is_some_and(|node| matches!(node.origin, Origin::Inherited(_))) {
+            return Err(Refusal::Inherited {
+                node: path.to_owned(),
+            });
+        }
+        Ok(())
     }
 
     fn free(&self, parent: usize, name: &str, except: Option<usize>) -> Result<(), Refusal> {
@@ -249,6 +295,14 @@ impl Tree {
                 }
                 Ok(self.path(at))
             }
+            SceneEdit::ChangeClass { node, class } => {
+                let at = self.written(node)?;
+                self.not_inherited(at, node)?;
+                if let Some(held) = self.nodes.get_mut(at) {
+                    held.class.clone_from(class);
+                }
+                Ok(node.clone())
+            }
             SceneEdit::Reparent { node, parent } => {
                 let (at, old) = self.movable(node)?;
                 let new = self.at(parent)?;
@@ -279,9 +333,22 @@ impl Tree {
                 held.children.insert(*index, at);
                 Ok(node.clone())
             }
-            SceneEdit::CopyProperty { from, node, .. } => {
-                self.at(from)?;
+            SceneEdit::CopyProperty { from, node, .. }
+            | SceneEdit::CopyAnimations { from, node } => {
+                self.read(from)?;
                 self.written(node)?;
+                Ok(node.clone())
+            }
+            SceneEdit::Key(clip) => {
+                self.written(&clip.player)?;
+                for track in &clip.tracks {
+                    self.read(&track.node)?;
+                }
+                Ok(clip.player.clone())
+            }
+            SceneEdit::MakeLocal { node } => {
+                let at = self.written(node)?;
+                self.localize(at);
                 Ok(node.clone())
             }
             SceneEdit::Transform2D { node, .. }
@@ -289,7 +356,9 @@ impl Tree {
             | SceneEdit::Set { node, .. }
             | SceneEdit::Reset { node, .. }
             | SceneEdit::MakeUnique { node, .. }
-            | SceneEdit::Cells { node, .. } => {
+            | SceneEdit::RenameAnimation { node, .. }
+            | SceneEdit::Cells { node, .. }
+            | SceneEdit::BakeNavigation { node, .. } => {
                 self.written(node)?;
                 if let SceneEdit::Set {
                     value: PropertyValue::Node(target),

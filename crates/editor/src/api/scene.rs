@@ -81,6 +81,7 @@ fn node(held: &SceneNode) -> Json {
         Origin::Here => ("here", Json::Null),
         Origin::Instance(scene) => ("instance", text(scene)),
         Origin::Within => ("within", Json::Null),
+        Origin::Inherited(scene) => ("inherited", text(scene)),
     };
     let class = held.held.as_ref().map(|held| held.class.as_str());
     let script = held.held.as_ref().and_then(|held| held.script.as_deref());

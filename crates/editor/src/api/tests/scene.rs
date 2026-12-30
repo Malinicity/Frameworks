@@ -26,7 +26,7 @@ fn request(verb: &str, params: &str) -> String {
     .concat()
 }
 
-fn done(workspace: &Workspace, verb: &str, params: &str) -> Made<Json> {
+pub(super) fn done(workspace: &Workspace, verb: &str, params: &str) -> Made<Json> {
     let response = super::super::answer(workspace, request(verb, params).as_bytes());
     let written = response.write(workspace.limits().response).text;
     let held = parse_json(&written).ok_or("not JSON")?;
@@ -34,26 +34,26 @@ fn done(workspace: &Workspace, verb: &str, params: &str) -> Made<Json> {
     Ok(result.ok_or(written.clone())?.clone())
 }
 
-fn code(workspace: &Workspace, verb: &str, params: &str) -> Option<String> {
+pub(super) fn code(workspace: &Workspace, verb: &str, params: &str) -> Option<String> {
     refused(workspace, &request(verb, params))
 }
 
-fn said<'a>(held: &'a Json, name: &str) -> Made<&'a str> {
+pub(super) fn said<'a>(held: &'a Json, name: &str) -> Made<&'a str> {
     let found = held.get(name).and_then(Json::text);
     Ok(found.ok_or_else(|| [name, " is not said"].concat())?)
 }
 
-fn written(held: &Json, name: &str) -> Made<String> {
+pub(super) fn written(held: &Json, name: &str) -> Made<String> {
     let found = held.get(name).and_then(Json::write);
     Ok(found.ok_or_else(|| [name, " is not said"].concat())?)
 }
 
-fn flag(held: &Json, name: &str) -> Option<bool> {
+pub(super) fn flag(held: &Json, name: &str) -> Option<bool> {
     held.get(name).and_then(Json::boolean)
 }
 
 /// A `compose_scene` request of `main.tscn` with `rest` after its edits.
-fn composing(revision: &str, edits: &str, rest: &str) -> String {
+pub(super) fn composing(revision: &str, edits: &str, rest: &str) -> String {
     [
         r#"{"scene":"res://main.tscn","revision":"#,
         revision,
@@ -66,11 +66,11 @@ fn composing(revision: &str, edits: &str, rest: &str) -> String {
 }
 
 /// The project is in a folder of its own, beside that of the state, as for a user.
-fn game(scratch: &Scratch) -> PathBuf {
+pub(super) fn game(scratch: &Scratch) -> PathBuf {
     scratch.file("game")
 }
 
-fn project() -> Made<Scratch> {
+pub(super) fn project() -> Made<Scratch> {
     let scratch = Scratch::new()?;
     let game = game(&scratch);
     fs::create_dir_all(game.join("addons"))?;
@@ -80,14 +80,14 @@ fn project() -> Made<Scratch> {
     Ok(scratch)
 }
 
-fn open(scratch: &Scratch, given: &[Permission]) -> Made<Workspace> {
+pub(super) fn open(scratch: &Scratch, given: &[Permission]) -> Made<Workspace> {
     // Every session of the command line reads.
     let given = [&[Permission::Read], given].concat();
     let workspace = Workspace::open(&game(scratch), Permissions::of(&given));
     Ok(workspace.map_err(|refused| refused.message)?)
 }
 
-fn session(scratch: &Scratch, given: &[Permission], trust: bool) -> Made<Workspace> {
+pub(super) fn session(scratch: &Scratch, given: &[Permission], trust: bool) -> Made<Workspace> {
     let engine = std::env::var_os("GDRUST_GODOT_BIN").ok_or("GDRUST_GODOT_BIN is not set")?;
     let toolchain = Toolchain {
         godot: Some(engine.into()),

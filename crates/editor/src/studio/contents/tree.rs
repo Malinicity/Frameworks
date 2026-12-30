@@ -277,6 +277,33 @@ impl Studio {
                 self.contents.tree.typed = None;
                 self.alter_state("Condition changed", |state| state.pick_needs(variable));
             }
+            Msg::AddCompare(variable) => {
+                self.alter_state("Condition added", |state| state.add_compare(variable));
+            }
+            Msg::RemoveCompare(at) => {
+                self.contents.tree.typed = None;
+                self.alter_state("Condition deleted · Ctrl+Z restores it", |state| {
+                    state.remove_compare(at)
+                });
+            }
+            Msg::CompareJoin(at, or) => {
+                self.alter_state("Condition changed", |state| {
+                    state.compare_mut(at)?.or = or;
+                    Ok(())
+                });
+            }
+            Msg::CompareVariable(at, variable) => {
+                self.alter_state("Condition changed", |state| {
+                    state.compare_mut(at)?.variable = variable;
+                    Ok(())
+                });
+            }
+            Msg::CompareOp(at, op) => {
+                self.alter_state("Condition changed", |state| {
+                    state.compare_mut(at)?.op = op;
+                    Ok(())
+                });
+            }
             Msg::AddAim(variable) => {
                 self.alter_state("Task added", |state| {
                     state.add_aim(variable);

@@ -82,6 +82,13 @@ pub(crate) fn states(
     symbols: &Symbols,
     authored: &BTreeMap<SymbolId, SymbolId>,
 ) -> Result<Option<Section>, &'static str> {
+    if symbols
+        .contents
+        .iter()
+        .any(|held| crate::bound::waits(&held.what))
+    {
+        return Err("A query or a state tree reads a table cell that was not read.");
+    }
     let trees: Vec<(SymbolId, &str, &StateTree)> = symbols
         .contents
         .iter()
@@ -121,6 +128,7 @@ pub(crate) fn states(
         }
         check::writes(tree)?;
         check::choices(tree)?;
+        check::told(tree)?;
         let words = Words::of(tree);
         tags.extend(words.tags.iter().map(|tag| String::from(*tag)));
         let duties = duties(tree, &named, local.as_deref())?;
@@ -264,7 +272,10 @@ fn duties(
                     " })",
                 ]
                 .concat(),
-                TreeTask::Wait(_) | TreeTask::Game(_) | TreeTask::Write { .. } => continue,
+                TreeTask::Wait(_)
+                | TreeTask::WaitFor(_)
+                | TreeTask::Game(_)
+                | TreeTask::Write { .. } => continue,
             };
             out.push(Duty { state, slot, said });
         }
@@ -356,8 +367,8 @@ impl<'a> Words<'a> {
                 place(&mut words.tags, tag);
             }
             for task in &state.tasks {
-                if let TreeTask::Game(name) = task {
-                    place(&mut words.tasks, name);
+                if let TreeTask::Game(game) = task {
+                    place(&mut words.tasks, &game.name);
                 }
             }
             for rule in &state.rules {

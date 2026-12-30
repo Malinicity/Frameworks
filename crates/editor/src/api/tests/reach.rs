@@ -9,6 +9,7 @@ use visual::graph::{
 };
 
 pub(super) mod fixtures;
+mod trade;
 
 use fixtures::{Made, Project, blank, commit, declare, save, table, talk};
 

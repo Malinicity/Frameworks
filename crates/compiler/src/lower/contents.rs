@@ -7,7 +7,7 @@ use super::function::{At, Builder, Start};
 use super::natives::Natives;
 use crate::aid::Aid;
 use crate::input::Input;
-use crate::ir::{Atom, Moment, Program, Stmt, Table, Term, Timeline, Ty};
+use crate::ir::{Atom, Declared, Moment, Program, Stmt, Table, Term, Timeline, Ty};
 use crate::origin::{Origin, SiteId, Sites};
 use crate::refusal::{Reason, Refusal, Unsupported};
 use std::collections::BTreeSet;
@@ -165,6 +165,32 @@ impl Builder<'_, '_> {
             site,
         })?;
         Ok(Term::Goto(self.finish()?))
+    }
+}
+
+/// Every table of the documents, for the handwritten Rust of the game. One
+/// that cannot be written stops only a game that has such modules.
+pub(super) fn declared(input: &Input<'_>, natives: &Natives, program: &mut Program) {
+    for document in input.documents() {
+        let doc = Doc::new(document, natives);
+        for content in &doc.symbols().contents {
+            let Some(held) = content.table().filter(|held| held.source.is_here()) else {
+                continue;
+            };
+            let rows = held.rows.iter();
+            let rows = rows.map(|row| Ok((String::from(&*row.name), constant(&doc, &row.value)?)));
+            match rows.collect::<Result<Vec<_>, Refusal>>() {
+                Ok(rows) => program.declared.push(Declared {
+                    name: String::from(&*content.name),
+                    of: doc.qual(held.of),
+                    rows,
+                }),
+                Err(refusal) => {
+                    let why = ["table '", &content.name, "': ", &refusal.to_string()].concat();
+                    program.unreadable.get_or_insert(why);
+                }
+            }
+        }
     }
 }
 

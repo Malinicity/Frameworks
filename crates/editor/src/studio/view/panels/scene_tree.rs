@@ -5,7 +5,7 @@ use crate::access::button;
 use crate::studio::assets::NO_PROJECT;
 use crate::studio::resource_tools::Msg as Tools;
 use crate::studio::resource_tools::compose::{
-    Field, Msg, Node, Origin, Pick, Space, Stage, State, parents,
+    Field, Heir, Msg, Node, Origin, Pick, Space, Stage, State, parents,
 };
 use crate::studio::view::{action, proceed, proposed};
 use crate::studio::{Message, Studio};
@@ -14,6 +14,7 @@ use crate::uniform::uniform;
 use iced::widget::{Column, column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 
+mod commands;
 mod outline;
 mod properties;
 #[cfg(test)]
@@ -91,7 +92,8 @@ fn opener<'a>(label: &'a str, list: Pick, open: bool, can: bool) -> Element<'a, 
 fn fields<'a>(state: &State, at: usize, node: &Node) -> Column<'a, Message> {
     let typed = &state.typed;
     let mut held = column![].spacing(6).padding([4, 10]);
-    if node.parent.is_some() && node.origin != Origin::Within {
+    let fixed = matches!(node.origin, Origin::Within | Origin::Inherited(_));
+    if node.parent.is_some() && !fixed {
         held = held.push(
             row![
                 input(
@@ -110,6 +112,17 @@ fn fields<'a>(state: &State, at: usize, node: &Node) -> Column<'a, Message> {
             "This node is written in an instanced scene. Change it by composing that scene.",
         ));
     }
+    let bake = match node.class.as_str() {
+        "NavigationRegion3D" => Some("Bake NavigationMesh"),
+        "NavigationRegion2D" => Some("Bake NavigationPolygon"),
+        _ => None,
+    };
+    if let Some(bake) = bake {
+        held = held
+            .push(heading("Navigation"))
+            .push(uniform([action(bake, Some(say(Msg::Bake)))]).fill());
+    }
+    held = commands::sections(held, state, node);
     let instance = state.picking == Some(Pick::Instance);
     held = held
         .push(heading("Add a child"))
@@ -139,7 +152,7 @@ fn fields<'a>(state: &State, at: usize, node: &Node) -> Column<'a, Message> {
         );
     if instance {
         let listing = state.listing.as_ref().and_then(|held| held.as_ref().ok());
-        let scenes = listing.into_iter().flat_map(|held| held.scenes.iter());
+        let scenes = listing.into_iter().flat_map(|held| held.instanced());
         let others = scenes
             .filter(|held| Some(held.path.as_str()) != state.scene.as_deref())
             .map(|held| {
@@ -261,6 +274,9 @@ impl Studio {
         let blocked = self.composition_blocked();
         let tools = self.scene_tools(state, Element::from(face), chosen, blocked);
         let mut body = column![tools];
+        if let Some(form) = &state.heir {
+            body = body.push(commands::inherited(state, form, blocked));
+        }
         if picking {
             let scenes = listing.scenes.iter().map(|held| {
                 let path = held.path.clone();
@@ -309,8 +325,10 @@ impl Studio {
         chosen: Option<(usize, &Node)>,
         blocked: Option<&'static str>,
     ) -> Element<'a, Message> {
-        let movable =
-            chosen.filter(|(_, node)| node.parent.is_some() && node.origin != Origin::Within);
+        let movable = chosen.filter(|(_, node)| {
+            let fixed = matches!(node.origin, Origin::Within | Origin::Inherited(_));
+            node.parent.is_some() && !fixed
+        });
         let movable = movable.map(|(at, _)| at);
         let standing = movable.and_then(|at| state.tree.standing(at));
         let up = standing.is_some_and(|(index, _)| index > 0);
@@ -330,6 +348,14 @@ impl Studio {
                 action("Move up", when(up, Msg::Shift(true))).into(),
                 action("Move down", when(down, Msg::Shift(false))).into(),
                 opener("Move under…", Pick::Parent, moving, can_move),
+                action(
+                    "New inherited scene…",
+                    when(
+                        state.scene.is_some() && state.staged.is_empty(),
+                        Msg::Heir(Heir::Open),
+                    ),
+                )
+                .into(),
                 action("Undo", history(self.resources.can_undo(), Tools::Undo)).into(),
                 action("Redo", history(self.resources.can_redo(), Tools::Redo)).into(),
             ]),

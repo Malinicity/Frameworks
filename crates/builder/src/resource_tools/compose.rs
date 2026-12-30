@@ -3,6 +3,7 @@
 
 mod edit;
 mod inspect;
+mod keys;
 mod refusal;
 #[cfg(test)]
 mod tests;
@@ -11,6 +12,7 @@ mod value;
 pub use edit::SceneEdit;
 pub(super) use edit::claimed;
 pub use inspect::{Inspection, Property, ValueKind, inspect};
+pub use keys::{Call, Calls, Clip, Looping, Track};
 pub use refusal::Refusal;
 pub use value::PropertyValue;
 
@@ -21,14 +23,12 @@ use super::{
 use crate::environment::{Engine, Private};
 use crate::json::Json;
 use crate::paths;
-use crate::project::Scenes;
+use crate::project::{LARGEST_SCENE, Scenes};
 use crate::spelling::spelled_as_on_disk;
 use crate::store::StoreError;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-
-const FILE: u64 = 256 << 20;
 
 /// The scene to compose and the edits, made in order. They are applied and undone together.
 pub struct Composition<'a> {
@@ -276,7 +276,7 @@ pub fn compose(request: &Composition<'_>, cancel: &AtomicBool) -> Result<Proposa
     let before = inputs
         .editable(&relative)
         .ok_or(StoreError::Refused("the scene was not read"))?;
-    let after = paths::read(&copy.join(&relative), FILE)
+    let after = paths::read(&copy.join(&relative), LARGEST_SCENE)
         .map_err(StoreError::from)?
         .ok_or(StoreError::Refused("the scene was not saved"))?;
     let after = proposed(request.project, before, after);

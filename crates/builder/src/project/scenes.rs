@@ -3,15 +3,17 @@
 mod named;
 
 use super::files::{place, project_files};
+use super::imported::imported;
 use super::text::{Section, Text, called, unquoted};
 use crate::paths;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// The largest scene or resource that is read.
-const LARGEST: u64 = 32 << 20;
+/// The largest scene or resource text that is read, by every reader of one: a scene carries
+/// its models and textures.
+pub const LARGEST_SCENE: u64 = 256 << 20;
 /// How many scenes inside one another are followed.
 const DEPTH: usize = 32;
 
@@ -71,8 +73,10 @@ pub enum Origin {
     /// In this scene, as an instance of the scene at this `res://` path. On the root, that is
     /// the scene it inherits.
     Instance(String),
-    /// In a scene this one instances or inherits; this one at most changes it.
+    /// In a scene this one instances; this one at most changes it.
     Within,
+    /// In the scene at this `res://` path, which this one inherits; this one at most changes it.
+    Inherited(String),
 }
 
 /// One node of a scene.
@@ -102,6 +106,8 @@ pub struct Asset {
 #[derive(Debug, Default)]
 pub struct Scenes {
     pub(super) files: Vec<File>,
+    /// The imported models, which a scene instances like another scene.
+    models: Vec<Asset>,
     /// Files kept in a form that is not text.
     pub(super) binary: Vec<String>,
     /// Files that could not be read, with the reason.
@@ -206,7 +212,7 @@ impl Scenes {
                 return Err(io::ErrorKind::Interrupted.into());
             }
             let name = place(root, &path);
-            let read = match paths::read(&path, LARGEST) {
+            let read = match paths::read(&path, LARGEST_SCENE) {
                 Ok(Some(bytes)) => String::from_utf8(bytes).map_err(|_| String::from("not text")),
                 Ok(None) => Err(String::from("it went while the project was read")),
                 Err(error) => Err(error.to_string()),
@@ -223,6 +229,8 @@ impl Scenes {
         }
         let binary = project_files(root, &["scn", "res"], cancel)?;
         scenes.binary = binary.iter().map(|path| place(root, path)).collect();
+        let records = imported(root, cancel)?.into_iter();
+        scenes.models = records.filter(|held| !held.nodes.is_empty()).collect();
         scenes.follow();
         Ok(scenes)
     }
@@ -230,9 +238,11 @@ impl Scenes {
     /// Name what each file uses by where it is now: the identity of a file
     /// says more than the path it was at.
     fn follow(&mut self) {
-        let known = self.files.iter().filter(|file| !file.uid.is_empty());
+        let files = self.files.iter().map(|file| (&file.uid, &file.place));
+        let models = self.models.iter().map(|held| (&held.uid, &held.path));
+        let known = files.chain(models).filter(|(uid, _)| !uid.is_empty());
         let known: BTreeMap<String, String> = known
-            .map(|file| (file.uid.clone(), file.place.clone()))
+            .map(|(uid, place)| (uid.clone(), place.clone()))
             .collect();
         for file in &mut self.files {
             let mut moved = BTreeMap::new();
@@ -269,14 +279,14 @@ impl Scenes {
                 class: class.clone(),
                 script: None,
             },
-            Some(Of::Scene(place)) => self.held_within(self.file(place)?, ".", depth)?,
+            Some(Of::Scene(place)) => self.instanced(place, ".", depth)?,
             // It comes with the nearest scene above it that has it.
             Some(Of::Within) | None => file.nodes.iter().rev().find_map(|node| {
                 let Of::Scene(place) = &node.of else {
                     return None;
                 };
                 let rest = below(path, &node.path).filter(|rest| *rest != ".")?;
-                self.held_within(self.file(place)?, rest, depth)
+                self.instanced(place, rest, depth)
             })?,
         };
         let script = own.and_then(|node| node.script.clone());
@@ -284,6 +294,21 @@ impl Scenes {
             script: script.or(found.script),
             ..found
         })
+    }
+
+    /// What the node at `path` is in the scene or model at `place`. Of a model,
+    /// its record says only what the root is.
+    fn instanced(&self, place: &str, path: &str, depth: usize) -> Option<Held> {
+        if let Some(file) = self.file(place) {
+            return self.held_within(file, path, depth);
+        }
+        let model = self.models.iter().find(|held| held.path == place)?;
+        model
+            .nodes
+            .iter()
+            .find(|node| node.path == path)?
+            .held
+            .clone()
     }
 
     /// Files that could not be read, with the reason.
@@ -310,15 +335,51 @@ impl Scenes {
         each.collect()
     }
 
+    /// The paths of the nodes `file` has of itself and of what it inherits, the root first and
+    /// the inherited before its own, as the engine's tree has them.
+    fn listed<'f>(&'f self, file: &'f File, depth: usize) -> Vec<&'f str> {
+        let own = file.nodes.iter().map(|node| node.path.as_str());
+        let base = depth.checked_sub(1).zip(self.base(file));
+        let Some((depth, base)) = base else {
+            return own.collect();
+        };
+        let mut paths = self.listed(base, depth);
+        // The root of the base is this one's own.
+        paths.retain(|path| *path != ".");
+        let inherited: BTreeSet<&str> = paths.iter().copied().collect();
+        let (root, own): (Vec<_>, Vec<_>) = own.partition(|path| *path == ".");
+        let own = own.into_iter().filter(|path| !inherited.contains(path));
+        root.into_iter().chain(paths).chain(own).collect()
+    }
+
+    /// The scene `file` inherits: the one its root is an instance of.
+    fn base(&self, file: &File) -> Option<&File> {
+        let root = file.nodes.iter().find(|node| node.path == ".")?;
+        match &root.of {
+            Of::Scene(place) => self.file(place),
+            Of::Class(_) | Of::Within => None,
+        }
+    }
+
     fn nodes_of(&self, file: &File) -> Vec<SceneNode> {
-        let each = file.nodes.iter().map(|node| SceneNode {
-            path: node.path.clone(),
-            held: self.held(file, &node.path),
-            origin: match &node.of {
-                Of::Class(_) => Origin::Here,
-                Of::Scene(place) => Origin::Instance(place.clone()),
-                Of::Within => Origin::Within,
-            },
+        let base = self.base(file);
+        let inherited: BTreeSet<&str> = base.map_or_else(BTreeSet::new, |base| {
+            self.listed(base, DEPTH).into_iter().collect()
+        });
+        let each = self.listed(file, DEPTH).into_iter().map(|path| {
+            let own = file.nodes.iter().find(|node| node.path == path);
+            let from = base.filter(|_| path != "." && inherited.contains(path));
+            let origin = match (from, own.map(|node| &node.of)) {
+                (Some(base), _) => Origin::Inherited(base.place.clone()),
+                (None, Some(Of::Class(_))) => Origin::Here,
+                (None, Some(Of::Scene(place))) => Origin::Instance(place.clone()),
+                (None, Some(Of::Within) | None) => Origin::Within,
+            };
+            SceneNode {
+                path: path.to_owned(),
+                held: self.held(file, path),
+                origin,
+            }
         });
         each.collect()
     }

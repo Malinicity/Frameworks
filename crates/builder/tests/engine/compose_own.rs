@@ -2,7 +2,7 @@
 
 use super::{Game, held, prepared, reset, set};
 use crate::support::{Made, Outcome};
-use builder::{PropertyValue, Refusal, ValueKind};
+use builder::{ComposeError, PropertyValue, Refusal, SceneEdit, ValueKind};
 use std::fs;
 
 const SHAPES: &str = "[gd_scene format=3]\n\n[ext_resource type=\"Shape2D\" path=\"res://round.tres\" id=\"1\"]\n\n[node name=\"Stage\" type=\"Node2D\"]\n\n[node name=\"Outline\" type=\"Polygon2D\" parent=\".\"]\n\n[node name=\"Area\" type=\"Area2D\" parent=\".\"]\n\n[node name=\"Shape\" type=\"CollisionShape2D\" parent=\"Area\"]\n\n[node name=\"Shared\" type=\"CollisionShape2D\" parent=\"Area\"]\nshape = ExtResource(\"1\")\n";
@@ -126,6 +126,27 @@ fn a_node_is_given_a_resource_of_its_own_and_what_it_holds_is_set() -> Outcome {
     }
     assert_eq!(fs::read(game.project.join("stage.tscn"))?, written);
     assert_eq!(fs::read(game.project.join("round.tres"))?, ROUND.as_bytes());
+    Ok(())
+}
+
+/// A texture the engine holds without its pixels would be written empty, losing for good what
+/// the scene carries. Here the scene is already so, which the tool reads as it reads one whose
+/// pixels were not kept when it was loaded.
+#[test]
+fn a_scene_holding_a_texture_with_no_pixels_is_not_saved() -> Outcome {
+    let game = prepared("compose-empty-texture")?;
+    let scene = "[gd_scene format=3]\n\n[sub_resource type=\"PortableCompressedTexture2D\" id=\"t\"]\nsize_override = Vector2(4, 4)\nkeep_compressed_buffer = true\n\n[node name=\"Blank\" type=\"Node2D\"]\n\n[node name=\"A\" type=\"Sprite2D\" parent=\".\"]\ntexture = SubResource(\"t\")\n";
+    fs::write(game.project.join("blank.tscn"), scene)?;
+    let edit = SceneEdit::Rename {
+        node: "A".into(),
+        name: "B".into(),
+    };
+    let done = game.compose("res://blank.tscn", &[edit]);
+    assert!(
+        matches!(&done, Err(ComposeError::Failed(why)) if why.contains("a texture with no pixels")),
+        "{done:?}"
+    );
+    assert_eq!(fs::read_to_string(game.project.join("blank.tscn"))?, scene);
     Ok(())
 }
 

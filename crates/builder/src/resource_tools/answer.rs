@@ -5,14 +5,13 @@ use super::{
 };
 use crate::json::Json;
 use crate::paths;
-use crate::project::Scenes;
+use crate::project::{LARGEST_SCENE, Scenes};
 use crate::store::StoreError;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use visual::graph::Severity;
 
-const FILE: u64 = 256 << 20;
 const ROWS: usize = 512;
 const TEXT: usize = 4096;
 
@@ -214,9 +213,9 @@ fn files_of(
         if own.peek().is_none() {
             return Err(refused("The tool saved a file it set nothing in"));
         }
-        let after = paths::read(&scratch.join(&relative), FILE)?.ok_or(StoreError::Refused(
-            "the tool did not leave a file it said it changed",
-        ))?;
+        let after = paths::read(&scratch.join(&relative), LARGEST_SCENE)?.ok_or(
+            StoreError::Refused("the tool did not leave a file it said it changed"),
+        )?;
         let after = proposed(project, before, after);
         if before != after {
             others::untouched(project, &relative).map_err(StoreError::Rejected)?;

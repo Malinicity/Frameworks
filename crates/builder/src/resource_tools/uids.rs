@@ -3,14 +3,15 @@
 
 use super::scratch;
 use crate::paths;
-use crate::project::{Text, unquoted};
+use crate::project::{LARGEST_SCENE, Text, unquoted};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-const LARGEST: u64 = 32 << 20;
+/// The most of a record beside a file that is read.
+const RECORD: u64 = 32 << 20;
 
-fn read(path: &Path) -> Option<String> {
-    let bytes = paths::read(path, LARGEST).ok()??;
+fn read(path: &Path, most: u64) -> Option<String> {
+    let bytes = paths::read(path, most).ok()??;
     String::from_utf8(bytes).ok()
 }
 
@@ -21,10 +22,10 @@ fn own(project: &Path, place: &str) -> Option<String> {
     let beside = |end: &str| {
         let mut name = file.clone().into_os_string();
         name.push(end);
-        read(Path::new(&name))
+        read(Path::new(&name), RECORD)
     };
     if place.ends_with(".tscn") || place.ends_with(".tres") {
-        let text = Text::read(read(&file)?).ok()?;
+        let text = Text::read(read(&file, LARGEST_SCENE)?).ok()?;
         let mut headers = text.sections.iter();
         let header = headers.find(|held| matches!(text.tag(held), "gd_scene" | "gd_resource"))?;
         return text.named(header, "uid");
@@ -77,4 +78,27 @@ pub(super) fn kept(project: &Path, before: &[u8], after: Vec<u8>) -> Vec<u8> {
         return after;
     }
     now.edited(edits).into_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_id_of_a_used_scene_is_put_back_however_large_it_is() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join("frameworks-uids-large");
+        std::fs::create_dir_all(&root)?;
+        let large = [
+            "[gd_scene format=3 uid=\"uid://large\"]\n\n[sub_resource type=\"Image\" id=\"1\"]\ndata = \"",
+            &"A".repeat(40 << 20),
+            "\"\n\n[node name=\"Large\" type=\"Node2D\"]\n",
+        ];
+        std::fs::write(root.join("large.tscn"), large.concat())?;
+        let after = "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://large.tscn\" id=\"1\"]\n";
+        let written = kept(&root, b"[gd_scene format=3]\n", after.into());
+        std::fs::remove_dir_all(&root)?;
+        let expected = after.replace("path=", "uid=\"uid://large\" path=");
+        assert_eq!(String::from_utf8_lossy(&written), expected);
+        Ok(())
+    }
 }

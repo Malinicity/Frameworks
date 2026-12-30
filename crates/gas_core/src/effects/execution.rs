@@ -7,7 +7,7 @@ use crate::attributes::{
 use crate::effects::CaptureDefinition;
 use crate::identity::AttributeId;
 use crate::magnitudes::{Magnitude, MagnitudeContext, MagnitudeError};
-use crate::tags::{TagId, TagQuery};
+use crate::tags::{Match, TagId, TagQuery};
 use std::fmt::Debug;
 
 /// A modifier an execution applies to the values it captures.
@@ -81,11 +81,26 @@ pub struct ExecutionContext<'a> {
     pub magnitudes: &'a [f64],
     pub(crate) scoped: &'a [ScopedModifier],
     pub(crate) profile: Profile,
+    /// The numbers from 0 to 1 the execution asked for, drawn from the world's
+    /// source for this run of it.
+    pub rolls: &'a [f64],
 }
 
 impl ExecutionContext<'_> {
     pub fn passed_in_tags(&self) -> &[TagId] {
         &self.spec.passed_in_tags
+    }
+
+    /// Whether the source held the tag, or a child of it, when the spec was made.
+    pub fn source_has(&self, tag: TagId) -> bool {
+        self.reading.table.any_is_a(self.reading.source_tags, tag)
+    }
+
+    /// Whether the target holds the tag, or a child of it, now.
+    pub fn target_has(&self, tag: TagId) -> bool {
+        self.reading
+            .target_tags
+            .is_some_and(|held| held.has(tag, Match::Hierarchical))
     }
 
     /// The number of a modifier, with any override the spec carries.
@@ -171,6 +186,11 @@ pub trait ExecutionCalculation: Debug {
     /// The attributes it may write, for queries that ask.
     fn declared_outputs(&self) -> &[AttributeId] {
         &[]
+    }
+
+    /// How many rolls each run reads. None is drawn for an execution without.
+    fn rolls(&self) -> usize {
+        0
     }
 
     fn execute(&self, context: &ExecutionContext<'_>, output: &mut ExecutionOutput);

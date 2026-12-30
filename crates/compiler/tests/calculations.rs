@@ -62,6 +62,51 @@ fn the_tables_name_functions_as_calculation_and_execution() -> Outcome {
 }
 
 #[test]
+fn an_execution_reads_tags_and_rolls_and_asks_for_an_effect() -> Outcome {
+    let fixture = authored()?;
+    let authoring = author::tables(&fixture.authoring, &Named::default())?;
+    let generated = built(&authoring)??;
+    let code = written(&generated, "src/calculations.rs")?;
+    for line in [
+        "context.source_has(self.t0)",
+        "context.target_has(self.t1)",
+        "fn rolls(&self) -> usize {\n        2\n    }",
+        "let &[a2, a3] = context.rolls else {",
+        "gas_core::identity::DefinitionId::from_path(\"Marked\")?",
+        "output.conditional.push(gas_core::effects::EffectLink::Named(self.e1));",
+    ] {
+        assert!(code.contains(line), "{line}\n{code}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_port_that_names_no_row_or_rolls_for_a_magnitude_is_refused() -> Outcome {
+    for (name, input, output, why) in [
+        ("lost", "SourceTag_Nowhere", "Health", "Level, Stacks"),
+        ("gone", "Level", "Apply_Nowhere", "named like an attribute"),
+        ("lucky", "Roll", "amount", "Level, Stacks"),
+    ] {
+        let mut fixture = authored()?;
+        let mut body = Body::pure(&mut fixture, name, &[(input, 0.0)], &[output])?;
+        let given = body.input(0)?;
+        body.gives(&[given])?;
+        let magnitude = output == "amount";
+        let named = Named {
+            strike: magnitude.then_some(name),
+            drain: (!magnitude).then_some(name),
+            ..Named::default()
+        };
+        let authoring = author::tables(&fixture.authoring, &named)?;
+        let Err(refused) = built(&authoring)? else {
+            return Err(["built: ", name].concat().into());
+        };
+        assert!(refused.contains(why), "{why}\n{refused}");
+    }
+    Ok(())
+}
+
+#[test]
 fn what_cannot_be_a_calculation_is_refused() -> Outcome {
     let fixture = authored()?;
     let refused = |named: Named<'_>, why: &str| -> Outcome {

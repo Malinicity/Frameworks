@@ -5,6 +5,7 @@
 use super::access::Workspace;
 use super::compile::{Compiled, leads, named, profile_named};
 use super::contract::{Code, Refusal, Verb, identity, number, object, text};
+use super::driven;
 use super::making::{admitted, consent, stopped};
 use super::params::{Params, wrong};
 use super::project::{going_on, loaded, read_document};
@@ -101,14 +102,27 @@ pub(super) fn run(workspace: &Workspace, mut params: Params) -> Result<Compiled,
     let limit = seconds(&mut params)?;
     let headless = params.flag("headless")? == Some(true);
     let accepted = consent(params.optional_text("accept_changes")?);
-    let plan = Plan {
-        lines: lines(workspace, &mut params)?,
-        ..Plan::default()
+    let lines = lines(workspace, &mut params)?;
+    let scene = params.optional_text("scene")?;
+    let input = match params.take("input") {
+        None => Vec::new(),
+        Some(Json::List(held)) => held,
+        Some(_) => return Err(wrong("input", "a list of steps")),
     };
     params.end()?;
+    let input = driven::input(input)?;
+    if input.is_some() && profile != Profile::Debug {
+        return Err(wrong("input", "given to a debug build"));
+    }
     let making = Making {
         consent: accepted,
         ..admitted(workspace, profile)?
+    };
+    let plan = Plan {
+        lines,
+        scene: driven::scene(&making.project, scene)?,
+        input,
+        ..Plan::default()
     };
     let played = played(workspace, &making, &plan, (limit, headless))?;
     let (ending, code, failed) = ended(&played);
@@ -234,6 +248,7 @@ pub(super) fn debug(workspace: &Workspace, mut params: Params) -> Result<Compile
         steps,
         values,
         lines,
+        ..Plan::default()
     };
     let played = played(workspace, &making, &plan, (limit, headless))?;
     let (documents, _) = loaded(workspace)?;

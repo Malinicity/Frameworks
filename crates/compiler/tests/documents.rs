@@ -5,7 +5,7 @@ use visual::authoring::Authoring;
 use visual::document::{DocumentData, DocumentId, GraphId, NamedGraph, decode};
 use visual::graph::{GraphData, SymbolId};
 use visual::semantic::{
-    Act, Beat, Check, Content, Held, RowIndex, RowRef, StateTree, Symbols, TreeTask,
+    Act, Beat, CellRef, Check, Content, Held, RowIndex, RowRef, StateTree, Symbols, TreeTask,
 };
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
@@ -289,6 +289,28 @@ fn tree(talks: &DocumentData) -> Result<Content, Box<dyn std::error::Error>> {
         name: "Keeper".into(),
         what: held,
     })
+}
+
+#[test]
+fn a_cell_that_is_not_there_names_the_state_that_reads_it() -> Outcome {
+    let data = named()?;
+    let (tables, mut talks) = split(&data);
+    let mut keeper = tree(&talks)?;
+    let cell = CellRef::of("@Nope.Row.column").ok_or("not a cell")?;
+    if let Held::StateTree(held) = &mut keeper.what {
+        let root = held.states.first_mut().ok_or("no root")?;
+        root.tasks.push(TreeTask::WaitFor(cell));
+    }
+    talks.symbols.contents.push(keeper);
+    talks.symbols.contents.sort_by_key(|held| held.id);
+    let Err(refusals) = built(&[&tables, &talks])? else {
+        return Err("it was built".into());
+    };
+    let said = refusals.all().iter().any(|refusal| {
+        matches!(refusal.reason, Reason::StateContent { why, state: 0 } if why.contains("no table"))
+    });
+    assert!(said, "{refusals:?}");
+    Ok(())
 }
 
 #[test]

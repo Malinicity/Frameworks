@@ -65,14 +65,25 @@ pub fn read_literal(text: &str) -> Option<crate::graph::Literal> {
     Some(value)
 }
 
-use dialect::{CONTROLS_SCHEMA, Dialect, IMPLIED_COUNTER_SCHEMA, SEMANTIC_SCHEMA};
+use dialect::{CONTROLS_SCHEMA, Dialect, IMPLIED_COUNTER_SCHEMA, ROOMY_SCHEMA, SEMANTIC_SCHEMA};
 
 use crate::graph::{GraphData, ImportError, MAX_EDGES, Pin, SymbolId};
-use crate::semantic::Symbols;
+use crate::semantic::{Settings, Symbols};
 
 pub const CATALOG_VERSION: u32 = 1;
 pub const MAX_BYTES: usize = 32 * 1024 * 1024;
-pub const MAX_GRAPHS: usize = 64;
+/// One graph for each declaration a document may hold. A class sets no smaller
+/// bound of its own.
+pub const MAX_GRAPHS: usize = graph_limit!();
+
+/// [`MAX_GRAPHS`] as the literal that messages are joined from.
+macro_rules! graph_limit {
+    () => {
+        4096
+    };
+}
+pub(crate) use graph_limit;
+const _: () = assert!(MAX_GRAPHS == crate::semantic::MAX_SYMBOLS);
 /// Identity capacity of one graph, shared with the live editing session.
 pub const MAX_NODES: usize = 16_384;
 // A frame line lists its members, so it bounds the longest admitted line.
@@ -137,6 +148,22 @@ impl DocumentData {
             symbols: Symbols::default(),
             graphs,
         }
+    }
+
+    /// Whether no work was put in it: no declaration, no node, edge or frame,
+    /// and no setting beyond the library name a new document is given.
+    pub fn holds_nothing(&self) -> bool {
+        let unnamed = Settings {
+            library: None,
+            ..self.symbols.settings.clone()
+        };
+        let mut graphs = self.graphs.iter().map(|graph| &graph.data);
+        self.symbols.is_empty()
+            && self.symbols.unknown.is_empty()
+            && unnamed.is_default()
+            && graphs.all(|graph| {
+                graph.nodes.is_empty() && graph.edges.is_empty() && graph.frames.is_empty()
+            })
     }
 
     /// Whether this document could be written and read back. Incomplete
@@ -269,7 +296,11 @@ impl Problem {
                 "A node this version does not know takes more than the 4 KiB that can be kept."
             }
             Self::InvalidName => "A graph name must contain 1–80 characters.",
-            Self::TooManyGraphs => "The document contains more than 64 graphs.",
+            Self::TooManyGraphs => concat!(
+                "The document contains more than ",
+                graph_limit!(),
+                " graphs."
+            ),
             Self::DuplicateGraph => "Two graphs share one identity.",
             Self::NameTaken => "Two graphs have the same name, ignoring case.",
             Self::GraphCounter => "The graph identity counter is missing or too low.",

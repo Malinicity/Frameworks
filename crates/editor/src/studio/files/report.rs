@@ -44,7 +44,7 @@ impl Action {
             | Self::Checked(..)
             | Self::ProjectSettings(Msg::Read(..) | Msg::Saved(..)) => true,
             Self::ProjectSettings(
-                Msg::Name(_) | Msg::Scene(_) | Msg::Input(_) | Msg::Limit(..),
+                Msg::Name(_) | Msg::Scene(_) | Msg::Input(_) | Msg::Limit(..) | Msg::Layers(_),
             )
             | Self::Command(_)
             | Self::Cancel

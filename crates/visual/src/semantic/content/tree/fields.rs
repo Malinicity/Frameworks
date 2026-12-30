@@ -3,8 +3,8 @@
 
 use super::asks;
 use super::{
-    RowRef, RulePriority, TagAsk, TreeNeed, TreeRule, TreeScore, TreeState, TreeTask, TreeWhen,
-    Weight,
+    CellRef, RowRef, RulePriority, TagAsk, TreeNeed, TreeRule, TreeScore, TreeState, TreeTask,
+    TreeWhen, Weight,
 };
 use crate::graph::Float;
 use crate::semantic::content::dialogue::{Slot, change, whole};
@@ -38,6 +38,10 @@ pub enum TreeField {
     Weight,
     /// The row of the attribute it is scored by.
     Scored,
+    /// What a further condition compares its variable with.
+    Compared(usize),
+    /// The values a game task is told with.
+    Given(usize),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -99,7 +103,8 @@ impl TreeState {
             TreeField::Matching => String::from(self.matching.word()),
             TreeField::Task(at) => match self.tasks.get(at) {
                 Some(TreeTask::Wait(seconds)) => seconds.get().to_string(),
-                Some(TreeTask::Game(name)) => String::from(&**name),
+                Some(TreeTask::WaitFor(cell)) => cell.shown(),
+                Some(TreeTask::Game(game)) => String::from(&*game.name),
                 Some(TreeTask::Do(_) | TreeTask::Talk(_) | TreeTask::Query(..))
                 | Some(TreeTask::Aim { .. }) => String::new(),
                 Some(TreeTask::Write { .. }) | None => String::new(),
@@ -111,6 +116,8 @@ impl TreeState {
                 Some(TreeTask::Write { value, .. }) => value.get().to_string(),
                 _ => String::new(),
             },
+            TreeField::Compared(at) => self.compared(at),
+            TreeField::Given(at) => self.given(at),
             TreeField::Weight => self.weight.0.to_string(),
             TreeField::Scored => match &self.score {
                 TreeScore::Attribute(row) => row.to_string(),
@@ -118,6 +125,7 @@ impl TreeState {
             },
             TreeField::Value(at) => match self.rules.get(at).map(|rule| &rule.when) {
                 Some(TreeWhen::After(seconds)) => seconds.get().to_string(),
+                Some(TreeWhen::AfterCell(cell)) => cell.shown(),
                 Some(TreeWhen::Event(name)) => String::from(&**name),
                 _ => String::new(),
             },
@@ -156,8 +164,13 @@ impl TreeState {
             TreeField::Tags => self.tags = typed_list(text),
             TreeField::Matching => self.matching = TagAsk::of(text).ok_or(GONE)?,
             TreeField::Task(at) => match self.tasks.get_mut(at).ok_or(GONE)? {
-                TreeTask::Wait(held) => *held = seconds(text)?,
-                TreeTask::Game(held) => *held = text.into(),
+                task @ (TreeTask::Wait(_) | TreeTask::WaitFor(_)) => {
+                    *task = match CellRef::of(text) {
+                        Some(cell) => TreeTask::WaitFor(cell),
+                        None => TreeTask::Wait(seconds(text)?),
+                    };
+                }
+                TreeTask::Game(held) => held.name = text.into(),
                 TreeTask::Do(_)
                 | TreeTask::Talk(_)
                 | TreeTask::Query(..)
@@ -172,6 +185,8 @@ impl TreeState {
                 TreeTask::Write { value, .. } => *value = number(text)?,
                 _ => return Err(GONE),
             },
+            TreeField::Compared(at) => self.type_compared(at, text)?,
+            TreeField::Given(at) => self.type_given(at, text)?,
             TreeField::Weight => self.weight = Weight(whole(text)?),
             TreeField::Scored => match &mut self.score {
                 TreeScore::Attribute(row) => *row = RowRef::Number(whole(text)?),
@@ -196,7 +211,12 @@ impl TreeState {
                 }
             },
             TreeField::Value(at) => match &mut self.rules.get_mut(at).ok_or(GONE)?.when {
-                TreeWhen::After(held) => *held = seconds(text)?,
+                when @ (TreeWhen::After(_) | TreeWhen::AfterCell(_)) => {
+                    *when = match CellRef::of(text) {
+                        Some(cell) => TreeWhen::AfterCell(cell),
+                        None => TreeWhen::After(seconds(text)?),
+                    };
+                }
                 TreeWhen::Event(held) => *held = text.into(),
                 TreeWhen::Tick | TreeWhen::Succeeded | TreeWhen::Failed | TreeWhen::Now => {
                     return Err(GONE);
@@ -383,7 +403,7 @@ impl TreeWhen {
     pub const fn word(&self) -> &'static str {
         match self {
             Self::Tick => "tick",
-            Self::After(_) => "after",
+            Self::After(_) | Self::AfterCell(_) => "after",
             Self::Event(_) => "event",
             Self::Succeeded => "succeeded",
             Self::Failed => "failed",

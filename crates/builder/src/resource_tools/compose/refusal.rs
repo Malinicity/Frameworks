@@ -56,10 +56,27 @@ pub enum Refusal {
         node: String,
         property: String,
     },
+    /// A call was keyed to a method the node does not have.
+    NoMethod {
+        node: String,
+        method: String,
+    },
     /// The property takes another type or class of value, or did not keep the one given.
     BadValue {
         node: String,
         property: String,
+    },
+    /// A bake was asked of a node that is no navigation region.
+    NotRegion {
+        node: String,
+    },
+    /// An outline was given to a region that takes none.
+    NoOutline {
+        node: String,
+    },
+    /// The bake found nothing that could be walked on, and left the region as it was.
+    NothingBaked {
+        node: String,
     },
     /// The property to be made unique holds no resource.
     NoResource {
@@ -125,7 +142,14 @@ impl std::fmt::Display for Refusal {
             Self::BadName { name } => ["A node cannot be called ", name, "", "", ""],
             Self::NameTaken { name } => ["There is already a node called ", name, "", "", ""],
             Self::Cycle { node } => [node, " cannot go under itself", "", "", ""],
-            Self::UnknownClass { class } => ["No node can be made of ", class, "", "", ""],
+            Self::UnknownClass { class } => [
+                "No node can be made of ",
+                class,
+                "; a class of the game, of Frameworks or of an extension is there once the \
+                 project is published",
+                "",
+                "",
+            ],
             Self::NotAScene { scene } => [scene, " is not a scene that can be used", "", "", ""],
             Self::Recursive { scene } => [scene, " would be inside itself", "", "", ""],
             Self::Index { index } => {
@@ -135,6 +159,13 @@ impl std::fmt::Display for Refusal {
                     .try_for_each(|part| out.write_str(part));
             }
             Self::WrongKind { node } => [node, " has no transform of that kind", "", "", ""],
+            Self::NotRegion { node } => [node, " is not a navigation region", "", "", ""],
+            Self::NoOutline { node } => {
+                [node, " takes no outline; only a 2D region does", "", "", ""]
+            }
+            Self::NothingBaked { node } => {
+                ["The bake of ", node, " found nothing to walk on", "", ""]
+            }
             Self::NotFinite { node } => ["A number for ", node, " is not finite", "", ""],
             Self::NoProperty { node, property } => {
                 [node, " has no property ", property, " that can be set", ""]
@@ -151,6 +182,7 @@ impl std::fmt::Display for Refusal {
             Self::NoTile { node, cell } => {
                 ["The tile set of ", node, " has no tile for ", cell, ""]
             }
+            Self::NoMethod { node, method } => [node, " has no method ", method, " to call", ""],
             Self::BadValue { node, property } => {
                 ["The ", property, " of ", node, " does not take that value"]
             }
@@ -225,6 +257,15 @@ pub(super) fn answered(held: &Json) -> Result<Refusal, StoreError> {
         "wrong_kind" => Refusal::WrongKind {
             node: said("node")?,
         },
+        "not_region" => Refusal::NotRegion {
+            node: said("node")?,
+        },
+        "no_outline" => Refusal::NoOutline {
+            node: said("node")?,
+        },
+        "nothing_baked" => Refusal::NothingBaked {
+            node: said("node")?,
+        },
         "no_property" => Refusal::NoProperty {
             node: said("node")?,
             property: said("property")?,
@@ -242,6 +283,10 @@ pub(super) fn answered(held: &Json) -> Result<Refusal, StoreError> {
         "no_tile" => Refusal::NoTile {
             node: said("node")?,
             cell: said("cell")?,
+        },
+        "no_method" => Refusal::NoMethod {
+            node: said("node")?,
+            method: said("method")?,
         },
         "bad_value" => Refusal::BadValue {
             node: said("node")?,

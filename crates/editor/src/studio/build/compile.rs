@@ -1,7 +1,7 @@
 //! From the documents of a request to the program they make.
 
 use super::notes::notes;
-use super::place::{machine_part_named, place, state_named};
+use super::place::{cell_named, machine_part_named, place, state_named};
 use super::project::{Closed, Folder};
 use super::target::target_of;
 use super::worker::{Finished, Native};
@@ -204,6 +204,12 @@ fn refused(parts: &[Part], refusals: &Refusals) -> Box<Finished> {
             target = target.map(|held| held.at_state(state));
             let origin = refusal.origin.as_ref();
             if let Some(name) = origin.and_then(|origin| state_named(parts, origin, state)) {
+                text.extend([" · ", name]);
+            }
+        }
+        if let Reason::TableContent { field, at, .. } = refusal.reason {
+            let origin = refusal.origin.as_ref();
+            if let Some(name) = origin.and_then(|origin| cell_named(parts, origin, field, at)) {
                 text.extend([" · ", name]);
             }
         }

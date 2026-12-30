@@ -232,6 +232,7 @@ pub(crate) fn program_within(input: &Input<'_>, budget: &mut Budget) -> Result<P
     found.finish()?;
     saves::gather(input, &natives, &mut program)?;
     contents::gather(input, &natives, &mut program)?;
+    contents::declared(input, &natives, &mut program);
     Ok(program)
 }
 

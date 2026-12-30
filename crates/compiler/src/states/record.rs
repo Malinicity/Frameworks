@@ -3,8 +3,8 @@
 use super::{Named, query};
 use crate::fnv::Fnv;
 use visual::semantic::{
-    RowRef, RulePriority, StateTree, TagAsk, TagGroup, TreePick, TreeRule, TreeScore, TreeState,
-    TreeTask, TreeWhen,
+    Amount, RowRef, RulePriority, StateTree, TagAsk, TagGroup, TreePick, TreeRule, TreeScore,
+    TreeState, TreeTask, TreeWhen,
 };
 
 /// The tags a state asks for; one asked for all of them hashes as it did when
@@ -83,6 +83,14 @@ pub(super) fn hash(tree: &StateTree, identities: &[(u32, Vec<u32>)], named: &Nam
             hash.number(u128::from(need.variable));
             hash.number(u128::from(need.at_least.get().to_bits()));
         }
+        for held in &state.compares {
+            hash.field(if held.or { b"or" } else { b"and" });
+            hash.number(u128::from(held.variable));
+            hash.field(held.op.word().as_bytes());
+            if let Amount::Fixed(value) = held.value {
+                hash.number(u128::from(value.get().to_bits()));
+            }
+        }
         for tag in &state.tags {
             hash.field(tag.as_bytes());
         }
@@ -96,7 +104,19 @@ pub(super) fn hash(tree: &StateTree, identities: &[(u32, Vec<u32>)], named: &Nam
         for task in &state.tasks {
             match task {
                 TreeTask::Wait(seconds) => hash.number(u128::from(seconds.get().to_bits())),
-                TreeTask::Game(name) => hash.field(name.as_bytes()),
+                TreeTask::WaitFor(cell) => hash.field(cell.shown().as_bytes()),
+                TreeTask::Game(game) => {
+                    hash.field(game.name.as_bytes());
+                    if !game.values.is_empty() {
+                        hash.field(b"values");
+                        hash.number(game.values.len() as u128);
+                    }
+                    for value in &game.values {
+                        if let Amount::Fixed(value) = value {
+                            hash.number(u128::from(value.get().to_bits()));
+                        }
+                    }
+                }
                 TreeTask::Do(act) => {
                     hash.field(act.word().as_bytes());
                     hash_row(&mut hash, &act.key());
@@ -150,6 +170,7 @@ pub(super) fn hash(tree: &StateTree, identities: &[(u32, Vec<u32>)], named: &Nam
             hash.field(when.word().as_bytes());
             match when {
                 TreeWhen::After(seconds) => hash.number(u128::from(seconds.get().to_bits())),
+                TreeWhen::AfterCell(cell) => hash.field(cell.shown().as_bytes()),
                 TreeWhen::Event(name) => hash.field(name.as_bytes()),
                 TreeWhen::Tick | TreeWhen::Succeeded | TreeWhen::Failed | TreeWhen::Now => {}
             }

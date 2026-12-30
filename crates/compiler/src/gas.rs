@@ -18,12 +18,13 @@ use crate::dialogue::words::upper;
 use crate::emit::quoted;
 use crate::relations;
 use crate::rows::{named, table};
+use crate::written::{At, Wrong};
 use changes::{
     CALCULATED, CALLED, CHANGE, SCALED, SOURCED, calculation_of, caller_of, coefficient_of,
     source_of,
 };
 use effect::{Said, effect};
-use visual::semantic::{Row, Structure, Symbols};
+use visual::semantic::{Content, Held, Row, Structure, Symbols};
 
 const DECLARE: &str = "pub fn declare(library: &mut gas_core::library::Library, table: &gas_core::tags::TagTable) -> Option<()> {
 ";
@@ -59,7 +60,18 @@ fn plain(name: &str) -> Result<&str, &'static str> {
     }
 }
 
-pub fn gas(symbols: &Symbols) -> Result<Option<String>, &'static str> {
+/// The same refusal, at the row `index`, counted from zero, of the table holding `rows`.
+fn at_row(symbols: &Symbols, rows: &[Row], index: usize, why: &'static str) -> Wrong {
+    let of = |held: &&Content| matches!(&held.what, Held::Table(table) if std::ptr::eq(table.rows.as_slice(), rows));
+    let table = symbols.contents.iter().find(of);
+    let row = u32::try_from(index).map_or(u32::MAX, |held| held.saturating_add(1));
+    Wrong {
+        why,
+        at: table.map(|held| At::Row(held.id, row)),
+    }
+}
+
+pub(crate) fn gas(symbols: &Symbols) -> Result<Option<String>, Wrong> {
     let (attributes, tags, effects, changes) = (
         rows(symbols, "Attribute")?,
         rows(symbols, "Tag")?,
@@ -154,7 +166,11 @@ pub fn gas(symbols: &Symbols) -> Result<Option<String>, &'static str> {
     }
     // Every name the rows give is that of a row of its table.
     for held in [&changes, &effects, &attributes].into_iter().flatten() {
-        relations::admit(symbols, held.0.structure, held.0.rows, |_| true)?;
+        for (index, row) in held.0.rows.iter().enumerate() {
+            let one = std::slice::from_ref(row);
+            let admitted = relations::admit(symbols, held.0.structure, one, |_| true);
+            admitted.map_err(|why| at_row(symbols, held.0.rows, index, why))?;
+        }
     }
     let abilities = table(
         symbols,
@@ -162,20 +178,29 @@ pub fn gas(symbols: &Symbols) -> Result<Option<String>, &'static str> {
         "A document holds one table of abilities.",
     )?;
     if let Some((structure, held)) = abilities {
-        relations::admit(symbols, structure, &held.rows, |_| true)?;
+        for (index, row) in held.rows.iter().enumerate() {
+            let one = std::slice::from_ref(row);
+            let admitted = relations::admit(symbols, structure, one, |_| true);
+            admitted.map_err(|why| at_row(symbols, &held.rows, index, why))?;
+        }
     }
     let said = Said {
         changes: &changes,
         parts: &parts,
     };
     if let Some((held, _)) = &effects {
-        for row in held.rows {
-            body.push_str(&effect(held.structure, row, &said)?);
+        for (index, row) in held.rows.iter().enumerate() {
+            let written = effect(held.structure, row, &said);
+            body.push_str(&written.map_err(|why| at_row(symbols, held.rows, index, why))?);
         }
     }
-    if let Some((shared, written)) =
-        crate::abilities::abilities(symbols, &effect_names, &names, &tag_names)?
-    {
+    let mut row = 0;
+    let made = crate::abilities::abilities(symbols, &effect_names, &names, &tag_names, &mut row);
+    let made = made.map_err(|why| match (abilities, row.checked_sub(1)) {
+        (Some((_, held)), Some(index)) => at_row(symbols, &held.rows, index, why),
+        _ => why.into(),
+    })?;
+    if let Some((shared, written)) = made {
         out = out.replacen(DECLARE, &[shared, DECLARE].concat(), 1);
         body.push_str(&written);
     }

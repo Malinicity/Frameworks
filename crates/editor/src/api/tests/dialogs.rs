@@ -285,3 +285,33 @@ fn the_capacities_of_the_world_are_changed_and_read() -> Outcome {
     assert_eq!(chosen, Some(&Json::Number("512".into())));
     Ok(())
 }
+
+#[test]
+fn the_layers_are_named_read_and_unnamed() -> Outcome {
+    let scratch = project()?;
+    let writer = open(&scratch, Permissions::of(&[Permission::Edit]))?;
+    let asking = reader(&scratch)?;
+    let first = revision(&done(&asking, "read_settings", "{}")?)?;
+    let params = |at: &str, rest: &str| [r#"{"revision":"#, at, rest, "}"].concat();
+    for wrong in [
+        r#","layers":{"4d_physics":{"1":"a"}}"#,
+        r#","layers":{"2d_render":{"21":"a"}}"#,
+        r#","layers":{"3d_physics":{"one":"a"}}"#,
+    ] {
+        let code = refused(&writer, &request("change_settings", &params(&first, wrong)));
+        assert!(code.is_some(), "{wrong}");
+    }
+    let asked =
+        r#","layers":{"3d_physics":{"1":"world","2":"player"},"2d_navigation":{"32":"air"}}"#;
+    done(&writer, "change_settings", &params(&first, asked))?;
+    let now = done(&asking, "read_settings", "{}")?;
+    let held = now.get("layers").and_then(Json::write);
+    let expected = r#"{"3d_physics":{"1":"world","2":"player"},"2d_navigation":{"32":"air"}}"#;
+    assert_eq!(held.as_deref(), Some(expected));
+    let gone = r#","layers":{"3d_physics":{"1":null},"2d_navigation":{"32":""}}"#;
+    done(&writer, "change_settings", &params(&revision(&now)?, gone))?;
+    let now = done(&asking, "read_settings", "{}")?;
+    let held = now.get("layers").and_then(Json::write);
+    assert_eq!(held.as_deref(), Some(r#"{"3d_physics":{"2":"player"}}"#));
+    Ok(())
+}

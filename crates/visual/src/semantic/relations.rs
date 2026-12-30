@@ -28,6 +28,18 @@ pub const TARGET_PORT: &str = "Target_";
 /// The input that reads the number the caller brings under a tag, before [`caller_form`].
 pub const CALLER_PORT: &str = "Caller_";
 
+/// The input of an execution that is 1 when the source has a tag and 0 when not,
+/// before [`caller_form`].
+pub const SOURCE_TAG_PORT: &str = "SourceTag_";
+/// The same of the target.
+pub const TARGET_TAG_PORT: &str = "TargetTag_";
+/// The input of an execution given a number from 0 to 1 drawn for it. `Roll_`
+/// and a word name another draw of the same run.
+pub const ROLL_PORT: &str = "Roll";
+/// The output of an execution that applies an effect when it is not 0, before
+/// the name of the effect in [`caller_form`].
+pub const APPLY_PORT: &str = "Apply_";
+
 /// A tag as the name of an input writes it, which has no dots.
 pub fn caller_form(tag: &str) -> String {
     tag.replace('.', "_")
@@ -45,11 +57,57 @@ pub enum Target {
     Dialogue,
 }
 
+/// Which of the three names of a `@Table.Row.column` cell, with the table it is in.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CellPart<T> {
+    Table,
+    Row(T),
+    Column(T),
+}
+
+impl CellPart<Box<str>> {
+    pub fn borrowed(&self) -> CellPart<&str> {
+        match self {
+            Self::Table => CellPart::Table,
+            Self::Row(table) => CellPart::Row(table),
+            Self::Column(table) => CellPart::Column(table),
+        }
+    }
+}
+
+impl Copy for CellPart<&str> {}
+
+impl<'a> Subject<'a> {
+    /// The structure of the table whose row got another name.
+    pub fn rows_of(self) -> Option<&'a str> {
+        match self {
+            Self::Row(of) | Self::TableRow { of, .. } => Some(of),
+            Self::Cell(_) | Self::Class | Self::Function | Self::Dialogue => None,
+        }
+    }
+
+    /// What the cells of queries and trees say of it.
+    pub fn cell(self) -> Option<CellPart<&'a str>> {
+        match self {
+            Self::TableRow { table, .. } => Some(CellPart::Row(table)),
+            Self::Cell(part) => Some(part),
+            Self::Row(_) | Self::Class | Self::Function | Self::Dialogue => None,
+        }
+    }
+}
+
 /// What got another name, as a cell can name it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Subject<'a> {
     /// A row of the table of the structure of this name.
     Row(&'a str),
+    /// The same from the panel of the table itself, whose cells follow too.
+    TableRow {
+        of: &'a str,
+        table: &'a str,
+    },
+    /// What a `@Table.Row.column` cell says of a table.
+    Cell(CellPart<&'a str>),
     Class,
     Function,
     Dialogue,
@@ -58,7 +116,7 @@ pub enum Subject<'a> {
 impl Target {
     pub fn is(self, subject: Subject<'_>) -> bool {
         match (self, subject) {
-            (Self::Row(table), Subject::Row(of)) => table == of,
+            (Self::Row(table), Subject::Row(of) | Subject::TableRow { of, .. }) => table == of,
             (Self::Class, Subject::Class)
             | (Self::Function(_), Subject::Function)
             | (Self::Dialogue, Subject::Dialogue) => true,

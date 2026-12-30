@@ -6,6 +6,7 @@
 
 mod actions;
 mod borrowing;
+mod bound_names;
 mod carry;
 mod classes;
 mod contents;

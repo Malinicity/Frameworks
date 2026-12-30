@@ -8,6 +8,7 @@ use std::{error::Error, fs};
 use visual::graph::{Edit, GraphError, Kind};
 
 mod closing;
+mod columns;
 mod comparing;
 mod conflicts;
 mod content;

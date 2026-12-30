@@ -2,14 +2,17 @@
 //! what the rows of an effect hand to the world, chosen by name when the rules
 //! are declared and never again.
 
+mod arguments;
+
 use super::SourceFile;
 use super::frame::Needs;
 use super::names::Names;
 use super::ty;
-use crate::calculations::{Calculation, Read, Role};
+use crate::calculations::{Calculation, Read, Role, Write};
 use crate::dialogue::words::upper;
 use crate::ir::{Function, Program, Variant};
 use crate::refusal::Refusal;
+use arguments::arguments;
 
 const HEAD: &str = "//! The functions of the documents that the tables of the rules name.
 ";
@@ -33,7 +36,7 @@ fn capture(actor: gas_core::effects::CaptureActor, attribute: gas_core::identity
 
 const LACKING: &str = "
 fn lacking(site: u32) {
-    crate::support::report(crate::support::failed(\"An execution could not read an attribute it takes.\", site));
+    crate::support::report(crate::support::failed(\"An execution could not read what it takes.\", site));
 }
 ";
 
@@ -93,16 +96,14 @@ fn write(program: &Program, names: &Names<'_>, needs: &Needs) -> Result<Option<S
         });
     }
     let mut out = String::from(HEAD);
-    let reads = |held: &Held<'_>| {
-        let mut reads = held.calculation.reads.iter();
-        reads.any(|read| matches!(read, Read::Captured { .. }))
-    };
-    if all.iter().any(reads) {
+    let captured = |held: &Held<'_>| !captures(held.calculation).is_empty();
+    if all.iter().any(captured) {
         out.push_str(CAPTURE);
     }
+    let lacks = |held: &Held<'_>| captured(held) || rolls(held.calculation) > 0;
     if all
         .iter()
-        .any(|held| held.calculation.role == Role::Execution && reads(held))
+        .any(|held| held.calculation.role == Role::Execution && lacks(held))
     {
         out.push_str(LACKING);
     }
@@ -155,19 +156,29 @@ fn dispatch(out: &mut String, all: &[Held<'_>], role: Role) {
             let captures = captures.join(", ");
             out.push_str(&["            captured: [", &captures, "],\n"].concat());
         }
-        for (at, read) in held.calculation.reads.iter().enumerate() {
-            if let Read::Brought { tag, .. } = read {
-                out.push_str(
-                    &[
-                        "            t",
-                        &at.to_string(),
-                        ": table.find(",
-                        &ty::quoted(tag),
-                        ")?,\n",
-                    ]
-                    .concat(),
-                );
-            }
+        for (at, tag) in tags(held.calculation) {
+            out.push_str(
+                &[
+                    "            t",
+                    &at.to_string(),
+                    ": table.find(",
+                    &ty::quoted(tag),
+                    ")?,\n",
+                ]
+                .concat(),
+            );
+        }
+        for (at, effect) in effects(held.calculation) {
+            out.push_str(
+                &[
+                    "            e",
+                    &at.to_string(),
+                    ": gas_core::identity::DefinitionId::from_path(",
+                    &ty::quoted(effect),
+                    ")?,\n",
+                ]
+                .concat(),
+            );
         }
         out.push_str("        })),\n");
     }
@@ -194,6 +205,29 @@ fn captures(calculation: &Calculation) -> Vec<String> {
     captured.collect()
 }
 
+/// The tags the inputs ask for, each with the place of its input.
+fn tags(calculation: &Calculation) -> impl Iterator<Item = (usize, &str)> {
+    let reads = calculation.reads.iter().enumerate();
+    reads.filter_map(|(at, read)| match read {
+        Read::Brought { tag, .. } | Read::Tagged { tag, .. } => Some((at, tag.as_str())),
+        _ => None,
+    })
+}
+
+/// The effects the outputs apply, each with the place of its output.
+fn effects(calculation: &Calculation) -> impl Iterator<Item = (usize, &str)> {
+    let writes = calculation.writes.iter().enumerate();
+    writes.filter_map(|(at, write)| match write {
+        Write::Apply(effect) => Some((at, effect.as_str())),
+        Write::Add(_) => None,
+    })
+}
+
+fn rolls(calculation: &Calculation) -> usize {
+    let reads = calculation.reads.iter();
+    reads.filter(|read| **read == Read::Roll).count()
+}
+
 fn declare(out: &mut String, held: &Held<'_>) {
     out.push_str(&["\n#[derive(Debug)]\nstruct ", &held.name, " {\n"].concat());
     let count = captures(held.calculation).len();
@@ -208,76 +242,14 @@ fn declare(out: &mut String, held: &Held<'_>) {
             .concat(),
         );
     }
-    for (at, read) in held.calculation.reads.iter().enumerate() {
-        if matches!(read, Read::Brought { .. }) {
-            out.push_str(&["    t", &at.to_string(), ": gas_core::tags::TagId,\n"].concat());
-        }
+    for (at, _) in tags(held.calculation) {
+        out.push_str(&["    t", &at.to_string(), ": gas_core::tags::TagId,\n"].concat());
+    }
+    for (at, _) in effects(held.calculation) {
+        let at = at.to_string();
+        out.push_str(&["    e", &at, ": gas_core::identity::DefinitionId,\n"].concat());
     }
     out.push_str("}\n");
-}
-
-/// The lines that leave in `a0`, `a1`, ... what each input reads. `context` is
-/// holds the level and the numbers brought, and `lacking` the site an execution
-/// tells a capture it cannot read at; a magnitude gives the error to the core.
-fn arguments(
-    out: &mut String,
-    held: &Held<'_>,
-    context: &str,
-    lacking: Option<u32>,
-) -> Vec<String> {
-    let count = captures(held.calculation).len();
-    if count > 0 {
-        let each: Vec<String> = (0..count)
-            .map(|at| ["c", &at.to_string()].concat())
-            .collect();
-        let each = each.join(", ");
-        out.push_str(&["        let [", &each, "] = &self.captured;\n"].concat());
-    }
-    let mut capture = 0;
-    let mut arguments = Vec::new();
-    for (at, read) in held.calculation.reads.iter().enumerate() {
-        let name = ["a", &at.to_string()].concat();
-        let value = match read {
-            Read::Level => [context, ".level"].concat(),
-            Read::Stacks => String::from("f64::from(context.stacks)"),
-            Read::Captured { .. } => {
-                let taken = ["context.captured(c", &capture.to_string(), ")"].concat();
-                capture += 1;
-                taken
-            }
-            Read::Brought { otherwise, .. } => [
-                context,
-                ".callers.iter().find(|(tag, _)| *tag == self.t",
-                &at.to_string(),
-                ").map_or(",
-                &crate::rows::decimal(*otherwise),
-                ", |(_, number)| *number)",
-            ]
-            .concat(),
-        };
-        let line = match (read, lacking) {
-            (Read::Captured { .. }, Some(site)) => {
-                let site = site.to_string();
-                [
-                    "        let Ok(",
-                    &name,
-                    ") = ",
-                    &value,
-                    " else {\n            return lacking(",
-                    &site,
-                    ");\n        };\n",
-                ]
-                .concat()
-            }
-            (Read::Captured { .. }, None) => {
-                ["        let ", &name, " = ", &value, "?;\n"].concat()
-            }
-            _ => ["        let ", &name, " = ", &value, ";\n"].concat(),
-        };
-        out.push_str(&line);
-        arguments.push(name);
-    }
-    arguments
 }
 
 fn call(names: &Names<'_>, held: &Held<'_>, arguments: &[String]) -> String {
@@ -331,10 +303,24 @@ fn execution(out: &mut String, names: &Names<'_>, held: &Held<'_>) {
     );
     required(out, held);
     let writes = &held.calculation.writes;
+    let attribute = |name: &str| ["crate::content::", &upper(name)].concat();
     let attributes: Vec<String> = writes
         .iter()
-        .map(|name| ["crate::content::", &upper(name)].concat())
+        .filter_map(|write| match write {
+            Write::Add(name) => Some(attribute(name)),
+            Write::Apply(_) => None,
+        })
         .collect();
+    let count = rolls(held.calculation);
+    if count > 0 {
+        let count = count.to_string();
+        let said = [
+            "    fn rolls(&self) -> usize {\n        ",
+            &count,
+            "\n    }\n\n",
+        ];
+        out.push_str(&said.concat());
+    }
     out.push_str(&[
         "    fn declared_outputs(&self) -> &[gas_core::identity::AttributeId] {\n        &[",
         &attributes.join(", "),
@@ -361,17 +347,26 @@ fn execution(out: &mut String, names: &Names<'_>, held: &Held<'_>) {
         ]
         .concat(),
     );
-    for (attribute, value) in attributes.iter().zip(&made) {
-        out.push_str(
-            &[
+    for (at, (write, value)) in writes.iter().zip(&made).enumerate() {
+        let line = match write {
+            Write::Add(name) => [
                 "                output.add(",
-                attribute,
+                &attribute(name),
                 ", ",
                 value,
                 ");\n",
             ]
             .concat(),
-        );
+            Write::Apply(_) => [
+                "                if ",
+                value,
+                " != 0.0 {\n                    output.conditional.push(gas_core::effects::EffectLink::Named(self.e",
+                &at.to_string(),
+                "));\n                }\n",
+            ]
+            .concat(),
+        };
+        out.push_str(&line);
     }
     if held.calculation.reads.contains(&Read::Stacks) {
         out.push_str("                output.stacks_handled = true;\n");

@@ -46,6 +46,25 @@ impl StateTreeRunner {
 
 #[godot_api(secondary)]
 impl StateTreeRunner {
+    /// The numbers the waiting task of this name is told with, in the order
+    /// they are written; empty when none of that name waits or it has none.
+    #[func]
+    pub fn task_numbers(&self, name: GString) -> PackedFloat64Array {
+        let (Some(run), Some(code)) = (self.run.as_ref(), self.code) else {
+            return PackedFloat64Array::new();
+        };
+        let name = name.to_string();
+        let names = code.task_names();
+        let mut waiting = run.memory().pending();
+        // The ones of a name that wait together are told the same.
+        let found = waiting.find(|(_, _, task)| {
+            task.and_then(|task| names.get(usize::from(task)))
+                .is_some_and(|held| *held == name)
+        });
+        let numbers = found.map(|(state, task, _)| code.task_numbers(state, task));
+        numbers.into_iter().flatten().copied().collect()
+    }
+
     /// The number a variable holds; a set flag and a named actor are one. Zero
     /// for a name the tree does not declare or a place. A value read from the game is not a
     /// number when there is nothing to read it from.

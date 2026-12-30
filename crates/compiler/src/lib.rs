@@ -14,6 +14,7 @@ mod ability_names;
 mod ability_rules;
 mod aid;
 mod attributes;
+mod bound;
 mod browse;
 mod calculations;
 mod construct;
@@ -141,7 +142,19 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
             let documents = input.documents().map(|held| (held.id(), held.symbols()));
             let mut provider = None;
             let mut marks = Vec::new();
-            let gathered = gather::gather(documents)?;
+            let mut gathered = gather::gather(documents)?;
+            if let Some(held) = &mut gathered {
+                let tables: Vec<_> = input.documents().map(|held| held.symbols()).collect();
+                let symbols = std::mem::take(&mut held.symbols);
+                held.symbols = bound::baked(symbols, &tables).map_err(|(id, why, state)| {
+                    let (document, symbol) = held.place(id);
+                    let reason = match state {
+                        Some(state) => Reason::StateContent { why, state },
+                        None => Reason::GameContent(why),
+                    };
+                    Refusal::at(reason, Origin::declaration(document, symbol))
+                })?;
+            }
             if let Some(held) = &gathered {
                 let wrote = written::sections_of(&held.symbols, &held.authored)
                     .and_then(|sections| Ok((sections.install()?, sections)));
@@ -157,6 +170,14 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
                         }
                         Some(written::At::State(tree, state)) => {
                             Refusal::at(Reason::StateContent { why, state }, at(tree))
+                        }
+                        Some(written::At::Row(table, row)) => {
+                            let reason = Reason::TableContent {
+                                why,
+                                field: false,
+                                at: row,
+                            };
+                            Refusal::at(reason, at(table))
                         }
                         Some(written::At::Tree(tree)) => {
                             Refusal::at(Reason::GameContent(why), at(tree))

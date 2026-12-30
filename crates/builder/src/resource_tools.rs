@@ -28,10 +28,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub use answer::ReportRow;
 pub use arguments::{Argument, BadArgument};
 pub use compose::{
-    ComposeError, Composition, Inspection, Property, PropertyValue, Refusal, SceneEdit, ValueKind,
-    compose, inspect,
+    Call, Calls, Clip, ComposeError, Composition, Inspection, Looping, Property, PropertyValue, Refusal,
+    SceneEdit, Track, ValueKind, compose, inspect,
 };
-pub use moves::{Row, expand, ready};
+pub use moves::{
+    Doomed, Kept, Referencer, Removal, Row, Unused, Used, asset_removal, expand, ready,
+    remove_assets, unused_assets,
+};
 pub use others::installed_by_others;
 
 const FOLDER: &str = "tools";

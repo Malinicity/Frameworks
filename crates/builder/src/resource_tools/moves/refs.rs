@@ -14,7 +14,7 @@ use visual::document::{decode, encode};
 use visual::graph::{Given, Kind, Literal, Service};
 
 /// Files that can name another by its path or its unique id.
-const NAMING: [&str; 26] = [
+pub(super) const NAMING: [&str; 26] = [
     "anim",
     "lmbake",
     "material",
@@ -43,7 +43,7 @@ const NAMING: [&str; 26] = [
     "import",
 ];
 /// Binary resources, which name what they use by its path.
-const BINARY: [&str; 10] = [
+pub(super) const BINARY: [&str; 10] = [
     "res",
     "scn",
     "anim",
@@ -105,7 +105,7 @@ pub(super) fn opaque(relative: &str) -> bool {
 }
 
 /// The unique id a file has: in its own header, beside it, or in the record of its import.
-fn unique_id(root: &Path, relative: &str) -> Result<Option<String>, String> {
+pub(super) fn unique_id(root: &Path, relative: &str) -> Result<Option<String>, String> {
     let unread = |name: &str| ["Not read, so nothing moves: res://", name].concat();
     let mut found = BTreeSet::new();
     let own = matches!(extension_of(relative).as_str(), "tscn" | "tres").then_some("");
@@ -146,7 +146,7 @@ fn unique_id(root: &Path, relative: &str) -> Result<Option<String>, String> {
 }
 
 /// A document of a tool without the paths it only gives to a move: what is left of it is use.
-fn without_moves(source: &str) -> Option<String> {
+pub(super) fn without_moves(source: &str) -> Option<String> {
     let mut document = decode(source).ok()?;
     if !document.symbols.settings.tool {
         return Some(source.to_owned());

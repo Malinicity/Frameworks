@@ -13,6 +13,8 @@ mod contents;
 mod continued;
 mod contract;
 mod cross;
+mod data;
+mod debug;
 pub(crate) use cross::crosses;
 mod engine;
 mod exported;
@@ -24,6 +26,7 @@ mod imports;
 mod lend;
 mod lent;
 mod lifecycle;
+mod listed;
 mod names;
 mod native;
 mod number;
@@ -42,6 +45,7 @@ mod timelines;
 pub(crate) mod ty;
 mod values;
 mod widgets;
+mod words;
 mod writer;
 
 pub use contract::{BoundaryType, Export};
@@ -54,13 +58,13 @@ pub(crate) use ty::quoted;
 use crate::ir::Program;
 use crate::limits::OUTPUT;
 use crate::origin::{Map, Origin};
-use crate::readable::Instanced;
 use crate::refusal::Refusal;
+use listed::{declarations, instanced, owners};
 use names::Names;
 use writer::Writer;
 
 /// The files every generated crate has.
-pub const SOURCES: [&str; 27] = [
+pub const SOURCES: [&str; 28] = [
     "Cargo.toml",
     "src/classes.rs",
     "src/collections.rs",
@@ -77,6 +81,7 @@ pub const SOURCES: [&str; 27] = [
     "src/plan.rs",
     "src/refs.rs",
     "src/saves.rs",
+    "src/drive.rs",
     "src/save_files.rs",
     "src/scenes.rs",
     "src/shows.rs",
@@ -108,7 +113,6 @@ const TIMELINES: &str = include_str!("templates/timelines.rs.tmpl");
 const TIES: &str = include_str!("templates/ties.rs.tmpl");
 const WAITING: &str = include_str!("templates/waits.rs.tmpl");
 const TRACE: &str = include_str!("templates/trace.rs.tmpl");
-const SHOWS: &str = include_str!("templates/shows.rs.tmpl");
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SourceFile {
@@ -141,6 +145,8 @@ pub struct Generated {
     pub declarations: Vec<(u128, u32)>,
     /// The cores the game links, as files beside its sources; none when it links none.
     pub cores: Vec<SourceFile>,
+    /// `crate::data`, which a game with handwritten modules gets; or why it cannot.
+    pub data: Result<SourceFile, String>,
 }
 
 pub(crate) fn program(program: &Program) -> Result<Generated, Refusal> {
@@ -288,8 +294,7 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
     files.push(file("src/ties.rs", TIES));
     files.push(file("src/timelines.rs", TIMELINES));
     files.push(file("src/waits.rs", WAITING));
-    files.push(file("src/trace.rs", &traced(program)));
-    files.push(file("src/shows.rs", SHOWS));
+    files.extend(debug::files(&traced(program)));
     files.push(file("src/cross.rs", CROSS));
     files.push(file("src/numbers.rs", NUMBERS));
     files.push(file("src/network.rs", NETWORK));
@@ -319,28 +324,8 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
         documents: program.documents.clone(),
         declarations: declarations(program),
         cores: Vec::new(),
+        data: data::write(program).map(|text| file("src/data.rs", &text)),
     })
-}
-
-/// The classes a Debug build numbers its instances by.
-fn instanced(program: &Program) -> Vec<Instanced> {
-    let classes = program.classes.iter().map(|class| Instanced {
-        document: class.id.document,
-        name: class.name.clone(),
-    });
-    classes.collect()
-}
-
-/// The class of each function, in the order a Debug build numbers them.
-fn owners(program: &Program) -> Vec<Option<u32>> {
-    let owner = |function: &crate::ir::Function| {
-        let classes = &program.classes;
-        let at = classes
-            .iter()
-            .position(|class| Some(class.id) == function.owner);
-        at.map(crate::origin::number)
-    };
-    program.functions.iter().map(owner).collect()
 }
 
 /// What a Debug build records where execution has been, with a place for
@@ -394,20 +379,6 @@ fn written(writer: &Writer, room: usize, whole: &Origin) -> Result<usize, Refusa
         .check()
         .map_err(|refusal| refusal.found_at(Some(whole)))?;
     Ok(room.saturating_sub(writer.text.len()))
-}
-
-fn declarations(program: &Program) -> Vec<(u128, u32)> {
-    let functions = program.functions.iter().map(|item| item.id);
-    let classes = program.classes.iter().map(|item| item.id);
-    let structures = program.structures.iter().map(|item| item.id);
-    let enumerations = program.enumerations.iter().map(|item| item.id);
-    let all: std::collections::BTreeSet<_> = functions
-        .chain(classes)
-        .chain(structures)
-        .chain(enumerations)
-        .map(|held| (held.document, held.id.number()))
-        .collect();
-    all.into_iter().collect()
 }
 
 const LIB: &str = include_str!("templates/lib.rs.tmpl");

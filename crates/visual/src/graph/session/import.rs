@@ -69,7 +69,11 @@ impl ImportError {
             Self::OccupiedInput => "Two connections target the same input.",
             Self::ExecutionFanOut => "An execution output has more than one connection.",
             Self::EmptyDocument => "The document contains no graphs.",
-            Self::TooManyGraphs => "The document contains more than 64 graphs.",
+            Self::TooManyGraphs => concat!(
+                "The document contains more than ",
+                crate::document::graph_limit!(),
+                " graphs."
+            ),
             Self::DuplicateGraph => "Two graphs share one identity.",
             Self::GraphName => "Graph names must be valid and different from each other.",
             Self::GraphCounter => "The graph identity counter is missing or too low.",

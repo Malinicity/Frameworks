@@ -1,7 +1,7 @@
 //! What a session of the interface may do, and where: one project, the
 //! permissions it was given, and limits on what it moves.
 
-use super::contract::{Code, Refusal};
+use super::contract::{Code, Refusal, Verb};
 use crate::storage::{self, StoreError, manifest};
 use crate::studio::{Applied, Folder};
 use std::path::{Component, Path, PathBuf};
@@ -102,20 +102,40 @@ fn outside(relative: &str) -> Refusal {
 
 impl Workspace {
     pub(crate) fn open(root: &Path, permissions: Permissions) -> Result<Self, Refusal> {
+        Self::open_for(root, permissions, None)
+    }
+
+    /// The session of a request on `root` that asks `verb`. The first project is
+    /// made on a folder that holds none, after the catalog it is made from is
+    /// asked for; every other request needs a project.
+    pub(crate) fn open_for(
+        root: &Path,
+        permissions: Permissions,
+        verb: Option<Verb>,
+    ) -> Result<Self, Refusal> {
         let folder = Folder::of(root).filter(|folder| folder.path().is_dir());
         let folder = folder
             .ok_or_else(|| Refusal::new(Code::NotFound, "The project folder cannot be read"))?;
-        if !folder.path().join("project.godot").is_file() {
-            let why = "The folder holds no Godot project";
-            return Err(Refusal::new(Code::NotAProject, why));
-        }
-        Ok(Self {
+        let workspace = Self {
             folder,
             permissions,
             limits: Limits::default(),
             toolchain: Toolchain::default(),
             applied: Arc::default(),
-        })
+        };
+        if !matches!(verb, Some(Verb::CreateProject | Verb::SyncCatalog)) {
+            workspace.project()?;
+        }
+        Ok(workspace)
+    }
+
+    /// Refuse a session whose folder holds no project.
+    pub(crate) fn project(&self) -> Result<(), Refusal> {
+        if self.folder.path().join("project.godot").is_file() {
+            return Ok(());
+        }
+        let why = "The folder holds no Godot project";
+        Err(Refusal::new(Code::NotAProject, why))
     }
 
     /// The same session, able to build with `toolchain`.

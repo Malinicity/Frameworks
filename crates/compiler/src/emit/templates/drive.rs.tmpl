@@ -1,0 +1,138 @@
+//! Actions a run asks for, given to the game as the engine's own input events.
+//! Only a Debug build holds it, and without the argument it does nothing.
+
+use godot::classes::{
+    Engine, Input, InputEventAction, InputEventMouseMotion, InputMap, Os, SceneTree, Time,
+};
+use godot::prelude::*;
+use std::cell::RefCell;
+
+const ARGUMENT: &str = "--frameworks-input=";
+
+enum Act {
+    Action(StringName, bool),
+    Pointer(Vector2),
+}
+
+struct Plan {
+    /// Milliseconds after the first frame, in their order, each with what asked for it.
+    steps: std::collections::VecDeque<(u64, Act, String)>,
+    started: u64,
+}
+
+/// Say which steps the game has not been given. A game that ends, by itself or at
+/// its time limit, cannot be asked later: the last of these lines stands.
+fn pending(steps: &std::collections::VecDeque<(u64, Act, String)>) {
+    let said: Vec<&str> = steps.iter().map(|(_, _, said)| said.as_str()).collect();
+    if said.is_empty() {
+        say(&["[input] every step was applied"]);
+    } else {
+        say(&["[input] not applied yet: ", &said.join(";")]);
+    }
+}
+
+fn say(parts: &[&str]) {
+    godot::global::print(&[GString::from(parts.concat().as_str()).to_variant()]);
+}
+
+thread_local! {
+    static PLAN: RefCell<Option<Plan>> = const { RefCell::new(None) };
+}
+
+/// `at:press:action`, `at:release:action` or `at:pointer:x:y`.
+fn step(said: &str) -> Option<(u64, Act)> {
+    let mut parts = said.split(':');
+    let at = parts.next()?.parse().ok()?;
+    let act = match parts.next()? {
+        "press" => Act::Action(parts.next()?.into(), true),
+        "release" => Act::Action(parts.next()?.into(), false),
+        "pointer" => {
+            let x = parts.next()?.parse().ok()?;
+            Act::Pointer(Vector2::new(x, parts.next()?.parse().ok()?))
+        }
+        _ => return None,
+    };
+    Some((at, act))
+}
+
+fn stop(why: &str) {
+    let said = ["[input] ", why].concat();
+    godot::global::push_error(&[GString::from(said.as_str()).to_variant()]);
+    let tree = Engine::singleton().get_main_loop();
+    if let Some(mut tree) = tree.and_then(|held| held.try_cast::<SceneTree>().ok()) {
+        tree.quit_ex().exit_code(1).done();
+    }
+}
+
+fn read() -> Plan {
+    let mut steps = std::collections::VecDeque::new();
+    for argument in Os::singleton().get_cmdline_user_args().as_slice() {
+        let argument = argument.to_string();
+        let Some(said) = argument.strip_prefix(ARGUMENT) else {
+            continue;
+        };
+        for said in said.split(';') {
+            match step(said) {
+                Some((_, Act::Action(action, _)))
+                    if !InputMap::singleton().has_action(&action) =>
+                {
+                    stop(&format!("the project has no input action {action}"));
+                }
+                Some((at, act)) => steps.push_back((at, act, said.to_owned())),
+                None => stop(&format!("not a step: {said}")),
+            }
+        }
+    }
+    if !steps.is_empty() {
+        pending(&steps);
+    }
+    Plan {
+        steps,
+        started: Time::singleton().get_ticks_msec(),
+    }
+}
+
+/// Give the game every step that is due.
+pub fn frame() {
+    if Engine::singleton().is_editor_hint() {
+        return;
+    }
+    PLAN.with_borrow_mut(|plan| {
+        let plan = plan.get_or_insert_with(read);
+        let now = Time::singleton().get_ticks_msec();
+        let passed = now.saturating_sub(plan.started);
+        let mut given = false;
+        while plan.steps.front().is_some_and(|(at, _, _)| *at <= passed) {
+            let Some((_, act, _)) = plan.steps.pop_front() else {
+                break;
+            };
+            given = true;
+            match act {
+                Act::Action(action, pressed) => {
+                    let mut event = InputEventAction::new_gd();
+                    event.set_action(&action);
+                    event.set_pressed(pressed);
+                    Input::singleton().parse_input_event(&event);
+                    say(&[
+                        "[input] ",
+                        &passed.to_string(),
+                        " ms ",
+                        &action.to_string(),
+                        " pressed=",
+                        &pressed.to_string(),
+                    ]);
+                }
+                Act::Pointer(position) => {
+                    let mut event = InputEventMouseMotion::new_gd();
+                    event.set_position(position);
+                    event.set_global_position(position);
+                    Input::singleton().parse_input_event(&event);
+                    say(&["[input] ", &passed.to_string(), " ms pointer ", &position.to_string()]);
+                }
+            }
+        }
+        if given {
+            pending(&plan.steps);
+        }
+    });
+}

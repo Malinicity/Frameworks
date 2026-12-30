@@ -10,6 +10,7 @@ mod activation;
 mod build;
 mod layout;
 mod prune;
+mod test_run;
 
 pub(crate) use layout::named;
 pub(crate) use prune::KEPT;

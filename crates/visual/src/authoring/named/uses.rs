@@ -4,10 +4,11 @@
 
 use super::across::{calculations, copy};
 use super::{Renaming, renamed};
+use crate::authoring::bound_names::{self, Book};
 use crate::authoring::{Authoring, StructureError};
 use crate::document::{DocumentId, Subject as Part, differences};
 use crate::graph::{GraphError, SymbolId};
-use crate::semantic::relations::{Calculations, Subject};
+use crate::semantic::relations::{Calculations, CellPart, Subject};
 use crate::semantic::{Held, Origin, Scope, Symbols, Table};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,6 +22,8 @@ pub struct Names {
     declared: BTreeMap<SymbolId, Declared>,
     /// Its own tables, in their order, each with the name of its structure.
     tables: Vec<(SymbolId, Box<str>, Table)>,
+    /// Those tables as `@Table.Row.column` cells name them.
+    book: Book,
 }
 
 #[derive(Clone, Debug)]
@@ -41,6 +44,12 @@ pub enum Renamed {
     Row {
         /// The name of the structure of its table.
         table: Box<str>,
+        old: Box<str>,
+        new: Box<str>,
+    },
+    /// A row or a column as `@Table.Row.column` cells name it.
+    Cell {
+        part: CellPart<Box<str>>,
         old: Box<str>,
         new: Box<str>,
     },
@@ -76,27 +85,33 @@ impl Names {
         let enumerations = symbols.enumerations.iter();
         let enumerations = enumerations.filter(|item| item.source.is_here());
         named.extend(enumerations.map(|item| (item.id, &*item.name)));
-        let mut tables = Vec::new();
-        for content in &symbols.contents {
-            if let Held::Table(table) = &content.what {
-                if !table.source.is_here() {
-                    continue;
-                }
-                if let Some(structure) = symbols.structure(table.of) {
-                    tables.push((content.id, structure.name.clone(), table.clone()));
-                }
-            }
-            named.push((content.id, &content.name));
-        }
+        let contents = symbols.contents.iter();
+        let contents = contents
+            .filter(|item| !matches!(&item.what, Held::Table(table) if !table.source.is_here()));
+        named.extend(contents.map(|item| (item.id, &*item.name)));
         let declared = named.into_iter().map(|(id, name)| {
             let called = held.called(id).map(|(subject, _)| subject);
             let name = name.into();
             (id, Declared { name, called })
         });
         Self {
-            document: held.id(),
             declared: declared.collect(),
-            tables,
+            ..Self::of_tables(held.id(), symbols)
+        }
+    }
+
+    /// Only what rows and cells are called.
+    pub(super) fn of_tables(document: DocumentId, symbols: &Symbols) -> Self {
+        let tables = symbols.contents.iter().filter_map(|content| {
+            let table = content.table().filter(|table| table.source.is_here())?;
+            let structure = symbols.structure(table.of)?;
+            Some((content.id, structure.name.clone(), table.clone()))
+        });
+        Self {
+            document,
+            declared: BTreeMap::new(),
+            tables: tables.collect(),
+            book: Book::of(symbols),
         }
     }
 
@@ -130,6 +145,8 @@ impl Names {
                 });
             }
         }
+        let cells = self.book.renames(&now.book).into_iter();
+        found.extend(cells.map(|(part, old, new)| Renamed::Cell { part, old, new }));
         found
     }
 
@@ -147,6 +164,7 @@ impl Names {
         let mut declared = self.declared.keys();
         declared.any(|id| !now.declared.contains_key(id))
             || self.rows().any(|row| !held.contains(&row))
+            || !self.book.kept_by(&now.book)
     }
 }
 
@@ -251,7 +269,8 @@ pub fn left_behind(before: &[Names], after: &[&Authoring]) -> Result<Vec<Used>, 
             };
             gone.insert(origin, declared.name.clone());
             let named = |held: &&Authoring| held.declares_called_any(declared);
-            if let Some(subject) = declared.called
+            // The cells that read a table are told below, one by one.
+            if let Some(subject) = declared.called.filter(|held| held.cell().is_none())
                 && !after.iter().any(named)
             {
                 called.insert((origin, &*declared.name), subject);
@@ -263,8 +282,30 @@ pub fn left_behind(before: &[Names], after: &[&Authoring]) -> Result<Vec<Used>, 
     let called = called.into_iter();
     let called = called.map(|((_, name), subject)| (subject, name));
     let wanted: Vec<(Subject<'_>, &str)> = rows.chain(called).collect();
+    // What `@Table.Row.column` cells could read before and can read now.
+    let mut was = Book::default();
+    let mut is = Book::default();
+    for held in before {
+        was.join(&held.book);
+    }
+    for held in &now {
+        is.join(&held.book);
+        if !before.iter().any(|read| read.document == held.document) {
+            was.join(&held.book);
+        }
+    }
     let mut found = Vec::new();
     for (document, held) in after.iter().enumerate() {
+        for content in &held.symbols().contents {
+            let cells = bound_names::cells(&content.what).into_iter();
+            for cell in cells.filter(|cell| was.reads(cell) && !is.reads(cell)) {
+                found.push(Used {
+                    name: cell.shown().into(),
+                    document,
+                    place: content.name.to_string(),
+                });
+            }
+        }
         for (subject, name) in &wanted {
             for place in walk(held, *subject, name, &calculations)? {
                 let name = Box::from(*name);

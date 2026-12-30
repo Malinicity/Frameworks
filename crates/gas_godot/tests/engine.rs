@@ -112,11 +112,11 @@ mod with_engine {
         let held = "bind_mut() failed, already bound; T = gas_godot::component::";
         let refused = said.matches(held).count();
         assert!(refused > 0, "{said}");
-        // Each wrong pair of a caller is refused once, saying which.
+        // Each wrong pair or map entry of a caller is refused once, saying which.
         let wrong = [
-            ("no tag is named Data.Nobody", 2),
+            ("no tag is named Data.Nobody", 3),
             ("the tag Data.Duration is given two values.", 1),
-            ("the value under Data.Duration is not a finite number.", 1),
+            ("the value under Data.Duration is not a finite number.", 2),
             ("the value under Data.Amount is not a finite number.", 1),
             ("a value was given without the tag it goes under.", 1),
         ];

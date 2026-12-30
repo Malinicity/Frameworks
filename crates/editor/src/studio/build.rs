@@ -293,7 +293,7 @@ pub(in crate::studio) fn store_root() -> Option<PathBuf> {
 }
 
 #[cfg(test)]
-pub(in crate::studio) mod tests;
+pub(crate) mod tests;
 
 impl Studio {
     /// What the build state is, for every place that shows it.

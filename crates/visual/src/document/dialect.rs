@@ -3,6 +3,7 @@
 use super::{DocumentData, NamedGraph};
 use crate::graph::{DataType, Kind, Literal, Pin, Service};
 use crate::semantic::{Content, Held, Purity, Scope, Visibility};
+use std::sync::Arc;
 
 mod current;
 mod machines;
@@ -30,10 +31,17 @@ mod talk;
 /// the sync and bone branches of a layer, and the effects and nested tag groups
 /// of a state, and schema 20 the controls a widget was given after its first
 /// nine and what only they say, and the graphs of abilities, and schema 21 several
-/// conditions on one answer or branch of a dialogue.
+/// conditions on one answer or branch of a dialogue, and schema 22 more than 64
+/// graphs and connections between a weak reference and the object it names, and
+/// schema 23 numbers of queries and trees read from table cells and several
+/// compared conditions of a state.
 /// Content is written in the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 21;
+pub const SCHEMA_VERSION: u32 = 23;
+pub(super) const BOUND_SCHEMA: u32 = 23;
+pub(super) const ROOMY_SCHEMA: u32 = 22;
 pub(super) const CONDITIONS_SCHEMA: u32 = 21;
+/// How many graphs a document of a schema before [`ROOMY_SCHEMA`] holds.
+const EARLIER_GRAPHS: usize = 64;
 pub(super) const CONTROLS_SCHEMA: u32 = 20;
 pub(super) const TUNING_SCHEMA: u32 = 19;
 pub(super) const RULES_SCHEMA: u32 = 18;
@@ -80,6 +88,11 @@ impl Dialect {
     /// Whether content may be a state tree.
     pub(super) const fn states(self) -> bool {
         self.0 >= STATES_SCHEMA
+    }
+
+    /// Whether a number may be read from a table cell, and a state compare.
+    pub(super) const fn binds(self) -> bool {
+        self.0 >= BOUND_SCHEMA
     }
 
     /// Whether content may be a widget or a state machine of animations.
@@ -138,7 +151,11 @@ impl Dialect {
 impl DocumentData {
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.gathers_conditions() {
+        if self.binds_cells() {
+            BOUND_SCHEMA
+        } else if self.needs_room() {
+            ROOMY_SCHEMA
+        } else if self.gathers_conditions() {
             CONDITIONS_SCHEMA
         } else if self.says_what_is_newest() {
             CONTROLS_SCHEMA
@@ -187,7 +204,35 @@ impl DocumentData {
         }
     }
 
-    /// Whether it holds what only the newest schema can say.
+    /// Whether a query or a tree reads a table cell or compares a value.
+    fn binds_cells(&self) -> bool {
+        self.symbols.contents.iter().any(|held| match &held.what {
+            Held::Query(query) => !query.bound.is_empty(),
+            Held::StateTree(tree) => tree.binds_cells(),
+            _ => false,
+        })
+    }
+
+    /// Whether it holds more graphs, or connects weak references in a way, an
+    /// earlier schema does not admit.
+    fn needs_room(&self) -> bool {
+        if self.graphs.len() > EARLIER_GRAPHS {
+            return true;
+        }
+        let name_of = |id| {
+            let graph = self.graphs.iter().find(|graph| graph.id == id);
+            graph.map(|graph| &*graph.name)
+        };
+        let nominals = self.symbols.nominals();
+        let apart = Arc::new(nominals.keeping_weak_apart());
+        self.graphs.iter().any(|graph| {
+            let resolve = |kind| self.symbols.contract(kind, name_of);
+            graph.data.admit_with(resolve, &apart).is_err()
+                && graph.data.admit_with(resolve, &nominals).is_ok()
+        })
+    }
+
+    /// Whether it holds what only schema 20 and later say first.
     fn says_what_is_newest(&self) -> bool {
         self.uses_later_controls()
             || self.borrows_tables()
@@ -240,7 +285,9 @@ impl DocumentData {
 
     /// Whether it holds what a document of this schema could not say.
     pub(super) fn outgrows(&self, schema: u32) -> bool {
-        (schema < CONDITIONS_SCHEMA && self.gathers_conditions())
+        // A weak connection is refused where the connections are admitted.
+        (schema < ROOMY_SCHEMA && self.graphs.len() > EARLIER_GRAPHS)
+            || (schema < CONDITIONS_SCHEMA && self.gathers_conditions())
             || (schema < CONTROLS_SCHEMA && self.says_what_is_newest())
             || (schema < TUNING_SCHEMA && self.tunes())
             || (schema < RULES_SCHEMA && self.uses_rules())

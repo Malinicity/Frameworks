@@ -45,6 +45,12 @@ pub fn body(author: &mut Author<'_>) -> Outcome {
     author.reads(foe, "Health", -9.0)?;
     author.reads(foe, "Mana", 12.5)?;
     author.says("half the mana the target had then")?;
+    // 5 health and a mark; the mark is then read, and costs 10 more.
+    hits(author, both, "Blow", 1.0)?;
+    author.reads(foe, "Health", -14.0)?;
+    hits(author, both, "Blow", 1.0)?;
+    author.reads(foe, "Health", -29.0)?;
+    author.says("a tag read, a roll drawn and an effect asked for")?;
     // A function that faults refuses the application and changes nothing.
     author.apply(hero, "Broken", false)?;
     author.reads(hero, "Health", 100.0)?;

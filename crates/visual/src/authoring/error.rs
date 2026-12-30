@@ -104,6 +104,8 @@ pub enum StructureError {
     TimelineNeedsNode,
     /// A row that a dialogue or a state tree names was to be taken out.
     RowNamed,
+    /// A cell of a query or a state tree reads what would be taken out.
+    CellNamed,
     /// A graph reads a name from where a rename cannot rewrite it.
     RenameUnfollowed,
     Unavailable,
@@ -123,7 +125,11 @@ impl StructureError {
             Self::Formula(error) => error.message(),
             Self::InvalidName => "A graph name must contain 1–80 characters.",
             Self::NameTaken => "Another graph in this document already has that name.",
-            Self::TooManyGraphs => "A document holds at most 64 graphs.",
+            Self::TooManyGraphs => concat!(
+                "A document holds at most ",
+                crate::document::graph_limit!(),
+                " graphs."
+            ),
             Self::LastGraph => "A document keeps at least one graph. Close the document instead.",
             Self::FunctionGraph => {
                 "This graph is the body of a function. Delete the function instead."
@@ -154,6 +160,9 @@ impl StructureError {
             }
             Self::RowNamed => {
                 "A dialogue or a state tree names a row that would be taken out. Change it there first."
+            }
+            Self::CellNamed => {
+                "A query or a state tree reads a table, row or column that would be taken out. Change its cell first."
             }
             Self::RenameUnfollowed => {
                 "A graph takes the old name from a node or a variable that other things read too, so it was not renamed. Write the name on the ability node first."

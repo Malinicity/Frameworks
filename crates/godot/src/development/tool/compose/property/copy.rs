@@ -69,7 +69,7 @@ pub(in super::super) fn paste(scene: &mut Scene, edit: &VarArray) -> Result<(), 
     if !declared(&read).iter().any(|(held, _)| *held == name) {
         return Err(refuse_property("no_property", &source, &path));
     }
-    let value = read.get(name.as_str());
+    let value = super::super::local::kept(scene, read.get(name.as_str()))?;
     let (holder, name) = nested::holder(scene, &node, &at, &path)?;
     let item = named(&holder, &at, &name, &path)?;
     let bad = || refuse_property("bad_value", &at, &path);

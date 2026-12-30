@@ -3,7 +3,7 @@
 use super::super::super::OURS;
 use super::super::refs;
 use super::super::{instance_as, load, place};
-use super::{Refused, Scene, Stop, cells, property, refuse};
+use super::{Refused, Scene, Stop, bake, cells, class, clips, local, property, refuse};
 use godot::classes::packed_scene::GenEditState;
 use godot::classes::{ClassDb, Node, Node2D, Node3D, PackedScene, SceneState};
 use godot::global::var_to_str;
@@ -174,20 +174,26 @@ fn new_child(scene: &Scene, at: &str, name: &str) -> Result<Gd<Node>, Stop> {
 fn add(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     let (at, name, class) = (text(edit, 1)?, text(edit, 2)?, text(edit, 3)?);
     let parent = new_child(scene, &at, &name)?;
-    let unknown = || refuse("unknown_class", "class", &class);
-    let held = StringName::from(class.as_str());
+    let node = create(&class)?;
+    let at = put(scene, &parent, node, &name);
+    scene.row(&at, "added", String::new(), class);
+    Ok(())
+}
+
+/// A new node of a class this scene may be given.
+pub(super) fn create(class: &str) -> Result<Gd<Node>, Stop> {
+    let unknown = || refuse("unknown_class", "class", class);
+    let held = StringName::from(class);
     let classes = ClassDb::singleton();
     let made = classes.class_exists(&held)
         && classes.is_parent_class(&held, "Node")
         && classes.can_instantiate(&held)
-        && !OURS.contains(&class.as_str());
+        && !OURS.contains(&class);
     if !made {
         return Err(unknown());
     }
     let node = classes.instantiate(&held).try_to::<Gd<Node>>();
-    let at = put(scene, &parent, node.map_err(|_| unknown())?, &name);
-    scene.row(&at, "added", String::new(), class);
-    Ok(())
+    node.map_err(|_| unknown())
 }
 
 /// Add a node a tool made apart, under the name it was given.
@@ -285,11 +291,11 @@ fn reorder(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     Ok(())
 }
 
-/// A node whose place and properties this scene may say.
+/// A node whose place and properties this scene may say. An inherited node is one:
+/// the scene saves what differs and the rest stays in the one it inherits.
 pub(super) fn placeable(scene: &Scene, at: &str) -> Result<Gd<Node>, Stop> {
     let node = find(scene, at)?;
     written(scene, &node, at)?;
-    not_inherited(scene, &node, at)?;
     Ok(node)
 }
 
@@ -341,8 +347,13 @@ fn place_3d(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
 }
 
 /// Make one edit, and give back what it took out of the scene.
-pub(super) fn make(scene: &mut Scene, edit: &VarArray) -> Result<Vec<Gd<Node>>, Stop> {
+pub(super) fn make(
+    scene: &mut Scene,
+    edit: &VarArray,
+    references: &mut [refs::Reference],
+) -> Result<Vec<Gd<Node>>, Stop> {
     match text(edit, 0)?.as_str() {
+        "change_class" => return class::change(scene, edit, references),
         "add" => add(scene, edit)?,
         "instance" => instance(scene, edit)?,
         "remove" => return Ok(vec![remove(scene, edit)?]),
@@ -356,6 +367,11 @@ pub(super) fn make(scene: &mut Scene, edit: &VarArray) -> Result<Vec<Gd<Node>>, 
         "make_unique" => property::make_unique(scene, edit)?,
         "copy_property" => property::paste(scene, edit)?,
         "cells" => cells::paint(scene, edit)?,
+        "bake_navigation" => bake::bake(scene, edit)?,
+        "make_local" => local::make(scene, edit)?,
+        "copy_animations" => clips::gather(scene, edit)?,
+        "rename_animation" => clips::rename(scene, edit)?,
+        "key_animation" => property::key(scene, edit)?,
         _ => return Err(Stop::Failed(String::from("tool: an edit is not known"))),
     }
     Ok(Vec::new())

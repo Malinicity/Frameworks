@@ -5,7 +5,7 @@ use super::{Tree, first_of, literal_number, slice, text};
 use crate::dialogue::words::read;
 use crate::states::Words;
 use std::collections::BTreeSet;
-use visual::semantic::{Check, TagAsk, TreePick, TreeScore, TreeState};
+use visual::semantic::{Amount, Check, Compare, TagAsk, TreePick, TreeScore, TreeState};
 
 impl Tree<'_> {
     /// Whether any group of the tree draws: its entries then take the seed.
@@ -34,7 +34,8 @@ impl Tree<'_> {
             let leaf = self.leaf(at);
             let asks = state.asks != Check::Always;
             let tagged = !state.requires.is_empty() || !state.groups.is_empty();
-            let reads = tagged || asks || state.needs.is_some() || !leaf;
+            let needed = state.needs.is_some() || !state.compares.is_empty();
+            let reads = tagged || asks || needed || !leaf;
             let facts = if reads { "facts" } else { "_" };
             let body = [
                 self.started(at),
@@ -98,9 +99,11 @@ impl Tree<'_> {
                     .then_some(variable),
                 TreeScore::None | TreeScore::Attribute(_) => None,
             };
-            Some((state.needs.map(|need| need.variable), scored))
+            let compared = state.compares.iter().map(|held| held.variable);
+            let needed = state.needs.map(|need| need.variable);
+            Some((needed.into_iter().chain(compared), scored))
         });
-        read.flat_map(|(needed, scored)| needed.into_iter().chain(scored))
+        read.flat_map(|(needed, scored)| needed.chain(scored))
             .collect()
     }
 
@@ -147,7 +150,13 @@ impl Tree<'_> {
                 ";\n    if !held {\n        return None;\n    }\n",
             ]));
         }
-        if let Some(need) = state.needs {
+        if !state.compares.is_empty() {
+            body.push_str(&text(&[
+                "    let held = ",
+                &folded(state),
+                ";\n    if !held {\n        return None;\n    }\n",
+            ]));
+        } else if let Some(need) = state.needs {
             // Nothing to read is no number, and so never enough.
             body.push_str(&text(&[
                 "    let value = facts.value(",
@@ -253,4 +262,42 @@ fn asks_something(state: &TreeState) -> bool {
         || !state.groups.is_empty()
         || state.asks != Check::Always
         || state.needs.is_some()
+        || !state.compares.is_empty()
+}
+
+/// Every condition of a state on its variables, folded in order. A variable
+/// that reads nothing fails each comparison.
+fn folded(state: &TreeState) -> String {
+    let term = |variable: u16, op: Compare, value: f64| {
+        let read = text(&["facts.value(", &variable.to_string(), ")"]);
+        let value = text(&[&value.to_string(), "_f64"]);
+        let apart = || text(&["(", &read, " - ", &value, ").abs()"]);
+        match op {
+            Compare::AtLeast => text(&[&read, " >= ", &value]),
+            Compare::More => text(&[&read, " > ", &value]),
+            Compare::AtMost => text(&[&read, " <= ", &value]),
+            Compare::Less => text(&[&read, " < ", &value]),
+            Compare::Equal => text(&[&apart(), " <= 0.0_f64"]),
+            Compare::Different => text(&[&apart(), " > 0.0_f64"]),
+        }
+    };
+    let first = state
+        .needs
+        .map(|need| term(need.variable, Compare::AtLeast, need.at_least.get()));
+    let held = state.compares.iter().fold(first, |held, next| {
+        // `states` refuses a cell that was not read before anything is written.
+        let Amount::Fixed(value) = next.value else {
+            return held;
+        };
+        let term = term(next.variable, next.op, value.get());
+        let joined = if next.or { ") || " } else { ") && " };
+        Some(match held {
+            Some(held) => text(&["(", &held, joined, &term]),
+            None => term,
+        })
+    });
+    match held {
+        Some(held) => held,
+        None => String::from("true"),
+    }
 }

@@ -41,6 +41,7 @@ pub use content::{
     TreeTask, TreeUse, TreeValue, TreeVariable, TreeWhen, VARIABLE_KINDS, VariablePart, WHENS,
     Weight, is_row_name,
 };
+pub use content::{Amount, CellRef, Compare, MAX_STATE_COMPARES, TreeCompare};
 pub use content::{
     Animation, AnimationCondition, AnimationCurve, AnimationEdit, AnimationError, AnimationFault,
     AnimationLayer, AnimationMotion, AnimationNotify, AnimationParameter, AnimationState,
@@ -61,6 +62,7 @@ pub use content::{
     CURVES, FROM, GENERATORS, MAX_QUERY_POINTS, MAX_QUERY_TESTS, MEASURES, Measure, PICKS, Query,
     QueryCurve, QueryField, QueryGenerator, QueryPick, QueryTest, SPACES, TestPart,
 };
+pub use content::{GameTask, MAX_TASK_VALUES};
 pub use content::{ITEM_CELL, ITEM_CELL_HINT};
 pub use content::{RowFault, RowIndex, RowKind, RowPlace, RowRef, RowWrong};
 pub use exported::{Accessors, Exported, Hint, Layers, MAX_FLAGS, Range};

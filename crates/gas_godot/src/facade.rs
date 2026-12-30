@@ -208,6 +208,29 @@ impl AbilitySystemComponent {
         })
     }
 
+    /// Cancels what runs of every grant of the named ability, from outside it.
+    /// `false` when nothing that can be cancelled was running.
+    #[func]
+    pub fn cancel_ability(&self, name: StringName) -> bool {
+        on_entity(self, |world, library, entity| {
+            let Some(definition) = names::ability(library, &name) else {
+                report(&["GAS_Core: no ability is named ", &name.to_string()]);
+                return false;
+            };
+            world.cancel_ability_definition(entity, &definition)
+        })
+    }
+
+    /// Cancels what runs of every ability that carries `tag` or a tag under it.
+    /// `false` when nothing that can be cancelled was running.
+    #[func]
+    pub fn cancel_abilities_with_tag(&self, tag: StringName) -> bool {
+        on_entity(self, |world, _, entity| {
+            let found = tag_of(world, &tag);
+            found.is_some_and(|tag| world.cancel_abilities_with_tags(entity, &[tag]))
+        })
+    }
+
     /// Tells this entity that something happened, and starts what listens for it.
     #[func]
     pub fn send_gameplay_event(&self, tag: StringName, magnitude: f64) -> bool {

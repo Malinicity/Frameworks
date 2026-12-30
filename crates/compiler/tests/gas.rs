@@ -201,6 +201,15 @@ fn an_ability_that_applies_nothing_known_is_refused() {
     ));
 }
 
+/// An empty cell is not a wrong name: the refusal says what the row lacks.
+#[test]
+fn an_ability_with_neither_effect_nor_graph_says_so() {
+    assert!(matches!(
+        compiler::content(&with_abilities("")),
+        Err(why) if why == "An ability needs an Effect, or a Graph that applies its own."
+    ));
+}
+
 /// The `gas_core` tests compile and run this file: it is what the compiler writes, to the byte.
 #[test]
 fn what_the_runtime_tests_run_is_what_is_written() -> Result<(), Box<dyn std::error::Error>> {

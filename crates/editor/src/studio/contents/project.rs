@@ -8,7 +8,8 @@ use crate::studio::workspace::{Binding, Document, Linked, MAX_DOCUMENTS};
 use builder::Level;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
-use visual::authoring::{Authoring, Plan, Renaming, across};
+use visual::authoring::uses::Renamed;
+use visual::authoring::{Authoring, Outcome, Plan, Renaming, StructureError, across};
 use visual::graph::SymbolId;
 use visual::semantic::relations::{Calculations, Subject};
 use visual::semantic::{RowIndex, RowKind, RowRef, Symbols};
@@ -23,6 +24,50 @@ pub fn lost_row(rows: &RowIndex, kind: RowKind, held: &RowRef) -> String {
         _ => " (no such row)",
     };
     [&held.to_string(), said].concat()
+}
+
+/// New names that the other documents of the project are to say.
+enum Follows<'a> {
+    /// Something the cells of tables call by name: what it is, its old and new one.
+    Called(Subject<'a>, &'a str, &'a str),
+    /// Rows and columns of tables, together.
+    Rows(Vec<Renamed>),
+}
+
+impl Follows<'_> {
+    /// Leave out what one of `others` means its own by.
+    fn unless_meant(&mut self, others: &[&Authoring]) {
+        match self {
+            Self::Called(subject, old, _) => {
+                if across::meant_elsewhere(others.iter().copied(), *subject, old) {
+                    *self = Self::Rows(Vec::new());
+                }
+            }
+            Self::Rows(renames) => {
+                renames.retain(|held| !held.meant_elsewhere(others.iter().copied()));
+            }
+        }
+    }
+
+    /// What `held` does to say them.
+    fn plan(
+        &self,
+        held: &Authoring,
+        calculations: &Calculations,
+    ) -> Result<Option<Plan>, StructureError> {
+        match self {
+            Self::Called(subject, old, new) => {
+                let renaming = Renaming {
+                    subject: *subject,
+                    old,
+                    new,
+                    calculations,
+                };
+                across::following(held, &renaming)
+            }
+            Self::Rows(renames) => held.plan_carried(renames, calculations),
+        }
+    }
 }
 
 /// What a rename does in the documents beside the one that renames.
@@ -115,13 +160,9 @@ impl Studio {
         }
     }
 
-    /// Plan what follows from `old` being called `new`, in every document but the one of
-    /// `from`. Nothing is changed.
-    fn following(
-        &self,
-        from: u64,
-        (subject, old, new): (Subject<'_>, &str, &str),
-    ) -> Result<Following, &'static str> {
+    /// Plan what follows from the new names, in every document but the one of `from`.
+    /// Nothing is changed.
+    fn following(&self, from: u64, follows: &mut Follows) -> Result<Following, &'static str> {
         let project = self.project_documents();
         if !project.iter().any(|held| held.key() == from) {
             return Ok(Following::default());
@@ -133,19 +174,18 @@ impl Studio {
             calculations: across::calculations(open.chain(closed)),
             ..Following::default()
         };
-        let renaming = Renaming {
-            subject,
-            old,
-            new,
-            calculations: &following.calculations,
-        };
         let others = project.iter().filter(|held| held.key() != from);
         let others = others.map(|held| (Ok(held.key()), held.authoring()));
         let closed = shut.iter().map(|(path, held)| (Err(path), held));
         let others: Vec<_> = others.chain(closed).collect();
-        let followers = across::followers(&others, &renaming);
-        for (held, plan) in followers.map_err(|error| error.message())? {
-            match held {
+        let held: Vec<&Authoring> = others.iter().map(|(_, held)| *held).collect();
+        follows.unless_meant(&held);
+        for (at, held) in others {
+            let planned = follows.plan(held, &following.calculations);
+            let Some(plan) = planned.map_err(|error| error.message())? else {
+                continue;
+            };
+            match at {
                 Ok(key) => following.open.push((key, plan)),
                 Err(path) => following.closed.push(path.clone()),
             }
@@ -214,19 +254,46 @@ impl Studio {
     pub(in crate::studio) fn rename_across(
         &mut self,
         from: u64,
-        renamed: (Subject<'_>, &str, &str),
+        (subject, old, new): (Subject<'_>, &str, &str),
         rename: impl FnOnce(&mut Self, &Calculations) -> bool,
     ) {
-        let following = match self.following(from, renamed) {
+        self.change_across(from, Follows::Called(subject, old, new), rename);
+    }
+
+    /// Commit `plan` on the document of `key` and give the rows and columns it renames
+    /// to the other documents of the project that read them, as one change. None when
+    /// one of them cannot follow: that was said, and nothing was changed.
+    pub(in crate::studio) fn commit_carried(
+        &mut self,
+        key: u64,
+        plan: Plan,
+    ) -> Option<Result<Outcome, StructureError>> {
+        let held = self.workspace.get(key);
+        let renames = held.map_or_else(Vec::new, |held| held.authoring().renamed_rows(&plan));
+        if renames.is_empty() {
+            return Some(self.workspace.commit(key, plan));
+        }
+        let mut done = None;
+        self.change_across(key, Follows::Rows(renames), |studio, _| {
+            let committed = studio.workspace.commit(key, plan);
+            let made = committed.is_ok();
+            done = Some(committed);
+            made
+        });
+        done
+    }
+
+    /// Change, with `change`, the document of `from`, and make every other one say the
+    /// new names, as one change.
+    fn change_across(
+        &mut self,
+        from: u64,
+        mut follows: Follows,
+        change: impl FnOnce(&mut Self, &Calculations) -> bool,
+    ) {
+        let following = match self.following(from, &mut follows) {
             Ok(following) => following,
             Err(why) => return self.refuse(why),
-        };
-        let (subject, old, new) = renamed;
-        let renaming = Renaming {
-            subject,
-            old,
-            new,
-            calculations: &following.calculations,
         };
         let mut closed = Vec::new();
         let mut plans = following.open;
@@ -236,7 +303,7 @@ impl Studio {
                     closed.push(key);
                     let held = self.workspace.get(key).ok_or(UNREAD);
                     held.and_then(|held| {
-                        let planned = across::following(held.authoring(), &renaming);
+                        let planned = follows.plan(held.authoring(), &following.calculations);
                         planned.map_err(|error| error.message())
                     })
                     .map(|plan| plan.map(|plan| (key, plan)))
@@ -260,8 +327,8 @@ impl Studio {
         }
         let version = |studio: &Self, key| studio.workspace.get(key).map(Document::version);
         let before = version(self, from);
-        if !rename(self, &following.calculations) {
-            // A refused rename leaves open only what was open before it.
+        if !change(self, &following.calculations) {
+            // A refused change leaves open only what was open before it.
             return self.close_behind(closed);
         }
         let mut members: Vec<Linked> = Vec::new();

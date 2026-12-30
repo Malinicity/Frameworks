@@ -104,7 +104,8 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
             &const {
                 [
                     needed("scene", Kind::Text),
-                    needed("class", Kind::Text),
+                    optional("class", Kind::Text),
+                    optional("inherits", Kind::Text),
                     needed("name", Kind::Text),
                     DRY_RUN,
                 ]
@@ -202,6 +203,7 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     optional("main_scene", Kind::TextOrNull),
                     optional("actions", Kind::Actions),
                     optional("limits", Kind::Capacities),
+                    optional("layers", Kind::LayerNames),
                     DRY_RUN,
                 ]
             }
@@ -238,6 +240,11 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
             }
         }
         Verb::UndoScene => &const { [optional("redo", Kind::Flag)] },
+        Verb::ReadImportOptions => &[PATH],
+        Verb::ChangeImportOptions => {
+            &const { [PATH, needed("options", Kind::Options), REVISION, DRY_RUN] }
+        }
+        Verb::RunTests => &const { [PROFILE, optional("filter", Kind::Text)] },
         Verb::RunGame => {
             &const {
                 [
@@ -246,6 +253,8 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     optional("headless", Kind::Flag),
                     optional("log_lines", Kind::Limit),
                     optional("accept_changes", Kind::Text),
+                    optional("scene", Kind::Text),
+                    optional("input", Kind::Inputs),
                 ]
             }
         }
@@ -295,7 +304,7 @@ const fn about(verb: Verb) -> &'static str {
         Verb::Validate => "Whether a document compiles, and where it does not.",
         Verb::CreateDocument => "Write a new document of one empty graph.",
         Verb::CreateScene => {
-            "Write a new scene whose only node is of the class given, for compose_scene to build on."
+            "Write a new scene for compose_scene to build on: one node of `class`, or with `inherits` in its place a scene inherited from that one."
         }
         Verb::EditDocument => {
             "Change a document by a batch of edits, all or none, from the revision it was read at. An edit that takes content away needs confirm; dry_run says what it would do. A new name reaches every document of the project: state those a dry run lists under followed in follows. What is still used cannot be taken away."
@@ -332,10 +341,10 @@ const fn about(verb: Verb) -> &'static str {
             "Write a handwritten .rs file under rust_modules/. Replacing one takes the revision it was read at and confirm. Nothing is compiled or run."
         }
         Verb::ReadSettings => {
-            "The name, main scene and input actions of project.godot, with their revision."
+            "The name, main scene, input actions, world capacity and layer names of project.godot, with their revision."
         }
         Verb::ChangeSettings => {
-            "Change the name, main scene, input actions or world capacity (limits: a number, or null for the default), as Project Settings does, from the revision they were read at. An action or limit not listed stays; new events take --allow-execute and --godot."
+            "Change the name, main scene, input actions, world capacity (limits: a number, or null for the default) or layer names (layers: {\"3d_physics\": {\"1\": \"world\", \"2\": null}}; also 2d_physics, 2d_render, 3d_render, 2d_navigation, 3d_navigation, avoidance), as Project Settings does, from the revision they were read at. What is not listed stays; new events take --allow-execute and --godot."
         }
         Verb::CreateProject => {
             "Write a new project in a new folder beside this one. Nothing is opened, run or trusted."
@@ -349,6 +358,15 @@ const fn about(verb: Verb) -> &'static str {
         }
         Verb::UndoScene => {
             "Take back the scene edits this session applied last, or with redo make them again. A scene that changed since is left as it is."
+        }
+        Verb::ReadImportOptions => {
+            "How the engine imports one file (the params of its .import record), with their revision and the pictures extracted from it."
+        }
+        Verb::ChangeImportOptions => {
+            "Set import options of a file and import it again with the engine, which takes --allow-execute, --godot and the trust of the project; dry_run writes nothing. A .glb keeps its textures inside with gltf/embedded_image_handling 2 or 3; pictures already extracted stay until deleted."
+        }
+        Verb::RunTests => {
+            "Build the project, then run the #[cfg(test)] tests of its handwritten rust_modules with Cargo; filter narrows them by name."
         }
         Verb::ReadDrafts => {
             "What editors have not saved of this project's documents. Read only: no draft is claimed or removed."

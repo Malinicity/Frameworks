@@ -27,6 +27,8 @@ pub(crate) enum At {
     State(SymbolId, u32),
     /// A state tree, for what no one state says.
     Tree(SymbolId),
+    /// A table and one of its rows, counted from one.
+    Row(SymbolId, u32),
 }
 
 impl Wrong {
@@ -293,6 +295,7 @@ pub fn content<'a>(source: impl Into<Written<'a>>) -> Result<Option<String>, &'s
         }
     };
     let numbered = numbered(symbols, rows).map_err(|wrong| wrong.why)?;
+    let numbered = crate::bound::baked(numbered, &[symbols]).map_err(|(_, why, _)| why)?;
     let mut held = written(&numbered, &BTreeMap::new()).map_err(|wrong| wrong.why)?;
     if held.bare {
         held.host = None;

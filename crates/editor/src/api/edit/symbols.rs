@@ -185,6 +185,11 @@ impl Batch<'_> {
             }
             ("signal", owner) => Refactor::CreateSignal { owner },
             ("table", Some(of)) => Refactor::CreateTable(of),
+            ("table", None) => {
+                return Err(refusal(
+                    "A table lists rows of a structure: name it in `owner`",
+                ));
+            }
             ("timeline", Some(class)) => Refactor::CreateTimeline(class),
             ("stated", Some(class)) => Refactor::Declare(class),
             ("construction", Some(class)) if name.is_none() => Refactor::Construct(class),

@@ -291,6 +291,7 @@ pub(in crate::studio) const ROWS: &[Row] = &[
     free("Tools.Scenes", C::Assets(Sort::Scenes)),
     free("Tools.Resources", C::Assets(Sort::Resources)),
     free("Tools.ResourceTools", C::ResourceTools),
+    free("Tools.ImportOptions", C::ImportOptions),
     free("Tools.SyncCatalog", C::SyncReference),
     free("Tools.UpdateMembers", C::UpdateMembers),
     free("Tools.Dependencies", C::Go(Go::Depends)),

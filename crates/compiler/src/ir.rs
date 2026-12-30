@@ -12,7 +12,9 @@ mod contents;
 mod program;
 
 pub use constant::Const;
-pub use contents::{Curved, Fed, Machine, Moment, Root, Table, Timeline, Told, Widget, WidgetCall};
+pub use contents::{
+    Curved, Declared, Fed, Machine, Moment, Root, Table, Timeline, Told, Widget, WidgetCall,
+};
 
 pub use program::{
     Case, Class, Enumeration, Field, Library, Member, Program, RuleNames, Saved, Shown, Signal,

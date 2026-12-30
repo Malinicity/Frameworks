@@ -8,6 +8,8 @@ pub mod texts;
 mod construct;
 mod contents;
 mod cross;
+#[cfg(debug_assertions)]
+mod drive;
 mod facade;
 mod functions;
 #[allow(unsafe_code)]
@@ -44,6 +46,11 @@ mod entry {
     #[gdextension]
     unsafe impl ExtensionLibrary for Game {
         // @init
+        #[cfg(debug_assertions)]
+        fn on_main_loop_frame() {
+            crate::drive::frame();
+        }
+
         fn on_stage_deinit(stage: InitStage) {
             if stage == InitStage::Scene {
                 // @forget

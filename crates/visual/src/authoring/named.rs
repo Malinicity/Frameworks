@@ -4,15 +4,18 @@
 //! rename that cannot be followed is refused whole.
 
 pub mod across;
+mod carried;
 mod pins;
 pub mod uses;
 
+use super::bound_names::{self, Book};
 use super::plan::Draft;
 use super::{Authoring, Plan, StructureError};
 use crate::graph::{GraphError, Literal, SymbolId};
 use crate::semantic::relations::{
-    CALLER_PORT, CalculationRole, Calculations, Names, RELATIONS, SOURCE_PORT, Subject,
-    TARGET_PORT, caller_form, functions_named,
+    APPLY_PORT, CALLER_PORT, CalculationRole, Calculations, CellPart, Names, RELATIONS,
+    SOURCE_PORT, SOURCE_TAG_PORT, Subject, TARGET_PORT, TARGET_TAG_PORT, caller_form,
+    functions_named,
 };
 use crate::semantic::{Content, Held, Port, RowKind, RowRef, Symbols, Table};
 
@@ -112,8 +115,12 @@ impl Authoring {
             return Some((Subject::Class, &class.name));
         }
         if let Some(content) = symbols.content(id) {
-            let dialogue = matches!(content.what, Held::Dialogue(_));
-            return dialogue.then_some((Subject::Dialogue, &*content.name));
+            let subject = match &content.what {
+                Held::Dialogue(_) => Subject::Dialogue,
+                Held::Table(table) if table.source.is_here() => Subject::Cell(CellPart::Table),
+                _ => return None,
+            };
+            return Some((subject, &*content.name));
         }
         let function = symbols.function(id).filter(|held| held.owner.is_none())?;
         Some((Subject::Function, self.name(function.graph)?))
@@ -122,6 +129,9 @@ impl Authoring {
     /// Whether the document declares something that cells would call `name`.
     pub fn declares_called(&self, subject: Subject<'_>, name: &str) -> bool {
         let symbols = &self.symbols;
+        if let Subject::Cell(part) = subject {
+            return Book::of(symbols).declares(part, name);
+        }
         let classes = symbols.classes.iter().map(|held| held.id);
         let contents = symbols.contents.iter().map(|held| held.id);
         let functions = symbols.functions.iter().map(|held| held.id);
@@ -133,7 +143,26 @@ impl Authoring {
     /// another name. Refused as no change when nothing here names it.
     pub fn plan_renamed(&self, renaming: &Renaming<'_>) -> Result<Plan, StructureError> {
         let mut draft = self.draft();
-        if let Subject::Row(table) = renaming.subject {
+        self.say_renamed(&mut draft, renaming)?;
+        if self.says_the_same(&draft) {
+            return Err(GraphError::NoChange.into());
+        }
+        self.consequences(draft)
+    }
+
+    fn says_the_same(&self, draft: &Draft) -> bool {
+        draft.symbols.contents == self.symbols.contents
+            && draft.symbols.functions == self.symbols.functions
+            && draft.rewrites.is_empty()
+    }
+
+    /// Say the new name everywhere `draft` says the old one.
+    fn say_renamed(
+        &self,
+        draft: &mut Draft,
+        renaming: &Renaming<'_>,
+    ) -> Result<(), StructureError> {
+        if let Some(table) = renaming.subject.rows_of() {
             let kind = RowKind::of(table);
             for content in &mut draft.symbols.contents {
                 content.what.visit_rows(|held, row| {
@@ -143,14 +172,7 @@ impl Authoring {
                 });
             }
         }
-        self.follow_renamed(&mut draft, renaming)?;
-        if draft.symbols.contents == self.symbols.contents
-            && draft.symbols.functions == self.symbols.functions
-            && draft.rewrites.is_empty()
-        {
-            return Err(GraphError::NoChange.into());
-        }
-        self.consequences(draft)
+        self.follow_renamed(draft, renaming)
     }
 
     /// Follow the new name in the cells, and for a row in the pins and ports too.
@@ -160,7 +182,10 @@ impl Authoring {
         renaming: &Renaming<'_>,
     ) -> Result<(), StructureError> {
         follow_cells(&self.symbols, &mut draft.symbols.contents, renaming);
-        if let Subject::Row(table) = renaming.subject {
+        if let Some(part) = renaming.subject.cell() {
+            bound_names::rename(&mut draft.symbols, part, renaming.old, renaming.new);
+        }
+        if let Some(table) = renaming.subject.rows_of() {
             self.follow_pins(draft, table, (renaming.old, renaming.new))?;
             self.follow_ports(&mut draft.symbols, table, renaming);
         }
@@ -168,7 +193,8 @@ impl Authoring {
     }
 
     /// Rename the inputs of calculations that read the row, and the outputs of
-    /// executions that write the attribute. A name already taken refuses the draft.
+    /// executions that write the attribute or apply the effect. A name already
+    /// taken refuses the draft.
     fn follow_ports(&self, symbols: &mut Symbols, table: &str, renaming: &Renaming<'_>) {
         let Renaming { old, new, .. } = *renaming;
         let port = |prefix: &str, name: &str| [prefix, name].concat();
@@ -177,11 +203,23 @@ impl Authoring {
                 .into_iter()
                 .map(|prefix| (port(prefix, old), port(prefix, new)))
                 .collect::<Vec<_>>(),
-            "Tag" => Vec::from([(
-                port(CALLER_PORT, &caller_form(old)),
-                port(CALLER_PORT, &caller_form(new)),
-            )]),
+            "Tag" => [CALLER_PORT, SOURCE_TAG_PORT, TARGET_TAG_PORT]
+                .into_iter()
+                .map(|prefix| {
+                    let was = port(prefix, &caller_form(old));
+                    (was, port(prefix, &caller_form(new)))
+                })
+                .collect(),
+            "Effect" => Vec::new(),
             _ => return,
+        };
+        let written = match table {
+            "Attribute" => Some((String::from(old), String::from(new))),
+            "Effect" => {
+                let was = port(APPLY_PORT, &caller_form(old));
+                Some((was, port(APPLY_PORT, &caller_form(new))))
+            }
+            _ => None,
         };
         let own = functions_named(&self.symbols);
         for function in &mut symbols.functions {
@@ -199,8 +237,8 @@ impl Authoring {
             for (was, now) in &reads {
                 follow_port(&mut function.inputs, was, now);
             }
-            if executes && table == "Attribute" {
-                follow_port(&mut function.outputs, old, new);
+            if executes && let Some((was, now)) = &written {
+                follow_port(&mut function.outputs, was, now);
             }
         }
     }

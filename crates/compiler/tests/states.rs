@@ -8,6 +8,8 @@ use visual::semantic::{
     Then, TreeNeed, TreeRule, TreeState, TreeTask, TreeValue, TreeVariable, TreeWhen,
 };
 
+#[path = "cases/bound.rs"]
+mod bound;
 #[path = "cases/choices.rs"]
 mod choices;
 #[path = "cases/entry.rs"]
@@ -187,6 +189,7 @@ fn chest() -> StateTree {
 /// Places round a foe: seen from it, with room, a way there and nearer to it.
 fn flank() -> Result<Query, &'static str> {
     let mut query = Query {
+        bound: Vec::new(),
         targets: "foes".into(),
         mask: 2,
         generator: QueryGenerator::of("cone").map_err(|_| "cone")?,
@@ -217,6 +220,7 @@ fn flank() -> Result<Query, &'static str> {
 /// Places round a foe in a flat world: seen, with room and a way, nearest first.
 fn surround() -> Result<Query, &'static str> {
     let mut query = Query {
+        bound: Vec::new(),
         volume: false,
         targets: "foes".into(),
         mask: 2,
@@ -649,6 +653,7 @@ fn a_query_asks_for_its_targets_only_when_something_reads_them() -> Outcome {
         group.map(str::to_owned).ok_or("no group is written")
     };
     let mut query = Query {
+        bound: Vec::new(),
         tests: vec![QueryTest::new(Measure::Free)],
         ..Query::default()
     };

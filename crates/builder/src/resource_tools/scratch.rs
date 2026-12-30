@@ -306,6 +306,7 @@ fn follow(
             }
         }
         read.optional(project, scratch, &[&next, ".uid"].concat())?;
+        waiting.extend(models::pictures(project, &next, &bytes)?);
     }
     Ok(())
 }
@@ -361,5 +362,6 @@ fn extended(
 }
 
 mod buses;
+mod models;
 #[cfg(test)]
 pub(super) mod tests;

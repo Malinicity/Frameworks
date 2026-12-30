@@ -23,4 +23,5 @@ mod support;
 mod terms;
 mod trace;
 mod values;
+mod weak;
 mod widgets;

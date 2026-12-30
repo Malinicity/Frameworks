@@ -9,7 +9,7 @@ use crate::studio::build::place::{place, placed};
 use crate::studio::build::project::Folder;
 use crate::studio::build::target::flags;
 use crate::studio::build::{Level, Line, Msg, Target, summary};
-use crate::studio::contents::{self, TalkMsg, TreeMsg};
+use crate::studio::contents::{self, RowMsg, RowPart, TalkMsg, TreeMsg};
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::reference::tests::{class, entry, method, plain};
 use crate::studio::reference::{self, Reading, Shared};
@@ -289,6 +289,36 @@ fn a_beat_the_build_refuses_leads_to_its_own_dialogue_and_beat() -> Outcome {
     drop(studio.update(Message::Build(Msg::Goto(target))));
     assert_eq!(studio.contents.talk.shown, None);
     assert_eq!(studio.status, "That beat is gone");
+    Ok(())
+}
+
+#[test]
+fn a_row_the_build_refuses_is_named() -> Outcome {
+    let mut studio = studio()?;
+    drop(studio.shown(""));
+    studio.follow_declarations();
+    drop(studio.update(Message::Declare(Act::Create(NewSymbol::Rules))));
+    for (table, name) in [("Attribute", "Health"), ("Change", "Strike")] {
+        let symbols = studio.authoring().ok_or("no document")?.symbols();
+        let found = symbols.contents.iter().find(|content| {
+            let of = content.table().and_then(|held| symbols.structure(held.of));
+            of.is_some_and(|held| &*held.name == table)
+        });
+        let found = found.ok_or("no such table")?.id;
+        drop(studio.update(Message::Declare(Act::Select(found))));
+        for message in [
+            RowMsg::Add,
+            RowMsg::Type(RowPart::Name, String::from(name)),
+            RowMsg::Commit(RowPart::Name),
+        ] {
+            drop(studio.update(Message::Content(contents::Msg::Rows(message))));
+        }
+    }
+    // The change is of no effect that a table has.
+    compiled(&mut studio)?;
+    let line = studio.build.lines.first().ok_or("nothing was said")?;
+    assert!(line.text.contains("FC0033"), "{}", line.text);
+    assert!(line.text.ends_with(" · Strike"), "{}", line.text);
     Ok(())
 }
 

@@ -232,6 +232,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Resource Picker…", Some(C::Assets(Sort::Resources))),
             G("Run Tool", Submenu::RunTool),
             A("Tool History…", Some(C::ResourceTools)),
+            A("Import Options…", Some(C::ImportOptions)),
             A("Sync Project Catalog", Some(C::SyncReference)),
             A("Update Engine Members", Some(C::UpdateMembers)),
             A("Dependency Inspector…", Some(C::Go(Go::Depends))),

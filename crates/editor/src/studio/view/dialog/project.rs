@@ -1,5 +1,7 @@
-//! Project Settings: the name, the main scene, the input map and the world
-//! capacity of the open project.
+//! Project Settings: the name, the main scene, the input map, the layer names
+//! and the world capacity of the open project.
+
+mod layers;
 
 use super::{WIDE, answers, card, category, closes, field, file, primary, secondary};
 use crate::studio::Message;
@@ -221,7 +223,10 @@ pub(super) fn project(form: &Form) -> Element<'_, Message> {
     ]
     .spacing(12);
     if ready {
-        body = body.push(input_map(form)).push(capacity(form));
+        body = body
+            .push(input_map(form))
+            .push(layers::layer_names(form))
+            .push(capacity(form));
     }
     if let Some(error) = form.error() {
         body = body.push(text(error).size(12).color(theme::colors().red));

@@ -46,6 +46,10 @@ pub(crate) struct Plan {
     /// How many of the last lines the game prints are answered; the usual
     /// number when it is not said.
     pub(crate) lines: Option<usize>,
+    /// The scene the game starts instead of its main one.
+    pub(crate) scene: Option<String>,
+    /// The argument of the actions the game is driven with.
+    pub(crate) input: Option<String>,
 }
 
 /// One time the game stopped.
@@ -158,7 +162,7 @@ impl Ready {
     /// Start the game under a session of its own, do what `plan` says within
     /// `limit`, and end it.
     pub(crate) fn play(
-        self,
+        mut self,
         plan: &Plan,
         limit: Duration,
         cancel: &AtomicBool,
@@ -176,6 +180,11 @@ impl Ready {
                 unmapped,
                 log: Printout::default(),
             });
+        }
+        let arguments = &mut self.launch.arguments;
+        arguments.extend(plan.scene.iter().map(Into::into));
+        if let Some(input) = &plan.input {
+            arguments.extend(["--".into(), input.into()]);
         }
         let deadline = Instant::now() + limit;
         let done = AtomicBool::new(false);

@@ -8,16 +8,17 @@ use super::symbols::identity;
 use super::{admit, reserve};
 use crate::graph::{Float, Trigger, Watched};
 use crate::semantic::{
-    Check, Content, Held, MAX_STATE_RULES, MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES,
-    MAX_TREE_VARIABLES, PRIORITIES, REMOVED, StateTree, Symbols, TagAsk, TagGroup, TreeLink,
-    TreeNeed, TreePick, TreeRule, TreeScore, TreeState, TreeTask, TreeValue, TreeVariable,
-    TreeWhen, Weight,
+    Amount, CellRef, Check, Compare, Content, GameTask, Held, MAX_STATE_COMPARES, MAX_STATE_RULES,
+    MAX_STATE_TAGS, MAX_STATE_TASKS, MAX_STATES, MAX_TASK_VALUES, MAX_TREE_VARIABLES, PRIORITIES,
+    REMOVED, StateTree, Symbols, TagAsk, TagGroup, TreeCompare, TreeLink, TreeNeed, TreePick,
+    TreeRule, TreeScore, TreeState, TreeTask, TreeValue, TreeVariable, TreeWhen, Weight,
 };
 
 pub(super) fn state_tree(
     mut head: Line<'_>,
     lines: &mut Lines<'_>,
     symbols: &mut Symbols,
+    binds: bool,
 ) -> Result<(), FormatError> {
     let id = identity(&mut head)?;
     let name = head.text()?.into_boxed_str();
@@ -58,7 +59,7 @@ pub(super) fn state_tree(
         } else {
             let misplaced = line.fail(Problem::Malformed);
             let state = held.states.last_mut().ok_or(misplaced)?;
-            part(word, &mut line, state)?;
+            part(word, &mut line, state, binds)?;
         }
         line.finish()?;
     }
@@ -150,13 +151,83 @@ fn place(word: &str) -> Option<u16> {
     }
 }
 
-fn seconds(line: &mut Line<'_>) -> Result<Float, FormatError> {
-    let held = line.parse()?;
-    Float::new(held).ok_or(line.fail(Problem::Malformed))
+/// The number `word` says, or the table cell it is read from.
+fn said(line: &Line<'_>, word: &str, binds: bool) -> Result<Amount, FormatError> {
+    let held = if word.starts_with('@') {
+        CellRef::of(word).filter(|_| binds).map(Amount::Cell)
+    } else {
+        let number = word.parse().ok().and_then(Float::new);
+        number.map(Amount::Fixed)
+    };
+    held.ok_or(line.fail(Problem::Malformed))
+}
+
+fn amount(line: &mut Line<'_>, binds: bool) -> Result<Amount, FormatError> {
+    let word = line.word()?;
+    said(line, word, binds)
+}
+
+/// The name of a game task, then the values it is told with.
+fn game(line: &mut Line<'_>, binds: bool) -> Result<GameTask, FormatError> {
+    let name = line.text()?.into();
+    let mut values = Vec::new();
+    while !line.is_done() {
+        if !binds {
+            return Err(line.fail(Problem::Malformed));
+        }
+        admit(line, values.len(), MAX_TASK_VALUES)?;
+        reserve(&mut values, line.number())?;
+        values.push(amount(line, binds)?);
+    }
+    Ok(GameTask { name, values })
+}
+
+/// `needs <variable> <number>` is the first condition as it was always said;
+/// `needs [or] <variable> <comparison> <value>` is every other one.
+fn need(line: &mut Line<'_>, state: &mut TreeState, binds: bool) -> Result<(), FormatError> {
+    let mut word = line.word()?;
+    let or = word == "or";
+    if or {
+        word = line.word()?;
+    }
+    let variable = place(word).ok_or(line.fail(Problem::Malformed))?;
+    let mut word = line.word()?;
+    let op = Compare::of(word);
+    if op.is_some() {
+        word = line.word()?;
+    }
+    let value = said(line, word, binds)?;
+    let first = !or && op.is_none() && state.needs.is_none() && state.compares.is_empty();
+    match value {
+        Amount::Fixed(at_least) if first => {
+            state.needs = Some(TreeNeed { variable, at_least });
+        }
+        value if binds => {
+            admit(line, state.compares.len(), MAX_STATE_COMPARES)?;
+            reserve(&mut state.compares, line.number())?;
+            let op = match op {
+                Some(op) => op,
+                None => Compare::AtLeast,
+            };
+            state.compares.push(TreeCompare {
+                or,
+                variable,
+                op,
+                value,
+            });
+        }
+        _ => return Err(line.fail(Problem::Malformed)),
+    }
+    Ok(())
 }
 
 /// One line of what the last state holds.
-fn part(word: &str, line: &mut Line<'_>, state: &mut TreeState) -> Result<(), FormatError> {
+fn part(
+    word: &str,
+    line: &mut Line<'_>,
+    state: &mut TreeState,
+    binds: bool,
+) -> Result<(), FormatError> {
     match word {
         "requires" if state.requires.len() < MAX_STATE_TAGS => {
             state.requires.push(line.text()?.into());
@@ -178,12 +249,7 @@ fn part(word: &str, line: &mut Line<'_>, state: &mut TreeState) -> Result<(), Fo
             state.matching = asked.ok_or(line.fail(Problem::Malformed))?;
         }
         "asks" if state.asks == Check::Always => state.asks = check(line)?,
-        "needs" if state.needs.is_none() => {
-            state.needs = Some(TreeNeed {
-                variable: index(line)?,
-                at_least: number(line)?,
-            });
-        }
+        "needs" => need(line, state, binds)?,
         "pick" if state.pick == TreePick::Ordered => {
             state.pick = match line.word()? {
                 "highest" => TreePick::Highest,
@@ -225,7 +291,10 @@ fn part(word: &str, line: &mut Line<'_>, state: &mut TreeState) -> Result<(), Fo
             admit(line, state.tasks.len(), MAX_STATE_TASKS)?;
             reserve(&mut state.tasks, line.number())?;
             let task = match word {
-                "wait" => TreeTask::Wait(seconds(line)?),
+                "wait" => match amount(line, binds)? {
+                    Amount::Fixed(seconds) => TreeTask::Wait(seconds),
+                    Amount::Cell(cell) => TreeTask::WaitFor(cell),
+                },
                 "do" => TreeTask::Do(act(line)?),
                 "talk" => TreeTask::Talk(dialogue::target(line)?),
                 "query" => {
@@ -257,7 +326,7 @@ fn part(word: &str, line: &mut Line<'_>, state: &mut TreeState) -> Result<(), Fo
                         value: number(line)?,
                     }
                 }
-                _ => TreeTask::Game(line.text()?.into()),
+                _ => TreeTask::Game(game(line, binds)?),
             };
             state.tasks.push(task);
         }
@@ -273,7 +342,10 @@ fn part(word: &str, line: &mut Line<'_>, state: &mut TreeState) -> Result<(), Fo
             reserve(&mut state.rules, line.number())?;
             let when = match line.word()? {
                 "tick" => TreeWhen::Tick,
-                "after" => TreeWhen::After(seconds(line)?),
+                "after" => match amount(line, binds)? {
+                    Amount::Fixed(seconds) => TreeWhen::After(seconds),
+                    Amount::Cell(cell) => TreeWhen::AfterCell(cell),
+                },
                 "event" => TreeWhen::Event(line.text()?.into()),
                 "succeeded" => TreeWhen::Succeeded,
                 "failed" => TreeWhen::Failed,

@@ -263,6 +263,7 @@ pub(super) const SCENE_EDITS: &[(&str, &[Param])] = &[
     ("remove_node", &[PLACE]),
     ("rename_node", &[PLACE, NAME]),
     ("reparent_node", &[PLACE, PARENT]),
+    ("change_class", &[PLACE, needed("class", Kind::Text)]),
     ("reorder_node", &[PLACE, needed("index", Kind::Count)]),
     (
         "transform_2d",
@@ -289,9 +290,30 @@ pub(super) const SCENE_EDITS: &[(&str, &[Param])] = &[
     ),
     ("reset_property", &[PLACE, PROPERTY]),
     ("make_unique", &[PLACE, PROPERTY]),
+    ("make_local", &[PLACE]),
+    ("copy_animations", &[needed("from", Kind::Text), PLACE]),
+    (
+        "rename_animation",
+        &[
+            PLACE,
+            needed("animation", Kind::Text),
+            needed("name", Kind::Text),
+        ],
+    ),
     (
         "copy_property",
         &[needed("from", Kind::Text), PLACE, PROPERTY],
     ),
     ("set_cells", &[PLACE, needed("cells", Kind::Cells)]),
+    (
+        "key_animation",
+        &[
+            PLACE,
+            needed("clip", Kind::Text),
+            needed("length", Kind::Decimal),
+            optional("loop", Kind::Text),
+            needed("tracks", Kind::Any),
+        ],
+    ),
+    ("bake_navigation", &[PLACE, optional("outline", Kind::Any)]),
 ];

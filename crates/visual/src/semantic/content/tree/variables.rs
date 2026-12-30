@@ -260,6 +260,9 @@ impl StateTree {
             }
             if place {
                 state.needs = state.needs.filter(|need| usize::from(need.variable) != at);
+                state
+                    .compares
+                    .retain(|held| usize::from(held.variable) != at);
             }
             if !written {
                 state.keep_tasks(|task| {
@@ -321,12 +324,16 @@ impl StateTree {
             if let Some(need) = &mut state.needs {
                 need.variable = closed_up(need.variable, gone);
             }
+            for held in &mut state.compares {
+                held.variable = closed_up(held.variable, gone);
+            }
             for task in &mut state.tasks {
                 match task {
                     TreeTask::Aim { target, .. } => *target = closed_up(*target, gone),
                     TreeTask::Write { variable, .. } => *variable = closed_up(*variable, gone),
                     TreeTask::Query(_, Some(into)) => *into = closed_up(*into, gone),
                     TreeTask::Wait(_)
+                    | TreeTask::WaitFor(_)
                     | TreeTask::Game(_)
                     | TreeTask::Do(_)
                     | TreeTask::Talk(_)
@@ -366,6 +373,7 @@ impl StateTree {
                 let ours = |link: &TreeLink| link.uses.iter().all(|held| fits(held.of, |_| true));
                 state.runs.as_ref().is_none_or(ours)
                     && state.needs.is_none_or(|need| needed(need.variable))
+                    && state.compares.iter().all(|held| needed(held.variable))
                     && match state.score {
                         TreeScore::Variable(variable) => number(variable),
                         TreeScore::None | TreeScore::Attribute(_) => true,

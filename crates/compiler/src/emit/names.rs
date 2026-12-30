@@ -5,12 +5,14 @@
 //! declaration, so that two declarations never share a name and a rename in
 //! the document changes text but never meaning.
 
+use super::words::{HIDDEN, PATHS, apart, camel, raw, snake};
 use crate::ir::{Class, Function, LocalId, Program, Qual, Reach, Role, SignalId};
+use crate::native::ENGINE;
 use visual::semantic::NativeSort;
 
 /// Words Rust reads as syntax in edition 2024, strict and reserved. A name the
 /// author chose that is one of them gets a trailing underscore.
-const KEYWORDS: [&str; 52] = [
+pub(super) const KEYWORDS: [&str; 52] = [
     "Self", "abstract", "as", "async", "await", "become", "box", "break", "const", "continue",
     "crate", "do", "dyn", "else", "enum", "extern", "false", "final", "fn", "for", "gen", "if",
     "impl", "in", "let", "loop", "macro", "match", "mod", "move", "mut", "override", "priv", "pub",
@@ -49,65 +51,36 @@ pub(super) fn plain(name: &str) -> String {
     out
 }
 
-/// The words of `name`: its runs of letters and digits.
-fn words(name: &str) -> impl Iterator<Item = &str> {
-    name.split(|character: char| !character.is_ascii_alphanumeric())
-        .filter(|word| !word.is_empty())
-}
-
-/// `name` as the words of an UpperCamelCase type or variant name. One that
-/// would not start with a letter gets an `N` first.
-fn camel(name: &str) -> String {
-    let mut out = String::new();
-    for word in words(name) {
-        let mut characters = word.chars();
-        if let Some(first) = characters.next() {
-            out.push(first.to_ascii_uppercase());
-            out.push_str(characters.as_str());
-        }
-    }
-    if !out.starts_with(|first: char| first.is_ascii_alphabetic()) {
-        out.insert(0, 'N');
-    }
-    out
-}
-
-/// `name` as snake_case words, split where a lower case letter or a digit is
-/// followed by an upper case one. One that would not start with a letter
-/// gets an `n` first.
-fn snake(name: &str) -> String {
-    let mut out = String::new();
-    for word in words(name) {
-        if !out.is_empty() {
-            out.push('_');
-        }
-        let mut before = ' ';
-        for character in word.chars() {
-            if character.is_ascii_uppercase()
-                && (before.is_ascii_lowercase() || before.is_ascii_digit())
-            {
-                out.push('_');
-            }
-            out.push(character.to_ascii_lowercase());
-            before = character;
-        }
-    }
-    if !out.starts_with(|first: char| first.is_ascii_alphabetic()) {
-        out.insert(0, 'n');
-    }
-    out
-}
-
 pub(super) struct Names<'p> {
     program: &'p Program,
     /// The files the stored values written out name.
     stored: std::cell::RefCell<std::collections::BTreeSet<String>>,
+    /// Whether what the documents declare is named as its author did, for
+    /// `crate::data`.
+    authored: bool,
 }
 
 impl<'p> Names<'p> {
     pub const fn new(program: &'p Program) -> Self {
         let stored = std::cell::RefCell::new(std::collections::BTreeSet::new());
-        Self { program, stored }
+        let authored = false;
+        Self {
+            program,
+            stored,
+            authored,
+        }
+    }
+
+    /// The names `crate::data` gives what the documents declare.
+    pub(super) const fn authored(program: &'p Program) -> Self {
+        let mut names = Self::new(program);
+        names.authored = true;
+        names
+    }
+
+    /// The engine declares nothing of `crate::data`.
+    const fn is_authored(&self, id: Qual) -> bool {
+        self.authored && id.document != ENGINE
     }
 
     pub(super) fn names_file(&self, path: &str) {
@@ -152,21 +125,35 @@ impl<'p> Names<'p> {
 
     pub fn structure(&self, id: Qual) -> String {
         let name = self.program.structure(id).map(|item| item.name.as_str());
+        if self.is_authored(id) {
+            return apart(camel(text(name)), &HIDDEN);
+        }
         self.camel_named(text(name), id)
     }
 
     pub fn enumeration(&self, id: Qual) -> String {
         let name = self.program.enumeration(id).map(|item| item.name.as_str());
+        if self.is_authored(id) {
+            return apart(camel(text(name)), &HIDDEN);
+        }
         self.camel_named(text(name), id)
     }
 
     /// The names by which another module reaches a declared type or class.
     pub fn structure_path(&self, id: Qual) -> String {
-        ["crate::types::", &self.structure(id)].concat()
+        [self.types(id), &self.structure(id)].concat()
     }
 
     pub fn enumeration_path(&self, id: Qual) -> String {
-        ["crate::types::", &self.enumeration(id)].concat()
+        [self.types(id), &self.enumeration(id)].concat()
+    }
+
+    const fn types(&self, id: Qual) -> &'static str {
+        if self.is_authored(id) {
+            "crate::data::"
+        } else {
+            "crate::types::"
+        }
     }
 
     pub fn class_path(&self, id: Qual) -> String {
@@ -222,6 +209,9 @@ impl<'p> Names<'p> {
         let found = self.program.structure(owner);
         let found = found.and_then(|item| item.fields.iter().find(|held| held.id == field));
         let mut out = snake(text(found.map(|held| held.name.as_str())));
+        if self.is_authored(owner) {
+            return raw(apart(out, &PATHS));
+        }
         out.push('_');
         out.push_str(&field.number().to_string());
         out
@@ -231,6 +221,9 @@ impl<'p> Names<'p> {
         let found = self.program.enumeration(owner);
         let found = found.and_then(|item| item.cases.iter().find(|held| held.id == case));
         let mut out = camel(text(found.map(|held| held.name.as_str())));
+        if self.is_authored(owner) {
+            return apart(out, &PATHS);
+        }
         if out.ends_with(|last: char| last.is_ascii_digit()) {
             out.push('_');
         }

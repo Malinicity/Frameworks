@@ -50,6 +50,21 @@ fn a_scene_is_composed_only_in_the_case_the_disk_spells_it() -> Made<()> {
     Ok(())
 }
 
+/// The engine has no class of a library that is not yet installed, so the
+/// refusal says how one gets there.
+#[test]
+fn a_class_the_engine_has_not_yet_says_to_publish() {
+    let refused = Refusal::UnknownClass {
+        class: "AbilitySystemComponent".into(),
+    };
+    let told = refused.to_string();
+    assert_eq!(
+        told,
+        "No node can be made of AbilitySystemComponent; a class of the game, of Frameworks \
+         or of an extension is there once the project is published"
+    );
+}
+
 /// Windows finds a file by any case; an exported game does not.
 #[test]
 fn a_file_is_admitted_only_in_the_case_the_disk_spells_it() -> Made<()> {

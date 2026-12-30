@@ -41,9 +41,11 @@ impl Studio {
         let rows = self.project_rows();
         let names = |kind| rows.rows(kind).map(|(_, name)| name).collect::<Vec<_>>();
         let (attributes, tags) = (names(RowKind::Attribute), names(RowKind::Tag));
+        let effects = names(RowKind::Effect);
         let ports = PortRows {
             attributes: &attributes,
             tags: &tags,
+            effects: &effects,
         };
         let documents = self.project_documents().into_iter();
         let functions: Vec<_> = documents

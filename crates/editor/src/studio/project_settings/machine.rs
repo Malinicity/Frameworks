@@ -1,8 +1,8 @@
 //! Project Settings as the machine interface reads and changes them.
 
-use super::{Choice, UNNAMED, changed, composed, limited, read, write};
+use super::{Choice, UNNAMED, changed, composed, layered, limited, read, write};
 use crate::storage::Base;
-use builder::{InputAction, Writer};
+use builder::{InputAction, LayerChange, LayerNames, Writer};
 use compiler::WorldLimit;
 use std::path::Path;
 
@@ -15,6 +15,8 @@ pub(crate) struct Shown {
     pub(crate) actions: Vec<InputAction>,
     /// The chosen capacities of the world, as the file writes them.
     pub(crate) limits: Vec<(WorldLimit, String)>,
+    /// The layers that have a name.
+    pub(crate) layers: LayerNames,
 }
 
 pub(crate) fn shown_settings(root: &Path) -> Result<Shown, String> {
@@ -30,6 +32,7 @@ pub(crate) fn shown_settings(root: &Path) -> Result<Shown, String> {
         name: held.name,
         actions: held.actions,
         limits: held.limits.into_iter().collect(),
+        layers: held.layers,
     })
 }
 
@@ -47,6 +50,8 @@ pub(crate) struct Asked<'a> {
     pub(crate) main_scene: Option<Option<&'a str>>,
     /// The whole input map as it is to be.
     pub(crate) input: Option<Vec<InputAction>>,
+    /// The layers to name; one not listed stays.
+    pub(crate) layers: Vec<LayerChange>,
 }
 
 /// What the dialog writes, from the file at `expected`. Whether anything
@@ -83,6 +88,7 @@ pub(crate) fn change_settings(
     let made = changed(&held, name, &scene).map_err(Kept::Failed)?;
     // A capacity outside its range is a refusal, not a failure to write.
     let made = limited(&held, made, limits).map_err(Kept::Refused)?;
+    let made = layered(&held, made, &asked.layers).map_err(Kept::Refused)?;
     let input = (actions != held.actions).then_some(actions.as_slice());
     if made.is_none() && input.is_none() {
         return Ok(false);

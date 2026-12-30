@@ -1,0 +1,261 @@
+//! Carrying an instanced asset inside the scene, as the engine's Make Local followed by Make
+//! Unique (Recursive): the nodes of the instance become nodes of this scene, and every resource
+//! they use is kept inside it, so that the scene no longer needs the files they were imported
+//! from. Scripts stay references.
+
+use super::act::{placeable, text};
+use super::{Scene, Stop, refuse};
+use godot::classes::image::Format;
+use godot::classes::portable_compressed_texture_2d::CompressionMode;
+use godot::classes::{
+    FileAccess, Image, ImageTexture, Node, PackedScene, PortableCompressedTexture2D, Resource,
+    Script, Texture2D,
+};
+use godot::prelude::*;
+use godot::register::info::PropertyUsageFlags;
+
+/// The file a resource is of or inside, empty for one that is of none.
+fn file_of(resource: &Gd<Resource>) -> String {
+    let path = resource.get_path().to_string();
+    path.split_once("::")
+        .map_or(path.clone(), |(file, _)| file.to_owned())
+}
+
+/// Whether the engine made what is in `file` from a source it imports.
+fn imported(file: &str) -> bool {
+    file.starts_with("res://.godot/") || FileAccess::file_exists(&[file, ".import"].concat())
+}
+
+/// The pixels of a texture as a scene is to hold them: compressed without loss, or as they are
+/// where the graphics card reads them compressed already or a channel has more than eight bits.
+fn pixels(image: &Gd<Image>) -> Option<Gd<Texture2D>> {
+    let format = image.get_format();
+    let eight = [Format::L8, Format::LA8, Format::RGB8, Format::RGBA8].contains(&format);
+    if !eight {
+        return ImageTexture::create_from_image(image).map(Gd::upcast);
+    }
+    let mut made = PortableCompressedTexture2D::new_gd();
+    made.create_from_image(image, CompressionMode::LOSSLESS);
+    (made.get_width() > 0).then(|| made.upcast())
+}
+
+/// What was already carried inside: each resource beside what stands for it in the scene.
+pub(super) struct Carried<'s> {
+    scene: &'s str,
+    held: Vec<(Gd<Resource>, Gd<Resource>)>,
+}
+
+impl<'s> Carried<'s> {
+    /// Nothing carried yet into the scene saved as `scene`.
+    pub(super) fn into_scene(scene: &'s str) -> Self {
+        Self {
+            scene,
+            held: Vec::new(),
+        }
+    }
+
+    /// The names of what an object writes to its file.
+    fn written(object: &Variant) -> Vec<String> {
+        let list = object.call("get_property_list", &[]);
+        let size = list.call("size", &[]).try_to::<i64>();
+        let stored = PropertyUsageFlags::STORAGE.ord() as i64;
+        (0..size.into_iter().sum::<i64>())
+            .filter_map(|index| {
+                let item = list.call("get", &[index.to_variant()]);
+                let usage = item.call("get", &["usage".to_variant()]);
+                let usage = usage.try_to::<i64>().ok()?;
+                (usage & stored != 0).then(|| {
+                    item.call("get", &["name".to_variant()])
+                        .stringify()
+                        .to_string()
+                })
+            })
+            .collect()
+    }
+
+    /// Keep inside the scene everything an object writes.
+    fn properties(&mut self, object: &Variant) -> Result<(), Stop> {
+        for name in Self::written(object) {
+            let name = name.to_variant();
+            let value = object.call("get", std::slice::from_ref(&name));
+            if let Some(local) = self.value(&value)? {
+                object.call("set", &[name, local]);
+            }
+        }
+        Ok(())
+    }
+
+    /// What takes the place of `value`, when something in it is of a file.
+    fn value(&mut self, value: &Variant) -> Result<Option<Variant>, Stop> {
+        match value.get_type() {
+            VariantType::OBJECT => {
+                let Ok(resource) = value.try_to::<Gd<Resource>>() else {
+                    return Ok(None);
+                };
+                let local = self.resource(&resource)?;
+                Ok((local != resource).then(|| local.to_variant()))
+            }
+            VariantType::ARRAY => {
+                let size = value.call("size", &[]).try_to::<i64>();
+                let keys = (0..size.into_iter().sum::<i64>()).map(|index| index.to_variant());
+                self.items(value, keys.collect())
+            }
+            VariantType::DICTIONARY => {
+                let keys = value.call("keys", &[]);
+                let size = keys.call("size", &[]).try_to::<i64>();
+                let keys = (0..size.into_iter().sum::<i64>())
+                    .map(|index| keys.call("get", &[index.to_variant()]));
+                self.items(value, keys.collect())
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// A copy of a list or a dictionary with its items replaced: the one read may belong to
+    /// the resource of the file.
+    fn items(&mut self, held: &Variant, keys: Vec<Variant>) -> Result<Option<Variant>, Stop> {
+        let mut copy = None;
+        for key in keys {
+            let item = held.call("get", std::slice::from_ref(&key));
+            if let Some(local) = self.value(&item)? {
+                let copy = copy.get_or_insert_with(|| held.call("duplicate", &[]));
+                copy.call("set", &[key, local]);
+            }
+        }
+        Ok(copy)
+    }
+
+    pub(super) fn resource(&mut self, held: &Gd<Resource>) -> Result<Gd<Resource>, Stop> {
+        let known = self
+            .held
+            .iter()
+            .find(|(from, local)| from == held || local == held);
+        if let Some((_, local)) = known {
+            return Ok(local.clone());
+        }
+        let file = file_of(held);
+        // Code and whole scenes are not carried; an imported one would keep its source needed.
+        if held.clone().try_cast::<Script>().is_ok()
+            || held.clone().try_cast::<PackedScene>().is_ok()
+        {
+            if imported(&file) {
+                return Err(refuse("imported", "path", &file));
+            }
+            return Ok(held.clone());
+        }
+        // A file of the project that nothing imported is the one home of its resource: a copy
+        // would be a second one. One inside another scene is written in this one either way.
+        let shared = !file.is_empty()
+            && file != self.scene
+            && !imported(&file)
+            && !held.get_path().to_string().contains("::");
+        if shared {
+            return Ok(held.clone());
+        }
+        let local = if file.is_empty() || file == self.scene {
+            held.clone()
+        } else {
+            self.copy(held, &file)?
+        };
+        self.held.push((held.clone(), local.clone()));
+        // A texture of pixels holds no other resource of a file.
+        if !local.is_class("ImageTexture") && !local.is_class("PortableCompressedTexture2D") {
+            self.properties(&local.to_variant())?;
+        }
+        Ok(local)
+    }
+
+    fn copy(&mut self, held: &Gd<Resource>, file: &str) -> Result<Gd<Resource>, Stop> {
+        let failed = |why: &str| Stop::Failed(["tool: ", file, why].concat());
+        let class = held.get_class().to_string();
+        // An imported texture names a file of the engine's cache: its pixels are what is kept,
+        // as are those of one embedded uncompressed. One that already holds them compressed is
+        // copied as it is.
+        if class.starts_with("Compressed") || class == "ImageTexture" {
+            let texture = held.clone().try_cast::<Texture2D>();
+            let texture = texture.map_err(|_| refuse("imported", "path", file))?;
+            let image = texture.get_image();
+            let image = image.ok_or_else(|| failed(" gives no image of its texture"))?;
+            let mut made =
+                pixels(&image).ok_or_else(|| failed(" holds a texture that cannot be kept"))?;
+            made.set_name(&texture.get_name());
+            return Ok(made.upcast());
+        }
+        held.duplicate_resource_ex()
+            .done_or_null()
+            .ok_or_else(|| failed(" cannot be copied"))
+    }
+}
+
+/// What a property gives another one: a resource from inside an imported file can only be
+/// named by the engine's cache, so the scene is given a copy of its own.
+pub(super) fn kept(scene: &Scene, value: Variant) -> Result<Variant, Stop> {
+    let resource = value.try_to::<Gd<Resource>>().ok();
+    let inside = resource.filter(|held| {
+        let path = held.get_path().to_string();
+        path.contains("::") && imported(&file_of(held))
+    });
+    match inside {
+        Some(held) => Ok(Carried::into_scene(&scene.path)
+            .resource(&held)?
+            .to_variant()),
+        None => Ok(value),
+    }
+}
+
+/// Every node under `node`, itself first.
+fn under(node: &Gd<Node>, into: &mut Vec<Gd<Node>>) {
+    into.push(node.clone());
+    for child in node.get_children().iter_shared() {
+        under(&child, into);
+    }
+}
+
+/// Make the nodes of an imported instance, and of the imported instances in it, nodes of the
+/// scene: they are then written whole instead of naming the file.
+fn localize(scene: &Scene, node: &Gd<Node>) {
+    let mut all = Vec::new();
+    under(node, &mut all);
+    for mut instance in all.clone() {
+        let file = instance.get_scene_file_path().to_string();
+        if instance != *node && !imported(&file) {
+            continue;
+        }
+        if file.is_empty() {
+            continue;
+        }
+        for child in &mut all {
+            if child.get_owner().as_ref() == Some(&instance) {
+                child.set_owner(&scene.root);
+            }
+        }
+        instance.set_scene_file_path("");
+    }
+}
+
+/// `["make_local", node]`.
+pub(super) fn make(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
+    let at = text(edit, 1)?;
+    let node = placeable(scene, &at)?;
+    let part = node.get_scene_file_path().to_string();
+    if part.is_empty() || node == scene.root {
+        return Err(refuse("not_a_scene", "scene", &at));
+    }
+    // The base says this node is an instance, and a scene that inherits it cannot unsay it.
+    if scene.inherited.contains(&node.instance_id().to_i64()) {
+        return Err(refuse("inherited", "node", &at));
+    }
+    localize(scene, &node);
+    let path = scene.path.clone();
+    let mut carried = Carried::into_scene(&path);
+    let mut all = Vec::new();
+    under(&node, &mut all);
+    for child in all {
+        // What an instance of a scene of the project holds stays that scene's.
+        if child == node || child.get_owner().as_ref() == Some(&scene.root) {
+            carried.properties(&child.to_variant())?;
+        }
+    }
+    scene.row(&at, "local", part, String::new());
+    Ok(())
+}

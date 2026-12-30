@@ -150,6 +150,17 @@ pub(super) fn kind(item: &VarDictionary) -> Kind {
 /// What `holder` keeps in a scene and may be set, but for its script, which would run code.
 pub(super) fn declared(holder: &Gd<Object>) -> Vec<(String, VarDictionary)> {
     let kept = PropertyUsageFlags::STORAGE.ord() | PropertyUsageFlags::CHECKABLE.ord();
+    of_usage(holder, kept)
+}
+
+/// What a track may move: what a scene keeps and what the Inspector only shows, as
+/// the `rotation` of a node is.
+pub(super) fn animatable(holder: &Gd<Object>) -> Vec<(String, VarDictionary)> {
+    let kept = PropertyUsageFlags::STORAGE.ord() | PropertyUsageFlags::EDITOR.ord();
+    of_usage(holder, kept)
+}
+
+fn of_usage(holder: &Gd<Object>, kept: u64) -> Vec<(String, VarDictionary)> {
     let fixed = PropertyUsageFlags::READ_ONLY.ord();
     holder
         .get_property_list()

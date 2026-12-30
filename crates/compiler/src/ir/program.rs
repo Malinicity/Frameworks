@@ -153,6 +153,10 @@ pub struct Program {
     pub saved: Vec<Saved>,
     pub enumerations: Vec<Enumeration>,
     pub tables: Vec<Table>,
+    /// Every table of the documents, for `crate::data`.
+    pub declared: Vec<super::Declared>,
+    /// Why `crate::data` cannot hold one of those tables.
+    pub unreadable: Option<String>,
     pub classes: Vec<Class>,
     /// The classes that are graphs of abilities: structs of the core's trait,
     /// not classes of the engine.
