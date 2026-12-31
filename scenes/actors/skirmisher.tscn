@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/actors/enemy.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/shared/visual_goblin_slinger.tscn" id="2_5aqj1"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/projectile_rock.tscn" id="3_7buou"]
+
+[ext_resource type="PackedScene" path="res://scenes/prefabs/impact_rock.tscn" id="4_rock"]
+
+[node name="Skirmisher" instance=ExtResource("1")]
+
+[node name="Model" parent="Visual" index="0" instance=ExtResource("2_5aqj1")]
+
+[node name="Combat" parent="." index="4"]
+bolt_scene = ExtResource("3_7buou")
+impact_scene = ExtResource("4_rock")

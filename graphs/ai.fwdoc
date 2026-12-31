@@ -1,0 +1,191 @@
+frameworks-document 27
+catalog core 1
+document e007a9b6f018921713ecd4c15d7d7dba
+graphs next=8
+symbols next=102
+library "Ai"
+statetree 82 "EnemyBrain"
+variable "Aware" flag 0
+variable "Leashed" flag 0
+variable "Ranged" flag 0
+variable "Boss" flag 0
+variable "Seen" flag 0
+variable "Dist" number 0
+variable "Unseen" number 0
+variable "LastSeen" place
+variable "Spot" place
+variable "Reach" number 0
+variable "Trigger" number 0
+variable "Leash" number 0
+variable "LoseSight" number 0
+variable "Away" distance 23
+variable "CallRoom" number 0
+variable "Unlatched" flag 1
+variable "Next" whole 0
+variable "Target" actor
+variable "Health" ratio "Health" "MaxHealth"
+variable "CanClaw" ready "Claw"
+variable "CanEnemyBolt" ready "EnemyBolt"
+variable "CanCallerCall" ready "CallerCall"
+variable "CanCallerBolt" ready "CallerBolt"
+variable "Home" place
+state "Root" root
+query 97 into 17 every @EncounterRule.Standard.DecisionSeconds
+query 97 into 7 every @EncounterRule.Standard.DecisionSeconds seen 4 distance 5 unseen 6
+rule tick to=1 critical
+rule tick to=2 critical
+state "Dead" under=0
+requires "State.Dead"
+state "Interrupted" under=0
+group "any(State.Stunned, State.HitReact)"
+group "none(State.Dead)"
+game "interrupted"
+rule tick to=3 normal
+state "Active" under=0
+group "none(State.Dead, State.Stunned, State.HitReact)"
+state "Engage" under=3
+needs 0 eq 1
+state "RangedFight" under=4
+needs 0 eq 1
+needs 2 eq 1
+needs 5 lt @EncounterRule.Standard.RangedDistance
+state "Shoot" under=5
+needs 4 eq 1
+state "CallSpot" under=6
+needs 21 eq 1
+needs 14 ge 1
+query 98 into 8
+rule succeeded to=8 normal
+rule failed to=9 normal
+rule failed to=10 normal
+state "Call" under=6
+needs 21 eq 1
+needs 14 ge 1
+do ability "CallerCall"
+rule succeeded to=19 normal
+rule failed to=19 normal
+state "UseBolt" under=6
+needs 20 eq 1
+needs 5 le @ActionMotion.EnemyBolt.Range
+do ability "EnemyBolt"
+rule succeeded to=19 normal
+rule failed to=19 normal
+state "UseCallerBolt" under=6
+needs 22 eq 1
+needs 5 le @ActionMotion.CallerBolt.Range
+do ability "CallerBolt"
+rule succeeded to=19 normal
+rule failed to=19 normal
+state "HoldFire" under=6
+game "hold"
+wait @EncounterRule.Standard.DecisionSeconds
+optional 0
+rule succeeded to=4 normal reselect
+state "FindFire" under=5
+query 100 into 8
+rule succeeded to=13 normal
+rule failed to=18 normal
+state "GoToFire" under=5
+needs 4 eq 1
+game "move_spot"
+wait @EncounterRule.Standard.SpotSeconds
+optional 0
+rule succeeded to=4 normal reselect
+rule tick to=4 normal
+state "MeleeFight" under=4
+needs 5 lt @EncounterRule.Standard.MeleeDistance
+state "StrikeClaw" under=14
+needs 0 eq 1
+needs 19 eq 1
+needs 5 le @ActionMotion.Claw.Range
+do ability "Claw"
+rule succeeded to=20 normal
+rule failed to=20 normal
+state "Close" under=14
+needs 0 eq 1
+needs 5 le variable 9
+game "hold"
+wait @EncounterRule.Standard.DecisionSeconds
+optional 0
+rule succeeded to=4 normal reselect
+state "MeleeApproach" under=14
+game "hold"
+wait @EncounterRule.Standard.ApproachDelay @EncounterRule.Standard.ApproachDeviation
+optional 0
+rule succeeded to=23 normal
+state "Approach" under=4
+game "hold"
+wait @EncounterRule.Standard.ApproachDelay @EncounterRule.Standard.ApproachDeviation
+optional 0
+rule succeeded to=23 normal
+state "RangedRecover" under=4
+wait @EncounterRule.Standard.RecoverSeconds @EncounterRule.Standard.RecoverDeviation
+rule succeeded to=4 normal reselect
+state "MeleeRecover" under=4
+wait @EncounterRule.Standard.RecoverSeconds @EncounterRule.Standard.RecoverDeviation
+rule succeeded to=21 normal
+state "FindAround" under=4
+query 101 into 8
+rule succeeded to=22 normal
+rule failed to=18 normal
+state "GoAround" under=4
+game "move_spot"
+wait @EncounterRule.Standard.CircleSeconds
+optional 0
+rule succeeded to=4 normal reselect
+state "Walk" under=4
+needs 0 eq 1
+game "approach"
+wait @EncounterRule.Standard.DecisionSeconds
+optional 0
+rule succeeded to=5 normal reselect
+rule succeeded to=15 normal
+rule succeeded to=16 normal
+rule succeeded to=23 normal reselect
+rule succeeded to=3 normal reselect
+state "Idle" under=3
+game "idle"
+rule tick to=25 normal
+state "Notice" under=3
+needs 5 le @EncounterRule.Standard.NoticeDistance
+write 0 set 1
+rule succeeded to=4 normal
+ids 201 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 23 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 55 56 57 58 59 60 61 62 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 192 193 194 195 196 199 200 201 119 120 121 122 123 124
+end statetree
+query 97 "Sight" volume mask=1 about "ai_player"
+points around 0.1 1
+test visible asker 1 1 0 linear
+keep best
+end query
+query 98 "CallSpot" volume mask=7 about "ai_player"
+points ring @ActionMotion.CallerCall.Range @EncounterRule.Standard.SpawnSamples
+test project asker 0 1 0 linear
+test free asker @EncounterRule.Standard.SpawnClearance 1 0 linear
+keep top @EncounterRule.Standard.PhaseTwoSummons
+end query
+query 99 "SpawnSpot" volume mask=7 about ""
+points annulus 0 @EncounterRule.Standard.SpawnSampleRadius 2 @EncounterRule.Standard.SpawnSamples
+test project asker 0 1 0 linear
+test free asker @EncounterRule.Standard.SpawnClearance 1 0 linear
+test distance asker 0 1000 1 inverse
+keep top @EncounterRule.Standard.SpawnSamples
+end query
+query 100 "FirePosition" volume mask=1 about "ai_player"
+points grid @EncounterRule.Standard.FireGridSize @EncounterRule.Standard.FireGridSpacing
+test project asker 0 1 0 linear
+test path asker 0 @EncounterRule.Standard.KitePathMax 0 linear
+test visible target 1 1 0 linear
+test distance asker 0 100 1 inverse
+keep best
+end query
+query 101 "GoAround" volume mask=1 about "ai_player"
+points annulus 0 @EncounterRule.Standard.CircleRadius @EncounterRule.Standard.CircleRings @EncounterRule.Standard.CirclePoints
+test project asker 0 1 0 linear
+test path asker 0 @EncounterRule.Standard.KitePathMax 0 linear
+keep random 100
+end query
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+end document

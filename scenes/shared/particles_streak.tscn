@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+[sub_resource type="Shader" id="Shader_kp7ag"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
+// Niagara DefaultSpriteMaterial, velocity aligned: a soft translucent sprite in the particle's HDR colour.
+// COLOR.a over 1 is the sprite's length to width (Niagara's sprite size y over x).
+varying float age;
+void vertex() {
+	age = clamp(INSTANCE_CUSTOM.y / max(INSTANCE_CUSTOM.w, 0.001), 0.0, 1.0);
+	VERTEX.y *= max(COLOR.a, 1.0);
+}
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	ALBEDO = COLOR.rgb;
+	ALPHA = clamp(1.0 - dot(p, p), 0.0, 1.0) * clamp(COLOR.a, 0.0, 1.0) * (1.0 - age);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_y06jo"]
+render_priority = 0
+shader = SubResource("Shader_kp7ag")
+
+[sub_resource type="QuadMesh" id="QuadMesh_ef06k"]
+material = SubResource("ShaderMaterial_y06jo")
+
+[node name="Streak" type="GPUParticles3D"]
+cast_shadow = 0
+fixed_fps = 60
+transform_align = 3
+draw_pass_1 = SubResource("QuadMesh_ef06k")

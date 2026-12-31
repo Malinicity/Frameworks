@@ -1,0 +1,4458 @@
+frameworks-document 28
+catalog core 1
+document 767ce71cbadbd2ea28f2c68d416d1dd2
+graphs next=102
+symbols next=526
+library "Interface"
+variable 139 class=4 mutable "previous" path ""
+variable 154 class=5 mutable "previous" path ""
+variable 173 class=7 mutable "previous" path ""
+variable 503 class=502 mutable "primed" bool false
+variable 504 class=502 mutable "percent" f64 0
+variable 505 class=502 mutable "target" f64 0
+variable 506 class=502 mutable "wait" f64 0
+variable 507 class=502 mutable "left" f64 0
+function 13 graph=1
+input 36 "root" object=14 none
+input 37 "name" string ""
+input 38 "value" string ""
+end function
+function 23 graph=2
+input 39 "root" object=14 none
+input 40 "name" string ""
+input 41 "shown" bool false
+end function
+function 27 graph=3
+input 42 "root" object=14 none
+input 43 "name" string ""
+input 44 "value" f64 0
+input 45 "max" f64 0
+end function
+function 33 graph=4
+input 46 "root" object=14 none
+input 47 "name" string ""
+end function
+function 48 graph=5
+input 49 "root" object=14 none
+input 50 "name" string ""
+input 51 "enabled" bool false
+end function
+function 52 graph=6
+input 53 "root" object=14 none
+input 54 "name" string ""
+output 55 "value" f64 0
+end function
+function 56 graph=7
+input 57 "root" object=14 none
+input 58 "name" string ""
+output 59 "value" bool false
+end function
+function 60 graph=8
+input 61 "root" object=14 none
+input 62 "name" string ""
+output 63 "value" i64 0
+end function
+function 64 graph=9 owner=0
+input 65 "health" f64 0
+input 66 "max_health" f64 0
+input 67 "mana" f64 0
+input 68 "max_mana" f64 0
+end function
+function 69 graph=10 owner=0
+input 70 "level" i64 0
+input 71 "xp" i64 0
+input 72 "next_xp" i64 0
+input 73 "attribute_points" i64 0
+input 74 "spell_points" i64 0
+end function
+function 75 graph=11 owner=0
+input 76 "index" i64 0
+input 77 "name_key" string ""
+input 78 "remaining" f64 0
+end function
+function 79 graph=12 owner=0
+input 80 "index" i64 0
+input 81 "name_key" string ""
+input 82 "rank" i64 0
+end function
+function 98 graph=17 owner=0
+end function
+function 108 graph=18 owner=2
+input 109 "index" i64 0
+end function
+function 110 graph=19 owner=2
+end function
+function 111 graph=20 owner=2
+end function
+function 112 graph=21 owner=2
+end function
+function 113 graph=22 owner=2
+end function
+function 114 graph=23 owner=2
+end function
+function 115 graph=24 owner=2
+end function
+function 116 graph=25 owner=2
+end function
+function 117 graph=26 owner=2
+end function
+function 118 graph=27 owner=2
+end function
+function 119 graph=28 owner=2
+input 120 "slot" i64 0
+input 121 "state_key" string ""
+input 122 "summary" string ""
+input 123 "occupied" bool false
+end function
+function 124 graph=29 owner=2
+input 125 "key" string ""
+end function
+function 142 graph=35 owner=4
+end function
+function 144 graph=37 owner=4
+end function
+function 145 graph=38 owner=4
+end function
+function 156 graph=42 owner=5
+end function
+function 157 graph=43 owner=5
+end function
+function 158 graph=44 owner=5
+input 159 "attribute" i64 0
+input 160 "value" f64 0
+end function
+function 174 graph=49 owner=7
+input 175 "value" f64 0
+end function
+function 176 graph=50 owner=7
+input 177 "enabled" bool false
+end function
+function 178 graph=51 owner=7
+input 179 "index" i64 0
+end function
+function 180 graph=52 owner=7
+end function
+function 181 graph=53 owner=7
+end function
+function 182 graph=54 owner=7
+end function
+function 183 graph=55 owner=7
+end function
+function 184 graph=56 owner=7
+end function
+function 185 graph=57 owner=7
+input 186 "bus" string ""
+input 187 "percent" f64 0
+end function
+function 238 graph=60
+input 239 "root" object=14 none
+input 240 "name" string ""
+input 241 "value" string ""
+end function
+function 362 graph=61
+input 363 "root" object=14 none
+input 364 "name" string ""
+input 365 "stored" f64 0
+end function
+function 368 graph=62
+input 369 "root" object=14 none
+input 370 "name" string ""
+input 371 "stored" bool false
+end function
+function 374 graph=63
+input 375 "root" object=14 none
+input 376 "name" string ""
+input 377 "stored" i64 0
+end function
+function 380 graph=64 owner=7 overrides=229
+end function
+function 396 graph=66 owner=2
+end function
+function 397 graph=67 owner=2
+end function
+function 418 graph=68
+input 419 "root" object=14 none
+input 420 "name" string ""
+input 421 "variation" string ""
+end function
+function 424 graph=69 owner=0
+end function
+function 431 graph=70 owner=0
+end function
+function 436 graph=71 owner=0
+end function
+function 437 graph=72
+input 438 "screen" object=1 none
+end function
+function 444 graph=73 owner=0 overrides=229
+end function
+function 445 graph=74 owner=2 overrides=229
+end function
+function 447 graph=76 owner=4 overrides=229
+end function
+function 448 graph=77 owner=5 overrides=229
+end function
+function 455 graph=79 owner=2
+end function
+function 456 graph=80 owner=2
+end function
+function 457 graph=81 owner=2
+end function
+function 458 graph=82 owner=2
+end function
+function 459 graph=83 owner=2
+end function
+function 460 graph=84 owner=2
+end function
+function 461 graph=85 owner=2
+end function
+function 462 graph=86 owner=2
+end function
+function 463 graph=87 owner=2
+end function
+function 464 graph=88 owner=2
+end function
+function 465 graph=89 owner=2
+end function
+function 467 graph=90 owner=5
+end function
+function 468 graph=91 owner=5
+end function
+function 469 graph=92 owner=5
+end function
+function 470 graph=93 owner=5
+end function
+function 472 graph=94 owner=0
+end function
+function 473 graph=95 owner=0
+end function
+function 508 graph=99 owner=502
+input 509 "value" f64 0
+end function
+function 510 graph=100 owner=502 overrides=229
+end function
+function 512 graph=101 owner=502 overrides=232
+input 511 "delta" f64 0
+end function
+struct 8 "Translation" version=2
+field 9 "Key" string ""
+field 10 "en" string ""
+field 11 "es" string ""
+end struct
+struct 386 "Settings" version=2
+field 387 "Master" f64 80
+field 388 "Music" f64 80
+field 389 "Sfx" f64 80
+field 390 "Ui" f64 80
+field 391 "Fullscreen" bool false
+field 392 "Vsync" bool true
+field 393 "Shake" bool true
+field 394 "Language" i64 0
+field 395 "Resolution" i64 2
+end struct
+struct 398 "PlayRuleRow" document=c63aa213570ba8a4f3148ab92191e121 symbol=140
+field 399 "RankCost" f64 0 origin=141
+field 400 "AttributeCost" f64 0 origin=142
+field 401 "AttributeGain" f64 0 origin=143
+field 404 "HudPeriod" f64 0 origin=146
+field 405 "StatusSeconds" f64 0 origin=147
+field 406 "ActiveSlots" i64 0 origin=149
+field 407 "PassiveSlots" i64 0 origin=150
+field 408 "SaveSlotCount" i64 0 origin=151
+field 409 "ContentVersion" i64 0 origin=152
+field 411 "PrimaryAttributes" list:string [ ] origin=154
+field 412 "PrimaryAction" string "" origin=155
+field 413 "NumberCap" i64 0 origin=173
+field 414 "NumberSeconds" f64 0 origin=174
+field 415 "NumberRiseSpeed" f64 0 origin=175
+field 416 "NumberHeight" f64 0 origin=176
+field 466 "DeathSeconds" f64 0 origin=374
+end struct
+struct 499 "ConstantRow" document=c63aa213570ba8a4f3148ab92191e121 symbol=341
+field 500 "Value" f64 0 origin=342
+end struct
+enum 211 "Node.InternalMode" next=0 native
+case 212 0 "INTERNAL_MODE_DISABLED"
+case 213 1 "INTERNAL_MODE_FRONT"
+case 214 2 "INTERNAL_MODE_BACK"
+end enum
+enum 322 "DisplayServer.WindowMode" next=0 native
+case 323 0 "WINDOW_MODE_WINDOWED"
+case 324 1 "WINDOW_MODE_MINIMIZED"
+case 325 2 "WINDOW_MODE_MAXIMIZED"
+case 326 3 "WINDOW_MODE_FULLSCREEN"
+case 327 4 "WINDOW_MODE_EXCLUSIVE_FULLSCREEN"
+end enum
+enum 331 "DisplayServer.VSyncMode" next=0 native
+case 332 0 "VSYNC_DISABLED"
+case 333 1 "VSYNC_ENABLED"
+case 334 2 "VSYNC_ADAPTIVE"
+case 335 3 "VSYNC_MAILBOX"
+end enum
+signal 99 "new_requested" owner=2
+input 100 "slot" i64 0
+end signal
+signal 101 "continue_requested" owner=2
+end signal
+signal 102 "load_requested" owner=2
+input 103 "slot" i64 0
+end signal
+signal 104 "delete_requested" owner=2
+input 105 "slot" i64 0
+end signal
+signal 106 "options_requested" owner=2
+end signal
+signal 107 "quit_requested" owner=2
+end signal
+signal 133 "learn_requested" owner=4
+input 134 "skill" i64 0
+end signal
+signal 138 "closed" owner=4
+end signal
+signal 151 "spend_requested" owner=5
+input 152 "attribute" i64 0
+end signal
+signal 153 "closed" owner=5
+end signal
+signal 170 "closed" owner=7
+end signal
+signal 171 "camera_shake_changed" owner=7
+input 172 "enabled" bool false
+end signal
+signal 471 "exit_requested" owner=0
+end signal
+class 0 "HudScreen" base=1
+class 2 "MainMenuScreen" base=1
+class 4 "SpellsScreen" base=1
+class 5 "AttributesScreen" base=1
+class 7 "OptionsScreen" base=1
+class 502 "EnemyHealthBar" base=1
+table 12 "Translations" of=8
+row "MENU_TITLE" struct=8 { 9 string "MENU_TITLE" 10 string "AURA" 11 string "AURA" }
+row "MENU_NEW" struct=8 { 9 string "MENU_NEW" 10 string "NEW GAME" 11 string "NUEVA" }
+row "MENU_CONTINUE" struct=8 { 9 string "MENU_CONTINUE" 10 string "PLAY" 11 string "JUGAR" }
+row "MENU_LOAD" struct=8 { 9 string "MENU_LOAD" 10 string "LOAD" 11 string "CARGAR" }
+row "MENU_DELETE" struct=8 { 9 string "MENU_DELETE" 10 string "DELETE" 11 string "BORRAR" }
+row "MENU_CREDITS" struct=8 { 9 string "MENU_CREDITS" 10 string "Credits" 11 string "Créditos" }
+row "MENU_QUIT" struct=8 { 9 string "MENU_QUIT" 10 string "QUIT" 11 string "SALIR" }
+row "MENU_SLOT_1" struct=8 { 9 string "MENU_SLOT_1" 10 string "Slot 1" 11 string "Ranura 1" }
+row "MENU_SLOT_2" struct=8 { 9 string "MENU_SLOT_2" 10 string "Slot 2" 11 string "Ranura 2" }
+row "MENU_SLOT_3" struct=8 { 9 string "MENU_SLOT_3" 10 string "Slot 3" 11 string "Ranura 3" }
+row "SLOT_EMPTY" struct=8 { 9 string "SLOT_EMPTY" 10 string "NEW GAME" 11 string "PARTIDA NUEVA" }
+row "SLOT_USED" struct=8 { 9 string "SLOT_USED" 10 string "Saved game" 11 string "Partida guardada" }
+row "SLOT_RECOVERED" struct=8 { 9 string "SLOT_RECOVERED" 10 string "Recovered from backup" 11 string "Recuperada de la copia" }
+row "SLOT_CORRUPT" struct=8 { 9 string "SLOT_CORRUPT" 10 string "Damaged save" 11 string "Partida dañada" }
+row "CONFIRM_DELETE" struct=8 { 9 string "CONFIRM_DELETE" 10 string "Delete this saved game? This cannot be undone." 11 string "¿Borrar esta partida? No se puede deshacer." }
+row "BTN_CONFIRM" struct=8 { 9 string "BTN_CONFIRM" 10 string "Confirm" 11 string "Confirmar" }
+row "BTN_CANCEL" struct=8 { 9 string "BTN_CANCEL" 10 string "Cancel" 11 string "Cancelar" }
+row "BTN_CLOSE" struct=8 { 9 string "BTN_CLOSE" 10 string "Close" 11 string "Cerrar" }
+row "BTN_RETRY" struct=8 { 9 string "BTN_RETRY" 10 string "Retry" 11 string "Reintentar" }
+row "HUD_HEALTH" struct=8 { 9 string "HUD_HEALTH" 10 string "Health" 11 string "Salud" }
+row "HUD_MANA" struct=8 { 9 string "HUD_MANA" 10 string "Mana" 11 string "Maná" }
+row "HUD_LEVEL" struct=8 { 9 string "HUD_LEVEL" 10 string "Level" 11 string "Nivel" }
+row "HUD_XP" struct=8 { 9 string "HUD_XP" 10 string "Experience" 11 string "Experiencia" }
+row "HUD_ATTRIBUTE_POINTS" struct=8 { 9 string "HUD_ATTRIBUTE_POINTS" 10 string "Attribute Points" 11 string "Puntos de atributo" }
+row "HUD_SPELL_POINTS" struct=8 { 9 string "HUD_SPELL_POINTS" 10 string "Spell Points" 11 string "Puntos de hechizo" }
+row "HUD_SLOT_EMPTY" struct=8 { 9 string "HUD_SLOT_EMPTY" 10 string "Empty" 11 string "Vacío" }
+row "HUD_OFFENSIVE" struct=8 { 9 string "HUD_OFFENSIVE" 10 string "Offensive" 11 string "Ofensivas" }
+row "HUD_PASSIVE" struct=8 { 9 string "HUD_PASSIVE" 10 string "Passive" 11 string "Pasivas" }
+row "ABILITY_FIREBOLT" struct=8 { 9 string "ABILITY_FIREBOLT" 10 string "Fire Bolt" 11 string "Descarga de fuego" }
+row "ABILITY_FIREBLAST" struct=8 { 9 string "ABILITY_FIREBLAST" 10 string "Fire Blast" 11 string "Explosión de fuego" }
+row "ABILITY_ELECTROCUTE" struct=8 { 9 string "ABILITY_ELECTROCUTE" 10 string "Electrocute" 11 string "Electrocutar" }
+row "ABILITY_ARCANESHARDS" struct=8 { 9 string "ABILITY_ARCANESHARDS" 10 string "Arcane Shards" 11 string "Fragmentos arcanos" }
+row "PASSIVE_NONE" struct=8 { 9 string "PASSIVE_NONE" 10 string "No passive" 11 string "Sin pasiva" }
+row "PASSIVE_HALOOFPROTECTION" struct=8 { 9 string "PASSIVE_HALOOFPROTECTION" 10 string "Halo of Protection" 11 string "Halo de protección" }
+row "PASSIVE_LIFESIPHON" struct=8 { 9 string "PASSIVE_LIFESIPHON" 10 string "Life Siphon" 11 string "Sifón de vida" }
+row "PASSIVE_MANASIPHON" struct=8 { 9 string "PASSIVE_MANASIPHON" 10 string "Mana Siphon" 11 string "Sifón de maná" }
+row "ENEMY_STALKER" struct=8 { 9 string "ENEMY_STALKER" 10 string "Stalker" 11 string "Acechador" }
+row "ENEMY_SKIRMISHER" struct=8 { 9 string "ENEMY_SKIRMISHER" 10 string "Skirmisher" 11 string "Hostigador" }
+row "ENEMY_HEX" struct=8 { 9 string "ENEMY_HEX" 10 string "Hex caster" 11 string "Maldecidor" }
+row "ENEMY_SENTINEL" struct=8 { 9 string "ENEMY_SENTINEL" 10 string "Sentinel" 11 string "Centinela" }
+row "ENEMY_BROOD" struct=8 { 9 string "ENEMY_BROOD" 10 string "Brood caller" 11 string "Invocador de prole" }
+row "ENEMY_MINION" struct=8 { 9 string "ENEMY_MINION" 10 string "Minion" 11 string "Esbirro" }
+row "ENEMY_WARDEN" struct=8 { 9 string "ENEMY_WARDEN" 10 string "Warden" 11 string "Guardián" }
+row "FEEDBACK_COOLDOWN" struct=8 { 9 string "FEEDBACK_COOLDOWN" 10 string "Ability on cooldown" 11 string "Habilidad en recarga" }
+row "FEEDBACK_NO_MANA" struct=8 { 9 string "FEEDBACK_NO_MANA" 10 string "Not enough mana" 11 string "Maná insuficiente" }
+row "FEEDBACK_INVALID_TARGET" struct=8 { 9 string "FEEDBACK_INVALID_TARGET" 10 string "Invalid target" 11 string "Objetivo no válido" }
+row "FEEDBACK_NO_POINTS" struct=8 { 9 string "FEEDBACK_NO_POINTS" 10 string "No points left" 11 string "No quedan puntos" }
+row "FEEDBACK_LEVEL_TOO_LOW" struct=8 { 9 string "FEEDBACK_LEVEL_TOO_LOW" 10 string "Level too low" 11 string "Nivel insuficiente" }
+row "SAVE_SAVING" struct=8 { 9 string "SAVE_SAVING" 10 string "Saving..." 11 string "Guardando..." }
+row "SAVE_DONE" struct=8 { 9 string "SAVE_DONE" 10 string "Game saved" 11 string "Partida guardada" }
+row "SAVE_FAILED" struct=8 { 9 string "SAVE_FAILED" 10 string "Could not save the game" 11 string "No se pudo guardar la partida" }
+row "RESTORE_LOADING" struct=8 { 9 string "RESTORE_LOADING" 10 string "Loading..." 11 string "Cargando..." }
+row "RESTORE_FAILED" struct=8 { 9 string "RESTORE_FAILED" 10 string "Could not load the game" 11 string "No se pudo cargar la partida" }
+row "SPELLS_TITLE" struct=8 { 9 string "SPELLS_TITLE" 10 string "SPELLS" 11 string "HECHIZOS" }
+row "SPELL_LEARN" struct=8 { 9 string "SPELL_LEARN" 10 string "Spend Point" 11 string "Gastar punto" }
+row "SPELL_EQUIP" struct=8 { 9 string "SPELL_EQUIP" 10 string "Equip" 11 string "Equipar" }
+row "SPELL_SLOT" struct=8 { 9 string "SPELL_SLOT" 10 string "Slot" 11 string "Ranura" }
+row "DESC_HEAD" struct=8 { 9 string "DESC_HEAD" 10 string "{title}\n\nLevel: {level}\nManaCost: {mana}\nCooldown: {cooldown}\n\n" 11 string "{title}\n\nNivel: {level}\nCoste de maná: {mana}\nRecarga: {cooldown}\n\n" }
+row "DESC_FIREBOLT" struct=8 { 9 string "DESC_FIREBOLT" 10 string "Launches a bolt of fire, exploding on impact and dealing: {damage} fire damage with a chance to burn" 11 string "Lanza un proyectil de fuego que explota al impactar e inflige: {damage} de daño de fuego, con probabilidad de quemar" }
+row "DESC_FIREBOLT_MORE" struct=8 { 9 string "DESC_FIREBOLT_MORE" 10 string "Launches {shots} bolts of fire, exploding on impact and dealing: {damage} fire damage with a chance to burn" 11 string "Lanza {shots} proyectiles de fuego que explotan al impactar e infligen: {damage} de daño de fuego, con probabilidad de quemar" }
+row "DESC_FIREBLAST" struct=8 { 9 string "DESC_FIREBLAST" 10 string "Launches {all} fire balls in all directions, each coming back and exploding upon return, causing {damage} radial fire damage with a chance to burn" 11 string "Lanza {all} bolas de fuego en todas direcciones; cada una regresa y explota al volver, causando {damage} de daño de fuego en área, con probabilidad de quemar" }
+row "DESC_ELECTROCUTE" struct=8 { 9 string "DESC_ELECTROCUTE" 10 string "Emits a beam of lightning, connecting with the target, repeatedly causing {damage} lightning damage with a chance to stun" 11 string "Emite un rayo que se une al objetivo y causa repetidamente {damage} de daño eléctrico, con probabilidad de aturdir" }
+row "DESC_ELECTROCUTE_MORE" struct=8 { 9 string "DESC_ELECTROCUTE_MORE" 10 string "Emits a beam of lightning, propagating to {chains} additional targets nearby, causing {damage} lightning damage with a chance to stun" 11 string "Emite un rayo que salta a {chains} objetivos cercanos más y causa {damage} de daño eléctrico, con probabilidad de aturdir" }
+row "DESC_ARCANESHARDS" struct=8 { 9 string "DESC_ARCANESHARDS" 10 string "Summon a shard of arcane energy, causing radial arcane damage of {damage} at the shard origin." 11 string "Invoca un fragmento de energía arcana que causa {damage} de daño arcano en área en su origen." }
+row "DESC_ARCANESHARDS_MORE" struct=8 { 9 string "DESC_ARCANESHARDS_MORE" 10 string "Summon {shots} shards of arcane energy, causing radial arcane damage of {damage} at the shard origins." 11 string "Invoca {shots} fragmentos de energía arcana que causan {damage} de daño arcano en área en sus orígenes." }
+row "DESC_PASSIVE" struct=8 { 9 string "DESC_PASSIVE" 10 string "Default Ability Name - LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum, {level}" 11 string "Default Ability Name - LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum LoremIpsum, {level}" }
+row "DESC_PASSIVE_NEXT" struct=8 { 9 string "DESC_PASSIVE_NEXT" 10 string "Next Level: {level}\nCauses much more damage." 11 string "Siguiente nivel: {level}\nCausa mucho más daño." }
+row "DESC_NEXT" struct=8 { 9 string "DESC_NEXT" 10 string "NEXT LEVEL:" 11 string "SIGUIENTE NIVEL:" }
+row "DESC_LOCKED" struct=8 { 9 string "DESC_LOCKED" 10 string "Spell Locked Until Level: {level}" 11 string "Hechizo bloqueado hasta el nivel: {level}" }
+row "ATTR_TITLE" struct=8 { 9 string "ATTR_TITLE" 10 string "ATTRIBUTES" 11 string "ATRIBUTOS" }
+row "ATTR_SAFE_ONLY" struct=8 { 9 string "ATTR_SAFE_ONLY" 10 string "Points can only be spent in a safe place" 11 string "Los puntos solo se gastan en un lugar seguro" }
+row "ATTR_SPEND" struct=8 { 9 string "ATTR_SPEND" 10 string "Spend point" 11 string "Gastar punto" }
+row "ATTR_STRENGTH" struct=8 { 9 string "ATTR_STRENGTH" 10 string "Strength" 11 string "Fuerza" }
+row "ATTR_INTELLIGENCE" struct=8 { 9 string "ATTR_INTELLIGENCE" 10 string "Intelligence" 11 string "Inteligencia" }
+row "ATTR_RESILIENCE" struct=8 { 9 string "ATTR_RESILIENCE" 10 string "Resilience" 11 string "Resistencia" }
+row "ATTR_VIGOR" struct=8 { 9 string "ATTR_VIGOR" 10 string "Vigor" 11 string "Vigor" }
+row "TIP_STRENGTH" struct=8 { 9 string "TIP_STRENGTH" 10 string "Improves physical damage" 11 string "Mejora el daño físico" }
+row "TIP_INTELLIGENCE" struct=8 { 9 string "TIP_INTELLIGENCE" 10 string "Improves magic damage and mana" 11 string "Mejora el daño mágico y el maná" }
+row "TIP_RESILIENCE" struct=8 { 9 string "TIP_RESILIENCE" 10 string "Improves armor and defense" 11 string "Mejora la armadura y la defensa" }
+row "TIP_VIGOR" struct=8 { 9 string "TIP_VIGOR" 10 string "Improves maximum health" 11 string "Mejora la salud máxima" }
+row "ENDING_TITLE" struct=8 { 9 string "ENDING_TITLE" 10 string "The Warden has fallen" 11 string "El Guardián ha caído" }
+row "ENDING_BODY" struct=8 { 9 string "ENDING_BODY" 10 string "The route is complete. Thank you for playing Aura." 11 string "Has completado el recorrido. Gracias por jugar a Aura." }
+row "OPT_TITLE" struct=8 { 9 string "OPT_TITLE" 10 string "Options" 11 string "Opciones" }
+row "OPT_LANGUAGE" struct=8 { 9 string "OPT_LANGUAGE" 10 string "Language" 11 string "Idioma" }
+row "LANG_EN" struct=8 { 9 string "LANG_EN" 10 string "English" 11 string "English" }
+row "LANG_ES" struct=8 { 9 string "LANG_ES" 10 string "Español" 11 string "Español" }
+row "OPT_MASTER" struct=8 { 9 string "OPT_MASTER" 10 string "Master volume" 11 string "Volumen general" }
+row "OPT_MUSIC" struct=8 { 9 string "OPT_MUSIC" 10 string "Music volume" 11 string "Volumen de música" }
+row "OPT_SFX" struct=8 { 9 string "OPT_SFX" 10 string "Effects volume" 11 string "Volumen de efectos" }
+row "OPT_UI" struct=8 { 9 string "OPT_UI" 10 string "Interface volume" 11 string "Volumen de interfaz" }
+row "OPT_FULLSCREEN" struct=8 { 9 string "OPT_FULLSCREEN" 10 string "Fullscreen" 11 string "Pantalla completa" }
+row "OPT_VSYNC" struct=8 { 9 string "OPT_VSYNC" 10 string "Vertical sync" 11 string "Sincronización vertical" }
+row "OPT_SHAKE" struct=8 { 9 string "OPT_SHAKE" 10 string "Camera shake" 11 string "Temblor de cámara" }
+row "OPT_RESOLUTION" struct=8 { 9 string "OPT_RESOLUTION" 10 string "Resolution" 11 string "Resolución" }
+row "OPT_SAVE_FAILED" struct=8 { 9 string "OPT_SAVE_FAILED" 10 string "Settings applied but not saved" 11 string "Ajustes aplicados pero no guardados" }
+row "OPT_LOAD_FAILED" struct=8 { 9 string "OPT_LOAD_FAILED" 10 string "Saved settings could not be read; defaults are shown" 11 string "No se pudieron leer los ajustes guardados; se muestran los valores por defecto" }
+row "CREDITS_TITLE" struct=8 { 9 string "CREDITS_TITLE" 10 string "Credits" 11 string "Créditos" }
+row "CREDIT_MUSIC_TORONE" struct=8 { 9 string "CREDIT_MUSIC_TORONE" 10 string "\"Music loops pack 1 - Dark Fantasy\" by Chris \"Torone\" CB (torone.itch.io), Creative Commons Attribution 4.0" 11 string "«Music loops pack 1 - Dark Fantasy», de Chris \"Torone\" CB (torone.itch.io), licencia Creative Commons Atribución 4.0" }
+row "CREDIT_MUSIC_MAGISTAR" struct=8 { 9 string "CREDIT_MUSIC_MAGISTAR" 10 string "\"Magistar\" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0, https://creativecommons.org/licenses/by/4.0/" 11 string "«Magistar», de Kevin MacLeod (incompetech.com). Licencia Creative Commons: Atribución 4.0, https://creativecommons.org/licenses/by/4.0/" }
+row "TEXT_YOU_HAVE_REACHED" struct=8 { 9 string "YOU HAVE REACHED" 10 string "YOU HAVE REACHED" 11 string "HAS ALCANZADO" }
+row "TEXT_ARE_YOU_SURE" struct=8 { 9 string "Are you sure?" 10 string "Are you sure?" 11 string "¿Estás seguro?" }
+row "TEXT_EXIT_WARNING" struct=8 { 9 string "Exit to Loading Menu? All unsaved progress\nwill be lost." 10 string "Exit to Loading Menu? All unsaved progress\nwill be lost." 11 string "¿Salir al menú de carga? Se perderá el progreso\nno guardado." }
+row "TEXT_CANCEL" struct=8 { 9 string "CANCEL" 10 string "CANCEL" 11 string "CANCELAR" }
+row "TEXT_QUIT" struct=8 { 9 string "QUIT" 10 string "QUIT" 11 string "SALIR" }
+row "TEXT_PLAY" struct=8 { 9 string "PLAY" 10 string "PLAY" 11 string "JUGAR" }
+row "TEXT_NEW_GAME" struct=8 { 9 string "NEW GAME" 10 string "NEW GAME" 11 string "NUEVA PARTIDA" }
+row "TEXT_NEW_SLOT" struct=8 { 9 string "NEW SLOT" 10 string "NEW SLOT" 11 string "NUEVA RANURA" }
+row "TEXT_SELECT_SLOT" struct=8 { 9 string "SELECT SLOT" 10 string "SELECT SLOT" 11 string "ELEGIR RANURA" }
+row "TEXT_DELETE" struct=8 { 9 string "DELETE" 10 string "DELETE" 11 string "BORRAR" }
+row "TEXT_DELETE_WARNING" struct=8 { 9 string "Deleting a slot is permanent. You will lose all\nprogress." 10 string "Deleting a slot is permanent. You will lose all\nprogress." 11 string "Borrar una ranura es permanente. Perderás todo el\nprogreso." }
+row "TEXT_ABILITIES" struct=8 { 9 string "ABILITIES" 10 string "ABILITIES" 11 string "HABILIDADES" }
+row "TEXT_DESCRIPTION" struct=8 { 9 string "Description" 10 string "Description" 11 string "Descripción" }
+row "TEXT_OFFENSIVE_ABILITIES" struct=8 { 9 string "OFFENSIVE ABILITIES" 10 string "OFFENSIVE ABILITIES" 11 string "HABILIDADES OFENSIVAS" }
+row "TEXT_PASSIVE_ABILITIES" struct=8 { 9 string "PASSIVE ABILITIES" 10 string "PASSIVE ABILITIES" 11 string "HABILIDADES PASIVAS" }
+row "TEXT_EQUIPPED_ABILITIES" struct=8 { 9 string "EQUIPPED ABILITIES" 10 string "EQUIPPED ABILITIES" 11 string "HABILIDADES EQUIPADAS" }
+row "TEXT_PRIMARY_ATTRIBUTES" struct=8 { 9 string "PRIMARY ATTRIBUTES" 10 string "PRIMARY ATTRIBUTES" 11 string "ATRIBUTOS PRIMARIOS" }
+row "TEXT_SECONDARY_ATTRIBUTES" struct=8 { 9 string "SECONDARY ATTRIBUTES" 10 string "SECONDARY ATTRIBUTES" 11 string "ATRIBUTOS SECUNDARIOS" }
+row "TEXT_ARMOR" struct=8 { 9 string "Armor" 10 string "Armor" 11 string "Armadura" }
+row "TEXT_ARMOR_PENETRATION" struct=8 { 9 string "Armor Penetration" 10 string "Armor Penetration" 11 string "Penetración de armadura" }
+row "TEXT_BLOCK_CHANCE" struct=8 { 9 string "Block Chance" 10 string "Block Chance" 11 string "Probabilidad de bloqueo" }
+row "TEXT_CRIT_CHANCE" struct=8 { 9 string "Critical Hit Chance" 10 string "Critical Hit Chance" 11 string "Probabilidad de crítico" }
+row "TEXT_CRIT_DAMAGE" struct=8 { 9 string "Critical Hit Damage" 10 string "Critical Hit Damage" 11 string "Daño crítico" }
+row "TEXT_CRIT_RESISTANCE" struct=8 { 9 string "Critical Hit Resistance" 10 string "Critical Hit Resistance" 11 string "Resistencia a críticos" }
+row "TEXT_MANA_REGENERATION" struct=8 { 9 string "Mana Regeneration" 10 string "Mana Regeneration" 11 string "Regeneración de maná" }
+row "TEXT_MAX_HEALTH" struct=8 { 9 string "Max Health" 10 string "Max Health" 11 string "Salud máxima" }
+row "TEXT_MAX_MANA" struct=8 { 9 string "Max Mana" 10 string "Max Mana" 11 string "Maná máximo" }
+end table
+widget 199 "HudTree"
+node 1 root Control "HudRoot"
+anchors 0 0 1 1
+mouse ignore
+on visibility_changed 98
+node 18 under=1 Control "Slots"
+anchors 0.5 1 0.5 1
+mouse ignore
+node 50 under=18 Control "Slot5"
+offsets -366 -200 -264 -98
+mouse ignore
+node 51 under=50 ProgressBar "Slot5Icon"
+anchors 0 0 1 1
+offsets 8 8 -8 -8
+range 0 1 1
+variation "HUD_SLOT_EMPTY"
+mouse ignore
+node 112 under=50 Panel "Slot5Shade"
+anchors 0 0 1 1
+offsets 8 8 -8 -8
+hidden
+variation "Shade"
+mouse ignore
+node 52 under=50 Panel "Slot5Ring"
+anchors 0 0 1 1
+variation "SkillRing"
+mouse ignore
+node 90 under=50 Panel "Slot5Glint"
+offsets 70 24 78 32
+variation "Glint"
+mouse ignore
+node 113 under=50 Label "Slot5Name"
+text "HUD_SLOT_EMPTY"
+hidden
+node 114 under=50 Label "Slot5Cooldown"
+offsets 0 38 102 64
+horizontal center
+node 53 under=50 Label "Slot5Key"
+offsets 0 -30 102 -4
+horizontal center
+text "LMB"
+variation "KeyCap"
+node 54 under=18 Control "Slot6"
+offsets -255 -200 -153 -98
+mouse ignore
+node 55 under=54 ProgressBar "Slot6Icon"
+anchors 0 0 1 1
+offsets 8 8 -8 -8
+range 0 1 1
+variation "HUD_SLOT_EMPTY"
+mouse ignore
+node 115 under=54 Panel "Slot6Shade"
+anchors 0 0 1 1
+offsets 8 8 -8 -8
+hidden
+variation "Shade"
+mouse ignore
+node 56 under=54 Panel "Slot6Ring"
+anchors 0 0 1 1
+variation "SkillRing"
+mouse ignore
+node 91 under=54 Panel "Slot6Glint"
+offsets 70 24 78 32
+variation "Glint"
+mouse ignore
+node 116 under=54 Label "Slot6Name"
+text "HUD_SLOT_EMPTY"
+hidden
+node 117 under=54 Label "Slot6Cooldown"
+offsets 0 38 102 64
+horizontal center
+node 57 under=54 Label "Slot6Key"
+offsets 0 -30 102 -4
+horizontal center
+text "RMB"
+variation "KeyCap"
+node 19 under=18 Control "Slot1"
+offsets -144 -200 -42 -98
+mouse ignore
+node 46 under=19 ProgressBar "Slot1Icon"
+anchors 0 0 1 1
+offsets 8 8 -8 -8
+range 0 1 1
+variation "HUD_SLOT_EMPTY"
+mouse ignore
+node 47 under=19 Panel "Slot1Shade"
+anchors 0 0 1 1
+offsets 8 8 -8 -8
+hidden
+variation "Shade"
+mouse ignore
+node 48 under=19 Panel "Slot1Ring"
+anchors 0 0 1 1
+variation "SkillRing"
+mouse ignore
+node 92 under=19 Panel "Slot1Glint"
+offsets 70 24 78 32
+variation "Glint"
+mouse ignore
+node 20 under=19 Label "Slot1Name"
+text "HUD_SLOT_EMPTY"
+hidden
+node 21 under=19 Label "Slot1Cooldown"
+offsets 0 38 102 64
+horizontal center
+node 49 under=19 Label "Slot1Key"
+offsets 0 -30 102 -4
+horizontal center
+text "1"
+variation "KeyCap"
+node 22 under=18 Control "Slot2"
+offsets -33 -200 69 -98
+mouse ignore
+node 58 under=22 ProgressBar "Slot2Icon"
+anchors 0 0 1 1
+offsets 8 8 -8 -8
+range 0 1 1
+variation "HUD_SLOT_EMPTY"
+mouse ignore
+node 59 under=22 Panel "Slot2Shade"
+anchors 0 0 1 1
+offsets 8 8 -8 -8
+hidden
+variation "Shade"
+mouse ignore
+node 60 under=22 Panel "Slot2Ring"
+anchors 0 0 1 1
+variation "SkillRing"
+mouse ignore
+node 93 under=22 Panel "Slot2Glint"
+offsets 70 24 78 32
+variation "Glint"
+mouse ignore
+node 23 under=22 Label "Slot2Name"
+text "HUD_SLOT_EMPTY"
+hidden
+node 24 under=22 Label "Slot2Cooldown"
+offsets 0 38 102 64
+horizontal center
+node 61 under=22 Label "Slot2Key"
+offsets 0 -30 102 -4
+horizontal center
+text "2"
+variation "KeyCap"
+node 25 under=18 Control "Slot3"
+offsets 79 -200 181 -98
+mouse ignore
+node 62 under=25 ProgressBar "Slot3Icon"
+anchors 0 0 1 1
+offsets 8 8 -8 -8
+range 0 1 1
+variation "HUD_SLOT_EMPTY"
+mouse ignore
+node 63 under=25 Panel "Slot3Shade"
+anchors 0 0 1 1
+offsets 8 8 -8 -8
+hidden
+variation "Shade"
+mouse ignore
+node 64 under=25 Panel "Slot3Ring"
+anchors 0 0 1 1
+variation "SkillRing"
+mouse ignore
+node 94 under=25 Panel "Slot3Glint"
+offsets 70 24 78 32
+variation "Glint"
+mouse ignore
+node 26 under=25 Label "Slot3Name"
+text "HUD_SLOT_EMPTY"
+hidden
+node 27 under=25 Label "Slot3Cooldown"
+offsets 0 38 102 64
+horizontal center
+node 65 under=25 Label "Slot3Key"
+offsets 0 -30 102 -4
+horizontal center
+text "3"
+variation "KeyCap"
+node 28 under=18 Control "Slot4"
+offsets 190 -200 292 -98
+mouse ignore
+node 66 under=28 ProgressBar "Slot4Icon"
+anchors 0 0 1 1
+offsets 8 8 -8 -8
+range 0 1 1
+variation "HUD_SLOT_EMPTY"
+mouse ignore
+node 67 under=28 Panel "Slot4Shade"
+anchors 0 0 1 1
+offsets 8 8 -8 -8
+hidden
+variation "Shade"
+mouse ignore
+node 68 under=28 Panel "Slot4Ring"
+anchors 0 0 1 1
+variation "SkillRing"
+mouse ignore
+node 95 under=28 Panel "Slot4Glint"
+offsets 70 24 78 32
+variation "Glint"
+mouse ignore
+node 29 under=28 Label "Slot4Name"
+text "HUD_SLOT_EMPTY"
+hidden
+node 30 under=28 Label "Slot4Cooldown"
+offsets 0 38 102 64
+horizontal center
+node 69 under=28 Label "Slot4Key"
+offsets 0 -30 102 -4
+horizontal center
+text "4"
+variation "KeyCap"
+node 31 under=1 Control "Passives"
+anchors 0.5 1 0.5 1
+mouse ignore
+node 70 under=31 Control "Passive1"
+offsets 299 -220 367 -152
+mouse ignore
+node 71 under=70 ProgressBar "Passive1Icon"
+anchors 0 0 1 1
+offsets 6 6 -6 -6
+range 0 1 1
+variation "PASSIVE_NONE"
+mouse ignore
+node 72 under=70 Panel "Passive1Ring"
+anchors 0 0 1 1
+variation "PassiveRing"
+mouse ignore
+node 96 under=70 Panel "Passive1Glint"
+offsets 46 16 52 22
+variation "Glint"
+mouse ignore
+node 32 under=70 Label "Passive1Name"
+text "PASSIVE_NONE"
+hidden
+node 73 under=31 Control "Passive2"
+offsets 299 -142 367 -74
+mouse ignore
+node 74 under=73 ProgressBar "Passive2Icon"
+anchors 0 0 1 1
+offsets 6 6 -6 -6
+range 0 1 1
+variation "PASSIVE_NONE"
+mouse ignore
+node 75 under=73 Panel "Passive2Ring"
+anchors 0 0 1 1
+variation "PassiveRing"
+mouse ignore
+node 97 under=73 Panel "Passive2Glint"
+offsets 46 16 52 22
+variation "Glint"
+mouse ignore
+node 34 under=73 Label "Passive2Name"
+text "PASSIVE_NONE"
+hidden
+node 80 under=1 Label "OffensiveCaption"
+anchors 0.5 1 0.5 1
+offsets -138 -265 62 -237
+horizontal center
+text "HUD_OFFENSIVE"
+variation "Caption"
+mouse ignore
+node 81 under=1 Label "PassiveCaption"
+anchors 0.5 1 0.5 1
+offsets 282 -251 382 -223
+horizontal center
+text "HUD_PASSIVE"
+variation "Caption"
+mouse ignore
+node 14 under=1 Label "ApTitle"
+anchors 0.5 1 0.5 1
+offsets -530 -80 -420 -58
+text "HUD_ATTRIBUTE_POINTS"
+hidden
+node 15 under=1 Label "ApText"
+anchors 0.5 1 0.5 1
+offsets -400 -80 -384 -58
+hidden
+node 16 under=1 Label "SpTitle"
+anchors 0.5 1 0.5 1
+offsets 388 -80 470 -58
+text "HUD_SPELL_POINTS"
+hidden
+node 17 under=1 Label "SpText"
+anchors 0.5 1 0.5 1
+offsets 490 -80 512 -58
+hidden
+node 76 under=1 Button "AttributesButton"
+anchors 0 1 0 1
+offsets 105 -87 303 -24
+text "ATTR_TITLE"
+variation "HudButton"
+focus_mode none
+on pressed 424
+node 77 under=1 Button "SpellsButton"
+anchors 1 1 1 1
+offsets -314 -87 -174 -24
+text "SPELLS_TITLE"
+variation "HudButton"
+focus_mode none
+on pressed 431
+node 78 under=1 Button "MenuKeyButton"
+anchors 1 1 1 1
+offsets -154 -87 -89 -24
+text "X"
+variation "CloseKey"
+focus_mode none
+on pressed 436
+node 45 under=1 Control "Numbers"
+anchors 0 0 1 1
+mouse ignore
+node 101 under=1 VBoxContainer "LevelUp"
+anchors 0.5 0 0.5 0
+offsets -600 156 600 270
+hidden
+mouse ignore
+node 102 under=101 Label "LevelUpNumber"
+horizontal center
+variation "LevelUp"
+node 103 under=101 Label "LevelUpText"
+horizontal center
+text "YOU HAVE REACHED"
+variation "LevelUp"
+node 104 under=1 Control "ExitConfirm"
+anchors 0 0 1 1
+hidden
+mouse ignore
+node 105 under=104 Panel "ExitBack"
+anchors 0.5 0 0.5 0
+offsets -173 101 174 299
+variation "SlotSmoke"
+node 106 under=104 Panel "ExitFrame"
+anchors 0.5 0 0.5 0
+offsets -174 100 175 300
+variation "SmallFrame"
+mouse ignore
+node 107 under=104 VBoxContainer "ExitTitleBox"
+anchors 0.5 0 0.5 0
+offsets -170 110 170 145
+mouse ignore
+node 108 under=107 Label "ExitTitle"
+horizontal center
+text "Are you sure?"
+variation "DialogTitle"
+node 109 under=104 Label "ExitText"
+anchors 0.5 0 0.5 0
+offsets -165 160 165 220
+text "Exit to Loading Menu? All unsaved progress\nwill be lost."
+variation "DialogBody"
+node 110 under=104 Button "ExitCancel"
+anchors 0.5 0 0.5 0
+offsets -148 227 -19 289
+text "CANCEL"
+variation "SlotButton"
+focus_mode none
+on pressed 472
+node 111 under=104 Button "ExitQuit"
+anchors 0.5 0 0.5 0
+offsets 20 227 149 289
+text "QUIT"
+variation "SlotButton"
+focus_mode none
+on pressed 473
+ids 120
+end widget
+widget 200 "MainMenuTree"
+node 1 root Control "MenuRoot"
+anchors 0 0 1 1
+hidden
+node 60 under=1 Control "MainPage"
+anchors 0 0 1 1
+mouse ignore
+node 61 under=60 Button "PlayButton"
+anchors 0.5 1 0.5 1
+offsets -330 -179 -170 -95
+text "PLAY"
+variation "MenuEntry"
+on pressed 455
+node 23 under=60 Button "QuitButton"
+anchors 0.5 1 0.5 1
+offsets 170 -179 330 -95
+text "QUIT"
+variation "MenuEntry"
+on pressed 117
+node 62 under=1 Control "LoadPage"
+anchors 0 0 1 1
+hidden
+mouse ignore
+node 63 under=62 Control "Card1"
+anchors 0.5 0 0.5 0
+offsets -427 390 -173 689
+node 39 under=63 Panel "Slot1Back"
+anchors 0 0 1 1
+offsets 2 2 -2 -2
+variation "SlotSmoke"
+node 40 under=63 Panel "Slot1Frame"
+anchors 0 0 1 1
+variation "CardFrame"
+mouse ignore
+node 64 under=63 Control "Vacant1"
+anchors 0 0 1 1
+mouse ignore
+node 92 under=64 VBoxContainer "NewGameBox1"
+offsets 0 36 254 82
+mouse ignore
+node 65 under=92 Label "NewGame1"
+horizontal center
+text "NEW GAME"
+variation "SlotTitle"
+node 66 under=64 Button "Plus1"
+offsets 67 117 187 237
+variation "PlusButton"
+on pressed 457
+node 67 under=63 Control "Enter1"
+anchors 0 0 1 1
+hidden
+mouse ignore
+node 68 under=67 LineEdit "Name1"
+offsets 21 20 240 64
+placeholder "Enter Name:"
+node 69 under=67 Button "NewSlot1"
+offsets 29 211 226 273
+text "NEW SLOT"
+variation "SlotButton"
+on pressed 463
+node 70 under=63 Control "Taken1"
+anchors 0 0 1 1
+hidden
+mouse ignore
+node 7 under=70 Label "Slot1State"
+offsets 20 22 240 62
+variation "SlotName"
+node 8 under=70 Label "Slot1Info"
+offsets 20 70 250 170
+variation "SlotText"
+node 71 under=70 Button "Select1"
+offsets 29 216 226 278
+text "SELECT SLOT"
+variation "SlotButton"
+on pressed 460
+node 93 under=63 Label "SlotTag1"
+offsets 1 278 120 298
+text "LoadSlot_0"
+variation "SlotTag"
+node 72 under=62 Control "Card2"
+anchors 0.5 0 0.5 0
+offsets -127 390 127 689
+node 47 under=72 Panel "Slot2Back"
+anchors 0 0 1 1
+offsets 2 2 -2 -2
+variation "SlotSmoke"
+node 48 under=72 Panel "Slot2Frame"
+anchors 0 0 1 1
+variation "CardFrame"
+mouse ignore
+node 73 under=72 Control "Vacant2"
+anchors 0 0 1 1
+mouse ignore
+node 94 under=73 VBoxContainer "NewGameBox2"
+offsets 0 36 254 82
+mouse ignore
+node 74 under=94 Label "NewGame2"
+horizontal center
+text "NEW GAME"
+variation "SlotTitle"
+node 75 under=73 Button "Plus2"
+offsets 67 117 187 237
+variation "PlusButton"
+on pressed 458
+node 76 under=72 Control "Enter2"
+anchors 0 0 1 1
+hidden
+mouse ignore
+node 77 under=76 LineEdit "Name2"
+offsets 21 20 240 64
+placeholder "Enter Name:"
+node 78 under=76 Button "NewSlot2"
+offsets 29 211 226 273
+text "NEW SLOT"
+variation "SlotButton"
+on pressed 464
+node 79 under=72 Control "Taken2"
+anchors 0 0 1 1
+hidden
+mouse ignore
+node 11 under=79 Label "Slot2State"
+offsets 20 22 240 62
+variation "SlotName"
+node 12 under=79 Label "Slot2Info"
+offsets 20 70 250 170
+variation "SlotText"
+node 80 under=79 Button "Select2"
+offsets 29 216 226 278
+text "SELECT SLOT"
+variation "SlotButton"
+on pressed 461
+node 95 under=72 Label "SlotTag2"
+offsets 1 278 120 298
+text "LoadSlot_1"
+variation "SlotTag"
+node 81 under=62 Control "Card3"
+anchors 0.5 0 0.5 0
+offsets 173 390 427 689
+node 49 under=81 Panel "Slot3Back"
+anchors 0 0 1 1
+offsets 2 2 -2 -2
+variation "SlotSmoke"
+node 50 under=81 Panel "Slot3Frame"
+anchors 0 0 1 1
+variation "CardFrame"
+mouse ignore
+node 82 under=81 Control "Vacant3"
+anchors 0 0 1 1
+mouse ignore
+node 96 under=82 VBoxContainer "NewGameBox3"
+offsets 0 36 254 82
+mouse ignore
+node 83 under=96 Label "NewGame3"
+horizontal center
+text "NEW GAME"
+variation "SlotTitle"
+node 84 under=82 Button "Plus3"
+offsets 67 117 187 237
+variation "PlusButton"
+on pressed 459
+node 85 under=81 Control "Enter3"
+anchors 0 0 1 1
+hidden
+mouse ignore
+node 86 under=85 LineEdit "Name3"
+offsets 21 20 240 64
+placeholder "Enter Name:"
+node 87 under=85 Button "NewSlot3"
+offsets 29 211 226 273
+text "NEW SLOT"
+variation "SlotButton"
+on pressed 465
+node 88 under=81 Control "Taken3"
+anchors 0 0 1 1
+hidden
+mouse ignore
+node 15 under=88 Label "Slot3State"
+offsets 20 22 240 62
+variation "SlotName"
+node 16 under=88 Label "Slot3Info"
+offsets 20 70 250 170
+variation "SlotText"
+node 89 under=88 Button "Select3"
+offsets 29 216 226 278
+text "SELECT SLOT"
+variation "SlotButton"
+on pressed 462
+node 97 under=81 Label "SlotTag3"
+offsets 1 278 120 298
+text "LoadSlot_2"
+variation "SlotTag"
+node 19 under=62 Button "LoadPlayButton"
+anchors 0.5 1 0.5 1
+offsets -350 -139 -191 -76
+text "PLAY"
+variation "SlotButton"
+on pressed 112
+node 21 under=62 Button "DeleteButton"
+anchors 0.5 1 0.5 1
+offsets -80 -139 80 -76
+text "DELETE"
+variation "SlotButton"
+on pressed 113
+node 90 under=62 Button "LoadQuitButton"
+anchors 0.5 1 0.5 1
+offsets 191 -139 350 -76
+text "QUIT"
+variation "SlotButton"
+on pressed 456
+node 17 under=1 OptionButton "SlotSelect"
+hidden
+item "1"
+item "2"
+item "3"
+node 24 under=1 Label "Error"
+hidden
+node 25 under=1 Panel "Confirm"
+anchors 0 0 1 1
+hidden
+node 42 under=25 Panel "ConfirmBack"
+anchors 0.5 0 0.5 0
+offsets -173 101 174 299
+variation "SlotSmoke"
+node 43 under=25 Panel "ConfirmFrame"
+anchors 0.5 0 0.5 0
+offsets -174 100 175 300
+variation "SmallFrame"
+node 98 under=25 VBoxContainer "ConfirmTitleBox"
+anchors 0.5 0 0.5 0
+offsets -170 110 170 145
+mouse ignore
+node 26 under=98 Label "ConfirmTitle"
+horizontal center
+text "Are you sure?"
+variation "DialogTitle"
+node 27 under=25 Label "ConfirmText"
+anchors 0.5 0 0.5 0
+offsets -165 160 165 220
+text "Deleting a slot is permanent. You will lose all\nprogress."
+variation "DialogBody"
+node 29 under=25 Button "CancelButton"
+anchors 0.5 0 0.5 0
+offsets -148 227 -19 289
+text "CANCEL"
+variation "SlotButton"
+on pressed 115
+node 28 under=25 Button "ConfirmButton"
+anchors 0.5 0 0.5 0
+offsets 20 227 149 289
+text "DELETE"
+variation "SlotButton"
+on pressed 114
+ids 120
+end widget
+widget 202 "SpellsTree"
+node 1 root Control "SpellsRoot"
+anchors 0 0 1 1
+hidden
+node 38 under=1 Panel "Box"
+anchors 1 0.5 1 0.5
+offsets -830 -515 -27 445
+variation "StonePanel"
+node 39 under=1 Panel "Frame"
+anchors 1 0.5 1 0.5
+offsets -830 -515 -27 445
+variation "GoldFrame"
+node 2 under=1 VBoxContainer "Heading"
+anchors 1 0.5 1 0.5
+offsets -830 -475 -27 -412
+node 3 under=2 Label "Title"
+horizontal center
+text "ABILITIES"
+variation "PanelTitle"
+node 4 under=1 Label "PointsTitle"
+anchors 1 0.5 1 0.5
+offsets -777 -357 -620 -325
+text "HUD_SPELL_POINTS"
+variation "SmallRow"
+node 5 under=1 Button "PointsText"
+anchors 1 0.5 1 0.5
+offsets -610 -362 -532 -318
+text "0"
+variation "ValueBox"
+mouse ignore
+focus_mode none
+node 6 under=1 Button "LearnButton"
+anchors 1 0.5 1 0.5
+offsets -510 -369 -332 -311
+text "SPELL_LEARN"
+variation "PanelButton"
+focus_mode none
+on pressed 142
+node 7 under=1 VBoxContainer "DescHead"
+anchors 1 0.5 1 0.5
+offsets -304 -350 -60 -310
+node 8 under=7 Label "DescTitle"
+horizontal center
+text "Description"
+variation "SmallRow"
+node 9 under=1 Panel "DescBox0"
+anchors 1 0.5 1 0.5
+offsets -304 -291 -60 -43
+variation "DescFrame"
+node 10 under=1 Panel "DescBox1"
+anchors 1 0.5 1 0.5
+offsets -304 -1 -60 247
+variation "DescFrame"
+node 11 under=1 RichTextLabel "Desc0"
+anchors 1 0.5 1 0.5
+offsets -288 -275 -76 -59
+mouse ignore
+node 12 under=1 RichTextLabel "Desc1"
+anchors 1 0.5 1 0.5
+offsets -288 15 -76 231
+mouse ignore
+node 13 under=1 VBoxContainer "OffHead"
+anchors 1 0.5 1 0.5
+offsets -830 -292 -280 -255
+node 14 under=13 Label "OffTitle"
+horizontal center
+text "OFFENSIVE ABILITIES"
+variation "SectionTitle"
+node 15 under=1 Panel "Line0"
+anchors 1 0.5 1 0.5
+offsets -712 -174 -708 -142
+variation "TreeLine"
+node 16 under=1 Panel "Line1"
+anchors 1 0.5 1 0.5
+offsets -557 -174 -553 -142
+variation "TreeLine"
+node 17 under=1 Panel "Line2"
+anchors 1 0.5 1 0.5
+offsets -402 -174 -398 -142
+variation "TreeLine"
+node 18 under=1 Panel "Line3"
+anchors 1 0.5 1 0.5
+offsets -712 -64 -708 -32
+variation "TreeLine"
+node 19 under=1 Panel "Line4"
+anchors 1 0.5 1 0.5
+offsets -557 -64 -553 -32
+variation "TreeLine"
+node 20 under=1 Panel "Line5"
+anchors 1 0.5 1 0.5
+offsets -402 -64 -398 -32
+variation "TreeLine"
+node 21 under=1 VBoxContainer "PassHead"
+anchors 1 0.5 1 0.5
+offsets -830 48 -280 85
+node 22 under=21 Label "PassTitle"
+horizontal center
+text "PASSIVE ABILITIES"
+variation "SectionTitle"
+node 100 under=1 Control "Circle0"
+anchors 1 0.5 1 0.5
+offsets -749 -32 -671 46
+node 101 under=100 ProgressBar "Icon0"
+anchors 0 0 1 1
+offsets 6 6 -6 -6
+range 0 1 1
+variation "LockedIcon"
+node 102 under=100 Panel "Ring0"
+anchors 0 0 1 1
+variation "SkillRing"
+node 103 under=100 Control "Lock0"
+anchors 0 0 1 1
+node 104 under=103 Panel "Shackle0"
+offsets 27 18 51 44
+variation "LockShackle"
+node 105 under=103 Panel "Body0"
+offsets 23 36 55 59
+variation "LockBody"
+node 106 under=100 Button "Pick0"
+anchors 0 0 1 1
+toggle
+variation "PickButton"
+focus_mode none
+node 110 under=1 Control "Circle1"
+anchors 1 0.5 1 0.5
+offsets -749 -142 -671 -64
+node 111 under=110 ProgressBar "Icon1"
+anchors 0 0 1 1
+offsets 6 6 -6 -6
+range 0 1 1
+variation "LockedIcon"
+node 112 under=110 Panel "Ring1"
+anchors 0 0 1 1
+variation "SkillRing"
+node 113 under=110 Control "Lock1"
+anchors 0 0 1 1
+node 114 under=113 Panel "Shackle1"
+offsets 27 18 51 44
+variation "LockShackle"
+node 115 under=113 Panel "Body1"
+offsets 23 36 55 59
+variation "LockBody"
+node 116 under=110 Button "Pick1"
+anchors 0 0 1 1
+toggle
+variation "PickButton"
+focus_mode none
+node 120 under=1 Control "Circle2"
+anchors 1 0.5 1 0.5
+offsets -594 -32 -516 46
+node 121 under=120 ProgressBar "Icon2"
+anchors 0 0 1 1
+offsets 6 6 -6 -6
+range 0 1 1
+variation "LockedIcon"
+node 122 under=120 Panel "Ring2"
+anchors 0 0 1 1
+variation "SkillRing"
+node 123 under=120 Control "Lock2"
+anchors 0 0 1 1
+node 124 under=123 Panel "Shackle2"
+offsets 27 18 51 44
+variation "LockShackle"
+node 125 under=123 Panel "Body2"
+offsets 23 36 55 59
+variation "LockBody"
+node 126 under=120 Button "Pick2"
+anchors 0 0 1 1
+toggle
+variation "PickButton"
+focus_mode none
+node 130 under=1 Control "Circle3"
+anchors 1 0.5 1 0.5
+offsets -439 -32 -361 46
+node 131 under=130 ProgressBar "Icon3"
+anchors 0 0 1 1
+offsets 6 6 -6 -6
+range 0 1 1
+variation "LockedIcon"
+node 132 under=130 Panel "Ring3"
+anchors 0 0 1 1
+variation "SkillRing"
+node 133 under=130 Control "Lock3"
+anchors 0 0 1 1
+node 134 under=133 Panel "Shackle3"
+offsets 27 18 51 44
+variation "LockShackle"
+node 135 under=133 Panel "Body3"
+offsets 23 36 55 59
+variation "LockBody"
+node 136 under=130 Button "Pick3"
+anchors 0 0 1 1
+toggle
+variation "PickButton"
+focus_mode none
+node 140 under=1 Control "Circle4"
+anchors 1 0.5 1 0.5
+offsets -743 86 -685 144
+node 141 under=140 ProgressBar "Icon4"
+anchors 0 0 1 1
+offsets 5 5 -5 -5
+range 0 1 1
+variation "LockedIcon"
+node 142 under=140 Panel "Ring4"
+anchors 0 0 1 1
+variation "SkillRing"
+node 143 under=140 Control "Lock4"
+anchors 0 0 1 1
+node 144 under=143 Panel "Shackle4"
+offsets 20 13 38 33
+variation "LockShackle"
+node 145 under=143 Panel "Body4"
+offsets 17 27 41 44
+variation "LockBody"
+node 146 under=140 Button "Pick4"
+anchors 0 0 1 1
+toggle
+variation "PickButton"
+focus_mode none
+node 150 under=1 Control "Circle5"
+anchors 1 0.5 1 0.5
+offsets -584 86 -526 144
+node 151 under=150 ProgressBar "Icon5"
+anchors 0 0 1 1
+offsets 5 5 -5 -5
+range 0 1 1
+variation "LockedIcon"
+node 152 under=150 Panel "Ring5"
+anchors 0 0 1 1
+variation "SkillRing"
+node 153 under=150 Control "Lock5"
+anchors 0 0 1 1
+node 154 under=153 Panel "Shackle5"
+offsets 20 13 38 33
+variation "LockShackle"
+node 155 under=153 Panel "Body5"
+offsets 17 27 41 44
+variation "LockBody"
+node 156 under=150 Button "Pick5"
+anchors 0 0 1 1
+toggle
+variation "PickButton"
+focus_mode none
+node 160 under=1 Control "Circle6"
+anchors 1 0.5 1 0.5
+offsets -424 86 -366 144
+node 161 under=160 ProgressBar "Icon6"
+anchors 0 0 1 1
+offsets 5 5 -5 -5
+range 0 1 1
+variation "LockedIcon"
+node 162 under=160 Panel "Ring6"
+anchors 0 0 1 1
+variation "SkillRing"
+node 163 under=160 Control "Lock6"
+anchors 0 0 1 1
+node 164 under=163 Panel "Shackle6"
+offsets 20 13 38 33
+variation "LockShackle"
+node 165 under=163 Panel "Body6"
+offsets 17 27 41 44
+variation "LockBody"
+node 166 under=160 Button "Pick6"
+anchors 0 0 1 1
+toggle
+variation "PickButton"
+focus_mode none
+node 200 under=1 Control "Dim0"
+anchors 1 0.5 1 0.5
+offsets -749 -252 -671 -174
+node 201 under=200 ProgressBar "DimIcon0"
+anchors 0 0 1 1
+offsets 6 6 -6 -6
+range 0 1 1
+variation "LockedIcon"
+node 202 under=200 Panel "DimRing0"
+anchors 0 0 1 1
+variation "SkillRing"
+node 203 under=200 Panel "DimShackle0"
+offsets 27 18 51 44
+variation "LockShackle"
+node 204 under=200 Panel "DimBody0"
+offsets 23 36 55 59
+variation "LockBody"
+node 210 under=1 Control "Dim1"
+anchors 1 0.5 1 0.5
+offsets -594 -252 -516 -174
+node 211 under=210 ProgressBar "DimIcon1"
+anchors 0 0 1 1
+offsets 6 6 -6 -6
+range 0 1 1
+variation "LockedIcon"
+node 212 under=210 Panel "DimRing1"
+anchors 0 0 1 1
+variation "SkillRing"
+node 213 under=210 Panel "DimShackle1"
+offsets 27 18 51 44
+variation "LockShackle"
+node 214 under=210 Panel "DimBody1"
+offsets 23 36 55 59
+variation "LockBody"
+node 220 under=1 Control "Dim2"
+anchors 1 0.5 1 0.5
+offsets -439 -252 -361 -174
+node 221 under=220 ProgressBar "DimIcon2"
+anchors 0 0 1 1
+offsets 6 6 -6 -6
+range 0 1 1
+variation "LockedIcon"
+node 222 under=220 Panel "DimRing2"
+anchors 0 0 1 1
+variation "SkillRing"
+node 223 under=220 Panel "DimShackle2"
+offsets 27 18 51 44
+variation "LockShackle"
+node 224 under=220 Panel "DimBody2"
+offsets 23 36 55 59
+variation "LockBody"
+node 230 under=1 Control "Dim3"
+anchors 1 0.5 1 0.5
+offsets -594 -142 -516 -64
+node 231 under=230 ProgressBar "DimIcon3"
+anchors 0 0 1 1
+offsets 6 6 -6 -6
+range 0 1 1
+variation "LockedIcon"
+node 232 under=230 Panel "DimRing3"
+anchors 0 0 1 1
+variation "SkillRing"
+node 233 under=230 Panel "DimShackle3"
+offsets 27 18 51 44
+variation "LockShackle"
+node 234 under=230 Panel "DimBody3"
+offsets 23 36 55 59
+variation "LockBody"
+node 240 under=1 Control "Dim4"
+anchors 1 0.5 1 0.5
+offsets -439 -142 -361 -64
+node 241 under=240 ProgressBar "DimIcon4"
+anchors 0 0 1 1
+offsets 6 6 -6 -6
+range 0 1 1
+variation "LockedIcon"
+node 242 under=240 Panel "DimRing4"
+anchors 0 0 1 1
+variation "SkillRing"
+node 243 under=240 Panel "DimShackle4"
+offsets 27 18 51 44
+variation "LockShackle"
+node 244 under=240 Panel "DimBody4"
+offsets 23 36 55 59
+variation "LockBody"
+node 23 under=1 Button "EquipButton"
+anchors 1 0.5 1 0.5
+offsets -615 166 -496 225
+text "SPELL_EQUIP"
+toggle
+variation "PanelButton"
+focus_mode none
+node 24 under=1 VBoxContainer "EqHead"
+anchors 1 0.5 1 0.5
+offsets -830 246 -280 283
+node 25 under=24 Label "EqTitle"
+horizontal center
+text "EQUIPPED ABILITIES"
+variation "SectionTitle"
+node 26 under=1 Label "OffCaption"
+anchors 1 0.5 1 0.5
+offsets -618 298 -530 322
+text "HUD_OFFENSIVE"
+variation "KeyCap"
+node 27 under=1 Label "PassCaption"
+anchors 1 0.5 1 0.5
+offsets -390 298 -330 322
+text "HUD_PASSIVE"
+variation "KeyCap"
+node 28 under=1 Label "KeyL"
+anchors 1 0.5 1 0.5
+offsets -760 322 -724 346
+text "LMB"
+variation "SmallKey"
+node 29 under=1 Label "KeyR"
+anchors 1 0.5 1 0.5
+offsets -695 322 -659 346
+text "RMB"
+variation "SmallKey"
+node 30 under=1 Label "Key1"
+anchors 1 0.5 1 0.5
+offsets -620 322 -606 346
+text "1"
+variation "SmallKey"
+node 31 under=1 Label "Key2"
+anchors 1 0.5 1 0.5
+offsets -555 322 -541 346
+text "2"
+variation "SmallKey"
+node 32 under=1 Label "Key3"
+anchors 1 0.5 1 0.5
+offsets -490 322 -476 346
+text "3"
+variation "SmallKey"
+node 33 under=1 Label "Key4"
+anchors 1 0.5 1 0.5
+offsets -425 322 -411 346
+text "4"
+variation "SmallKey"
+node 34 under=1 ProgressBar "SlotIconL"
+anchors 1 0.5 1 0.5
+offsets -771 351 -723 399
+range 0 1 1
+variation "HUD_SLOT_EMPTY"
+node 35 under=1 Panel "SlotRingL"
+anchors 1 0.5 1 0.5
+offsets -776 346 -718 404
+variation "SkillRing"
+node 245 under=1 ProgressBar "SlotIconR"
+anchors 1 0.5 1 0.5
+offsets -705 351 -657 399
+range 0 1 1
+variation "HUD_SLOT_EMPTY"
+node 36 under=1 Panel "SlotRingR"
+anchors 1 0.5 1 0.5
+offsets -710 346 -652 404
+variation "SkillRing"
+node 246 under=1 Button "Slot5"
+anchors 1 0.5 1 0.5
+offsets -776 346 -718 404
+variation "PickButton"
+focus_mode none
+node 247 under=1 Button "Slot6"
+anchors 1 0.5 1 0.5
+offsets -710 346 -652 404
+variation "PickButton"
+focus_mode none
+node 40 under=1 ProgressBar "SlotIcon1"
+anchors 1 0.5 1 0.5
+offsets -640 351 -592 399
+range 0 1 1
+variation "HUD_SLOT_EMPTY"
+node 41 under=1 Panel "SlotRing1"
+anchors 1 0.5 1 0.5
+offsets -645 346 -587 404
+variation "SkillRing"
+node 42 under=1 Button "Slot1"
+anchors 1 0.5 1 0.5
+offsets -645 346 -587 404
+variation "PickButton"
+focus_mode none
+node 43 under=1 ProgressBar "SlotIcon2"
+anchors 1 0.5 1 0.5
+offsets -575 351 -527 399
+range 0 1 1
+variation "HUD_SLOT_EMPTY"
+node 44 under=1 Panel "SlotRing2"
+anchors 1 0.5 1 0.5
+offsets -580 346 -522 404
+variation "SkillRing"
+node 45 under=1 Button "Slot2"
+anchors 1 0.5 1 0.5
+offsets -580 346 -522 404
+variation "PickButton"
+focus_mode none
+node 46 under=1 ProgressBar "SlotIcon3"
+anchors 1 0.5 1 0.5
+offsets -510 351 -462 399
+range 0 1 1
+variation "HUD_SLOT_EMPTY"
+node 47 under=1 Panel "SlotRing3"
+anchors 1 0.5 1 0.5
+offsets -515 346 -457 404
+variation "SkillRing"
+node 48 under=1 Button "Slot3"
+anchors 1 0.5 1 0.5
+offsets -515 346 -457 404
+variation "PickButton"
+focus_mode none
+node 49 under=1 ProgressBar "SlotIcon4"
+anchors 1 0.5 1 0.5
+offsets -445 351 -397 399
+range 0 1 1
+variation "HUD_SLOT_EMPTY"
+node 50 under=1 Panel "SlotRing4"
+anchors 1 0.5 1 0.5
+offsets -450 346 -392 404
+variation "SkillRing"
+node 51 under=1 Button "Slot4"
+anchors 1 0.5 1 0.5
+offsets -450 346 -392 404
+variation "PickButton"
+focus_mode none
+node 52 under=1 ProgressBar "PSlotIcon1"
+anchors 1 0.5 1 0.5
+offsets -379 328 -345 362
+range 0 1 1
+variation "PASSIVE_NONE"
+node 53 under=1 Panel "PSlotRing1"
+anchors 1 0.5 1 0.5
+offsets -382 325 -342 365
+variation "SkillRing"
+node 54 under=1 Button "PSlot1"
+anchors 1 0.5 1 0.5
+offsets -382 325 -342 365
+variation "PickButton"
+focus_mode none
+node 55 under=1 ProgressBar "PSlotIcon2"
+anchors 1 0.5 1 0.5
+offsets -379 371 -345 405
+range 0 1 1
+variation "PASSIVE_NONE"
+node 56 under=1 Panel "PSlotRing2"
+anchors 1 0.5 1 0.5
+offsets -382 368 -342 408
+variation "SkillRing"
+node 57 under=1 Button "PSlot2"
+anchors 1 0.5 1 0.5
+offsets -382 368 -342 408
+variation "PickButton"
+focus_mode none
+node 60 under=1 OptionButton "SkillSelect"
+hidden
+item "ABILITY_FIREBOLT"
+item "ABILITY_FIREBLAST"
+item "ABILITY_ELECTROCUTE"
+item "ABILITY_ARCANESHARDS"
+item "PASSIVE_HALOOFPROTECTION"
+item "PASSIVE_LIFESIPHON"
+item "PASSIVE_MANASIPHON"
+node 61 under=1 Button "CloseButton"
+anchors 1 0.5 1 0.5
+offsets -120 368 -82 407
+text "X"
+variation "PointButton"
+on pressed 144
+node 251 under=1 Panel "EqGlintL"
+anchors 1 0.5 1 0.5
+offsets -738 357 -732 363
+variation "Glint"
+mouse ignore
+node 252 under=1 Panel "EqGlintR"
+anchors 1 0.5 1 0.5
+offsets -672 357 -666 363
+variation "Glint"
+mouse ignore
+node 253 under=1 Panel "EqGlint1"
+anchors 1 0.5 1 0.5
+offsets -607 357 -601 363
+variation "Glint"
+mouse ignore
+node 254 under=1 Panel "EqGlint2"
+anchors 1 0.5 1 0.5
+offsets -542 357 -536 363
+variation "Glint"
+mouse ignore
+node 255 under=1 Panel "EqGlint3"
+anchors 1 0.5 1 0.5
+offsets -477 357 -471 363
+variation "Glint"
+mouse ignore
+node 256 under=1 Panel "EqGlint4"
+anchors 1 0.5 1 0.5
+offsets -412 357 -406 363
+variation "Glint"
+mouse ignore
+node 257 under=1 Panel "PassGlint1"
+anchors 1 0.5 1 0.5
+offsets -356 333 -352 337
+variation "Glint"
+mouse ignore
+node 258 under=1 Panel "PassGlint2"
+anchors 1 0.5 1 0.5
+offsets -356 376 -352 380
+variation "Glint"
+mouse ignore
+ids 258
+end widget
+widget 203 "AttributesTree"
+node 1 root Control "AttributesRoot"
+anchors 0 0 1 1
+hidden
+node 21 under=1 Panel "Box"
+anchors 0 0.5 0 0.5
+offsets 25 -515 828 445
+variation "StonePanel"
+node 22 under=1 Panel "Frame"
+anchors 0 0.5 0 0.5
+offsets 25 -515 828 445
+variation "GoldFrame"
+node 30 under=1 VBoxContainer "Heading"
+anchors 0 0.5 0 0.5
+offsets 25 -455 828 -390
+node 31 under=30 Label "Title"
+horizontal center
+text "ATTR_TITLE"
+variation "PanelTitle"
+node 5 under=1 Label "PointsTitle"
+anchors 0 0.5 0 0.5
+offsets 85 -368 640 -312
+text "HUD_ATTRIBUTE_POINTS"
+variation "RowLabel"
+node 7 under=1 Button "PointsText"
+anchors 0 0.5 0 0.5
+offsets 645 -362 724 -318
+text "0"
+variation "ValueBox"
+mouse ignore
+focus_mode none
+node 32 under=1 VBoxContainer "PrimaryHead"
+anchors 0 0.5 0 0.5
+offsets 25 -308 828 -268
+node 33 under=32 Label "PrimaryTitle"
+horizontal center
+text "PRIMARY ATTRIBUTES"
+variation "AttributeSection"
+node 10 under=1 Label "Name0"
+anchors 0 0.5 0 0.5
+offsets 85 -260 560 -204
+text "ATTR_STRENGTH"
+variation "RowLabel"
+tooltip "TIP_STRENGTH"
+mouse stop
+node 11 under=1 Button "Value0"
+anchors 0 0.5 0 0.5
+offsets 605 -254 685 -210
+text "0"
+variation "ValueBox"
+mouse ignore
+focus_mode none
+node 40 under=1 Button "Plus0"
+anchors 0 0.5 0 0.5
+offsets 724 -253 765 -211
+text "+"
+variation "PointButton"
+on pressed 467
+node 12 under=1 Label "Name1"
+anchors 0 0.5 0 0.5
+offsets 85 -195 560 -139
+text "ATTR_INTELLIGENCE"
+variation "RowLabel"
+tooltip "TIP_INTELLIGENCE"
+mouse stop
+node 13 under=1 Button "Value1"
+anchors 0 0.5 0 0.5
+offsets 605 -189 685 -145
+text "0"
+variation "ValueBox"
+mouse ignore
+focus_mode none
+node 41 under=1 Button "Plus1"
+anchors 0 0.5 0 0.5
+offsets 724 -188 765 -146
+text "+"
+variation "PointButton"
+on pressed 468
+node 14 under=1 Label "Name2"
+anchors 0 0.5 0 0.5
+offsets 85 -130 560 -74
+text "ATTR_RESILIENCE"
+variation "RowLabel"
+tooltip "TIP_RESILIENCE"
+mouse stop
+node 15 under=1 Button "Value2"
+anchors 0 0.5 0 0.5
+offsets 605 -124 685 -80
+text "0"
+variation "ValueBox"
+mouse ignore
+focus_mode none
+node 42 under=1 Button "Plus2"
+anchors 0 0.5 0 0.5
+offsets 724 -123 765 -81
+text "+"
+variation "PointButton"
+on pressed 469
+node 16 under=1 Label "Name3"
+anchors 0 0.5 0 0.5
+offsets 85 -65 560 -9
+text "ATTR_VIGOR"
+variation "RowLabel"
+tooltip "TIP_VIGOR"
+mouse stop
+node 17 under=1 Button "Value3"
+anchors 0 0.5 0 0.5
+offsets 605 -59 685 -15
+text "0"
+variation "ValueBox"
+mouse ignore
+focus_mode none
+node 43 under=1 Button "Plus3"
+anchors 0 0.5 0 0.5
+offsets 724 -58 765 -16
+text "+"
+variation "PointButton"
+on pressed 470
+node 34 under=1 VBoxContainer "SecondaryHead"
+anchors 0 0.5 0 0.5
+offsets 25 5 828 45
+node 35 under=34 Label "SecondaryTitle"
+horizontal center
+text "SECONDARY ATTRIBUTES"
+variation "AttributeSection"
+node 36 under=1 ScrollContainer "Secondary"
+anchors 0 0.5 0 0.5
+offsets 128 54 729 293
+node 37 under=36 GridContainer "SecondaryRows"
+horizontal fill expand
+variation "SecondaryRows"
+columns 3
+node 50 under=37 Label "Name_Armor"
+horizontal fill expand
+text "Armor"
+variation "RowLabel"
+node 51 under=37 Button "Value_Armor"
+minimum 80 44
+text "0"
+variation "ValueBox"
+mouse ignore
+focus_mode none
+node 52 under=37 Control "Pad_Armor"
+minimum 42 0
+node 53 under=37 Label "Name_ArmorPenetration"
+text "Armor Penetration"
+variation "RowLabel"
+node 54 under=37 Button "Value_ArmorPenetration"
+minimum 80 44
+text "0"
+variation "ValueBox"
+mouse ignore
+focus_mode none
+node 55 under=37 Control "Pad_ArmorPenetration"
+minimum 42 0
+node 56 under=37 Label "Name_BlockChance"
+text "Block Chance"
+variation "RowLabel"
+node 57 under=37 Button "Value_BlockChance"
+minimum 80 44
+text "0"
+variation "ValueBox"
+mouse ignore
+focus_mode none
+node 58 under=37 Control "Pad_BlockChance"
+minimum 42 0
+node 59 under=37 Label "Name_CritChance"
+text "Critical Hit Chance"
+variation "RowLabel"
+node 60 under=37 Button "Value_CritChance"
+minimum 80 44
+text "0"
+variation "ValueBox"
+mouse ignore
+focus_mode none
+node 61 under=37 Control "Pad_CritChance"
+minimum 42 0
+node 62 under=37 Label "Name_CritBonus"
+text "Critical Hit Damage"
+variation "RowLabel"
+node 63 under=37 Button "Value_CritBonus"
+minimum 80 44
+text "0"
+variation "ValueBox"
+mouse ignore
+focus_mode none
+node 64 under=37 Control "Pad_CritBonus"
+minimum 42 0
+node 65 under=37 Label "Name_CritResistance"
+text "Critical Hit Resistance"
+variation "RowLabel"
+node 66 under=37 Button "Value_CritResistance"
+minimum 80 44
+text "0"
+variation "ValueBox"
+mouse ignore
+focus_mode none
+node 67 under=37 Control "Pad_CritResistance"
+minimum 42 0
+node 68 under=37 Label "Name_ManaRegen"
+text "Mana Regeneration"
+variation "RowLabel"
+node 69 under=37 Button "Value_ManaRegen"
+minimum 80 44
+text "0"
+variation "ValueBox"
+mouse ignore
+focus_mode none
+node 70 under=37 Control "Pad_ManaRegen"
+minimum 42 0
+node 71 under=37 Label "Name_MaxHealth"
+text "Max Health"
+variation "RowLabel"
+node 72 under=37 Button "Value_MaxHealth"
+minimum 80 44
+text "0"
+variation "ValueBox"
+mouse ignore
+focus_mode none
+node 73 under=37 Control "Pad_MaxHealth"
+minimum 42 0
+node 74 under=37 Label "Name_MaxMana"
+text "Max Mana"
+variation "RowLabel"
+node 75 under=37 Button "Value_MaxMana"
+minimum 80 44
+text "0"
+variation "ValueBox"
+mouse ignore
+focus_mode none
+node 76 under=37 Control "Pad_MaxMana"
+minimum 42 0
+node 18 under=1 OptionButton "AttributeSelect"
+hidden
+item "ATTR_STRENGTH"
+item "ATTR_INTELLIGENCE"
+item "ATTR_RESILIENCE"
+item "ATTR_VIGOR"
+node 20 under=1 Button "CloseButton"
+anchors 0 0.5 0 0.5
+offsets 765 380 805 420
+text "X"
+variation "PointButton"
+on pressed 156
+ids 76
+end widget
+widget 205 "OptionsTree"
+node 1 root Control "OptionsRoot"
+anchors 0 0 1 1
+hidden
+node 2 under=1 Panel "Back"
+anchors 0 0 1 1
+node 25 under=1 Panel "Box"
+anchors 0.5 0.5 0.5 0.5
+offsets -270 -316 270 316
+variation "StonePanel"
+node 26 under=1 Panel "Frame"
+anchors 0.5 0.5 0.5 0.5
+offsets -270 -316 270 316
+variation "GoldFrame"
+node 3 under=1 VBoxContainer "List"
+anchors 0.5 0.5 0.5 0.5
+offsets -200 -292 200 292
+node 4 under=3 Label "Title"
+horizontal center
+text "OPT_TITLE"
+variation "Title"
+node 5 under=3 HBoxContainer "LanguageRow"
+node 6 under=5 Label "LanguageTitle"
+text "OPT_LANGUAGE"
+node 7 under=5 OptionButton "Language"
+horizontal fill expand
+item "LANG_EN"
+item "LANG_ES"
+on item_selected 178
+node 8 under=3 Label "MasterTitle"
+text "OPT_MASTER"
+node 9 under=3 HSlider "Master"
+minimum 320 18
+range 0 100 80
+step 1
+on value_changed 174
+node 10 under=3 Label "MusicTitle"
+text "OPT_MUSIC"
+node 11 under=3 HSlider "Music"
+minimum 320 18
+range 0 100 80
+step 1
+on value_changed 174
+node 12 under=3 Label "SfxTitle"
+text "OPT_SFX"
+node 13 under=3 HSlider "Sfx"
+minimum 320 18
+range 0 100 80
+step 1
+on value_changed 174
+node 14 under=3 Label "UiTitle"
+text "OPT_UI"
+node 15 under=3 HSlider "Ui"
+minimum 320 18
+range 0 100 80
+step 1
+on value_changed 174
+node 16 under=3 CheckBox "Fullscreen"
+text "OPT_FULLSCREEN"
+on toggled 176
+node 17 under=3 CheckBox "Vsync"
+text "OPT_VSYNC"
+pressed
+on toggled 176
+node 18 under=3 CheckBox "Shake"
+text "OPT_SHAKE"
+pressed
+on toggled 176
+node 19 under=3 HBoxContainer "ResolutionRow"
+node 20 under=19 Label "ResolutionTitle"
+text "OPT_RESOLUTION"
+node 21 under=19 OptionButton "Resolution"
+horizontal fill expand
+item "1280 x 720"
+item "1600 x 900"
+item "1920 x 1080"
+item "2560 x 1440"
+item "1920 x 1200"
+item "2560 x 1080"
+selected 2
+on item_selected 178
+node 22 under=3 Label "SaveError"
+text "OPT_SAVE_FAILED"
+hidden
+node 23 under=3 Button "RetryButton"
+text "BTN_RETRY"
+hidden
+on pressed 184
+node 24 under=3 Button "CloseButton"
+horizontal center
+minimum 220 40
+text "BTN_CLOSE"
+on pressed 180
+ids 26
+end widget
+table 417 "PlayRule" of=398 document=c63aa213570ba8a4f3148ab92191e121 symbol=148
+end table
+widget 485 "EnemyHealthBarTree"
+node 1 root Control "Bar"
+offsets 0 0 90 8
+follow 0 0 0 0.5 0.5
+mouse ignore
+node 2 under=1 ProgressBar "Ghost"
+anchors 0 0 1 1
+range 0 1 1
+variation "EnemyGhost"
+mouse ignore
+step 0
+node 3 under=1 ProgressBar "Front"
+anchors 0 0 1 1
+range 0 1 1
+variation "EnemyFront"
+mouse ignore
+step 0
+on value_changed 508
+ids 3
+end widget
+table 501 "Constant" of=499 document=c63aa213570ba8a4f3148ab92191e121 symbol=370
+end table
+native 1 class "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 35 revision=7167197599170756736 "grab_focus"
+input 34 34 "hide_focus" bool false optional
+end function
+function 210 revision=9175249163309895201 "set_position"
+input 208 208 "position" vector2 ( 0 0 )
+input 209 209 "keep_offsets" bool false optional
+end function
+function 236 revision=2131310109329532158 pure "get_position"
+output 235 235 "result" vector2 ( 0 0 )
+end function
+function 423 revision=2678807038728601150 "set_theme_type_variation"
+input 422 422 "theme_type" name ""
+end function
+function 441 revision=10268655685170932802 pure "get_theme"
+output 440 440 "result" object=439 none
+end function
+function 443 revision=8077595393126242638 "set_theme"
+input 442 442 "theme" object=439 none
+end function
+function 481 revision=6898421813524200692 pure "get_theme_font"
+input 478 478 "name" name ""
+input 479 479 "theme_type" name "" optional
+output 480 480 "result" object=477 none
+end function
+end native
+native 14 class "Node"
+ancestor "Object"
+function 19 revision=9974039809275955496 pure "find_child"
+input 15 15 "pattern" string ""
+input 16 16 "recursive" bool true optional
+input 17 17 "owned" bool true optional
+output 18 18 "result" object=14 none
+end function
+function 218 revision=5540005163254110405 "add_child"
+input 215 215 "node" object=14 none required
+input 216 216 "force_readable_name" bool false optional
+input 217 217 "internal" enum=211 @212 optional
+end function
+function 221 revision=9235719929475787392 pure "get_child_count"
+input 219 219 "include_internal" bool false optional
+output 220 220 "result" i64 0 i32
+end function
+function 225 revision=12066821527053084304 pure "get_child"
+input 222 222 "idx" i64 0 i32
+input 223 223 "include_internal" bool false optional
+output 224 224 "result" object=14 none
+end function
+function 227 revision=7806746418934511245 "remove_child"
+input 226 226 "node" object=14 none required
+end function
+function 228 revision=18050076014811929898 "queue_free"
+end function
+function 229 revision=10794396973797252549 virtual "_ready"
+end function
+function 232 revision=16816771830551571194 virtual "_process"
+input 231 231 "delta" f64 0
+end function
+function 247 revision=8994761394394881562 pure "get_viewport"
+output 246 246 "result" object=245 none
+end function
+function 252 revision=16982952530072454995 pure "get_node_or_null"
+input 250 250 "path" path ""
+output 251 251 "result" object=14 none
+end function
+function 254 revision=8844349493377168550 pure "get_path"
+output 253 253 "result" path ""
+end function
+function 451 revision=8661995282846771265 pure "get_parent"
+output 450 450 "result" object=14 none
+end function
+end native
+native 20 class "Label"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 22 revision=13006001191520307853 "set_text"
+input 21 21 "text" string ""
+end function
+end native
+native 24 class "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 26 revision=12193504091232530172 "set_visible"
+input 25 25 "visible" bool false
+end function
+function 207 revision=4224478362480010234 "set_modulate"
+input 206 206 "modulate" color ( 0 0 0 1 )
+end function
+end native
+native 28 class "Range"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 30 revision=13787343843587747187 "set_max"
+input 29 29 "maximum" f64 0
+end function
+function 32 revision=17992323030575491033 "set_value"
+input 31 31 "value" f64 0
+end function
+function 198 revision=2612751216814800245 pure "get_value"
+output 197 197 "result" f64 0
+end function
+function 367 revision=7175479543317797756 "set_value_no_signal"
+input 366 366 "value" f64 0
+end function
+end native
+native 189 class "BaseButton"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 191 revision=9119134702199757030 "set_disabled"
+input 190 190 "disabled" bool false
+end function
+function 193 revision=16449861840895143841 pure "is_pressed"
+output 192 192 "result" bool false
+end function
+function 373 revision=7647536318944130981 "set_pressed_no_signal"
+input 372 372 "pressed" bool false
+end function
+end native
+native 194 class "OptionButton"
+ancestor "Button"
+ancestor "BaseButton"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 196 revision=694093360595723716 pure "get_selected"
+output 195 195 "result" i64 0 i32
+end function
+function 379 revision=17455594905946749447 "select"
+input 378 378 "idx" i64 0 i32
+end function
+end native
+native 242 class "RichTextLabel"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 244 revision=13006001191520307853 "set_text"
+input 243 243 "text" string ""
+end function
+end native
+native 245 class "Viewport"
+ancestor "Node"
+ancestor "Object"
+function 249 revision=4120159038372547078 pure "gui_get_focus_owner"
+output 248 248 "result" object=1 none
+end function
+end native
+native 321 singleton "DisplayServer"
+ancestor "Object"
+function 330 revision=5431546123234411757 "window_set_mode"
+input 328 328 "mode" enum=322 none
+input 329 329 "window_id" i64 0 i32 optional
+end function
+function 338 revision=11884869190311962434 "window_set_vsync_mode"
+input 336 336 "vsync_mode" enum=331 none
+input 337 337 "window_id" i64 0 i32 optional
+end function
+function 341 revision=16070723008764292932 "window_set_size"
+input 339 339 "size" vector2i ( 0 0 )
+input 340 340 "window_id" i64 0 i32 optional
+end function
+end native
+native 342 singleton "TranslationServer"
+ancestor "Object"
+function 344 revision=14010653234428353623 "set_locale"
+input 343 343 "locale" string ""
+end function
+end native
+native 345 singleton "AudioServer"
+ancestor "Object"
+function 348 revision=17256869207491343735 pure "get_bus_index"
+input 346 346 "bus_name" name ""
+output 347 347 "result" i64 0 i32
+end function
+function 350 revision=11934791040409367686 "add_bus"
+input 349 349 "at_position" i64 -1 i32 optional
+end function
+function 353 revision=2047001212885206072 "set_bus_name"
+input 351 351 "bus_idx" i64 0 i32
+input 352 352 "name" string ""
+end function
+function 355 revision=5762998917488312898 pure "get_bus_count"
+output 354 354 "result" i64 0 i32
+end function
+function 358 revision=10785973138433063094 "set_bus_volume_linear"
+input 356 356 "bus_idx" i64 0 i32
+input 357 357 "volume_linear" f64 0 single
+end function
+function 361 revision=4853303692485197501 "set_bus_mute"
+input 359 359 "bus_idx" i64 0 i32
+input 360 360 "enable" bool false
+end function
+end native
+native 425 singleton "Input"
+ancestor "Object"
+function 428 revision=1458732678028079147 "action_press"
+input 426 426 "action" name ""
+input 427 427 "strength" f64 1 single optional
+end function
+function 430 revision=5471912279788346947 "action_release"
+input 429 429 "action" name ""
+end function
+end native
+native 432 class "Object"
+function 435 revision=3457955490134830149 "set"
+input 433 433 "property" name ""
+input 434 434 "value" string "" variant
+end function
+function 476 revision=16544064645959849238 "set_indexed"
+input 474 474 "property_path" path ""
+input 475 475 "value" bool false variant
+end function
+function 484 revision=3433828307638812852 "set_deferred"
+input 482 482 "property" name ""
+input 483 483 "value" object=477 none variant
+end function
+end native
+native 439 class counted "Theme"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+function 454 revision=8725906715816922935 "set_type_variation"
+input 452 452 "theme_type" name ""
+input 453 453 "base_type" name ""
+end function
+end native
+native 477 class counted "Font"
+ancestor "Resource"
+ancestor "RefCounted"
+ancestor "Object"
+end native
+native 513 script "AbilitySystemComponent" "" "" "Node"
+ancestor "Node"
+ancestor "Object"
+function 516 revision=4384967352864494274 pure "get_attribute"
+input 514 514 "name" name ""
+output 515 515 "result" f64 0
+end function
+end native
+native 517 class "Node3D"
+ancestor "Node"
+ancestor "Object"
+function 519 revision=1780207158617169508 pure "is_visible_in_tree"
+output 518 518 "result" bool false
+end function
+end native
+native 520 class "ProgressBar"
+ancestor "Range"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 522 revision=402356426213478180 "set_show_percentage"
+input 521 521 "visible" bool false
+end function
+end native
+native 523 class "Button"
+ancestor "BaseButton"
+ancestor "Control"
+ancestor "CanvasItem"
+ancestor "Node"
+ancestor "Object"
+function 525 revision=13006001191520307853 "set_text"
+input 524 524 "text" string ""
+end function
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 1 "put_text"
+counters nodes=7 edges=14 frames=0
+node 0 entry=13 character
+node 1 call=19 character with p16  bool true with p17  bool false
+node 2 call=22 character
+node 3 cast:14:20 character
+node 4 do:error character with #0  string "UI control missing: put_text"
+node 5 call=525 character
+node 6 cast:432:523 character
+edge 1 0.p36 -> 1.target
+edge 2 0.p37 -> 1.p15
+edge 3 0.next -> 3.enter
+edge 4 1.p18 -> 3.value
+edge 5 3.next -> 2.enter
+edge 6 3.result -> 2.target
+edge 7 0.p38 -> 2.p21
+edge 9 3.false -> 6.enter
+edge 10 1.p18 -> 6.value
+edge 11 6.next -> 5.enter
+edge 12 6.result -> 5.target
+edge 13 0.p38 -> 5.p524
+edge 14 6.false -> 4.enter
+layout
+place 0 80 120
+place 1 200 0
+place 2 600 0
+place 3 400 0
+place 4 600 200
+place 5 0 0
+place 6 600 200
+end graph
+graph 2 "put_shown"
+counters nodes=5 edges=8 frames=0
+node 0 entry=23 character
+node 1 call=19 character with p16  bool true with p17  bool false
+node 2 call=26 character
+node 3 cast:14:24 character
+node 4 do:error character with #0  string "UI control missing: put_shown"
+edge 1 0.p39 -> 1.target
+edge 2 0.p40 -> 1.p15
+edge 3 0.next -> 3.enter
+edge 4 1.p18 -> 3.value
+edge 5 3.next -> 2.enter
+edge 6 3.result -> 2.target
+edge 7 0.p41 -> 2.p25
+edge 8 3.false -> 4.enter
+layout
+place 0 80 120
+place 1 200 0
+place 2 600 0
+place 3 400 0
+place 4 600 200
+end graph
+graph 3 "put_bar"
+counters nodes=6 edges=11 frames=0
+node 0 entry=27 character
+node 1 call=19 character with p16  bool true with p17  bool false
+node 2 call=30 character
+node 3 call=32 character
+node 4 cast:14:28 character
+node 5 do:error character with #0  string "UI control missing: put_bar"
+edge 1 0.p42 -> 1.target
+edge 2 0.p43 -> 1.p15
+edge 3 0.next -> 4.enter
+edge 4 1.p18 -> 4.value
+edge 5 4.next -> 2.enter
+edge 6 4.result -> 2.target
+edge 7 2.next -> 3.enter
+edge 8 4.result -> 3.target
+edge 9 0.p45 -> 2.p29
+edge 10 0.p44 -> 3.p31
+edge 11 4.false -> 5.enter
+layout
+place 0 80 120
+place 1 200 0
+place 2 600 0
+place 3 800 0
+place 4 400 0
+place 5 600 200
+end graph
+graph 4 "put_focus"
+counters nodes=5 edges=7 frames=0
+node 0 entry=33 character
+node 1 call=19 character with p16  bool true with p17  bool false
+node 2 call=35 character
+node 3 cast:14:1 character
+node 4 do:error character with #0  string "UI control missing: put_focus"
+edge 1 0.p46 -> 1.target
+edge 2 0.p47 -> 1.p15
+edge 3 0.next -> 3.enter
+edge 4 1.p18 -> 3.value
+edge 5 3.next -> 2.enter
+edge 6 3.result -> 2.target
+edge 7 3.false -> 4.enter
+layout
+place 0 80 120
+place 1 200 0
+place 2 600 0
+place 3 400 0
+place 4 600 200
+end graph
+graph 5 "put_enabled"
+counters nodes=6 edges=9 frames=0
+node 0 entry=48 character
+node 1 call=19 character with p16  bool true with p17  bool false
+node 2 call=191 character
+node 3 cast:14:189 character
+node 4 not character
+node 5 do:error character with #0  string "UI control missing: put_enabled"
+edge 1 0.p49 -> 1.target
+edge 2 0.p50 -> 1.p15
+edge 3 0.next -> 3.enter
+edge 4 1.p18 -> 3.value
+edge 5 3.next -> 2.enter
+edge 6 3.result -> 2.target
+edge 7 0.p51 -> 4.value
+edge 8 4.result -> 2.p190
+edge 9 3.false -> 5.enter
+layout
+place 0 80 120
+place 1 200 0
+place 2 600 0
+place 3 400 0
+place 4 400 200
+place 5 600 200
+end graph
+graph 6 "get_number"
+counters nodes=7 edges=9 frames=0
+node 0 entry=52 character
+node 1 call=198 character
+node 2 call=19 character with p16  bool true with p17  bool false
+node 3 cast:14:28 character
+node 4 return=52 character
+node 5 do:error character with #0  string "UI control missing: get_number"
+node 6 return=52 character with p55  f64 0
+edge 1 0.p53 -> 2.target
+edge 2 0.p54 -> 2.p15
+edge 3 0.next -> 3.enter
+edge 4 2.p18 -> 3.value
+edge 5 3.next -> 4.enter
+edge 6 3.result -> 1.target
+edge 7 1.p197 -> 4.p55
+edge 8 3.false -> 5.enter
+edge 9 5.next -> 6.enter
+layout
+place 0 80 120
+place 1 600 0
+place 2 200 0
+place 3 400 0
+place 4 800 0
+place 5 600 200
+place 6 800 200
+end graph
+graph 7 "get_flag"
+counters nodes=7 edges=9 frames=0
+node 0 entry=56 character
+node 1 call=193 character
+node 2 call=19 character with p16  bool true with p17  bool false
+node 3 cast:14:189 character
+node 4 return=56 character
+node 5 do:error character with #0  string "UI control missing: get_flag"
+node 6 return=56 character with p59  bool false
+edge 1 0.p57 -> 2.target
+edge 2 0.p58 -> 2.p15
+edge 3 0.next -> 3.enter
+edge 4 2.p18 -> 3.value
+edge 5 3.next -> 4.enter
+edge 6 3.result -> 1.target
+edge 7 1.p192 -> 4.p59
+edge 8 3.false -> 5.enter
+edge 9 5.next -> 6.enter
+layout
+place 0 80 120
+place 1 600 0
+place 2 200 0
+place 3 400 0
+place 4 800 0
+place 5 600 200
+place 6 800 200
+end graph
+graph 8 "get_index"
+counters nodes=7 edges=9 frames=0
+node 0 entry=60 character
+node 1 call=196 character
+node 2 call=19 character with p16  bool true with p17  bool false
+node 3 cast:14:194 character
+node 4 return=60 character
+node 5 do:error character with #0  string "UI control missing: get_index"
+node 6 return=60 character with p63  i64 0
+edge 1 0.p61 -> 2.target
+edge 2 0.p62 -> 2.p15
+edge 3 0.next -> 3.enter
+edge 4 2.p18 -> 3.value
+edge 5 3.next -> 4.enter
+edge 6 3.result -> 1.target
+edge 7 1.p195 -> 4.p63
+edge 8 3.false -> 5.enter
+edge 9 5.next -> 6.enter
+layout
+place 0 80 120
+place 1 600 0
+place 2 200 0
+place 3 400 0
+place 4 800 0
+place 5 600 200
+place 6 800 200
+end graph
+graph 9 "HudScreen.set_vitals"
+counters nodes=24 edges=36 frames=0
+node 0 entry=64 character
+node 1 this:0 character
+node 3 concatenate:string character
+node 6 call=27 character with p43  string "HealthBar"
+node 7 call=13 character with p37  string "HealthText"
+node 8 call=27 character with p43  string "ManaBar"
+node 9 call=13 character with p37  string "ManaText"
+node 10 concatenate:string character with left  string " / "
+node 13 concatenate:string character
+node 14 concatenate:string character with left  string " / "
+node 16 floor-f64 character
+node 17 show:i64 character
+node 18 floor-f64 character
+node 19 show:i64 character
+node 20 floor-f64 character
+node 21 show:i64 character
+node 22 floor-f64 character
+node 23 show:i64 character
+edge 1 0.next -> 6.enter
+edge 2 6.next -> 7.enter
+edge 3 7.next -> 8.enter
+edge 4 8.next -> 9.enter
+edge 5 1.value -> 6.p42
+edge 6 1.value -> 7.p36
+edge 7 1.value -> 8.p42
+edge 8 1.value -> 9.p36
+edge 9 0.p65 -> 6.p44
+edge 10 0.p66 -> 6.p45
+edge 11 0.p67 -> 8.p44
+edge 12 0.p68 -> 8.p45
+edge 17 10.result -> 3.right
+edge 18 3.result -> 7.p38
+edge 23 14.result -> 13.right
+edge 24 13.result -> 9.p38
+edge 25 0.p65 -> 16.value
+edge 26 16.result -> 17.value
+edge 27 17.result -> 3.left
+edge 28 0.p66 -> 18.value
+edge 29 18.result -> 19.value
+edge 30 19.result -> 10.right
+edge 31 0.p67 -> 20.value
+edge 32 20.result -> 21.value
+edge 33 21.result -> 13.left
+edge 34 0.p68 -> 22.value
+edge 35 22.result -> 23.value
+edge 36 23.result -> 14.right
+layout
+place 0 80 120
+place 1 100 200
+place 3 500 200
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+place 13 0 0
+place 14 0 0
+place 16 300 200
+place 17 400 200
+place 18 300 260
+place 19 400 260
+place 20 300 320
+place 21 400 320
+place 22 300 380
+place 23 400 380
+end graph
+graph 10 "HudScreen.set_progress"
+counters nodes=16 edges=26 frames=0
+node 0 entry=69 character
+node 1 this:0 character
+node 2 call=13 character with p37  string "LevelText"
+node 3 call=13 character with p37  string "XpText"
+node 4 call=27 character with p43  string "XpBar"
+node 5 call=13 character with p37  string "ApText"
+node 6 call=13 character with p37  string "SpText"
+node 7 show:i64 character
+node 8 show:i64 character
+node 9 show:i64 character
+node 10 show:i64 character
+node 11 show:i64 character
+node 12 concatenate:string character
+node 13 concatenate:string character with left  string " / "
+node 14 to-f64 character
+node 15 to-f64 character
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 3.next -> 4.enter
+edge 4 4.next -> 5.enter
+edge 5 5.next -> 6.enter
+edge 6 1.value -> 2.p36
+edge 7 1.value -> 3.p36
+edge 8 1.value -> 4.p42
+edge 9 1.value -> 5.p36
+edge 10 1.value -> 6.p36
+edge 11 0.p70 -> 7.value
+edge 12 7.result -> 2.p38
+edge 13 0.p71 -> 8.value
+edge 14 0.p72 -> 9.value
+edge 15 8.result -> 12.left
+edge 16 9.result -> 13.right
+edge 17 13.result -> 12.right
+edge 18 12.result -> 3.p38
+edge 19 0.p71 -> 14.value
+edge 20 0.p72 -> 15.value
+edge 21 14.result -> 4.p44
+edge 22 15.result -> 4.p45
+edge 23 0.p73 -> 10.value
+edge 24 10.result -> 5.p38
+edge 25 0.p74 -> 11.value
+edge 26 11.result -> 6.p38
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+place 11 0 0
+place 12 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+end graph
+graph 11 "HudScreen.set_slot"
+counters nodes=21 edges=33 frames=0
+node 0 entry=75 character
+node 1 this:0 character
+node 2 call=13 character
+node 3 call=13 character
+node 4 show:i64 character
+node 5 concatenate:string character with left  string "Slot"
+node 6 concatenate:string character with right  string "Name"
+node 7 concatenate:string character with right  string "Cooldown"
+node 8 multiply character with right  f64 10
+node 9 ceiling-f64 character
+node 10 to-f64 character
+node 11 divide-f64 character with right  f64 10
+node 12 show:f64 character
+node 13 relate:greater:f64 character with right  f64 0
+node 14 relate:less:f64 character with right  f64 0
+node 15 select:string character with true  string "--" with false  string ""
+node 16 select:string character
+node 17 concatenate:string character with right  string "Icon"
+node 18 concatenate:string character with right  string "Shade"
+node 19 call=418 character
+node 20 call=23 character
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 1.value -> 2.p36
+edge 4 1.value -> 3.p36
+edge 5 0.p76 -> 4.value
+edge 6 4.result -> 5.right
+edge 7 5.result -> 6.left
+edge 8 5.result -> 7.left
+edge 9 6.result -> 2.p37
+edge 10 0.p77 -> 2.p38
+edge 11 7.result -> 3.p37
+edge 12 0.p78 -> 8.left
+edge 13 8.result -> 9.value
+edge 14 9.result -> 10.value
+edge 15 10.result -> 11.left
+edge 16 11.result -> 12.value
+edge 17 0.p78 -> 13.left
+edge 18 0.p78 -> 14.left
+edge 19 14.result -> 15.condition
+edge 20 13.result -> 16.condition
+edge 21 12.result -> 16.true
+edge 22 15.result -> 16.false
+edge 23 16.result -> 3.p38
+edge 24 5.result -> 17.left
+edge 25 5.result -> 18.left
+edge 26 3.next -> 19.enter
+edge 27 1.value -> 19.p419
+edge 28 17.result -> 19.p420
+edge 29 0.p77 -> 19.p421
+edge 30 19.next -> 20.enter
+edge 31 1.value -> 20.p39
+edge 32 18.result -> 20.p40
+edge 33 13.result -> 20.p41
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+place 11 0 0
+place 12 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 19 0 0
+place 20 0 0
+end graph
+graph 12 "HudScreen.set_passive"
+counters nodes=11 edges=19 frames=0
+node 0 entry=79 character
+node 1 this:0 character
+node 2 call=13 character
+node 4 show:i64 character
+node 6 concatenate:string character with left  string "Passive"
+node 7 concatenate:string character with right  string "Name"
+node 9 concatenate:string character with right  string "Icon"
+node 10 call=418 character
+edge 1 0.next -> 2.enter
+edge 3 1.value -> 2.p36
+edge 5 0.p80 -> 4.value
+edge 6 4.result -> 6.right
+edge 7 6.result -> 7.left
+edge 9 7.result -> 2.p37
+edge 10 0.p81 -> 2.p38
+edge 14 6.result -> 9.left
+edge 16 1.value -> 10.p419
+edge 17 9.result -> 10.p420
+edge 18 0.p81 -> 10.p421
+edge 19 2.next -> 10.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 4 0 0
+place 6 0 0
+place 7 0 0
+place 9 0 0
+place 10 0 0
+end graph
+graph 17 "HudScreen.on_shown"
+counters nodes=1 edges=0 frames=0
+node 0 entry=98 character
+layout
+place 0 80 120
+end graph
+graph 18 "MainMenuScreen.on_slot"
+counters nodes=1 edges=0 frames=0
+node 0 entry=108 character
+layout
+place 0 80 120
+end graph
+graph 19 "MainMenuScreen.on_new"
+counters nodes=5 edges=6 frames=0
+node 0 entry=110 character
+node 1 this:2 character
+node 2 call=60 character with p62  string "SlotSelect"
+node 4 emit=99 character
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 4.enter
+edge 3 1.value -> 2.p61
+edge 6 2.p63 -> 4.p100
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 4 0 0
+end graph
+graph 20 "MainMenuScreen.on_continue"
+counters nodes=2 edges=1 frames=0
+node 0 entry=111 character
+node 1 emit=101 character
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 0 0
+end graph
+graph 21 "MainMenuScreen.on_load"
+counters nodes=5 edges=6 frames=0
+node 0 entry=112 character
+node 1 this:2 character
+node 2 call=60 character with p62  string "SlotSelect"
+node 4 emit=102 character
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 4.enter
+edge 3 1.value -> 2.p61
+edge 6 2.p63 -> 4.p103
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 4 0 0
+end graph
+graph 22 "MainMenuScreen.on_delete"
+counters nodes=5 edges=7 frames=0
+node 0 entry=113 character
+node 1 this:2 character
+node 2 call=23 character with p40  string "Confirm" with p41  bool true
+node 3 call=33 character with p47  string "CancelButton"
+node 4 call=23 character with p40  string "List" with p41  bool false
+edge 2 2.next -> 3.enter
+edge 3 1.value -> 2.p39
+edge 4 1.value -> 3.p46
+edge 5 1.value -> 4.p39
+edge 6 0.next -> 4.enter
+edge 7 4.next -> 2.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+end graph
+graph 23 "MainMenuScreen.on_confirm"
+counters nodes=7 edges=11 frames=0
+node 0 entry=114 character
+node 1 this:2 character
+node 2 call=23 character with p40  string "Confirm" with p41  bool false
+node 3 call=60 character with p62  string "SlotSelect"
+node 5 emit=104 character
+node 6 call=23 character with p40  string "List" with p41  bool true
+edge 2 2.next -> 3.enter
+edge 3 3.next -> 5.enter
+edge 4 1.value -> 2.p39
+edge 5 1.value -> 3.p61
+edge 8 1.value -> 6.p39
+edge 9 0.next -> 6.enter
+edge 10 6.next -> 2.enter
+edge 11 3.p63 -> 5.p105
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 5 0 0
+place 6 0 0
+end graph
+graph 24 "MainMenuScreen.on_cancel"
+counters nodes=5 edges=7 frames=0
+node 0 entry=115 character
+node 1 this:2 character
+node 2 call=23 character with p40  string "Confirm" with p41  bool false
+node 3 call=33 character with p47  string "DeleteButton"
+node 4 call=23 character with p40  string "List" with p41  bool true
+edge 2 2.next -> 3.enter
+edge 3 1.value -> 2.p39
+edge 4 1.value -> 3.p46
+edge 5 1.value -> 4.p39
+edge 6 0.next -> 4.enter
+edge 7 4.next -> 2.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+end graph
+graph 25 "MainMenuScreen.on_options"
+counters nodes=2 edges=1 frames=0
+node 0 entry=116 character
+node 1 emit=106 character
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 0 0
+end graph
+graph 26 "MainMenuScreen.on_quit"
+counters nodes=2 edges=1 frames=0
+node 0 entry=117 character
+node 1 emit=107 character
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 0 0
+end graph
+graph 27 "MainMenuScreen.open"
+counters nodes=22 edges=34 frames=0
+node 0 entry=118 character
+node 1 this:2 character
+node 2 call=26 character with p25  bool true
+node 3 call=33 character with p47  string "PlayButton"
+node 4 call=23 character with p40  string "MainPage" with p41  bool true
+node 5 call=23 character with p40  string "LoadPage"
+node 6 call=23 character with p40  string "Confirm"
+node 7 call=48 character with p50  string "LoadPlayButton"
+node 8 call=48 character with p50  string "DeleteButton"
+node 9 call=48 character with p50  string "Select1" with p51  bool true
+node 10 call=48 character with p50  string "Select2" with p51  bool true
+node 11 call=48 character with p50  string "Select3" with p51  bool true
+node 12 call=451 character
+node 13 call=451 character
+node 14 call=19 character with p15  string "Titles" with p17  bool false
+node 15 call=476 character with p474  path "visible" with p475  bool true
+node 16 call=19 character with p15  string "TitleText" with p17  bool false
+node 17 call=481 character with p478  name "font" with p479  name "GameTitle"
+node 18 call=484 character with p482  name "font"
+node 19 call=19 character with p15  string "SubtitleText" with p17  bool false
+node 20 call=481 character with p478  name "font" with p479  name "Subtitle"
+node 21 call=484 character with p482  name "font"
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 1.value -> 3.p46
+edge 4 3.next -> 4.enter
+edge 5 4.next -> 5.enter
+edge 6 5.next -> 6.enter
+edge 7 6.next -> 7.enter
+edge 8 7.next -> 8.enter
+edge 9 8.next -> 9.enter
+edge 10 9.next -> 10.enter
+edge 11 10.next -> 11.enter
+edge 12 1.value -> 4.p39
+edge 13 1.value -> 5.p39
+edge 14 1.value -> 6.p39
+edge 15 1.value -> 7.p49
+edge 16 1.value -> 8.p49
+edge 17 1.value -> 9.p49
+edge 18 1.value -> 10.p49
+edge 19 1.value -> 11.p49
+edge 20 1.value -> 12.target
+edge 21 12.p450 -> 13.target
+edge 22 13.p450 -> 14.target
+edge 23 11.next -> 15.enter
+edge 24 14.p18 -> 15.target
+edge 25 14.p18 -> 16.target
+edge 26 14.p18 -> 19.target
+edge 27 1.value -> 17.target
+edge 28 1.value -> 20.target
+edge 29 15.next -> 18.enter
+edge 30 18.next -> 21.enter
+edge 31 16.p18 -> 18.target
+edge 32 19.p18 -> 21.target
+edge 33 17.p480 -> 18.p483
+edge 34 20.p480 -> 21.p483
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 800 0
+place 5 1000 0
+place 6 1200 0
+place 7 1400 0
+place 8 1600 0
+place 9 1800 0
+place 10 2000 0
+place 11 2200 0
+place 12 0 500
+place 13 200 500
+place 14 400 500
+place 15 2200 120
+place 16 600 500
+place 17 600 700
+place 18 2400 120
+place 19 900 500
+place 20 900 700
+place 21 2600 120
+end graph
+graph 28 "MainMenuScreen.set_slot"
+counters nodes=17 edges=36 frames=0
+node 0 entry=119 character
+node 1 this:2 character
+node 2 call=13 character
+node 3 call=13 character
+node 4 show:i64 character
+node 5 concatenate:string character with left  string "Slot"
+node 6 concatenate:string character with right  string "State"
+node 7 concatenate:string character with right  string "Info"
+node 8 concatenate:string character with left  string "Vacant"
+node 9 concatenate:string character with left  string "Taken"
+node 10 concatenate:string character with left  string "Enter"
+node 11 call=23 character with p41  bool true
+node 12 call=23 character
+node 13 call=23 character
+node 14 branch character
+node 15 call=23 character with p41  bool false
+node 16 call=23 character with p41  bool false
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 1.value -> 2.p36
+edge 4 1.value -> 3.p36
+edge 5 0.p120 -> 4.value
+edge 6 4.result -> 5.right
+edge 7 5.result -> 6.left
+edge 8 5.result -> 7.left
+edge 9 6.result -> 2.p37
+edge 10 0.p121 -> 2.p38
+edge 11 7.result -> 3.p37
+edge 12 0.p122 -> 3.p38
+edge 13 4.result -> 8.right
+edge 14 4.result -> 9.right
+edge 15 4.result -> 10.right
+edge 16 1.value -> 11.p39
+edge 17 1.value -> 12.p39
+edge 18 1.value -> 13.p39
+edge 19 8.result -> 11.p40
+edge 20 9.result -> 12.p40
+edge 21 10.result -> 13.p40
+edge 22 0.p123 -> 12.p41
+edge 23 0.p123 -> 14.condition
+edge 24 3.next -> 14.enter
+edge 25 14.false -> 11.enter
+edge 28 12.next -> 13.enter
+edge 29 11.next -> 15.enter
+edge 30 15.next -> 13.enter
+edge 31 14.true -> 16.enter
+edge 32 16.next -> 12.enter
+edge 33 1.value -> 15.p39
+edge 34 1.value -> 16.p39
+edge 35 9.result -> 15.p40
+edge 36 8.result -> 16.p40
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 200 400
+place 9 200 500
+place 10 200 600
+place 11 800 0
+place 12 1000 0
+place 13 1200 0
+place 14 600 0
+place 15 1000 200
+place 16 800 200
+end graph
+graph 29 "MainMenuScreen.set_error"
+counters nodes=3 edges=3 frames=0
+node 0 entry=124 character
+node 1 this:2 character
+node 2 call=13 character with p37  string "Error"
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.p36
+edge 3 0.p125 -> 2.p38
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+end graph
+graph 35 "SpellsScreen.on_learn"
+counters nodes=4 edges=4 frames=0
+node 0 entry=142 character
+node 1 this:4 character
+node 2 call=60 character with p62  string "SkillSelect"
+node 3 emit=133 character
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 1.value -> 2.p61
+edge 4 2.p63 -> 3.p134
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+end graph
+graph 37 "SpellsScreen.on_close"
+counters nodes=8 edges=8 frames=0
+node 0 entry=144 character
+node 1 get=139 character
+node 3 call=252 character
+node 4 call=26 character with p25  bool false
+node 5 cast:14:1 character
+node 6 call=35 character
+node 7 emit=138 character
+edge 1 0.next -> 4.enter
+edge 2 1.value -> 3.p250
+edge 3 4.next -> 5.enter
+edge 4 3.p251 -> 5.value
+edge 5 5.next -> 6.enter
+edge 6 5.result -> 6.target
+edge 7 6.next -> 7.enter
+edge 8 5.false -> 7.enter
+layout
+place 0 80 120
+place 1 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+end graph
+graph 38 "SpellsScreen.open"
+counters nodes=10 edges=10 frames=0
+node 0 entry=145 character
+node 1 this:4 character
+node 2 call=247 character
+node 3 call=249 character
+node 4 set=139 character
+node 5 call=26 character with p25  bool true
+node 6 call=254 character
+node 7 call=33 character with p47  string "CloseButton"
+node 8 valid:1 character
+node 9 select:path character with false  path ""
+edge 1 2.p246 -> 3.target
+edge 2 3.p248 -> 8.value
+edge 3 3.p248 -> 6.target
+edge 4 8.result -> 9.condition
+edge 5 6.p253 -> 9.true
+edge 6 9.result -> 4.value
+edge 7 0.next -> 4.enter
+edge 8 4.next -> 5.enter
+edge 9 5.next -> 7.enter
+edge 10 1.value -> 7.p46
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+end graph
+graph 42 "AttributesScreen.on_close"
+counters nodes=7 edges=8 frames=0
+node 0 entry=156 character
+node 1 get=154 character
+node 2 call=252 character
+node 3 call=26 character with p25  bool false
+node 4 cast:14:1 character
+node 5 call=35 character
+node 6 emit=153 character
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.p250
+edge 3 3.next -> 4.enter
+edge 4 2.p251 -> 4.value
+edge 5 4.next -> 5.enter
+edge 6 4.result -> 5.target
+edge 7 5.next -> 6.enter
+edge 8 4.false -> 6.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+end graph
+graph 43 "AttributesScreen.open"
+counters nodes=10 edges=10 frames=0
+node 0 entry=157 character
+node 1 this:5 character
+node 2 call=247 character
+node 3 call=249 character
+node 4 set=154 character
+node 5 call=26 character with p25  bool true
+node 6 call=33 character with p47  string "CloseButton"
+node 7 valid:1 character
+node 8 select:path character with false  path ""
+node 9 call=254 character
+edge 1 2.p246 -> 3.target
+edge 2 3.p248 -> 7.value
+edge 3 3.p248 -> 9.target
+edge 4 7.result -> 8.condition
+edge 5 9.p253 -> 8.true
+edge 6 8.result -> 4.value
+edge 7 0.next -> 4.enter
+edge 8 4.next -> 5.enter
+edge 9 5.next -> 6.enter
+edge 10 1.value -> 6.p46
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+end graph
+graph 44 "AttributesScreen.set_attribute"
+counters nodes=8 edges=10 frames=0
+node 0 entry=158 character
+node 1 this:5 character
+node 2 call=13 character
+node 3 show:i64 character
+node 4 concatenate:string character with left  string "Value"
+node 6 truncate-f64 character
+node 7 show:i64 character
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.p36
+edge 3 0.p159 -> 3.value
+edge 4 3.result -> 4.right
+edge 5 4.result -> 2.p37
+edge 8 0.p160 -> 6.value
+edge 9 6.result -> 7.value
+edge 10 7.result -> 2.p38
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 6 0 0
+place 7 0 0
+end graph
+graph 49 "OptionsScreen.on_volume"
+counters nodes=3 edges=2 frames=0
+node 0 entry=174 character
+node 1 call=183 character
+node 2 call=184 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+end graph
+graph 50 "OptionsScreen.on_toggle"
+counters nodes=3 edges=2 frames=0
+node 0 entry=176 character
+node 1 call=183 character
+node 2 call=184 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+end graph
+graph 51 "OptionsScreen.on_option"
+counters nodes=3 edges=2 frames=0
+node 0 entry=178 character
+node 1 call=183 character
+node 2 call=184 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+end graph
+graph 52 "OptionsScreen.on_close"
+counters nodes=7 edges=8 frames=0
+node 0 entry=180 character
+node 1 get=173 character
+node 2 call=252 character
+node 3 call=26 character with p25  bool false
+node 4 cast:14:1 character
+node 5 call=35 character
+node 6 emit=170 character
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.p250
+edge 3 3.next -> 4.enter
+edge 4 2.p251 -> 4.value
+edge 5 4.next -> 5.enter
+edge 6 4.result -> 5.target
+edge 7 5.next -> 6.enter
+edge 8 4.false -> 6.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+end graph
+graph 53 "OptionsScreen.open"
+counters nodes=10 edges=10 frames=0
+node 0 entry=181 character
+node 1 this:7 character
+node 2 call=247 character
+node 3 call=249 character
+node 4 set=173 character
+node 5 call=26 character with p25  bool true
+node 6 call=33 character with p47  string "Language"
+node 7 valid:1 character
+node 8 select:path character with false  path ""
+node 9 call=254 character
+edge 1 2.p246 -> 3.target
+edge 2 3.p248 -> 7.value
+edge 3 3.p248 -> 9.target
+edge 4 7.result -> 8.condition
+edge 5 9.p253 -> 8.true
+edge 6 8.result -> 4.value
+edge 7 0.next -> 4.enter
+edge 8 4.next -> 5.enter
+edge 9 5.next -> 6.enter
+edge 10 1.value -> 6.p46
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+end graph
+graph 54 "OptionsScreen.load_settings"
+counters nodes=27 edges=59 frames=0
+node 0 entry=182 character
+node 4 this:7 character
+node 13 call=362 character with p364  string "Master"
+node 14 call=362 character with p364  string "Music"
+node 15 call=362 character with p364  string "Sfx"
+node 16 call=362 character with p364  string "Ui"
+node 17 call=368 character with p370  string "Fullscreen"
+node 18 call=368 character with p370  string "Vsync"
+node 19 call=368 character with p370  string "Shake"
+node 20 call=374 character with p376  string "Language"
+node 21 call=374 character with p376  string "Resolution"
+node 22 call=183 character
+node 23 do:restore:386 character with #0  string "user://settings.sav"
+node 24 break=386 character
+node 25 call=13 character with p37  string "SaveError" with p38  string "OPT_LOAD_FAILED"
+node 26 call=23 character with p40  string "SaveError" with p41  bool true
+edge 14 13.next -> 14.enter
+edge 15 14.next -> 15.enter
+edge 16 15.next -> 16.enter
+edge 17 16.next -> 17.enter
+edge 18 17.next -> 18.enter
+edge 19 18.next -> 19.enter
+edge 20 19.next -> 20.enter
+edge 21 20.next -> 21.enter
+edge 22 21.next -> 22.enter
+edge 23 4.value -> 13.p363
+edge 24 4.value -> 14.p363
+edge 25 4.value -> 15.p363
+edge 26 4.value -> 16.p363
+edge 27 4.value -> 17.p369
+edge 28 4.value -> 18.p369
+edge 29 4.value -> 19.p369
+edge 30 4.value -> 20.p375
+edge 31 4.value -> 21.p375
+edge 41 0.next -> 23.enter
+edge 42 23.next -> 13.enter
+edge 43 23.#0 -> 24.value
+edge 44 24.p387 -> 13.p365
+edge 45 24.p388 -> 14.p365
+edge 46 24.p389 -> 15.p365
+edge 47 24.p390 -> 16.p365
+edge 48 24.p391 -> 17.p371
+edge 49 24.p392 -> 18.p371
+edge 50 24.p393 -> 19.p371
+edge 51 24.p394 -> 20.p377
+edge 52 24.p395 -> 21.p377
+edge 53 23.#10 -> 22.enter
+edge 54 4.value -> 25.p36
+edge 55 4.value -> 26.p39
+edge 56 23.#11 -> 25.enter
+edge 57 23.#12 -> 25.enter
+edge 58 25.next -> 26.enter
+edge 59 26.next -> 22.enter
+layout
+place 0 80 120
+place 4 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 19 0 0
+place 20 0 0
+place 21 0 0
+place 22 0 0
+place 23 0 0
+place 24 0 0
+place 25 0 0
+place 26 0 0
+end graph
+graph 55 "OptionsScreen.apply_settings"
+counters nodes=36 edges=58 frames=0
+node 0 entry=183 character
+node 1 call=330 character with p328  enum=322 @326
+node 2 call=338 character with p336  enum=331 @333
+node 3 call=341 character
+node 4 call=344 character
+node 5 this:7 character
+node 6 call=52 character with p54  string "Master"
+node 7 call=52 character with p54  string "Music"
+node 8 call=52 character with p54  string "Sfx"
+node 9 call=52 character with p54  string "Ui"
+node 10 call=185 character with p186  string "Master"
+node 11 call=185 character with p186  string "Music"
+node 12 call=185 character with p186  string "SFX"
+node 13 call=185 character with p186  string "UI"
+node 14 call=56 character with p58  string "Fullscreen"
+node 15 branch character
+node 16 call=330 character with p328  enum=322 @323
+node 17 call=56 character with p58  string "Vsync"
+node 18 branch character
+node 19 call=338 character with p336  enum=331 @332
+node 20 call=60 character with p62  string "Resolution"
+node 21 relate:equal:i64 character with right  i64 0
+node 22 relate:equal:i64 character with right  i64 1
+node 23 relate:equal:i64 character with right  i64 3
+node 24 relate:equal:i64 character with right  i64 4
+node 25 relate:equal:i64 character with right  i64 5
+node 26 select:vector2i character with true  vector2i ( 1280 720 )
+node 27 select:vector2i character with true  vector2i ( 1600 900 )
+node 28 select:vector2i character with true  vector2i ( 2560 1440 )
+node 29 select:vector2i character with true  vector2i ( 1920 1200 )
+node 30 select:vector2i character with true  vector2i ( 2560 1080 ) with false  vector2i ( 1920 1080 )
+node 31 call=60 character with p62  string "Language"
+node 32 relate:equal:i64 character with right  i64 1
+node 33 select:string character with true  string "es" with false  string "en"
+node 34 call=56 character with p58  string "Shake"
+node 35 emit=171 character
+edge 1 0.next -> 6.enter
+edge 2 6.next -> 10.enter
+edge 3 10.next -> 7.enter
+edge 4 7.next -> 11.enter
+edge 5 11.next -> 8.enter
+edge 6 8.next -> 12.enter
+edge 7 12.next -> 9.enter
+edge 8 9.next -> 13.enter
+edge 9 13.next -> 14.enter
+edge 10 14.next -> 15.enter
+edge 11 15.true -> 1.enter
+edge 12 15.false -> 16.enter
+edge 13 16.next -> 20.enter
+edge 14 20.next -> 3.enter
+edge 15 3.next -> 17.enter
+edge 16 1.next -> 17.enter
+edge 17 17.next -> 18.enter
+edge 18 18.true -> 2.enter
+edge 19 18.false -> 19.enter
+edge 20 2.next -> 31.enter
+edge 21 19.next -> 31.enter
+edge 22 31.next -> 4.enter
+edge 23 4.next -> 34.enter
+edge 24 34.next -> 35.enter
+edge 25 5.value -> 6.p53
+edge 26 5.value -> 7.p53
+edge 27 5.value -> 8.p53
+edge 28 5.value -> 9.p53
+edge 29 5.value -> 14.p57
+edge 30 5.value -> 17.p57
+edge 31 5.value -> 20.p61
+edge 32 5.value -> 31.p61
+edge 33 5.value -> 34.p57
+edge 34 6.p55 -> 10.p187
+edge 35 7.p55 -> 11.p187
+edge 36 8.p55 -> 12.p187
+edge 37 9.p55 -> 13.p187
+edge 38 14.p59 -> 15.condition
+edge 39 17.p59 -> 18.condition
+edge 40 20.p63 -> 21.left
+edge 41 20.p63 -> 22.left
+edge 42 20.p63 -> 23.left
+edge 43 20.p63 -> 24.left
+edge 44 20.p63 -> 25.left
+edge 45 21.result -> 26.condition
+edge 46 27.result -> 26.false
+edge 47 22.result -> 27.condition
+edge 48 28.result -> 27.false
+edge 49 23.result -> 28.condition
+edge 50 29.result -> 28.false
+edge 51 24.result -> 29.condition
+edge 52 30.result -> 29.false
+edge 53 25.result -> 30.condition
+edge 54 26.result -> 3.p339
+edge 55 31.p63 -> 32.left
+edge 56 32.result -> 33.condition
+edge 57 33.result -> 4.p343
+edge 58 34.p59 -> 35.p172
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+place 11 0 0
+place 12 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 19 0 0
+place 20 0 0
+place 21 0 0
+place 22 0 0
+place 23 0 0
+place 24 0 0
+place 25 0 0
+place 26 0 0
+place 27 0 0
+place 28 0 0
+place 29 0 0
+place 30 0 0
+place 31 0 0
+place 32 0 0
+place 33 0 0
+place 34 0 0
+place 35 0 0
+end graph
+graph 56 "OptionsScreen.save_settings"
+counters nodes=40 edges=84 frames=0
+node 0 entry=184 character
+node 4 this:7 character
+node 13 call=52 character with p54  string "Master"
+node 14 call=52 character with p54  string "Music"
+node 15 call=52 character with p54  string "Sfx"
+node 16 call=52 character with p54  string "Ui"
+node 17 call=56 character with p58  string "Fullscreen"
+node 18 call=56 character with p58  string "Vsync"
+node 19 call=56 character with p58  string "Shake"
+node 20 call=60 character with p62  string "Language"
+node 21 call=60 character with p62  string "Resolution"
+node 33 call=23 character with p40  string "SaveError" with p41  bool false
+node 34 call=23 character with p40  string "RetryButton" with p41  bool false
+node 35 do:save:386 character with #1  string "user://settings.sav"
+node 36 make=386 character
+node 37 call=13 character with p37  string "SaveError" with p38  string "OPT_SAVE_FAILED"
+node 38 call=23 character with p40  string "SaveError" with p41  bool true
+node 39 call=23 character with p40  string "RetryButton" with p41  bool true
+edge 3 13.next -> 14.enter
+edge 4 14.next -> 15.enter
+edge 5 15.next -> 16.enter
+edge 6 16.next -> 17.enter
+edge 7 17.next -> 18.enter
+edge 8 18.next -> 19.enter
+edge 9 19.next -> 20.enter
+edge 10 20.next -> 21.enter
+edge 22 33.next -> 34.enter
+edge 33 4.value -> 13.p53
+edge 34 4.value -> 14.p53
+edge 35 4.value -> 15.p53
+edge 36 4.value -> 16.p53
+edge 37 4.value -> 17.p57
+edge 38 4.value -> 18.p57
+edge 39 4.value -> 19.p57
+edge 40 4.value -> 20.p61
+edge 41 4.value -> 21.p61
+edge 62 4.value -> 33.p39
+edge 64 4.value -> 34.p39
+edge 66 0.next -> 13.enter
+edge 67 21.next -> 35.enter
+edge 68 36.value -> 35.#0
+edge 69 13.p55 -> 36.p387
+edge 70 14.p55 -> 36.p388
+edge 71 15.p55 -> 36.p389
+edge 72 16.p55 -> 36.p390
+edge 73 17.p59 -> 36.p391
+edge 74 18.p59 -> 36.p392
+edge 75 19.p59 -> 36.p393
+edge 76 20.p63 -> 36.p394
+edge 77 21.p63 -> 36.p395
+edge 78 35.next -> 33.enter
+edge 79 4.value -> 37.p36
+edge 80 4.value -> 38.p39
+edge 81 4.value -> 39.p39
+edge 82 35.false -> 37.enter
+edge 83 37.next -> 38.enter
+edge 84 38.next -> 39.enter
+layout
+place 0 80 120
+place 4 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 19 0 0
+place 20 0 0
+place 21 0 0
+place 33 0 0
+place 34 0 0
+place 35 0 0
+place 36 0 0
+place 37 0 0
+place 38 0 0
+place 39 0 0
+end graph
+graph 57 "OptionsScreen.apply_bus"
+counters nodes=13 edges=19 frames=0
+node 0 entry=185 character
+node 1 call=348 character
+node 2 call=350 character
+node 3 call=353 character
+node 4 call=355 character
+node 5 call=358 character
+node 6 call=361 character
+node 7 to-name:string character
+node 8 relate:less:i64 character with right  i64 0
+node 9 branch character
+node 10 subtract-i64 character with right  i64 1
+node 11 divide-f64 character with right  f64 100
+node 12 relate:less-equal:f64 character with right  f64 0
+edge 1 0.p186 -> 7.value
+edge 2 7.result -> 1.p346
+edge 3 1.p347 -> 8.left
+edge 4 8.result -> 9.condition
+edge 5 0.next -> 9.enter
+edge 6 9.true -> 2.enter
+edge 7 2.next -> 3.enter
+edge 8 3.next -> 5.enter
+edge 9 9.false -> 5.enter
+edge 10 5.next -> 6.enter
+edge 11 4.p354 -> 10.left
+edge 12 10.result -> 3.p351
+edge 13 0.p186 -> 3.p352
+edge 14 1.p347 -> 5.p356
+edge 15 1.p347 -> 6.p359
+edge 16 0.p187 -> 11.left
+edge 17 11.result -> 5.p357
+edge 18 0.p187 -> 12.left
+edge 19 12.result -> 6.p360
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+place 11 0 0
+place 12 0 0
+end graph
+graph 60 "put_rich"
+counters nodes=5 edges=8 frames=0
+node 0 entry=238 character
+node 1 call=19 character with p16  bool true with p17  bool false
+node 2 call=244 character
+node 3 cast:14:242 character
+node 4 do:error character with #0  string "UI control missing: put_rich"
+edge 1 0.p239 -> 1.target
+edge 2 0.p240 -> 1.p15
+edge 3 0.next -> 3.enter
+edge 4 1.p18 -> 3.value
+edge 5 3.next -> 2.enter
+edge 6 3.result -> 2.target
+edge 7 0.p241 -> 2.p243
+edge 8 3.false -> 4.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+end graph
+graph 61 "load_number"
+counters nodes=6 edges=10 frames=0
+node 0 entry=362 character
+node 1 call=367 character
+node 2 call=19 character with p16  bool true with p17  bool false
+node 3 cast:14:28 character
+node 5 do:error character with #0  string "UI control missing: load_number"
+edge 1 0.p363 -> 2.target
+edge 2 0.p364 -> 2.p15
+edge 3 0.next -> 3.enter
+edge 4 2.p18 -> 3.value
+edge 5 3.next -> 1.enter
+edge 6 3.result -> 1.target
+edge 9 3.false -> 5.enter
+edge 10 0.p365 -> 1.p366
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 5 0 0
+end graph
+graph 62 "load_flag"
+counters nodes=6 edges=10 frames=0
+node 0 entry=368 character
+node 1 call=373 character
+node 2 call=19 character with p16  bool true with p17  bool false
+node 3 cast:14:189 character
+node 5 do:error character with #0  string "UI control missing: load_flag"
+edge 1 0.p369 -> 2.target
+edge 2 0.p370 -> 2.p15
+edge 3 0.next -> 3.enter
+edge 4 2.p18 -> 3.value
+edge 5 3.next -> 1.enter
+edge 6 3.result -> 1.target
+edge 9 3.false -> 5.enter
+edge 10 0.p371 -> 1.p372
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 5 0 0
+end graph
+graph 63 "load_option"
+counters nodes=6 edges=10 frames=0
+node 0 entry=374 character
+node 1 call=379 character
+node 2 call=19 character with p16  bool true with p17  bool false
+node 3 cast:14:194 character
+node 5 do:error character with #0  string "UI control missing: load_option"
+edge 1 0.p375 -> 2.target
+edge 2 0.p376 -> 2.p15
+edge 3 0.next -> 3.enter
+edge 4 2.p18 -> 3.value
+edge 5 3.next -> 1.enter
+edge 6 3.result -> 1.target
+edge 9 3.false -> 5.enter
+edge 10 0.p377 -> 1.p378
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 5 0 0
+end graph
+graph 64 "OptionsScreen._ready"
+counters nodes=5 edges=3 frames=0
+node 0 entry=380 character
+node 1 call=182 character
+node 3 this:7 character
+node 4 call=437 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 4.enter
+edge 3 3.value -> 4.p438
+layout
+place 0 80 120
+place 1 0 0
+place 3 0 0
+place 4 0 0
+end graph
+graph 66 "MainMenuScreen.on_credits"
+counters nodes=5 edges=6 frames=0
+node 0 entry=396 character
+node 1 this:2 character
+node 2 call=23 character with p40  string "List" with p41  bool false
+node 3 call=23 character with p40  string "Credits" with p41  bool true
+node 4 call=33 character with p47  string "CreditsCloseButton"
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 3.next -> 4.enter
+edge 4 1.value -> 2.p39
+edge 5 1.value -> 3.p39
+edge 6 1.value -> 4.p46
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+end graph
+graph 67 "MainMenuScreen.on_credits_close"
+counters nodes=5 edges=6 frames=0
+node 0 entry=397 character
+node 1 this:2 character
+node 2 call=23 character with p40  string "Credits" with p41  bool false
+node 3 call=23 character with p40  string "List" with p41  bool true
+node 4 call=33 character with p47  string "CreditsButton"
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 3.next -> 4.enter
+edge 4 1.value -> 2.p39
+edge 5 1.value -> 3.p39
+edge 6 1.value -> 4.p46
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+end graph
+graph 68 "put_variation"
+counters nodes=6 edges=11 frames=0
+node 0 entry=418 character
+node 1 call=19 character with p16  bool true with p17  bool false
+node 2 cast:14:1 character
+node 4 do:error character with #0  string "UI control missing: put_variation"
+node 5 call=435 character with p433  name "theme_type_variation"
+edge 1 0.p419 -> 1.target
+edge 2 0.p420 -> 1.p15
+edge 3 0.next -> 2.enter
+edge 4 1.p18 -> 2.value
+edge 8 2.false -> 4.enter
+edge 9 2.next -> 5.enter
+edge 10 2.result -> 5.target
+edge 11 0.p421 -> 5.p434
+layout
+place 0 80 120
+place 1 200 0
+place 2 400 0
+place 4 600 200
+place 5 600 0
+end graph
+graph 69 "HudScreen.on_attributes"
+counters nodes=3 edges=2 frames=0
+node 0 entry=424 character
+node 1 call=428 character with p426  name "open_attributes"
+node 2 call=430 character with p429  name "open_attributes"
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+layout
+place 0 80 120
+place 1 200 0
+place 2 500 0
+end graph
+graph 70 "HudScreen.on_spells"
+counters nodes=3 edges=2 frames=0
+node 0 entry=431 character
+node 1 call=428 character with p426  name "open_spells"
+node 2 call=430 character with p429  name "open_spells"
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+layout
+place 0 80 120
+place 1 200 0
+place 2 500 0
+end graph
+graph 71 "HudScreen.on_menu_key"
+counters nodes=5 edges=4 frames=0
+node 0 entry=436 character
+node 3 this:0 character
+node 4 call=23 character with p40  string "ExitConfirm" with p41  bool true
+edge 3 0.next -> 4.enter
+edge 4 3.value -> 4.p39
+layout
+place 0 80 120
+place 3 0 0
+place 4 240 120
+end graph
+graph 72 "adopt_skin"
+counters nodes=16 edges=29 frames=0
+node 0 entry=437 character
+node 1 call=19 character with p15  string "Skin" with p16  bool true with p17  bool false
+node 2 cast:14:1 character
+node 3 call=441 character
+node 4 call=443 character
+node 5 do:error character with #0  string "UI control missing: Skin"
+node 6 call=451 character
+node 7 call=451 character
+edge 2 0.next -> 2.enter
+edge 3 1.p18 -> 2.value
+edge 5 2.result -> 3.target
+edge 6 3.p440 -> 4.p442
+edge 7 0.p438 -> 4.target
+edge 8 2.false -> 5.enter
+edge 9 0.p438 -> 6.target
+edge 10 6.p450 -> 7.target
+edge 11 7.p450 -> 1.target
+edge 29 2.next -> 4.enter
+layout
+place 0 80 120
+place 1 200 0
+place 2 400 0
+place 3 400 200
+place 4 600 0
+place 5 0 0
+place 6 0 200
+place 7 200 200
+end graph
+graph 73 "HudScreen._ready"
+counters nodes=3 edges=2 frames=0
+node 0 entry=444 character
+node 1 this:0 character
+node 2 call=437 character
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.p438
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+end graph
+graph 74 "MainMenuScreen._ready"
+counters nodes=3 edges=2 frames=0
+node 0 entry=445 character
+node 1 this:2 character
+node 2 call=437 character
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.p438
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+end graph
+graph 76 "SpellsScreen._ready"
+counters nodes=3 edges=2 frames=0
+node 0 entry=447 character
+node 1 this:4 character
+node 2 call=437 character
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.p438
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+end graph
+graph 77 "AttributesScreen._ready"
+counters nodes=3 edges=2 frames=0
+node 0 entry=448 character
+node 1 this:5 character
+node 2 call=437 character
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.p438
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+end graph
+graph 79 "MainMenuScreen.on_play"
+counters nodes=8 edges=9 frames=0
+node 0 entry=455 character
+node 1 this:2 character
+node 2 call=23 character with p40  string "MainPage" with p41  bool false
+node 3 call=23 character with p40  string "LoadPage" with p41  bool true
+node 4 call=451 character
+node 5 call=451 character
+node 6 call=19 character with p15  string "Titles" with p17  bool false
+node 7 call=476 character with p474  path "visible" with p475  bool false
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 1.value -> 2.p39
+edge 4 1.value -> 3.p39
+edge 5 1.value -> 4.target
+edge 6 4.p450 -> 5.target
+edge 7 5.p450 -> 6.target
+edge 8 3.next -> 7.enter
+edge 9 6.p18 -> 7.target
+layout
+place 0 80 120
+place 1 0 200
+place 2 200 0
+place 3 400 0
+place 4 0 400
+place 5 200 400
+place 6 400 400
+place 7 600 0
+end graph
+graph 80 "MainMenuScreen.on_back"
+counters nodes=8 edges=9 frames=0
+node 0 entry=456 character
+node 1 this:2 character
+node 2 call=23 character with p40  string "LoadPage" with p41  bool false
+node 3 call=23 character with p40  string "MainPage" with p41  bool true
+node 4 call=451 character
+node 5 call=451 character
+node 6 call=19 character with p15  string "Titles" with p17  bool false
+node 7 call=476 character with p474  path "visible" with p475  bool true
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 1.value -> 2.p39
+edge 4 1.value -> 3.p39
+edge 5 1.value -> 4.target
+edge 6 4.p450 -> 5.target
+edge 7 5.p450 -> 6.target
+edge 8 3.next -> 7.enter
+edge 9 6.p18 -> 7.target
+layout
+place 0 80 120
+place 1 0 200
+place 2 200 0
+place 3 400 0
+place 4 0 400
+place 5 200 400
+place 6 400 400
+place 7 600 0
+end graph
+graph 81 "MainMenuScreen.on_vacant1"
+counters nodes=4 edges=4 frames=0
+node 0 entry=457 character
+node 1 this:2 character
+node 2 call=23 character with p40  string "Vacant1"
+node 3 call=23 character with p40  string "Enter1" with p41  bool true
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 1.value -> 2.p39
+edge 4 1.value -> 3.p39
+layout
+place 0 80 120
+place 1 0 200
+place 2 200 0
+place 3 400 0
+end graph
+graph 82 "MainMenuScreen.on_vacant2"
+counters nodes=4 edges=4 frames=0
+node 0 entry=458 character
+node 1 this:2 character
+node 2 call=23 character with p40  string "Vacant2"
+node 3 call=23 character with p40  string "Enter2" with p41  bool true
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 1.value -> 2.p39
+edge 4 1.value -> 3.p39
+layout
+place 0 80 120
+place 1 0 200
+place 2 200 0
+place 3 400 0
+end graph
+graph 83 "MainMenuScreen.on_vacant3"
+counters nodes=4 edges=4 frames=0
+node 0 entry=459 character
+node 1 this:2 character
+node 2 call=23 character with p40  string "Vacant3"
+node 3 call=23 character with p40  string "Enter3" with p41  bool true
+edge 1 0.next -> 2.enter
+edge 2 2.next -> 3.enter
+edge 3 1.value -> 2.p39
+edge 4 1.value -> 3.p39
+layout
+place 0 80 120
+place 1 0 200
+place 2 200 0
+place 3 400 0
+end graph
+graph 84 "MainMenuScreen.on_pick1"
+counters nodes=10 edges=15 frames=0
+node 0 entry=460 character
+node 1 this:2 character
+node 2 call=19 character with p15  string "SlotSelect" with p17  bool false
+node 3 cast:14:194 character
+node 4 call=379 character with p378  i64 0
+node 5 call=48 character with p50  string "LoadPlayButton" with p51  bool true
+node 6 call=48 character with p50  string "DeleteButton" with p51  bool true
+node 7 call=48 character with p50  string "Select1"
+node 8 call=48 character with p50  string "Select2" with p51  bool true
+node 9 call=48 character with p50  string "Select3" with p51  bool true
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.target
+edge 3 2.p18 -> 3.value
+edge 4 3.next -> 4.enter
+edge 5 3.result -> 4.target
+edge 6 4.next -> 5.enter
+edge 7 5.next -> 6.enter
+edge 8 1.value -> 5.p49
+edge 9 1.value -> 6.p49
+edge 10 6.next -> 7.enter
+edge 11 7.next -> 8.enter
+edge 12 8.next -> 9.enter
+edge 13 1.value -> 7.p49
+edge 14 1.value -> 8.p49
+edge 15 1.value -> 9.p49
+layout
+place 0 80 120
+place 1 0 200
+place 2 200 200
+place 3 400 0
+place 4 600 0
+place 5 800 0
+place 6 1000 0
+place 7 1200 0
+place 8 1400 0
+place 9 1600 0
+end graph
+graph 85 "MainMenuScreen.on_pick2"
+counters nodes=10 edges=15 frames=0
+node 0 entry=461 character
+node 1 this:2 character
+node 2 call=19 character with p15  string "SlotSelect" with p17  bool false
+node 3 cast:14:194 character
+node 4 call=379 character with p378  i64 1
+node 5 call=48 character with p50  string "LoadPlayButton" with p51  bool true
+node 6 call=48 character with p50  string "DeleteButton" with p51  bool true
+node 7 call=48 character with p50  string "Select1" with p51  bool true
+node 8 call=48 character with p50  string "Select2"
+node 9 call=48 character with p50  string "Select3" with p51  bool true
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.target
+edge 3 2.p18 -> 3.value
+edge 4 3.next -> 4.enter
+edge 5 3.result -> 4.target
+edge 6 4.next -> 5.enter
+edge 7 5.next -> 6.enter
+edge 8 1.value -> 5.p49
+edge 9 1.value -> 6.p49
+edge 10 6.next -> 7.enter
+edge 11 7.next -> 8.enter
+edge 12 8.next -> 9.enter
+edge 13 1.value -> 7.p49
+edge 14 1.value -> 8.p49
+edge 15 1.value -> 9.p49
+layout
+place 0 80 120
+place 1 0 200
+place 2 200 200
+place 3 400 0
+place 4 600 0
+place 5 800 0
+place 6 1000 0
+place 7 1200 0
+place 8 1400 0
+place 9 1600 0
+end graph
+graph 86 "MainMenuScreen.on_pick3"
+counters nodes=10 edges=15 frames=0
+node 0 entry=462 character
+node 1 this:2 character
+node 2 call=19 character with p15  string "SlotSelect" with p17  bool false
+node 3 cast:14:194 character
+node 4 call=379 character with p378  i64 2
+node 5 call=48 character with p50  string "LoadPlayButton" with p51  bool true
+node 6 call=48 character with p50  string "DeleteButton" with p51  bool true
+node 7 call=48 character with p50  string "Select1" with p51  bool true
+node 8 call=48 character with p50  string "Select2" with p51  bool true
+node 9 call=48 character with p50  string "Select3"
+edge 1 0.next -> 3.enter
+edge 2 1.value -> 2.target
+edge 3 2.p18 -> 3.value
+edge 4 3.next -> 4.enter
+edge 5 3.result -> 4.target
+edge 6 4.next -> 5.enter
+edge 7 5.next -> 6.enter
+edge 8 1.value -> 5.p49
+edge 9 1.value -> 6.p49
+edge 10 6.next -> 7.enter
+edge 11 7.next -> 8.enter
+edge 12 8.next -> 9.enter
+edge 13 1.value -> 7.p49
+edge 14 1.value -> 8.p49
+edge 15 1.value -> 9.p49
+layout
+place 0 80 120
+place 1 0 200
+place 2 200 200
+place 3 400 0
+place 4 600 0
+place 5 800 0
+place 6 1000 0
+place 7 1200 0
+place 8 1400 0
+place 9 1600 0
+end graph
+graph 87 "MainMenuScreen.on_newslot1"
+counters nodes=3 edges=2 frames=0
+node 0 entry=463 character
+node 1 call=460 character
+node 2 call=110 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+layout
+place 0 80 120
+place 1 200 0
+place 2 400 0
+end graph
+graph 88 "MainMenuScreen.on_newslot2"
+counters nodes=3 edges=2 frames=0
+node 0 entry=464 character
+node 1 call=461 character
+node 2 call=110 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+layout
+place 0 80 120
+place 1 200 0
+place 2 400 0
+end graph
+graph 89 "MainMenuScreen.on_newslot3"
+counters nodes=3 edges=2 frames=0
+node 0 entry=465 character
+node 1 call=462 character
+node 2 call=110 character
+edge 1 0.next -> 1.enter
+edge 2 1.next -> 2.enter
+layout
+place 0 80 120
+place 1 200 0
+place 2 400 0
+end graph
+graph 90 "AttributesScreen.on_plus0"
+counters nodes=2 edges=1 frames=0
+node 0 entry=467 character
+node 1 emit=151 character with p152  i64 0
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 0 0
+end graph
+graph 91 "AttributesScreen.on_plus1"
+counters nodes=2 edges=1 frames=0
+node 0 entry=468 character
+node 1 emit=151 character with p152  i64 1
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 0 0
+end graph
+graph 92 "AttributesScreen.on_plus2"
+counters nodes=2 edges=1 frames=0
+node 0 entry=469 character
+node 1 emit=151 character with p152  i64 2
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 0 0
+end graph
+graph 93 "AttributesScreen.on_plus3"
+counters nodes=2 edges=1 frames=0
+node 0 entry=470 character
+node 1 emit=151 character with p152  i64 3
+edge 1 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 0 0
+end graph
+graph 94 "HudScreen.on_exit_cancel"
+counters nodes=3 edges=2 frames=0
+node 0 entry=472 character
+node 1 this:0 character
+node 2 call=23 character with p40  string "ExitConfirm" with p41  bool false
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.p39
+layout
+place 0 80 120
+place 1 0 0
+place 2 240 120
+end graph
+graph 95 "HudScreen.on_exit_confirm"
+counters nodes=4 edges=3 frames=0
+node 0 entry=473 character
+node 1 this:0 character
+node 2 call=23 character with p40  string "ExitConfirm" with p41  bool false
+node 3 emit=471 character
+edge 1 0.next -> 2.enter
+edge 2 1.value -> 2.p39
+edge 3 2.next -> 3.enter
+layout
+place 0 80 120
+place 1 0 0
+place 2 240 120
+place 3 480 120
+end graph
+graph 99 "EnemyHealthBar.on_front"
+counters nodes=10 edges=9 frames=0
+node 0 entry=508 character
+node 1 row=501 character with value  string "EnemyBarShowSeconds"
+node 2 field=500 character
+node 3 set=507 character
+node 4 branch character
+node 5 get=506 character
+node 6 relate:less-equal:f64 character
+node 7 row=501 character with value  string "EnemyBarGhostDelay"
+node 8 field=500 character
+node 9 set=506 character
+edge 1 0.next -> 3.enter
+edge 2 1.result -> 2.value
+edge 3 2.result -> 3.value
+edge 4 3.next -> 4.enter
+edge 5 5.value -> 6.left
+edge 6 6.result -> 4.condition
+edge 7 4.true -> 9.enter
+edge 8 7.result -> 8.value
+edge 9 8.result -> 9.value
+layout
+place 0 80 120
+place 1 0 200
+place 2 200 200
+place 3 300 0
+place 4 600 0
+place 5 400 200
+place 6 500 200
+place 7 700 300
+place 8 850 300
+place 9 900 0
+end graph
+graph 100 "EnemyHealthBar._ready"
+counters nodes=5 edges=6 frames=0
+node 0 entry=510 character
+node 1 call=522 character with p521  bool false
+node 2 call=522 character with p521  bool false
+node 3 do:get-node:520 character with #0  path "Ghost"
+node 4 do:get-node:520 character with #0  path "Front"
+edge 1 0.next -> 3.enter
+edge 2 3.next -> 1.enter
+edge 3 3.#0 -> 1.target
+edge 4 1.next -> 4.enter
+edge 5 4.next -> 2.enter
+edge 6 4.#0 -> 2.target
+layout
+place 0 80 120
+place 1 600 0
+place 2 1200 0
+place 3 300 0
+place 4 900 0
+end graph
+graph 101 "EnemyHealthBar._process"
+counters nodes=47 edges=68 frames=0
+node 0 entry=512 character
+node 1 call=516 character with p514  name "Health"
+node 2 call=516 character with p514  name "MaxHealth"
+node 3 call=32 character
+node 4 call=198 character
+node 5 call=26 character
+node 7 call=519 character
+node 8 row=501 character with value  string "EnemyBarGhostSpeed"
+node 9 field=500 character
+node 10 do:get-node:513 character with #0  path "../../ASC"
+node 11 do:get-node:28 character with #0  path "Front"
+node 12 do:get-node:28 character with #0  path "Ghost"
+node 13 do:get-node:517 character with #0  path ".."
+node 14 branch character
+node 15 relate:greater:f64 character
+node 16 call=26 character with p25  bool false
+node 17 divide-f64 character
+node 18 clamp-f64 character with maximum  f64 1
+node 19 set=504 character
+node 20 get=504 character
+node 21 branch character
+node 22 get=503 character
+node 23 set=503 character with value  bool true
+node 24 set=505 character
+node 25 call=32 character
+node 26 call=508 character
+node 27 call=32 character
+node 28 branch character
+node 29 get=506 character
+node 30 relate:greater:f64 character
+node 31 subtract character
+node 32 set=506 character
+node 33 branch character
+node 34 relate:less-equal:f64 character
+node 35 set=505 character
+node 36 get=505 character
+node 37 subtract character
+node 38 multiply character
+node 39 min-f64 character with right  f64 1
+node 40 multiply character
+node 41 add character
+node 42 get=507 character
+node 43 subtract character
+node 44 set=507 character
+node 45 relate:greater:f64 character
+node 46 and character
+edge 1 0.next -> 10.enter
+edge 2 10.next -> 14.enter
+edge 3 10.false -> 16.enter
+edge 4 10.#0 -> 1.target
+edge 5 10.#0 -> 2.target
+edge 6 2.p515 -> 15.left
+edge 7 15.result -> 14.condition
+edge 8 14.false -> 16.enter
+edge 9 14.true -> 19.enter
+edge 10 1.p515 -> 17.left
+edge 11 2.p515 -> 17.right
+edge 12 17.result -> 18.value
+edge 13 18.result -> 19.value
+edge 14 19.next -> 12.enter
+edge 15 12.next -> 11.enter
+edge 16 11.next -> 21.enter
+edge 17 22.value -> 21.condition
+edge 18 21.true -> 27.enter
+edge 19 21.false -> 23.enter
+edge 20 23.next -> 24.enter
+edge 21 20.value -> 24.value
+edge 22 24.next -> 25.enter
+edge 23 12.#0 -> 25.target
+edge 24 20.value -> 25.p31
+edge 25 25.next -> 26.enter
+edge 26 20.value -> 26.p509
+edge 27 26.next -> 27.enter
+edge 28 11.#0 -> 27.target
+edge 29 20.value -> 27.p31
+edge 30 27.next -> 28.enter
+edge 31 29.value -> 30.left
+edge 32 30.result -> 28.condition
+edge 33 28.true -> 32.enter
+edge 34 29.value -> 31.left
+edge 35 0.p511 -> 31.right
+edge 36 31.result -> 32.value
+edge 37 32.next -> 33.enter
+edge 38 29.value -> 34.left
+edge 39 34.result -> 33.condition
+edge 40 33.true -> 35.enter
+edge 41 20.value -> 35.value
+edge 42 35.next -> 3.enter
+edge 43 33.false -> 3.enter
+edge 44 28.false -> 3.enter
+edge 45 12.#0 -> 3.target
+edge 46 12.#0 -> 4.target
+edge 47 36.value -> 37.left
+edge 48 4.p197 -> 37.right
+edge 49 0.p511 -> 38.left
+edge 50 8.result -> 9.value
+edge 51 9.result -> 38.right
+edge 52 38.result -> 39.left
+edge 53 37.result -> 40.left
+edge 54 39.result -> 40.right
+edge 55 4.p197 -> 41.left
+edge 56 40.result -> 41.right
+edge 57 41.result -> 3.p31
+edge 58 3.next -> 44.enter
+edge 59 42.value -> 43.left
+edge 60 0.p511 -> 43.right
+edge 61 43.result -> 44.value
+edge 62 44.next -> 13.enter
+edge 63 13.next -> 5.enter
+edge 64 13.#0 -> 7.target
+edge 65 42.value -> 45.left
+edge 66 45.result -> 46.left
+edge 67 7.p518 -> 46.right
+edge 68 46.result -> 5.p25
+layout
+place 0 80 120
+place 1 900 300
+place 2 300 300
+place 3 1800 0
+place 4 1500 300
+place 5 2600 0
+place 7 2400 400
+place 8 1200 500
+place 9 1350 500
+place 10 200 0
+place 11 1600 0
+place 12 900 0
+place 13 2300 0
+place 14 450 0
+place 15 400 200
+place 16 650 300
+place 17 600 450
+place 18 700 450
+place 19 700 0
+place 20 800 200
+place 21 1000 0
+place 22 950 150
+place 23 1100 -200
+place 24 1250 -200
+place 25 1400 -200
+place 26 1550 -200
+place 27 1800 -100
+place 28 2000 0
+place 29 1900 150
+place 30 1950 200
+place 31 2050 250
+place 32 2150 0
+place 33 2300 0
+place 34 2250 200
+place 35 2450 0
+place 36 2450 200
+place 37 2550 300
+place 38 2450 450
+place 39 2550 450
+place 40 2650 400
+place 41 2750 350
+place 42 2850 200
+place 43 2950 200
+place 44 3000 0
+place 45 3100 200
+place 46 3200 300
+end graph
+end document

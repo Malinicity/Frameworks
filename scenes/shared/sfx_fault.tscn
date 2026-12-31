@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_cue.tscn" id="cue"]
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_arcane_shards.tscn" id="sfx_arcane_shards"]
+
+[sub_resource type="CueEffectSet" id="burst"]
+particles = Array[PackedScene]([ExtResource("sfx_arcane_shards")])
+
+[node name="SfxFault" instance=ExtResource("cue")]
+burst = SubResource("burst")

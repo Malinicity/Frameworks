@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_cue.tscn" id="cue"]
+[ext_resource type="PackedScene" path="res://scenes/shared/vfx_debuff_burn.tscn" id="flames"]
+
+[sub_resource type="CueEffectSet" id="loop"]
+particles = Array[PackedScene]([ExtResource("flames")])
+
+[node name="CueBurn" instance=ExtResource("cue")]
+looping = SubResource("loop")

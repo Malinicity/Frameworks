@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_cue.tscn" id="cue"]
+[ext_resource type="PackedScene" path="res://scenes/shared/vfx_hit.tscn" id="hit"]
+
+[sub_resource type="CueEffectSet" id="blood"]
+particles = Array[PackedScene]([ExtResource("hit")])
+
+[node name="SfxHurtPlayer" instance=ExtResource("cue")]
+burst = SubResource("blood")

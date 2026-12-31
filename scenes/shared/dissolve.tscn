@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[sub_resource type="FastNoiseLite" id="noise"]
+frequency = 0.03
+
+[sub_resource type="NoiseTexture2D" id="grain"]
+seamless = true
+noise = SubResource("noise")
+
+[sub_resource type="Shader" id="shader"]
+code = "shader_type spatial;
+render_mode cull_disabled;
+
+uniform sampler2D albedo_tex : source_color, hint_default_white;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform sampler2D grain_tex;
+uniform float dissolve = -0.1;
+uniform float edge_width = 0.06;
+uniform vec4 edge_color : source_color = vec4(1.0, 0.42, 0.08, 1.0);
+uniform float edge_energy = 6.0;
+
+void fragment() {
+	float grain = texture(grain_tex, UV * 2.0).r;
+	if (grain < dissolve) {
+		discard;
+	}
+	ALBEDO = texture(albedo_tex, UV).rgb * tint.rgb;
+	if (grain < dissolve + edge_width) {
+		EMISSION = edge_color.rgb * edge_energy;
+	}
+}
+"
+
+[sub_resource type="ShaderMaterial" id="material"]
+shader = SubResource("shader")
+shader_parameter/grain_tex = SubResource("grain")
+shader_parameter/dissolve = -0.1
+
+[node name="Dissolve" type="MeshInstance3D"]
+material_override = SubResource("material")

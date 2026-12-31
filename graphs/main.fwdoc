@@ -1,0 +1,28 @@
+frameworks-document 8
+catalog core 1
+document 1fdba874889338c2e28203551870b54b
+graphs next=25
+symbols next=192
+function 4 graph=1 owner=0 overrides=3
+end function
+class 0 "MainController" base=1
+native 1 class "Node3D"
+ancestor "Node"
+ancestor "Object"
+end native
+native 2 class "Node"
+ancestor "Object"
+function 3 revision=10794396973797252549 virtual "_ready"
+end function
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 1 "MainController._ready"
+counters nodes=1 edges=0 frames=0
+node 0 entry=4 character
+layout
+place 0 80 120
+end graph
+end document

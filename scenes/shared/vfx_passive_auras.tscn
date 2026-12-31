@@ -1,0 +1,99 @@
+[gd_scene format=3]
+
+[sub_resource type="Shader" id="Shader_32q81"]
+code = "shader_type particles;
+// NS_Halo: six orbiting leaders (the Fountain emitter, not exported: estimated) drop the Trail emitter's
+// sprites, 100 a second each, living 0.5 s, size 8 to 12 cm, colour alpha 0.1.
+uniform vec3 tint = vec3(2.0, 1.3694, 0.0);
+uniform float radius = 0.55;
+uniform float height = 1.3;
+void start() {
+	float leader = float(INDEX % 6u) / 6.0;
+	float angle = TIME * 4.0 + leader * 6.2831853;
+	float rise = fract(TIME * 0.45 + leader * 2.0);
+	vec3 p = vec3(cos(angle) * radius, 0.1 + rise * height, sin(angle) * radius);
+	float r = fract(sin(float(NUMBER % 4093u) * 12.9898) * 43758.5453);
+	TRANSFORM = mat4(1.0);
+	TRANSFORM[3].xyz = (EMISSION_TRANSFORM * vec4(p, 1.0)).xyz;
+	VELOCITY = vec3(0.0);
+	COLOR = vec4(tint, 0.1);
+	// x free, y age, z sprite size in metres
+	CUSTOM = vec4(0.0, 0.0, mix(0.08, 0.12, r), 1.0);
+}
+void process() {
+	CUSTOM.y += DELTA / LIFETIME;
+	if (CUSTOM.y >= 1.0) {
+		ACTIVE = false;
+	}
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_26fp7"]
+shader = SubResource("Shader_32q81")
+shader_parameter/tint = null
+shader_parameter/radius = null
+shader_parameter/height = null
+
+[sub_resource type="Shader" id="Shader_wldyc"]
+code = "shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never;
+// DefaultSpriteMaterial: a soft round sprite in the particle's HDR colour, shrinking with age.
+void vertex() {
+	float s = INSTANCE_CUSTOM.z * (1.0 - 0.7 * clamp(INSTANCE_CUSTOM.y, 0.0, 1.0));
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(normalize(INV_VIEW_MATRIX[0]) * s, normalize(INV_VIEW_MATRIX[1]) * s, normalize(INV_VIEW_MATRIX[2]) * s, MODEL_MATRIX[3]);
+}
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float a = clamp(1.0 - dot(p, p), 0.0, 1.0);
+	ALBEDO = COLOR.rgb;
+	ALPHA = a * COLOR.a * 2.5;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_t0sb6"]
+render_priority = 0
+shader = SubResource("Shader_wldyc")
+
+[sub_resource type="QuadMesh" id="QuadMesh_7nrwt"]
+material = SubResource("ShaderMaterial_t0sb6")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_rnxwj"]
+shader = SubResource("Shader_32q81")
+shader_parameter/tint = Vector3(2, 0.12, 0.08)
+shader_parameter/radius = 0.45
+shader_parameter/height = null
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_krmpa"]
+shader = SubResource("Shader_32q81")
+shader_parameter/tint = Vector3(0.1, 0.6, 2.2)
+shader_parameter/radius = 0.65
+shader_parameter/height = null
+
+[node name="PassiveAuras" type="Node3D"]
+
+[node name="HaloOfProtection" type="GPUParticles3D" parent="."]
+cast_shadow = 0
+emitting = false
+amount = 300
+lifetime = 0.5
+fixed_fps = 60
+process_material = SubResource("ShaderMaterial_26fp7")
+draw_pass_1 = SubResource("QuadMesh_7nrwt")
+
+[node name="LifeSiphon" type="GPUParticles3D" parent="."]
+cast_shadow = 0
+emitting = false
+amount = 300
+lifetime = 0.5
+fixed_fps = 60
+process_material = SubResource("ShaderMaterial_rnxwj")
+draw_pass_1 = SubResource("QuadMesh_7nrwt")
+
+[node name="ManaSiphon" type="GPUParticles3D" parent="."]
+cast_shadow = 0
+emitting = false
+amount = 300
+lifetime = 0.5
+fixed_fps = 60
+process_material = SubResource("ShaderMaterial_krmpa")
+draw_pass_1 = SubResource("QuadMesh_7nrwt")

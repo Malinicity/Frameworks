@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/shared/particles_streak.tscn" id="1_564qu"]
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_b31fc"]
+lifetime_randomness = 0.3333
+emission_shape = 1
+emission_sphere_radius = 0.08
+spread = 180.0
+initial_velocity_min = 1.0
+initial_velocity_max = 3.0
+gravity = Vector3(0, -3.1456, 0)
+scale_min = 0.02
+scale_max = 0.06
+color = Color(0.5191, 0, 0, 1)
+
+[node name="Hit" type="Node3D"]
+
+[node name="Burst" parent="." instance=ExtResource("1_564qu")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+amount = 50
+lifetime = 0.75
+one_shot = true
+explosiveness = 1.0
+process_material = SubResource("ParticleProcessMaterial_b31fc")

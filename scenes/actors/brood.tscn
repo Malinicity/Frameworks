@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/actors/enemy.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/shared/visual_shaman.tscn" id="2_yyuqf"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/projectile_fire_bolt.tscn" id="3_bolt"]
+
+[node name="Brood" instance=ExtResource("1")]
+
+[node name="Model" parent="Visual" index="0" instance=ExtResource("2_yyuqf")]
+
+[node name="Combat" parent="." index="4"]
+bolt_scene = ExtResource("3_bolt")

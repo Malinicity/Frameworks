@@ -1,0 +1,65 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/prefabs/projectile_enemy.tscn" id="2_ei073"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/impact.tscn" id="4_gwjt0"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_w7k3k"]
+radius = 0.45
+height = 1.8
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_bar"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_front"]
+bg_color = Color(0.733, 0, 0, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ghost"]
+bg_color = Color(0.335, 0.335, 0.335, 0.75)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="Theme" id="Theme_35asm"]
+EnemyFront/base_type = &"ProgressBar"
+EnemyFront/styles/background = SubResource("StyleBoxEmpty_bar")
+EnemyFront/styles/fill = SubResource("StyleBoxFlat_front")
+EnemyGhost/base_type = &"ProgressBar"
+EnemyGhost/styles/background = SubResource("StyleBoxEmpty_bar")
+EnemyGhost/styles/fill = SubResource("StyleBoxFlat_ghost")
+
+[node name="Enemy" type="ActorBody"]
+collision_layer = 4
+collision_mask = 7
+floor_snap_length = 0.45
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_w7k3k")
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="ASC" type="AbilitySystemComponent" parent="."]
+attribute_sets = Array[String](["Attributes"])
+
+[node name="Agent" type="NavigationAgent3D" parent="."]
+
+[node name="Combat" type="CombatActor" parent="."]
+bolt_scene = ExtResource("2_ei073")
+impact_scene = ExtResource("4_gwjt0")
+
+[node name="Brain" type="StateTreeRunner" parent="."]
+tree_name = "EnemyBrain"
+auto_start = false
+
+[node name="Adapter" type="EnemyAdapter" parent="."]
+
+[node name="HealthBar" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.71, 0)
+
+[node name="Bar" type="EnemyHealthBar" parent="HealthBar"]
+visible = false
+theme = SubResource("Theme_35asm")

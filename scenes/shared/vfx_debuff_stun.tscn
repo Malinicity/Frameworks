@@ -1,0 +1,71 @@
+[gd_scene format=3]
+
+[sub_resource type="Shader" id="star"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
+// Niagara NS_Stars: small five-pointed stars that turn above the head.
+uniform vec3 color : source_color = vec3(1.0, 0.82, 0.2);
+uniform float glow = 2.0;
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+}
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float a = atan(p.x, -p.y);
+	float tip = abs(mod(a, 1.2566) - 0.6283) / 0.6283;
+	if (length(p) > mix(0.42, 1.0, tip * tip)) discard;
+	ALBEDO = color * glow;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="starmat"]
+shader = SubResource("star")
+
+[sub_resource type="QuadMesh" id="quad"]
+material = SubResource("starmat")
+size = Vector2(0.22, 0.22)
+
+[sub_resource type="Animation" id="turn"]
+length = 1.2
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Ring:rotation")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 1.2),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Vector3(0, 0, 0), Vector3(0, 6.28319, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="library"]
+_data = {
+&"turn": SubResource("turn")
+}
+
+[node name="DebuffStun" type="Node3D"]
+
+[node name="Ring" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.9, 0)
+
+[node name="Star0" type="MeshInstance3D" parent="Ring"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0, 0)
+cast_shadow = 0
+mesh = SubResource("quad")
+
+[node name="Star1" type="MeshInstance3D" parent="Ring"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.175, 0.08, 0.303)
+cast_shadow = 0
+mesh = SubResource("quad")
+
+[node name="Star2" type="MeshInstance3D" parent="Ring"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.175, -0.05, -0.303)
+cast_shadow = 0
+mesh = SubResource("quad")
+
+[node name="Spin" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("library")
+autoplay = &"turn"

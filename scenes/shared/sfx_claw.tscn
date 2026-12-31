@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_cue.tscn" id="cue"]
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_swipe.tscn" id="sfx_swipe"]
+
+[sub_resource type="CueEffectSet" id="burst"]
+particles = Array[PackedScene]([ExtResource("sfx_swipe")])
+
+[node name="SfxClaw" instance=ExtResource("cue")]
+burst = SubResource("burst")

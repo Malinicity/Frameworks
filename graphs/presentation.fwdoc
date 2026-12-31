@@ -1,0 +1,97 @@
+frameworks-document 27
+catalog core 1
+document 4c2ff32ae4a6cda551fdc724be791550
+graphs next=1
+symbols next=29
+library "Presentation"
+variable 2 class=0 mutable "speed" f64 0
+export 2 "speed" plain
+variable 3 class=0 mutable "cast" bool false
+export 3 "cast" plain
+variable 4 class=0 mutable "stunned" bool false
+export 4 "stunned" plain
+variable 5 class=0 mutable "hit" bool false
+export 5 "hit" plain
+variable 6 class=0 mutable "dead" bool false
+export 6 "dead" plain
+variable 8 class=0 mutable "spell" string ""
+export 8 "spell" plain
+variable 9 class=0 mutable "variant" f64 0
+export 9 "variant" plain
+variable 27 class=0 mutable "walk_speed" f64 0.389
+export 27 "walk_speed" plain
+variable 28 class=0 mutable "run_speed" f64 3.75
+export 28 "run_speed" plain
+struct 10 "SpellClipRow" version=2
+field 12 "Variants" list:i64 [ ]
+end struct
+struct 21 "RagdollRuleRow" version=4
+field 22 "ImpulseScale" f64 0
+field 23 "Seconds" f64 0
+end struct
+class 0 "ActorVisual" base=1
+animation 7 "ActorMachine" entry=1
+class 0
+player "Anim"
+state 1 "Idle" ""
+space 1 1 11
+point 1 0 0 "idle"
+point 1 0.389 0 "walk"
+point 1 3.75 0 "run"
+bound 1 1 54 0
+bound 1 2 55 0
+state 4 "Cast" "cast"
+state 5 "Hit" "hit"
+state 6 "Stunned" "stun"
+state 7 "Dead" "death"
+state 8 "Any" ""
+alias 8 every
+state 41 "CastShock" "cast_shock"
+state 42 "CastShards" "cast_shards"
+state 43 "Summon" "summon"
+state 44 "AttackRight" "attack_r"
+number 11 0 "speed"
+parameter 12 false "cast"
+parameter 13 false "stunned"
+parameter 14 false "hit"
+parameter 15 false "dead"
+number 45 0 "variant"
+number 54 0.389 "walk_speed"
+number 55 3.75 "run_speed"
+transition 25 8 7 fade=0.2 priority=0 when=15
+transition 26 8 6 fade=0.05 priority=1 when=13 unless=15
+transition 27 8 5 fade=0.05 priority=2 when=14 unless=15 unless=13
+transition 28 8 4 fade=0.1 priority=3 when=12 unless=15 unless=13 unless=14 compare=45 == 0
+transition 29 4 1 fade=0.25 priority=4 unless=12
+transition 30 6 1 fade=0.25 priority=4 unless=13
+transition 31 5 1 fade=0.3 priority=4 at-end unless=14
+transition 46 8 41 fade=0.1 priority=3 when=12 unless=15 unless=13 unless=14 compare=45 == 1
+transition 47 8 42 fade=0.1 priority=3 when=12 unless=15 unless=13 unless=14 compare=45 == 2
+transition 48 8 43 fade=0.1 priority=3 when=12 unless=15 unless=13 unless=14 compare=45 == 3
+transition 49 8 44 fade=0.1 priority=3 when=12 unless=15 unless=13 unless=14 compare=45 == 4
+transition 50 41 1 fade=0.25 priority=4 unless=12
+transition 51 42 1 fade=0.25 priority=4 unless=12
+transition 52 43 1 fade=0.25 priority=4 unless=12
+transition 53 44 1 fade=0.25 priority=4 unless=12
+ids 55
+end animation
+table 11 "SpellClip" of=10
+row "Electrocute" struct=10 { 12 list:i64 [ 1 ] }
+row "ArcaneShards" struct=10 { 12 list:i64 [ 2 ] }
+row "Summon" struct=10 { 12 list:i64 [ 3 ] }
+row "CallerCall" struct=10 { 12 list:i64 [ 3 ] }
+row "Melee" struct=10 { 12 list:i64 [ 0 4 ] }
+row "Claw" struct=10 { 12 list:i64 [ 0 4 ] }
+end table
+table 26 "RagdollRule" of=21
+row "Default" struct=21 { 22 f64 1 23 f64 5 }
+end table
+native 1 class "Node3D"
+ancestor "Node"
+ancestor "Object"
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+end document

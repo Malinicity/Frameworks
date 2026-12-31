@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/prefabs/pickup_mana.tscn" id="1_crystal"]
+
+[sub_resource type="StandardMaterial3D" id="red"]
+transparency = 1
+albedo_color = Color(1, 0.12, 0.1, 0.45)
+
+[node name="PickupHealthCrystal" instance=ExtResource("1_crystal")]
+
+[node name="Mesh" parent="Crystal" index="0"]
+material_overlay = SubResource("red")
+
+[node name="Glow" parent="." index="3"]
+light_color = Color(1, 0.3, 0.25, 1)

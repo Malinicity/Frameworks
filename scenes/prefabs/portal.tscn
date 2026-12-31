@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_0lryl"]
+radius = 1.7351
+
+[node name="Portal" type="Area3D"]
+collision_layer = 0
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+shape = SubResource("SphereShape3D_0lryl")
+
+[node name="Light1" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.683, 6.387, -15.437)
+light_color = Color(1, 0.671, 0, 1)
+light_energy = 12.0
+shadow_enabled = true
+omni_range = 10.0
+omni_attenuation = 2.0
+
+[node name="Light2" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.683, 9.923, -20.833)
+light_color = Color(1, 0.558, 0, 1)
+light_energy = 12.0
+shadow_enabled = true
+omni_range = 10.0
+omni_attenuation = 2.0

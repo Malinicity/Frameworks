@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_pickup_spawn.tscn" id="sfx_pickup_spawn"]
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_potion_ground.tscn" id="sfx_potion_ground"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_qb38q"]
+radius = 0.7
+
+[sub_resource type="Animation" id="Animation_land"]
+length = 1.0
+tracks/0/type = "method"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Ground")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0.823),
+"transitions": PackedFloat32Array(1),
+"values": [{
+"args": [],
+"method": &"play"
+}]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_land"]
+_data = {
+&"land": SubResource("Animation_land")
+}
+
+[node name="Shape" type="CollisionShape3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+shape = SubResource("SphereShape3D_qb38q")
+
+[node name="Sound" parent="." instance=ExtResource("sfx_pickup_spawn")]
+
+[node name="Ground" parent="." instance=ExtResource("sfx_potion_ground")]
+autoplay = false
+
+[node name="Landing" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("AnimationLibrary_land")
+autoplay = &"land"

@@ -1,0 +1,552 @@
+frameworks-document 8
+catalog core 1
+document 51e7d4b4ddf396a6f5096c334d57ba81
+graphs next=10
+symbols next=74
+library "World"
+variable 18 class=16 mutable "content_version" i64 0
+export 18 "content_version" plain
+variable 19 class=16 mutable "saved_at" i64 0
+export 19 "saved_at" plain
+variable 20 class=16 mutable "active" map:i64:string [ ]
+export 20 "active" plain
+variable 21 class=16 mutable "passive" map:i64:string [ ]
+export 21 "passive" plain
+variable 22 class=16 mutable "anchor" string ""
+export 22 "anchor" plain
+variable 23 class=16 mutable "cleared" list:string [ ]
+export 23 "cleared" plain
+variable 28 class=16 mutable "random" i64 0
+export 28 "random" plain
+variable 29 class=16 mutable "gas" list:i64 [ ]
+export 29 "gas" plain
+variable 30 class=16 mutable "side_a" struct=5 { }
+variable 31 class=16 mutable "side_b" struct=5 { }
+variable 32 class=16 mutable "state_a" i64 0
+variable 33 class=16 mutable "state_b" i64 0
+variable 67 class=16 mutable "record_slot" i64 0
+export 67 "record_slot" plain
+variable 68 class=16 mutable "player_name" string ""
+export 68 "player_name" plain
+variable 69 class=16 mutable "level" i64 0
+export 69 "level" plain
+variable 73 class=16 mutable "lit" list:string [ ]
+export 73 "lit" plain
+function 34 graph=1 owner=16
+input 35 "slot" i64 0
+end function
+function 36 graph=2 owner=16
+input 37 "slot" i64 0
+output 38 "state" string ""
+end function
+function 43 graph=4 owner=16
+input 44 "slot" i64 0
+output 45 "done" bool false
+end function
+function 46 graph=5 owner=16
+input 47 "file" string ""
+output 48 "state" i64 0
+output 49 "value" struct=5 { }
+end function
+function 51 graph=6 owner=16
+output 52 "use_a" bool false
+output 53 "tied" bool false
+output 54 "generation" i64 0
+end function
+function 57 graph=8 owner=16
+input 58 "file" string ""
+input 59 "generation" i64 0
+output 60 "done" bool false
+end function
+function 61 graph=9 owner=16
+input 62 "slot" i64 0
+input 63 "fresh" bool false
+output 64 "state" string ""
+end function
+struct 5 "SaveGame" version=6
+field 6 "generation" i64 0
+field 7 "content_version" i64 0
+field 66 "slot" i64 0
+field 8 "saved_at" i64 0
+field 9 "active" map:i64:string [ ]
+field 10 "passive" map:i64:string [ ]
+field 11 "anchor" string ""
+field 12 "cleared" list:string [ ]
+field 14 "random" i64 0
+field 15 "gas" list:i64 [ ]
+field 70 "player_name" string ""
+field 71 "level" i64 0
+field 72 "lit" list:string [ ]
+end struct
+class 16 "SaveSlots" base=17
+native 17 class "Node"
+ancestor "Object"
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 1 "SaveSlots.scan"
+counters nodes=16 edges=15 frames=0
+node 0 entry=34 character
+node 7 show:i64 character
+node 8 text-of:2 character with value  string "user://saves/slot{0}_{1}.sav" with #1  string "a"
+node 9 text-of:2 character with value  string "user://saves/slot{0}_{1}.sav" with #1  string "b"
+node 10 call=46 character
+node 11 set=32 character
+node 12 set=30 character
+node 13 call=46 character
+node 14 set=33 character
+node 15 set=31 character
+edge 1 0.p35 -> 7.value
+edge 2 7.result -> 8.#0
+edge 3 7.result -> 9.#0
+edge 4 8.result -> 10.p47
+edge 5 9.result -> 13.p47
+edge 6 0.next -> 10.enter
+edge 7 10.next -> 11.enter
+edge 8 10.p48 -> 11.value
+edge 9 11.next -> 12.enter
+edge 10 10.p49 -> 12.value
+edge 11 12.next -> 13.enter
+edge 12 13.next -> 14.enter
+edge 13 13.p48 -> 14.value
+edge 14 14.next -> 15.enter
+edge 15 13.p49 -> 15.value
+layout
+place 0 80 120
+place 7 0 300
+place 8 200 260
+place 9 200 440
+place 10 400 0
+place 11 600 0
+place 12 800 0
+place 13 1000 0
+place 14 1200 0
+place 15 1400 0
+end graph
+graph 2 "SaveSlots.read"
+counters nodes=69 edges=108 frames=0
+node 0 entry=36 character
+node 3 call=34 character
+node 4 get=32 character
+node 5 get=33 character
+node 6 get=30 character
+node 7 get=31 character
+node 8 relate:equal:i64 character with right  i64 1
+node 9 relate:equal:i64 character with right  i64 1
+node 18 or character
+node 19 not character
+node 20 relate:equal:i64 character with right  i64 0
+node 21 relate:equal:i64 character with right  i64 0
+node 22 and character
+node 27 select:struct=5 character
+node 28 break=5 character
+node 29 select:i64 character
+node 30 relate:greater-equal:i64 character with right  i64 2
+node 31 branch character
+node 32 branch character
+node 33 branch character
+node 34 return=36 character with p38  string "SLOT_CORRUPT"
+node 35 return=36 character with p38  string "SLOT_EMPTY"
+node 36 return=36 character with p38  string "SLOT_CORRUPT"
+node 37 set=18 character
+node 38 set=19 character
+node 39 set=20 character
+node 40 set=21 character
+node 41 set=22 character
+node 42 set=23 character
+node 43 set=28 character
+node 44 set=29 character
+node 61 branch character
+node 62 return=36 character with p38  string "SLOT_RECOVERED"
+node 63 return=36 character with p38  string "SLOT_USED"
+node 64 call=51 character
+node 65 set=67 character
+node 66 set=68 character
+node 67 set=69 character
+node 68 set=73 character
+edge 1 0.p37 -> 3.p35
+edge 2 4.value -> 8.left
+edge 3 5.value -> 9.left
+edge 17 8.result -> 18.left
+edge 18 9.result -> 18.right
+edge 19 18.result -> 19.value
+edge 20 4.value -> 20.left
+edge 21 5.value -> 21.left
+edge 22 20.result -> 22.left
+edge 23 21.result -> 22.right
+edge 32 6.value -> 27.true
+edge 33 7.value -> 27.false
+edge 34 27.result -> 28.value
+edge 36 5.value -> 29.true
+edge 37 4.value -> 29.false
+edge 38 29.result -> 30.left
+edge 39 0.next -> 3.enter
+edge 42 31.true -> 34.enter
+edge 43 31.false -> 32.enter
+edge 44 19.result -> 32.condition
+edge 45 32.true -> 33.enter
+edge 46 22.result -> 33.condition
+edge 47 33.true -> 35.enter
+edge 48 33.false -> 36.enter
+edge 49 32.false -> 37.enter
+edge 50 28.p7 -> 37.value
+edge 52 28.p8 -> 38.value
+edge 53 38.next -> 39.enter
+edge 54 28.p9 -> 39.value
+edge 55 39.next -> 40.enter
+edge 56 28.p10 -> 40.value
+edge 57 40.next -> 41.enter
+edge 58 28.p11 -> 41.value
+edge 59 41.next -> 42.enter
+edge 60 28.p12 -> 42.value
+edge 62 28.p14 -> 43.value
+edge 63 43.next -> 44.enter
+edge 64 28.p15 -> 44.value
+edge 89 30.result -> 61.condition
+edge 90 61.true -> 62.enter
+edge 91 61.false -> 63.enter
+edge 92 3.next -> 64.enter
+edge 93 64.next -> 31.enter
+edge 94 64.p52 -> 27.condition
+edge 95 64.p52 -> 29.condition
+edge 96 64.p53 -> 31.condition
+edge 97 37.next -> 65.enter
+edge 99 28.p66 -> 65.value
+edge 100 65.next -> 66.enter
+edge 101 66.next -> 67.enter
+edge 102 67.next -> 38.enter
+edge 103 28.p70 -> 66.value
+edge 104 28.p71 -> 67.value
+edge 105 42.next -> 68.enter
+edge 106 68.next -> 43.enter
+edge 107 28.p72 -> 68.value
+edge 108 44.next -> 61.enter
+layout
+place 0 80 120
+place 3 200 0
+place 4 0 200
+place 5 0 260
+place 6 0 320
+place 7 0 380
+place 8 200 200
+place 9 200 260
+place 18 600 500
+place 19 800 500
+place 20 200 600
+place 21 200 660
+place 22 400 620
+place 27 1000 700
+place 28 1200 700
+place 29 1000 900
+place 30 1200 900
+place 31 1200 0
+place 32 1400 0
+place 33 1600 -200
+place 34 1400 200
+place 35 1800 -300
+place 36 1800 -100
+place 37 1600 0
+place 38 1800 0
+place 39 2000 0
+place 40 2200 0
+place 41 2400 0
+place 42 2600 0
+place 43 2800 0
+place 44 3000 0
+place 61 2300 400
+place 62 2500 300
+place 63 2500 450
+place 64 600 0
+place 65 1600 300
+place 66 1600 900
+place 67 1800 900
+place 68 1400 900
+end graph
+graph 4 "SaveSlots.delete"
+counters nodes=9 edges=10 frames=0
+node 0 entry=43 character
+node 1 show:i64 character
+node 2 text-of:2 character with value  string "user://saves/slot{0}_{1}.sav" with #1  string "a"
+node 3 text-of:2 character with value  string "user://saves/slot{0}_{1}.sav" with #1  string "b"
+node 4 do:delete-save character
+node 5 do:delete-save character
+node 6 return=43 character with p45  bool true
+node 7 return=43 character with p45  bool false
+node 8 return=43 character with p45  bool false
+edge 1 0.p44 -> 1.value
+edge 2 1.result -> 2.#0
+edge 3 1.result -> 3.#0
+edge 4 2.result -> 4.#0
+edge 5 3.result -> 5.#0
+edge 6 0.next -> 4.enter
+edge 7 4.next -> 5.enter
+edge 8 5.next -> 6.enter
+edge 9 4.false -> 7.enter
+edge 10 5.false -> 8.enter
+layout
+place 0 80 120
+place 1 0 300
+place 2 200 260
+place 3 200 440
+place 4 400 0
+place 5 700 0
+place 6 1000 0
+place 7 1000 250
+place 8 1000 500
+end graph
+graph 5 "SaveSlots.side"
+counters nodes=7 edges=10 frames=0
+node 0 entry=46 character
+node 1 do:restore:5 character
+node 2 return=46 character with p48  i64 1
+node 3 return=46 character with p48  i64 0
+node 4 return=46 character with p48  i64 2
+node 5 return=46 character with p48  i64 3
+node 6 make=5 character
+edge 1 0.next -> 1.enter
+edge 2 0.p47 -> 1.#0
+edge 3 1.next -> 2.enter
+edge 4 1.#0 -> 2.p49
+edge 5 1.#10 -> 3.enter
+edge 6 1.#11 -> 4.enter
+edge 7 1.#12 -> 5.enter
+edge 8 6.value -> 3.p49
+edge 9 6.value -> 4.p49
+edge 10 6.value -> 5.p49
+layout
+place 0 80 120
+place 1 300 0
+place 2 700 0
+place 3 700 200
+place 4 700 400
+place 5 700 600
+place 6 400 300
+end graph
+graph 6 "SaveSlots.newest"
+counters nodes=21 edges=29 frames=0
+node 0 entry=51 character
+node 1 get=32 character
+node 2 get=33 character
+node 3 get=30 character
+node 4 get=31 character
+node 5 relate:equal:i64 character with right  i64 1
+node 6 relate:equal:i64 character with right  i64 1
+node 7 break=5 character
+node 8 break=5 character
+node 9 relate:equal:i64 character
+node 10 same:struct=5 character
+node 11 not character
+node 12 and character
+node 13 and character
+node 14 and character
+node 15 relate:greater-equal:i64 character
+node 16 not character
+node 17 or character
+node 18 and character
+node 19 select:i64 character
+node 20 return=51 character
+edge 1 0.next -> 20.enter
+edge 2 1.value -> 5.left
+edge 3 2.value -> 6.left
+edge 4 3.value -> 7.value
+edge 5 4.value -> 8.value
+edge 6 7.p6 -> 9.left
+edge 7 8.p6 -> 9.right
+edge 8 3.value -> 10.left
+edge 9 4.value -> 10.right
+edge 10 10.result -> 11.value
+edge 11 5.result -> 12.left
+edge 12 6.result -> 12.right
+edge 13 9.result -> 13.left
+edge 14 11.result -> 13.right
+edge 15 12.result -> 14.left
+edge 16 13.result -> 14.right
+edge 17 7.p6 -> 15.left
+edge 18 8.p6 -> 15.right
+edge 19 6.result -> 16.value
+edge 20 16.result -> 17.left
+edge 21 15.result -> 17.right
+edge 22 5.result -> 18.left
+edge 23 17.result -> 18.right
+edge 24 18.result -> 19.condition
+edge 25 7.p6 -> 19.true
+edge 26 8.p6 -> 19.false
+edge 27 18.result -> 20.p52
+edge 28 14.result -> 20.p53
+edge 29 19.result -> 20.p54
+layout
+place 0 80 120
+place 1 0 200
+place 2 0 260
+place 3 0 320
+place 4 0 380
+place 5 200 200
+place 6 200 260
+place 7 200 320
+place 8 200 460
+place 9 400 320
+place 10 400 400
+place 11 600 400
+place 12 600 200
+place 13 800 320
+place 14 1000 200
+place 15 400 720
+place 16 400 780
+place 17 600 740
+place 18 800 720
+place 19 1000 720
+place 20 1200 0
+end graph
+graph 8 "SaveSlots.put"
+counters nodes=18 edges=21 frames=0
+node 0 entry=57 character
+node 2 get=18 character
+node 3 get=19 character
+node 4 get=20 character
+node 5 get=21 character
+node 6 get=22 character
+node 7 get=23 character
+node 8 get=28 character
+node 9 get=29 character
+node 10 make=5 character
+node 11 do:save:5 character
+node 12 return=57 character with p60  bool true
+node 13 return=57 character with p60  bool false
+node 14 get=67 character
+node 15 get=68 character
+node 16 get=69 character
+node 17 get=73 character
+edge 3 0.p59 -> 10.p6
+edge 4 2.value -> 10.p7
+edge 5 3.value -> 10.p8
+edge 6 4.value -> 10.p9
+edge 7 5.value -> 10.p10
+edge 8 6.value -> 10.p11
+edge 9 7.value -> 10.p12
+edge 11 8.value -> 10.p14
+edge 12 9.value -> 10.p15
+edge 13 10.value -> 11.#0
+edge 14 0.p58 -> 11.#1
+edge 15 11.next -> 12.enter
+edge 16 11.false -> 13.enter
+edge 17 14.value -> 10.p66
+edge 18 15.value -> 10.p70
+edge 19 16.value -> 10.p71
+edge 20 17.value -> 10.p72
+edge 21 0.next -> 11.enter
+layout
+place 0 80 120
+place 2 0 200
+place 3 0 260
+place 4 0 320
+place 5 0 380
+place 6 0 440
+place 7 0 500
+place 8 0 560
+place 9 0 620
+place 10 500 200
+place 11 700 0
+place 12 900 0
+place 13 900 200
+place 14 0 680
+place 15 0 740
+place 16 0 800
+place 17 0 860
+end graph
+graph 9 "SaveSlots.write"
+counters nodes=27 edges=36 frames=0
+node 0 entry=61 character
+node 1 call=34 character
+node 2 call=51 character
+node 3 get=32 character
+node 4 get=33 character
+node 5 relate:equal:i64 character with right  i64 0
+node 6 relate:equal:i64 character with right  i64 0
+node 7 and character
+node 8 relate:equal:i64 character with right  i64 1
+node 9 relate:equal:i64 character with right  i64 1
+node 10 or character
+node 11 branch character
+node 12 branch character
+node 13 branch character
+node 14 branch character
+node 15 merge character
+node 16 add-i64 character with right  i64 1
+node 17 show:i64 character
+node 18 select:string character with true  string "b" with false  string "a"
+node 19 text-of:2 character with value  string "user://saves/slot{0}_{1}.sav"
+node 20 call=57 character
+node 21 branch character
+node 22 return=61 character with p64  string "SLOT_CORRUPT"
+node 23 return=61 character with p64  string "SLOT_USED"
+node 24 return=61 character with p64  string "SAVE_FAILED"
+node 25 return=61 character with p64  string "SAVE_DONE"
+node 26 return=61 character with p64  string "SAVE_FAILED"
+edge 1 0.p62 -> 1.p35
+edge 2 0.next -> 1.enter
+edge 3 1.next -> 2.enter
+edge 4 2.next -> 11.enter
+edge 5 2.p53 -> 11.condition
+edge 6 11.true -> 22.enter
+edge 7 11.false -> 12.enter
+edge 8 0.p63 -> 12.condition
+edge 9 3.value -> 5.left
+edge 10 4.value -> 6.left
+edge 11 5.result -> 7.left
+edge 12 6.result -> 7.right
+edge 13 3.value -> 8.left
+edge 14 4.value -> 9.left
+edge 15 8.result -> 10.left
+edge 16 9.result -> 10.right
+edge 17 12.true -> 13.enter
+edge 18 7.result -> 13.condition
+edge 19 13.false -> 23.enter
+edge 20 12.false -> 14.enter
+edge 21 10.result -> 14.condition
+edge 22 14.false -> 24.enter
+edge 23 13.true -> 15.left
+edge 24 14.true -> 15.right
+edge 25 15.next -> 20.enter
+edge 26 2.p54 -> 16.left
+edge 27 16.result -> 20.p59
+edge 28 0.p62 -> 17.value
+edge 29 2.p52 -> 18.condition
+edge 30 17.result -> 19.#0
+edge 31 18.result -> 19.#1
+edge 32 19.result -> 20.p58
+edge 33 20.next -> 21.enter
+edge 34 20.p60 -> 21.condition
+edge 35 21.true -> 25.enter
+edge 36 21.false -> 26.enter
+layout
+place 0 80 120
+place 1 200 0
+place 2 400 0
+place 3 0 200
+place 4 0 260
+place 5 200 600
+place 6 200 660
+place 7 400 620
+place 8 200 720
+place 9 200 780
+place 10 400 740
+place 11 600 0
+place 12 800 0
+place 13 1000 -150
+place 14 1000 100
+place 15 1200 0
+place 16 1200 500
+place 17 1000 600
+place 18 1000 660
+place 19 1200 600
+place 20 1400 0
+place 21 1600 0
+place 22 800 200
+place 23 1200 -250
+place 24 1200 200
+place 25 1800 0
+place 26 1800 200
+end graph
+end document

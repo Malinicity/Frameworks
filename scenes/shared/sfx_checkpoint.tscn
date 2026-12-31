@@ -1,0 +1,5 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_cue.tscn" id="cue"]
+
+[node name="SfxCheckpoint" instance=ExtResource("cue")]

@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/actors/enemy.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/shared/visual_demon_lord.tscn" id="2_uoh03"]
+
+[node name="Minion" instance=ExtResource("1")]
+
+[node name="Model" parent="Visual" index="0" instance=ExtResource("2_uoh03")]

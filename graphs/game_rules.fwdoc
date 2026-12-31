@@ -1,0 +1,1153 @@
+frameworks-document 20
+catalog core 1
+document 437719c3b1f8c7c11b472a0f1aa16481
+graphs next=23
+symbols next=317
+library "GameRules"
+function 121 graph=1 pure
+input 122 "TargetCell_Derived__Armor__Source" f64 0
+input 286 "Target_Hostile" f64 0
+output 123 "Value" f64 0
+end function
+function 124 graph=2 pure
+input 125 "Target_ArchetypeHealthBase" f64 0
+input 126 "Target_HealthVigorScale" f64 0
+input 127 "TargetCell_Derived__MaxHealth__Source" f64 0
+input 128 "Target_Level" f64 0
+input 287 "Target_Hostile" f64 0
+output 129 "Value" f64 0
+end function
+function 130 graph=3 pure
+input 131 "Target_ArchetypeManaBase" f64 0
+input 132 "Target_ManaIntScale" f64 0
+input 133 "TargetCell_Derived__MaxMana__Source" f64 0
+input 134 "Target_Level" f64 0
+input 288 "Target_Hostile" f64 0
+output 135 "Value" f64 0
+end function
+function 136 graph=4 pure
+input 137 "TargetCell_Derived__ArmorPenetration__Source" f64 0
+input 289 "Target_Hostile" f64 0
+output 138 "Value" f64 0
+end function
+function 139 graph=5 pure
+input 140 "TargetCell_Derived__BlockChance__Source" f64 0
+input 290 "Target_Hostile" f64 0
+output 141 "Value" f64 0
+end function
+function 142 graph=6 pure
+input 143 "TargetCell_Derived__CriticalHitChance__Source" f64 0
+input 291 "Target_Hostile" f64 0
+output 144 "Value" f64 0
+end function
+function 145 graph=7 pure
+input 146 "TargetCell_Derived__CriticalHitDamage__Source" f64 0
+input 292 "Target_Hostile" f64 0
+output 147 "Value" f64 0
+end function
+function 148 graph=8 pure
+input 149 "TargetCell_Derived__CriticalHitResistance__Source" f64 0
+input 293 "Target_Hostile" f64 0
+output 150 "Value" f64 0
+end function
+function 151 graph=9 pure
+input 152 "Target_MaxHealth" f64 0
+output 153 "Value" f64 0
+end function
+function 154 graph=10 pure
+input 155 "Target_MaxMana" f64 0
+output 156 "Value" f64 0
+end function
+function 157 graph=11 pure
+input 158 "Target_ManaRegen" f64 0
+output 159 "Value" f64 0
+end function
+function 206 graph=13 pure
+input 207 "Target_Health" f64 0
+input 208 "Caller_Caller_Loss" f64 0
+input 209 "Caller_Caller_PeriodicFraction" f64 0
+output 210 "Health" f64 0
+output 211 "Apply_Dead" f64 0
+end function
+function 234 graph=15 pure
+input 235 "Source_ArmorPenetration" f64 0
+input 236 "Source_CritChance" f64 0
+input 237 "Source_CritBonus" f64 0
+input 238 "Target_Health" f64 0
+input 239 "Target_Armor" f64 0
+input 240 "Target_ResistPhysical" f64 0
+input 241 "Target_ResistFire" f64 0
+input 242 "Target_ResistShock" f64 0
+input 243 "Target_ResistArcane" f64 0
+input 244 "Target_BlockChance" f64 0
+input 245 "Target_CritResistance" f64 0
+input 246 "Caller_Damage_Physical" f64 0
+input 247 "Caller_Damage_Fire" f64 0
+input 248 "Caller_Damage_Shock" f64 0
+input 249 "Caller_Damage_Arcane" f64 0
+input 250 "Caller_Caller_Distance" f64 0
+input 251 "Caller_Caller_Radius" f64 0
+input 252 "Caller_Caller_InnerRatio" f64 0
+input 253 "Caller_Caller_ArmorPenCoef" f64 0
+input 254 "Caller_Caller_ArmorCoef" f64 0
+input 255 "Caller_Caller_CritResistCoef" f64 0
+input 256 "Caller_Caller_DebuffChance" f64 0
+input 257 "Roll_block" f64 0
+input 258 "Roll_crit" f64 0
+input 259 "Roll_debuff" f64 0
+output 260 "Health" f64 0
+output 261 "Apply_Dead" f64 0
+output 262 "Apply_CriticalHit" f64 0
+output 263 "Apply_BlockedHit" f64 0
+output 264 "Apply_DebuffHit" f64 0
+end function
+function 276 graph=16 pure
+input 277 "Stat" string ""
+input 278 "Value" f64 0
+input 279 "Hostile" f64 0
+output 280 "Result" f64 0
+end function
+function 281 graph=17 pure
+input 282 "PlayerRow" string ""
+input 283 "EnemyRow" string ""
+input 284 "Hostile" f64 0
+output 285 "Result" f64 0
+end function
+function 294 graph=18 pure
+input 295 "TargetCell_Derived__FireResistance__Source" f64 0
+input 296 "Target_Hostile" f64 0
+output 297 "Value" f64 0
+end function
+function 298 graph=19 pure
+input 299 "TargetCell_Derived__ShockResistance__Source" f64 0
+input 300 "Target_Hostile" f64 0
+output 301 "Value" f64 0
+end function
+function 302 graph=20 pure
+input 303 "TargetCell_Derived__ArcaneResistance__Source" f64 0
+input 304 "Target_Hostile" f64 0
+output 305 "Value" f64 0
+end function
+function 306 graph=21 pure
+input 307 "TargetCell_Derived__PhysicalResistance__Source" f64 0
+input 308 "Target_Hostile" f64 0
+output 309 "Value" f64 0
+end function
+function 311 graph=22 owner=310
+input 312 "velocity" vector3 ( 0 0 0 )
+end function
+struct 0 "Attribute"
+field 1 "Base" f64 0
+field 2 "Meta" bool false
+field 3 "Clamp" bool false
+field 4 "Min" f64 0
+field 5 "Max" f64 0
+field 6 "MaxAttribute" string ""
+end struct
+struct 8 "Tag"
+field 9 "Note" string ""
+end struct
+struct 11 "Effect" version=2
+field 12 "Policy" i64 0
+field 13 "Duration" f64 0
+field 14 "DurationCaller" string ""
+field 15 "Turns" i64 0
+field 16 "Period" f64 0
+field 17 "Grants" string ""
+field 18 "Stacking" i64 0
+field 19 "StackLimit" i64 0
+field 20 "StackMagnitude" bool true
+field 21 "RefreshDuration" bool false
+field 22 "ResetPeriod" bool false
+field 23 "Expiration" i64 0
+field 24 "DenyOverflow" bool false
+field 25 "ClearOnOverflow" bool false
+field 26 "Overflow" string ""
+field 27 "Chance" f64 1
+field 28 "Execution" string ""
+field 316 "ExecuteOnApplication" bool false
+end struct
+struct 30 "EffectTag"
+field 31 "Effect" string ""
+field 32 "Role" string ""
+field 33 "Tag" string ""
+end struct
+struct 47 "Change"
+field 48 "Effect" string ""
+field 49 "Attribute" string ""
+field 50 "Operation" i64 0
+field 51 "Amount" f64 0
+field 52 "SourceAttribute" string ""
+field 53 "Coefficient" f64 1
+field 54 "Caller" string ""
+field 55 "Calculation" string ""
+end struct
+struct 67 "Ability" version=2
+field 68 "Effect" string ""
+field 69 "Target" i64 0
+field 70 "Cost" string ""
+field 71 "CostAmount" f64 0
+field 72 "Cooldown" f64 0
+field 73 "CooldownTurns" i64 0
+field 74 "CooldownTag" string ""
+field 75 "Cue" string ""
+field 76 "Tags" string ""
+field 77 "Graph" string ""
+field 78 "Triggers" string ""
+field 79 "Activation" i64 0
+field 80 "NetExecution" i64 0
+field 220 "CostByLevel" list:f64 [ ]
+field 221 "CooldownByLevel" list:f64 [ ]
+end struct
+struct 160 "CombatRuleRow" document=c63aa213570ba8a4f3148ab92191e121 symbol=115
+field 161 "ArmorConstant" f64 0 origin=116
+field 162 "PhysicalArmorWeight" f64 0 origin=117
+field 163 "ElementalArmorWeight" f64 0 origin=118
+field 164 "BlockFactor" f64 0 origin=119
+field 165 "CritMultiplier" f64 0 origin=120
+field 166 "DamageCap" f64 0 origin=121
+field 168 "MeleeReachSlack" f64 0 origin=137
+field 170 "GroundSlack" f64 0 origin=139
+end struct
+struct 222 "EffectGrant"
+field 223 "Effect" string ""
+field 224 "Ability" string ""
+end struct
+struct 226 "EffectCue"
+field 227 "Effect" string ""
+field 228 "Tag" string ""
+end struct
+struct 230 "Cue"
+field 231 "Tag" string ""
+field 232 "Scene" string ""
+end struct
+struct 265 "DerivedRow" document=c63aa213570ba8a4f3148ab92191e121 symbol=334
+field 266 "Source" string "" origin=335
+field 267 "Coefficient" f64 0 origin=336
+field 268 "PreAdd" f64 0 origin=337
+field 269 "PostAdd" f64 0 origin=338
+field 270 "EnemyCoefficient" f64 0 origin=339
+field 271 "EnemyPostAdd" f64 0 origin=340
+end struct
+struct 273 "ConstantRow" document=c63aa213570ba8a4f3148ab92191e121 symbol=341
+field 274 "Value" f64 0 origin=342
+end struct
+class 310 "ActorBody" base=313
+table 7 "Attributes" of=0
+row "Level" struct=0 { 1 f64 1 2 bool false 3 bool true 4 f64 1 5 f64 10 6 string "" }
+row "Strength" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 200 6 string "" }
+row "Intelligence" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 200 6 string "" }
+row "Resilience" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 200 6 string "" }
+row "Vigor" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 200 6 string "" }
+row "ArchetypeHealthBase" struct=0 { 1 f64 1 2 bool false 3 bool true 4 f64 1 5 f64 10000 6 string "" }
+row "HealthVigorScale" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 10 6 string "" }
+row "ArchetypeManaBase" struct=0 { 1 f64 1 2 bool false 3 bool true 4 f64 1 5 f64 10000 6 string "" }
+row "ManaIntScale" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 10 6 string "" }
+row "MaxHealth" struct=0 { 1 f64 1 2 bool false 3 bool true 4 f64 1 5 f64 10000 6 string "" }
+row "MaxMana" struct=0 { 1 f64 1 2 bool false 3 bool true 4 f64 1 5 f64 10000 6 string "" }
+row "Health" struct=0 { 1 f64 1 2 bool false 3 bool true 4 f64 0 5 f64 10000 6 string "MaxHealth" }
+row "Mana" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 10000 6 string "MaxMana" }
+row "Armor" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 300 6 string "" }
+row "ArmorPenetration" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 80 6 string "" }
+row "BlockChance" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 60 6 string "" }
+row "CritChance" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 60 6 string "" }
+row "CritBonus" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 200 6 string "" }
+row "CritResistance" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 40 6 string "" }
+row "ResistFire" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 75 6 string "" }
+row "ResistShock" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 75 6 string "" }
+row "ResistArcane" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 75 6 string "" }
+row "ResistPhysical" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 75 6 string "" }
+row "MoveSpeed" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 12 6 string "" }
+row "ManaRegen" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 100 6 string "" }
+row "DamageScale" struct=0 { 1 f64 1 2 bool false 3 bool true 4 f64 0 5 f64 5 6 string "" }
+row "DamageTakenScale" struct=0 { 1 f64 1 2 bool false 3 bool true 4 f64 0.1 5 f64 2 6 string "" }
+row "Experience" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 0 6 string "" }
+row "Hostile" struct=0 { 1 f64 0 2 bool false 3 bool true 4 f64 0 5 f64 1 6 string "" }
+end table
+table 10 "Tags" of=8
+row "State.Dead" struct=8 { }
+row "State.HitReact" struct=8 { }
+row "State.Stunned" struct=8 { }
+row "State.Combat" struct=8 { }
+row "State.Invulnerable" struct=8 { }
+row "Faction.Player" struct=8 { }
+row "Faction.Hostile" struct=8 { }
+row "Damage.Fire" struct=8 { }
+row "Damage.Shock" struct=8 { }
+row "Damage.Arcane" struct=8 { }
+row "Damage.Physical" struct=8 { }
+row "Status.Burning" struct=8 { }
+row "Status.Shocked" struct=8 { }
+row "Status.CriticalHit" struct=8 { }
+row "Caller.Power" struct=8 { }
+row "Caller.StrScale" struct=8 { }
+row "Caller.IntScale" struct=8 { }
+row "Caller.LevelPower" struct=8 { }
+row "Caller.Distance" struct=8 { }
+row "Caller.Radius" struct=8 { }
+row "Caller.InnerRatio" struct=8 { }
+row "Caller.Loss" struct=8 { }
+row "Caller.PeriodicFraction" struct=8 { }
+row "Caller.Heal" struct=8 { }
+row "Caller.Value.Level" struct=8 { }
+row "Caller.Value.Experience" struct=8 { }
+row "Caller.Value.Strength" struct=8 { }
+row "Caller.Value.Intelligence" struct=8 { }
+row "Caller.Value.Resilience" struct=8 { }
+row "Caller.Value.Vigor" struct=8 { }
+row "Caller.Value.ArchetypeHealthBase" struct=8 { }
+row "Caller.Value.HealthVigorScale" struct=8 { }
+row "Caller.Value.ArchetypeManaBase" struct=8 { }
+row "Caller.Value.ManaIntScale" struct=8 { }
+row "Caller.Value.ResistFire" struct=8 { }
+row "Caller.Value.ResistShock" struct=8 { }
+row "Caller.Value.ResistArcane" struct=8 { }
+row "Caller.Value.ResistPhysical" struct=8 { }
+row "Caller.Value.MoveSpeed" struct=8 { }
+row "Caller.Value.ManaRegen" struct=8 { }
+row "Caller.Value.DamageScale" struct=8 { }
+row "Caller.Value.DamageTakenScale" struct=8 { }
+row "Ability" struct=8 { }
+row "Event.Cast.Act" struct=8 { }
+row "Event.Cast.Pulse" struct=8 { }
+row "Event.Cast.Moved" struct=8 { }
+row "Cooldown.Claw" struct=8 { }
+row "Ability.Claw" struct=8 { }
+row "Cooldown.EnemyBolt" struct=8 { }
+row "Ability.EnemyBolt" struct=8 { }
+row "Ability.CallerCall" struct=8 { }
+row "Cooldown.CallerBolt" struct=8 { }
+row "Ability.CallerBolt" struct=8 { }
+row "Cue.Claw" struct=8 { }
+row "Cue.EnemyBolt" struct=8 { }
+row "Cue.CallerCall" struct=8 { }
+row "Cue.CallerBolt" struct=8 { }
+row "Cue.Hurt.Player" struct=8 { }
+row "Cue.Hurt.Enemy" struct=8 { }
+row "Cue.Death.Player" struct=8 { }
+row "Cue.Death.Enemy" struct=8 { }
+row "Cue.Gate" struct=8 { }
+row "Cue.Checkpoint" struct=8 { }
+row "Cue.Pickup" struct=8 { }
+row "Cooldown.FireBolt" struct=8 { }
+row "Cooldown.Electrocute" struct=8 { }
+row "Cooldown.ArcaneShards" struct=8 { }
+row "Cooldown.FireBlast" struct=8 { }
+row "Ability.FireBolt" struct=8 { }
+row "Ability.Electrocute" struct=8 { }
+row "Ability.ElectrocuteDrain" struct=8 { }
+row "Ability.ArcaneShards" struct=8 { }
+row "Ability.FireBlast" struct=8 { }
+row "Event.Cast.Tick" struct=8 { }
+row "Event.Cast.Release" struct=8 { }
+row "Event.Cast.Dry" struct=8 { }
+row "Cue.FireBolt" struct=8 { }
+row "Cue.Electrocute" struct=8 { }
+row "Cue.ArcaneShards" struct=8 { }
+row "Cue.FireBlast" struct=8 { }
+row "Caller.ArmorPenCoef" struct=8 { }
+row "Caller.ArmorCoef" struct=8 { }
+row "Caller.CritResistCoef" struct=8 { }
+row "Caller.DebuffChance" struct=8 { }
+row "Caller.Duration" struct=8 { }
+row "Status.Blocked" struct=8 { }
+row "Status.DebuffHit" struct=8 { }
+row "Status.Arcane" struct=8 { }
+row "Status.Physical" struct=8 { }
+row "State.BeingShocked" struct=8 { }
+row "Cue.Debuff.Burn" struct=8 { }
+row "Cue.Debuff.Stun" struct=8 { }
+row "Cue.Melee.Player" struct=8 { }
+end table
+table 29 "Effects" of=11
+row "InitActor" struct=11 { 12 i64 0 }
+row "DerivedStats" struct=11 { 12 i64 2 }
+row "SetLevel" struct=11 { 12 i64 0 }
+row "SetExperience" struct=11 { 12 i64 0 }
+row "RaiseStrength" struct=11 { 12 i64 0 }
+row "RaiseIntelligence" struct=11 { 12 i64 0 }
+row "RaiseResilience" struct=11 { 12 i64 0 }
+row "RaiseVigor" struct=11 { 12 i64 0 }
+row "HealthDamage" struct=11 { 12 i64 0 28 string "AuraDamage" }
+row "CriticalHit" struct=11 { 12 i64 1 13 f64 0.1 17 string "Status.CriticalHit" }
+row "BlockedHit" struct=11 { 12 i64 1 13 f64 0.1 17 string "Status.Blocked" }
+row "DebuffHit" struct=11 { 12 i64 1 13 f64 0.1 17 string "Status.DebuffHit" }
+row "HealthRestore" struct=11 { 12 i64 0 }
+row "ManaRestore" struct=11 { 12 i64 0 }
+row "HealthCrystal" struct=11 { 12 i64 1 13 f64 4 16 f64 0.1 18 i64 2 19 i64 4 21 bool true }
+row "ManaCrystal" struct=11 { 12 i64 1 13 f64 1 16 f64 0.1 18 i64 2 19 i64 1 21 bool true }
+row "RefillVitals" struct=11 { 12 i64 0 }
+row "ManaRegen" struct=11 { 12 i64 2 16 f64 1 }
+row "PlayerFaction" struct=11 { 12 i64 2 17 string "Faction.Player" }
+row "HostileFaction" struct=11 { 12 i64 2 17 string "Faction.Hostile" }
+row "Dead" struct=11 { 12 i64 2 17 string "State.Dead" }
+row "Burn" struct=11 { 12 i64 1 13 f64 5 14 string "Caller.Duration" 16 f64 1 17 string "Status.Burning" 18 i64 1 19 i64 1 20 bool false 21 bool true 22 bool true 23 i64 0 28 string "PeriodicExecution" 316 bool true }
+row "ShockStun" struct=11 { 12 i64 1 13 f64 5 14 string "Caller.Duration" 16 f64 1 17 string "State.Stunned" 18 i64 1 19 i64 1 20 bool false 21 bool true 22 bool true 23 i64 0 28 string "PeriodicExecution" 316 bool true }
+row "DebuffArcane" struct=11 { 12 i64 1 13 f64 5 14 string "Caller.Duration" 16 f64 1 17 string "Status.Arcane" 18 i64 1 19 i64 1 20 bool false 21 bool true 22 bool true 23 i64 0 28 string "PeriodicExecution" 316 bool true }
+row "DebuffPhysical" struct=11 { 12 i64 1 13 f64 5 14 string "Caller.Duration" 16 f64 1 17 string "Status.Physical" 18 i64 1 19 i64 1 20 bool false 21 bool true 22 bool true 23 i64 0 28 string "PeriodicExecution" 316 bool true }
+row "BeingShocked" struct=11 { 12 i64 1 13 f64 0.1 14 string "Caller.Duration" 17 string "State.BeingShocked" 18 i64 2 19 i64 1 20 bool false 21 bool true }
+row "HitReact" struct=11 { 12 i64 1 13 f64 0 14 string "Caller.Duration" 17 string "State.HitReact" 18 i64 2 19 i64 1 20 bool false 21 bool true }
+row "CombatWindow" struct=11 { 12 i64 1 13 f64 5 17 string "State.Combat" 18 i64 2 19 i64 1 20 bool false 21 bool true }
+row "SpawnGrace" struct=11 { 12 i64 1 13 f64 0.5 17 string "State.Invulnerable" }
+row "LearnFireBolt" struct=11 { 12 i64 2 }
+row "LearnElectrocute" struct=11 { 12 i64 2 }
+row "LearnArcaneShards" struct=11 { 12 i64 2 }
+row "LearnFireBlast" struct=11 { 12 i64 2 }
+row "LearnHaloOfProtection" struct=11 { 12 i64 2 }
+row "LearnLifeSiphon" struct=11 { 12 i64 2 }
+row "LearnManaSiphon" struct=11 { 12 i64 2 }
+row "PassiveAura" struct=11 { 12 i64 2 }
+end table
+table 34 "EffectTags" of=30
+row "ShockStun_Shocked" struct=30 { 31 string "ShockStun" 32 string "Grant" 33 string "Status.Shocked" }
+row "ShockStun_Cancel" struct=30 { 31 string "ShockStun" 32 string "CancelAbilities" 33 string "Ability" }
+row "ShockStun_Block" struct=30 { 31 string "ShockStun" 32 string "BlockAbilities" 33 string "Ability" }
+row "ShockStun_NotDead" struct=30 { 31 string "ShockStun" 32 string "Forbid" 33 string "State.Dead" }
+row "ShockStun_EndsDead" struct=30 { 31 string "ShockStun" 32 string "RemovalRequire" 33 string "State.Dead" }
+row "HitReact_Block" struct=30 { 31 string "HitReact" 32 string "BlockAbilities" 33 string "Ability" }
+row "Dead_Cancel" struct=30 { 31 string "Dead" 32 string "CancelAbilities" 33 string "Ability" }
+row "Dead_Block" struct=30 { 31 string "Dead" 32 string "BlockAbilities" 33 string "Ability" }
+row "HitReact_NotStunned" struct=30 { 31 string "HitReact" 32 string "Forbid" 33 string "State.Stunned" }
+row "HitReact_NotShocked" struct=30 { 31 string "HitReact" 32 string "Forbid" 33 string "State.BeingShocked" }
+row "HitReact_NotDead" struct=30 { 31 string "HitReact" 32 string "Forbid" 33 string "State.Dead" }
+row "HealthDamage_NotDead" struct=30 { 31 string "HealthDamage" 32 string "Forbid" 33 string "State.Dead" }
+row "HealthDamage_NotInvulnerable" struct=30 { 31 string "HealthDamage" 32 string "Forbid" 33 string "State.Invulnerable" }
+row "Dead_Once" struct=30 { 31 string "Dead" 32 string "Forbid" 33 string "State.Dead" }
+row "Burn_NotDead" struct=30 { 31 string "Burn" 32 string "Forbid" 33 string "State.Dead" }
+row "Burn_EndsDead" struct=30 { 31 string "Burn" 32 string "RemovalRequire" 33 string "State.Dead" }
+row "DebuffArcane_NotDead" struct=30 { 31 string "DebuffArcane" 32 string "Forbid" 33 string "State.Dead" }
+row "DebuffArcane_EndsDead" struct=30 { 31 string "DebuffArcane" 32 string "RemovalRequire" 33 string "State.Dead" }
+row "DebuffPhysical_NotDead" struct=30 { 31 string "DebuffPhysical" 32 string "Forbid" 33 string "State.Dead" }
+row "DebuffPhysical_EndsDead" struct=30 { 31 string "DebuffPhysical" 32 string "RemovalRequire" 33 string "State.Dead" }
+end table
+table 56 "Changes" of=47
+row "InitActor_Strength" struct=47 { 48 string "InitActor" 49 string "Strength" 50 i64 3 54 string "Caller.Value.Strength" }
+row "InitActor_Intelligence" struct=47 { 48 string "InitActor" 49 string "Intelligence" 50 i64 3 54 string "Caller.Value.Intelligence" }
+row "InitActor_Resilience" struct=47 { 48 string "InitActor" 49 string "Resilience" 50 i64 3 54 string "Caller.Value.Resilience" }
+row "InitActor_Vigor" struct=47 { 48 string "InitActor" 49 string "Vigor" 50 i64 3 54 string "Caller.Value.Vigor" }
+row "InitActor_ArchetypeHealthBase" struct=47 { 48 string "InitActor" 49 string "ArchetypeHealthBase" 50 i64 3 54 string "Caller.Value.ArchetypeHealthBase" }
+row "InitActor_HealthVigorScale" struct=47 { 48 string "InitActor" 49 string "HealthVigorScale" 50 i64 3 54 string "Caller.Value.HealthVigorScale" }
+row "InitActor_ArchetypeManaBase" struct=47 { 48 string "InitActor" 49 string "ArchetypeManaBase" 50 i64 3 54 string "Caller.Value.ArchetypeManaBase" }
+row "InitActor_ManaIntScale" struct=47 { 48 string "InitActor" 49 string "ManaIntScale" 50 i64 3 54 string "Caller.Value.ManaIntScale" }
+row "InitActor_MoveSpeed" struct=47 { 48 string "InitActor" 49 string "MoveSpeed" 50 i64 3 54 string "Caller.Value.MoveSpeed" }
+row "InitActor_ManaRegen" struct=47 { 48 string "InitActor" 49 string "ManaRegen" 50 i64 3 54 string "Caller.Value.ManaRegen" }
+row "InitActor_DamageScale" struct=47 { 48 string "InitActor" 49 string "DamageScale" 50 i64 3 54 string "Caller.Value.DamageScale" }
+row "InitActor_DamageTakenScale" struct=47 { 48 string "InitActor" 49 string "DamageTakenScale" 50 i64 3 54 string "Caller.Value.DamageTakenScale" }
+row "Derived_MaxHealth" struct=47 { 48 string "DerivedStats" 49 string "MaxHealth" 50 i64 3 55 string "CalcMaxHealth" }
+row "Derived_MaxMana" struct=47 { 48 string "DerivedStats" 49 string "MaxMana" 50 i64 3 55 string "CalcMaxMana" }
+row "Derived_Armor" struct=47 { 48 string "DerivedStats" 49 string "Armor" 50 i64 3 55 string "CalcArmor" }
+row "Derived_ArmorPenetration" struct=47 { 48 string "DerivedStats" 49 string "ArmorPenetration" 50 i64 3 55 string "CalcArmorPenetration" }
+row "Derived_BlockChance" struct=47 { 48 string "DerivedStats" 49 string "BlockChance" 50 i64 3 55 string "CalcBlockChance" }
+row "Derived_CritChance" struct=47 { 48 string "DerivedStats" 49 string "CritChance" 50 i64 3 55 string "CalcCritChance" }
+row "Derived_CritBonus" struct=47 { 48 string "DerivedStats" 49 string "CritBonus" 50 i64 3 55 string "CalcCritBonus" }
+row "Derived_CritResistance" struct=47 { 48 string "DerivedStats" 49 string "CritResistance" 50 i64 3 55 string "CalcCritResistance" }
+row "Derived_ResistFire" struct=47 { 48 string "DerivedStats" 49 string "ResistFire" 50 i64 3 55 string "CalcResistFire" }
+row "Derived_ResistShock" struct=47 { 48 string "DerivedStats" 49 string "ResistShock" 50 i64 3 55 string "CalcResistShock" }
+row "Derived_ResistArcane" struct=47 { 48 string "DerivedStats" 49 string "ResistArcane" 50 i64 3 55 string "CalcResistArcane" }
+row "Derived_ResistPhysical" struct=47 { 48 string "DerivedStats" 49 string "ResistPhysical" 50 i64 3 55 string "CalcResistPhysical" }
+row "SetLevel_Level" struct=47 { 48 string "SetLevel" 49 string "Level" 50 i64 3 54 string "Caller.Value.Level" }
+row "SetExperience_Experience" struct=47 { 48 string "SetExperience" 49 string "Experience" 50 i64 3 54 string "Caller.Value.Experience" }
+row "Raise_Strength" struct=47 { 48 string "RaiseStrength" 49 string "Strength" 50 i64 3 54 string "Caller.Value.Strength" }
+row "Raise_Intelligence" struct=47 { 48 string "RaiseIntelligence" 49 string "Intelligence" 50 i64 3 54 string "Caller.Value.Intelligence" }
+row "Raise_Resilience" struct=47 { 48 string "RaiseResilience" 49 string "Resilience" 50 i64 3 54 string "Caller.Value.Resilience" }
+row "Raise_Vigor" struct=47 { 48 string "RaiseVigor" 49 string "Vigor" 50 i64 3 54 string "Caller.Value.Vigor" }
+row "HealthRestore_Health" struct=47 { 48 string "HealthRestore" 49 string "Health" 50 i64 0 54 string "Caller.Heal" }
+row "ManaRestore_Mana" struct=47 { 48 string "ManaRestore" 49 string "Mana" 50 i64 0 54 string "Caller.Heal" }
+row "HealthCrystal_Health" struct=47 { 48 string "HealthCrystal" 49 string "Health" 50 i64 0 54 string "Caller.Heal" }
+row "ManaCrystal_Mana" struct=47 { 48 string "ManaCrystal" 49 string "Mana" 50 i64 0 54 string "Caller.Heal" }
+row "Refill_Health" struct=47 { 48 string "RefillVitals" 49 string "Health" 50 i64 3 55 string "CalcRefillHealth" }
+row "Refill_Mana" struct=47 { 48 string "RefillVitals" 49 string "Mana" 50 i64 3 55 string "CalcRefillMana" }
+row "ManaRegen_Mana" struct=47 { 48 string "ManaRegen" 49 string "Mana" 50 i64 0 55 string "CalcManaRegen" }
+row "HostileFaction_Hostile" struct=47 { 48 string "HostileFaction" 49 string "Hostile" 50 i64 3 51 f64 1 }
+end table
+table 81 "Abilities" of=67
+row "Claw" struct=67 { 72 f64 1.5 74 string "Cooldown.Claw" 76 string "Ability.Claw" 77 string "ClawAbility" }
+row "EnemyBolt" struct=67 { 72 f64 2.1 74 string "Cooldown.EnemyBolt" 76 string "Ability.EnemyBolt" 77 string "EnemyBoltAbility" }
+row "CallerCall" struct=67 { 76 string "Ability.CallerCall" 77 string "CallerCallAbility" }
+row "CallerBolt" struct=67 { 72 f64 2.5 74 string "Cooldown.CallerBolt" 76 string "Ability.CallerBolt" 77 string "CallerBoltAbility" }
+row "FireBolt" struct=67 { 70 string "Mana" 74 string "Cooldown.FireBolt" 76 string "Ability.FireBolt" 77 string "FireBoltAbility" 220 list:f64 [ 2.5 3.1167 3.8336 4.6452 5.5458 6.53 7.5921 8.7267 9.9281 11.1907 12.5092 13.8777 15.2909 16.7432 18.2289 19.7426 21.2787 22.8316 24.3957 25.9656 27.5356 29.1001 30.6538 32.1908 33.7058 35.1932 36.6473 38.0627 39.4337 40.7549 42.0206 43.2253 44.3635 45.4295 46.4179 47.323 48.1393 48.8613 49.4834 50 ] 221 list:f64 [ 0.5 ] }
+row "Electrocute" struct=67 { 74 string "Cooldown.Electrocute" 76 string "Ability.Electrocute" 77 string "ElectrocuteAbility" 221 list:f64 [ 1 ] }
+row "ElectrocuteDrain" struct=67 { 70 string "Mana" 76 string "Ability.ElectrocuteDrain" 77 string "ElectrocuteDrainAbility" 78 string "Event.Cast.Tick" 220 list:f64 [ 1 1.3407 1.7384 2.1897 2.6918 3.2414 3.8354 4.4707 5.1443 5.8529 6.5936 7.3631 8.1584 8.9763 9.8137 10.6676 11.5349 12.4123 13.2968 14.1853 15.0747 15.9618 16.8436 17.7169 18.5786 19.4257 20.2549 21.0633 21.8476 22.6048 23.3318 24.0254 24.6825 25.3001 25.8749 26.404 26.8841 27.3123 27.6853 28 ] }
+row "ArcaneShards" struct=67 { 70 string "Mana" 74 string "Cooldown.ArcaneShards" 76 string "Ability.ArcaneShards" 77 string "ArcaneShardsAbility" 220 list:f64 [ 10 12.538 17.592 24.6086 33.0344 42.3164 51.901 61.2351 69.7654 76.9385 82.2011 85 ] 221 list:f64 [ 6 ] }
+row "FireBlast" struct=67 { 70 string "Mana" 74 string "Cooldown.FireBlast" 76 string "Ability.FireBlast" 77 string "FireBlastAbility" 220 list:f64 [ 15 16.1599 17.6789 19.5376 21.7169 24.1974 26.9598 29.9848 33.2532 36.7456 40.4427 44.3253 48.3741 52.5697 56.8929 61.3244 65.8448 70.435 75.0755 79.7472 84.4306 89.1066 93.7558 98.3589 102.8967 107.3498 111.6989 115.9248 120.0082 123.9298 127.6702 131.2102 134.5305 137.6118 140.4348 142.9802 145.2287 147.161 148.7579 150 ] 221 list:f64 [ 5 ] }
+row "HaloOfProtectionPassive" struct=67 { 68 string "PassiveAura" }
+row "LifeSiphonPassive" struct=67 { 68 string "PassiveAura" }
+row "ManaSiphonPassive" struct=67 { 68 string "PassiveAura" }
+end table
+table 171 "CombatRule" of=160 document=c63aa213570ba8a4f3148ab92191e121 symbol=122
+end table
+table 225 "EffectGrants" of=222
+row "FireBolt" struct=222 { 223 string "LearnFireBolt" 224 string "FireBolt" }
+row "Electrocute" struct=222 { 223 string "LearnElectrocute" 224 string "Electrocute" }
+row "ElectrocuteDrain" struct=222 { 223 string "LearnElectrocute" 224 string "ElectrocuteDrain" }
+row "ArcaneShards" struct=222 { 223 string "LearnArcaneShards" 224 string "ArcaneShards" }
+row "FireBlast" struct=222 { 223 string "LearnFireBlast" 224 string "FireBlast" }
+row "HaloOfProtection" struct=222 { 223 string "LearnHaloOfProtection" 224 string "HaloOfProtectionPassive" }
+row "LifeSiphon" struct=222 { 223 string "LearnLifeSiphon" 224 string "LifeSiphonPassive" }
+row "ManaSiphon" struct=222 { 223 string "LearnManaSiphon" 224 string "ManaSiphonPassive" }
+end table
+table 229 "EffectCues" of=226
+row "Burn" struct=226 { 227 string "Burn" 228 string "Cue.Debuff.Burn" }
+row "ShockStun" struct=226 { 227 string "ShockStun" 228 string "Cue.Debuff.Stun" }
+end table
+table 233 "Cues" of=230
+row "Claw" struct=230 { 231 string "Cue.Claw" 232 string "res://scenes/shared/sfx_claw.tscn" }
+row "EnemyBolt" struct=230 { 231 string "Cue.EnemyBolt" 232 string "res://scenes/shared/sfx_bolt.tscn" }
+row "CallerBolt" struct=230 { 231 string "Cue.CallerBolt" 232 string "res://scenes/shared/sfx_bolt.tscn" }
+row "CallerCall" struct=230 { 231 string "Cue.CallerCall" 232 string "res://scenes/shared/sfx_summon.tscn" }
+row "MeleePlayer" struct=230 { 231 string "Cue.Melee.Player" 232 string "res://scenes/shared/sfx_hurt_player.tscn" }
+row "HurtEnemy" struct=230 { 231 string "Cue.Hurt.Enemy" 232 string "res://scenes/shared/sfx_hurt_enemy.tscn" }
+row "DeathPlayer" struct=230 { 231 string "Cue.Death.Player" 232 string "res://scenes/shared/sfx_death_player.tscn" }
+row "DeathEnemy" struct=230 { 231 string "Cue.Death.Enemy" 232 string "res://scenes/shared/sfx_death_enemy.tscn" }
+row "Gate" struct=230 { 231 string "Cue.Gate" 232 string "res://scenes/shared/sfx_gate.tscn" }
+row "Checkpoint" struct=230 { 231 string "Cue.Checkpoint" 232 string "res://scenes/shared/sfx_checkpoint.tscn" }
+row "Pickup" struct=230 { 231 string "Cue.Pickup" 232 string "res://scenes/shared/sfx_pickup.tscn" }
+row "FireBolt" struct=230 { 231 string "Cue.FireBolt" 232 string "res://scenes/shared/sfx_cast_ember.tscn" }
+row "Electrocute" struct=230 { 231 string "Cue.Electrocute" 232 string "res://scenes/shared/sfx_cast_thread.tscn" }
+row "ArcaneShards" struct=230 { 231 string "Cue.ArcaneShards" 232 string "res://scenes/shared/sfx_fault.tscn" }
+row "FireBlast" struct=230 { 231 string "Cue.FireBlast" 232 string "res://scenes/shared/sfx_cast_ring.tscn" }
+row "DebuffBurn" struct=230 { 231 string "Cue.Debuff.Burn" 232 string "res://scenes/shared/vfx_cue_burn.tscn" }
+row "DebuffStun" struct=230 { 231 string "Cue.Debuff.Stun" 232 string "res://scenes/shared/vfx_cue_stun.tscn" }
+end table
+table 272 "Derived" of=265 document=c63aa213570ba8a4f3148ab92191e121 symbol=369
+end table
+table 275 "Constant" of=273 document=c63aa213570ba8a4f3148ab92191e121 symbol=370
+end table
+native 313 class "CharacterBody3D"
+ancestor "PhysicsBody3D"
+ancestor "CollisionObject3D"
+ancestor "Node3D"
+ancestor "Node"
+ancestor "Object"
+function 315 revision=15215406126825904030 "set_velocity"
+input 314 314 "velocity" vector3 ( 0 0 0 )
+end function
+end native
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 1 "CalcArmor"
+counters nodes=4 edges=6 frames=0
+node 0 entry=121 character
+node 1 return=121 character
+node 3 call=276 character with p277  string "Armor"
+edge 2 0.next -> 1.enter
+edge 4 0.p122 -> 3.p278
+edge 5 0.p286 -> 3.p279
+edge 6 3.p280 -> 1.p123
+layout
+place 0 80 120
+place 1 600 100
+place 3 300 100
+end graph
+graph 21 "CalcResistPhysical"
+counters nodes=4 edges=6 frames=0
+node 0 entry=306 character
+node 1 return=306 character
+node 3 call=276 character with p277  string "PhysicalResistance"
+edge 2 0.next -> 1.enter
+edge 4 0.p307 -> 3.p278
+edge 5 0.p308 -> 3.p279
+edge 6 3.p280 -> 1.p309
+layout
+place 0 80 120
+place 1 600 100
+place 3 300 100
+end graph
+graph 20 "CalcResistArcane"
+counters nodes=4 edges=6 frames=0
+node 0 entry=302 character
+node 1 return=302 character
+node 3 call=276 character with p277  string "ArcaneResistance"
+edge 2 0.next -> 1.enter
+edge 4 0.p303 -> 3.p278
+edge 5 0.p304 -> 3.p279
+edge 6 3.p280 -> 1.p305
+layout
+place 0 80 120
+place 1 600 100
+place 3 300 100
+end graph
+graph 19 "CalcResistShock"
+counters nodes=4 edges=6 frames=0
+node 0 entry=298 character
+node 1 return=298 character
+node 3 call=276 character with p277  string "ShockResistance"
+edge 2 0.next -> 1.enter
+edge 4 0.p299 -> 3.p278
+edge 5 0.p300 -> 3.p279
+edge 6 3.p280 -> 1.p301
+layout
+place 0 80 120
+place 1 600 100
+place 3 300 100
+end graph
+graph 18 "CalcResistFire"
+counters nodes=4 edges=6 frames=0
+node 0 entry=294 character
+node 1 return=294 character
+node 3 call=276 character with p277  string "FireResistance"
+edge 2 0.next -> 1.enter
+edge 4 0.p295 -> 3.p278
+edge 5 0.p296 -> 3.p279
+edge 6 3.p280 -> 1.p297
+layout
+place 0 80 120
+place 1 600 100
+place 3 300 100
+end graph
+graph 2 "CalcMaxHealth"
+counters nodes=8 edges=13 frames=0
+node 0 entry=124 character
+node 1 return=124 character
+node 2 multiply character
+node 4 add character
+node 5 add character
+node 6 call=281 character with p282  string "HealthPerLevel" with p283  string "EnemyHealthPerLevel"
+node 7 multiply character
+edge 1 0.p126 -> 2.left
+edge 2 0.p127 -> 2.right
+edge 4 0.p125 -> 4.left
+edge 5 2.result -> 4.right
+edge 6 4.result -> 5.left
+edge 8 5.result -> 1.p129
+edge 9 0.next -> 1.enter
+edge 10 0.p287 -> 6.p284
+edge 11 0.p128 -> 7.left
+edge 12 6.p285 -> 7.right
+edge 13 7.result -> 5.right
+layout
+place 0 80 120
+place 1 900 100
+place 2 250 100
+place 4 450 100
+place 5 650 100
+place 6 150 300
+place 7 400 250
+end graph
+graph 3 "CalcMaxMana"
+counters nodes=8 edges=13 frames=0
+node 0 entry=130 character
+node 1 return=130 character
+node 2 multiply character
+node 4 add character
+node 5 add character
+node 6 call=281 character with p282  string "ManaPerLevel" with p283  string "EnemyManaPerLevel"
+node 7 multiply character
+edge 1 0.p132 -> 2.left
+edge 2 0.p133 -> 2.right
+edge 4 0.p131 -> 4.left
+edge 5 2.result -> 4.right
+edge 6 4.result -> 5.left
+edge 8 5.result -> 1.p135
+edge 9 0.next -> 1.enter
+edge 10 0.p288 -> 6.p284
+edge 11 0.p134 -> 7.left
+edge 12 6.p285 -> 7.right
+edge 13 7.result -> 5.right
+layout
+place 0 80 120
+place 1 900 100
+place 2 250 100
+place 4 450 100
+place 5 650 100
+place 6 150 300
+place 7 400 250
+end graph
+graph 4 "CalcArmorPenetration"
+counters nodes=4 edges=6 frames=0
+node 0 entry=136 character
+node 1 return=136 character
+node 3 call=276 character with p277  string "ArmorPenetration"
+edge 3 0.next -> 1.enter
+edge 4 0.p137 -> 3.p278
+edge 5 0.p289 -> 3.p279
+edge 6 3.p280 -> 1.p138
+layout
+place 0 80 120
+place 1 600 100
+place 3 300 100
+end graph
+graph 5 "CalcBlockChance"
+counters nodes=4 edges=6 frames=0
+node 0 entry=139 character
+node 1 return=139 character
+node 3 call=276 character with p277  string "BlockChance"
+edge 3 0.next -> 1.enter
+edge 4 0.p140 -> 3.p278
+edge 5 0.p290 -> 3.p279
+edge 6 3.p280 -> 1.p141
+layout
+place 0 80 120
+place 1 600 100
+place 3 300 100
+end graph
+graph 6 "CalcCritChance"
+counters nodes=5 edges=7 frames=0
+node 0 entry=142 character
+node 1 return=142 character
+node 4 call=276 character with p277  string "CriticalHitChance"
+edge 4 0.next -> 1.enter
+edge 5 0.p143 -> 4.p278
+edge 6 0.p291 -> 4.p279
+edge 7 4.p280 -> 1.p144
+layout
+place 0 80 120
+place 1 700 100
+place 4 300 100
+end graph
+graph 7 "CalcCritBonus"
+counters nodes=4 edges=6 frames=0
+node 0 entry=145 character
+node 1 return=145 character
+node 3 call=276 character with p277  string "CriticalHitDamage"
+edge 3 0.next -> 1.enter
+edge 4 0.p146 -> 3.p278
+edge 5 0.p292 -> 3.p279
+edge 6 3.p280 -> 1.p147
+layout
+place 0 80 120
+place 1 600 100
+place 3 300 100
+end graph
+graph 8 "CalcCritResistance"
+counters nodes=4 edges=6 frames=0
+node 0 entry=148 character
+node 1 return=148 character
+node 3 call=276 character with p277  string "CriticalHitResistance"
+edge 3 0.next -> 1.enter
+edge 4 0.p149 -> 3.p278
+edge 5 0.p293 -> 3.p279
+edge 6 3.p280 -> 1.p150
+layout
+place 0 80 120
+place 1 600 100
+place 3 300 100
+end graph
+graph 9 "CalcRefillHealth"
+counters nodes=2 edges=2 frames=0
+node 0 entry=151 character
+node 1 return=151 character
+edge 1 0.p152 -> 1.p153
+edge 2 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 400 100
+end graph
+graph 10 "CalcRefillMana"
+counters nodes=2 edges=2 frames=0
+node 0 entry=154 character
+node 1 return=154 character
+edge 1 0.p155 -> 1.p156
+edge 2 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 400 100
+end graph
+graph 11 "CalcManaRegen"
+counters nodes=2 edges=2 frames=0
+node 0 entry=157 character
+node 1 return=157 character
+edge 1 0.p158 -> 1.p159
+edge 2 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 400 100
+end graph
+graph 13 "PeriodicExecution"
+counters nodes=9 edges=15 frames=0
+node 0 entry=206 character
+node 1 return=206 character
+node 2 multiply character
+node 3 subtract character with left  f64 0
+node 4 relate:greater:f64 character with right  f64 0
+node 5 relate:greater-equal:f64 character
+node 6 and character
+node 7 select:f64 character with true  f64 1 with false  f64 0
+edge 2 0.p208 -> 2.left
+edge 3 0.p209 -> 2.right
+edge 4 2.result -> 3.right
+edge 5 0.p207 -> 4.left
+edge 6 2.result -> 5.left
+edge 7 0.p207 -> 5.right
+edge 8 4.result -> 6.left
+edge 9 5.result -> 6.right
+edge 10 6.result -> 7.condition
+edge 11 3.result -> 1.p210
+edge 12 7.result -> 1.p211
+edge 15 0.next -> 1.enter
+layout
+place 0 80 120
+place 1 1000 100
+place 2 250 100
+place 3 400 100
+place 4 400 220
+place 5 400 300
+place 6 600 260
+place 7 750 260
+end graph
+graph 15 "AuraDamage"
+counters nodes=76 edges=120 frames=0
+node 0 entry=234 character
+node 1 return=234 character
+node 2 subtract character with left  f64 100
+node 3 multiply character
+node 4 subtract character with left  f64 100
+node 5 multiply character
+node 6 subtract character with left  f64 100
+node 7 multiply character
+node 8 subtract character with left  f64 100
+node 9 multiply character
+node 10 add character
+node 11 add character
+node 12 add character
+node 13 multiply character with right  f64 0.01
+node 14 multiply character
+node 15 subtract character
+node 16 subtract character
+node 17 divide-or-f64 character with fallback  f64 1
+node 18 relate:greater:f64 character with right  f64 1
+node 19 select:f64 character with true  f64 1
+node 20 relate:less:f64 character with right  f64 0
+node 21 select:f64 character with true  f64 0
+node 22 relate:greater:f64 character with right  f64 0
+node 23 select:f64 character with false  f64 1
+node 24 multiply character
+node 25 multiply character with right  f64 100
+node 26 floor-f64 character
+node 27 to-f64 character
+node 28 add character with right  f64 1
+node 29 relate:less:f64 character
+node 30 row=171 character with value  string "Standard"
+node 31 field=164 character
+node 32 field=165 character
+node 33 multiply character
+node 34 select:f64 character
+node 35 multiply character
+node 36 subtract character with left  f64 100
+node 37 multiply character
+node 38 multiply character with right  f64 0.01
+node 39 multiply character
+node 40 subtract character with left  f64 100
+node 41 multiply character
+node 42 multiply character with right  f64 0.01
+node 43 relate:greater:f64 character with right  f64 0
+node 44 select:f64 character with false  f64 0
+node 45 multiply character
+node 46 subtract character
+node 47 multiply character with right  f64 100
+node 48 floor-f64 character
+node 49 to-f64 character
+node 50 add character with right  f64 1
+node 51 relate:less:f64 character
+node 52 multiply character
+node 53 add character
+node 54 select:f64 character
+node 55 subtract character with left  f64 0
+node 56 relate:greater:f64 character with right  f64 0
+node 57 subtract character
+node 58 relate:greater:f64 character with right  f64 0
+node 59 select:f64 character with true  f64 1 with false  f64 0
+node 60 select:f64 character with true  f64 0
+node 61 and character
+node 62 select:f64 character with true  f64 1 with false  f64 0
+node 63 select:f64 character with true  f64 1 with false  f64 0
+node 64 add character
+node 65 add character
+node 66 add character
+node 67 divide-or-f64 character with fallback  f64 0
+node 68 multiply character
+node 69 multiply character with right  f64 100
+node 70 floor-f64 character
+node 71 to-f64 character
+node 72 add character with right  f64 1
+node 73 relate:less:f64 character
+node 74 and character
+node 75 select:f64 character with true  f64 1 with false  f64 0
+edge 1 0.p240 -> 2.right
+edge 2 0.p246 -> 3.left
+edge 3 2.result -> 3.right
+edge 4 0.p241 -> 4.right
+edge 5 0.p247 -> 5.left
+edge 6 4.result -> 5.right
+edge 7 0.p242 -> 6.right
+edge 8 0.p248 -> 7.left
+edge 9 6.result -> 7.right
+edge 10 0.p243 -> 8.right
+edge 11 0.p249 -> 9.left
+edge 12 8.result -> 9.right
+edge 13 3.result -> 10.left
+edge 14 5.result -> 10.right
+edge 15 10.result -> 11.left
+edge 16 7.result -> 11.right
+edge 17 11.result -> 12.left
+edge 18 9.result -> 12.right
+edge 19 12.result -> 13.left
+edge 20 0.p252 -> 14.left
+edge 21 0.p251 -> 14.right
+edge 22 0.p251 -> 15.left
+edge 23 0.p250 -> 15.right
+edge 24 0.p251 -> 16.left
+edge 25 14.result -> 16.right
+edge 26 15.result -> 17.left
+edge 27 16.result -> 17.right
+edge 28 17.result -> 18.left
+edge 29 18.result -> 19.condition
+edge 30 17.result -> 19.false
+edge 31 19.result -> 20.left
+edge 32 20.result -> 21.condition
+edge 33 19.result -> 21.false
+edge 34 0.p251 -> 22.left
+edge 35 22.result -> 23.condition
+edge 36 21.result -> 23.true
+edge 37 13.result -> 24.left
+edge 38 23.result -> 24.right
+edge 39 0.p257 -> 25.left
+edge 40 25.result -> 26.value
+edge 41 26.result -> 27.value
+edge 42 27.result -> 28.left
+edge 43 28.result -> 29.left
+edge 44 0.p244 -> 29.right
+edge 45 30.result -> 31.value
+edge 46 30.result -> 32.value
+edge 47 24.result -> 33.left
+edge 48 31.result -> 33.right
+edge 49 29.result -> 34.condition
+edge 50 33.result -> 34.true
+edge 51 24.result -> 34.false
+edge 52 0.p235 -> 35.left
+edge 53 0.p253 -> 35.right
+edge 54 35.result -> 36.right
+edge 55 0.p239 -> 37.left
+edge 56 36.result -> 37.right
+edge 57 37.result -> 38.left
+edge 58 38.result -> 39.left
+edge 59 0.p254 -> 39.right
+edge 60 39.result -> 40.right
+edge 61 34.result -> 41.left
+edge 62 40.result -> 41.right
+edge 63 41.result -> 42.left
+edge 64 42.result -> 43.left
+edge 65 43.result -> 44.condition
+edge 66 42.result -> 44.true
+edge 67 0.p245 -> 45.left
+edge 68 0.p255 -> 45.right
+edge 69 0.p236 -> 46.left
+edge 70 45.result -> 46.right
+edge 71 0.p258 -> 47.left
+edge 72 47.result -> 48.value
+edge 73 48.result -> 49.value
+edge 74 49.result -> 50.left
+edge 75 50.result -> 51.left
+edge 76 46.result -> 51.right
+edge 77 44.result -> 52.left
+edge 78 32.result -> 52.right
+edge 79 52.result -> 53.left
+edge 80 0.p237 -> 53.right
+edge 81 51.result -> 54.condition
+edge 82 53.result -> 54.true
+edge 83 44.result -> 54.false
+edge 84 54.result -> 55.right
+edge 85 54.result -> 56.left
+edge 86 0.p238 -> 57.left
+edge 87 54.result -> 57.right
+edge 88 57.result -> 58.left
+edge 89 56.result -> 59.condition
+edge 90 58.result -> 60.condition
+edge 91 59.result -> 60.false
+edge 92 51.result -> 61.left
+edge 93 56.result -> 61.right
+edge 94 61.result -> 62.condition
+edge 95 29.result -> 63.condition
+edge 96 0.p246 -> 64.left
+edge 97 0.p247 -> 64.right
+edge 98 64.result -> 65.left
+edge 99 0.p248 -> 65.right
+edge 100 65.result -> 66.left
+edge 101 0.p249 -> 66.right
+edge 102 13.result -> 67.left
+edge 103 66.result -> 67.right
+edge 104 0.p256 -> 68.left
+edge 105 67.result -> 68.right
+edge 106 0.p259 -> 69.left
+edge 107 69.result -> 70.value
+edge 108 70.result -> 71.value
+edge 109 71.result -> 72.left
+edge 110 72.result -> 73.left
+edge 111 68.result -> 73.right
+edge 112 73.result -> 74.left
+edge 113 56.result -> 74.right
+edge 114 74.result -> 75.condition
+edge 115 0.next -> 1.enter
+edge 116 55.result -> 1.p260
+edge 117 60.result -> 1.p261
+edge 118 62.result -> 1.p262
+edge 119 63.result -> 1.p263
+edge 120 75.result -> 1.p264
+layout
+place 0 80 120
+place 1 0 0
+place 2 0 0
+place 3 0 0
+place 4 0 0
+place 5 0 0
+place 6 0 0
+place 7 0 0
+place 8 0 0
+place 9 0 0
+place 10 0 0
+place 11 0 0
+place 12 0 0
+place 13 0 0
+place 14 0 0
+place 15 0 0
+place 16 0 0
+place 17 0 0
+place 18 0 0
+place 19 0 0
+place 20 0 0
+place 21 0 0
+place 22 0 0
+place 23 0 0
+place 24 0 0
+place 25 0 0
+place 26 0 0
+place 27 0 0
+place 28 0 0
+place 29 0 0
+place 30 0 0
+place 31 0 0
+place 32 0 0
+place 33 0 0
+place 34 0 0
+place 35 0 0
+place 36 0 0
+place 37 0 0
+place 38 0 0
+place 39 0 0
+place 40 0 0
+place 41 0 0
+place 42 0 0
+place 43 0 0
+place 44 0 0
+place 45 0 0
+place 46 0 0
+place 47 0 0
+place 48 0 0
+place 49 0 0
+place 50 0 0
+place 51 0 0
+place 52 0 0
+place 53 0 0
+place 54 0 0
+place 55 0 0
+place 56 0 0
+place 57 0 0
+place 58 0 0
+place 59 0 0
+place 60 0 0
+place 61 0 0
+place 62 0 0
+place 63 0 0
+place 64 0 0
+place 65 0 0
+place 66 0 0
+place 67 0 0
+place 68 0 0
+place 69 0 0
+place 70 0 0
+place 71 0 0
+place 72 0 0
+place 73 0 0
+place 74 0 0
+place 75 0 0
+end graph
+graph 16 "DerivedValue"
+counters nodes=10 edges=17 frames=0
+node 0 entry=276 character
+node 1 return=276 character
+node 2 row=272 character
+node 3 break=265 character
+node 4 relate:greater:f64 character
+node 5 select:f64 character
+node 6 select:f64 character
+node 7 add character
+node 8 multiply character
+node 9 add character
+edge 1 0.next -> 1.enter
+edge 2 0.p277 -> 2.value
+edge 3 2.result -> 3.value
+edge 4 0.p279 -> 4.left
+edge 5 4.result -> 5.condition
+edge 6 3.p270 -> 5.true
+edge 7 3.p267 -> 5.false
+edge 8 4.result -> 6.condition
+edge 9 3.p271 -> 6.true
+edge 10 3.p269 -> 6.false
+edge 11 0.p278 -> 7.left
+edge 12 3.p268 -> 7.right
+edge 13 5.result -> 8.left
+edge 14 7.result -> 8.right
+edge 15 8.result -> 9.left
+edge 16 6.result -> 9.right
+edge 17 9.result -> 1.p280
+layout
+place 0 80 120
+place 1 1400 100
+place 2 200 260
+place 3 450 260
+place 4 450 500
+place 5 700 200
+place 6 700 400
+place 7 700 50
+place 8 950 150
+place 9 1150 200
+end graph
+graph 17 "PerLevel"
+counters nodes=8 edges=10 frames=0
+node 0 entry=281 character
+node 1 return=281 character
+node 2 row=275 character
+node 3 row=275 character
+node 4 break=273 character
+node 5 break=273 character
+node 6 relate:greater:f64 character
+node 7 select:f64 character
+edge 1 0.next -> 1.enter
+edge 2 0.p282 -> 2.value
+edge 3 0.p283 -> 3.value
+edge 4 2.result -> 4.value
+edge 5 3.result -> 5.value
+edge 6 0.p284 -> 6.left
+edge 7 6.result -> 7.condition
+edge 8 5.p274 -> 7.true
+edge 9 4.p274 -> 7.false
+edge 10 7.result -> 1.p285
+layout
+place 0 80 120
+place 1 1150 100
+place 2 200 200
+place 3 200 400
+place 4 450 200
+place 5 450 400
+place 6 450 550
+place 7 800 200
+end graph
+graph 22 "ActorBody.slide_step"
+counters nodes=5 edges=4 frames=0
+node 0 entry=311 character
+node 2 do:slide-3d character
+node 3 row=275 character with value  string "MaxStepHeight"
+node 4 field=274 character
+edge 1 3.result -> 4.value
+edge 2 0.next -> 2.enter
+edge 3 0.p312 -> 2.#0
+edge 4 4.result -> 2.#1
+layout
+place 0 80 120
+place 2 500 0
+place 3 0 160
+place 4 250 160
+end graph
+end document

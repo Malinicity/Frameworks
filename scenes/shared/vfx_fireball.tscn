@@ -1,0 +1,75 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_fire_hiss.tscn" id="sfx_fire_hiss"]
+[ext_resource type="PackedScene" path="res://scenes/shared/particles_fire_puff.tscn" id="1_r02gf"]
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_p5o5l"]
+emission_shape = 1
+emission_sphere_radius = 0.05
+spread = 0.0
+gravity = Vector3(0, 0.4, 0)
+scale_min = 0.2
+scale_max = 0.35
+color = Color(6, 0.22, -1, 2.2586)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_35ph0"]
+emission_shape = 1
+emission_sphere_radius = 0.04
+direction = Vector3(0.35, 1, 0)
+spread = 20.0
+initial_velocity_min = 0.4
+initial_velocity_max = 0.9
+gravity = Vector3(0, 0.6, 0)
+scale_min = 0.12
+scale_max = 0.22
+color = Color(0, 0, 0, 2.2586)
+
+[sub_resource type="Shader" id="Shader_0kn86"]
+code = "shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never;
+// NS_Fireball Glow: a soft red halo that faces the camera.
+void vertex() {
+	float s = length(MODEL_MATRIX[0].xyz);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(normalize(INV_VIEW_MATRIX[0]) * s, normalize(INV_VIEW_MATRIX[1]) * s, normalize(INV_VIEW_MATRIX[2]) * s, MODEL_MATRIX[3]);
+}
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float a = clamp(1.0 - dot(p, p), 0.0, 1.0);
+	ALBEDO = vec3(0.9, 0.03, 0.0);
+	ALPHA = a * a * a * (0.55 + 0.1 * sin(TIME * 23.0));
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_rot5a"]
+render_priority = 0
+shader = SubResource("Shader_0kn86")
+
+[sub_resource type="QuadMesh" id="QuadMesh_xxsja"]
+material = SubResource("ShaderMaterial_rot5a")
+size = Vector2(0.6, 0.6)
+
+[node name="Fireball" type="Node3D"]
+
+[node name="Light" type="OmniLight3D" parent="."]
+light_color = Color(1, 0.3, 0.08, 1)
+light_energy = 1.8
+omni_range = 4.5
+
+[node name="Fire" parent="." instance=ExtResource("1_r02gf")]
+amount = 50
+lifetime = 0.25
+preprocess = 0.25
+process_material = SubResource("ParticleProcessMaterial_p5o5l")
+
+[node name="Smoke" parent="." instance=ExtResource("1_r02gf")]
+amount = 14
+lifetime = 0.3
+preprocess = 0.3
+process_material = SubResource("ParticleProcessMaterial_35ph0")
+
+[node name="Glow" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("QuadMesh_xxsja")
+
+
+[node name="Sound" parent="." instance=ExtResource("sfx_fire_hiss")]

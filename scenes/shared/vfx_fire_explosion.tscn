@@ -1,0 +1,111 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_fire_impact.tscn" id="sfx_fire_impact"]
+[ext_resource type="PackedScene" path="res://scenes/shared/particles_fire_puff.tscn" id="1_kr7vf"]
+[ext_resource type="PackedScene" path="res://scenes/shared/particles_streak.tscn" id="2_jh4wt"]
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_0essc"]
+particle_flag_damping_as_friction = true
+emission_shape = 1
+emission_sphere_radius = 0.15
+spread = 180.0
+initial_velocity_min = 0.4
+initial_velocity_max = 1.6
+gravity = Vector3(0, 0.3, 0)
+damping_min = 3.0
+damping_max = 3.0
+scale_min = 0.45
+scale_max = 0.9
+color = Color(10, 0.0927, 0, 2.2586)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_ysppn"]
+lifetime_randomness = 0.3333
+emission_shape = 1
+emission_sphere_radius = 0.08
+spread = 180.0
+initial_velocity_min = 2.0
+initial_velocity_max = 5.0
+gravity = Vector3(0, -3.1456, 0)
+scale_min = 0.01
+scale_max = 0.04
+color = Color(100, 0, 0, 2)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_50t6e"]
+lifetime_randomness = 0.3333
+emission_shape = 1
+emission_sphere_radius = 0.08
+spread = 180.0
+initial_velocity_min = 1.0
+initial_velocity_max = 3.0
+gravity = Vector3(0, -3.1456, 0)
+scale_min = 0.02
+scale_max = 0.06
+color = Color(0, 0, 0, 1.5)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_tp6j0"]
+lifetime_randomness = 0.6667
+gravity = Vector3(0, 0, 0)
+scale_min = 0.75
+scale_max = 1.25
+color = Color(20, 0, 0, 1)
+
+[sub_resource type="Shader" id="Shader_fot1r"]
+code = "shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never;
+// NS_FireExplosion Ring: a soft red ring that opens and fades.
+varying float age;
+void vertex() {
+	age = clamp(INSTANCE_CUSTOM.y / max(INSTANCE_CUSTOM.w, 0.001), 0.0, 1.0);
+	float s = length(MODEL_MATRIX[0].xyz) * mix(0.35, 1.0, sqrt(age));
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(normalize(INV_VIEW_MATRIX[0]) * s, normalize(INV_VIEW_MATRIX[1]) * s, normalize(INV_VIEW_MATRIX[2]), MODEL_MATRIX[3]);
+}
+void fragment() {
+	float r = length(UV * 2.0 - 1.0);
+	float ring = smoothstep(0.45, 0.8, r) * (1.0 - smoothstep(0.8, 1.0, r));
+	ALBEDO = COLOR.rgb * 0.2;
+	ALPHA = ring * (1.0 - age) * COLOR.a;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_mndiq"]
+render_priority = 0
+shader = SubResource("Shader_fot1r")
+
+[sub_resource type="QuadMesh" id="QuadMesh_tqt1j"]
+material = SubResource("ShaderMaterial_mndiq")
+
+[node name="FireExplosion" type="Node3D"]
+
+[node name="Explosion" parent="." instance=ExtResource("1_kr7vf")]
+amount = 12
+lifetime = 0.7
+one_shot = true
+preprocess = 0.0
+explosiveness = 1.0
+process_material = SubResource("ParticleProcessMaterial_0essc")
+
+[node name="Sparks" parent="." instance=ExtResource("2_jh4wt")]
+amount = 50
+lifetime = 0.75
+one_shot = true
+explosiveness = 1.0
+process_material = SubResource("ParticleProcessMaterial_ysppn")
+
+[node name="SparksBlack" parent="." instance=ExtResource("2_jh4wt")]
+amount = 30
+lifetime = 0.75
+one_shot = true
+explosiveness = 1.0
+process_material = SubResource("ParticleProcessMaterial_50t6e")
+
+[node name="Ring" type="GPUParticles3D" parent="."]
+cast_shadow = 0
+amount = 5
+lifetime = 0.3
+one_shot = true
+explosiveness = 1.0
+process_material = SubResource("ParticleProcessMaterial_tp6j0")
+draw_pass_1 = SubResource("QuadMesh_tqt1j")
+
+
+[node name="Sound" parent="." instance=ExtResource("sfx_fire_impact")]

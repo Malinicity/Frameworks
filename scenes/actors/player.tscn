@@ -1,0 +1,117 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/shared/visual_player.tscn" id="1_oomub"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/projectile_ember.tscn" id="2_8y416"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/projectile_orb.tscn" id="3_7860b"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/impact.tscn" id="5_0w4p8"]
+[ext_resource type="PackedScene" path="res://scenes/shared/damage_text.tscn" id="6_dmgtx"]
+[ext_resource type="PackedScene" path="res://scenes/shared/vfx_level_up.tscn" id="7_lvlup"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_wl55n"]
+radius = 0.38
+height = 1.8
+
+[sub_resource type="Shader" id="Shader_mark"]
+code = "shader_type spatial;
+render_mode unshaded, depth_draw_never, blend_mix, shadows_disabled, fog_disabled;
+stencil_mode write, 1;
+void fragment() {
+	ALPHA = 0.0;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_mark"]
+render_priority = 10
+shader = SubResource("Shader_mark")
+
+[sub_resource type="Shader" id="Shader_line"]
+code = "shader_type spatial;
+render_mode unshaded, depth_draw_never, blend_mix, shadows_disabled, fog_disabled;
+stencil_mode read, compare_not_equal, 1;
+uniform vec3 line_color = vec3(1.0, 0.0, 0.0);
+uniform float line_width = 1.0;
+uniform vec2 direction = vec2(1.0, 0.0);
+void vertex() {
+	vec4 view = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	// A hair toward the eye, so that the floor under the feet does not hide the line.
+	view.xyz *= 1.0 - 0.05 / length(view.xyz);
+	POSITION = PROJECTION_MATRIX * view;
+	POSITION.xy += direction * line_width * 2.0 / VIEWPORT_SIZE * POSITION.w;
+}
+void fragment() {
+	ALBEDO = line_color;
+	ALPHA = 1.0;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_line"]
+render_priority = 11
+shader = SubResource("Shader_line")
+shader_parameter/line_color = null
+shader_parameter/line_width = 1.6
+shader_parameter/direction = null
+
+[node name="Player" type="ActorBody"]
+collision_layer = 2
+collision_mask = 5
+floor_snap_length = 0.45
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_wl55n")
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="Model" parent="Visual" instance=ExtResource("1_oomub")]
+
+[node name="ASC" type="AbilitySystemComponent" parent="."]
+attribute_sets = Array[String](["Attributes"])
+
+[node name="Agent" type="NavigationAgent3D" parent="."]
+
+[node name="Combat" type="CombatActor" parent="."]
+archetype = "Player"
+bolt_scene = ExtResource("2_8y416")
+orb_scene = ExtResource("3_7860b")
+impact_scene = ExtResource("5_0w4p8")
+
+[node name="Rig" type="PlayerControl" parent="."]
+ray_length = 100.0
+orbit_sensitivity = 0.006
+
+[node name="Arm" type="SpringArm3D" parent="Rig"]
+transform = Transform3D(0, 0.70710677, -0.70710677, 0, 0.70710677, 0.70710677, 1, 0, 0, 0, 0.92, 0)
+collision_mask = 0
+spring_length = 8.0
+
+[node name="Camera" type="Camera3D" parent="Rig/Arm"]
+current = true
+fov = 58.7
+
+[node name="Shake" type="CameraShake" parent="Rig/Arm/Camera"]
+amplitude = 0.06
+critical_scale = 1.6
+duration = 0.18
+frequency = 14.0
+
+[node name="Feedback" type="CombatFeedback" parent="."]
+outline_mark = SubResource("ShaderMaterial_mark")
+outline_line = SubResource("ShaderMaterial_line")
+enemy_line = Vector3(0.609375, 0, 0)
+interactable_line = Vector3(1, 0.99512, 0.6963)
+ray_length = 100.0
+damage_text = ExtResource("6_dmgtx")
+level_up = ExtResource("7_lvlup")
+center_height = 0.9
+number_color = Color(0.832, 0.832, 0.832, 1)
+critical_color = Color(0.832, 0, 0, 1)
+critical_text = "Critical Hit!"
+
+[node name="Focus" type="FocusGuard" parent="."]
+
+[node name="FillLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, 2.4, 0.4)
+light_color = Color(1, 0.92, 0.84, 1)
+light_energy = 1.6
+light_cull_mask = 2
+omni_range = 4.0

@@ -1,0 +1,187 @@
+[gd_scene format=3]
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_bbqys"]
+emission_shape = 6
+emission_ring_axis = Vector3(0, 1, 0)
+emission_ring_height = 0.0
+emission_ring_radius = 0.25
+emission_ring_inner_radius = 0.0
+emission_ring_cone_angle = 90.0
+gravity = Vector3(0, 0, 0)
+
+[sub_resource type="Shader" id="Shader_3rhis"]
+code = "shader_type spatial;
+render_mode unshaded, shadows_disabled;
+// NS_ArcaneShards: a faceted crystal that bursts out of the ground (mesh particle), then dissolves.
+// Mesh Scale Min/Max of Shards_Large: (0.8, 0.8, 1.35) to (1, 1, 1.5), Unreal Z being up.
+varying float age;
+varying vec3 cell;
+float hash(float n) {
+	return fract(sin(n) * 43758.5453);
+}
+void vertex() {
+	age = clamp(INSTANCE_CUSTOM.y / max(INSTANCE_CUSTOM.w, 0.001), 0.0, 1.0);
+	cell = VERTEX;
+	vec3 at = MODEL_MATRIX[3].xyz;
+	float seed = hash(dot(at, vec3(12.9898, 78.233, 37.719)));
+	float g = smoothstep(0.0, 0.07, age);
+	float grow = g * (1.0 + 0.3 * sin(g * 3.1416));
+	float yaw = hash(seed * 13.1) * 6.2831;
+	float y = (VERTEX.y + 0.5) * mix(1.35, 1.5, hash(seed * 47.3)) * grow;
+	vec2 flat_at = mat2(vec2(cos(yaw), sin(yaw)), vec2(-sin(yaw), cos(yaw))) * VERTEX.xz * mix(0.8, 1.0, hash(seed * 91.7)) * mix(0.5, 1.0, grow);
+	// leans away from the centre of the burst
+	vec2 away = at.xz - NODE_POSITION_WORLD.xz;
+	vec2 lean = length(away) > 0.35 ? normalize(away) : vec2(cos(yaw), sin(yaw));
+	flat_at += lean * y * mix(0.08, 0.4, hash(seed * 29.9));
+	VERTEX = vec3(flat_at.x, y, flat_at.y);
+}
+void fragment() {
+	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	float facet = abs(dot(n, normalize(vec3(0.5, 0.6, 0.62))));
+	float rim = pow(1.0 - abs(dot(n, VIEW)), 2.0);
+	float d = fract(sin(dot(floor(cell * 30.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+	float die = smoothstep(0.72, 1.0, age);
+	if (d < die) {
+		discard;
+	}
+	float flash = 1.0 - smoothstep(0.0, 0.14, age);
+	float ember = die > 0.0 && d < die + 0.08 ? 1.0 : 0.0;
+	ALBEDO = mix(vec3(0.12, 0.02, 0.34), vec3(0.7, 0.28, 1.35), facet * facet) + vec3(1.5, 0.7, 2.6) * (rim * 0.7 + flash + ember);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_u3uam"]
+render_priority = 0
+shader = SubResource("Shader_3rhis")
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_6g1d3"]
+material = SubResource("ShaderMaterial_u3uam")
+top_radius = 0.0
+bottom_radius = 0.2
+height = 1.0
+radial_segments = 5
+rings = 0
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_nijpv"]
+emission_shape = 6
+emission_ring_axis = Vector3(0, 1, 0)
+emission_ring_height = 0.0
+emission_ring_radius = 0.6
+emission_ring_inner_radius = 0.35
+emission_ring_cone_angle = 90.0
+gravity = Vector3(0, 0, 0)
+scale_min = 0.4
+scale_max = 0.55
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_1pcyo"]
+emission_shape = 6
+emission_ring_axis = Vector3(0, 1, 0)
+emission_ring_height = 0.0
+emission_ring_radius = 1.1
+emission_ring_inner_radius = 0.9
+emission_ring_cone_angle = 90.0
+gravity = Vector3(0, 0, 0)
+scale_min = 0.18
+scale_max = 0.3
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_vum31"]
+emission_shape = 1
+emission_sphere_radius = 0.3
+direction = Vector3(0, 1, 0)
+spread = 60.0
+initial_velocity_min = 2.0
+initial_velocity_max = 4.5
+scale_min = 0.5
+scale_max = 1.3
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_le3g1"]
+shading_mode = 0
+albedo_color = Color(0.22, 0.1, 0.34, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_o1pmi"]
+material = SubResource("StandardMaterial3D_le3g1")
+size = Vector3(0.07, 0.05, 0.09)
+
+[sub_resource type="Animation" id="Animation_rixpr"]
+length = 1.85
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Light:light_energy")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.2, 1.2),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [4.0, 2.0, 0.0]
+}
+tracks/1/type = "method"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath(".")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(1.8),
+"transitions": PackedFloat32Array(1),
+"values": [{
+"args": [],
+"method": &"queue_free"
+}]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_cdn18"]
+_data = {
+&"burst": SubResource("Animation_rixpr")
+}
+
+[node name="ArcaneShards" type="Node3D"]
+
+[node name="ShardLarge" type="GPUParticles3D" parent="."]
+cast_shadow = 0
+amount = 1
+lifetime = 1.75
+one_shot = true
+explosiveness = 1.0
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_bbqys")
+draw_pass_1 = SubResource("CylinderMesh_6g1d3")
+
+[node name="ShardSmall" type="GPUParticles3D" parent="."]
+cast_shadow = 0
+amount = 6
+lifetime = 1.5
+one_shot = true
+explosiveness = 1.0
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_nijpv")
+draw_pass_1 = SubResource("CylinderMesh_6g1d3")
+
+[node name="ShardPerimeter" type="GPUParticles3D" parent="."]
+cast_shadow = 0
+amount = 16
+lifetime = 1.25
+one_shot = true
+explosiveness = 1.0
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_1pcyo")
+draw_pass_1 = SubResource("CylinderMesh_6g1d3")
+
+[node name="Debris" type="GPUParticles3D" parent="."]
+cast_shadow = 0
+amount = 24
+lifetime = 0.8
+one_shot = true
+explosiveness = 1.0
+process_material = SubResource("ParticleProcessMaterial_vum31")
+draw_pass_1 = SubResource("BoxMesh_o1pmi")
+
+[node name="Light" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+light_color = Color(0.65, 0.3, 1, 1)
+omni_range = 4.0
+
+[node name="Anim" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("AnimationLibrary_cdn18")
+autoplay = &"burst"

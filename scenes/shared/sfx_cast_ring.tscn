@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_cue.tscn" id="cue"]
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_fire_impact.tscn" id="sfx_fire_impact"]
+
+[sub_resource type="CueEffectSet" id="burst"]
+particles = Array[PackedScene]([ExtResource("sfx_fire_impact")])
+
+[node name="SfxCastRing" instance=ExtResource("cue")]
+burst = SubResource("burst")

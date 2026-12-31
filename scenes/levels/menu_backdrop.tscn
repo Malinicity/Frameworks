@@ -1,0 +1,89 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/shared/lighting.tscn" id="1_7tpe4"]
+[ext_resource type="PackedScene" path="res://scenes/shared/mesh_env.tscn" id="2_71ji8"]
+[ext_resource type="PackedScene" path="res://scenes/shared/flame_torch.tscn" id="3_nybcf"]
+[ext_resource type="PackedScene" path="res://scenes/shared/menu_magic_circle.tscn" id="4_3ulgp"]
+[ext_resource type="PackedScene" path="res://scenes/shared/menu_hand_orb.tscn" id="5_6qd0x"]
+[ext_resource type="PackedScene" path="res://scenes/shared/visual_player.tscn" id="6_rb041"]
+
+[sub_resource type="Shader" id="Shader_night"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
+// The dark navy night sky of the Unreal menu level, seen from inside a dome.
+varying float height;
+void vertex() {
+	height = normalize(VERTEX).y;
+}
+void fragment() {
+	vec3 sky = mix(vec3(0.014, 0.02, 0.066), vec3(0.0022, 0.003, 0.012), smoothstep(0.05, 0.5, height));
+	ALBEDO = mix(vec3(0.002, 0.002, 0.008), sky, smoothstep(-0.12, 0.04, height));
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_night"]
+render_priority = 0
+shader = SubResource("Shader_night")
+
+[sub_resource type="SphereMesh" id="SphereMesh_night"]
+material = SubResource("ShaderMaterial_night")
+radius = 150.0
+height = 300.0
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_dbkn2"]
+animation = &"idle"
+
+[node name="MenuBackdrop" type="Node3D"]
+
+[node name="Lighting" parent="." instance=ExtResource("1_7tpe4")]
+
+[node name="Env" parent="." instance=ExtResource("2_71ji8")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -20000, 0)
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(-3.6199901e-06, 0, -1, 0, 1, 0, 1, 0, -3.6199901e-06, -8.626, 2.92, -3.987)
+current = true
+fov = 73.74
+far = 200.0
+
+[node name="Titles" type="Node3D" parent="Camera"]
+
+[node name="TitleText" type="Label3D" parent="Camera/Titles"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1667, -2)
+pixel_size = 0.0027778
+text = "MENU_TITLE"
+font_size = 190
+outline_size = 14
+vertical_alignment = 0
+
+[node name="SubtitleText" type="Label3D" parent="Camera/Titles"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0083, 0.6222, -2)
+pixel_size = 0.0027778
+text = "MASTER OF THE ELEMENTS"
+font_size = 30
+outline_size = 10
+vertical_alignment = 0
+
+[node name="TorchLeft" parent="." instance=ExtResource("3_nybcf")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 2.85, -9.41)
+
+[node name="TorchRight" parent="." instance=ExtResource("3_nybcf")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 2.85, 1.49)
+
+[node name="MagicCircle" parent="." instance=ExtResource("4_3ulgp")]
+transform = Transform3D(-2.4e-06, 0, -0.663, 0, 0.663, 0, 0.663, 0, -2.4e-06, -2.05, 3.148, -3.987)
+
+[node name="Sky" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.626, 2.92, -3.987)
+cast_shadow = 0
+mesh = SubResource("SphereMesh_night")
+
+[node name="HandOrb" parent="." instance=ExtResource("5_6qd0x")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.371, 2.86, -4.43)
+
+[node name="Aura" parent="." instance=ExtResource("6_rb041")]
+transform = Transform3D(-0.9958083, 0, 0.09146469, 0, 1, 0, -0.09146469, 0, -0.9958083, -7.316, 1.516, -4.006)
+
+[node name="AuraIdle" type="AnimationTree" parent="."]
+tree_root = SubResource("AnimationNodeAnimation_dbkn2")
+anim_player = NodePath("../Aura/Anim")

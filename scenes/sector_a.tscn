@@ -1,0 +1,188 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/shared/lighting.tscn" id="1_0lqem"]
+[ext_resource type="PackedScene" path="res://scenes/shared/mesh_env.tscn" id="5_m0olw"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/portal.tscn" id="13_0pnt3"]
+[ext_resource type="PackedScene" path="res://scenes/prefabs/director.tscn" id="16_6u320"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_m0olw"]
+size = Vector3(8, 3, 8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_76f7k"]
+size = Vector3(8, 3, 8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_n6ite"]
+size = Vector3(8, 3, 8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_jfn8p"]
+size = Vector3(5, 3, 10)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_s3juw"]
+vertices = PackedVector3Array(11.75, 0.75, 0, 12.25, 1, 0, 12.25, 0.5, -1.75, 11.75, 0.75, -1.75, -10.5, 1, 12.5, 11, 0.5, 12.5, 11.25, 0.5, 4.25, -1.5098915, 0.5, 10.523884, 11.75, 0.75, -7.25, 14, 0.75, -7.5, 14, 0.5, -12.5, -10.5, 1, -12.5, 2.9750004, 0.5, -10.525, -4.5032883, 0.25, 7.4851665, -9.025, 0.5, -10.525, 9.010736, 0.25, -3.0047874, -9.023191, 0.5, 10.523064, 18.25, 0.75, -7, 18.25, 0.75, -5.5, 22.5, 0.5, -5.75, 17.75, 0.75, -7.5, 22.5, 1, -12.5, 20.995026, 0.5, -10.503025, 13.75, -5, -6.75, 13.25, -4.5, -6.75, 13.25, -3.75, -4.75, 13.75, -1, 0.25, 13.25, -0.5, 0.25, 13.25, 0.25, 2.25, 13.75, -3.75, -4.5, 16.5, -4.5, -6.5, 16, -5, -6.75, 13.75, 0.25, 2.5, 16.25, 0.5, 3.5, 16.5, -0.5, 0.5, 16, -1, 0.25, 15, 0.75, 3, 13.75, 0.75, 3.5, 16, -1.5, -0.5, 13.75, -2.75, -2.5, 13.25, -2.25, -2.25, 13.75, -5.5, -7.5, 16, -5.5, -7.5, 16.5, -6, -8.25, 16.5, -7, -11.25, 13.25, -7, -11.25, 13.25, -5.5, -7.75, 16.5, -7, -10.25, 13.25, -7, -10.083333, 16.5, -2, -1.25, 16.5, -3, -3.875, 16.5, -4.25, -5.1875, 18.5, 0.75, 2.5, 18.5, 0.5, 4.25, 22.5, 0.5, 4.25, 18, 0.75, 2.25, 16.5, 0.5, 4.75, 13.5, 0.5, 4.75, 18.25, 0.5, 4.75, 22.5, 1, 12.5, 22.5, 0.5, 11.125, 21.791668, 0.5, 11.208332, 11.5, 0.5, 4.75, 21.0625, 0.5, 12.5)
+polygons = [PackedInt32Array(3, 2, 0), PackedInt32Array(0, 2, 1), PackedInt32Array(5, 7, 6), PackedInt32Array(6, 7, 4), PackedInt32Array(4, 7, 5), PackedInt32Array(10, 12, 11), PackedInt32Array(11, 12, 8), PackedInt32Array(8, 10, 9), PackedInt32Array(10, 8, 12), PackedInt32Array(3, 0, 6), PackedInt32Array(11, 16, 4), PackedInt32Array(4, 13, 6), PackedInt32Array(6, 15, 3), PackedInt32Array(3, 15, 8), PackedInt32Array(8, 14, 11), PackedInt32Array(16, 13, 4), PackedInt32Array(11, 14, 16), PackedInt32Array(13, 15, 6), PackedInt32Array(15, 14, 8), PackedInt32Array(16, 14, 13), PackedInt32Array(13, 14, 15), PackedInt32Array(19, 18, 17), PackedInt32Array(21, 22, 10), PackedInt32Array(10, 22, 20), PackedInt32Array(20, 22, 17), PackedInt32Array(17, 22, 19), PackedInt32Array(19, 22, 21), PackedInt32Array(20, 9, 10), PackedInt32Array(25, 24, 23), PackedInt32Array(28, 27, 26), PackedInt32Array(25, 23, 29), PackedInt32Array(29, 23, 31), PackedInt32Array(29, 31, 30), PackedInt32Array(32, 28, 36), PackedInt32Array(36, 28, 33), PackedInt32Array(33, 28, 26), PackedInt32Array(33, 26, 35), PackedInt32Array(33, 35, 34), PackedInt32Array(32, 36, 37), PackedInt32Array(37, 36, 33), PackedInt32Array(35, 26, 38), PackedInt32Array(38, 26, 39), PackedInt32Array(39, 26, 40), PackedInt32Array(46, 48, 41), PackedInt32Array(41, 48, 45), PackedInt32Array(41, 45, 42), PackedInt32Array(42, 45, 43), PackedInt32Array(43, 45, 47), PackedInt32Array(47, 45, 44), PackedInt32Array(38, 39, 49), PackedInt32Array(49, 39, 50), PackedInt32Array(50, 39, 29), PackedInt32Array(50, 29, 51), PackedInt32Array(51, 29, 30), PackedInt32Array(23, 41, 31), PackedInt32Array(31, 41, 42), PackedInt32Array(54, 53, 52), PackedInt32Array(52, 55, 54), PackedInt32Array(54, 55, 18), PackedInt32Array(54, 18, 19), PackedInt32Array(33, 56, 37), PackedInt32Array(37, 56, 57), PackedInt32Array(5, 57, 56), PackedInt32Array(59, 61, 60), PackedInt32Array(60, 61, 54), PackedInt32Array(54, 61, 58), PackedInt32Array(54, 58, 53), PackedInt32Array(5, 6, 62), PackedInt32Array(5, 62, 57), PackedInt32Array(59, 63, 61), PackedInt32Array(61, 63, 58), PackedInt32Array(58, 63, 56), PackedInt32Array(56, 63, 5)]
+geometry_parsed_geometry_type = 1
+geometry_collision_mask = 1
+agent_height = 2.0
+agent_max_climb = 0.5
+agent_max_slope = 40.0
+filter_baking_aabb = AABB(-15, -9, -18, 45, 17, 36)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_3ljqp"]
+size = Vector3(38.34, 15.158, 2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_im3x1"]
+size = Vector3(38.34, 15.158, 2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_p6myd"]
+size = Vector3(2, 15.158, 28.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wbvuy"]
+size = Vector3(2, 15.158, 28.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_jy3ix"]
+size = Vector3(50, 0.2, 40)
+
+[node name="SectorA" type="Node3D"]
+
+[node name="Lighting" parent="." instance=ExtResource("1_0lqem")]
+
+[node name="Anchors" type="Node3D" parent="."]
+
+[node name="a_entry" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0, -2)
+
+[node name="Checkpoints" type="Node3D" parent="."]
+
+[node name="Portals" type="Node3D" parent="."]
+
+[node name="refuge_start" parent="Portals" instance=ExtResource("13_0pnt3")]
+transform = Transform3D(-1, 0, 2.5351817e-06, 0, 1, 0, -2.5351817e-06, 0, -1, 14.943, -6.008, -9.527)
+
+[node name="Light1" parent="Portals/refuge_start" index="1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.683, 6.988, -15.437)
+
+[node name="Light2" parent="Portals/refuge_start" index="2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.683, 10.524, -20.833)
+
+[node name="Encounters" type="Node3D" parent="."]
+
+[node name="A1" type="Node3D" parent="Encounters"]
+
+[node name="Trigger" type="Area3D" parent="Encounters/A1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1, 7)
+collision_layer = 0
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape3D" parent="Encounters/A1/Trigger"]
+shape = SubResource("BoxShape3D_m0olw")
+
+[node name="Spawns" type="Node3D" parent="Encounters/A1"]
+
+[node name="1" type="Marker3D" parent="Encounters/A1/Spawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5, 0, 7)
+
+[node name="2" type="Marker3D" parent="Encounters/A1/Spawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0, 7)
+
+[node name="3" type="Marker3D" parent="Encounters/A1/Spawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0, 8.5)
+
+[node name="A2" type="Node3D" parent="Encounters"]
+
+[node name="Trigger" type="Area3D" parent="Encounters/A2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1, 7)
+collision_layer = 0
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape3D" parent="Encounters/A2/Trigger"]
+shape = SubResource("BoxShape3D_76f7k")
+
+[node name="Spawns" type="Node3D" parent="Encounters/A2"]
+
+[node name="1" type="Marker3D" parent="Encounters/A2/Spawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 0, 7)
+
+[node name="2" type="Marker3D" parent="Encounters/A2/Spawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, 0, 7)
+
+[node name="3" type="Marker3D" parent="Encounters/A2/Spawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, 8.5)
+
+[node name="A3" type="Node3D" parent="Encounters"]
+
+[node name="Trigger" type="Area3D" parent="Encounters/A3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1, -7)
+collision_layer = 0
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape3D" parent="Encounters/A3/Trigger"]
+shape = SubResource("BoxShape3D_n6ite")
+
+[node name="Spawns" type="Node3D" parent="Encounters/A3"]
+
+[node name="1" type="Marker3D" parent="Encounters/A3/Spawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 0, -7)
+
+[node name="2" type="Marker3D" parent="Encounters/A3/Spawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, 0, -7)
+
+[node name="3" type="Marker3D" parent="Encounters/A3/Spawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, -8.5)
+
+[node name="A4" type="Node3D" parent="Encounters"]
+
+[node name="Trigger" type="Area3D" parent="Encounters/A4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 1, 4)
+collision_layer = 0
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape3D" parent="Encounters/A4/Trigger"]
+shape = SubResource("BoxShape3D_jfn8p")
+
+[node name="Spawns" type="Node3D" parent="Encounters/A4"]
+
+[node name="1" type="Marker3D" parent="Encounters/A4/Spawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, 2)
+
+[node name="2" type="Marker3D" parent="Encounters/A4/Spawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, 4.5)
+
+[node name="3" type="Marker3D" parent="Encounters/A4/Spawns"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, 7)
+
+[node name="Director" parent="." instance=ExtResource("16_6u320")]
+
+[node name="Nav" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("NavigationMesh_s3juw")
+
+[node name="Env" parent="Nav" instance=ExtResource("5_m0olw")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 900, 0)
+
+[node name="Blocking" type="StaticBody3D" parent="Nav"]
+collision_mask = 0
+
+[node name="B1" type="CollisionShape3D" parent="Nav/Blocking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.832, 8.028, -14.133)
+shape = SubResource("BoxShape3D_3ljqp")
+
+[node name="B2" type="CollisionShape3D" parent="Nav/Blocking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.832, 8.028, 14.044)
+shape = SubResource("BoxShape3D_im3x1")
+
+[node name="B3" type="CollisionShape3D" parent="Nav/Blocking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24.116, 8.028, -0.147)
+shape = SubResource("BoxShape3D_p6myd")
+
+[node name="B4" type="CollisionShape3D" parent="Nav/Blocking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.044, 7.096, -0.147)
+shape = SubResource("BoxShape3D_wbvuy")
+
+[node name="Ground" type="StaticBody3D" parent="."]
+collision_layer = 64
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, -0.1, 0)
+shape = SubResource("BoxShape3D_jy3ix")
+
+[editable path="Portals/refuge_start"]

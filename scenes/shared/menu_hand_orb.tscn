@@ -1,0 +1,67 @@
+[gd_scene format=3]
+
+[sub_resource type="Shader" id="Shader_orbcore"]
+code = "shader_type spatial;
+render_mode unshaded, blend_mix, cull_disabled, shadows_disabled, depth_draw_never;
+// The orb over Aura's hand in the Unreal menu: a small dark core with a red rim, brightest at its lower left.
+void vertex() {
+	float s = length(MODEL_MATRIX[0].xyz);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(normalize(INV_VIEW_MATRIX[0]) * s, normalize(INV_VIEW_MATRIX[1]) * s, normalize(INV_VIEW_MATRIX[2]) * s, MODEL_MATRIX[3]);
+}
+void fragment() {
+	vec2 q = UV * 2.0 - 1.0;
+	float c = cos(-0.5);
+	float n = sin(-0.5);
+	vec2 p = mat2(vec2(c, n), vec2(-n, c)) * q;
+	float wobble = 0.07 * sin(atan(p.y, p.x) * 3.0 + TIME * 7.0) + 0.04 * sin(atan(p.y, p.x) * 7.0 - TIME * 11.0);
+	float d = length(p / vec2(0.55, 0.78)) + wobble;
+	float core = 1.0 - smoothstep(0.6, 0.85, d);
+	float rim = smoothstep(0.5, 0.8, d) * (1.0 - smoothstep(0.85, 1.2, d));
+	float low = clamp(dot(normalize(q + vec2(0.0001)), normalize(vec2(-0.6, 0.8))), 0.0, 1.0);
+	ALBEDO = vec3(1.0, 0.012, 0.006) * (0.2 + 2.6 * low * low) * rim;
+	ALPHA = clamp(max(core * 0.96, rim * (0.55 + 0.45 * low)), 0.0, 1.0);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_orbcore"]
+render_priority = 0
+shader = SubResource("Shader_orbcore")
+
+[sub_resource type="QuadMesh" id="QuadMesh_orbcore"]
+material = SubResource("ShaderMaterial_orbcore")
+size = Vector2(0.14, 0.14)
+
+[sub_resource type="Shader" id="Shader_kp5jk"]
+code = "shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never;
+// The white hot point at the foot of the menu orb.
+void vertex() {
+	float s = length(MODEL_MATRIX[0].xyz);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(normalize(INV_VIEW_MATRIX[0]) * s, normalize(INV_VIEW_MATRIX[1]) * s, normalize(INV_VIEW_MATRIX[2]) * s, MODEL_MATRIX[3]);
+}
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float a = clamp(1.0 - dot(p, p), 0.0, 1.0);
+	ALBEDO = vec3(3.0, 1.6, 1.4);
+	ALPHA = a * a * (0.85 + 0.15 * sin(TIME * 31.0));
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_l5jhq"]
+render_priority = 1
+shader = SubResource("Shader_kp5jk")
+
+[sub_resource type="QuadMesh" id="QuadMesh_j2ei7"]
+material = SubResource("ShaderMaterial_l5jhq")
+size = Vector2(0.035, 0.035)
+
+[node name="HandOrb" type="Node3D"]
+
+[node name="Core" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("QuadMesh_orbcore")
+
+[node name="Spark" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02, -0.038, -0.022)
+cast_shadow = 0
+mesh = SubResource("QuadMesh_j2ei7")

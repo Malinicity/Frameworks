@@ -1,0 +1,43 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/actors/player.tscn" id="1_jyhfs"]
+[ext_resource type="PackedScene" path="res://scenes/refuge.tscn" id="2_tbgi4"]
+[ext_resource type="PackedScene" path="res://scenes/sector_a.tscn" id="3_tefeu"]
+[ext_resource type="PackedScene" path="res://scenes/ui/options.tscn" id="5_ya4ey"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="6_eb6dy"]
+[ext_resource type="PackedScene" path="res://scenes/ui/main_menu.tscn" id="7_trceg"]
+[ext_resource type="PackedScene" path="res://scenes/levels/menu_backdrop.tscn" id="9_85g3d"]
+[ext_resource type="PackedScene" path="res://scenes/ui/spells.tscn" id="9_jkv2x"]
+[ext_resource type="PackedScene" path="res://scenes/ui/attributes.tscn" id="10_jbj1t"]
+
+[node name="Main" type="MainController"]
+
+[node name="Session" type="CombatSession" parent="."]
+player_scene = ExtResource("1_jyhfs")
+refuge_scene = ExtResource("2_tbgi4")
+sector_a_scene = ExtResource("3_tefeu")
+start_anchor = "refuge_start"
+
+[node name="OptionsLayer" type="CanvasLayer" parent="."]
+process_mode = 3
+layer = 3
+
+[node name="Options" parent="OptionsLayer" instance=ExtResource("5_ya4ey")]
+
+[node name="Screens" type="CanvasLayer" parent="."]
+process_mode = 3
+layer = 2
+
+[node name="Hud" parent="Screens" instance=ExtResource("6_eb6dy")]
+
+[node name="MainMenu" parent="Screens" instance=ExtResource("7_trceg")]
+
+[node name="Spells" parent="Screens" instance=ExtResource("9_jkv2x")]
+
+[node name="Attributes" parent="Screens" instance=ExtResource("10_jbj1t")]
+
+[node name="Flow" type="GameFlow" parent="."]
+backdrop_scene = ExtResource("9_85g3d")
+process_mode = 3
+
+[node name="SaveSlots" type="SaveSlots" parent="."]

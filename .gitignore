@@ -1,0 +1,5 @@
+.godot/
+frameworks_generated/
+build/
+# Working notes stay on the maintainer's machine, as in the main branch.
+/docs/

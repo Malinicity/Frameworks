@@ -1,0 +1,4 @@
+[gd_scene format=3]
+
+[node name="SfxCue" type="CueNotify"]
+destroy_delay = 4.0

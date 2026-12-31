@@ -1,0 +1,385 @@
+frameworks-document 28
+catalog core 1
+document 3f0f116a2af18c4221de3a33dec0b5b3
+graphs next=12
+symbols next=99
+library "EnemyAbilities"
+function 1 graph=1 owner=0
+end function
+function 3 graph=2 owner=2
+end function
+function 11 graph=6 owner=10
+end function
+function 13 graph=7 owner=12
+end function
+struct 34 "ActionMotionRow" document=c63aa213570ba8a4f3148ab92191e121 symbol=24
+field 35 "Targeting" enum=22 none origin=25
+field 36 "DamageType" enum=28 none origin=26
+field 37 "Power" list:f64 [ ] origin=27
+field 38 "StrengthScale" f64 0 origin=28
+field 39 "IntelligenceScale" f64 0 origin=29
+field 40 "Count" list:i64 [ ] origin=30
+field 41 "MinLevel" list:i64 [ ] origin=31
+field 42 "Range" f64 0 origin=32
+field 43 "Radius" list:f64 [ ] origin=33
+field 44 "InnerRadiusRatio" f64 0 origin=34
+field 46 "Speed" f64 0 origin=36
+field 47 "Lifetime" f64 0 origin=37
+field 48 "SweepRadius" f64 0 origin=38
+field 49 "SpreadDegrees" list:f64 [ ] origin=39
+field 50 "HomingDegreesPerSecond" f64 0 origin=40
+field 51 "Windup" f64 0 origin=41
+field 52 "Recovery" f64 0 origin=42
+field 54 "ExpandTime" f64 0 origin=44
+field 55 "ReturnTime" f64 0 origin=45
+field 60 "ProcEffect" string "" origin=50
+field 61 "ProcDamageFraction" f64 0 origin=52
+field 62 "StartRank" f64 0 origin=135
+field 63 "Learnable" bool false origin=170
+field 64 "CallsSummons" bool false origin=171
+field 66 "DamageCurve" string "" origin=387
+field 67 "DebuffChance" f64 0 origin=388
+field 68 "DebuffDamage" f64 0 origin=389
+field 69 "DebuffDuration" f64 0 origin=390
+field 70 "DeathImpulse" f64 0 origin=391
+field 71 "KnockbackChance" f64 0 origin=392
+field 72 "KnockbackSpeed" f64 0 origin=393
+field 73 "GravityScale" f64 0 origin=397
+field 74 "LaunchPitchDegrees" f64 0 origin=398
+field 75 "EnemySpell" string "" origin=399
+field 76 "SpinDegreesPerSecond" f64 0 origin=400
+end struct
+struct 86 "EnemyRow" document=c63aa213570ba8a4f3148ab92191e121 symbol=343
+field 87 "Class" string "" origin=344
+field 88 "Role" enum=77 none origin=345
+field 89 "MoveSpeed" f64 0 origin=346
+field 90 "TurnDegrees" f64 0 origin=347
+field 91 "CapsuleRadius" f64 0 origin=348
+field 92 "CapsuleHalfHeight" f64 0 origin=349
+field 93 "Spells" list:string [ ] origin=350
+field 94 "AttackSeconds" list:f64 [ ] origin=351
+field 95 "AttackNotifySeconds" list:f64 [ ] origin=352
+field 96 "HitReactSeconds" f64 0 origin=353
+field 97 "Minions" list:string [ ] origin=377
+end struct
+enum 22 "Targeting" next=5 document=c63aa213570ba8a4f3148ab92191e121 symbol=6
+case 23 0 "Actor" origin=7
+case 24 1 "Direction" origin=8
+case 25 2 "Self" origin=9
+case 26 3 "Ground" origin=10
+case 27 4 "Point" origin=11
+end enum
+enum 28 "DamageType" next=5 document=c63aa213570ba8a4f3148ab92191e121 symbol=0
+case 29 0 "None" origin=1
+case 30 1 "Fire" origin=2
+case 31 2 "Shock" origin=3
+case 32 3 "Arcane" origin=4
+case 33 4 "Physical" origin=5
+end enum
+enum 77 "AiRole" next=8 document=c63aa213570ba8a4f3148ab92191e121 symbol=12
+case 78 0 "None" origin=13
+case 79 1 "Melee" origin=14
+case 80 2 "Ranged" origin=15
+case 81 3 "Caster" origin=16
+case 82 4 "Heavy" origin=17
+case 83 5 "Summoner" origin=18
+case 84 6 "Minion" origin=19
+case 85 7 "Boss" origin=20
+end enum
+class 0 "ClawAbility" ability
+class 2 "EnemyBoltAbility" ability
+class 10 "CallerCallAbility" ability
+class 12 "CallerBoltAbility" ability
+table 65 "ActionMotion" of=34 document=c63aa213570ba8a4f3148ab92191e121 symbol=53
+end table
+table 98 "Enemy" of=86 document=c63aa213570ba8a4f3148ab92191e121 symbol=371
+end table
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 1 "ClawAbility.activate"
+counters nodes=32 edges=35 frames=0
+node 0 entry=1 character
+node 1 do:ability-activated character
+node 8 row=65 character with value  string "Claw"
+node 10 field=52 character
+node 11 do:ability-tag-added character with #0  string "State.HitReact"
+node 12 gate:open character
+node 13 do:ability-end character with #0  bool true
+node 14 delay character
+node 15 sequence:2 character
+node 16 do:ability-commit character
+node 17 do:ability-send character with #0  string "Event.Cast.Act"
+node 18 delay character
+node 19 do:ability-end character
+node 20 do:ability-activated character
+node 23 do:ability-activated character
+node 25 do:ability-owner-row character
+node 26 row=98 character
+node 27 field=75 character
+node 28 field=93 character
+node 29 field=95 character
+node 30 find:list:string character
+node 31 element:list:f64 character
+edge 8 11.completed -> 12.enter
+edge 9 12.next -> 13.enter
+edge 11 14.completed -> 15.enter
+edge 12 15.#0 -> 12.close
+edge 13 15.#1 -> 16.enter
+edge 14 16.false -> 13.enter
+edge 15 16.next -> 17.enter
+edge 16 17.next -> 18.enter
+edge 17 18.completed -> 19.enter
+edge 19 8.result -> 10.value
+edge 21 10.result -> 18.seconds
+edge 22 1.next -> 11.enter
+edge 23 20.next -> 14.enter
+edge 25 23.next -> 12.reset
+edge 27 25.#0 -> 26.value
+edge 28 8.result -> 27.value
+edge 29 26.result -> 28.value
+edge 30 26.result -> 29.value
+edge 31 28.result -> 30.value
+edge 32 27.result -> 30.item
+edge 33 29.result -> 31.value
+edge 34 30.index -> 31.index
+edge 35 31.item -> 14.seconds
+layout
+place 0 80 120
+place 1 0 0
+place 8 0 600
+place 10 200 680
+place 11 300 150
+place 12 600 200
+place 13 850 200
+place 14 300 450
+place 15 450 450
+place 16 600 450
+place 17 850 450
+place 18 1100 450
+place 19 1350 450
+place 20 0 450
+place 23 0 -200
+place 25 0 760
+place 26 200 760
+place 27 200 600
+place 28 400 720
+place 29 400 840
+place 30 600 640
+place 31 800 640
+end graph
+graph 7 "CallerBoltAbility.activate"
+counters nodes=32 edges=35 frames=0
+node 0 entry=13 character
+node 1 do:ability-activated character
+node 8 row=65 character with value  string "CallerBolt"
+node 10 field=52 character
+node 11 do:ability-tag-added character with #0  string "State.HitReact"
+node 12 gate:open character
+node 13 do:ability-end character with #0  bool true
+node 14 delay character
+node 15 sequence:2 character
+node 16 do:ability-commit character
+node 17 do:ability-send character with #0  string "Event.Cast.Act"
+node 18 delay character
+node 19 do:ability-end character
+node 20 do:ability-activated character
+node 23 do:ability-activated character
+node 25 do:ability-owner-row character
+node 26 row=98 character
+node 27 field=75 character
+node 28 field=93 character
+node 29 field=95 character
+node 30 find:list:string character
+node 31 element:list:f64 character
+edge 8 11.completed -> 12.enter
+edge 9 12.next -> 13.enter
+edge 11 14.completed -> 15.enter
+edge 12 15.#0 -> 12.close
+edge 13 15.#1 -> 16.enter
+edge 14 16.false -> 13.enter
+edge 15 16.next -> 17.enter
+edge 16 17.next -> 18.enter
+edge 17 18.completed -> 19.enter
+edge 19 8.result -> 10.value
+edge 21 10.result -> 18.seconds
+edge 22 1.next -> 11.enter
+edge 23 20.next -> 14.enter
+edge 25 23.next -> 12.reset
+edge 27 25.#0 -> 26.value
+edge 28 8.result -> 27.value
+edge 29 26.result -> 28.value
+edge 30 26.result -> 29.value
+edge 31 28.result -> 30.value
+edge 32 27.result -> 30.item
+edge 33 29.result -> 31.value
+edge 34 30.index -> 31.index
+edge 35 31.item -> 14.seconds
+layout
+place 0 80 120
+place 1 0 0
+place 8 0 600
+place 10 200 680
+place 11 300 150
+place 12 600 200
+place 13 850 200
+place 14 300 450
+place 15 450 450
+place 16 600 450
+place 17 850 450
+place 18 1100 450
+place 19 1350 450
+place 20 0 450
+place 23 0 -200
+place 25 0 760
+place 26 200 760
+place 27 200 600
+place 28 400 720
+place 29 400 840
+place 30 600 640
+place 31 800 640
+end graph
+graph 6 "CallerCallAbility.activate"
+counters nodes=32 edges=35 frames=0
+node 0 entry=11 character
+node 1 do:ability-activated character
+node 8 row=65 character with value  string "CallerCall"
+node 10 field=52 character
+node 11 do:ability-tag-added character with #0  string "State.HitReact"
+node 12 gate:open character
+node 13 do:ability-end character with #0  bool true
+node 14 delay character
+node 15 sequence:2 character
+node 16 do:ability-commit character
+node 17 do:ability-send character with #0  string "Event.Cast.Act"
+node 18 delay character
+node 19 do:ability-end character
+node 20 do:ability-activated character
+node 23 do:ability-activated character
+node 25 do:ability-owner-row character
+node 26 row=98 character
+node 27 field=75 character
+node 28 field=93 character
+node 29 field=95 character
+node 30 find:list:string character
+node 31 element:list:f64 character
+edge 8 11.completed -> 12.enter
+edge 9 12.next -> 13.enter
+edge 11 14.completed -> 15.enter
+edge 12 15.#0 -> 12.close
+edge 13 15.#1 -> 16.enter
+edge 14 16.false -> 13.enter
+edge 15 16.next -> 17.enter
+edge 16 17.next -> 18.enter
+edge 17 18.completed -> 19.enter
+edge 19 8.result -> 10.value
+edge 21 10.result -> 18.seconds
+edge 22 1.next -> 11.enter
+edge 23 20.next -> 14.enter
+edge 25 23.next -> 12.reset
+edge 27 25.#0 -> 26.value
+edge 28 8.result -> 27.value
+edge 29 26.result -> 28.value
+edge 30 26.result -> 29.value
+edge 31 28.result -> 30.value
+edge 32 27.result -> 30.item
+edge 33 29.result -> 31.value
+edge 34 30.index -> 31.index
+edge 35 31.item -> 14.seconds
+layout
+place 0 80 120
+place 1 0 0
+place 8 0 600
+place 10 200 680
+place 11 300 150
+place 12 600 200
+place 13 850 200
+place 14 300 450
+place 15 450 450
+place 16 600 450
+place 17 850 450
+place 18 1100 450
+place 19 1350 450
+place 20 0 450
+place 23 0 -200
+place 25 0 760
+place 26 200 760
+place 27 200 600
+place 28 400 720
+place 29 400 840
+place 30 600 640
+place 31 800 640
+end graph
+graph 2 "EnemyBoltAbility.activate"
+counters nodes=32 edges=35 frames=0
+node 0 entry=3 character
+node 1 do:ability-activated character
+node 8 row=65 character with value  string "EnemyBolt"
+node 10 field=52 character
+node 11 do:ability-tag-added character with #0  string "State.HitReact"
+node 12 gate:open character
+node 13 do:ability-end character with #0  bool true
+node 14 delay character
+node 15 sequence:2 character
+node 16 do:ability-commit character
+node 17 do:ability-send character with #0  string "Event.Cast.Act"
+node 18 delay character
+node 19 do:ability-end character
+node 20 do:ability-activated character
+node 23 do:ability-activated character
+node 25 do:ability-owner-row character
+node 26 row=98 character
+node 27 field=75 character
+node 28 field=93 character
+node 29 field=95 character
+node 30 find:list:string character
+node 31 element:list:f64 character
+edge 8 11.completed -> 12.enter
+edge 9 12.next -> 13.enter
+edge 11 14.completed -> 15.enter
+edge 12 15.#0 -> 12.close
+edge 13 15.#1 -> 16.enter
+edge 14 16.false -> 13.enter
+edge 15 16.next -> 17.enter
+edge 16 17.next -> 18.enter
+edge 17 18.completed -> 19.enter
+edge 19 8.result -> 10.value
+edge 21 10.result -> 18.seconds
+edge 22 1.next -> 11.enter
+edge 23 20.next -> 14.enter
+edge 25 23.next -> 12.reset
+edge 27 25.#0 -> 26.value
+edge 28 8.result -> 27.value
+edge 29 26.result -> 28.value
+edge 30 26.result -> 29.value
+edge 31 28.result -> 30.value
+edge 32 27.result -> 30.item
+edge 33 29.result -> 31.value
+edge 34 30.index -> 31.index
+edge 35 31.item -> 14.seconds
+layout
+place 0 80 120
+place 1 0 0
+place 8 0 600
+place 10 200 680
+place 11 300 150
+place 12 600 200
+place 13 850 200
+place 14 300 450
+place 15 450 450
+place 16 600 450
+place 17 850 450
+place 18 1100 450
+place 19 1350 450
+place 20 0 450
+place 23 0 -200
+place 25 0 760
+place 26 200 760
+place 27 200 600
+place 28 400 720
+place 29 400 840
+place 30 600 640
+place 31 800 640
+end graph
+end document

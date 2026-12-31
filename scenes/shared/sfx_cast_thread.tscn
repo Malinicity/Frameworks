@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_cue.tscn" id="cue"]
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_shock.tscn" id="sfx_shock"]
+[ext_resource type="PackedScene" path="res://scenes/shared/sfx_shock_loop.tscn" id="sfx_shock_loop"]
+
+[sub_resource type="CueEffectSet" id="burst"]
+particles = Array[PackedScene]([ExtResource("sfx_shock")])
+
+[sub_resource type="CueEffectSet" id="looping"]
+particles = Array[PackedScene]([ExtResource("sfx_shock_loop")])
+
+[node name="SfxCastThread" instance=ExtResource("cue")]
+burst = SubResource("burst")
+looping = SubResource("looping")
+on_application = SubResource("burst")

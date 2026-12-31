@@ -1,0 +1,379 @@
+frameworks-document 20
+catalog core 1
+document 56dbacea549191af1bc279f3e03b1f60
+graphs next=12
+symbols next=117
+library "PlayerAbilities"
+function 94 graph=7 owner=93
+end function
+function 96 graph=8 owner=95
+end function
+function 98 graph=9 owner=97
+end function
+function 100 graph=10 owner=99
+end function
+function 102 graph=11 owner=101
+end function
+struct 25 "ActionMotionRow" document=c63aa213570ba8a4f3148ab92191e121 symbol=24
+field 26 "Targeting" enum=13 none origin=25
+field 27 "DamageType" enum=19 none origin=26
+field 28 "Power" list:f64 [ ] origin=27
+field 29 "StrengthScale" f64 0 origin=28
+field 30 "IntelligenceScale" f64 0 origin=29
+field 31 "Count" list:i64 [ ] origin=30
+field 32 "MinLevel" list:i64 [ ] origin=31
+field 33 "Range" f64 0 origin=32
+field 34 "Radius" list:f64 [ ] origin=33
+field 35 "InnerRadiusRatio" f64 0 origin=34
+field 37 "Speed" f64 0 origin=36
+field 38 "Lifetime" f64 0 origin=37
+field 39 "SweepRadius" f64 0 origin=38
+field 40 "SpreadDegrees" list:f64 [ ] origin=39
+field 41 "HomingDegreesPerSecond" f64 0 origin=40
+field 42 "Windup" f64 0 origin=41
+field 43 "Recovery" f64 0 origin=42
+field 45 "ExpandTime" f64 0 origin=44
+field 46 "ReturnTime" f64 0 origin=45
+field 51 "ProcEffect" string "" origin=50
+field 53 "ProcDamageFraction" f64 0 origin=52
+field 54 "StartRank" f64 0 origin=135
+field 55 "Learnable" bool false origin=170
+field 56 "CallsSummons" bool false origin=171
+field 103 "DamageCurve" string "" origin=387
+field 104 "DebuffChance" f64 0 origin=388
+field 105 "DebuffDamage" f64 0 origin=389
+field 106 "DebuffDuration" f64 0 origin=390
+field 107 "DeathImpulse" f64 0 origin=391
+field 108 "KnockbackChance" f64 0 origin=392
+field 109 "KnockbackSpeed" f64 0 origin=393
+field 110 "GravityScale" f64 0 origin=397
+field 111 "LaunchPitchDegrees" f64 0 origin=398
+field 115 "EnemySpell" string "" origin=399
+field 116 "SpinDegreesPerSecond" f64 0 origin=400
+end struct
+struct 58 "SpellRow" document=c63aa213570ba8a4f3148ab92191e121 symbol=300
+field 59 "Kind" string "" origin=301
+field 60 "LevelRequirement" i64 0 origin=302
+field 61 "StartSlot" string "" origin=303
+field 62 "DamageType" enum=19 none origin=304
+field 63 "DamageCurve" string "" origin=305
+field 64 "DebuffChance" f64 0 origin=306
+field 65 "DebuffDamage" f64 0 origin=307
+field 66 "DebuffDuration" f64 0 origin=308
+field 67 "DebuffFrequency" f64 0 origin=309
+field 68 "DeathImpulse" f64 0 origin=310
+field 69 "KnockbackChance" f64 0 origin=311
+field 70 "KnockbackSpeed" f64 0 origin=312
+field 71 "LaunchPitchDegrees" f64 0 origin=313
+field 72 "Count" i64 0 origin=314
+field 73 "SpreadDegrees" f64 0 origin=315
+field 74 "Speed" f64 0 origin=316
+field 75 "Lifetime" f64 0 origin=317
+field 76 "GravityScale" f64 0 origin=318
+field 77 "HomingAccelerationMin" f64 0 origin=319
+field 78 "HomingAccelerationMax" f64 0 origin=320
+field 79 "InnerRadius" f64 0 origin=321
+field 80 "OuterRadius" f64 0 origin=322
+field 81 "ChainRadius" f64 0 origin=323
+field 82 "TraceRadius" f64 0 origin=324
+field 83 "TickSeconds" f64 0 origin=325
+field 84 "MinSeconds" f64 0 origin=326
+field 85 "StepSeconds" f64 0 origin=327
+field 86 "Distance" f64 0 origin=328
+field 87 "MinDistance" f64 0 origin=329
+field 88 "MaxDistance" f64 0 origin=330
+field 89 "HitRadius" f64 0 origin=331
+field 90 "CastSeconds" f64 0 origin=332
+field 91 "ReleaseSeconds" f64 0 origin=333
+field 112 "BurstDistance" f64 0 origin=394
+field 113 "BurstDeathImpulse" f64 0 origin=395
+field 114 "BurstKnockbackSpeed" f64 0 origin=396
+end struct
+enum 13 "Targeting" next=5 document=c63aa213570ba8a4f3148ab92191e121 symbol=6
+case 14 0 "Actor" origin=7
+case 15 1 "Direction" origin=8
+case 16 2 "Self" origin=9
+case 17 3 "Ground" origin=10
+case 18 4 "Point" origin=11
+end enum
+enum 19 "DamageType" next=5 document=c63aa213570ba8a4f3148ab92191e121 symbol=0
+case 20 0 "None" origin=1
+case 21 1 "Fire" origin=2
+case 22 2 "Shock" origin=3
+case 23 3 "Arcane" origin=4
+case 24 4 "Physical" origin=5
+end enum
+class 93 "FireBoltAbility" ability
+class 95 "FireBlastAbility" ability
+class 97 "ArcaneShardsAbility" ability
+class 99 "ElectrocuteAbility" ability
+class 101 "ElectrocuteDrainAbility" ability
+table 57 "ActionMotion" of=25 document=c63aa213570ba8a4f3148ab92191e121 symbol=53
+end table
+table 92 "Spell" of=58 document=c63aa213570ba8a4f3148ab92191e121 symbol=368
+end table
+graph 0 "Event Graph"
+counters nodes=0 edges=0 frames=0
+layout
+end graph
+graph 11 "ElectrocuteDrainAbility.activate"
+counters nodes=26 edges=32 frames=0
+node 0 entry=102 character
+node 1 do:ability-activated character
+node 17 do:ability-commit character
+node 18 do:ability-send character with #0  string "Event.Cast.Pulse"
+node 20 do:ability-end character
+node 24 do:ability-send character with #0  string "Event.Cast.Dry"
+node 25 do:ability-end character
+edge 17 17.next -> 18.enter
+edge 29 1.next -> 17.enter
+edge 30 18.next -> 20.enter
+edge 31 17.false -> 24.enter
+edge 32 24.next -> 25.enter
+layout
+place 0 80 120
+place 1 0 0
+place 17 600 450
+place 18 850 450
+place 20 1350 450
+place 24 850 700
+place 25 1100 700
+end graph
+graph 10 "ElectrocuteAbility.activate"
+counters nodes=35 edges=42 frames=0
+node 0 entry=100 character
+node 1 do:ability-activated character
+node 11 do:ability-tag-added character with #0  string "State.HitReact"
+node 13 gate:open character
+node 14 do:ability-end character with #0  bool true
+node 15 delay character
+node 17 do:ability-commit character
+node 20 do:ability-end character
+node 21 do:ability-activated character
+node 23 do:ability-activated character
+node 24 row=92 character with value  string "Electrocute"
+node 25 field=91 character
+node 26 field=83 character
+node 27 field=84 character
+node 28 do:ability-repeat character
+node 29 do:ability-send character with #0  string "Event.Cast.Tick"
+node 30 do:ability-activated character
+node 31 delay character
+node 32 do:ability-event character with #0  string "Event.Cast.Release"
+node 33 do:ability-activated character
+node 34 do:ability-event character with #0  string "Event.Cast.Dry"
+edge 8 11.completed -> 13.enter
+edge 11 13.next -> 14.enter
+edge 16 17.false -> 14.enter
+edge 24 1.next -> 11.enter
+edge 27 23.next -> 13.reset
+edge 28 21.next -> 15.enter
+edge 29 24.result -> 25.value
+edge 30 24.result -> 26.value
+edge 31 24.result -> 27.value
+edge 32 25.result -> 15.seconds
+edge 33 15.completed -> 28.enter
+edge 34 26.result -> 28.#0
+edge 35 28.body -> 29.enter
+edge 36 30.next -> 31.enter
+edge 37 27.result -> 31.seconds
+edge 38 31.completed -> 32.enter
+edge 39 32.completed -> 17.enter
+edge 40 17.next -> 20.enter
+edge 41 33.next -> 34.enter
+edge 42 34.completed -> 20.enter
+layout
+place 0 80 120
+place 1 0 0
+place 11 300 150
+place 13 600 200
+place 14 850 200
+place 15 300 450
+place 17 600 450
+place 20 1350 450
+place 21 0 300
+place 23 0 -200
+place 24 0 600
+place 25 200 560
+place 26 200 680
+place 27 200 800
+place 28 600 450
+place 29 850 450
+place 30 0 900
+place 31 300 900
+place 32 600 900
+place 33 0 1100
+place 34 300 1100
+end graph
+graph 9 "ArcaneShardsAbility.activate"
+counters nodes=31 edges=39 frames=0
+node 0 entry=98 character
+node 1 do:ability-activated character
+node 11 do:ability-tag-added character with #0  string "State.HitReact"
+node 13 gate:open character
+node 14 do:ability-end character with #0  bool true
+node 15 delay character
+node 16 sequence:2 character
+node 17 do:ability-commit character
+node 20 do:ability-end character
+node 21 do:ability-activated character
+node 23 do:ability-activated character
+node 24 row=92 character with value  string "ArcaneShards"
+node 25 field=91 character
+node 26 field=85 character
+node 27 field=72 character
+node 28 do:ability-confirm character
+node 29 do:ability-repeat character
+node 30 do:ability-send character with #0  string "Event.Cast.Pulse"
+edge 8 11.completed -> 13.enter
+edge 11 13.next -> 14.enter
+edge 13 15.completed -> 16.enter
+edge 14 16.#0 -> 13.close
+edge 15 16.#1 -> 17.enter
+edge 16 17.false -> 14.enter
+edge 24 1.next -> 11.enter
+edge 27 23.next -> 13.reset
+edge 29 24.result -> 25.value
+edge 30 24.result -> 26.value
+edge 31 24.result -> 27.value
+edge 32 25.result -> 15.seconds
+edge 33 21.next -> 28.enter
+edge 34 28.completed -> 15.enter
+edge 35 17.next -> 29.enter
+edge 36 26.result -> 29.#0
+edge 37 27.result -> 29.#1
+edge 38 29.body -> 30.enter
+edge 39 29.completed -> 20.enter
+layout
+place 0 80 120
+place 1 0 0
+place 11 300 150
+place 13 600 200
+place 14 850 200
+place 15 300 450
+place 16 450 450
+place 17 600 450
+place 20 1350 450
+place 21 0 300
+place 23 0 -200
+place 24 0 600
+place 25 200 560
+place 26 200 680
+place 27 200 800
+place 28 150 450
+place 29 900 450
+place 30 1150 300
+end graph
+graph 8 "FireBlastAbility.activate"
+counters nodes=28 edges=34 frames=0
+node 0 entry=96 character
+node 1 do:ability-activated character
+node 11 do:ability-tag-added character with #0  string "State.HitReact"
+node 13 gate:open character
+node 14 do:ability-end character with #0  bool true
+node 15 delay character
+node 16 sequence:2 character
+node 17 do:ability-commit character
+node 18 do:ability-send character with #0  string "Event.Cast.Act"
+node 19 delay character
+node 20 do:ability-end character
+node 21 do:ability-activated character
+node 23 do:ability-activated character
+node 24 row=92 character with value  string "FireBlast"
+node 25 field=91 character
+node 26 field=90 character
+node 27 subtract character
+edge 8 11.completed -> 13.enter
+edge 11 13.next -> 14.enter
+edge 13 15.completed -> 16.enter
+edge 14 16.#0 -> 13.close
+edge 15 16.#1 -> 17.enter
+edge 16 17.false -> 14.enter
+edge 17 17.next -> 18.enter
+edge 18 18.next -> 19.enter
+edge 19 19.completed -> 20.enter
+edge 24 1.next -> 11.enter
+edge 27 23.next -> 13.reset
+edge 28 21.next -> 15.enter
+edge 29 24.result -> 25.value
+edge 30 24.result -> 26.value
+edge 31 26.result -> 27.left
+edge 32 25.result -> 27.right
+edge 33 25.result -> 15.seconds
+edge 34 27.result -> 19.seconds
+layout
+place 0 80 120
+place 1 0 0
+place 11 300 150
+place 13 600 200
+place 14 850 200
+place 15 300 450
+place 16 450 450
+place 17 600 450
+place 18 850 450
+place 19 1100 450
+place 20 1350 450
+place 21 0 300
+place 23 0 -200
+place 24 0 600
+place 25 200 560
+place 26 200 680
+place 27 400 640
+end graph
+graph 7 "FireBoltAbility.activate"
+counters nodes=28 edges=34 frames=0
+node 0 entry=94 character
+node 1 do:ability-activated character
+node 11 do:ability-tag-added character with #0  string "State.HitReact"
+node 13 gate:open character
+node 14 do:ability-end character with #0  bool true
+node 15 delay character
+node 16 sequence:2 character
+node 17 do:ability-commit character
+node 18 do:ability-send character with #0  string "Event.Cast.Act"
+node 19 delay character
+node 20 do:ability-end character
+node 21 do:ability-activated character
+node 23 do:ability-activated character
+node 24 row=92 character with value  string "FireBolt"
+node 25 field=91 character
+node 26 field=90 character
+node 27 subtract character
+edge 8 11.completed -> 13.enter
+edge 11 13.next -> 14.enter
+edge 13 15.completed -> 16.enter
+edge 14 16.#0 -> 13.close
+edge 15 16.#1 -> 17.enter
+edge 16 17.false -> 14.enter
+edge 17 17.next -> 18.enter
+edge 18 18.next -> 19.enter
+edge 19 19.completed -> 20.enter
+edge 24 1.next -> 11.enter
+edge 27 23.next -> 13.reset
+edge 28 21.next -> 15.enter
+edge 29 24.result -> 25.value
+edge 30 24.result -> 26.value
+edge 31 26.result -> 27.left
+edge 32 25.result -> 27.right
+edge 33 25.result -> 15.seconds
+edge 34 27.result -> 19.seconds
+layout
+place 0 80 120
+place 1 0 0
+place 11 300 150
+place 13 600 200
+place 14 850 200
+place 15 300 450
+place 16 450 450
+place 17 600 450
+place 18 850 450
+place 19 1100 450
+place 20 1350 450
+place 21 0 300
+place 23 0 -200
+place 24 0 600
+place 25 200 560
+place 26 200 680
+place 27 400 640
+end graph
+end document
