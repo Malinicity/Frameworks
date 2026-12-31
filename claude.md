@@ -1,6 +1,6 @@
 # Frameworks · Engineering instructions
 
-**Aligned with Frameworks Canon 5.22.** Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
+**Aligned with Frameworks Canon 5.23.** Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
 
 ## 1. Authority and starting point.
 
@@ -60,7 +60,7 @@ Apply all 15 policies in canon chapter 3, including `PARITY`. Use chapters 3–4
 - Keep first-party production files and templates within 450 physical lines. Split by responsibility. Apply the canon's treatment of test-only code and user-graph output. Never hide production logic in a fixture.
 - Use short English names without roadmap identifiers. Avoid speculative crates, duplicate adapters, generic buses, a second scheduler and custom verification platforms.
 - Add no second runtime and no parallel source of truth, in Frameworks or in a game.
-- Keep the values of a game in tables, never as constants in Rust or graphs.
+- Keep the values of a game in tables, never as constants in Rust or graphs. A code-first game's definitions read them from data files the game loads.
 
 ## 7. Reference-first corrections
 
@@ -136,12 +136,12 @@ Report in Spanish. Identify files, results and outstanding work. Use `PASS`, `FA
 
 ## 17. Original workspace and OpenRPG
 
-**Sandbox suspended.** The owner ruling in `docs/Editor_Retest.md` at `80df89d`, line 4358, freezes OpenRPG until the game is rewritten in Frameworks. It supersedes automatic redeployment in older plans. Do not inspect, sync, build, modify or run the sandbox while frozen. Continue in the original.
+**Sandbox suspension ended.** The owner ruling in `docs/Editor_Retest.md` at `80df89d`, line 4358, kept the sandbox untouched until the game was rewritten in Frameworks. It has been (branch `OpenRPG`). Redeployment is still never automatic: inspect, sync, build or run the sandbox only when consumer testing is in scope.
 
 - Original and only Frameworks source of truth — `C:\Users\Edward\Documents\Projectos\Frameworks`
 - Consumer copy — `C:\Users\Edward\Documents\Projectos\OpenRPG\Frameworks`
 
-**Only after the suspension is lifted and consumer testing is in scope**
+**Only when consumer testing is in scope**
 
 1. Implement and verify in the original first. Confirm applications using the copy are closed. Preserve unsaved work. Confirm the exact roots, exclusions and absence of redirected paths. Preserve `sandbox-docs` and `.gdignore`.
 2. Preview with the command below. A live mirror deletes destination-only files. Never target the OpenRPG root.
