@@ -30,6 +30,10 @@ Frameworks provides complete, playable reference projects designed to teach deve
 
 [Open it and read its graphs](https://github.com/Malinicity/Frameworks/tree/2D-RPG) on the `2D-RPG` branch.
 
+**Aura** is a 3D action RPG made with Frameworks, a remake of the project from Stephen Ulibarri's Unreal Engine course: two dungeons, spells and attributes on GAS_Core, save slots, and English and Spanish text. It combines graphs with Rust modules and has **no GDScript**.
+
+[Open it and read its graphs](https://github.com/Malinicity/Frameworks/tree/Aura) on the `Aura` branch.
+
 ## What you can do with it
 
 **Draw logic and watch it run.** Place nodes, wire them, press Run. In a Debug build the path the game takes lights up on the graph. Stop at a breakpoint and read the values where they are.
