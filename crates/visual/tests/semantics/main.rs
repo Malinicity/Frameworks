@@ -66,4 +66,5 @@ mod travel;
 mod unknown;
 mod waiting;
 mod weak;
+mod wide;
 mod widget;

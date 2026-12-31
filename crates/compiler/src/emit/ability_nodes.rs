@@ -94,17 +94,19 @@ pub(super) fn serve(
     }
 }
 
-/// What makes the graph wait, and ends this activation of the function.
+/// What makes the graph wait; this activation of the function ends after it.
+/// The caller writes that end.
 pub(super) fn arm(
     w: &mut Writer,
     cx: &Cx<'_>,
     (awaited, part): (&Awaited, u32),
-    (captured, site): (&[LocalId], SiteId),
+    (captured, after, site): (&[LocalId], &Set, SiteId),
 ) -> Result<(), Refusal> {
     let class = cx.function.owner;
     let class = class.ok_or(Refusal::internal("a wait outside a class"))?;
     // A value that the step also keeps is copied.
-    let held: Set = captured.iter().copied().collect();
+    let mut held: Set = captured.iter().copied().collect();
+    held.extend(after.iter().copied());
     // What a wait asks for once it is ready is sent after it, never kept in it.
     let mut request = None;
     let spec = match awaited {
@@ -145,7 +147,7 @@ pub(super) fn arm(
         .iter()
         .zip(held_by(resumes))
         .map(|(local, (_, is_shared))| {
-            let read = || cx.read(&[Atom::Local(*local)], 0, &Set::new());
+            let read = || cx.read(&[Atom::Local(*local)], 0, after);
             if !is_shared {
                 read()
             } else if cx.borrowed.contains(local) {
@@ -182,7 +184,6 @@ pub(super) fn arm(
         " }",
     ];
     w.site_line(site, &line.concat());
-    w.line("return Ok(());");
     Ok(())
 }
 

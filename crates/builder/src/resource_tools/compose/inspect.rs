@@ -1,12 +1,16 @@
 //! Reading the properties of a node once the edits are made: what each holds, what it holds
 //! when the scene says nothing, and whether the scene writes it. Nothing is proposed.
 
-use super::super::answer::{bounded, list};
+use super::super::answer::{bounded, list_within};
 use super::super::quote;
 use super::{ComposeError, Composition, run};
 use crate::json::Json;
 use crate::store::StoreError;
 use std::sync::atomic::AtomicBool;
+
+/// The most properties one node is read with. A node is not a proposal to be looked over row by
+/// row: a skeleton lists several for each of its bones. The answer is bounded in bytes too.
+const PROPERTIES: usize = 16_384;
 
 /// What a property takes.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -23,6 +27,8 @@ pub enum ValueKind {
     Packed(usize),
     /// A resource of one of these classes, every one that fits named; any when none is.
     Resource(Vec<String>),
+    /// A list of resources of one of these classes, named as those of `Resource`.
+    Resources(Vec<String>),
     /// A node of one of these classes; any when none is named.
     Node(Vec<String>),
     /// A list of paths to nodes of one of these classes; any when none is named.
@@ -75,6 +81,7 @@ fn property(row: &Json) -> Result<Property, StoreError> {
         "numbers" => ValueKind::Numbers(bounded(row, "count")?.parse().map_err(|_| malformed())?),
         "packed" => ValueKind::Packed(bounded(row, "count")?.parse().map_err(|_| malformed())?),
         "resource" => ValueKind::Resource(classes),
+        "resources" => ValueKind::Resources(classes),
         "node" => ValueKind::Node(classes),
         "nodes" => ValueKind::Nodes(classes),
         _ => ValueKind::Other,
@@ -101,7 +108,7 @@ pub fn inspect(
     let asked = ["[\"inspect\",", &quote(node), "]"].concat();
     let done = run(request, Some(&asked), cancel)?;
     let from = bounded(&done.held, "from")?;
-    let properties = list(&done.held, "properties")?
+    let properties = list_within(&done.held, "properties", PROPERTIES)?
         .iter()
         .map(property)
         .collect::<Result<_, _>>()?;

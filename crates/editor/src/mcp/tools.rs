@@ -216,7 +216,8 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                 ]
             }
         }
-        Verb::ListAssets => &[OFFSET, LIMIT],
+        Verb::ListAssets | Verb::ListUnusedAssets => &[OFFSET, LIMIT],
+        Verb::DeleteAssets => &const { [needed("paths", Kind::Lines), REVISION, DRY_RUN, CONFIRM] },
         Verb::InspectScene => {
             &const {
                 [
@@ -224,6 +225,7 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     optional("node", Kind::Text),
                     OFFSET,
                     LIMIT,
+                    optional("properties_offset", Kind::Count),
                 ]
             }
         }
@@ -268,6 +270,8 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     optional("headless", Kind::Flag),
                     optional("log_lines", Kind::Limit),
                     optional("accept_changes", Kind::Text),
+                    optional("scene", Kind::Text),
+                    optional("input", Kind::Inputs),
                 ]
             }
         }
@@ -350,6 +354,12 @@ const fn about(verb: Verb) -> &'static str {
             "Write a new project in a new folder beside this one. Nothing is opened, run or trusted."
         }
         Verb::ListAssets => "The scenes, resources and imported files of the project.",
+        Verb::ListUnusedAssets => {
+            "The asset files no scene, resource, import record, setting, preset, document or module names, by path or unique id. A path a program puts together as it runs is not seen. unread lists files that cannot be looked into."
+        }
+        Verb::DeleteAssets => {
+            "Delete asset files with their .import and .uid sidecars. dry_run answers the files, who names each and the revision; deleting takes that revision and confirm, and is refused while a file names one. Nothing in addons/, frameworks/, generated or hidden folders. A copy stays in the editor's folder."
+        }
         Verb::InspectScene => {
             "The nodes of a scene with its revision. With node, what its properties hold; that asks the engine, which takes --allow-execute, --godot and the trust of the project."
         }
@@ -375,7 +385,7 @@ const fn about(verb: Verb) -> &'static str {
             "Build the project, put its library in it and run its game for at most the seconds given. Answers how it ended and the end of its log, which is project data."
         }
         Verb::DebugGame => {
-            "Run a debug build of the game to breakpoints at nodes, step from each stop as steps says, and answer the nodes, call stack and, with locals, the values of every stop. The game is ended before the answer."
+            "Run a debug build of the game to breakpoints at nodes, step from each stop as steps says, and answer the nodes, call stack and, with locals, the values of every stop. scene and input start and drive it as run_game does; time held at a stop is none of the game's. The game is ended before the answer."
         }
     }
 }

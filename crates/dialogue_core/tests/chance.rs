@@ -127,6 +127,24 @@ fn the_same_seed_gives_the_same_sequence_and_the_weights_are_kept() {
 }
 
 #[test]
+fn a_seed_takes_the_ways_it_always_has() {
+    let Some(mut one) = memory(41) else {
+        panic!("memory");
+    };
+    let ways = [FIRST.as_ptr(), SECOND.as_ptr(), THIRD.as_ptr()];
+    let taken: Vec<usize> = run(&mut one, 24)
+        .iter()
+        .filter_map(|said| ways.iter().position(|way| way == said))
+        .collect();
+    assert_eq!(
+        taken,
+        [
+            0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1
+        ]
+    );
+}
+
+#[test]
 fn a_saved_memory_goes_on_with_the_same_choices() {
     let Some(mut played) = memory(5) else {
         panic!("memory");

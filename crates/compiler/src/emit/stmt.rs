@@ -156,21 +156,11 @@ impl Cx<'_> {
     }
 
     fn object_as(&self, class: &str, atoms: &[Atom], site: u32) -> String {
-        let place = atoms.first().map_or_else(String::new, |atom| {
-            let sign = if self.is_plain(*atom) { "" } else { "&" };
-            [sign, &self.seen(*atom)].concat()
-        });
+        let place = atoms
+            .first()
+            .map_or_else(String::new, |atom| ["&", &self.seen(*atom)].concat());
         let site = self.blame(SiteId(site), Pin::Target);
-        [
-            "support::resolve::<",
-            class,
-            ">(",
-            &place,
-            ", ",
-            &site,
-            ")?",
-        ]
-        .concat()
+        ["support::reach::<", class, ">(", &place, ", ", &site, ")?"].concat()
     }
 
     /// A local to look at without taking it.
@@ -334,28 +324,29 @@ pub(super) fn statement(
             let held = cx.program.called(*callee);
             let held = held.ok_or(Refusal::internal("a call of an unknown function"))?;
             let name = ["crate::functions::", &cx.names.of(held)].concat();
-            let mut args: Vec<String> = (0..atoms.len())
+            let values: Vec<String> = (0..atoms.len())
                 .map(|at| cx.read(&atoms, at, live))
                 .collect();
+            let mut before = Vec::new();
+            if super::ability::runs_in_world(cx.program, held) {
+                before.push(String::from("cx"));
+            }
             // The receiver is what it claims to be before anything runs.
             if let Some(owner) = held.owner {
                 w.require(Need::Support);
-                let own = match cx.own(owner, &atoms) {
+                before.push(match cx.own(owner, &atoms) {
                     Some(own) => String::from(own),
                     None => ["&", &cx.object(owner, &atoms, site.number())].concat(),
-                };
-                args.insert(0, own);
+                });
             }
-            if super::ability::runs_in_world(cx.program, held) {
-                args.insert(0, String::from("cx"));
-            }
+            let args = super::packed::arguments(cx.program, held, before, values);
             let targets: Vec<String> = dsts.iter().map(|dst| cx.target(*dst, live)).collect();
             let binding = match targets.len() {
                 0 => String::new(),
                 1 => [targets.join(""), String::from(" = ")].concat(),
                 _ => ["(", &targets.join(", "), ") = "].concat(),
             };
-            let call = [&name, "(", &args.join(", "), ")?;"].concat();
+            let call = [&name, "(", &args, ")?;"].concat();
             // Depth and room for the callee's frame are asked before it is
             // entered, at the site of its declaration. The line belongs to no
             // node, so the first line of the node is the call itself.

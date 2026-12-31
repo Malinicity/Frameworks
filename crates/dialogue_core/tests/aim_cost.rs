@@ -95,11 +95,11 @@ fn a_warmed_aim_asks_for_nothing() {
         quests: None,
     };
     for _ in 0..8 {
-        assert_eq!(stage.aim(0, 0, target), Ok(()));
+        assert!(stage.aim(0, 0, target).is_ok());
     }
     let before = MADE.with(Cell::get);
     for _ in 0..64 {
-        assert_eq!(stage.aim(0, 0, target), Ok(()));
+        assert!(stage.aim(0, 0, target).is_ok());
     }
     assert_eq!(MADE.with(Cell::get) - before, 0);
 }

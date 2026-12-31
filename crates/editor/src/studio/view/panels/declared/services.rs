@@ -1,9 +1,9 @@
 //! The choice of an input action of the project for the constant that names one.
 
 use super::{act, field};
+use crate::dropdown::pick_list;
 use crate::studio::declare::Act;
 use crate::studio::{Message, Studio};
-use iced::widget::pick_list;
 use iced::{Element, Fill};
 use visual::graph::{Literal, Node, Parts};
 

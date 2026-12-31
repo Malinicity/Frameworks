@@ -120,7 +120,7 @@ fn tree_item(
     .style(if selected {
         theme::selected
     } else {
-        theme::raised
+        theme::flat
     })
     .on_press(message)
 }
@@ -148,7 +148,7 @@ fn catalog_item(
     )
     .padding(8)
     .width(Fill)
-    .style(theme::control)
+    .style(theme::flat)
     .on_press_maybe(message)
     .into()
 }

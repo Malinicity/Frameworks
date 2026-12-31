@@ -13,7 +13,7 @@ use gas_core::signals::CueParams;
 use gas_core::tags::{TagDeclarations, TagTable};
 use gas_core::world::{Limits, World, WorldConfig};
 use gas_godot::{
-    AbilitySystemComponent, CueArgs, CueEffectSet, CueNotify, GodotRandom, HOOKS_NODE, bind_cue,
+    AbilitySystemComponent, CueArgs, CueEffectSet, CueNotify, HOOKS_NODE, bind_cue, engine_stream,
     unbind_cue, with_world,
 };
 use godot::classes::{ClassDb, INode, Node, PackedScene};
@@ -62,7 +62,7 @@ fn world() -> Option<World> {
     World::new(WorldConfig {
         limits: Limits::default(),
         table: TagTable::build(&tags).ok()?,
-        random: Box::new(GodotRandom),
+        random: Box::new(engine_stream()),
     })
     .ok()
 }

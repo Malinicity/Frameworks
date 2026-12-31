@@ -81,6 +81,17 @@ pub(super) fn typed_value(kind: &ValueKind, text: &str) -> Result<PropertyValue,
             Ok(PropertyValue::Resource(trimmed.to_owned()))
         }
         ValueKind::Resource(_) => Err(String::from("Write a path that starts with res://")),
+        ValueKind::Resources(_) => {
+            let paths: Vec<&str> = trimmed.split(',').map(str::trim).collect();
+            if paths.iter().all(|path| path.starts_with("res://")) {
+                let paths = paths.into_iter().map(str::to_owned);
+                Ok(PropertyValue::Resources(paths.collect()))
+            } else {
+                Err(String::from(
+                    "Write paths that start with res://, apart by commas",
+                ))
+            }
+        }
         ValueKind::Node(_) => Ok(PropertyValue::Node(trimmed.to_owned())),
         ValueKind::Nodes(_) => {
             let places = trimmed.split(',').map(|place| place.trim().to_owned());

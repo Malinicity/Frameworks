@@ -15,7 +15,7 @@ impl Service {
             Self::Sound(_) => "Audio",
             Self::Walk(..) | Self::Head(_) => "Navigation",
             Self::ShowValue | Self::ShowText => "UI",
-            Self::Save | Self::Restore => "Saving",
+            Self::Save | Self::Restore | Self::Delete => "Saving",
             Self::Host(_) | Self::Join(_) | Self::Leave => "Network",
             Self::Sender | Self::Peer | Self::Rules | Self::Entrust => "Network",
             Self::Selected | Self::Rename | Self::Report(_) => "Editor",
@@ -62,6 +62,7 @@ impl Service {
             Self::ShowText => "Set UI Text",
             Self::Save => "Save",
             Self::Restore => "Load",
+            Self::Delete => "Delete Save",
             Self::Host(Link::Direct) => "Host Game",
             Self::Host(Link::Web) => "Host Game over WebSocket",
             Self::Join(Link::Direct) => "Join Game",
@@ -147,6 +148,9 @@ impl Service {
             }
             Self::Restore => {
                 "Reads a value that Save wrote. Nothing changes when the file is missing, is damaged or is of a later version. Fields added since it was written have their defaults, and Version tells which version wrote it."
+            }
+            Self::Delete => {
+                "Deletes the save of a file of user://, with every copy kept of it, whatever it holds. Existed says whether there was one. Failed runs when it could not be deleted."
             }
             Self::Host(_) => {
                 "Opens a game others can join, after leaving the one there was. This one is peer 1 in it. Failed runs when the port cannot be opened."

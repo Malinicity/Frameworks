@@ -5,7 +5,7 @@
 
 use super::{check, written};
 use crate::drive::{junk, refusal};
-use crate::{replaced, seeded};
+use crate::{replaced, seeded, watch};
 use gas_core::library::Library;
 use gas_core::world::World;
 use godot::classes::{Engine, Label3D, Node};
@@ -187,6 +187,11 @@ impl Look {
             // It says for itself how it went.
             self.frame = LAST;
             godot::task::spawn(seeded::drive(root.clone()));
+            return None;
+        }
+        if self.frame == START && self.mode == "watch" {
+            self.frame = LAST;
+            godot::task::spawn(watch::drive(root.clone()));
             return None;
         }
         if self.frame == START {

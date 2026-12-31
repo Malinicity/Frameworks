@@ -4,6 +4,7 @@
 mod layers;
 
 use super::{WIDE, answers, card, category, closes, field, file, primary, secondary};
+use crate::dropdown::pick_list;
 use crate::studio::Message;
 use crate::studio::files::Action;
 use crate::studio::project_settings::input::{Msg as Input, Row};
@@ -11,7 +12,7 @@ use crate::studio::project_settings::{Capture, Form, Msg, NAME_FIELD};
 use crate::theme;
 use builder::{DEADZONE, InputEvent, Modifiers, joy_axes, joy_buttons, mouse_buttons};
 use compiler::WorldLimit;
-use iced::widget::{column, container, pick_list, row, scrollable, text, text_input};
+use iced::widget::{column, container, row, scrollable, text, text_input};
 use iced::{Alignment, Element, Fill};
 use std::fmt;
 

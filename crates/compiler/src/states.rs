@@ -9,7 +9,8 @@ use crate::written::Wrong;
 use std::collections::{BTreeMap, BTreeSet};
 use visual::graph::SymbolId;
 use visual::semantic::{
-    Act, Check, Query, StateTree, Symbols, TagGroup, TreeTask, TreeValue, TreeWhen,
+    Act, Check, Query, QueryGenerator, StateTree, Symbols, TagGroup, TreeTask, TreeValue, TreeWhen,
+    Watch, WatchPart,
 };
 
 mod check;
@@ -128,7 +129,8 @@ pub(crate) fn states(
         }
         check::writes(tree)?;
         check::choices(tree)?;
-        check::told(tree)?;
+        check::watches(tree)?;
+        check::distances(tree)?;
         let words = Words::of(tree);
         tags.extend(words.tags.iter().map(|tag| String::from(*tag)));
         let duties = duties(tree, &named, local.as_deref())?;
@@ -228,6 +230,36 @@ fn done(act: &Act, local: Option<&[bool]>) -> Result<String, &'static str> {
     .concat())
 }
 
+/// Where a watch keeps what it sees, as the Rust that says it.
+fn sight(watch: &Watch) -> String {
+    let parts = ["into", "seen", "distance", "unseen"]
+        .into_iter()
+        .zip(WatchPart::ALL);
+    let kept: Vec<String> = parts
+        .map(|(word, part)| {
+            let held = watch.held(part).map_or_else(
+                || String::from("None"),
+                |at| ["Some(", &at.to_string(), ")"].concat(),
+            );
+            [word, ": ", &held].concat()
+        })
+        .collect();
+    ["Sight { ", &kept.join(", "), " }"].concat()
+}
+
+/// An actor variable takes the target the best point was made around, which
+/// only a query that makes its points around its targets has.
+fn keeps(tree: &StateTree, query: &Query, into: Option<u16>) -> Result<(), &'static str> {
+    let held = into.and_then(|into| tree.variables.get(usize::from(into)));
+    let actor = held.is_some_and(|held| held.start == TreeValue::Actor);
+    if actor && !matches!(query.generator, QueryGenerator::Around { .. }) {
+        return Err(
+            "A state keeps the actor of a query that does not make its points around its targets.",
+        );
+    }
+    Ok(())
+}
+
 fn duties(
     tree: &StateTree,
     named: &Named<'_>,
@@ -248,15 +280,33 @@ fn duties(
                 }
                 TreeTask::Query(id, into) => {
                     let id = id.ok_or("A state runs a query that is not chosen.")?;
-                    let (name, _) = named
+                    let (name, query) = named
                         .queries
                         .get(&id)
                         .ok_or("A state runs a query that is not in the document.")?;
+                    keeps(tree, query, *into)?;
                     let into = into.map_or_else(
                         || String::from("None"),
                         |into| ["Some(", &into.to_string(), ")"].concat(),
                     );
                     ["Some(Duty::Query(", &quoted(name), ", ", &into, "))"].concat()
+                }
+                TreeTask::Watch(watch) => {
+                    let id = watch.query;
+                    let id = id.ok_or("A state runs a query that is not chosen.")?;
+                    let (name, query) = named
+                        .queries
+                        .get(&id)
+                        .ok_or("A state runs a query that is not in the document.")?;
+                    keeps(tree, query, watch.into)?;
+                    [
+                        "Some(Duty::Watch(",
+                        &quoted(name),
+                        ", ",
+                        &sight(watch),
+                        "))",
+                    ]
+                    .concat()
                 }
                 TreeTask::Aim {
                     ability,

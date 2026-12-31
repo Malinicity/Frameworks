@@ -214,6 +214,69 @@ fn warmed_periodic_ticking_does_not_allocate() -> Result<(), Unbuilt> {
     Ok(())
 }
 
+/// Takes what it rolls from the first attribute.
+#[derive(Debug)]
+struct Grazes;
+
+impl gas_core::effects::ExecutionCalculation for Grazes {
+    fn rolls(&self) -> usize {
+        1
+    }
+
+    fn execute(
+        &self,
+        context: &gas_core::effects::ExecutionContext<'_>,
+        output: &mut gas_core::effects::ExecutionOutput,
+    ) {
+        for roll in context.rolls {
+            output.add(AttributeId::new(0), -roll);
+        }
+    }
+}
+
+#[test]
+fn warmed_rolls_on_a_stream_do_not_allocate() -> Result<(), Unbuilt> {
+    let table = TagTable::build(&TagDeclarations::default()).map_err(|_| Unbuilt::Tags)?;
+    let mut world = World::new(WorldConfig {
+        limits: Limits::default(),
+        table,
+        random: Box::new(gas_core::values::RandomStream::new(7)),
+    })
+    .map_err(|_| Unbuilt::World)?;
+    let actor = world
+        .spawn(&EntitySetup {
+            sets: vec![health().into()],
+            ..EntitySetup::default()
+        })
+        .map_err(|_| Unbuilt::World)?;
+    let mut graze = EffectDefinition::new(DurationPolicy::Infinite);
+    graze.period = 0.5;
+    graze.executions = vec![Rc::new(Grazes)];
+    world.apply(actor, None, &Rc::new(graze), 1.0);
+    for _ in 0..4 {
+        world.advance(actor, 0.5, None);
+    }
+    let health = |world: &World| {
+        let held = world.attributes(actor);
+        held.and_then(|held| held.base(AttributeId::new(0)))
+    };
+    let (mut kept, before) = (0, health(&world));
+    let used = measure(|| {
+        for frame in 0..64 {
+            world.advance(actor, 0.25, Some(frame));
+        }
+        // A save reads the state and a load puts it back.
+        if let Some(stream) = world.random_stream() {
+            kept = stream.state();
+            stream.set_state(kept);
+        }
+    });
+    assert_eq!(used.count_total, 0);
+    assert!(health(&world) < before);
+    assert_ne!(kept, 7);
+    Ok(())
+}
+
 struct Waits;
 
 impl gas_core::world::Ability for Waits {

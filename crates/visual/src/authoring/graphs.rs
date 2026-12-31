@@ -6,6 +6,15 @@ use super::{Authoring, HISTORY_RESERVE, NODE_RESERVE, Refactor, Slot, StructureE
 use crate::document::{GraphId, MAX_GRAPHS, same_name, valid_graph_name};
 use crate::graph::{GraphError, Session};
 
+/// `base` cut to leave room for any number `free_name` may put after it.
+fn stem_of(base: &str) -> String {
+    // A space and the digits of the last number tried.
+    const SUFFIX: usize = 2 + (MAX_GRAPHS + 2).ilog10() as usize;
+    let mut stem: String = base.chars().take(80 - SUFFIX).collect();
+    stem.truncate(stem.trim_end().len());
+    stem
+}
+
 impl Authoring {
     /// Whether `name` is free for a new graph, or for `renaming`.
     pub fn admit_name(&self, name: &str, renaming: Option<GraphId>) -> Result<(), StructureError> {
@@ -24,9 +33,7 @@ impl Authoring {
 
     /// A free name for a new graph: `base`, then `base 2`, `base 3`, and so on.
     pub fn free_name(&self, base: &str) -> String {
-        const SUFFIX: usize = 4;
-        let mut name: String = base.chars().take(80 - SUFFIX).collect();
-        name.truncate(name.trim_end().len());
+        let mut name = stem_of(base);
         let stem = name.len();
         for number in 2..=MAX_GRAPHS + 2 {
             if self.admit_name(&name, None).is_ok() {
@@ -186,5 +193,17 @@ impl Authoring {
             .iter()
             .position(|slot| slot.id == graph)
             .ok_or(GraphError::StaleRevision)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_GRAPHS, stem_of, valid_graph_name};
+
+    #[test]
+    fn a_long_name_keeps_room_for_the_last_number() {
+        let last = (MAX_GRAPHS + 2).to_string();
+        let name = [&stem_of(&"a".repeat(80)), " ", &last].concat();
+        assert!(valid_graph_name(&name), "{name}");
     }
 }

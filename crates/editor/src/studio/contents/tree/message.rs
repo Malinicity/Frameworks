@@ -1,7 +1,7 @@
 //! What the panel of a state tree asks for.
 
 use visual::graph::SymbolId;
-use visual::semantic::{Compare, RulePriority, TreeField, TreePick, VariablePart};
+use visual::semantic::{Compare, RulePriority, TreeField, TreePick, VariablePart, WatchPart};
 
 #[derive(Clone, Debug)]
 pub enum Msg {
@@ -62,6 +62,10 @@ pub enum Msg {
     PickWrite(usize, u16, bool),
     /// The place variable a query task writes into.
     PickInto(usize, Option<u16>),
+    /// Whether a query task asks again while its state is active.
+    PickWatching(usize, bool),
+    /// Which variable such a task keeps one thing it sees in.
+    PickWatched(usize, WatchPart, Option<u16>),
     /// How the open state chooses among its children.
     PickChildren(TreePick),
     /// Where the open state's score comes from, and the variable it takes.

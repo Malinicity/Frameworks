@@ -9,20 +9,22 @@ mod bake;
 mod class;
 #[path = "compose_copy.rs"]
 mod copy;
+#[path = "compose_held.rs"]
+mod dynamic;
 #[path = "import_options.rs"]
 mod importing;
-#[path = "compose_keys.rs"]
-mod keyed;
 #[path = "compose_keys_kept.rs"]
 mod kept;
-#[path = "compose_rename.rs"]
-mod renaming;
+#[path = "compose_keys.rs"]
+mod keyed;
 #[path = "compose_lists.rs"]
 mod lists;
 #[path = "compose_local.rs"]
 mod local;
 #[path = "compose_own.rs"]
 mod own;
+#[path = "compose_rename.rs"]
+mod renaming;
 #[path = "compose_unique.rs"]
 mod unique;
 

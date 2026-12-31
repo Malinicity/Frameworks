@@ -12,6 +12,7 @@ use visual::graph::{AbilityEvent, AbilityNode, DataType, Float, Kind, Literal, P
 use visual::graph::{Edit, Endpoint, Service, Session, SymbolId};
 use visual::semantic::{Act, Beat, Dialogue, Held, Row, Scope, Table, Then};
 
+mod removed;
 mod tables;
 
 type Made<T> = Result<T, Box<dyn Error>>;

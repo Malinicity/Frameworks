@@ -6,12 +6,13 @@ mod strip;
 
 use super::declared::flat_owned;
 use super::{property, section};
+use crate::dropdown::pick_list;
 use crate::studio::contents::{Bend, Msg, TimeMsg, TimePart};
 use crate::studio::view::{action, icon_action};
 use crate::studio::{Message, Studio};
 use crate::uniform::uniform;
 use crate::{icons::Icon, theme};
-use iced::widget::{Column, canvas, checkbox, column, container, pick_list, row};
+use iced::widget::{Column, canvas, checkbox, column, container, row};
 use iced::widget::{scrollable, space, text, text_input};
 use iced::{Element, Fill};
 use strip::{LANE, RULER, Strip};

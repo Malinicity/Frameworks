@@ -128,7 +128,7 @@ impl Service {
             Self::ShowValue => &[("Control", Carried::Object), ("Value", Carried::Float)],
             Self::ShowText => &[("Control", Carried::Object), ("Text", Carried::Text)],
             Self::Save => &[("Value", Carried::Record), ("File", Carried::Text)],
-            Self::Restore => &[("File", Carried::Text)],
+            Self::Restore | Self::Delete => &[("File", Carried::Text)],
             Self::Host(Link::Direct) => {
                 &[("Port", Carried::Integer), ("Players", Carried::Integer)]
             }
@@ -175,6 +175,7 @@ impl Service {
             Self::Head(Space::Plane) => &[("Velocity", VECTOR2), ("Arrived", Carried::Boolean)],
             Self::Head(Space::Solid) => &[("Velocity", VECTOR3), ("Arrived", Carried::Boolean)],
             Self::Restore => &[("Value", Carried::Record), ("Version", Carried::Integer)],
+            Self::Delete => &[("Existed", Carried::Boolean)],
             Self::Sender | Self::Peer => &[("Peer", Carried::Integer)],
             Self::Rules => &[("Decides", Carried::Boolean)],
             Self::Selected => &[("Nodes", Carried::Objects)],

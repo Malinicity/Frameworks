@@ -1,6 +1,7 @@
 //! What a running tree reaches beyond its own node: the game lent to it, what
 //! the actor holds, and the actions and dialogues its states ask for.
 
+use crate::probe::position_of;
 use crate::runner::{ENDED, StateTreeRunner};
 use crate::{fail, find};
 use dialogue_core::Action;
@@ -8,7 +9,9 @@ use gas_core::world::AbilityDefinition;
 use gas_godot::with_world;
 use godot::prelude::*;
 use rpg_godot::{DialogueRunner, ItemBag, QuestJournal};
-use states_core::{Actor, CompiledTree, Duty, Holdings, MAX_TASKS, Reads, StateId, Value};
+use states_core::{
+    Actor, CompiledTree, Derived, Duty, Holdings, MAX_TASKS, Reads, StateId, TreeCode,
+};
 use std::rc::Rc;
 
 /// What the actor holds, asked of its nodes one question at a time: the tree
@@ -16,9 +19,20 @@ use std::rc::Rc;
 struct Held {
     bag: Option<Gd<ItemBag>>,
     journal: Option<Gd<QuestJournal>>,
+    /// Where its body stands, asked only for a tree that reads a distance.
+    at: Option<[f64; 3]>,
+}
+
+/// Whether the tree reads how far its actor is from a place.
+fn measures(code: &dyn TreeCode) -> bool {
+    let mut read = code.derived().iter();
+    read.any(|held| matches!(held.1, Derived::Distance(_)))
 }
 
 impl Holdings for Held {
+    fn position(&self) -> Option<[f64; 3]> {
+        self.at
+    }
     fn item_count(&self, key: u32) -> i64 {
         let bag = self.bag.as_ref().filter(|bag| bag.is_instance_valid());
         bag.map_or(0, |bag| i64::from(bag.bind().units_of(key)))
@@ -86,7 +100,17 @@ impl StateTreeRunner {
                 "STATES: the tree reads quests and there is no QuestJournal at the runner's journal path.",
             );
         }
+        if measures(tree) && self.body_at(tree).is_none() {
+            return Some(
+                "STATES: the tree reads how far a place is and no node with a place is the runner or above it.",
+            );
+        }
         None
+    }
+
+    fn body_at(&self, tree: &dyn TreeCode) -> Option<[f64; 3]> {
+        let node = || self.base().clone().upcast::<Node>();
+        measures(tree).then(|| position_of(node())).flatten()
     }
 
     /// Hear the end of the dialogues this node may start.
@@ -110,6 +134,7 @@ impl StateTreeRunner {
         let held = Held {
             bag: self.node::<ItemBag>(&self.bag),
             journal: self.node::<QuestJournal>(&self.journal),
+            at: self.body_at(run.tree().code()),
         };
         let owner = self.owner;
         self.lent = true;
@@ -139,6 +164,7 @@ impl StateTreeRunner {
         let held = Held {
             bag: self.node::<ItemBag>(&self.bag),
             journal: None,
+            at: self.body_at(run.tree().code()),
         };
         let owner = self.owner;
         let mut number = f64::NAN;
@@ -167,14 +193,12 @@ impl StateTreeRunner {
             }
             Some(Duty::Talk(name)) => self.talk(state, task, name),
             Some(Duty::Query(name, into)) => self.seek(state, task, name, into),
+            Some(Duty::Watch(name, sight)) => self.watch(state, task, name, sight),
             Some(Duty::Aim {
                 ability,
                 event,
                 target,
-            }) => {
-                let done = self.aim(ability, event, usize::from(target));
-                self.answer(state, task, done);
-            }
+            }) => self.aim(state, task, ability, event, usize::from(target)),
             None => self.answer(state, task, false),
         }
     }
@@ -195,16 +219,6 @@ impl StateTreeRunner {
         };
         let _guard = self.base_mut();
         rpg_godot::perform(owner, bag.as_mut(), journal.as_mut(), action)
-    }
-
-    /// Activate an ability on the actor the variable at `at` names now.
-    fn aim(&mut self, ability: u32, event: u32, at: usize) -> bool {
-        let named = self.run.as_ref().and_then(|run| run.memory().value(at));
-        let (Some(owner), Some(Value::Actor(Some(target)))) = (self.owner, named) else {
-            return false;
-        };
-        let _guard = self.base_mut();
-        rpg_godot::aim(owner, ability, event, target)
     }
 
     fn talk(&mut self, state: StateId, task: u8, name: &str) {

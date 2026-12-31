@@ -20,11 +20,14 @@ mod ongoing;
 pub mod plan;
 mod refs;
 mod save_files;
+mod save_intent;
+mod save_removal;
 mod saves;
 mod scenes;
 #[cfg(debug_assertions)]
 pub mod shows;
 mod space;
+mod splitmix;
 pub mod support;
 mod types;
 mod ties;
@@ -45,7 +48,16 @@ mod entry {
 
     #[gdextension]
     unsafe impl ExtensionLibrary for Game {
-        // @init
+        fn on_stage_init(stage: InitStage) {
+            if stage == InitStage::Scene {
+                // @load
+            }
+            #[cfg(debug_assertions)]
+            if stage == InitStage::MainLoop {
+                crate::drive::start();
+            }
+        }
+
         #[cfg(debug_assertions)]
         fn on_main_loop_frame() {
             crate::drive::frame();

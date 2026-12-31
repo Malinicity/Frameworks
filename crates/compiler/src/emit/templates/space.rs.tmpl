@@ -61,7 +61,8 @@ type Sought = (bool, i64, Vec<Ref>);
 fn touched(answers: &Array<VarDictionary>, known: impl Fn(&Ref) -> bool) -> Sought {
     let all = answers.iter_shared().map(|answer| collider(&answer));
     let all: Vec<Ref> = all.filter(|held| known(held)).collect();
-    let count = i64::try_from(all.len()).map_or(0, |count| count);
+    // A list in memory never holds more than an `i64` counts.
+    let count = all.len() as i64;
     (!all.is_empty(), count, all)
 }
 

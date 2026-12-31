@@ -28,7 +28,8 @@ pub(super) const fn held_type(start: &TreeValue) -> DataType {
         | TreeValue::Attribute(_)
         | TreeValue::Ratio(..)
         | TreeValue::Items(_)
-        | TreeValue::Ready(_) => DataType::Text,
+        | TreeValue::Ready(_)
+        | TreeValue::Distance(_) => DataType::Text,
     }
 }
 

@@ -107,6 +107,8 @@ pub enum Service {
     /// Writes a structure in a file of the player, and reads it.
     Save,
     Restore,
+    /// Deletes what Save wrote there, with every copy kept of it.
+    Delete,
     /// Opens a game that others can join.
     Host(Link),
     /// Goes into the game of another.
@@ -183,7 +185,7 @@ pub const NEWER: Pin = Pin::Slot(12);
 
 impl Service {
     /// The jobs that are not nodes of an ability.
-    const OTHERS: [Self; 51] = [
+    const OTHERS: [Self; 52] = [
         Self::Find,
         Self::Spawn,
         Self::Load,
@@ -221,6 +223,7 @@ impl Service {
         Self::ShowText,
         Self::Save,
         Self::Restore,
+        Self::Delete,
         Self::Host(Link::Direct),
         Self::Host(Link::Web),
         Self::Join(Link::Direct),
@@ -320,6 +323,7 @@ impl Service {
                 | Self::Change(..)
                 | Self::Walk(..)
                 | Self::Save
+                | Self::Delete
                 | Self::Host(_)
                 | Self::Join(_)
         )

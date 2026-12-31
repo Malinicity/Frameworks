@@ -52,7 +52,7 @@ fn embedding(source: &str) -> io::Result<Option<String>> {
 
 /// Have the project in `root` embed by default, before the engine imports it. `scratch` is where
 /// the new `project.godot` is made before it takes the place of the old one.
-pub(super) fn embed_by_default(root: &Path, scratch: &Path) -> io::Result<()> {
+pub(crate) fn embed_by_default(root: &Path, scratch: &Path) -> io::Result<()> {
     let path = root.join("project.godot");
     let Some(before) = paths::read(&path, LARGEST)? else {
         return Ok(());

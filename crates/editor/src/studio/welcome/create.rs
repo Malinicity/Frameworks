@@ -172,7 +172,8 @@ fn prepared(order: &Order) -> Result<Job, &'static str> {
         base: order.template.base(),
         ready: true,
     }];
-    let built = document::build(&order.catalog, &classes)?;
+    let file = Path::new(templates::DOCUMENT);
+    let built = document::build(Some(&order.catalog), file, &classes)?;
     let body = built.body.map(|body| (built.id, body));
     let plan = templates::plan(target, order.template, &order.name, built.bytes)?;
     Ok(Job { plan, body })

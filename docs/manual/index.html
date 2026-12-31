@@ -9,8 +9,8 @@
 /* Frameworks editor theme (crates/editor/src/theme.rs, Standard) */
 :root{
   --canvas:#151515; --shell:#1c1c1d; --panel:#232324; --raised:#2b2b2c; --control:#252526;
-  --border:#3b3b3d; --text:#d6d4d0; --muted:#b5b2ad; --accent:#e4e4e9; --green:#8ab99a;
-  --red:#d78480; --title:#181819; --dock:#1b1b1c; --selected:#48484e; --selected-border:#e4e4e9;
+  --border:#3b3b3d; --text:#f2f0ec; --muted:#b5b2ad; --accent:#be9c6c; --green:#8ab99a;
+  --red:#d78480; --title:#181819; --dock:#1b1b1c; --selected:#38312a; --selected-border:#69533b;
   --tab:#202021; --node:#202121; --node-border:#626360; --data:#a6cb88; --grid:#292929; --major:#363636;
   --side:300px;
   --sans:"Segoe UI",system-ui,-apple-system,sans-serif;
@@ -415,7 +415,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 
 <h2 id="p-introduction--not">What it is not<a class="anchor" href="#p-introduction--not">¶</a></h2>
 <ul>
-<li>It is not a Godot editor plugin, and it does not replace the Godot editor. Scenes are composed as a tree with their transforms; there is no 2D or 3D scene viewport, and animation clips are authored in Godot.</li>
+<li>It is not a Godot editor plugin, and it does not replace the Godot editor. Scenes are composed as a tree with their transforms; there is no 2D or 3D scene viewport, and animation clips have no timeline or curve editor (they are keyed track by track or authored in Godot).</li>
 <li>It is not a GDScript or C# tool. A project with scripts can be brought in, but the scripts are left as they are and such a project is not run or exported.</li>
 <li>It is not available for macOS or for any system other than Windows and Linux on x86_64.</li>
 </ul>
@@ -484,7 +484,7 @@ body:has(#p-glossary:target,#p-glossary :target) .toc a[href="#p-glossary"]{back
 <li>One compile reports mistakes on separate execution paths together. A mistake after another on the same path appears once the first is fixed.</li>
 <li>The widget preview shows the last build.</li>
 <li>Blend spaces draw no grid, and there are no linked animation layers.</li>
-<li>There is no 2D or 3D scene viewport, animation clips are authored in Godot, there are no graphs for materials or behavior trees, and a library cannot be reloaded without stopping the game.</li>
+<li>There is no 2D or 3D scene viewport, animation clips have no timeline or curve editor, there are no graphs for materials or behavior trees, and a library cannot be reloaded without stopping the game.</li>
 <li>A variadic function of an extension class receives only the parameters it declares.</li>
 <li>A construction preview runs in a folder of its own, without the game's autoloads. It shows what is made of engine classes and lists the nodes it cannot copy.</li>
 </ul></div>
@@ -998,7 +998,7 @@ entry graphs/main.fwdoc</code></pre>
 <p>If the form says <span class="ui">Creating a project needs a catalog of a Godot 4.8 engine, and none is stored.</span>, set the engine in <a href="#p-first-launch--preferences">Preferences</a> and press <span class="ui">Prepare Godot 4.8 catalog</span>.</p>
 <h3 id="p-projects--new-files">What is created<a class="anchor" href="#p-projects--new-files">¶</a></h3>
 <div class="table-wrap"><table><thead><tr><th>File or folder</th><th>Contents</th></tr></thead><tbody>
-<tr><td><code>graphs/main.fwdoc</code></td><td>The startup document: an <span class="ui">Event Graph</span> and a class <code>MainController</code> (extends <code>Node2D</code> or <code>Node3D</code>) with an empty <code>_ready</code> override, shown after creation.</td></tr>
+<tr><td><code>graphs/main.fwdoc</code></td><td>The startup document: an <span class="ui">Event Graph</span> and a class <code>MainController</code> (extends <code>Node2D</code> or <code>Node3D</code>) with an empty <code>_ready</code> override, shown after creation. Functions that belong to no class are in the class <code>Main</code>, named like the file.</td></tr>
 <tr><td><code>scenes/main.tscn</code></td><td>A root node <code>Main</code> of type <code>MainController</code>. 2D adds an enabled <code>Camera2D</code>; 3D adds a current <code>Camera3D</code> at (0, 2, 6) and a <code>DirectionalLight3D</code>.</td></tr>
 <tr><td><code>export_presets.cfg</code></td><td>A preset named <code>Windows</code> (platform <code>Windows Desktop</code>; from the Linux editor, <code>Linux</code>, platform <code>Linux</code>), x86_64, that excludes <code>*.fwks</code>, <code>*.fwdoc</code> and <code>FRAMEWORKS_MIGRATION.md</code>.</td></tr>
 <tr><td><code>project.godot</code></td><td>Name, main scene <code>res://scenes/main.tscn</code> and Godot 4.8 feature.</td></tr>
@@ -1022,6 +1022,8 @@ entry graphs/main.fwdoc</code></pre>
 <p>Godot reads pictures (<code>.png</code>, <code>.jpg</code>, <code>.svg</code>), sounds (<code>.ogg</code>, <code>.wav</code>, <code>.mp3</code>) and fonts (<code>.ttf</code>, <code>.otf</code>) among others.</p>
 <div class="admonition important"><p class="title">New files are imported for you</p><p>When you come back to the editor's window, or open the <a href="#p-scenes">Scene panel</a>, Frameworks has Godot import what is new or changed in the project. The status bar says <code>The new files of the project were imported</code> and the file lists offer them. This needs a trusted project and a chosen Godot, and waits while a game, a build, an export or a resource change is running. <span class="ui">Run</span> (<kbd>F5</kbd>) imports them too. A file you replace with an older copy, one that keeps an earlier date, is not noticed: save it again from the program that made it.</p></div>
 <p>To use a file, give it to a property of a node: a picture to the <code>texture</code> of a <code>Sprite2D</code>, a sound to the <code>stream</code> of an <code>AudioStreamPlayer</code>. <a href="#p-flying-game">A flying game with art and sound</a> does it step by step.</p>
+<p><span class="ui">Tools › Import Options…</span> opens <span class="ui">Import Options</span>: choose a file of the project, change what you need (for example the loop of an <code>.ogg</code>, or how a <code>.glb</code> keeps its textures) and press <span class="ui">Reimport</span>. It does what Godot's Import dock does and needs a chosen Godot; it waits while a game or a build is running. <span class="ui">Delete files…</span> in the <a href="#p-scenes--pickers">scene and resource pickers</a> removes asset files nothing uses.</p>
+<p>In a game you keep, each picture and sound ends up inside the scene that uses it, not as a loose file: see <a href="#p-game-project--resources">Resources live in scenes</a>.</p>
 
 <h2 id="p-projects--open">Open a project<a class="anchor" href="#p-projects--open">¶</a></h2>
 <ul>
@@ -1083,7 +1085,7 @@ entry graphs/main.fwdoc</code></pre>
 <li>Press <span class="ui">Adopt Project</span>, or for a folder not yet trusted <span class="ui">Adopt and Open in Safe Mode</span> or <span class="ui">Adopt, Trust and Open</span>; <span class="ui">Cancel</span> writes nothing.</li>
 </ol>
 <div class="table-wrap"><table><thead><tr><th>Decision</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><span class="ui">Create visual workspace</span></td><td>Writes <code>graphs/adopted.fwdoc</code> and names it as startup document.</td></tr>
+<tr><td><span class="ui">Create visual workspace</span></td><td>Writes <code>graphs/adopted.fwdoc</code> and names it as startup document. Functions that belong to no class are in the class <code>Adopted</code>, or <code>AdoptedLibrary</code> where that name is taken.</td></tr>
 <tr><td><span class="ui">Register without visual documents</span></td><td>Writes only the manifest (and report).</td></tr>
 <tr><td><span class="ui">Generate class skeletons</span></td><td>One empty class per script used by scene nodes, extending the node type. Needs a catalog. On by default when possible.</td></tr>
 <tr><td><span class="ui">Write FRAMEWORKS_MIGRATION.md</span></td><td>A report of the adoption. An existing one is never overwritten.</td></tr>
@@ -1137,7 +1139,7 @@ entry graphs/main.fwdoc</code></pre>
 </tbody></table></div>
 
 <h2 id="p-projects--settings">Project Settings<a class="anchor" href="#p-projects--settings">¶</a></h2>
-<p><span class="ui">File › Project Settings…</span> sets the name, the main scene, the <a href="#p-projects--input-map">input actions</a> and the <a href="#p-gas-graphs--link-capacity">world capacity</a> of the open project, as <code>project.godot</code> keeps them. The main scene is a <code>.tscn</code> or <code>.scn</code> file of the project, or <span class="ui">Not set</span>. <span class="ui">Save</span> or <kbd>Enter</kbd> writes only what you changed and leaves every other line as it was; <span class="ui">Cancel</span> writes nothing. <kbd>Esc</kbd> also cancels: while the name field has the keyboard, the first press leaves the field and the second closes the dialog.</p>
+<p><span class="ui">File › Project Settings…</span> sets the name, the main scene, the <a href="#p-projects--input-map">input actions</a>, the layer names and the <a href="#p-gas-graphs--link-capacity">world capacity</a> of the open project, as <code>project.godot</code> keeps them. Under <span class="ui">Layer Names</span> you choose a set (<span class="ui">2D Physics</span>, <span class="ui">3D Physics</span>, <span class="ui">2D Render</span>, <span class="ui">3D Render</span>, <span class="ui">2D Navigation</span>, <span class="ui">3D Navigation</span> or <span class="ui">Avoidance</span>) and name its layers; an empty name takes the name away. The main scene is a <code>.tscn</code> or <code>.scn</code> file of the project, or <span class="ui">Not set</span>. <span class="ui">Save</span> or <kbd>Enter</kbd> writes only what you changed and leaves every other line as it was; <span class="ui">Cancel</span> writes nothing. <kbd>Esc</kbd> also cancels: while the name field has the keyboard, the first press leaves the field and the second closes the dialog.</p>
 <p>Nothing is written, and the dialog says why, for an empty name, for a file that cannot be read or written, for one that changed outside the editor since the dialog opened, and while a build or a write in the project is in progress. On Windows, a game running from Frameworks holds <code>project.godot</code>, so stop it first: the dialog says <span class="ui">Cannot save project.godot: …</span> and <span class="ui">Stop the game if it is running: its run holds the file</span>.</p>
 
 <h3 id="p-projects--input-map">Input Map<a class="anchor" href="#p-projects--input-map">¶</a></h3>
@@ -1463,7 +1465,7 @@ entry graphs/main.fwdoc</code></pre>
 <div class="table-wrap"><table><thead><tr><th>File</th><th>What it is</th></tr></thead><tbody>
 <tr><td><code>Coin Chase.fwks</code></td><td>The project file of Frameworks.</td></tr>
 <tr><td><code>project.godot</code></td><td>The Godot project. Its main scene is <code>res://scenes/main.tscn</code>.</td></tr>
-<tr><td><code>graphs/main.fwdoc</code></td><td>Your document, with a class <code>MainController</code> based on <code>Node2D</code> and an empty <code>_ready</code>.</td></tr>
+<tr><td><code>graphs/main.fwdoc</code></td><td>Your document, with a class <code>MainController</code> based on <code>Node2D</code> and an empty <code>_ready</code>. Its functions that belong to no class are in the class <code>Main</code>.</td></tr>
 <tr><td><code>scenes/main.tscn</code></td><td>A scene whose root node <code>Main</code> is a <code>MainController</code>, with a <code>Camera2D</code>.</td></tr>
 <tr><td><code>export_presets.cfg</code></td><td>One export preset named <code>Windows</code> (<code>Linux</code> from the Linux editor).</td></tr>
 <tr><td><code>assets/images/</code>, <code>assets/audio/</code></td><td>Empty folders for your <a href="#p-projects--assets">pictures and sounds</a>. This tutorial uses none.</td></tr>
@@ -1684,6 +1686,7 @@ entry graphs/main.fwdoc</code></pre>
 <tr><td><code>audio\hit.ogg</code></td><td><code>assets\audio\hit.ogg</code></td><td>Crash</td></tr>
 </tbody></table></div>
 <p>They are public domain (CC0), by Kenney and Bevouliin; <code>THIRD_PARTY.md</code> in that download says so. For your own games use <code>.png</code>, <code>.jpg</code> or <code>.svg</code> pictures, <code>.ogg</code>, <code>.wav</code> or <code>.mp3</code> sounds and <code>.ttf</code> or <code>.otf</code> fonts.</p>
+<div class="admonition note"><p class="title">Note</p><p>This exercise leaves the files in <code>assets</code>. A game you keep embeds each picture and sound in the scene that uses it, so no loose file remains: see <a href="#p-game-project--resources">Resources live in scenes</a>.</p></div>
 <div class="admonition important"><p class="title">Go back to the editor</p><p>When you return to the editor's window, Godot imports the new files by itself: wait until the status bar says <code>The new files of the project were imported</code>. A <code>.import</code> file appears beside each one, and the lists offer them. There is nothing to press. If a file is not listed, press <kbd>F5</kbd> once and close the game.</p></div>
 
 <h2 id="p-flying-game--screen">4. The screen in a minute<a class="anchor" href="#p-flying-game--screen">¶</a></h2>
@@ -1898,12 +1901,11 @@ entry graphs/main.fwdoc</code></pre>
 <h2 id="p-flying-game--godot">8. When do you open Godot?<a class="anchor" href="#p-flying-game--godot">¶</a></h2>
 <p>For this game, never while you make it. Open it, after a build, only for this:</p>
 <div class="table-wrap"><table><thead><tr><th>You want</th><th>In Godot</th></tr></thead><tbody>
-<tr><td>Music that loops</td><td>Click the file, open the <span class="ui">Import</span> tab, turn on <span class="ui">Loop</span>, choose <span class="ui">Reimport</span></td></tr>
 <tr><td>To place things by dragging them with the mouse</td><td>Godot's 2D editor</td></tr>
 <tr><td>Collision shapes, frame by frame animation</td><td>Godot's editor</td></tr>
 <tr><td>Export templates, once, before the first export</td><td><span class="ui">Editor › Manage Export Templates…</span></td></tr>
 </tbody></table></div>
-<p><strong>Background music:</strong> copy an <code>.ogg</code> into <code>assets\audio</code>, come back to the editor, add another <code>AudioStreamPlayer</code> to the Scene root, set its <code>stream</code> and turn on <code>autoplay</code>. Only the loop is set in Godot.</p>
+<p><strong>Background music:</strong> copy an <code>.ogg</code> into <code>assets\audio</code>, come back to the editor, add another <code>AudioStreamPlayer</code> to the Scene root, set its <code>stream</code> and turn on <code>autoplay</code>. To make it loop, choose <span class="ui">Tools › Import Options…</span>, pick the <code>.ogg</code>, set <code>loop</code> to <code>true</code> and press <span class="ui">Reimport</span>.</p>
 <p>To make the program that other people can play (<code>.exe</code> on Windows, <code>.x86_64</code> on Linux), follow <a href="#p-export">Exporting your game</a>.</p>
 
 <h2 id="p-flying-game--problems">If something goes wrong<a class="anchor" href="#p-flying-game--problems">¶</a></h2>
@@ -1973,6 +1975,7 @@ cd Frameworks</code></pre>
 <tr><td><code>theme.tres</code>, <code>default_bus_layout.tres</code></td><td>Interface theme and audio buses.</td></tr>
 <tr><td><code>assets/</code></td><td>Art, audio, fonts and the translation table.</td></tr>
 </tbody></table></div>
+<div class="admonition note"><p class="title">Note</p><p>Aleteo predates the <a href="#p-game-project">rules of a game project</a>. Do not copy its <code>.tres</code> files or its translation table file: a new game keeps the theme in its scene, adds its audio buses from a graph and writes its texts as rows of a <code>Translation</code> table.</p></div>
 <p>The project settings define the input actions <code>flap</code> and <code>pause</code>, a 1280 × 720 view with stretch mode <code>canvas_items</code>, and the English and Spanish translations with English as fallback. All of that is ordinary Godot: the graphs only use it.</p>
 <h3 id="p-example-aleteo--classes">The three classes<a class="anchor" href="#p-example-aleteo--classes">¶</a></h3>
 <div class="table-wrap"><table><thead><tr><th>Class</th><th>Base</th><th>Role</th></tr></thead><tbody>
@@ -2146,22 +2149,28 @@ cd Frameworks</code></pre>
 <h2 id="p-game-project--rules">The rules<a class="anchor" href="#p-game-project--rules">¶</a></h2>
 <div class="table-wrap"><table><thead><tr><th>Rule</th><th>In practice</th></tr></thead><tbody>
 <tr><td>The whole game is one Frameworks project</td><td>Documents, handwritten Rust, scenes and imported art and audio are all in the game's project and managed through Frameworks. Nothing of a game goes into Frameworks itself.</td></tr>
-<tr><td>One authority</td><td>A value, a rule or a mechanism is defined in one place. Data is a table of a document, not a copy typed into a graph. Attributes, effects, cooldowns, bags and quests use what Frameworks provides instead of a second system beside it.</td></tr>
-<tr><td>No loose files</td><td>No <code>.tres</code> or <code>.res</code> files, no JSON or hand-written CSV, no folder of scripts or converters beside the game. What Godot writes itself (<code>project.godot</code>, <code>.import</code>, <code>export_presets.cfg</code>) stays.</td></tr>
-<tr><td>Rust only</td><td>No GDScript, C#, Python or shell scripts, not even for a throwaway check.</td></tr>
-<tr><td>No tests inside the game</td><td>No test scenes, documents or assets. A test, where one is needed, is a <code>.rs</code> file. Behaviour is checked by running the real game, not a copy of it.</td></tr>
+<tr><td>One authority</td><td>A value, a rule or a mechanism is defined in one place. Data is a table of a document, not a copy typed into a graph or into Rust. Attributes, effects, cooldowns, bags and quests use what Frameworks provides: no second system beside it, no shadow copy of its state, and no failure passed over in silence.</td></tr>
+<tr><td>Values come from tables</td><td>Handwritten Rust reads them through <a href="#p-rust-modules--data"><code>crate::data</code></a> and never copies them. A number of a spatial query or a state tree may name a cell, <code>@Table.Row.column</code>.</td></tr>
+<tr><td>One row for a spell with ranks</td><td>One <code>Ability</code> row with <code>CostByLevel</code> and <code>CooldownByLevel</code>, granted at its rank, never a row for each rank (<a href="#p-content--abilities">the Ability table</a>).</td></tr>
+<tr><td>No loose files</td><td>No <code>.tres</code> or <code>.res</code> files, no JSON or hand-written CSV, no folder of tools or converters beside the game. What Godot writes itself (<code>project.godot</code>, <code>.import</code>, <code>export_presets.cfg</code>) stays.</td></tr>
+<tr><td>Rust only</td><td>No GDScript, C#, Python or shell scripts: not in the game, not as a throwaway check, and no script or program written to drive the <a href="#p-machine">program interface</a>. Send it the requests themselves.</td></tr>
+<tr><td>No tests inside the game</td><td>No test scenes, documents, classes or assets. A test, where one is needed, is a <code>.rs</code> file (<a href="#p-rust-modules--tests">tests of your modules</a>). Behaviour is checked by running the real game, not a copy or a stand-in of it.</td></tr>
 </tbody></table></div>
+<p>These rules hold for every change, temporary ones included.</p>
 <h2 id="p-game-project--resources">Resources live in scenes, not in .tres files<a class="anchor" href="#p-game-project--resources">¶</a></h2>
 <p>A <code>.tres</code> file is a resource saved on its own and named by its path. It is one more file to find and keep in step, the scene that uses it does not show what it holds, and it invites a second copy that drifts from the first. Kept inside a scene, a resource is seen and changed with the node that uses it, and when several scenes need it, it still exists once: in one small scene that they instance.</p>
 <div class="table-wrap"><table><thead><tr><th>Case</th><th>What to do</th></tr></thead><tbody>
 <tr><td>One scene uses it</td><td>Give the property a new resource inside that scene: in <a href="#p-scenes">Scene composition</a>, pick <span class="ui">New &lt;Class&gt;</span> in the resource list of the property (from the program interface, <code>set_property</code> with <code>{"type":"new","value":"RectangleShape2D"}</code>).</td></tr>
 <tr><td>It is already a file</td><td>Copy it into the scene with the <code>make_unique</code> edit of <code>compose_scene</code> (<a href="#p-machine">program interface</a>; the Scene panel does not offer it), or with <span class="ui">Make Unique</span> in Godot. Delete the file once no scene names it.</td></tr>
+<tr><td>It is an imported picture or sound (<code>.png</code>, <code>.wav</code>, <code>.ogg</code>)</td><td>One <code>make_unique</code> edit on the property that holds it keeps the pixels or the sound inside the scene, which then no longer names the file, so the file can leave the project. On a property that does not hold it yet, <code>set_property</code> and <code>make_unique</code> go in the same request.</td></tr>
+<tr><td>A list of them, such as the sounds, particles and decals of a <code>CueEffectSet</code></td><td><code>set_property</code> with <code>{"type":"resources","value":["res://hit.ogg","res://cut.ogg"]}</code> writes the whole list; <code>[]</code> empties it. <code>make_unique</code> on the list, such as <code>burst:sounds</code>, then keeps a copy of every item inside the scene. Particles and decals are scenes of their own: leave those lists naming them.</td></tr>
+<tr><td>A resource the scene already holds, such as an embedded sound</td><td>Name it by where the scene holds it, in <code>resource</code> or among the items of <code>resources</code>: <code>node:property</code>, such as <code>Sounds/Hit:stream</code>, with the position from 0 after it when that property holds a list, such as <code>.:burst:sounds:0</code>. Both properties then hold the one resource, as Copy Value and Paste Value in the Inspector leave it. A place that holds no resource of this scene is refused; a file is named by its path.</td></tr>
 <tr><td>Several scenes use it</td><td>Make a small scene whose only node holds the resource, and instance that scene wherever it is needed.</td></tr>
 </tbody></table></div>
 <h2 id="p-game-project--animations">A shared animation library<a class="anchor" href="#p-game-project--animations">¶</a></h2>
 <p>Actors that move alike share one set of clips without any library file.</p>
 <ol class="steps">
-<li>Make a scene whose <strong>only node is an <code>AnimationPlayer</code></strong>, and keep the animation library inside it. Do not save the library to a file. Clips are authored in Godot.</li>
+<li>Make a scene whose <strong>only node is an <code>AnimationPlayer</code></strong>, and keep the animation library inside it. Do not save the library to a file. Author the clips in Godot, or key them in the <a href="#p-scenes">Scene panel</a>.</li>
 <li>Instance that scene in each actor, <strong>under the node the tracks start from</strong>. A player's <code>root_node</code> is its parent by default, so a track such as <code>Sprite:frame</code> needs a sibling of the player named <code>Sprite</code>.</li>
 <li>Set <code>autoplay</code>, and the speed if it differs, on each instance.</li>
 </ol>
@@ -2172,7 +2181,7 @@ cd Frameworks</code></pre>
 <tr><td>Tile set</td><td>A scene whose only node is a <code>TileMapLayer</code> with its <code>TileSet</code>. A level instances it once for each layer and paints each instance (Godot's tile painter, or <code>set_cells</code> from the program interface). The cells are saved in the level; the tile set stays in one place.</td></tr>
 <tr><td>Collision shape</td><td>A scene whose only node is a <code>CollisionShape2D</code> (or 3D) with its shape. Every body that shares the size instances it.</td></tr>
 <tr><td>Interface theme</td><td>The <code>theme</code> property of the root <code>Control</code> of the interface, in its scene. Every control under it takes it, the ones widgets make included. Leave the <span class="ui">Theme</span> field of the widget designer empty: it takes only a theme file.</td></tr>
-<tr><td>Audio buses</td><td>Godot keeps a bus layout in <code>default_bus_layout.tres</code>. Instead, add the buses from a graph when the game starts, with <code>AudioServer</code>'s <code>add_bus</code>, <code>set_bus_name</code> and <code>set_bus_send</code> (<code>get_bus_index</code> tells whether a bus is there).</td></tr>
+<tr><td>Audio buses</td><td>Godot keeps a bus layout in <code>default_bus_layout.tres</code>. Instead, add the buses from a graph when the game starts, with <code>AudioServer</code>'s <code>add_bus</code>, <code>set_bus_name</code> and <code>set_bus_send</code> (<code>get_bus_index</code> tells whether a bus is there). A player of a scene takes such a bus with the <code>set_property</code> value <code>{"type":"bus","value":"Music"}</code> of <code>compose_scene</code>; a <code>text</code> is taken only for a bus of the layout or one the scene already names. Composing keeps the bus a scene names. Godot's editor, which has not added the bus, drops it when it saves that scene.</td></tr>
 </tbody></table></div>
 <h2 id="p-game-project--translations">Texts in several languages: tables, not .csv<a class="anchor" href="#p-game-project--translations">¶</a></h2>
 <p>A <code>.csv</code> translation table is a loose file that Godot turns into more files. Its words live outside the documents: the build does not check them and nothing that searches or renames in the project sees them. Rows of a table are part of the game: they are compiled into the game library and checked by the build.</p>
@@ -2391,6 +2400,7 @@ cd Frameworks</code></pre>
 <li><span class="ui">Keep a copy and save</span> first copies the current file next to it, then saves. The copy is named after the old schema, for example <code>smith.v11.bak</code>. If that name is taken by different content, <code>smith.v11-2.bak</code> is used, up to 99.</li>
 <li><span class="ui">Cancel</span> leaves the file as it was. Your changes stay open and unsaved.</li>
 </ul>
+<p>A document that holds nothing yet, such as a new one, is not asked about: its first edit writes the newer format with no copy.</p>
 <div class="admonition warning"><p class="title">Warning</p><p>Older versions of Frameworks may not open the upgraded file. To go back, rename the <code>.bak</code> copy to <code>.fwdoc</code>. It contains the document as it was before the save.</p></div>
 
 <h2 id="p-files--projects">Projects<a class="anchor" href="#p-files--projects">¶</a></h2>
@@ -3072,7 +3082,7 @@ cd Frameworks</code></pre>
 </tbody></table></div>
 <ul>
 <li>A name has 1 to 80 characters, no leading or trailing spaces, and must differ from the others in the document regardless of letter case.</li>
-<li>A document holds at most 64 graphs and always keeps at least one.</li>
+<li>A document holds at most 4096 graphs, one for each declaration, and always keeps at least one.</li>
 <li>Deleting a function's graph deletes the function and its calls, after showing what is affected. A macro's graph cannot be deleted this way; delete the macro. A graph that holds collapsed graphs must have them expanded first.</li>
 </ul>
 <h3 id="p-organizing--graph-settings">Graph settings<a class="anchor" href="#p-organizing--graph-settings">¶</a></h3>
@@ -3364,6 +3374,7 @@ cd Frameworks</code></pre>
 <li>Objects of classes that descend from the engine class <code>RefCounted</code> (resources, for example) live as long as something holds them.</li>
 <li>Other objects, nodes included, are not kept alive by a reference. The reference is checked when it is used.</li>
 <li>Use <code>weak&lt;C&gt;</code> when you want a reference that never keeps the object alive.</li>
+<li>A <code>weak&lt;C&gt;</code> output wires into an object input of <code>C</code> or of a class it inherits, and an object output wires into a <code>weak</code> input, with no node in between.</li>
 </ul>
 <p>A loop of strong references between counted objects is reported as the warning <code>FW0045</code>.</p>
 <div class="table-wrap"><table><thead><tr><th>Node</th><th>What it does</th></tr></thead><tbody>
@@ -3957,8 +3968,8 @@ cd Frameworks</code></pre>
 
 <h2 id="p-structs-classes--limits">Limits<a class="anchor" href="#p-structs-classes--limits">¶</a></h2>
 <div class="admonition limit"><p class="title">Limits</p><ul>
-<li>At most 32 fields in a structure; 64 cases in an enumeration.</li>
-<li>At most 4096 declarations and 64 graphs per document; 256 documents per program.</li>
+<li>At most 256 fields in a structure, which is also the most columns a table has; 64 cases in an enumeration. A table has at most 4096 rows. A structure's <em>Make</em> node shows one input for each field, and <em>Break</em> one output.</li>
+<li>At most 4096 declarations and 4096 graphs per document; 256 documents per program.</li>
 <li>Classes written in scripting languages, and engine classes that load or run scripts, cannot be used (<code>FC0022</code>).</li>
 </ul></div>
 <div class="admonition seealso"><p class="title">See also</p><p><a href="#p-types">Types, values and conversions</a>, <a href="#p-functions">Functions, macros and signals</a>, <a href="#p-engine">Working with the engine</a>.</p></div>
@@ -4121,10 +4132,11 @@ cd Frameworks</code></pre>
 <tr><td>A type of that member cannot be stated here. Refresh the project catalog.</td><td>See <a href="#p-engine">Working with the engine</a>.</td></tr>
 <tr><td>A graph name must contain 1–80 characters.</td><td></td></tr>
 <tr><td>Another graph in this document already has that name.</td><td></td></tr>
-<tr><td>A document holds at most 64 graphs.</td><td></td></tr>
+<tr><td>A document holds at most 4096 graphs.</td><td></td></tr>
 <tr><td>A document keeps at least one graph. Close the document instead.</td><td></td></tr>
 <tr><td>The document exceeds 4096 declarations.</td><td></td></tr>
-<tr><td>A signature side or a structure holds at most 32 parameters or fields.</td><td></td></tr>
+<tr><td>A signature side holds at most 32 parameters.</td><td>Group related values in a structure.</td></tr>
+<tr><td>A structure holds at most 256 fields.</td><td>Split the row into several tables with the same row names.</td></tr>
 <tr><td>An enumeration holds at most 64 cases.</td><td></td></tr>
 <tr><td>A class can only start a variable it inherits, with a value of its type.</td><td>See <a href="#p-structs-classes--inheritance">Inheritance</a>.</td></tr>
 </tbody></table></div>
@@ -4249,7 +4261,8 @@ cd Frameworks</code></pre>
 <h2 id="p-flow--sequence">Order: Sequence and Merge<a class="anchor" href="#p-flow--sequence">¶</a></h2>
 <h3 id="p-flow--sequence-node">Sequence<a class="anchor" href="#p-flow--sequence-node">¶</a></h3>
 <p><span class="ui">Sequence</span> runs <code>Then 0</code>, then <code>Then 1</code>, and so on: each output starts only when everything after the previous one has ended. It has 2 to 32 outputs (Inspector <span class="ui">Outputs</span>).</p>
-<div class="admonition important"><p class="title">A wait holds the rest back</p><p>If something in <code>Then 0</code> waits, <code>Then 1</code> does not start until that wait is over. To start work without waiting for it, emit a signal and let a handler do it.</p></div>
+<div class="admonition important"><p class="title">A wait holds the rest back, except in an ability graph</p><p>If something in <code>Then 0</code> waits, <code>Then 1</code> does not start until that wait is over. To start work without waiting for it, emit a signal and let a handler do it.</p>
+<p>In an ability graph, as in Blueprint, an output that waits does not hold back the ones after it: they run at once, and when the wait ends only that output's own path goes on. A Sequence inside a function that waits cannot do this and is refused (<code>FC0040</code>) unless the wait is in its last output.</p></div>
 <h3 id="p-flow--merge">Merge<a class="anchor" href="#p-flow--merge">¶</a></h3>
 <p><span class="ui">Merge</span> has two execution inputs, <code>A</code> and <code>B</code>, and continues when execution arrives through either. It does not wait for both.</p>
 
@@ -4561,12 +4574,14 @@ cd Frameworks</code></pre>
 <div class="table-wrap"><table><thead><tr><th>Node</th><th>Inputs</th><th>Outputs</th></tr></thead><tbody>
 <tr><td><span class="ui">Save · &lt;Structure&gt;</span></td><td>Value, File</td><td>Exec, Failed</td></tr>
 <tr><td><span class="ui">Load · &lt;Structure&gt;</span></td><td>File</td><td>Exec, Missing, Damaged, Other version, Value, Version</td></tr>
+<tr><td><span class="ui">Delete Save</span></td><td>File</td><td>Exec, Failed, Existed</td></tr>
 </tbody></table></div>
 <ul>
 <li><code>File</code> must start with <code>user://</code> and stay inside that folder. On Windows, names Windows does not allow are refused; on Linux, a name with a control character or the name <code>.frameworks-save</code> is refused. A bad path is an <code>OutsidePlace</code> fault.</li>
 <li>Writing is safe: the new file replaces the old one in one step, and the previous one is kept in a private <code>.frameworks-save</code> folder. A file holding a different structure, or written by a later version, is not overwritten: <code>Failed</code> runs and a warning says the save did not complete.</li>
+<li><span class="ui">Delete Save</span> removes the save with every copy kept of it, whatever it holds. The next Load takes <span class="ui">Missing</span>, also after a crash in the middle. <span class="ui">Existed</span> is off when there was nothing to delete. Removing the file with <code>FileAccess</code> or <code>DirAccess</code> is not the same: the kept copy stays and Load gives it back.</li>
 <li>Files are limited to 64 MiB and 64 levels of nesting.</li>
-<li>Load changes nothing when the file is missing, damaged or from a later version. When reading an older version, fields are matched by identity (renaming a field keeps its data) and new fields get their starting values. <code>Version</code> says which version wrote the file.</li>
+<li>Load changes nothing when the file is missing, damaged or from a later version; a damaged file does not fall back to the copy kept of the one it replaced. When reading an older version, fields are matched by identity (renaming a field keeps its data) and new fields get their starting values. <code>Version</code> says which version wrote the file.</li>
 </ul>
 <p>Saving does not store pending waits or the scene tree; save the data you need and rebuild from it.</p>
 
@@ -4701,7 +4716,7 @@ cd Frameworks</code></pre>
 </ul></div>
 
 <h2 id="p-animation--what">What a state machine is<a class="anchor" href="#p-animation--what">¶</a></h2>
-<p>Animation clips (walk, idle, attack) are authored in Godot, in an <code>AnimationPlayer</code> node. A state machine does not draw or edit clips. It only holds their names and the rules for choosing between them.</p>
+<p>Animation clips (walk, idle, attack) are kept in an <code>AnimationPlayer</code> node, authored in Godot or keyed in the <a href="#p-scenes">Scene panel</a>. A state machine does not draw or edit clips. It only holds their names and the rules for choosing between them.</p>
 <dl class="def">
 <dt>State</dt><dd>One situation of the object, such as <em>Idle</em> or <em>Run</em>. Each state plays one clip or a blend of several.</dd>
 <dt>Entry state</dt><dd>The state the machine starts in.</dd>
@@ -5215,7 +5230,14 @@ cd Frameworks</code></pre>
 <h3 id="p-scenes--rename">Rename<a class="anchor" href="#p-scenes--rename">¶</a></h3>
 <p>Type in <span class="ui">Name</span> and click <span class="ui">Rename</span> (not available for the root). The node path is shown beside it.</p>
 <h3 id="p-scenes--add">Add a child or an instance<a class="anchor" href="#p-scenes--add">¶</a></h3>
-<p>Under <span class="ui">Add a child</span>: write the class in <span class="ui">Class, such as Node2D</span>, optionally a name in <span class="ui">Name (optional)</span>, then <span class="ui">Add node</span>. <span class="ui">Instance a scene…</span> lists the other scenes of the project (<code>The project has no other scene</code> if none).</p>
+<p>Under <span class="ui">Add a child</span>: write the class in <span class="ui">Class, such as Node2D</span>, optionally a name in <span class="ui">Name (optional)</span>, then <span class="ui">Add node</span>. <span class="ui">Instance a scene…</span> lists the other scenes of the project and its imported models (<code>The project has no other scene</code> if none).</p>
+<h3 id="p-scenes--kind">Change the type, make local, bake navigation<a class="anchor" href="#p-scenes--kind">¶</a></h3>
+<p>Each of these is staged like any other edit, so <span class="ui">Preview</span> shows what it would do before <span class="ui">Apply</span> writes it.</p>
+<ul>
+<li><strong>Type:</strong> write a class in <span class="ui">New type</span> and press <span class="ui">Change type</span>. The node keeps its name, place, children, groups, connections and every property the new class takes; the preview lists what would not carry over. Use it instead of deleting the node and adding another, which loses all of these. It is not offered on an inherited node.</li>
+<li><strong>Instance:</strong> <span class="ui">Make local</span>, on an instanced node, makes its nodes part of this scene. For an imported model the meshes, materials, textures, sounds and animation libraries are kept inside the scene, which then names none of those files.</li>
+<li><strong>Navigation:</strong> on a <code>NavigationRegion3D</code> or <code>NavigationRegion2D</code>, <span class="ui">Bake NavigationMesh</span> or <span class="ui">Bake NavigationPolygon</span> bakes from the nodes of the scene and keeps the mesh inside the scene, with no file of its own. No code of the game runs for it.</li>
+</ul>
 <h3 id="p-scenes--transform">Transform<a class="anchor" href="#p-scenes--transform">¶</a></h3>
 <p>Choose 2D or 3D under <span class="ui">Transform</span>. An empty field <em>stays as it is</em>.</p>
 <div class="table-wrap"><table><thead><tr><th>2D</th><th>3D</th></tr></thead><tbody>
@@ -5245,6 +5267,10 @@ cd Frameworks</code></pre>
 <tr><td>Other</td><td><code>This kind of value is not typed here; it can be reset.</code></td></tr>
 </tbody></table></div>
 
+<p><strong>Animation clips.</strong> With an <code>AnimationPlayer</code> selected, <span class="ui">Clips</span> stages changes to the clips the scene keeps. <span class="ui">Copy clips</span> takes every clip of another player. <span class="ui">Rename clip</span> also moves what names the clip: autoplay, blend times, the clip that follows it, <code>AnimationTree</code> nodes and playback tracks. <span class="ui">Key the clip</span> writes it: with <span class="ui">Replace the clip</span> the tracks listed become the whole clip; with <span class="ui">Keep other tracks</span> they replace or join the tracks of a clip that exists, so an imported clip can gain one, and an empty length keeps its length. A track moves a property or a bone, or calls a method of a node at given times. Add each with <span class="ui">Add track</span>, then press <span class="ui">Key clip</span>. There is no timeline or curve editor.</p>
+<p><span class="ui">New inherited scene…</span>, offered while no edit is staged, writes a new scene that inherits the chosen one. <span class="ui">Undo</span> deletes that file only while it is as it was made and no file or open document names it; otherwise it is left and the window says why.</p>
+<p><span class="ui">Clear inheritance</span>, on the root of an inherited scene, stages its detachment: once applied the scene holds its own nodes, with their groups, connections and what it overrode, instances stay instances, and the scene it came from is no longer named or changed. <span class="ui">Preview</span>, <span class="ui">Apply</span> and <span class="ui">Undo</span> work as for any staged edit.</p>
+
 <h2 id="p-scenes--apply">Staged edits, preview and apply<a class="anchor" href="#p-scenes--apply">¶</a></h2>
 <p>Your changes are collected as <em>staged edits</em>. The list says <code>None. The scene is written only when you apply.</code> when empty, and numbers each change.</p>
 <div class="flow"><span>Stage edits</span><i>→</i><span>Preview</span><i>→</i><span>Read the differences</span><i>→</i><span>Apply</span></div>
@@ -5254,7 +5280,7 @@ cd Frameworks</code></pre>
 <li>Read the proposal, titled <span class="ui">Compose &lt;scene&gt;</span>: lines <code>node · property: before → after</code>, file moves <code>res://a → res://b</code> and <code>Files that change: …</code>.</li>
 <li>Click <span class="ui">Apply</span> (enabled only after a preview that changes something). <code>Applying…</code>, then <code>The scene was changed · Undo restores what was there</code>.</li>
 </ol>
-<p>The copy loads your installed game library, so publish first (see <a href="#p-build-run">Build and run</a>) to use your own classes. Scenes under <code>addons/</code> or <code>frameworks/</code> can be read but not changed.</p>
+<p>The copy loads the game library you built last, so your own classes can be placed as soon as the game is built (see <a href="#p-build-run">Build and run</a>); publish or run the game before the game itself needs them. Scenes under <code>addons/</code> or <code>frameworks/</code> can be read but not changed.</p>
 
 <h2 id="p-scenes--pickers">Use scenes and resources in graphs<a class="anchor" href="#p-scenes--pickers">¶</a></h2>
 <p>To make a graph refer to a file of the project, or to a node inside a scene, use these pickers. They read the project and change nothing in it.</p>
@@ -5269,6 +5295,7 @@ cd Frameworks</code></pre>
 <li>Click a scene to open it, then choose <span class="ui">Use the scene</span> (places the scene as a value), <span class="ui">New class for its root</span> (adds a class named after the file that extends the root's class; the status says <code>Class added · in Godot, change the type of the root node to it</code>), or click a node (<span class="ui">The scene itself</span> or a child) to place its path wired to a <span class="ui">Get Node</span> node.</li>
 <li>Close with <span class="ui">Close</span>.</li>
 </ol>
+<p><span class="ui">Delete files…</span> in these windows removes asset files that nothing uses. It opens <span class="ui">Delete asset files</span>, which lists the files no file of the project names (<span class="ui">Show every asset file</span> lists all of them). Tick files and press <span class="ui">Delete…</span>: if a scene, resource, setting, document or module names one, the window says which and nothing is deleted; otherwise it lists everything that goes, sidecars included, and <span class="ui">Delete</span> removes them and keeps a copy of each in the folder of the editor. It is also refused while an open document refers to one of them. A path a program puts together while it runs cannot be seen.</p>
 <p>You can also drag a file from Godot's file system, or from any folder, onto the window: the graph in front refers to it. It must be inside the project (<code>Only a file of the project can be referred to</code>).</p>
 <p>Other messages: <code>Reading the project…</code>, <code>The project has none.</code>, <code>cannot be read</code>, <code>What this node is could not be read</code>, <code>Nothing known here is of that class · open the document that declares it, or sync the project catalog</code>, <code>The project holds nothing a graph can refer to under that name</code>, <code>The build is being activated · try again in a moment</code>. See <a href="#p-engine">The engine from a graph</a>.</p>
 
@@ -5331,7 +5358,7 @@ cd Frameworks</code></pre>
 </tbody></table></div>
 
 <h2 id="p-scenes--limits">Limits<a class="anchor" href="#p-scenes--limits">¶</a></h2>
-<div class="admonition limit"><p class="title">Limits</p><p>There is no spatial or 2D scene viewport: scenes are composed as a tree with their transforms, and animation clips are authored in Godot. Only <code>.tscn</code> scenes are offered. A node inside an instanced scene is changed by composing that scene.</p></div>
+<div class="admonition limit"><p class="title">Limits</p><p>There is no spatial or 2D scene viewport: scenes are composed as a tree with their transforms. Animation clips are keyed track by track here or authored in Godot; there is no timeline or curve editor. Only <code>.tscn</code> scenes are composed, though an imported model can be instanced. A node inside an instanced scene is changed by composing that scene.</p></div>
 <div class="admonition seealso"><p class="title">See also</p><p><a href="#p-resource-tools">Editor tools</a>, <a href="#p-engine">The engine from a graph</a>, <a href="#p-widgets">The widget designer</a>.</p></div>
 
 <nav class="prevnext"><a class="prev" href="#p-widgets">← The widget (interface) designer</a><a class="next" href="#p-tables-timelines">Data tables and timelines →</a></nav>
@@ -5892,7 +5919,7 @@ Potion,25,true
 <dt>Run-time fault</dt><dd>Something that went wrong while the game was running, such as a division by zero.</dd>
 <dt>Environment finding</dt><dd>Something your computer lacks to build at all, such as Rust or the C++ build tools (on Linux, the C compiler and linker). See <a href="#p-troubleshooting--environment">Troubleshooting</a>.</dd>
 </dl>
-<div class="admonition note"><p class="title">Note</p><p>An incomplete program is valid to edit and to save. Errors only matter when you compile: <strong>any finding of severity Error stops compilation.</strong> Warnings do not. Borrowed types, macros and tables are <a href="#p-structs-classes--imports">taken again by themselves</a> unless that would remove work of yours.</p></div>
+<div class="admonition note"><p class="title">Note</p><p>An incomplete program is valid to edit and to save. Errors only matter when you compile: <strong>any finding of severity Error stops compilation.</strong> Warnings do not. Borrowed types, macros and tables are <a href="#p-structs-classes--imports">taken again by themselves</a> unless that would remove work of yours. Removing a column where it is declared also removes it from the documents that borrow the table, and a build warns of a file that still holds one.</p></div>
 <div class="table-wrap"><table><thead><tr><th>Message</th><th>When it appears</th><th>Where</th></tr></thead><tbody>
 <tr><td>Findings (<code>FW</code>)</td><td>As you edit, without compiling</td><td><span class="ui">Diagnostics</span> panel</td></tr>
 <tr><td>Refusals and compiler warnings (<code>FC</code>, <code>FW</code>)</td><td><span class="ui">Compile</span>, <span class="ui">Build</span>, <span class="ui">Run</span></td><td><span class="ui">Output</span> panel and node marks</td></tr>
@@ -7396,7 +7423,7 @@ base 100, Add 20, Multiply 1.5, Divide 2  ->  ((100 + 20) * 1.5) / 2 = 90</code>
 <tr><td><a href="#p-ref-gas-classes--CueNotify"><code>CueNotify</code></a>, <a href="#p-ref-gas-classes--CueEffectSet"><code>CueEffectSet</code></a>, <a href="#p-ref-gas-classes--CuePlacement"><code>CuePlacement</code></a></td><td>Show and hear what happens: sounds, particles, decals, camera shake, haptics.</td></tr>
 <tr><td><a href="#p-ref-gas-classes--TargetReticle3D"><code>TargetReticle3D</code></a>, <a href="#p-ref-gas-classes--TargetReticle2D"><code>TargetReticle2D</code></a></td><td>Mark where an aim falls.</td></tr>
 <tr><td><a href="#p-ref-gas-classes--GasOverlay"><code>GasOverlay</code></a></td><td>Show one character's state on screen while you test.</td></tr>
-<tr><td><a href="#p-ref-gas-classes--GasNotice"><code>GasNotice</code></a>, <a href="#p-ref-gas-classes--GasGrant"><code>GasGrant</code></a>, <a href="#p-ref-gas-classes--CueArgs"><code>CueArgs</code></a></td><td>Values that signals and methods hand to you.</td></tr>
+<tr><td><a href="#p-ref-gas-classes--GasNotice"><code>GasNotice</code></a>, <a href="#p-ref-gas-classes--GasGrant"><code>GasGrant</code></a>, <a href="#p-ref-gas-classes--GasSpec"><code>GasSpec</code></a>, <a href="#p-ref-gas-classes--CueArgs"><code>CueArgs</code></a></td><td>Values that signals and methods hand to you.</td></tr>
 </tbody></table></div>
 <p>The full list with every member is in the <a href="#p-ref-gas-classes">class reference</a>.</p>
 
@@ -7472,6 +7499,7 @@ base 100, Add 20, Multiply 1.5, Divide 2  ->  ((100 + 20) * 1.5) / 2 = 90</code>
 <tr><td>Read a value</td><td><code>get_attribute("Health")</code> (with modifiers) or <code>get_base_attribute("Health")</code></td></tr>
 <tr><td>Set a value outside any effect</td><td><code>set_base_attribute("Health", 100)</code></td></tr>
 <tr><td>Damage or buff</td><td><code>apply_effect("Burn", 1.0)</code> on yourself, <code>apply_effect_to(target, "Burn", 1.0)</code> on someone else</td></tr>
+<tr><td>A hit that lands later</td><td><code>make_effect_spec("Burn", 1.0)</code> at the release, <code>apply_effect_spec(spec)</code> on the one hit</td></tr>
 <tr><td>Stop an effect</td><td><code>remove_effect("Burn")</code> returns how many were removed</td></tr>
 <tr><td>Teach and use an ability</td><td><code>grant_ability("Rally")</code>, then <code>try_activate_ability("Rally")</code></td></tr>
 <tr><td>Show or shorten a cooldown</td><td><code>cooldown_remaining("Rally")</code> and <code>cooldown_turns("Rally")</code>; <code>reduce_cooldown("Rally", 2.0)</code>, <code>reset_cooldown("Rally")</code></td></tr>
@@ -7562,6 +7590,7 @@ base 100, Add 20, Multiply 1.5, Divide 2  ->  ((100 + 20) * 1.5) / 2 = 90</code>
 <p>Your turn manager calls <code>advance_turn</code> (default 1 turn) on each component. Frames never spend turns.</p>
 <h3 id="p-gas-graphs--save">Saving<a class="anchor" href="#p-gas-graphs--save">¶</a></h3>
 <p><code>save_state</code> returns a <code>PackedByteArray</code> you keep with your save game; <code>load_state</code> puts it back in place of everything the entity holds. What worn items grant is left out, so save the <code>ItemBag</code> too (<code>save_bytes</code>) and load the state <b>first</b>, then the bag. An empty array means it was not saved (the reason is in the error list).</p>
+<p>Chance can repeat too. Every <code>Roll</code> of an execution and every <code>Chance</code> of an effect draws from one stream for the whole game, different in every run. Keep <code>get_random_state</code> (one integer, the same from every component) in your save game and give it back with <code>set_random_state</code> after loading the entities: the same actions then roll the same. For a new game, <code>set_random_state</code> with any number is its seed. The random nodes of graphs are the engine's and are not part of this stream.</p>
 <h3 id="p-gas-graphs--net">Network<a class="anchor" href="#p-gas-graphs--net">¶</a></h3>
 <ol class="steps">
 <li>On the server, call <code>host_network(port)</code>; on the client <code>join_network(address, port)</code>.</li>
@@ -7724,6 +7753,7 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <li>Columns that point to another row, such as <code>Effect</code> in a <code>Change</code> row, hold that row's <strong>name as text</strong>. When you rename one row, the cells that name it are renamed with it, in the same undo step. When several rows are replaced at once, the cells are left alone: update the text yourself, or the compiler reports that the name is not in the table. The names written on the pins of ability nodes follow their row too; a name that comes from a constant or a tunnel, or from a literal that other nodes also read, refuses the whole rename.</li>
 <li>In the game, many things are numbered by <strong>row order</strong>: items, slots, tags, abilities and quests from 0, attributes from 1. Dialogues and state trees show these numbers, but keep the <strong>name</strong> of each row they use.</li>
 <li>When you rename, move or add rows, dialogues and state trees keep naming the same row. Deleting a row that one of the same document names is refused with <span class="ui">A dialogue or a state tree names a row that would be taken out. Change it there first.</span> A row that only another document names can be deleted, and the build then refuses the name.</li>
+<li>A number of a query or a state tree may be a table cell, written <code>@Table.Row.column</code>. A new name of the table, row or column is written into the cells that read it. Removing one that a cell reads is refused, and so is renaming it to a name with a space, a dot, a quote or <code>@</code>.</li>
 <li>A document holds at most one table of each content structure, and each of these tables has its rows in one document of the project only.</li>
 </ul>
 
@@ -7862,11 +7892,11 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <tr><td><code>Caller_Damage_Bonus</code></td><td>The number the caller brings under the tag <code>Damage.Bonus</code> (<code>_</code> for each dot); the default of the input when none is brought.</td></tr>
 </tbody></table></div>
 <ul>
-<li>The function runs inside the gameplay world: it reaches no object and cannot wait. Use no random numbers.</li>
+<li>The function runs inside the gameplay world: it reaches no object and cannot wait. Its only random numbers are the inputs <code>Roll</code> and <code>Roll_&lt;word&gt;</code> of an execution, from 0 to 1, which a <a href="#p-gas-graphs--save">saved game</a> can repeat.</li>
 <li>A lasting effect without <code>Period</code> takes its <code>Calculation</code> when applied and does not follow later changes.</li>
 <li>A fault in a calculation, such as a division by zero, refuses the application and changes nothing. A fault in an execution writes nothing and is reported.</li>
 <li>Renaming the function renames its cells in every document of the project. Renaming an attribute or a tag renames the inputs and outputs named after it; a rename they cannot follow is refused whole.</li>
-<li>Other kinds of change (multiply, override), conditional effects and reading tags need Rust.</li>
+<li>A <code>Change</code> row adds, multiplies, divides or overrides, as its <code>Operation</code> says. An execution also reads tags, with inputs named <code>SourceTag_&lt;Tag&gt;</code> and <code>TargetTag_&lt;Tag&gt;</code> (1 or 0), and applies an effect to the target on its own condition, with an output named <code>Apply_&lt;Effect&gt;</code> that is not 0.</li>
 <li>Write Game Content refuses tables that fill these columns.</li>
 </ul>
 
@@ -7879,7 +7909,9 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <tr><td><code>Target</code></td><td>whole number</td><td>0</td><td>0 its owner, 1 the target of the activating event.</td></tr>
 <tr><td><code>Cost</code></td><td>text</td><td>empty</td><td>Attribute it spends.</td></tr>
 <tr><td><code>CostAmount</code></td><td>number</td><td>0</td><td>How much it spends.</td></tr>
+<tr><td><code>CostByLevel</code></td><td>list of numbers</td><td>empty</td><td>How much it spends at each level of the grant, the first entry for level 1. <code>CostAmount</code> stays 0.</td></tr>
 <tr><td><code>Cooldown</code></td><td>number</td><td>0</td><td>Seconds. Use either this or <code>CooldownTurns</code>.</td></tr>
+<tr><td><code>CooldownByLevel</code></td><td>list of numbers</td><td>empty</td><td>Seconds at each level of the grant, the first entry for level 1, each above 0. <code>Cooldown</code> and <code>CooldownTurns</code> stay 0.</td></tr>
 <tr><td><code>CooldownTurns</code></td><td>whole number</td><td>0</td><td>Turns.</td></tr>
 <tr><td><code>CooldownTag</code></td><td>text</td><td>empty</td><td>Required when there is a cooldown.</td></tr>
 <tr><td><code>Cue</code></td><td>text</td><td>empty</td><td>Cue tag names separated by commas.</td></tr>
@@ -7889,7 +7921,9 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <tr><td><code>Activation</code></td><td>whole number</td><td>0</td><td>0 on request, 1 when granted, 2 passive (needs a <code>Graph</code>). 1 and 2 take no <code>Target</code> and no <code>Triggers</code>.</td></tr>
 <tr><td><code>NetExecution</code></td><td>whole number</td><td>0</td><td>0 local only, 1 local predicted, 2 server initiated, 3 server only. See <a href="#p-gas-cues-targeting--exec-policy">Execution policy</a>.</td></tr>
 </tbody></table></div>
-<p>A table made before the last four columns keeps working. To use one, add the field with that name and type to the <code>Ability</code> structure (<code>Graph</code> has its own button).</p>
+<p>A table made before the last four columns, or before the two lists by level, keeps working. To use one, add the field with that name and type to the <code>Ability</code> structure, or press <span class="ui">+  Missing columns</span> on the table (<code>Graph</code> has its own button).</p>
+<p><strong>A spell with ranks is one row.</strong> Write a list such as <code>[8, 12, 16]</code> in <code>CostByLevel</code> or <code>CooldownByLevel</code> and the level of the grant picks the entry; a level past the last one holds it, and one between two entries lies between them. To grant at a level, name the ability in an <code>EffectGrant</code> row and apply that effect with the level (<code>apply_effect("LearnBolt", 2)</code>); <code>grant_ability</code>, kits and rewards grant level 1. To raise a rank, remove the effect and apply it at the higher level: a cooldown that is running stays. <code>get_ability_level("Bolt")</code> reads the rank back (0 when the entity does not have the spell), so no attribute or field of your own has to hold it.</p>
+<p><strong>A hit that arrives later.</strong> <code>apply_effect_to</code> reads the caster when it is called, so a projectile that calls it on impact reads the caster's values of that moment. To keep the values of the release, call <code>make_effect_spec</code> when you release, give the spec to the node that flies, and call <code>apply_effect_spec</code> on each target it hits.</p>
 <p>Nothing grants a table ability by itself. Grant it through a <a href="#p-inventory--kits">kit</a> or a <a href="#p-quests--rewards">reward</a>, or from a graph or from Godot (see <a href="#p-gas-graphs">Using GAS_Core from Godot and graphs</a>). For abilities with logic of their own, see <a href="#p-gas-graphs--ability-graphs">Ability graphs</a> and <a href="#p-gas-effects-abilities">Effects and abilities</a>.</p>
 
 <h2 id="p-content--build">How content reaches your game<a class="anchor" href="#p-content--build">¶</a></h2>
@@ -7956,6 +7990,7 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <tr><td><span class="ui">An instant effect does not stay, so it cannot grant, give immunity or block abilities.</span></td><td>Give the effect a lasting <code>Policy</code>.</td></tr>
 <tr><td><span class="ui">An ability has a tag that is not in the table of tags.</span></td><td>Add the tag or fix <code>Tags</code>.</td></tr>
 <tr><td><span class="ui">An ability needs a name.</span> / <span class="ui">An ability applies an effect that is not in the table of effects.</span></td><td>Name the row and its effect.</td></tr>
+<tr><td><span class="ui">A row of the table Ability and a row of the table Effect have the same name, and effects and abilities share one set of names: rename one of the two.</span></td><td>Rename the row in <code>Ability</code> or in <code>Effect</code>, such as <code>Heal</code> and <code>HealAmount</code>.</td></tr>
 <tr><td><span class="ui">Target of an ability is 0 (its owner) or 1 (the target of the event).</span></td><td>Use 0 or 1.</td></tr>
 <tr><td><span class="ui">An ability costs an attribute that is not in the table of attributes.</span> / <span class="ui">An ability plays a cue that is not in the table of tags.</span></td><td>Fix the name.</td></tr>
 <tr><td><span class="ui">The cooldown of an ability is zero or a number of seconds.</span> / <span class="ui">The cooldown of an ability in turns is zero or a whole number of turns.</span> / <span class="ui">An ability cools down in seconds (Cooldown) or in turns (CooldownTurns), not both.</span> / <span class="ui">The cooldown of an ability needs a tag that is in the table of tags.</span></td><td>Set one cooldown kind and a cooldown tag.</td></tr>
@@ -8586,6 +8621,7 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <tr><td><span class="ui">Match</span></td><td><span class="ui">all</span> (default): the actor holds every listed tag. <span class="ui">any</span>: at least one. <span class="ui">none</span>: none of them. Applies to the top level of <span class="ui">Needs tags</span>; a group counts as one of its entries.</td></tr>
 <tr><td><span class="ui">Also needs</span></td><td><span class="ui">always</span> (default), <span class="ui">item</span>, <span class="ui">quest</span> or <span class="ui">attribute</span>. See below.</td></tr>
 <tr><td><span class="ui">Needs variable</span></td><td>A variable of the tree that must hold at least <span class="ui">At least</span> (a set flag, and a named actor, count as 1). Shown when the tree has a variable that is not a place.</td></tr>
+<tr><td><span class="ui">+  Condition</span></td><td>Adds up to 8 further conditions on the tree's variables: <span class="ui">Compares variable</span>, <span class="ui">Is</span> (<span class="ui">at least</span>, <span class="ui">more than</span>, <span class="ui">at most</span>, <span class="ui">less than</span>, <span class="ui">equal to</span> or <span class="ui">other than</span>) and a <span class="ui">Number or @cell</span>. From the second on, <span class="ui">Join</span> chooses <span class="ui">and</span> or <span class="ui">or</span>; they are applied in the order written. <span class="ui">Delete condition</span> removes one.</td></tr>
 </tbody></table></div>
 <div class="table-wrap"><table><thead><tr><th>Also needs</th><th>Fields</th><th>Holds when</th></tr></thead><tbody>
 <tr><td><span class="ui">item</span></td><td><span class="ui">Item</span>, <span class="ui">At least</span></td><td>The actor's bag holds at least that many units of the item.</td></tr>
@@ -8606,14 +8642,34 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <h2 id="p-state-trees--tasks">Tasks<a class="anchor" href="#p-state-trees--tasks">¶</a></h2>
 <p>Add tasks with the buttons under the selected state. A state holds up to 8 tasks, and the tasks of one active path together may not exceed 16. Tasks run in the order listed, from the root down to the leaf. A task that has ended is not run again until the state is entered again.</p>
 <div class="table-wrap"><table><thead><tr><th>Button</th><th>Fields</th><th>What it does and when it ends</th></tr></thead><tbody>
-<tr><td><span class="ui">+  Game task</span></td><td><span class="ui">Task of the game</span> (default <code>Task</code>)</td><td>Asks your own code to do something. The runner emits <code>task_started(name)</code>; it runs until you call <code>complete_task(name, succeeded)</code>.</td></tr>
+<tr><td><span class="ui">+  Game task</span></td><td><span class="ui">Task of the game</span> (default <code>Task</code>)</td><td>Asks your own code to do something. The runner emits <code>task_started(name)</code>; it runs until you call <code>complete_task(name, succeeded)</code>. Under <span class="ui">Values: numbers or @cells</span>, separated by commas, it may be told up to 4 numbers or table cells, which your code reads with <code>task_numbers(name)</code> while the task waits. Tasks of one name that wait together keep their own values and can be finished one by one (<code>finish_task</code>, <code>announced_task</code>, <code>waiting_tasks</code>).</td></tr>
 <tr><td><span class="ui">+  Wait</span></td><td><span class="ui">Wait, in seconds</span> (default 1)</td><td>Succeeds once the state has been active that many seconds.</td></tr>
 <tr><td><span class="ui">+  Action</span></td><td><span class="ui">Action</span>, a row picked by name, and more for some actions</td><td>Asks a gameplay system for one thing, once. Succeeds if it is done, fails if it is refused.</td></tr>
 <tr><td><span class="ui">+  Dialogue</span></td><td><span class="ui">Runs dialogue</span></td><td>Starts a <a href="#p-dialogues">dialogue</a> on the runner's dialogue runner. Succeeds when it ends; fails if it cannot start. Leaving the state cancels its dialogue.</td></tr>
-<tr><td><span class="ui">+  Query</span></td><td><span class="ui">Runs query</span>, <span class="ui">Writes place into</span></td><td>Runs a <a href="#p-queries">spatial query</a>. Succeeds when it finds at least one place; the best one can be written into a place variable. Leaving the state cancels it. <span class="ui">Writes place into</span> appears when the tree has a place variable.</td></tr>
+<tr><td><span class="ui">+  Query</span></td><td><span class="ui">Runs query</span>, <span class="ui">Writes found into</span>, <span class="ui">Asks again</span></td><td>Runs a <a href="#p-queries">spatial query</a>. Succeeds when it finds at least one place; the best one can be written into a place variable. Leaving the state cancels it. <span class="ui">Writes found into</span> appears when the tree has a place variable. With <span class="ui">Asks again</span> checked it <a href="#p-state-trees--watching">keeps looking</a> instead of ending.</td></tr>
 <tr><td><span class="ui">+  Set variable</span></td><td><span class="ui">Variable</span>, <span class="ui">How</span> (<span class="ui">set</span> or <span class="ui">add</span>), <span class="ui">Value</span></td><td>Writes a flag or number variable once and succeeds. Enabled when such a variable exists. A flag can only be set to 0 or 1; a whole variable takes whole numbers.</td></tr>
-<tr><td><span class="ui">+  Aim ability</span></td><td><span class="ui">Ability row</span>, <span class="ui">Event tag row</span>, <span class="ui">Target</span></td><td>Activates an ability of this actor on the actor held by an actor variable, once, as a gameplay event carrying that tag. Enabled when an actor variable exists. Fails if no actor is named or the activation is refused.</td></tr>
+<tr><td><span class="ui">+  Aim ability</span></td><td><span class="ui">Ability row</span>, <span class="ui">Event tag row</span>, <span class="ui">Target</span></td><td>Activates an ability of this actor on the actor held by an actor variable, once, as a gameplay event carrying that tag, and <a href="#p-state-trees--casting">lasts as long as the ability</a>: it succeeds when the ability ends and fails when it is cancelled, when no actor is named or when the activation is refused. Enabled when an actor variable exists.</td></tr>
 </tbody></table></div>
+<h3 id="p-state-trees--casting">Waiting for the ability<a class="anchor" href="#p-state-trees--casting">¶</a></h3>
+<p>An <span class="ui">Aim ability</span> task waits for the run it started, so a tree needs no variable or tag of its own to know that the actor is still casting. An ability that ends at once ends the task in the same step.</p>
+<ul>
+<li>The run <strong>ends by itself</strong>: the task succeeds. The run is <strong>cancelled</strong>, by anyone, or the activation is <strong>refused</strong>: the task fails.</li>
+<li><strong>Leaving the state</strong>, stopping the runner or removing it from the scene cancels the run the task started, if that run can be cancelled. A run that cannot be cancelled goes on, and nothing waits for it.</li>
+<li>A <strong>save</strong> keeps the wait. After a restore the task takes up the run of the same ability that came back with the actor's state; if none came back, it fails. Saving in the moment between the run's end and the runner's next tick is refused as busy.</li>
+</ul>
+<h3 id="p-state-trees--watching">A query that keeps looking<a class="anchor" href="#p-state-trees--watching">¶</a></h3>
+<p>Check <span class="ui">Asks again</span> on a query task to give a state its senses. The query runs when the state is entered and then every <span class="ui">Every: seconds or @cell</span> while the state is active. The task never ends by itself, so leave the state with a rule. What each look found is kept in variables of the tree, when you choose them:</p>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Variable</th><th>Holds</th></tr></thead><tbody>
+<tr><td><span class="ui">Writes found into</span></td><td>place or actor</td><td>A place variable keeps the best place, written only when one is found: it stays where it was last seen. An actor variable keeps the actor that place was made around, so the query must make its points around its targets (<code>around</code>); it names none when nothing is found, the actor is gone or the node has no ability system (an error says so). Rust reads it with <code>actor_variable(name)</code>.</td></tr>
+<tr><td><span class="ui">Keeps whether seen in</span></td><td>flag</td><td>Whether the last look found a place.</td></tr>
+<tr><td><span class="ui">Keeps distance in</span></td><td>number</td><td>How far the best place is from the runner's body; very large when none was found.</td></tr>
+<tr><td><span class="ui">Keeps seconds unseen in</span></td><td>number</td><td>Seconds since a look last found a place; very large before the first one does.</td></tr>
+</tbody></table></div>
+<p>The last three start as "nothing seen", whatever their declared value is. A save keeps them, and a look in progress does not stop you saving. An empty target group counts as not seen. Two watches on one active path may not keep the same variable.</p>
+<p>Conditions read these variables like any other. To compare one variable with another, such as the distance with a reach each actor is given, type <code>variable 2</code> (the variable's place in the list, counted from 0) as the value of a condition.</p>
+<h3 id="p-state-trees--distance">How far a place is<a class="anchor" href="#p-state-trees--distance">¶</a></h3>
+<p>A variable of kind <span class="ui">distance</span> says how far the actor is from the place in the variable you choose in <span class="ui">To place</span>, such as a guard's post. It is measured from the runner's body (the nearest <code>Node3D</code> or <code>Node2D</code>) each time a condition compares it, so a condition such as <code>away gt 12</code> leads the actor back when it strays. Your game writes the place with <code>set_place_variable</code>, or a query task writes it.</p>
+<p>It cannot be written and is not saved. While nothing has written the place it is not a number, so no comparison except "not equal" passes. A runner with no body is refused when it starts, and the build refuses a distance to a place that was removed or never chosen.</p>
 <h3 id="p-state-trees--actions">Actions<a class="anchor" href="#p-state-trees--actions">¶</a></h3>
 <div class="table-wrap"><table><thead><tr><th><span class="ui">Action</span></th><th>Row picked</th><th>Effect</th></tr></thead><tbody>
 <tr><td><span class="ui">send</span></td><td>Tag</td><td>Sends a gameplay event with that tag to the actor.</td></tr>
@@ -8684,6 +8740,7 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <tr><td><span class="ui">ratio</span></td><td><span class="ui">Attribute row</span>, <span class="ui">Over row</span></td><td>Read-only: one attribute divided by another, for example health over maximum health.</td></tr>
 <tr><td><span class="ui">items</span></td><td><span class="ui">Item row</span></td><td>Read-only: how many of the item the bag holds.</td></tr>
 <tr><td><span class="ui">ready</span></td><td><span class="ui">Ability row</span></td><td>Read-only: 1 if the actor could activate the ability now, 0 if not. Use it for an ability granted to the actor once.</td></tr>
+<tr><td><span class="ui">distance</span></td><td><span class="ui">To place</span></td><td>Read-only: <a href="#p-state-trees--distance">how far the actor is</a> from the place in a place variable.</td></tr>
 </tbody></table></div>
 <p>Read-only values are asked from the game each time and are never saved. When there is nothing to read them from, they are not a number, and no condition or score accepts them.</p>
 <p>If you delete a variable that something uses, those fields show <span class="ui">Removed variable</span> and the tree does not build until you fix them. Changing a variable's kind removes or clears the settings that only worked with the old kind (scores, needs, set-variable, aim and query targets).</p>
@@ -8747,12 +8804,13 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <li><strong>Actor variables are never saved.</strong> Name them again with <code>set_actor_variable</code> before the next tick.</li>
 <li>Game tasks that were waiting are still waiting. No new <code>task_started</code> is emitted: read <code>pending_tasks()</code>.</li>
 <li>A dialogue task waits for its dialogue but does not restart it. If that dialogue is not running, the task fails.</li>
+<li>An <a href="#p-state-trees--casting">aim task</a> takes up the run of its ability that came back; if none did, it fails. A wait of the replaced run that no restored task takes up is cancelled, as when its state is left.</li>
 <li>Events that waited in the replaced run are reported with <code>event_cancelled</code>.</li>
 </ul>
 <p>When either call does nothing (empty bytes, or <code>false</code>), <code>record_refusal()</code> says why:</p>
 <div class="table-wrap"><table><thead><tr><th>Value</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>""</code></td><td>The last save or restore worked.</td></tr>
-<tr><td><code>"busy"</code></td><td>The tree is acting, a query is still looking, or an event or task answer has not been taken yet. Try again later.</td></tr>
+<tr><td><code>"busy"</code></td><td>The tree is acting, a query task is still looking for its one answer, or an event, task answer or ability end has not been taken yet. Try again later. A <a href="#p-state-trees--watching">query that keeps looking</a> and an ability still running do not make it busy.</td></tr>
 <tr><td><code>"incompatible"</code></td><td>The record was made by a changed tree (or with a different query budget or random mixer). Start a new run if that is acceptable for your game.</td></tr>
 <tr><td><code>"refused"</code></td><td>Anything else: no running tree, damaged bytes, another tree, or the held tags were refused. The live run stays.</td></tr>
 </tbody></table></div>
@@ -8895,6 +8953,7 @@ fn run() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
 <li><a href="#p-queries--order">The order tests run in</a></li>
 <li><a href="#p-queries--keep">What is kept</a></li>
 <li><a href="#p-queries--from-tree">Running from a state tree</a></li>
+<li><a href="#p-queries--alone">Running without a state tree</a></li>
 <li><a href="#p-queries--from-graph">Running from a graph or code</a></li>
 <li><a href="#p-queries--budget">Time budget and scheduling</a></li>
 <li><a href="#p-queries--debug">Seeing what a query saw</a></li>
@@ -8955,6 +9014,7 @@ fn run() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
 <tr><td><span class="ui">Project to navigation</span></td><td>none</td><td>No navigation mesh point is close enough. Otherwise the point is <em>moved</em> onto the mesh (within 0.1 sideways and 10.24 up or down in 3D; within 10 units in 2D).</td><td>No</td></tr>
 </tbody></table></div>
 <p>A range needs <span class="ui">At most</span> greater than <span class="ui">At least</span>, a radius above zero, and weights of zero or more.</p>
+<p>A number of a generator or of a test may be a cell of a <a href="#p-tables-timelines">data table</a>: type <code>@Table.Row.column</code> (a number or whole-number column) in the field, which then shows the cell. The build reads it, so a changed row needs a new build, and it is refused when the cell is missing or holds no number.</p>
 <h3 id="p-queries--scoring">How scores are computed<a class="anchor" href="#p-queries--scoring">¶</a></h3>
 <p>A value in range is mapped to <em>u</em> from 0 (at <span class="ui">At least</span>) to 1 (at <span class="ui">At most</span>), then <span class="ui">Scores</span> shapes it:</p>
 <div class="table-wrap"><table><thead><tr><th><span class="ui">Scores</span></th><th>Value</th><th>Prefers</th></tr></thead><tbody>
@@ -8986,7 +9046,7 @@ fn run() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
 <ol class="steps">
 <li>In the <a href="#p-state-trees--tasks">State Tree tab</a>, select a state and press <span class="ui">+  Query</span>.</li>
 <li>Choose it in <span class="ui">Runs query</span>.</li>
-<li>Optionally add a variable of kind <span class="ui">place</span> and choose it in <span class="ui">Writes place into</span>.</li>
+<li>Optionally add a variable of kind <span class="ui">place</span> (or <span class="ui">actor</span>, for a query made around its targets) and choose it in <span class="ui">Writes found into</span>.</li>
 <li>Add rules: <span class="ui">succeeded</span> (places were found) and <span class="ui">failed</span> (none were, or the query could not look).</li>
 </ol>
 <p>The task succeeds when the answer holds at least one place. The runner keeps the ranked places: read them with <code>query_points("Name")</code>, best first, and the best also goes into the chosen variable. In 2D the third component is zero. Leaving the state cancels a query that has not answered.</p>
@@ -8994,8 +9054,14 @@ fn run() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
                 task  Game task "MoveTo"          (your code walks to place_variable("spot"))
                 rule  failed -> Fight</code></pre>
 
+<h2 id="p-queries--alone">Running without a state tree<a class="anchor" href="#p-queries--alone">¶</a></h2>
+<p>Something with no state tree, such as a spawn director, asks through a <code>QueryRunner</code> node placed below the <code>Node3D</code> or <code>Node2D</code> that is looking. Set <span class="ui">Query name</span> (and <span class="ui">Seed</span>; 0 uses the node's path), call <code>run()</code>, wait for the signal <code>finished(found)</code>, then read <code>points()</code> (best first) or <code>answer()</code>. A graph calls the same methods and connects the same signal; <code>cancel()</code> drops the look.</p>
+<pre><code class="lang-text">// Rust: a one-shot runner that frees itself after `finished`
+let asked = states_godot::QueryRunner::ask(&amp;director, "SpawnRing", seed);
+// in the handler of `finished`: asked.bind().found() (points and scores)</code></pre>
+
 <h2 id="p-queries--from-graph">Running from a graph or code<a class="anchor" href="#p-queries--from-graph">¶</a></h2>
-<p>You can ask any query of the document through a runner whose tree is running, with no query task:</p>
+<p>You can also ask any query of the document through a state tree runner whose tree is running, with no query task:</p>
 <ol class="steps">
 <li>Call <code>request_query("Cover")</code>. It returns <code>false</code> if the tree is not running, the same query is already being asked by hand, or it could not look.</li>
 <li>Wait for the signal <code>query_answered(name, found)</code>.</li>
@@ -9065,6 +9131,8 @@ fn run() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
 <li><a href="#p-rust-modules--example">A combined example</a></li>
 <li><a href="#p-rust-modules--deps">Allowed dependencies</a></li>
 <li><a href="#p-rust-modules--calling">Calling between graphs and Rust</a></li>
+<li><a href="#p-rust-modules--data">Reading your tables from Rust</a></li>
+<li><a href="#p-rust-modules--tests">Tests of your modules</a></li>
 <li><a href="#p-rust-modules--build">How modules are built</a></li>
 <li><a href="#p-rust-modules--errors">Refusals</a></li>
 <li><a href="#p-rust-modules--limits">Limits</a></li>
@@ -9171,9 +9239,28 @@ impl Hand {
 <h2 id="p-rust-modules--calling">Calling between graphs and Rust<a class="anchor" href="#p-rust-modules--calling">¶</a></h2>
 <ul>
 <li><strong>Graph to Rust:</strong> your <code>#[derive(GodotClass)]</code> classes reach graphs through the project catalog, like those of any extension, after a Build and <span class="ui">Sync Project Catalog</span>.</li>
-<li><strong>Rust to graph:</strong> call a class of your documents through the engine, as in <code>node.call("method", &amp;[...])</code>. The Rust names of generated types are not stable, so do not refer to them.</li>
+<li><strong>Rust to graph:</strong> call a class of your documents through the engine, as in <code>node.call("method", &amp;[...])</code>. The Rust names of generated types are not stable, so do not refer to them, except those of <a href="#p-rust-modules--data"><code>crate::data</code></a>.</li>
 <li>Declare <code>#[func]</code>, <code>#[signal]</code>, <code>#[var]</code> and <code>#[export]</code> as in any godot-rust class for members to exist for Godot.</li>
 </ul>
+
+<h2 id="p-rust-modules--data">Reading your tables from Rust<a class="anchor" href="#p-rust-modules--data">¶</a></h2>
+<p><code>crate::data</code> holds what your documents declare, under your own names, generated again at every build. A value that belongs to a <a href="#p-tables-timelines">data table</a> (a cost, a speed, a chance, a reward) is read from there and never copied into Rust: the table stays the one place that holds it.</p>
+<pre><code class="lang-rust">// The table Motions, with rows of the structure ActionMotion.
+use crate::data::{ActionMotion, motions};
+
+fn heavy() -&gt; Option&lt;ActionMotion&gt; {
+    motions::row("Heavy")
+}
+// motions::names() gives the row names, in the order of the table.</code></pre>
+<ul>
+<li>A structure or enumeration is a type named in UpperCamelCase, and its fields are in snake_case. A table is a module named in snake_case, with <code>row(name)</code>, which answers an <code>Option</code>, and <code>names()</code>.</li>
+<li>A name that is a word of Rust is written <code>r#type</code>. Where Rust takes no such form (<code>self</code>, <code>Self</code>, <code>super</code>, <code>crate</code>), or a type or table has a name the generated code itself reads (<code>String</code>, <code>Vec</code>, <code>Option</code>, <code>f64</code>, <code>godot</code> and the like), the name gets a trailing underscore: the case <code>Self</code> of an enumeration <code>Targeting</code> is <code>Targeting::Self_</code>. A build is refused only when two declarations convert to one name.</li>
+<li>These types are for reading. They are not the types the classes of your documents take, and engine enumerations in a field keep their generated name. The library of editor tools has no <code>crate::data</code>.</li>
+<li>A row that is not there is <code>None</code>: report it as an error instead of using a value of your own.</li>
+</ul>
+
+<h2 id="p-rust-modules--tests">Tests of your modules<a class="anchor" href="#p-rust-modules--tests">¶</a></h2>
+<p>A game has no test scenes, documents or assets: a test, where one is needed, is a <code>#[cfg(test)]</code> test in a module. The <code>run_tests</code> verb of the <a href="#p-machine">program interface</a> (<code>profile</code>, <code>filter</code> optional) builds the project and runs those tests with Cargo; nothing is published. It answers how many passed, failed and were ignored, the names of the failures and the end of what Cargo said. <code>filter</code> matches anywhere in a test name, and a run that selects no test is refused with <code>not_found</code>. The editor window has no command for it.</p>
 
 <h2 id="p-rust-modules--build">How modules are built<a class="anchor" href="#p-rust-modules--build">¶</a></h2>
 <ul>
@@ -9755,11 +9842,12 @@ echo $?</code></pre>
 <div class="table-wrap"><table>
 <thead><tr><th>Verb</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><code>inspect_scene</code></td><td>Takes <code>scene</code> (<code>res://….tscn</code>), <code>node?</code>, <code>offset?</code> and <code>limit?</code>. Answers <code>scene</code>, <code>revision</code>, <code>editable</code>, <code>total</code>, <code>next</code> and <code>nodes</code> (<code>path</code>, <code>class</code>, <code>script</code>, <code>origin</code> as <code>here</code>, <code>instance</code> or <code>within</code>, and <code>from</code>). No engine is started. With <code>node</code> it also answers <code>node</code>, <code>from</code>, <code>properties_total</code> and <code>properties</code> (<code>name</code>, <code>type</code>, <code>classes</code>, <code>size</code>, <code>value</code>, <code>inherited</code>, <code>overridden</code>), which needs <code>--allow-execute</code>, <code>--godot</code> and project trust.</td></tr>
+<tr><td><code>inspect_scene</code></td><td>Takes <code>scene</code> (<code>res://….tscn</code>), <code>node?</code>, <code>offset?</code>, <code>limit?</code> and <code>properties_offset?</code>. Answers <code>scene</code>, <code>revision</code>, <code>editable</code>, <code>total</code>, <code>next</code> and <code>nodes</code> (<code>path</code>, <code>class</code>, <code>script</code>, <code>origin</code> as <code>here</code>, <code>instance</code> or <code>within</code>, and <code>from</code>). No engine is started. With <code>node</code> it also answers <code>node</code>, <code>from</code>, <code>properties_total</code>, <code>properties_next</code> and <code>properties</code> (<code>name</code>, <code>type</code>, <code>classes</code>, <code>size</code>, <code>value</code>, <code>inherited</code>, <code>overridden</code>), which needs <code>--allow-execute</code>, <code>--godot</code> and project trust. What a resource of the scene itself holds is listed under the property that holds it, at every level, as <code>mesh:material:albedo_color</code>. A page of <code>properties</code> holds 500: for a node with more, such as a <code>Skeleton3D</code> with its bones, ask again with <code>properties_offset</code> set to <code>properties_next</code> until that is <code>null</code>.</td></tr>
 <tr><td><code>compose_scene</code></td><td>Takes <code>scene</code>, <code>revision</code>, <code>edits</code>, <code>apply?</code>, <code>proposal?</code> and <code>confirm?</code>. By default it previews on a copy and answers <code>sets</code>, <code>files</code>, <code>proposal</code>, <code>applied</code> and <code>revision</code>. <code>apply</code> needs <code>--allow-edit</code> and that <code>proposal</code>, and <code>confirm</code> when an edit is <code>remove_node</code>. Refusals: <code>stale_revision</code>, <code>edit_refused</code>, <code>protected_path</code> (<code>addons/</code>, <code>frameworks/</code>, generated files), <code>confirmation_required</code>, <code>untrusted_project</code>, <code>tool_failed</code>, <code>recovery_required</code>.</td></tr>
 <tr><td><code>undo_scene</code></td><td>Takes back, or with <code>redo</code> makes again, what was applied. Needs <code>--allow-edit</code>. The history is that of one <code>editor mcp</code> session: a single <code>editor api</code> command has none, and it is not the history of an open editor window. As applying did, it needs <code>--godot</code> and a project that is still trusted. It refuses <code>stale_revision</code> when the scene changed since.</td></tr>
 </tbody></table></div>
-<p>Each entry of <code>edits</code> has an <code>op</code>: <code>add_node</code> (<code>parent</code>, <code>name</code>, <code>class</code>), <code>instance_scene</code> (<code>parent</code>, <code>name</code>, <code>scene</code>), <code>remove_node</code> (<code>node</code>), <code>rename_node</code> (<code>node</code>, <code>name</code>), <code>reparent_node</code> (<code>node</code>, <code>parent</code>), <code>reorder_node</code> (<code>node</code>, <code>index</code>), <code>transform_2d</code> (<code>node</code>, <code>position?</code>, <code>rotation?</code>, <code>scale?</code>, <code>skew?</code>), <code>transform_3d</code> (<code>node</code>, <code>position?</code>, <code>rotation?</code>, <code>scale?</code>; radians), <code>set_property</code> (<code>node</code>, <code>property</code>, <code>value</code> as <code>{type, value}</code>, the type one of <code>bool</code>, <code>int</code>, <code>float</code>, <code>text</code>, <code>texts</code> (a list of strings or names, such as <code>attribute_sets</code>), <code>numbers</code>, <code>resource</code>, <code>new</code> (a class: a new resource of it is kept in the scene; a new <code>Shader</code> starts with its <code>shader_type</code> line: <code>particles</code> for a process material, <code>sky</code> for a sky material, <code>fog</code> on a <code>FogVolume</code>, <code>spatial</code> on another 3D node, else <code>canvas_item</code>, <code>node</code>, <code>nodes</code> or <code>nothing</code>; a <code>Theme</code> kept in the scene also takes an item it does not hold yet, such as <code>theme:Button/colors/font_color</code>), <code>reset_property</code> (<code>node</code>, <code>property</code>), <code>make_unique</code> (<code>node</code>, <code>property</code>: the scene keeps its own copy of the resource the property holds), <code>copy_property</code> (<code>from</code>, <code>node</code>, <code>property</code>: the value the property has on another node of the scene), <code>set_cells</code> (<code>node</code>: a <code>TileMapLayer</code> with a tile set; <code>cells</code>: each <code>[x, y, source, atlas_x, atlas_y]</code> or with the alternative after them, a <code>source</code> of -1 erasing the cell). Classes of your game work once its library is installed in the project (publish first).</p>
+<p>Each entry of <code>edits</code> has an <code>op</code>: <code>add_node</code> (<code>parent</code>, <code>name</code>, <code>class</code>), <code>instance_scene</code> (<code>parent</code>, <code>name</code>, <code>scene</code>), <code>remove_node</code> (<code>node</code>), <code>rename_node</code> (<code>node</code>, <code>name</code>), <code>reparent_node</code> (<code>node</code>, <code>parent</code>), <code>reorder_node</code> (<code>node</code>, <code>index</code>), <code>transform_2d</code> (<code>node</code>, <code>position?</code>, <code>rotation?</code>, <code>scale?</code>, <code>skew?</code>), <code>transform_3d</code> (<code>node</code>, <code>position?</code>, <code>rotation?</code>, <code>scale?</code>; radians), <code>set_property</code> (<code>node</code>, <code>property</code>, <code>value</code> as <code>{type, value}</code>, the type one of <code>bool</code>, <code>int</code>, <code>float</code>, <code>text</code>, <code>texts</code> (a list of strings or names, such as <code>attribute_sets</code>), <code>numbers</code>, <code>bus</code> (for a property that names an audio bus: one the game adds when it runs), <code>resource</code>, <code>resources</code> (a list of <code>res://</code> paths, for a property that holds a list of resources; <code>[]</code> empties it), <code>new</code> (a class: a new resource of it is kept in the scene; a new <code>Shader</code> starts with its <code>shader_type</code> line: <code>particles</code> for a process material, <code>sky</code> for a sky material, <code>fog</code> on a <code>FogVolume</code>, <code>spatial</code> on another 3D node, else <code>canvas_item</code>, <code>node</code>, <code>nodes</code> or <code>nothing</code>; a <code>Theme</code> kept in the scene also takes an item it does not hold yet, such as <code>theme:Button/colors/font_color</code>), <code>reset_property</code> (<code>node</code>, <code>property</code>), <code>make_unique</code> (<code>node</code>, <code>property</code>: the scene keeps its own copy of the resource the property holds, or of each one a list holds), <code>copy_property</code> (<code>from</code>, <code>node</code>, <code>property</code>: the value the property has on another node of the scene), <code>set_cells</code> (<code>node</code>: a <code>TileMapLayer</code> with a tile set; <code>cells</code>: each <code>[x, y, source, atlas_x, atlas_y]</code> or with the alternative after them, a <code>source</code> of -1 erasing the cell), <code>change_class</code> (<code>node</code>, <code>class</code>: the node becomes one of another class where it stands, and the preview lists what would not carry over), <code>make_local</code> (<code>node</code>: an instance of an imported file, or of a scene of the project, becomes nodes of this scene, the imported data kept inside it), <code>clear_inheritance</code> (no fields: an inherited scene holds its own nodes), <code>copy_animations</code> (<code>from</code>, <code>node</code>), <code>rename_animation</code> (<code>node</code>, <code>animation</code>, <code>name</code>: what names the clip follows), <code>key_animation</code> (<code>node</code>, <code>clip</code>, <code>length</code>, <code>loop?</code>, <code>tracks</code> of properties, bones or method calls; <code>keep</code> adds to a clip that exists) and <code>bake_navigation</code> (<code>node</code>: a <code>NavigationRegion3D</code> or <code>NavigationRegion2D</code>; the baked mesh stays inside the scene; <code>outline?</code> gives a 2D region its outline, and a bake that finds nothing is refused). Classes of your game work once it is built: composing loads the library built last, published or not, else the installed one. The game itself has such a class once the library is in the project (<code>publish</code> or <code>run_game</code>).</p>
+<p>A new scene comes from <code>create_scene</code>: <code>class</code> gives it one node of that class, <code>inherits</code> makes a scene that inherits another (<code>name</code> is needed with either). Properties of inherited nodes are set and reset; they are not renamed, moved, removed, made local or changed of class.</p>
 
 <h2 id="p-machine--graph">The project as a graph<a class="anchor" href="#p-machine--graph">¶</a></h2>
 <p>These verbs read every document and follow what one takes from another by identity, not by text. They need no permission. A target is <code>{ "path": … }</code>, optionally with <code>symbol</code>, or with <code>graph</code> and <code>node</code>.</p>
@@ -9772,9 +9860,12 @@ echo $?</code></pre>
 
 <h2 id="p-machine--play">Running and debugging<a class="anchor" href="#p-machine--play">¶</a></h2>
 <p>Both verbs build the project and start its game under the same guards as <span class="ui">Run</span>, for at most 600 seconds, and end it before they answer. They need <code>--allow-compile</code>, <code>--allow-execute</code>, <code>--allow-artifact-write</code>, <code>--godot</code> and trust.</p>
+<p>The <code>seconds</code> of a debug build count from the game's first frame, when it prints <code>[run] first frame</code>, and so do the times of <code>input</code>: starting the engine takes none of them. A game with no first frame after <code>seconds</code> plus 60 is ended. A <code>release</code> run is timed from the start of the engine.</p>
 <ul>
 <li><code>run_game</code> (<code>seconds</code>, optional <code>profile</code>, <code>headless</code> and <code>log_lines</code>) answers how the game ended, the last lines it printed (<code>log</code>: 100, or <code>log_lines</code> up to 500), its first lines (<code>log_first</code>) and how many it printed and left out (<code>log_total</code>, <code>log_omitted</code>).</li>
-<li><code>debug_game</code> (<code>breakpoints</code>, each <code>{ "path", "graph", "node" }</code>, and <code>seconds</code>; optional <code>steps</code>: <code>continue</code>, <code>over</code>, <code>into</code>, <code>out</code>; optional <code>locals</code>) is a debug build that answers each stop with its nodes, call stack and values.</li>
+<li><code>run_game</code> also takes <code>scene</code> (a scene of the project started instead of the main one) and <code>input</code>, up to 64 timed steps given to a debug build: <code>{"at":1000,"action":"move_forward","for":500}</code> holds an action of the input map, <code>{"at":1500,"x":640,"y":360}</code> moves the pointer. The log says each step and names the ones not yet applied. A release run takes no input. The times are the game's: one long frame, such as a load or a breakpoint, does not make later steps due at once.</li>
+<li><code>debug_game</code> (<code>breakpoints</code>, each <code>{ "path", "graph", "node" }</code>, and <code>seconds</code>; optional <code>steps</code>: <code>continue</code>, <code>over</code>, <code>into</code>, <code>out</code>; optional <code>locals</code>) is a debug build that answers each stop with its nodes, call stack and values. It takes <code>scene</code> and <code>input</code> as <code>run_game</code> does, so a breakpoint that needs play can be reached; the time the game is held at a stop counts neither in <code>seconds</code> nor in the times of the steps.</li>
+<li>With <code>headless</code> no window opens and nothing is drawn or played. A debug build then has the view size the project asks for (the log says <code>[view] no window: sized 1280x720</code>), so pointer input lands where it should; a release build keeps the engine's 64 × 64.</li>
 </ul>
 
 <h2 id="p-machine--files">Documents, files and projects<a class="anchor" href="#p-machine--files">¶</a></h2>
@@ -9782,7 +9873,10 @@ echo $?</code></pre>
 <li><code>edit_documents</code> changes several documents in one save, all or none. <code>recover</code> settles a save that was cut off.</li>
 <li><code>delete_document</code> and <code>move_document</code> need <code>--allow-delete</code>, the revision and <code>confirm</code>; they are refused while another document needs the file, or when the file is read-only. A deleted document is copied to the folder of the editor first.</li>
 <li><code>read_source</code> reads a module under <code>rust_modules/</code> or the generated Rust of a document; <code>write_source</code> writes a module there.</li>
-<li><code>read_settings</code> and <code>change_settings</code> give and change the project name, main scene, input actions and world capacity (<code>limits</code>: each capacity a whole number, or <code>null</code> for the default). <code>list_assets</code> lists scenes, resources and imported files.</li>
+<li><code>read_settings</code> and <code>change_settings</code> give and change the project name, main scene, input actions, world capacity (<code>limits</code>: each capacity a whole number, or <code>null</code> for the default) and layer names (<code>layers</code>, such as <code>{"3d_physics": {"1": "world"}}</code>). <code>list_assets</code> lists scenes, resources and imported files.</li>
+<li><code>list_unused_assets</code> and <code>delete_assets</code> find and remove the asset files nothing names (<code>delete_assets</code> needs <code>--allow-delete</code>). <code>read_import_options</code> and <code>change_import_options</code> read and set how a file is imported.</li>
+<li><code>run_tests</code> builds the project and runs the <a href="#p-rust-modules--tests">tests of its Rust modules</a>.</li>
+<li>A project that another session owns answers <code>in_use</code>: try again when it ends.</li>
 <li><code>edit_document</code> with <code>import</code> also takes a data table of another document. <code>compile</code>, <code>validate</code>, <code>build</code>, <code>publish</code>, <code>export</code> and <code>read_source</code> take borrowed types and tables again in memory, as the editor does.</li>
 <li><code>sync_catalog</code> asks the engine for its catalog again.</li>
 <li><code>read_drafts</code> shows what open editors have not saved, without touching it.</li>
@@ -10110,7 +10204,7 @@ args = ["mcp", "--project", 'C:\Games\Garden', "--allow-all", "--godot", 'C:\God
 <h2 id="p-semantics--compile-limits">Compiler limits<a class="anchor" href="#p-semantics--compile-limits">¶</a></h2>
 <div class="admonition limit"><p class="title">Limits</p><ul>
 <li>A chain of pure nodes may be at most 400 deep.</li>
-<li>A function whose stack frame is estimated above 256 KiB is refused.</li>
+<li>A function whose stack frame is estimated above 256 KiB is refused. The estimate adds up every value the function keeps: a structure counts what its fields take (a text or a list 24 bytes), times a margin of 8, each time it is read into a value of its own. Move part of a function that is refused into functions of their own.</li>
 <li>Very large graphs or projects are refused with <code>FC0009</code> (for example more than 32 MiB of generated source).</li>
 <li>Names must use ASCII letters, digits and <code>_</code> and be unique (<code>FC0015</code>).</li>
 <li>One compile reports mistakes on separate execution paths together; a mistake after another on the same path appears once the first is fixed.</li>
@@ -10269,7 +10363,7 @@ impl AttributeRules for HeroRules {
     }
 }
 
-/// Tests want the same numbers every run. A game uses `gas_godot::GodotRandom`.
+/// Tests want the same numbers every run. A game uses `gas_godot::engine_stream()`.
 struct Dice;
 
 impl RandomSource for Dice {
@@ -10469,7 +10563,7 @@ fn watch(world: &amp;mut World, entity: EntityId) -&gt; Option&lt;Rc&lt;Hurt&gt;
 
 <h2 id="p-gas-rust--godot">Inside a Godot game<a class="anchor" href="#p-gas-rust--godot">¶</a></h2>
 <p>Install the one world of the process in the scene stage of your extension entry, and shut it down on the way out. Do all work through <code>with_world</code>; a nested call gets <code>WorldUnavailable::Busy</code> rather than a second world (<code>with_world_or_later</code> runs it as soon as the world is free).</p>
-<pre><code class="lang-rust">use gas_godot::{GodotRandom, install, shutdown, with_world};
+<pre><code class="lang-rust">use gas_godot::{engine_stream, install, shutdown, with_world};
 use godot::prelude::*;
 
 struct MyGame;
@@ -10480,7 +10574,7 @@ unsafe impl ExtensionLibrary for MyGame {
         if stage != InitStage::Scene {
             return;
         }
-        let Some((world, library)) = build(Box::new(GodotRandom)) else {
+        let Some((world, library)) = build(Box::new(engine_stream())) else {
             return;
         };
         if install(world, library).is_err() {
@@ -10540,19 +10634,19 @@ fn alive(entity: gas_core::identity::EntityId) -&gt; bool {
 </ul></div>
 
 <h2 id="p-accessibility--themes">Dark and Dark High Contrast<a class="anchor" href="#p-accessibility--themes">¶</a></h2>
-<p>Frameworks is always dark. It has two sets of colors with the same layout, icons and silver accent:</p>
+<p>Frameworks is always dark. It has two sets of colors with the same layout, icons and amber accent:</p>
 <dl class="def">
-<dt>Dark (default)</dt><dd>Graphite surfaces and a soft, warm white text.</dd>
+<dt>Dark (default)</dt><dd>Graphite surfaces, warm white text and a dim amber for what is chosen.</dd>
 <dt>Dark High Contrast</dt><dd>Nearly black surfaces, pure white text, brighter secondary text, borders and semantic colors, and a 2 pixel border (instead of 1) around the selected item.</dd>
 </dl>
 <div class="table-wrap"><table><thead><tr><th>Color</th><th>Dark</th><th>Dark High Contrast</th></tr></thead><tbody>
-<tr><td>Canvas</td><td><code>#111111</code></td><td><code>#080808</code></td></tr>
-<tr><td>Panel</td><td><code>#242425</code></td><td><code>#101010</code></td></tr>
-<tr><td>Border</td><td><code>#4E4E51</code></td><td><code>#8C8982</code></td></tr>
-<tr><td>Text</td><td><code>#D6D4D0</code></td><td><code>#FFFFFF</code></td></tr>
-<tr><td>Secondary text</td><td><code>#B8B5B0</code></td><td><code>#DEDBD4</code></td></tr>
-<tr><td>Accent</td><td><code>#E4E4E9</code></td><td><code>#FFFFFF</code></td></tr>
-<tr><td>Warning</td><td><code>#E0B270</code></td><td><code>#F0C07A</code></td></tr>
+<tr><td>Canvas</td><td><code>#151515</code></td><td><code>#080808</code></td></tr>
+<tr><td>Panel</td><td><code>#232324</code></td><td><code>#101010</code></td></tr>
+<tr><td>Border</td><td><code>#3B3B3D</code></td><td><code>#8C8982</code></td></tr>
+<tr><td>Text</td><td><code>#F2F0EC</code></td><td><code>#FFFFFF</code></td></tr>
+<tr><td>Secondary text</td><td><code>#B5B2AD</code></td><td><code>#DEDBD4</code></td></tr>
+<tr><td>Accent</td><td><code>#BE9C6C</code></td><td><code>#F0C07A</code></td></tr>
+<tr><td>Warning</td><td><code>#BE9C6C</code></td><td><code>#F0C07A</code></td></tr>
 <tr><td>Success</td><td><code>#8AB99A</code></td><td><code>#A6DEB8</code></td></tr>
 <tr><td>Error</td><td><code>#D78480</code></td><td><code>#FF9C96</code></td></tr>
 </tbody></table></div>
@@ -11593,6 +11687,7 @@ cargo build --locked -p editor</code></pre>
 <div class="table-wrap"><table><thead><tr><th>Node</th><th>Inputs</th><th>Outputs</th><th>What it does and limits</th></tr></thead><tbody>
 <tr><td><code>Save · St</code></td><td>Value: St; File: String</td><td>Exec, Failed</td><td>Writes the value to a file of <code>user://</code>; the replaced file is kept beside it, in the <code>.frameworks-save</code> folder. On Failed the previous file is intact.</td></tr>
 <tr><td><code>Load · St</code></td><td>File: String</td><td>Exec, Missing, Damaged, Other version; Value: St, Version: i64</td><td>Reads what Save wrote. Nothing changes when the file is missing, damaged or of a later version. Fields added since have their defaults; Version tells which version wrote it.</td></tr>
+<tr><td><code>Delete Save</code></td><td>File: String</td><td>Exec, Failed; Existed: bool</td><td>Deletes the save of a file of <code>user://</code> with every copy kept of it, whatever it holds. Existed is false when there was none. Failed when it could not be deleted.</td></tr>
 </tbody></table></div>
 
 <h2 id="p-ref-nodes--network">Network<a class="anchor" href="#p-ref-nodes--network">¶</a></h2>
@@ -11682,7 +11777,7 @@ cargo build --locked -p editor</code></pre>
 <h2 id="p-ref-diagnostics--families">Code families<a class="anchor" href="#p-ref-diagnostics--families">¶</a></h2>
 <div class="table-wrap"><table><thead><tr><th>Family</th><th>Count</th><th>From</th></tr></thead><tbody>
 <tr><td><code>FW0001</code>–<code>FW0054</code>, <code>FW0056</code></td><td>55 codes: 47 errors, 8 warnings</td><td>The analysis of a document, as you edit</td></tr>
-<tr><td><code>FC0001</code>–<code>FC0038</code>, <code>FC0099</code></td><td>39 codes, all errors</td><td>The compiler, when it refuses a document</td></tr>
+<tr><td><code>FC0001</code>–<code>FC0040</code>, <code>FC0099</code></td><td>41 codes, all errors</td><td>The compiler, when it refuses a document</td></tr>
 <tr><td>Run-time fault kinds</td><td>19 reported</td><td>The running game</td></tr>
 <tr><td>GAS_Core library codes (names, no number)</td><td>5</td><td>The Rust API of <code>gas_core</code></td></tr>
 </tbody></table></div>
@@ -11789,12 +11884,15 @@ cargo build --locked -p editor</code></pre>
 <tr id="p-ref-diagnostics--fc0036"><td><code>FC0036</code></td><td>An animation state machine cannot be built as it is. (detail) at part N</td><td>Fix the machine. See <a href="#p-ref-diagnostics--content">details</a>.</td></tr>
 <tr id="p-ref-diagnostics--fc0037"><td><code>FC0037</code></td><td>A timeline needs a class that is a node: only a node sees time pass.</td><td>Make the class extend <code>Node</code> or a class that does, or remove the timeline.</td></tr>
 <tr id="p-ref-diagnostics--fc0038"><td><code>FC0038</code></td><td>An ability graph cannot be built as it is. (detail)</td><td>Fix what the detail names. See <a href="#p-gas-graphs--ability-graphs">Ability graphs</a>.</td></tr>
+<tr id="p-ref-diagnostics--fc0039"><td><code>FC0039</code></td><td>A function that other games ask for, or that a Callable names, takes at most 14 values: the engine carries no more. Give it fewer inputs.</td><td>Give the remote or <code>Callable</code>-named function fewer inputs, for example as a structure.</td></tr>
+<tr id="p-ref-diagnostics--fc0040"><td><code>FC0040</code></td><td>This wait would hold back the next Sequence output of a function that waits. Put the Sequence in the event graph, or the wait in its last output.</td><td>See <a href="#p-flow--sequence">Sequence</a>.</td></tr>
 <tr id="p-ref-diagnostics--fc0099"><td><code>FC0099</code></td><td>The compiler failed an internal check. This is a compiler defect. (detail)</td><td>Not your document. <a href="#p-troubleshooting--report">Report it</a>.</td></tr>
 </tbody></table></div>
 
 <h3 id="p-ref-diagnostics--compile-warnings">A warning only the compiler gives<a class="anchor" href="#p-ref-diagnostics--compile-warnings">¶</a></h3>
 <div class="table-wrap"><table><thead><tr><th>Shown as</th><th>Message</th><th>Meaning and fix</th></tr></thead><tbody>
 <tr><td><code>FW0055</code></td><td>This operation always faults when it is evaluated: its operands are constants. It runs only if the choice that guards it takes that side.</td><td>For example a division by a constant zero on one side of a choice. Change the constant or the choice. An operation of this kind that is always evaluated is refused with <code>FC0016</code>.</td></tr>
+<tr><td><code>FW0057</code></td><td>The engine cannot call this function: it takes more than 14 values, the most it carries. Graphs and Rust still call it.</td><td>Nothing to do unless Godot itself must call it; then give it fewer inputs.</td></tr>
 </tbody></table></div>
 
 <h2 id="p-ref-diagnostics--content">Details of content, widget and animation refusals<a class="anchor" href="#p-ref-diagnostics--content">¶</a></h2>
@@ -11890,6 +11988,7 @@ cargo build --locked -p editor</code></pre>
 <li><a href="#p-ref-gas-classes--conventions">Conventions</a></li>
 <li><a href="#p-ref-gas-classes--AbilitySystemComponent">AbilitySystemComponent</a></li>
 <li><a href="#p-ref-gas-classes--GasGrant">GasGrant</a></li>
+<li><a href="#p-ref-gas-classes--GasSpec">GasSpec</a></li>
 <li><a href="#p-ref-gas-classes--GasNotice">GasNotice</a></li>
 <li><a href="#p-ref-gas-classes--CueNotify">CueNotify</a></li>
 <li><a href="#p-ref-gas-classes--CueArgs">CueArgs</a></li>
@@ -11908,7 +12007,7 @@ cargo build --locked -p editor</code></pre>
 <li><code>const</code> marks a method declared without changing the object itself. It can still change the world.</li>
 <li><b>Query</b> marks a method that graphs use as a value without an execution wire. Every other method is a step.</li>
 <li>Each property also has the engine's accessor methods <code>get_name()</code> and <code>set_name(value)</code> (on the reticles, <code>faces_source</code> is set with <code>face_source</code>). Exported properties are editable in the Godot Inspector.</li>
-<li>There are 11 registered classes: ten you use and one internal. None declares class constants.</li>
+<li>There are 12 registered classes: eleven you use and one internal. None declares class constants.</li>
 </ul>
 
 <h2 id="p-ref-gas-classes--AbilitySystemComponent">AbilitySystemComponent<a class="anchor" href="#p-ref-gas-classes--AbilitySystemComponent">¶</a></h2>
@@ -11939,6 +12038,12 @@ cargo build --locked -p editor</code></pre>
 <tr><td>bool</td><td><code>apply_effect_to(target: AbilitySystemComponent, name: StringName, level: float) const</code></td></tr>
 <tr><td>bool</td><td><code>apply_effect_with(name: StringName, level: float, tag: StringName = "", value: float = 0.0, second_tag: StringName = "", second_value: float = 0.0) const</code></td></tr>
 <tr><td>bool</td><td><code>apply_effect_to_with(target: AbilitySystemComponent, name: StringName, level: float, tag: StringName = "", value: float = 0.0, second_tag: StringName = "", second_value: float = 0.0) const</code></td></tr>
+<tr><td>bool</td><td><code>apply_effect_with_values(name: StringName, level: float, values: Dictionary[StringName, float]) const</code></td></tr>
+<tr><td>bool</td><td><code>apply_effect_to_with_values(target: AbilitySystemComponent, name: StringName, level: float, values: Dictionary[StringName, float]) const</code></td></tr>
+<tr><td>GasSpec</td><td><code>make_effect_spec(name: StringName, level: float) const</code></td></tr>
+<tr><td>GasSpec</td><td><code>make_effect_spec_with_values(name: StringName, level: float, values: Dictionary[StringName, float]) const</code></td></tr>
+<tr><td>bool</td><td><code>apply_effect_spec(spec: GasSpec) const</code></td></tr>
+<tr><td>bool</td><td><code>apply_effect_spec_to(target: AbilitySystemComponent, spec: GasSpec) const</code></td></tr>
 <tr><td>int</td><td><code>remove_effect(name: StringName) const</code></td></tr>
 <tr><td>bool</td><td><code>has_effect(name: StringName) const</code> Query</td></tr>
 <tr><td>bool</td><td><code>grant_ability(name: StringName) const</code></td></tr>
@@ -11956,9 +12061,15 @@ cargo build --locked -p editor</code></pre>
 <tr><td>bool</td><td><code>reset_cooldown(ability: StringName) const</code></td></tr>
 <tr><td>bool</td><td><code>advance_turn(turns: int = 1) const</code></td></tr>
 <tr><td>bool</td><td><code>cancel_all_abilities() const</code></td></tr>
+<tr><td>bool</td><td><code>cancel_ability(name: StringName) const</code></td></tr>
+<tr><td>bool</td><td><code>cancel_abilities_with_tag(tag: StringName) const</code></td></tr>
+<tr><td>bool</td><td><code>cancel_grant(grant: GasGrant) const</code></td></tr>
+<tr><td>int</td><td><code>get_random_state() const</code> Query</td></tr>
+<tr><td>bool</td><td><code>set_random_state(state: int) const</code></td></tr>
 <tr><td>bool</td><td><code>send_gameplay_event(tag: StringName, magnitude: float) const</code></td></tr>
 <tr><td>bool</td><td><code>send_gameplay_event_about(tag: StringName, magnitude: float, target: AbilitySystemComponent) const</code></td></tr>
 <tr><td>bool</td><td><code>execute_gameplay_cue(tag: StringName) const</code></td></tr>
+<tr><td>float</td><td><code>get_ability_level(name: StringName) const</code> Query</td></tr>
 <tr><td>GasGrant</td><td><code>grant_ability_ref(name: StringName) const</code></td></tr>
 <tr><td>Array[GasGrant]</td><td><code>ability_grants(name: StringName) const</code></td></tr>
 <tr><td>bool</td><td><code>bind_grant_input(grant: GasGrant, input: int, exclusive: bool) const</code></td></tr>
@@ -12069,13 +12180,19 @@ cargo build --locked -p editor</code></pre>
 <h4 class="member"><code>int tag_count(tag: StringName) const</code></h4><p>How many times the tag, or one below it, is held.</p>
 <h4 class="member"><code>bool add_loose_tag(tag: StringName) const</code></h4><p>Adds a tag not tied to an effect or ability. <code>true</code> when the tags changed.</p>
 <h4 class="member"><code>bool remove_loose_tag(tag: StringName) const</code></h4><p>Removes a loose tag. <code>true</code> when the tags changed.</p>
-<h4 class="member"><code>float get_attribute(name: StringName) const</code></h4><p>The current value, base and modifiers together.</p>
+<h4 class="member"><code>float get_attribute(name: StringName) const</code></h4><p>The current value, base and modifiers together. An attribute the entity does not hold answers 0 and prints an error.</p>
 <h4 class="member"><code>float get_base_attribute(name: StringName) const</code></h4><p>The base value.</p>
 <h4 class="member"><code>bool set_base_attribute(name: StringName, value: float) const</code></h4><p>Writes the base value outside any effect. <code>false</code> when refused.</p>
 <h4 class="member"><code>bool apply_effect(name: StringName, level: float) const</code></h4><p>Applies an effect to this entity, as its own source. <code>true</code> only when it succeeded (not immune, refused or full).</p>
 <h4 class="member"><code>bool apply_effect_to(target: AbilitySystemComponent, name: StringName, level: float) const</code></h4><p>Applies an effect to <code>target</code> with this entity as source.</p>
 <h4 class="member"><code>bool apply_effect_with(name: StringName, level: float, tag: StringName = "", value: float = 0.0, second_tag: StringName = "", second_value: float = 0.0) const</code></h4><p>As <code>apply_effect</code>, with up to two numbers, each under the tag named before it. An empty tag brings nothing. A missing or repeated tag, a value without a tag or a value that is not finite applies nothing.</p>
 <h4 class="member"><code>bool apply_effect_to_with(target: AbilitySystemComponent, name: StringName, level: float, tag: StringName = "", value: float = 0.0, second_tag: StringName = "", second_value: float = 0.0) const</code></h4><p>As <code>apply_effect_to</code>, with the numbers of <code>apply_effect_with</code>.</p>
+<h4 class="member"><code>bool apply_effect_with_values(name: StringName, level: float, values: Dictionary[StringName, float]) const</code></h4><p>As <code>apply_effect</code>, with any number of set-by-caller values: each key is a declared tag. A key that is no declared tag, or a value that is not a finite number, applies nothing.</p>
+<h4 class="member"><code>bool apply_effect_to_with_values(target: AbilitySystemComponent, name: StringName, level: float, values: Dictionary[StringName, float]) const</code></h4><p>The same on <code>target</code>, with this entity as the source.</p>
+<h4 class="member"><code>GasSpec make_effect_spec(name: StringName, level: float) const</code></h4><p>Makes a spec of an effect with this entity as its source and reads now what the effect reads of it: its tags and the attributes of <code>Source_</code> inputs and of <code>SourceAttribute</code> amounts. Nothing is applied. Use it when something is released and arrives later; <code>apply_effect_to</code> reads the source at the moment it is called. <code>null</code>, with the reason in the error list, for an unknown effect or a source without an attribute the effect reads.</p>
+<h4 class="member"><code>GasSpec make_effect_spec_with_values(name: StringName, level: float, values: Dictionary[StringName, float]) const</code></h4><p>The same, with every number of <code>values</code> under the tag that is its key.</p>
+<h4 class="member"><code>bool apply_effect_spec(spec: GasSpec) const</code></h4><p>Applies a spec to this entity, also when its source is gone. A spec may be applied any number of times; what it reads of the target, and its rolls, are read at each one.</p>
+<h4 class="member"><code>bool apply_effect_spec_to(target: AbilitySystemComponent, spec: GasSpec) const</code></h4><p>Applies a spec to <code>target</code>.</p>
 <h4 class="member"><code>int remove_effect(name: StringName) const</code></h4><p>Removes every active effect made from the definition and returns how many went.</p>
 <h4 class="member"><code>bool has_effect(name: StringName) const</code></h4><p>Whether such an effect is active.</p>
 <h4 class="member"><code>bool grant_ability(name: StringName) const</code></h4><p>Grants the ability once, with source "graph".</p>
@@ -12093,9 +12210,15 @@ cargo build --locked -p editor</code></pre>
 <h4 class="member"><code>bool reset_cooldown(ability: StringName) const</code></h4><p>Removes the effects that hold the ability back, shared ones included. <code>false</code> when none was removed. Loose tags and effects held by a state tree scope are left alone.</p>
 <h4 class="member"><code>bool advance_turn(turns: int = 1) const</code></h4><p>Spends turns of turn-based effects and cooldowns. <code>false</code> when nothing was spent: fewer than one turn, or called from inside another advance.</p>
 <h4 class="member"><code>bool cancel_all_abilities() const</code></h4><p>Cancels every running ability.</p>
+<h4 class="member"><code>bool cancel_ability(name: StringName) const</code></h4><p>Ends what runs of every grant of the named ability; the grants stay. <code>false</code> when nothing that can be cancelled was running.</p>
+<h4 class="member"><code>bool cancel_abilities_with_tag(tag: StringName) const</code></h4><p>The same for every ability that carries <code>tag</code> or a tag under it.</p>
+<h4 class="member"><code>bool cancel_grant(grant: GasGrant) const</code></h4><p>The same for the runs of this one grant, which stays granted.</p>
+<h4 class="member"><code>int get_random_state() const</code></h4><p>The one stream every roll of the world draws from, the same from every component. Keep it in the saved game. <code>0</code>, with an error printed, when there is no stream to read.</p>
+<h4 class="member"><code>bool set_random_state(state: int) const</code></h4><p>Seeds the stream, or puts back a state that was read: the same state gives the same rolls from there on.</p>
 <h4 class="member"><code>bool send_gameplay_event(tag: StringName, magnitude: float) const</code></h4><p>Tells the entity something happened and starts what listens for it.</p>
 <h4 class="member"><code>bool send_gameplay_event_about(tag: StringName, magnitude: float, target: AbilitySystemComponent) const</code></h4><p>The same, naming who the event is about: an ability waiting for it reads <code>target</code> as the target of the event, such as one that a search found.</p>
 <h4 class="member"><code>bool execute_gameplay_cue(tag: StringName) const</code></h4><p>Plays a cue on this entity.</p>
+<h4 class="member"><code>float get_ability_level(name: StringName) const</code></h4><p>The level the entity holds the ability at, such as the rank of a spell; <code>0.0</code> when it does not hold it. With several grants, that of the first one.</p>
 <h4 class="member"><code>GasGrant grant_ability_ref(name: StringName) const</code></h4><p>Grants once and returns the grant, or <code>null</code> (unknown name, world full or grants suppressed).</p>
 <h4 class="member"><code>Array[GasGrant] ability_grants(name: StringName) const</code></h4><p>Every grant of the ability, in the order made, leaving ones excluded.</p>
 <h4 class="member"><code>bool bind_grant_input(grant: GasGrant, input: int, exclusive: bool) const</code></h4><p>Gives the grant an input slot; with <code>exclusive</code> the others lose it. A negative slot is refused.</p>
@@ -12120,9 +12243,20 @@ cargo build --locked -p editor</code></pre>
 <h3 id="p-ref-gas-classes--GasGrant-description">Description<a class="anchor" href="#p-ref-gas-classes--GasGrant-description">¶</a></h3>
 <p>Holds only a handle. It is neither copied nor saved; ask the component again after loading. It has no properties, signals or enumerations.</p>
 <h3 id="p-ref-gas-classes--GasGrant-methods">Methods<a class="anchor" href="#p-ref-gas-classes--GasGrant-methods">¶</a></h3>
-<div class="table-wrap"><table><thead><tr><th>Return</th><th>Method</th></tr></thead><tbody><tr><td>int</td><td><code>number() const</code></td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Return</th><th>Method</th></tr></thead><tbody><tr><td>int</td><td><code>number() const</code> Query</td></tr><tr><td>float</td><td><code>level() const</code> Query</td></tr></tbody></table></div>
 <h3 id="p-ref-gas-classes--GasGrant-methoddesc">Method descriptions<a class="anchor" href="#p-ref-gas-classes--GasGrant-methoddesc">¶</a></h3>
 <h4 class="member"><code>int number() const</code></h4><p>The number the grant was made under, for a person to read (also shown by <code>gas.list</code>). <code>-1</code> if it does not fit.</p>
+<h4 class="member"><code>float level() const</code></h4><p>The level the grant is held at now; <code>0.0</code> once it is gone.</p>
+
+<h2 id="p-ref-gas-classes--GasSpec">GasSpec<a class="anchor" href="#p-ref-gas-classes--GasSpec">¶</a></h2>
+<p class="inherits">Inherits: <code>RefCounted</code> &lt; <code>Object</code></p>
+<p>One application of an effect, made when something is released and applied when it arrives. <code>make_effect_spec</code> of a component makes it.</p>
+<h3 id="p-ref-gas-classes--GasSpec-description">Description<a class="anchor" href="#p-ref-gas-classes--GasSpec-description">¶</a></h3>
+<p>Holds what the effect reads of its source as it was when the spec was made, and the numbers of the caller. It is not saved. It has no properties, signals or enumerations.</p>
+<h3 id="p-ref-gas-classes--GasSpec-methods">Methods<a class="anchor" href="#p-ref-gas-classes--GasSpec-methods">¶</a></h3>
+<div class="table-wrap"><table><thead><tr><th>Return</th><th>Method</th></tr></thead><tbody><tr><td>bool</td><td><code>set_by_caller(tag: StringName, value: float)</code></td></tr></tbody></table></div>
+<h3 id="p-ref-gas-classes--GasSpec-methoddesc">Method descriptions<a class="anchor" href="#p-ref-gas-classes--GasSpec-methoddesc">¶</a></h3>
+<h4 class="member"><code>bool set_by_caller(tag: StringName, value: float)</code></h4><p>The number the applications made from here on bring under <code>tag</code>, such as a falloff known only at the impact. <code>false</code>, changing nothing, for a tag nobody declared or a value that is not finite.</p>
 
 <h2 id="p-ref-gas-classes--GasNotice">GasNotice<a class="anchor" href="#p-ref-gas-classes--GasNotice">¶</a></h2>
 <p class="inherits">Inherits: <code>RefCounted</code> &lt; <code>Object</code></p>
@@ -12132,6 +12266,7 @@ cargo build --locked -p editor</code></pre>
 <h3 id="p-ref-gas-classes--GasNotice-methods">Methods<a class="anchor" href="#p-ref-gas-classes--GasNotice-methods">¶</a></h3>
 <div class="table-wrap"><table><thead><tr><th>Return</th><th>Method</th></tr></thead><tbody>
 <tr><td>String</td><td><code>notice_kind() const</code> Query</td></tr>
+<tr><td>StringName</td><td><code>ability_name() const</code> Query</td></tr>
 <tr><td>StringName</td><td><code>event_tag() const</code> Query</td></tr>
 <tr><td>GasGrant</td><td><code>grant_ref() const</code></td></tr>
 <tr><td>int</td><td><code>activation_number() const</code> Query</td></tr>
@@ -12141,6 +12276,7 @@ cargo build --locked -p editor</code></pre>
 </tbody></table></div>
 <h3 id="p-ref-gas-classes--GasNotice-methoddesc">Method descriptions<a class="anchor" href="#p-ref-gas-classes--GasNotice-methoddesc">¶</a></h3>
 <h4 class="member"><code>String notice_kind() const</code></h4><p>One of <code>ability_granted</code>, <code>ability_activated</code>, <code>ability_committed</code>, <code>activation_failed</code>, <code>ability_ended</code>, <code>application_finished</code>, <code>gameplay_event</code> or <code>other</code>.</p>
+<h4 class="member"><code>StringName ability_name() const</code></h4><p>The name of the ability of an ability notice, or empty. It is taken when the notice is told, so a kept notice still names the ability after the grant is gone.</p>
 <h4 class="member"><code>StringName event_tag() const</code></h4><p>The tag of the gameplay event, or empty.</p>
 <h4 class="member"><code>GasGrant grant_ref() const</code></h4><p>The grant of an ability notice, or <code>null</code>.</p>
 <h4 class="member"><code>int activation_number() const</code></h4><p>The number of the run, or <code>-1</code>.</p>
@@ -12281,6 +12417,8 @@ cargo build --locked -p editor</code></pre>
 <h3 id="p-ref-gas-classes--CueEffectSet-properties">Properties<a class="anchor" href="#p-ref-gas-classes--CueEffectSet-properties">¶</a></h3>
 <div class="table-wrap"><table><thead><tr><th>Type</th><th>Name</th><th>Default</th></tr></thead><tbody>
 <tr><td>Array[AudioStream]</td><td><code>sounds</code></td><td><code>[]</code></td></tr>
+<tr><td>StringName</td><td><code>bus</code></td><td><code>""</code></td></tr>
+<tr><td>float</td><td><code>max_distance</code></td><td><code>0.0</code></td></tr>
 <tr><td>Array[PackedScene]</td><td><code>particles</code></td><td><code>[]</code></td></tr>
 <tr><td>Array[PackedScene]</td><td><code>decals</code></td><td><code>[]</code></td></tr>
 <tr><td>StringName</td><td><code>camera_shake</code></td><td><code>""</code></td></tr>
@@ -12289,6 +12427,8 @@ cargo build --locked -p editor</code></pre>
 </tbody></table></div>
 <h3 id="p-ref-gas-classes--CueEffectSet-propdesc">Property descriptions<a class="anchor" href="#p-ref-gas-classes--CueEffectSet-propdesc">¶</a></h3>
 <h4 class="member"><code>Array[AudioStream] sounds</code></h4><p>Sounds to play: positional when the target is a 3D node, otherwise flat.</p>
+<h4 class="member"><code>StringName bus</code></h4><p>The audio bus <code>sounds</code> play on, flat or positional, such as the game's effects bus; empty is <code>Master</code>. A name no bus of the project has is reported as an error each time the set plays, and the sounds play on <code>Master</code>. Every sound of one set plays on that bus.</p>
+<h4 class="member"><code>float max_distance</code></h4><p>How far <code>sounds</code> carry from a 3D target, in metres, as <code>AudioStreamPlayer3D.max_distance</code>: past it they are not heard. <code>0</code>, the default, sets no limit. Flat sounds have no limit. A negative value or one that is not finite is reported as an error each time the set plays, and sets no limit.</p>
 <h4 class="member"><code>Array[PackedScene] particles</code></h4><p>Particle scenes to instance.</p>
 <h4 class="member"><code>Array[PackedScene] decals</code></h4><p>Decal scenes to instance.</p>
 <h4 class="member"><code>StringName camera_shake</code></h4><p>Name sent with <code>camera_shake_requested</code>.</p>
@@ -12862,6 +13002,11 @@ cargo build --locked -p editor</code></pre>
 <tr><td><code>bool</code></td><td><a href="#p-ref-states-classes--m-post_event"><code>post_event(name: String)</code></a></td></tr>
 <tr><td><code>bool</code></td><td><a href="#p-ref-states-classes--m-complete_task"><code>complete_task(name: String, succeeded: bool)</code></a></td></tr>
 <tr><td><code>PackedStringArray</code></td><td><a href="#p-ref-states-classes--m-pending_tasks"><code>pending_tasks() const</code></a></td></tr>
+<tr><td><code>PackedFloat64Array</code></td><td><a href="#p-ref-states-classes--m-task_numbers"><code>task_numbers(name: String) const</code></a></td></tr>
+<tr><td><code>PackedInt64Array</code></td><td><a href="#p-ref-states-classes--m-waiting_tasks"><code>waiting_tasks(name: String) const</code></a></td></tr>
+<tr><td><code>int</code></td><td><a href="#p-ref-states-classes--m-announced_task"><code>announced_task() const</code></a></td></tr>
+<tr><td><code>PackedFloat64Array</code></td><td><a href="#p-ref-states-classes--m-numbers_of_task"><code>numbers_of_task(task: int) const</code></a></td></tr>
+<tr><td><code>bool</code></td><td><a href="#p-ref-states-classes--m-finish_task"><code>finish_task(task: int, succeeded: bool)</code></a></td></tr>
 <tr><td><code>String</code></td><td><a href="#p-ref-states-classes--m-active_state"><code>active_state() const</code></a></td></tr>
 <tr><td><code>PackedStringArray</code></td><td><a href="#p-ref-states-classes--m-active_path"><code>active_path() const</code></a></td></tr>
 <tr><td><code>float</code></td><td><a href="#p-ref-states-classes--m-state_time"><code>state_time() const</code></a></td></tr>
@@ -12884,7 +13029,7 @@ cargo build --locked -p editor</code></pre>
 <h4 class="member" id="p-ref-states-classes--s-state_changed"><code>state_changed(name: String)</code></h4>
 <p>The active leaf changed. Not emitted when the same leaf is entered again, or when the tree finishes.</p>
 <h4 class="member" id="p-ref-states-classes--s-task_started"><code>task_started(name: String)</code></h4>
-<p>A game task is waiting for your game. Answer it with <code>complete_task</code>.</p>
+<p>A game task is waiting for your game. Answer every waiting task of the name with <code>complete_task</code>, or this one alone with <code>finish_task(announced_task(), …)</code>.</p>
 <h4 class="member" id="p-ref-states-classes--s-task_ended"><code>task_ended(state: String, succeeded: bool)</code></h4>
 <p>A task of a state succeeded or failed.</p>
 <h4 class="member" id="p-ref-states-classes--s-finished"><code>finished(succeeded: bool)</code></h4>
@@ -12938,6 +13083,16 @@ cargo build --locked -p editor</code></pre>
 <p>Says how the waiting game tasks of this name went. All waiting tasks of the name are answered. <code>false</code> if none was waiting or the name is unknown.</p>
 <h4 class="member" id="p-ref-states-classes--m-pending_tasks"><code>PackedStringArray pending_tasks()</code></h4>
 <p>The names of the game tasks waiting for your game, for example after a restore.</p>
+<h4 class="member" id="p-ref-states-classes--m-task_numbers"><code>PackedFloat64Array task_numbers(name: String)</code></h4>
+<p>The numbers the task of this name is told with, in the order they are written: the one <code>task_started</code> is telling of, else the first of the name that waits. Empty when none of that name waits or it has none. Tasks of one name may be told different values.</p>
+<h4 class="member" id="p-ref-states-classes--m-waiting_tasks"><code>PackedInt64Array waiting_tasks(name: String)</code></h4>
+<p>One number for each waiting task of this name, a state before the ones below it. A number is of one wait: a state entered again, a restore or another run gives new ones.</p>
+<h4 class="member" id="p-ref-states-classes--m-announced_task"><code>int announced_task()</code></h4>
+<p>The task <code>task_started</code> is telling of, while it is told; -1 otherwise.</p>
+<h4 class="member" id="p-ref-states-classes--m-numbers_of_task"><code>PackedFloat64Array numbers_of_task(task: int)</code></h4>
+<p>The numbers one task is told with; empty when it waits no more or has none.</p>
+<h4 class="member" id="p-ref-states-classes--m-finish_task"><code>bool finish_task(task: int, succeeded: bool)</code></h4>
+<p>Says how one waiting task went, by what <code>waiting_tasks</code> or <code>announced_task</code> gave. The others of its name go on waiting. <code>false</code> when it waits no more.</p>
 <h4 class="member" id="p-ref-states-classes--m-active_state"><code>String active_state()</code></h4>
 <p>The name of the active leaf, empty when stopped. States of a linked tree are prefixed, as in <code>Search/Look</code>.</p>
 <h4 class="member" id="p-ref-states-classes--m-active_path"><code>PackedStringArray active_path()</code></h4>
@@ -12994,7 +13149,7 @@ cargo build --locked -p editor</code></pre>
 </ul></div>
 
 <h2 id="p-ref-machine--verbs">Verbs<a class="anchor" href="#p-ref-machine--verbs">¶</a></h2>
-<p>There are 43 verbs. <code>?</code> marks an optional parameter. "Page" means <code>offset?</code> (default 0) and <code>limit?</code> (default and maximum 500).</p>
+<p>There are 49 verbs. <code>?</code> marks an optional parameter. "Page" means <code>offset?</code> (default 0) and <code>limit?</code> (default and maximum 500).</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Verb</th><th>Parameters</th><th>Permissions</th><th>Returns</th></tr></thead>
 <tbody>
@@ -13017,7 +13172,7 @@ cargo build --locked -p editor</code></pre>
 <tr><td><code>validate</code></td><td><code>path</code>, <code>revision?</code></td><td>Read</td><td>Whether one document compiles.</td></tr>
 <tr><td><code>diff</code></td><td><code>path</code>, <code>against</code>, <code>revision?</code>, page</td><td>Read</td><td>What differs from an older version.</td></tr>
 <tr><td><code>create_document</code></td><td><code>path</code>, <code>graph?</code>, <code>dry_run?</code></td><td>Edit</td><td>A new document with one empty graph.</td></tr>
-<tr><td><code>create_scene</code></td><td><code>scene</code>, <code>class</code>, <code>name</code>, <code>dry_run?</code></td><td>Edit</td><td>A new scene of one node of a class of the engine, of an installed extension or of a document, which <code>compose_scene</code> builds on; needs <code>sync_catalog</code> first. The path uses <code>/</code> and the letter case of the folders on disk; anything else is refused.</td></tr>
+<tr><td><code>create_scene</code></td><td><code>scene</code>, <code>name</code>, <code>class</code> or <code>inherits</code>, <code>dry_run?</code></td><td>Edit</td><td>A new scene of one node of a class of the engine, of an installed extension or of a document, which <code>compose_scene</code> builds on (needs <code>sync_catalog</code> first); or, with <code>inherits</code>, a scene that inherits another. The path uses <code>/</code> and the letter case of the folders on disk; anything else is refused.</td></tr>
 <tr><td><code>edit_document</code></td><td><code>path</code>, <code>revision</code>, <code>edits</code>, <code>dry_run?</code>, <code>confirm?</code>, <code>upgrade?</code></td><td>Edit</td><td>A batch of edits, all or none.</td></tr>
 <tr><td><code>edit_documents</code></td><td><code>documents</code> (each <code>path</code>, <code>revision</code>, <code>edits</code>), <code>dry_run?</code>, <code>confirm?</code>, <code>upgrade?</code></td><td>Edit</td><td>Several documents changed in one save, all or none.</td></tr>
 <tr><td><code>recover</code></td><td><code>dry_run?</code>, <code>confirm?</code></td><td>Edit</td><td>Cut off saves of the project, settled.</td></tr>
@@ -13029,21 +13184,26 @@ cargo build --locked -p editor</code></pre>
 <tr><td><code>export</code></td><td><code>profile</code>, <code>preset</code>, <code>output?</code>, <code>replace?</code>, <code>accept_changes?</code>, <code>dry_run?</code>, <code>content_hash?</code></td><td>Compile, Execute, WriteArtifact, Export</td><td>Game packaged.</td></tr>
 <tr><td><code>list_tools</code></td><td>page</td><td>Compile</td><td>Editor tools and their parameters.</td></tr>
 <tr><td><code>run_tool</code></td><td><code>class</code>, <code>function</code>, <code>arguments?</code>, <code>scene?</code>, <code>nodes?</code>, <code>profile?</code> (default <code>debug</code>), <code>apply?</code>, <code>proposal?</code></td><td>Compile, Execute (and Edit with <code>apply</code>)</td><td>What a tool would change, or the change.</td></tr>
-<tr><td><code>run_game</code></td><td><code>seconds</code> (1 to 600), <code>profile?</code>, <code>headless?</code>, <code>log_lines?</code>, <code>accept_changes?</code></td><td>Compile, Execute, WriteArtifact</td><td>How the game ended, the end of its log, its first lines and how many lines there were.</td></tr>
-<tr><td><code>debug_game</code></td><td><code>breakpoints</code> (each <code>path</code>, <code>graph</code>, <code>node</code>), <code>seconds</code>, <code>steps?</code> (<code>continue</code>, <code>over</code>, <code>into</code>, <code>out</code>), <code>locals?</code>, <code>headless?</code>, <code>log_lines?</code>, <code>accept_changes?</code></td><td>Compile, Execute, WriteArtifact</td><td>Each stop with its nodes and call stack.</td></tr>
+<tr><td><code>run_game</code></td><td><code>seconds</code> (1 to 600), <code>profile?</code>, <code>scene?</code>, <code>input?</code>, <code>headless?</code>, <code>log_lines?</code>, <code>accept_changes?</code></td><td>Compile, Execute, WriteArtifact</td><td>How the game ended, the end of its log, its first lines and how many lines there were.</td></tr>
+<tr><td><code>debug_game</code></td><td><code>breakpoints</code> (each <code>path</code>, <code>graph</code>, <code>node</code>), <code>seconds</code>, <code>scene?</code>, <code>input?</code>, <code>steps?</code> (<code>continue</code>, <code>over</code>, <code>into</code>, <code>out</code>), <code>locals?</code>, <code>headless?</code>, <code>log_lines?</code>, <code>accept_changes?</code></td><td>Compile, Execute, WriteArtifact</td><td>Each stop with its nodes and call stack.</td></tr>
 <tr><td><code>sync_catalog</code></td><td><code>engine_only?</code></td><td>Compile, Execute</td><td>The engine catalog asked again and stored.</td></tr>
 <tr><td><code>read_source</code></td><td><code>path?</code></td><td>Read (Compile for generated Rust)</td><td>A module under <code>rust_modules/</code>, the generated Rust of a document, or the list of modules.</td></tr>
 <tr><td><code>write_source</code></td><td><code>path</code>, <code>text</code>, <code>revision?</code>, <code>confirm?</code>, <code>dry_run?</code></td><td>Edit</td><td>A <code>.rs</code> module under <code>rust_modules/</code> written.</td></tr>
 <tr><td><code>read_settings</code></td><td>none</td><td>Read</td><td>Project name, main scene, scenes, input actions, chosen world capacities and their revision.</td></tr>
-<tr><td><code>change_settings</code></td><td><code>revision</code>, <code>name?</code>, <code>main_scene?</code>, <code>actions?</code>, <code>limits?</code>, <code>dry_run?</code></td><td>Edit (new events also Execute and <code>--godot</code>)</td><td>The settings changed.</td></tr>
+<tr><td><code>change_settings</code></td><td><code>revision</code>, <code>name?</code>, <code>main_scene?</code>, <code>actions?</code>, <code>limits?</code>, <code>layers?</code>, <code>dry_run?</code></td><td>Edit (new events also Execute and <code>--godot</code>)</td><td>The settings changed.</td></tr>
 <tr><td><code>create_project</code></td><td><code>name</code>, <code>template?</code> (<code>2d</code> or <code>3d</code>)</td><td>Create</td><td>A new folder beside the project, with no trust recorded.</td></tr>
 <tr><td><code>list_assets</code></td><td>page</td><td>Read</td><td>Scenes, resources and imported files.</td></tr>
 <tr><td><code>read_drafts</code></td><td>none</td><td>Read</td><td>What open editors have not saved.</td></tr>
 <tr><td><code>inspect_scene</code></td><td><code>scene</code>, <code>node?</code>, page</td><td>Read (Execute with <code>node</code>)</td><td>The nodes of a scene, its revision and, with <code>node</code>, its properties. See <a href="#p-machine--scenes">Scenes</a>.</td></tr>
 <tr><td><code>compose_scene</code></td><td><code>scene</code>, <code>revision</code>, <code>edits</code>, <code>apply?</code>, <code>proposal?</code>, <code>confirm?</code></td><td>Execute (and Edit with <code>apply</code>)</td><td>What the edits would change of a scene, or the change.</td></tr>
 <tr><td><code>undo_scene</code></td><td><code>redo?</code></td><td>Edit</td><td>The last scene edits of the session taken back or made again.</td></tr>
+<tr><td><code>read_import_options</code></td><td><code>path</code></td><td>Read</td><td>How the engine imports a file: the importer, the options, the revision of the record and the pictures extracted from a model.</td></tr>
+<tr><td><code>change_import_options</code></td><td><code>path</code>, <code>options</code>, <code>revision?</code>, <code>dry_run?</code></td><td>Edit (importing also Execute, <code>--godot</code> and trust)</td><td>The options set and the file imported again.</td></tr>
+<tr><td><code>run_tests</code></td><td><code>profile</code>, <code>filter?</code></td><td>Compile, Execute</td><td>The project built and the tests of <code>rust_modules/</code> run.</td></tr>
+<tr><td><code>list_unused_assets</code></td><td>page</td><td>Read</td><td>Asset files no file of the project names, and the files that cannot be looked into (<code>unread</code>, <code>unread_total</code>).</td></tr>
+<tr><td><code>delete_assets</code></td><td><code>paths</code>, <code>revision?</code>, <code>dry_run?</code>, <code>confirm?</code></td><td>Delete</td><td>Asset files nothing names removed with their sidecars, a copy of each kept. <code>dry_run</code> first, then its <code>revision</code> and <code>confirm</code>; a named file is <code>in_use</code>.</td></tr>
 </tbody></table></div>
-<p>Flags that grant these: <code>--allow-edit</code>, <code>--allow-compile</code>, <code>--allow-execute</code>, <code>--allow-artifact-write</code> (WriteArtifact), <code>--allow-export</code>, <code>--allow-delete</code>, <code>--allow-create</code>, or <code>--allow-all</code> for all of them. Read is always granted. <code>--allow-all</code> is not trust. The verbs <code>build</code>, <code>publish</code>, <code>export</code>, <code>run_tool</code>, <code>run_game</code>, <code>debug_game</code> and <code>sync_catalog</code> also need <code>--godot</code>, and a trusted project except <code>sync_catalog</code> with <code>engine_only</code>.</p>
+<p>Flags that grant these: <code>--allow-edit</code>, <code>--allow-compile</code>, <code>--allow-execute</code>, <code>--allow-artifact-write</code> (WriteArtifact), <code>--allow-export</code>, <code>--allow-delete</code>, <code>--allow-create</code>, or <code>--allow-all</code> for all of them. Read is always granted. <code>--allow-all</code> is not trust. The verbs <code>build</code>, <code>publish</code>, <code>export</code>, <code>run_tool</code>, <code>run_tests</code>, <code>run_game</code>, <code>debug_game</code> and <code>sync_catalog</code> also need <code>--godot</code>, and a trusted project except <code>sync_catalog</code> with <code>engine_only</code>.</p>
 
 <h2 id="p-ref-machine--queries">Query answers<a class="anchor" href="#p-ref-machine--queries">¶</a></h2>
 <p>A list answer holds <code>document</code>, <code>total</code>, <code>offset</code>, <code>next</code> (<code>null</code> at the end) and <code>items</code>. <code>find_references</code> and <code>read_diagnostics</code> add <code>unread</code>. <code>describe_node</code> and <code>describe_symbol</code> answer <code>document</code> and <code>definition</code>.</p>
@@ -13307,7 +13467,7 @@ end document</code></pre>
 </tbody></table></div>
 
 <h3 id="p-ref-formats--schemas">Schema numbers<a class="anchor" href="#p-ref-formats--schemas">¶</a></h3>
-<p>This version reads schemas 1 to 21 and writes the oldest one that can hold your content.</p>
+<p>This version reads schemas 1 to 25 and writes the oldest one that can hold your content.</p>
 <div class="table-wrap"><table><thead><tr><th>Schema</th><th>Needed for</th></tr></thead><tbody>
 <tr><td>1</td><td>The basic form.</td></tr>
 <tr><td>2</td><td>A graph identity counter (for example after deleting graphs).</td></tr>
@@ -13329,8 +13489,12 @@ end document</code></pre>
 <tr><td>19</td><td>Numbers a conversation keeps; grid, smoothing and sync of a blend space; sync and bone branches of a layer; effects and nested tag groups of a state.</td></tr>
 <tr><td>20</td><td>Widget control classes and properties beyond the first nine; a table read from another document; a state machine advanced by the physics step, with speeds, or with several conditions (or <em>is false</em>) on a transition; ability graphs; random dialogue points, the <em>ready</em> quest condition and line keys; dialogues and state trees that name their rows.</td></tr>
 <tr><td>21</td><td>Several conditions on one answer or branch of a dialogue.</td></tr>
+<tr><td>22</td><td>More than 64 graphs in a document; a weak reference wired to an object pin.</td></tr>
+<tr><td>23</td><td>Numbers of queries and state trees read from table cells; several compared conditions of a state.</td></tr>
+<tr><td>24</td><td>Query tasks that ask again (what an actor sees); conditions that compare two variables.</td></tr>
+<tr><td>25</td><td>Variables that say how far a place is.</td></tr>
 </tbody></table></div>
-<p>Saving over a file with an older schema asks first and keeps a copy. See <a href="#p-files--upgrade">Format upgrades</a>.</p>
+<p>Saving over a file with an older schema asks first and keeps a copy, except for a document that holds nothing yet: its first edit moves it up without asking and without a copy. See <a href="#p-files--upgrade">Format upgrades</a>.</p>
 
 <h3 id="p-ref-formats--errors">Refused documents<a class="anchor" href="#p-ref-formats--errors">¶</a></h3>
 <p>A document is admitted whole or not at all, and opening never changes the file. A refusal names the reason and, where possible, the line, the graph or the repeated name.</p>
@@ -13346,7 +13510,7 @@ end document</code></pre>
 <tr><td><span class="ui">A line exceeds the admitted length.</span> (256 KiB per line)</td></tr>
 <tr><td><span class="ui">A node this version does not know takes more than the 4 KiB that can be kept.</span></td></tr>
 <tr><td><span class="ui">A graph name must contain 1–80 characters.</span></td></tr>
-<tr><td><span class="ui">The document contains more than 64 graphs.</span></td></tr>
+<tr><td><span class="ui">The document contains more than 4096 graphs.</span></td></tr>
 <tr><td><span class="ui">The document contains no graphs.</span></td></tr>
 <tr><td><span class="ui">Two graphs share one identity.</span></td></tr>
 <tr><td><span class="ui">Two graphs have the same name, ignoring case.</span></td></tr>

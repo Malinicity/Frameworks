@@ -59,7 +59,7 @@ pub fn install() {
     let config = gas_core::world::WorldConfig {
         limits: limits::world(),
         table,
-        random: Box::new(gas_godot::GodotRandom),
+        random: Box::new(gas_godot::engine_stream()),
     };
     let Ok(world) = gas_core::world::World::new(config) else {
         return fault(\"the world of the game could not be built\");
@@ -167,23 +167,12 @@ pub(crate) fn apply(generated: &mut Generated, content: &str, install: Install, 
     generated.cores = cores::files();
 }
 
-/// What the library does when the engine loads it, before the calls of [`on_load`].
-const ON_STAGE_INIT: &str = "fn on_stage_init(stage: InitStage) {
-            if stage == InitStage::Scene {
-                // @load
-            }
-        }
-";
-
 /// Adds the declaration `module` to the library, which runs `load` when the engine loads it and
 /// `unload` when it lets it go.
 pub(crate) fn on_load(generated: &mut Generated, (module, load): (&str, &str), unload: &str) {
     replaced(generated, "src/lib.rs", |text| {
         let declared = ["mod construct;\n", module, ";"].concat();
-        let mut text = text.replacen("mod construct;", &declared, 1);
-        if !text.contains("// @load") {
-            text = text.replacen("// @init", ON_STAGE_INIT, 1);
-        }
+        let text = text.replacen("mod construct;", &declared, 1);
         text.replacen(
             "// @load",
             &[load, "\n                // @load"].concat(),

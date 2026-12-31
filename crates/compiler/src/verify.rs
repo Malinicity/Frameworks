@@ -348,8 +348,14 @@ fn terminator(program: &Program, function: &Function, term: &Term) -> Result<(),
             Ok(())
         }
         Term::Wait {
-            awaited, captured, ..
+            awaited,
+            captured,
+            then,
+            ..
         } => {
+            if let Some(next) = then {
+                exists(*next)?;
+            }
             match awaited {
                 Awaited::Time(seconds) | Awaited::Restart(seconds) => {
                     expect(function, *seconds, &Ty::Float)?;

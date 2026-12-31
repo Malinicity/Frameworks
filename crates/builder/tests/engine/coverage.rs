@@ -80,7 +80,7 @@ fn skipping_a_callee_breakpoint_preserves_the_callers_step_over() -> Outcome {
         .into_iter()
         .next()
         .ok_or("no call")?;
-    let inner = lines_with(&held, "value = object.bind().m_health_")
+    let inner = lines_with(&held, "object.bind().m_health_")
         .into_iter()
         .find(|site| site.role == ReceiverRole::Receiver)
         .ok_or("no receiver")?;

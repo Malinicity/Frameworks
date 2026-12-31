@@ -1,6 +1,6 @@
 //! Stepping: into, over and out of calls, and the breakpoints a step meets.
 
-use crate::fixture::{SAY, STRIKE, TWINS, installed, lines_with, log, session, stepped};
+use crate::fixture::{SAY, STRIKE, TWINS, installed, lines_with, log, returns, session, stepped};
 use crate::support::{Made, Outcome};
 use debugger::{Breakpoint, Session, Stop};
 use std::path::PathBuf;
@@ -151,7 +151,7 @@ fn a_breakpoint_in_the_code_a_step_runs_over_comes_first() -> Outcome {
     let held = installed("step-priority", STRIKE)?;
     let call = lines_with(&held, "crate::functions::hurt_0_");
     // The first line of the callee that reads the object.
-    let inside = lines_with(&held, "value = object.bind().m_health_");
+    let inside = lines_with(&held, "object.bind().m_health_");
     let mut debug = session(&held, None)?;
     for point in call.into_iter().chain(inside.into_iter().take(1)) {
         debug.add_breakpoint(point)?;
@@ -209,7 +209,7 @@ fn a_step_that_arrives_at_a_breakpoint_stops_as_it_and_leaves_it_in_place() -> O
 fn the_beginning_and_the_end_of_a_function_are_places_to_stop() -> Outcome {
     let held = installed("edges", STRIKE)?;
     let begins = lines_with(&held, "support::enter(");
-    let ends = lines_with(&held, "return Ok(");
+    let ends = returns(&held);
     let mut debug = session(&held, None)?;
     for point in begins.iter().chain(&ends) {
         debug.add_breakpoint(point.clone())?;

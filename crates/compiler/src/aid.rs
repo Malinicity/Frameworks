@@ -39,6 +39,8 @@ pub enum Aid {
     ShowText,
     Save,
     Restore,
+    /// Delete the save of a file.
+    Delete,
     /// The row of a table that has a name.
     Row,
     Rows,
@@ -119,6 +121,7 @@ impl Aid {
             Self::ShowText => "show_text",
             Self::Save => "save",
             Self::Restore => "restore",
+            Self::Delete => "delete_save",
             Self::Row => "row",
             Self::Rows => "rows",
             Self::Sample(..) => "sample",
@@ -256,7 +259,7 @@ impl Aid {
                 [None].into_iter().chain(takes).collect()
             }
             Self::End => vec![Some(Ty::Text), Some(Ty::Int)],
-            Self::Warn | Self::Complain | Self::Restore => vec![Some(Ty::Text)],
+            Self::Warn | Self::Complain | Self::Restore | Self::Delete => vec![Some(Ty::Text)],
             Self::Animate => vec![None, Some(Ty::Text), Some(Ty::Float), Some(Ty::Bool)],
             Self::Sound | Self::Head(_) | Self::ShowValue => vec![None, Some(Ty::Float)],
             Self::Change(moved) => {
@@ -303,6 +306,7 @@ impl Aid {
                 vec![Some(Ty::Bool)]
             }
             Self::Head(space) => vec![Some(vector(space)), Some(Ty::Bool)],
+            Self::Delete => vec![Some(Ty::Bool), Some(Ty::Bool)],
             Self::Restore => {
                 let way = Some(Ty::Bool);
                 vec![way.clone(), way.clone(), way, None, Some(Ty::Int)]

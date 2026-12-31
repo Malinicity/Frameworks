@@ -43,17 +43,47 @@ fn the_tests_of_the_handwritten_modules_run_and_say_which_failed() -> Outcome {
         .with_engine(godot()?)
         .with_project(&project()?);
     let cancel = AtomicBool::new(false);
-    assert!(
-        store
-            .test_modules(Profile::Debug, "modules::", &cancel)
-            .is_err(),
-        "nothing was built"
-    );
-    store.build(&generated()?, Profile::Debug, &cancel)?;
-    let (succeeded, said) = store.test_modules(Profile::Debug, "modules::", &cancel)?;
+    let made = generated()?;
+    store.build(&made, Profile::Debug, &cancel)?;
+    let (succeeded, said) = store.test_modules(&made, Profile::Debug, "modules::", &cancel)?;
     assert!(!succeeded, "{said}");
     assert!(said.contains("1 passed; 1 failed"), "{said}");
     assert!(said.contains("maths::tests::wrong_on_purpose"), "{said}");
+    Ok(())
+}
+
+/// Every project shares the store of the editor, so another may be built between the build
+/// of a project and the run of its tests.
+#[test]
+fn a_run_tests_its_own_project_though_another_was_built_since() -> Outcome {
+    let cancel = AtomicBool::new(false);
+    let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("shared-store");
+    let mut stores = Vec::new();
+    for name in ["first", "second"] {
+        let project = base.join(name);
+        clear(&project)?;
+        fs::create_dir_all(project.join("rust_modules"))?;
+        fs::write(project.join("project.godot"), "config_version=5\n")?;
+        let module = [
+            "#[cfg(test)]\nmod tests {\n    #[test]\n    fn of_the_",
+            name,
+            "() {}\n}\n",
+        ];
+        fs::write(project.join("rust_modules").join("own.rs"), module.concat())?;
+        let store = Store::open(&base.join("store"))?
+            .with_engine(godot()?)
+            .with_project(&project);
+        stores.push(store);
+    }
+    let [first, second] = stores.as_slice() else {
+        return Err("two projects".into());
+    };
+    let made = generated()?;
+    first.build(&made, Profile::Debug, &cancel)?;
+    second.build(&made, Profile::Debug, &cancel)?;
+    let (succeeded, said) = first.test_modules(&made, Profile::Debug, "modules::", &cancel)?;
+    assert!(succeeded && said.contains("of_the_first"), "{said}");
+    assert!(!said.contains("of_the_second"), "{said}");
     Ok(())
 }
 
@@ -159,8 +189,9 @@ fn reading(name: &str, module: &str) -> Made<Store> {
 fn a_handwritten_module_reads_a_table_by_its_names() -> Outcome {
     let store = reading("typed-data", READER)?;
     let cancel = AtomicBool::new(false);
-    store.build(&typed("hitCount", "Fire")?, Profile::Debug, &cancel)?;
-    let (succeeded, said) = store.test_modules(Profile::Debug, "modules::", &cancel)?;
+    let made = typed("hitCount", "Fire")?;
+    store.build(&made, Profile::Debug, &cancel)?;
+    let (succeeded, said) = store.test_modules(&made, Profile::Debug, "modules::", &cancel)?;
     assert!(succeeded, "{said}");
     assert!(said.contains("1 passed; 0 failed"), "{said}");
     Ok(())
@@ -170,8 +201,9 @@ fn a_handwritten_module_reads_a_table_by_its_names() -> Outcome {
 fn a_word_of_rust_is_written_with_an_underscore() -> Outcome {
     let store = reading("typed-data-escaped", ESCAPED)?;
     let cancel = AtomicBool::new(false);
-    store.build(&typed("self", "Self")?, Profile::Debug, &cancel)?;
-    let (succeeded, said) = store.test_modules(Profile::Debug, "modules::", &cancel)?;
+    let made = typed("self", "Self")?;
+    store.build(&made, Profile::Debug, &cancel)?;
+    let (succeeded, said) = store.test_modules(&made, Profile::Debug, "modules::", &cancel)?;
     assert!(succeeded, "{said}");
     assert!(said.contains("1 passed; 0 failed"), "{said}");
     Ok(())

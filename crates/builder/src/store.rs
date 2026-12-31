@@ -8,6 +8,8 @@
 
 mod activation;
 mod build;
+mod built;
+mod laid;
 mod layout;
 mod prune;
 mod test_run;
@@ -28,6 +30,7 @@ use std::time::Duration;
 pub use activation::{CommitGate, Recovery};
 #[cfg(test)]
 pub(crate) use build::identity;
+pub(crate) use built::BUILDS;
 
 #[derive(Debug)]
 pub enum StoreError {

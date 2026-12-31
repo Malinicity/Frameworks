@@ -37,6 +37,11 @@ pub(in crate::studio) fn keep(store: &Path, digest: &str, engine: &str, age: u64
     Ok(file.set_modified(then)?)
 }
 
+/// The startup document of a new project.
+fn build(catalog: &Catalog, classes: &[Class<'_>]) -> Result<Built, &'static str> {
+    super::build(Some(catalog), Path::new("graphs/main.fwdoc"), classes)
+}
+
 fn controller(base: &str) -> Class<'_> {
     Class {
         name: "MainController",

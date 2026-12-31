@@ -95,6 +95,8 @@ impl std::error::Error for Kept {}
 #[derive(Debug, Default)]
 pub struct Unused {
     pub assets: Vec<Doomed>,
+    /// Every asset file that may be asked about, named or not.
+    pub files: Vec<String>,
     /// Files that cannot be looked into, and so keep what they could name out of the list.
     pub unread: Vec<String>,
 }
@@ -146,11 +148,7 @@ fn doomed(root: &Path, relative: &str) -> Result<Doomed, Kept> {
 
 /// What deleting `asked` would take, the sidecars and what its import wrote into the project
 /// included, and which files name them. Files that go together do not hold each other.
-pub fn asset_removal(
-    root: &Path,
-    asked: &[String],
-    cancel: &AtomicBool,
-) -> Result<Removal, Kept> {
+pub fn asset_removal(root: &Path, asked: &[String], cancel: &AtomicBool) -> Result<Removal, Kept> {
     let mut leaving = BTreeSet::new();
     let mut targets: Vec<Target> = Vec::new();
     let mut files = Vec::new();
@@ -189,38 +187,39 @@ pub fn asset_removal(
 pub fn unused_assets(root: &Path, cancel: &AtomicBool) -> Result<Unused, String> {
     let all = project_files(root, &ADMITTED, cancel).map_err(|error| error.to_string())?;
     let mut targets = Vec::new();
+    let mut unread = BTreeSet::new();
     for path in all {
         let Ok(relative) = path.strip_prefix(root) else {
             continue;
         };
         let asked = ["res://", &relative.to_string_lossy().replace('\\', "/")].concat();
         if let Ok(relative) = deletable(root, &asked) {
-            targets.push(Target::of(root, relative)?);
+            // One whose own records cannot be read is told, not offered.
+            match Target::of(root, relative) {
+                Ok(target) => targets.push(target),
+                Err(_) => {
+                    unread.insert(asked);
+                }
+            }
         }
     }
     let found = users(root, &targets, &BTreeSet::new(), cancel)?;
     let mut unused = Unused::default();
-    let mut unread = BTreeSet::new();
     for (target, by) in targets.iter().zip(found) {
+        unused.files.push(["res://", &target.relative].concat());
         unread.extend(by.iter().filter(|by| !by.read).map(|by| by.path.clone()));
         if by.is_empty() {
-            // One that cannot be deleted is not offered.
-            if let Ok(held) = doomed(root, &target.relative) {
-                unused.assets.push(held);
+            // One that cannot be deleted is told, not offered.
+            match doomed(root, &target.relative) {
+                Ok(held) => unused.assets.push(held),
+                Err(_) => {
+                    unread.insert(["res://", &target.relative].concat());
+                }
             }
         }
     }
     unused.unread = unread.into_iter().collect();
     Ok(unused)
-}
-
-/// Whether the file still is the one that was seen.
-fn unchanged(root: &Path, held: &Doomed) -> Result<String, String> {
-    let changed = || ["File changed since it was looked at: ", &held.path].concat();
-    let relative = inside(&held.path)?;
-    untouched(root, &relative)?;
-    let now = doomed(root, &relative).map_err(|why| why.to_string())?;
-    (now == *held).then_some(relative).ok_or_else(changed)
 }
 
 fn copy(from: &Path, to: &Path) -> Result<(), String> {
@@ -231,12 +230,28 @@ fn copy(from: &Path, to: &Path) -> Result<(), String> {
     fs::copy(from, to).map(drop).map_err(said)
 }
 
-/// Delete `files` as [`asset_removal`] saw them, after a copy of each is kept under `keep`. All go
-/// or none: one that cannot be removed puts the others back.
-pub fn remove_assets(root: &Path, files: &[Doomed], keep: &Path) -> Result<(), String> {
+/// Delete what deleting `asked` takes, after a copy of each file is kept under `keep`: the one
+/// place that takes asset files away. Nothing goes when a file of the project names one of them,
+/// or when they are no longer what `shown` said. All go or none: one that cannot be removed puts
+/// the others back.
+pub fn remove_assets(
+    root: &Path,
+    asked: &[String],
+    shown: &Removal,
+    keep: &Path,
+    cancel: &AtomicBool,
+) -> Result<(), String> {
+    let now = asset_removal(root, asked, cancel).map_err(|why| why.to_string())?;
+    if let Some(why) = now.held() {
+        return Err(why);
+    }
+    if now != *shown {
+        let why = "The files or what names them changed · look again";
+        return Err(why.to_owned());
+    }
     let mut held = Vec::new();
-    for file in files {
-        let relative = unchanged(root, file)?;
+    for file in &now.files {
+        let relative = inside(&file.path)?;
         let (from, to) = (root.join(&relative), keep.join(&relative));
         copy(&from, &to)?;
         held.push((from, to));

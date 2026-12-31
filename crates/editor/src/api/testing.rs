@@ -76,14 +76,18 @@ pub(super) fn run(workspace: &Workspace, mut params: Params) -> Result<Compiled,
     let making = admitted(workspace, profile)?;
     going_on(workspace)?;
     let done = built(workspace, &making)?;
-    if done.artifact == Json::Null {
+    let generated = done.generated.clone();
+    let Some(generated) = generated.filter(|_| done.artifact != Json::Null) else {
         return Ok(done.answer(Verb::RunTests, false));
-    }
+    };
     let filter = selection(filter);
     let cancel = &workspace.toolchain().cancel;
     let tested = Store::open(&making.state.join("build"))
-        .map(|store| store.with_engine(making.engine.clone()))
-        .and_then(|store| store.test_modules(profile, &filter, cancel));
+        .map(|store| {
+            let store = store.with_engine(making.engine.clone());
+            store.with_project(&making.project)
+        })
+        .and_then(|store| store.test_modules(&generated, profile, &filter, cancel));
     let (succeeded, said) = tested.map_err(|why| {
         if cancel.load(std::sync::atomic::Ordering::Acquire) {
             stopped(workspace, &making, why.to_string())

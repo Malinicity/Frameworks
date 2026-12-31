@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;
 use visual::authoring::{Authoring, Loans, Retake, StructureError};
 use visual::document::DocumentId;
+use visual::graph::SymbolId;
 
 /// The line that says a change of another document was refused here.
 pub(in crate::studio) fn not_taken(name: &str, error: StructureError) -> Line {
@@ -18,6 +19,27 @@ pub(in crate::studio) fn not_taken(name: &str, error: StructureError) -> Line {
         text: text.concat(),
         target: None,
     }
+}
+
+/// The lines that say a file holds columns that were removed where they are declared.
+pub(in crate::studio) fn still_held(name: &str, columns: &[(SymbolId, String)]) -> Vec<Line> {
+    let lines = columns.iter().map(|(symbol, column)| {
+        let symbol = symbol.number().to_string();
+        let text = [
+            name,
+            ": the file still holds the column ",
+            column,
+            ", removed where it is declared · edit_document `update_import` with symbol ",
+            &symbol,
+            " writes the file without it",
+        ];
+        Line {
+            level: Level::Warning,
+            text: text.concat(),
+            target: None,
+        }
+    });
+    lines.collect()
 }
 
 impl Studio {

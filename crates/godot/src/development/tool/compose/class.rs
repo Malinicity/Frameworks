@@ -181,22 +181,34 @@ pub(super) fn change(
     references: &mut [refs::Reference],
 ) -> Result<Vec<Gd<Node>>, Stop> {
     let (at, class) = (text(edit, 1)?, text(edit, 2)?);
-    let mut old = placeable(scene, &at)?;
+    let old = placeable(scene, &at)?;
     if scene.inherited.contains(&old.instance_id().to_i64()) {
         return Err(refuse("inherited", "node", &at));
     }
-    let root = old == scene.root;
-    if !root && !old.get_scene_file_path().is_empty() {
+    if old != scene.root && !old.get_scene_file_path().is_empty() {
         return Err(refuse("instanced", "node", &at));
     }
     let before = old.get_class().to_string();
     if before == class {
         return Ok(Vec::new());
     }
-    let mut new = create(&class)?;
+    scene.row(&at, "class", before, class.clone());
+    replace(scene, &at, old, &class, references)
+}
+
+/// Put a new node of `class` where `old` stands, with what it stores, its saved connections, its
+/// groups and its children. Gives back the node that was replaced.
+pub(super) fn replace(
+    scene: &mut Scene,
+    at: &str,
+    mut old: Gd<Node>,
+    class: &str,
+    references: &mut [refs::Reference],
+) -> Result<Vec<Gd<Node>>, Stop> {
+    let root = old == scene.root;
+    let mut new = create(class)?;
     new.set_name(&old.get_name());
-    scene.row(&at, "class", before, class);
-    copy(scene, &at, &old, &mut new)?;
+    copy(scene, at, &old, &mut new)?;
     let wires = wires(&scene.root, &old);
     for wire in &wires {
         let mut source = wire.source.clone();
@@ -209,7 +221,7 @@ pub(super) fn change(
     if root {
         scene.root = new.clone();
     }
-    rewire(scene, &at, wires, (&old, &new))?;
+    rewire(scene, at, wires, (&old, &new))?;
     for (node, _) in &mut scene.reset {
         if *node == old {
             *node = new.clone();

@@ -5,9 +5,12 @@ use super::{Desk, Field, Msg, Outcome, SceneEdit};
 use crate::studio::Message;
 use crate::studio::resource_tools::Msg as Tools;
 use crate::studio::resource_tools::compose::{Asked, Heir};
-use builder::{Clip, Looping, PropertyValue, Track};
+use builder::{Call, Calls, Clip, Looping, Origin, PropertyValue, Track};
 use std::fs;
 use std::time::{Duration, Instant};
+use visual::authoring::Refactor;
+use visual::graph::{DataType, Literal};
+use visual::semantic::Scope;
 
 const HEIR: &str = "res://levels/heir.tscn";
 
@@ -99,6 +102,55 @@ fn an_instance_is_made_local_from_its_menu() -> Outcome {
 }
 
 #[test]
+fn an_inheritance_is_cleared_from_the_menu_of_the_root() -> Outcome {
+    let mut desk = Desk::open()?;
+    desk.say(Msg::ClearInheritance);
+    assert!(
+        note(&desk)?.contains("inherits no other"),
+        "{}",
+        note(&desk)?
+    );
+    assert!(desk.state()?.staged.is_empty());
+
+    let heir = "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" \
+                path=\"res://top.tscn\" id=\"1\"]\n\n[node name=\"Heir\" \
+                instance=ExtResource(\"1\")]\n";
+    fs::write(desk.scratch.file("heir.tscn"), heir)?;
+    desk.read()?;
+    desk.say(Msg::Scene("res://heir.tscn".into()));
+    let origin = |desk: &Desk, path: &str| -> Result<Origin, &'static str> {
+        let tree = &desk.state()?.tree;
+        let node = tree.find(path).and_then(|at| tree.node(at));
+        Ok(node.ok_or("no node")?.origin.clone())
+    };
+    let base = || Origin::Inherited("res://top.tscn".into());
+    assert_eq!(origin(&desk, "Held/Inner")?, base());
+    let state = desk.state()?;
+    let menu = state.chosen().map(|at| state.menu(at));
+    let labels: Vec<&str> = menu.into_iter().flatten().map(|(label, _)| label).collect();
+    assert_eq!(labels, ["New inherited scene…", "Clear inheritance"]);
+
+    desk.say(Msg::ClearInheritance);
+    assert_eq!(desk.state()?.staged, [SceneEdit::ClearInheritance]);
+    // Each node is what the scene it was inherited from writes: an instance stays one.
+    let instance = Origin::Instance("res://part.tscn".into());
+    for (path, written) in [
+        (".", Origin::Here),
+        ("A", Origin::Here),
+        ("Held", instance),
+        ("Held/Inner", Origin::Within),
+    ] {
+        assert_eq!(origin(&desk, path)?, written, "{path}");
+    }
+    desk.say(Msg::Select("A".into()));
+    desk.say(Msg::Remove);
+    assert_eq!(desk.state()?.staged.len(), 2, "{}", note(&desk)?);
+    desk.say(Msg::Discard);
+    assert_eq!(origin(&desk, "A")?, base());
+    Ok(())
+}
+
+#[test]
 fn clips_are_copied_and_renamed() -> Outcome {
     let mut desk = Desk::open()?;
     desk.say(Msg::Select("A".into()));
@@ -177,12 +229,49 @@ fn a_clip_of_two_tracks_is_keyed() -> Outcome {
     let keyed = SceneEdit::Key(Clip {
         player: "A".into(),
         name: "death".into(),
-        length: 1.2,
-        looping: Looping::PingPong,
+        length: Some(1.2),
+        looping: Some(Looping::PingPong),
         tracks: vec![turned, hips],
+        calls: Vec::new(),
+        keep: false,
     });
     assert_eq!(desk.state()?.staged, [keyed], "{}", note(&desk)?);
     assert!(desk.state()?.tracks.is_empty());
+    Ok(())
+}
+
+#[test]
+fn calls_are_added_to_a_clip_that_keeps_its_tracks() -> Outcome {
+    let mut desk = Desk::open()?;
+    desk.say(Msg::Select("A".into()));
+    desk.typed(Field::Clip, "attack");
+    desk.say(Msg::KeepTracks(true));
+    desk.typed(Field::Track, "B");
+    desk.typed(Field::Method, "strike");
+    desk.typed(Field::Keys, "0.4: 1 | 0, 1, 0; 0.6:");
+    desk.say(Msg::Key);
+    let call = |time, arguments| Call {
+        time,
+        method: "strike".into(),
+        arguments,
+    };
+    let arguments = vec![
+        PropertyValue::Int(1),
+        PropertyValue::Numbers(vec![0.0, 1.0, 0.0]),
+    ];
+    let keyed = SceneEdit::Key(Clip {
+        player: "A".into(),
+        name: "attack".into(),
+        length: None,
+        looping: None,
+        tracks: Vec::new(),
+        calls: vec![Calls {
+            node: "B".into(),
+            calls: vec![call(0.4, arguments), call(0.6, Vec::new())],
+        }],
+        keep: true,
+    });
+    assert_eq!(desk.state()?.staged, [keyed], "{}", note(&desk)?);
     Ok(())
 }
 
@@ -277,11 +366,62 @@ fn an_inherited_scene_is_previewed_made_undone_and_redone() -> Outcome {
 }
 
 #[test]
+fn a_made_scene_that_another_uses_is_not_taken_back() -> Outcome {
+    let desk = Desk::open()?;
+    let file = desk.scratch.file("heir.tscn");
+    let as_made = "[gd_scene format=3]\n\n[node name=\"Heir\" type=\"Node2D\"]\n";
+    fs::write(&file, as_made)?;
+    let other = "[gd_scene format=3]\n\n\
+        [ext_resource type=\"PackedScene\" path=\"res://heir.tscn\" id=\"1\"]\n\n\
+        [node name=\"User\" instance=ExtResource(\"1\")]\n";
+    fs::write(desk.scratch.file("user.tscn"), other)?;
+    let made = made_heir(&desk, as_made.into())?;
+    let why = made.replay(false).err().ok_or("taken back")?;
+    assert!(why.contains("res://user.tscn"), "{why}");
+    assert_eq!(fs::read_to_string(&file)?, as_made);
+    // With nothing naming it any more, it is taken back.
+    fs::remove_file(desk.scratch.file("user.tscn"))?;
+    made.replay(false)?;
+    assert!(!file.exists());
+    Ok(())
+}
+
+#[test]
+fn a_made_scene_that_unsaved_work_names_is_not_taken_back() -> Outcome {
+    let mut desk = Desk::open()?;
+    let made = made_heir(&desk, Vec::new())?;
+    assert_eq!(desk.studio.made_named_open(&made), None);
+    let constant = Refactor::CreateVariable {
+        scope: Scope::Member,
+        ty: DataType::Text,
+    };
+    let id = desk.studio.refactor(&constant, "Declared");
+    let id = id.ok_or("not declared")?;
+    let value = Literal::Text("res://heir.tscn".into());
+    let held = Refactor::SetDefault { id, value };
+    desk.studio.refactor(&held, "Default changed");
+    let why = desk.studio.made_named_open(&made).ok_or("taken back")?;
+    assert!(why.contains("res://heir.tscn"), "{why}");
+    Ok(())
+}
+
+/// The record of a scene `heir.tscn` made with `bytes`.
+fn made_heir(desk: &Desk, bytes: Vec<u8>) -> Result<super::super::Made, &'static str> {
+    let project = desk.studio.resource_project().ok_or("no project")?;
+    let asked = Asked {
+        base: "res://top.tscn".into(),
+        scene: "res://heir.tscn".into(),
+        name: "Heir".into(),
+    };
+    Ok(super::super::Made::new(project, &asked, bytes))
+}
+
+#[test]
 fn a_made_scene_that_was_changed_since_is_not_taken_back() -> Outcome {
     let desk = Desk::open()?;
     let file = desk.scratch.file("heir.tscn");
     fs::write(&file, "another")?;
-    let made = super::super::Made::new(file.clone(), b"as made".to_vec());
+    let made = made_heir(&desk, b"as made".to_vec())?;
     let why = made.replay(false).err().ok_or("taken back")?;
     assert!(why.contains("changed"), "{why}");
     assert_eq!(fs::read_to_string(&file)?, "another");

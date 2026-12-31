@@ -131,19 +131,14 @@ impl Session {
         if floor.nodes.max(floor.frames) > self.node_limit {
             return Err(GraphError::Capacity);
         }
-        let graph = &mut self.graph;
-        if floor.nodes > graph.nodes.len() {
-            let room = floor.nodes - graph.nodes.len();
-            let reserved = graph.nodes.try_reserve(room);
-            reserved.map_err(|_| GraphError::Capacity)?;
-            graph.nodes.resize_with(floor.nodes, || None);
+        if floor.nodes > self.graph.nodes.len() {
+            self.room_for_nodes(floor.nodes)?;
+            self.graph.nodes.resize_with(floor.nodes, || None);
             self.visited.resize(floor.nodes, false);
         }
-        if floor.frames > graph.frames.len() {
-            let room = floor.frames - graph.frames.len();
-            let reserved = graph.frames.try_reserve(room);
-            reserved.map_err(|_| GraphError::Capacity)?;
-            graph.frames.resize_with(floor.frames, || None);
+        if floor.frames > self.graph.frames.len() {
+            self.room_for_frames(floor.frames)?;
+            self.graph.frames.resize_with(floor.frames, || None);
         }
         self.next_edge = self.next_edge.max(floor.edges);
         Ok(())
@@ -230,6 +225,8 @@ impl Session {
         }
         let mut session = Self::new(nodes, history)?;
         session.graph.nominals = Arc::clone(nominals);
+        session.room_for_nodes(counters.nodes)?;
+        session.room_for_frames(counters.frames)?;
         session.graph.nodes.resize_with(counters.nodes, || None);
         session.visited.resize(counters.nodes, false);
         session.graph.frames.resize_with(counters.frames, || None);

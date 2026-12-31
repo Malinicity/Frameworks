@@ -1,6 +1,7 @@
 //! Diagnostics of the document in front and references of the inspected
 //! declaration, as dock listings that lead to the node they describe.
 
+use crate::named::finding_words;
 use crate::studio::build::{Filter, Group, Msg, node_place};
 use crate::studio::declare::{Act, full_name};
 use crate::studio::view::chip;
@@ -31,6 +32,16 @@ fn subject(authoring: &Authoring, finding: &Diagnostic) -> String {
     match place.strip_prefix(" · ") {
         Some(place) => String::from(place),
         None => String::from(graph_name(authoring, Some(finding.graph))),
+    }
+}
+
+/// What the row of a finding says. `replaced_by` is what the author of a
+/// deprecated member says to use instead.
+fn said(authoring: &Authoring, finding: &Diagnostic, replaced_by: Option<&str>) -> String {
+    let note = replaced_by.filter(|note| !note.is_empty());
+    match note {
+        Some(note) => ["Deprecated · ", note].concat(),
+        None => finding_words(finding, authoring.symbols()),
     }
 }
 
@@ -104,19 +115,16 @@ impl Studio {
             };
             let target = Message::Declare(self.finding_target(finding));
             // What the author of a deprecated member says to use instead.
-            let said = finding
+            let deprecated = finding
                 .symbol
                 .filter(|_| finding.code == Code::DeprecatedUse);
-            let note = said.and_then(|id| {
+            let note = deprecated.and_then(|id| {
                 authoring.deprecation_of(id, |document| {
                     let mut open = self.workspace.documents().iter();
                     Some(open.find(|other| other.id() == document)?.authoring())
                 })
             });
-            let message = match note.filter(|note| !note.is_empty()) {
-                Some(note) => ["Deprecated · ", note].concat(),
-                None => String::from(finding.code.message()),
-            };
+            let message = said(authoring, finding, note);
             entries = entries.push(
                 row![
                     text(finding.code.id()).size(11).color(color).width(52),
@@ -179,12 +187,27 @@ impl Studio {
 
 #[cfg(test)]
 mod tests {
-    use super::{listed, subject};
+    use super::{listed, said, subject};
+    use crate::named::tests::unfinished;
     use crate::studio::build::{Group, Msg};
     use crate::studio::draft::{Draft, Outcome};
     use crate::studio::{Message, Studio};
     use visual::authoring::{Code, Diagnostic, PortDraft, Refactor};
     use visual::graph::{GraphError, Kind, Literal, Pin};
+
+    #[test]
+    fn a_table_that_lacks_a_value_names_its_row_and_field() -> Outcome {
+        let mut draft = Draft::new(32)?;
+        type Error = Box<dyn std::error::Error>;
+        let table = unfinished(|refactor| Ok::<_, Error>(draft.commit(refactor)?.symbol))?;
+        let found = draft.authoring.diagnostics().into_iter();
+        let mut found = found.filter(|held| held.code == Code::MissingValue);
+        let found = found.find(|held| held.symbol == Some(table));
+        let found = found.ok_or("nothing is missed")?;
+        let words = said(&draft.authoring, &found, None);
+        assert!(words.ends_with(", row Hero, field which)"), "{words}");
+        Ok(())
+    }
 
     /// A function that answers nothing on the output it declares.
     fn unanswered() -> Result<(Draft, Diagnostic, Diagnostic), Box<dyn std::error::Error>> {

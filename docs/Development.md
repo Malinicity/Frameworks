@@ -81,7 +81,7 @@ cargo lint
 cargo build --locked -p editor
 ```
 
-`cargo xtask visual` checks formatting, the source limits of the crates under `crates/`, and runs Clippy and the tests of `visual`, `editor`, `gas_core` and `xtask`. It runs no engine: the editor tests that need one (the `with_engine` modules) are left out there and run with `cargo xtask test` and `cargo xtask verify`. `cargo lint` also covers the native crates and needs Godot.
+`cargo xtask visual` checks formatting, the source limits of the crates under `crates/`, and runs Clippy and the tests of `visual`, `editor`, `gas_core` and `xtask`. It runs no engine: the editor tests that need one (the `with_engine` modules) are left out there and run with `cargo xtask test` and `cargo xtask verify`. `cargo lint` also covers the native crates and needs Godot. `cargo xtask check` is the gate without the tests: source limits, the source, naming and architecture rules, formatting and Clippy of the whole workspace. The Rust that graphs and templates become is linted too, by a builder test that runs Clippy with warnings denied on generated crates.
 
 The whole suite also needs the official Godot 4.8 export templates, under `target/templates` or where `FRAMEWORKS_AOT_TEMPLATES` says. Without them the export test fails.
 

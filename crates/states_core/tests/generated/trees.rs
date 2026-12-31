@@ -3805,8 +3805,190 @@ fn reached(state: StateId) {
 }
 }
 
+pub mod tree_lookout {
+    use states_core::{Board, Compiled, Duty, EventId, Facts, Failed, Level, Move, Priority, Reads, Selection, Sight, StateId, TreeCode, Value};
+
+const P2: &[StateId] = &[StateId(0), StateId(1), StateId(2)];
+const P3: &[StateId] = &[StateId(0), StateId(1), StateId(3)];
+
+pub struct Tree;
+
+impl TreeCode for Tree {
+    fn name(&self) -> &'static str {
+        "Lookout"
+    }
+
+    fn hash(&self) -> u64 {
+        7100117449350230266
+    }
+
+    fn state_names(&self) -> &'static [&'static str] {
+        &["Lookout", "Watching", "Waiting", "Strike"]
+    }
+
+    fn tag_names(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn event_names(&self) -> &'static [&'static str] {
+        &["Rest"]
+    }
+
+    fn task_names(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn variables(&self) -> &'static [(&'static str, Value)] {
+        &[("spot", Value::Place([0.0_f64; 3])), ("seen", Value::Flag(false)), ("distance", Value::Number(f64::MAX)), ("unseen", Value::Number(f64::MAX)), ("reach", Value::Number(2_f64))]
+    }
+
+    fn conditions_read(&self) -> Reads {
+        Reads {
+            items: false,
+            quests: false,
+        }
+    }
+
+    fn held(&self, state: StateId) -> &'static [u16] {
+        let _ = state;
+        &[]
+    }
+
+    fn path(&self, leaf: StateId) -> Option<&'static [StateId]> {
+        match leaf.0 {
+            2 => Some(P2),
+            3 => Some(P3),
+            _ => None,
+        }
+    }
+
+    fn start(
+        &self,
+        select: &mut Selection<'_, Compiled>,
+        facts: &Facts<'_>,
+    ) -> Option<Move<StateId>> {
+        into_0(facts).and_then(|path| select.go(path, 0))
+    }
+
+    fn transition(
+        &self,
+        priority: Priority,
+        select: &mut Selection<'_, Compiled>,
+        facts: &Facts<'_>,
+    ) -> Option<Move<StateId>> {
+        match (select.leaf()?.0, priority) {
+            (2, Priority::Normal) => rules_2_normal(select, facts),
+            (3, Priority::Normal) => rules_3_normal(select, facts),
+            _ => None,
+        }
+    }
+
+    fn tasks(&self, state: StateId) -> usize {
+        match state.0 {
+            1 => 1,
+            _ => 0,
+        }
+    }
+
+    fn duty(&self, state: StateId, task: u8) -> Option<Duty> {
+        match (state.0, task) {
+            (1, 0) => Some(Duty::Watch("Flank", Sight { into: Some(0), seen: Some(1), distance: Some(2), unseen: Some(3) })),
+            _ => None,
+        }
+    }
+
+    fn enter(&self, state: StateId, board: &mut Board) {
+        #[cfg(debug_assertions)]
+        reached(state, board);
+        if state.0 == 1 {
+                board.open_duty(StateId(1), 0);
+            }
+    }
+
+    fn tick(&self, state: StateId, level: &mut Level<'_, Failed>, board: &mut Board) {
+        if state.0 == 1 {
+                if level.every(0.25_f64) {
+                    board.ask_again(StateId(1), 0);
+                }
+                board.add(3, Value::Number(f64::MAX), level.delta());
+                let said = board.status(StateId(1), 0);
+                level.required(0, || said);
+            }
+    }
+}
+
+fn into_0(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    into_1(facts)
+}
+
+fn into_1(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    into_2(facts).or_else(|| into_3(facts))
+}
+
+fn into_2(_: &Facts<'_>) -> Option<&'static [StateId]> {
+    Some(P2)
+}
+
+fn into_3(facts: &Facts<'_>) -> Option<&'static [StateId]> {
+    let held = facts.value(2) <= facts.value(4);
+    if !held {
+        return None;
+    }
+    Some(P3)
+}
+
+fn rules_2_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Option<Move<StateId>> {
+    if let Some(go) = into_3(facts).and_then(|path| select.go(path, 2)) {
+        return Some(go);
+    }
+    None
+}
+
+fn rules_3_normal(select: &mut Selection<'_, Compiled>, facts: &Facts<'_>) -> Option<Move<StateId>> {
+    if select.event() == Some(EventId(0)) && let Some(go) = into_2(facts).and_then(|path| select.go(path, 2)) {
+        return Some(go.by_event());
+    }
+    None
+}
+
+#[cfg(debug_assertions)]
+fn reached(state: StateId, board: &Board) {
+    let _held_1 = match board.value(1) {
+        Some(states_core::Value::Flag(held)) => held,
+        _ => false,
+    };
+    let _held_2 = match board.value(2) {
+        Some(states_core::Value::Number(held)) => held,
+        _ => 179769313486231570000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000_f64,
+    };
+    let _held_3 = match board.value(3) {
+        Some(states_core::Value::Number(held)) => held,
+        _ => 179769313486231570000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000_f64,
+    };
+    let _held_4 = match board.value(4) {
+        Some(states_core::Value::Number(held)) => held,
+        _ => 2_f64,
+    };
+    match state.0 {
+        0 => {
+            let _ = core::hint::black_box(0_u16);
+        }
+        1 => {
+            let _ = core::hint::black_box(1_u16);
+        }
+        2 => {
+            let _ = core::hint::black_box(2_u16);
+        }
+        3 => {
+            let _ = core::hint::black_box(3_u16);
+        }
+        _ => {}
+    }
+}
+}
+
 /// Every state tree of the game.
-pub static TREES: &[&dyn states_core::TreeCode] = &[&tree_guard::Tree, &tree_chest::Tree, &tree_scout::Tree, &tree_stalk::Tree, &tree_timer::Tree, &tree_bare::Tree, &tree_every::Tree, &tree_watch::Tree, &tree_door::Tree, &tree_counter::Tree, &tree_chooser::Tree, &tree_step::Tree, &tree_caller::Tree, &tree_hunt::Tree, &tree_nerves::Tree, &tree_triage::Tree, &tree_volley::Tree, &tree_shooter::Tree, &tree_squad::Tree, &tree_warden::Tree, &tree_gate::Tree, &tree_party::Tree];
+pub static TREES: &[&dyn states_core::TreeCode] = &[&tree_guard::Tree, &tree_chest::Tree, &tree_scout::Tree, &tree_stalk::Tree, &tree_timer::Tree, &tree_bare::Tree, &tree_every::Tree, &tree_watch::Tree, &tree_door::Tree, &tree_counter::Tree, &tree_chooser::Tree, &tree_step::Tree, &tree_caller::Tree, &tree_hunt::Tree, &tree_nerves::Tree, &tree_triage::Tree, &tree_volley::Tree, &tree_shooter::Tree, &tree_squad::Tree, &tree_warden::Tree, &tree_gate::Tree, &tree_party::Tree, &tree_lookout::Tree];
 
 pub mod query_flank {
     use states_core::query::{Context, Costs, Curve, Generator, Pick, Point, QueryCode, Space, Verdict, distance, raised, rise};

@@ -5,7 +5,7 @@
 
 use super::depends::dependencies;
 use crate::paths;
-use crate::project::{self, SOURCES};
+use crate::project;
 use crate::resource_tools::scratch::{self, Inventory};
 use std::collections::BTreeSet;
 use std::fmt;
@@ -172,26 +172,13 @@ pub fn preview_assets(
         } else if !copied {
             Some(Gap::Unread)
         } else if let Some(inside) = inside.filter(|held| preview.join(held).is_file()) {
-            unimported(preview, inside)?.then_some(Gap::Unimported)
+            project::unimported(preview, inside).then_some(Gap::Unimported)
         } else {
             Some(Gap::Absent)
         };
         found.extend(gap.map(|gap| withheld(&file, gap)));
     }
     Ok(found)
-}
-
-/// Whether the engine loads this file through what it made of it, and that is not there.
-fn unimported(preview: &Path, name: &str) -> io::Result<bool> {
-    let record = preview.join([name, ".import"].concat());
-    Ok(match paths::read(&record, LARGEST)? {
-        Some(record) => {
-            let made = scratch::imported(&String::from_utf8_lossy(&record));
-            let made = made.map_err(io::Error::other)?;
-            !made.iter().any(|held| preview.join(held).is_file())
-        }
-        None => ending(name).is_some_and(|end| SOURCES.contains(&end.as_str())),
-    })
 }
 
 fn ending(name: &str) -> Option<String> {

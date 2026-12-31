@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 mod names;
+pub mod splitmix;
 
 pub use names::{MAX_NAME, Moved, NameError, Names, Resolved};
 

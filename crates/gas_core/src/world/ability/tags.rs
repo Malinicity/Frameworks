@@ -2,7 +2,7 @@
 
 use super::{ActivationError, CancelReason, grant::Grant};
 use crate::effects::Component;
-use crate::identity::{AbilityHandle, EntityId};
+use crate::identity::{AbilityHandle, ActivationId, EntityId};
 use crate::tags::{TagId, TagQuery, TagTable};
 use crate::world::{World, entity::Entity};
 
@@ -164,6 +164,13 @@ impl World {
     /// the ability asks. Whether any was.
     pub fn cancel_ability(&mut self, handle: AbilityHandle) -> bool {
         self.cancel_cancellable(handle, CancelReason::Manual)
+    }
+
+    /// Cancel one run if it can be cancelled, as whoever started it asks.
+    /// Whether it was.
+    pub fn cancel_run(&mut self, handle: AbilityHandle, activation: ActivationId) -> bool {
+        self.is_cancellable(handle, activation)
+            && self.finish(handle, activation, true, CancelReason::Manual)
     }
 
     /// Cancel what runs of every grant of `definition` the entity holds, as the

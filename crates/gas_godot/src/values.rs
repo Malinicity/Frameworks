@@ -3,18 +3,16 @@
 use crate::host::with_told;
 use crate::kept::{Kept, Reused};
 use gas_core::identity::{AbilityHandle, EntityId};
-use gas_core::values::RandomSource;
-use gas_core::world::{CommitStatus, Notice};
+use gas_core::values::RandomStream;
+use gas_core::world::{CommitStatus, Notice, World};
 use godot::prelude::*;
 
-/// The engine's random numbers, for a world.
-#[derive(Debug, Default)]
-pub struct GodotRandom;
-
-impl RandomSource for GodotRandom {
-    fn randf(&mut self) -> f32 {
-        godot::global::randf() as f32
-    }
+/// The stream a game's world rolls on: it starts from the engine's chance, different in every
+/// run until the game seeds it or puts the state of a save back.
+pub fn engine_stream() -> RandomStream {
+    // `randi` gives 32 bits.
+    let high = godot::global::randi().cast_unsigned() << 32;
+    RandomStream::new(high ^ godot::global::randi().cast_unsigned())
 }
 
 /// What signals have been told in, and the names of the signals the network says.
@@ -32,6 +30,9 @@ pub(crate) struct Told {
 pub struct GasNotice {
     entity: EntityId,
     notice: Notice,
+    /// The name of the ability the notice speaks of, taken when it was told: a handler may
+    /// keep the notice past the grant.
+    ability: StringName,
     /// Whether the list of kept values holds it.
     listed: bool,
 }
@@ -61,6 +62,7 @@ impl GasNotice {
             Gd::from_object(Self {
                 entity,
                 notice: Notice::TriggerCycle,
+                ability: StringName::default(),
                 listed: false,
             })
         });
@@ -68,8 +70,29 @@ impl GasNotice {
         let mut written = value.bind_mut();
         written.entity = entity;
         written.notice = notice.clone();
+        written.ability = StringName::default();
         drop(written);
         value
+    }
+
+    /// Takes the name of the ability the notice speaks of while the world holds its grant.
+    pub(crate) fn name_ability(&mut self, world: &World) {
+        let found = self.grant().and_then(|handle| world.ability(handle));
+        self.ability = found.map_or_else(StringName::default, |found| {
+            StringName::from(found.definition.name.as_str())
+        });
+    }
+
+    /// The handle of the grant the notice speaks of, when it speaks of one.
+    fn grant(&self) -> Option<AbilityHandle> {
+        match &self.notice {
+            Notice::AbilityGranted(handle)
+            | Notice::AbilityActivated { handle, .. }
+            | Notice::AbilityCommitted { handle, .. }
+            | Notice::ActivationFailed { handle, .. }
+            | Notice::AbilityEnded { handle, .. } => Some(*handle),
+            _ => None,
+        }
     }
 
     /// The entity the notice is about.
@@ -101,6 +124,13 @@ impl GasNotice {
         GString::from(kind)
     }
 
+    /// The library name of the ability the notice speaks of; empty when it speaks of none.
+    #[func]
+    #[must_use]
+    pub fn ability_name(&self) -> StringName {
+        self.ability.clone()
+    }
+
     /// The tag of the gameplay event the notice speaks of; empty when it speaks of none.
     #[func]
     pub fn event_tag(&self) -> StringName {
@@ -119,15 +149,7 @@ impl GasNotice {
     /// The grant a notice speaks of, when it speaks of one.
     #[func]
     pub fn grant_ref(&self) -> Option<Gd<GasGrant>> {
-        let handle = match &self.notice {
-            Notice::AbilityGranted(handle)
-            | Notice::AbilityActivated { handle, .. }
-            | Notice::AbilityCommitted { handle, .. }
-            | Notice::ActivationFailed { handle, .. }
-            | Notice::AbilityEnded { handle, .. } => *handle,
-            _ => return None,
-        };
-        Some(GasGrant::wrap(handle))
+        self.grant().map(GasGrant::wrap)
     }
 
     /// The number of the run the notice speaks of; -1 when it speaks of none.
@@ -225,6 +247,20 @@ impl GasGrant {
     #[func]
     pub fn number(&self) -> i64 {
         number(self.handle.number())
+    }
+
+    /// The level the grant is held at now; 0 once it is gone.
+    #[func]
+    pub fn level(&self) -> f64 {
+        let mut level = 0.0;
+        // The level stays 0 when the world cannot be asked.
+        let _ = crate::host::with_world(|world| {
+            let held = world.ability(self.handle);
+            level = held
+                .filter(|held| !held.pending_remove)
+                .map_or(0.0, |held| held.level);
+        });
+        level
     }
 }
 

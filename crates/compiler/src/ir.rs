@@ -358,6 +358,9 @@ pub enum Term {
         /// whether the signal arrived, whether the time ran out instead, and
         /// what the signal carried.
         carries: Vec<LocalId>,
+        /// Where this activation goes on once the wait is armed; `None` when
+        /// it ends there. Only the output of a Sequence of an ability has one.
+        then: Option<BlockId>,
         site: SiteId,
     },
 }

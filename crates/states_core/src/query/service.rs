@@ -186,6 +186,15 @@ impl Queries {
         slot.into_iter().flat_map(|slot| slot.job.candidates())
     }
 
+    /// The entity the best point of a ready answer not yet taken was made
+    /// around; none for a query that does not make its points around them.
+    pub fn chosen(&self, handle: Handle) -> Option<i64> {
+        let slot = self.slots.get(usize::from(handle.slot))?;
+        let held = handle.service == self.id && slot.held && slot.generation == handle.generation;
+        let ranked = matches!(slot.job.outcome(), Some(Outcome::Ranked(_)));
+        (held && ranked).then(|| slot.job.chosen())?
+    }
+
     /// Copy the answer, best first, and release the request; the number copied.
     pub fn take(&mut self, handle: Handle, out: &mut [Point]) -> Result<usize, TakeError> {
         let slot = self.slot(handle).ok_or(TakeError::Stale)?;

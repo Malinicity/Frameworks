@@ -291,6 +291,7 @@ pub(super) const SCENE_EDITS: &[(&str, &[Param])] = &[
     ("reset_property", &[PLACE, PROPERTY]),
     ("make_unique", &[PLACE, PROPERTY]),
     ("make_local", &[PLACE]),
+    ("clear_inheritance", &[]),
     ("copy_animations", &[needed("from", Kind::Text), PLACE]),
     (
         "rename_animation",
@@ -310,8 +311,9 @@ pub(super) const SCENE_EDITS: &[(&str, &[Param])] = &[
         &[
             PLACE,
             needed("clip", Kind::Text),
-            needed("length", Kind::Decimal),
+            optional("length", Kind::Decimal),
             optional("loop", Kind::Text),
+            optional("keep", Kind::Flag),
             needed("tracks", Kind::Any),
         ],
     ),

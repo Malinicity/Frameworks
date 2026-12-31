@@ -2,11 +2,12 @@
 //! tunnels, edited in place and applied together.
 
 use super::{act, muted, section, types, wide};
+use crate::dropdown::pick_list;
 use crate::studio::declare::{Act, Held, PortEdit, PortRow};
 use crate::studio::view::{action, chip, proceed};
 use crate::studio::{Message, Studio};
 use crate::uniform::uniform;
-use iced::widget::{checkbox, column, pick_list, text, text_input};
+use iced::widget::{checkbox, column, text, text_input};
 use iced::{Element, Fill};
 use visual::semantic::Symbols;
 

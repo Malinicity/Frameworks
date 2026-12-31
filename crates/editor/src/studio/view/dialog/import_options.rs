@@ -1,11 +1,12 @@
 //! The file whose import is chosen, its options and Reimport.
 
 use super::{Buttons, WIDE, answers, card, closes};
+use crate::dropdown::pick_list;
 use crate::studio::Message;
 use crate::studio::files::Control;
 use crate::studio::import_options::{Form, Msg};
 use crate::theme;
-use iced::widget::{button, column, container, pick_list, row, scrollable, text, text_input};
+use iced::widget::{button, column, container, row, scrollable, text, text_input};
 use iced::{Element, Fill};
 
 const fn say(msg: Msg) -> Message {

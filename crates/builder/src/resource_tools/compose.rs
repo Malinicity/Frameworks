@@ -23,9 +23,9 @@ use super::{
 use crate::environment::{Engine, Private};
 use crate::json::Json;
 use crate::paths;
-use crate::project::{LARGEST_SCENE, Scenes};
+use crate::project::{LARGEST_SCENE, Scenes, unimported};
 use crate::spelling::spelled_as_on_disk;
-use crate::store::StoreError;
+use crate::store::{BUILDS, Generation, Store, StoreError};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -113,15 +113,25 @@ fn text_scene(scene: &str) -> Result<String, Refusal> {
         })
 }
 
-/// The resource an edit gives a property.
-fn given(edit: &SceneEdit) -> Option<&str> {
+/// The resources an edit gives a property.
+fn given(edit: &SceneEdit) -> &[String] {
     match edit {
         SceneEdit::Set {
             value: PropertyValue::Resource(path),
             ..
-        } => Some(path),
-        _ => None,
+        } => std::slice::from_ref(path),
+        SceneEdit::Set {
+            value: PropertyValue::Resources(paths),
+            ..
+        } => paths,
+        _ => &[],
     }
+}
+
+/// Whether what an edit gives names what the scene holds, `node:property`, and no file: a
+/// file says its scheme.
+fn placed(path: &str) -> bool {
+    !path.contains("://") && path.contains(':')
 }
 
 /// What can be told of the scene and the edits before the engine is started.
@@ -137,18 +147,27 @@ fn admit(request: &Composition<'_>, scenes: &Scenes) -> Result<(), Refusal> {
         scratch::relative(path)
             .is_ok_and(|held| request.project.join(&held).is_file() && spelled(&held))
     };
+    // Nor would it load what it has yet to import.
+    let imported = |path: &str| match scratch::relative(path) {
+        Ok(held) if unimported(request.project, &held) => Err(Refusal::NotImported {
+            path: path.to_owned(),
+        }),
+        _ => Ok(()),
+    };
     for held in request.edits {
         if let Some(node) = held.unwritable() {
             return Err(Refusal::NotFinite {
                 node: node.to_owned(),
             });
         }
-        if let Some(path) = given(held) {
+        // What the scene holds is for the engine to find.
+        for path in given(held).iter().filter(|path| !placed(path)) {
             if !there(path) {
                 return Err(Refusal::NotAResource {
                     path: path.to_owned(),
                 });
             }
+            imported(path)?;
             if scenes.made_of(path, request.scene) {
                 return Err(Refusal::Recursive {
                     scene: path.to_owned(),
@@ -160,6 +179,7 @@ fn admit(request: &Composition<'_>, scenes: &Scenes) -> Result<(), Refusal> {
             if !there(&scene) {
                 return Err(Refusal::NotAScene { scene });
             }
+            imported(&scene)?;
             if scenes.made_of(&scene, request.scene) {
                 return Err(Refusal::Recursive { scene });
             }
@@ -198,8 +218,18 @@ struct Done {
     _private: Private,
 }
 
+/// The library of the game that was built last, published or not.
+fn last_built(request: &Composition<'_>) -> Result<Option<Generation>, StoreError> {
+    let store = request.root.join(BUILDS);
+    if !store.is_dir() {
+        return Ok(None);
+    }
+    Ok(Store::open(&store)?.built_for(request.project))
+}
+
 /// Lay out a copy of the scene and what the edits name, and have the engine make them.
-/// The project's installed game library is loaded, so that its classes can be used.
+/// The library of the game that was built last is loaded, or without one the installed one,
+/// so that its classes can be used.
 fn run(
     request: &Composition<'_>,
     after: Option<&str>,
@@ -219,13 +249,15 @@ fn run(
     let parts: Vec<String> = request
         .edits
         .iter()
-        .filter_map(|held| match held {
-            SceneEdit::Instance { scene, .. } => Some(scene.clone()),
-            other => given(other).map(str::to_owned),
+        .flat_map(|held| match held {
+            SceneEdit::Instance { scene, .. } => std::slice::from_ref(scene),
+            other => given(other),
         })
+        .cloned()
         .collect();
     scratch::loads(request.project, &copy, &mut inputs, &parts)?;
-    scratch::lay_scene(request.project, &copy, &mut inputs, cancel)?;
+    let built = last_built(request)?;
+    scratch::lay_scene(request.project, &copy, &mut inputs, built.as_ref(), cancel)?;
     let token = token()?;
     paths::new_file(
         &copy.join("request.json"),

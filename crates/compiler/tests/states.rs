@@ -24,6 +24,8 @@ mod relay;
 mod scoped;
 #[path = "cases/variables.rs"]
 mod variables;
+#[path = "cases/watching.rs"]
+mod watching;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -424,6 +426,11 @@ fn golden() -> Result<Symbols, &'static str> {
         name: "Party".into(),
         what: Held::StateTree(entry::party(SymbolId::new(27))),
     });
+    out.contents.push(Content {
+        id: SymbolId::new(29),
+        name: "Lookout".into(),
+        what: Held::StateTree(watching::lookout(SymbolId::new(17))?),
+    });
     scoped::effects(&mut out);
     Ok(out)
 }
@@ -661,6 +668,82 @@ fn a_query_asks_for_its_targets_only_when_something_reads_them() -> Outcome {
     query.tests.push(QueryTest::new(Measure::Distance));
     assert_eq!(asked(query)?, "targets");
     assert_eq!(asked(surround()?)?, "foes");
+    Ok(())
+}
+
+#[test]
+fn only_a_query_around_its_targets_keeps_an_actor() -> Outcome {
+    let keeping = |query: Query| {
+        let mut tree = scout("Scout", SymbolId::new(2));
+        tree.variables.push(TreeVariable {
+            id: 0,
+            name: "prey".into(),
+            start: TreeValue::Actor,
+        });
+        let task = tree
+            .states
+            .first_mut()
+            .and_then(|root| root.tasks.first_mut());
+        if let Some(task) = task {
+            *task = TreeTask::Query(Some(SymbolId::new(2)), Some(0));
+        }
+        written(&symbols_with(vec![("Scout", tree)], vec![("Look", query)]))
+    };
+    assert_eq!(
+        keeping(flank()?),
+        Err("A state keeps the actor of a query that does not make its points around its targets.")
+    );
+    assert!(keeping(surround()?).is_ok());
+    Ok(())
+}
+
+/// The distance is to the place of the tree that says it, wherever that place
+/// ends up once a tree that runs it is written as one with it.
+#[test]
+fn a_distance_is_to_the_place_of_its_own_tree() -> Outcome {
+    let variable = |name: &str, start| TreeVariable {
+        id: 0,
+        name: name.into(),
+        start,
+    };
+    let held = |to| StateTree {
+        issued: 0,
+        states: vec![state("Root", None)],
+        variables: vec![
+            variable("home", TreeValue::Place),
+            variable("away", TreeValue::Distance(to)),
+        ],
+    };
+    let running = |inner: SymbolId| {
+        let mut root = state("Guard", None);
+        root.runs = Some(visual::semantic::TreeLink::new(inner));
+        StateTree {
+            issued: 0,
+            states: vec![root],
+            variables: vec![variable("count", TreeValue::Whole(0))],
+        }
+    };
+    let written = |trees: Vec<(&str, StateTree)>| {
+        let contents = (1..).zip(trees).map(|(id, (name, tree))| Content {
+            id: SymbolId::new(id),
+            name: name.into(),
+            what: Held::StateTree(tree),
+        });
+        let symbols = Symbols {
+            contents: contents.collect(),
+            ..Symbols::default()
+        };
+        compiler::content(&named(symbols))
+    };
+    let text = written(vec![("Leash", held(0))])?.ok_or("nothing written")?;
+    assert!(text.contains("(1, Derived::Distance(0))"), "{text}");
+    let both = vec![("Leash", held(0)), ("Post", running(SymbolId::new(1)))];
+    let text = written(both)?.ok_or("nothing written")?;
+    assert!(text.contains("(2, Derived::Distance(1))"), "{text}");
+    assert_eq!(
+        written(vec![("Leash", held(REMOVED))]),
+        Err("A distance is to a place that was removed or not chosen.")
+    );
     Ok(())
 }
 

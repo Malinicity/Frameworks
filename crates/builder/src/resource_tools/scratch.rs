@@ -18,6 +18,10 @@ use std::sync::atomic::AtomicBool;
 const LIBRARY: &str = "frameworks_tools.dll";
 const DESCRIPTOR: &str = "frameworks_tools.gdextension";
 const DESCRIPTION: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = \"4.8\"\nreloadable = false\n\n[libraries]\nwindows.debug.x86_64 = \"res://frameworks_tools.dll\"\nwindows.release.x86_64 = \"res://frameworks_tools.dll\"\n";
+/// The library of the game that was built last, as the copy of a scene loads it.
+const BUILT_LIBRARY: &str = "frameworks_built.dll";
+const BUILT_DESCRIPTOR: &str = "frameworks_built.gdextension";
+const BUILT: &str = "[configuration]\nentry_symbol = \"gdext_rust_init\"\ncompatibility_minimum = \"4.8\"\nreloadable = false\n\n[libraries]\nwindows.debug.x86_64 = \"res://frameworks_built.dll\"\nwindows.release.x86_64 = \"res://frameworks_built.dll\"\n";
 /// The most that is copied for one run.
 const FILES: usize = 4096;
 const BYTES: u64 = 512 << 20;
@@ -321,30 +325,44 @@ pub(super) fn lay(
     read: &mut Inventory,
     cancel: &AtomicBool,
 ) -> Result<(), StoreError> {
-    generation.verify()?;
-    let bytes = fs::read(generation.library())?;
-    let held = &generation.manifest().library;
-    if (bytes.len() as u64, sum_of(&bytes)) != (held.size, held.sum) {
-        return Err(StoreError::Refused(
-            "the library of the tools changed while it was read",
-        ));
-    }
-    paths::new_file(&scratch.join(LIBRARY), &bytes)?;
-    paths::new_file(&scratch.join(DESCRIPTOR), DESCRIPTION.as_bytes())?;
+    placed(scratch, generation, (LIBRARY, DESCRIPTOR, DESCRIPTION))?;
     let lines = vec!["res://frameworks_tools.gdextension"];
     let skip: &'static [&'static str] = if cores { &BOTH } else { &TOOLS };
     extended(project, scratch, read, (skip, lines), cancel)
 }
 
-/// The extensions of the project, the installed library of its game among them, laid out in
-/// `scratch` with the development library.
+/// The library of `generation`, verified against what was published, under the names given.
+fn placed(
+    scratch: &Path,
+    generation: &Generation,
+    (library, descriptor, description): (&str, &str, &str),
+) -> Result<(), StoreError> {
+    generation.verify()?;
+    let bytes = fs::read(generation.library())?;
+    let held = &generation.manifest().library;
+    if (bytes.len() as u64, sum_of(&bytes)) != (held.size, held.sum) {
+        return Err(StoreError::Refused("the library changed while it was read"));
+    }
+    paths::new_file(&scratch.join(library), &bytes)?;
+    paths::new_file(&scratch.join(descriptor), description.as_bytes())?;
+    Ok(())
+}
+
+/// The extensions of the project laid out in `scratch` with the development library. The
+/// library of its game is the one `built` last, or without one the installed one.
 pub(super) fn lay_scene(
     project: &Path,
     scratch: &Path,
     read: &mut Inventory,
+    built: Option<&Generation>,
     cancel: &AtomicBool,
 ) -> Result<(), StoreError> {
-    extended(project, scratch, read, (&TOOLS, Vec::new()), cancel)
+    let Some(built) = built else {
+        return extended(project, scratch, read, (&TOOLS, Vec::new()), cancel);
+    };
+    placed(scratch, built, (BUILT_LIBRARY, BUILT_DESCRIPTOR, BUILT))?;
+    let lines = vec!["res://frameworks_built.gdextension"];
+    extended(project, scratch, read, (&BOTH, lines), cancel)
 }
 
 fn extended(

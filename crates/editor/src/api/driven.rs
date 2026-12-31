@@ -1,5 +1,6 @@
-//! The `scene` and `input` of `run_game`: where the real game starts and what is
-//! pressed in it. The Debug library of the game reads the steps it is given.
+//! The `scene` and `input` of `run_game` and `debug_game`: where the real game
+//! starts and what is pressed in it. The Debug library of the game reads the
+//! steps it is given.
 
 use super::contract::Refusal;
 use super::params::{Params, wrong};
@@ -8,6 +9,18 @@ use std::path::Path;
 
 /// The most steps of one request.
 const STEPS: usize = 64;
+
+/// What a request says of the two: the scene, still to be checked against the
+/// project, and the argument of the steps.
+pub(super) fn asked(params: &mut Params) -> Result<(Option<String>, Option<String>), Refusal> {
+    let scene = params.optional_text("scene")?;
+    let steps = match params.take("input") {
+        None => Vec::new(),
+        Some(Json::List(held)) => held,
+        Some(_) => return Err(wrong("input", "a list of steps")),
+    };
+    Ok((scene, input(steps)?))
+}
 
 /// The scene to start, a file of the project in `res://` form.
 pub(super) fn scene(project: &Path, asked: Option<String>) -> Result<Option<String>, Refusal> {
@@ -26,7 +39,7 @@ pub(super) fn scene(project: &Path, asked: Option<String>) -> Result<Option<Stri
 }
 
 /// The argument that says `input`, or none without steps.
-pub(super) fn input(held: Vec<Json>) -> Result<Option<String>, Refusal> {
+fn input(held: Vec<Json>) -> Result<Option<String>, Refusal> {
     const SHAPE: &str = "at most 64 of {at, action, for?} or {at, x, y}, times in milliseconds";
     if held.len() > STEPS {
         return Err(wrong("input", SHAPE));

@@ -204,7 +204,8 @@ impl Sizes {
             | TreeValue::Whole(_)
             | TreeValue::Number(_)
             | TreeValue::Place
-            | TreeValue::Actor => Ok(()),
+            | TreeValue::Actor
+            | TreeValue::Distance(_) => Ok(()),
         }
     }
 

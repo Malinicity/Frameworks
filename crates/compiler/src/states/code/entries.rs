@@ -268,9 +268,10 @@ fn asks_something(state: &TreeState) -> bool {
 /// Every condition of a state on its variables, folded in order. A variable
 /// that reads nothing fails each comparison.
 fn folded(state: &TreeState) -> String {
-    let term = |variable: u16, op: Compare, value: f64| {
-        let read = text(&["facts.value(", &variable.to_string(), ")"]);
-        let value = text(&[&value.to_string(), "_f64"]);
+    let fixed = |value: f64| text(&[&value.to_string(), "_f64"]);
+    let held = |variable: u16| text(&["facts.value(", &variable.to_string(), ")"]);
+    let term = |variable: u16, op: Compare, value: String| {
+        let read = held(variable);
         let apart = || text(&["(", &read, " - ", &value, ").abs()"]);
         match op {
             Compare::AtLeast => text(&[&read, " >= ", &value]),
@@ -283,20 +284,23 @@ fn folded(state: &TreeState) -> String {
     };
     let first = state
         .needs
-        .map(|need| term(need.variable, Compare::AtLeast, need.at_least.get()));
-    let held = state.compares.iter().fold(first, |held, next| {
-        // `states` refuses a cell that was not read before anything is written.
-        let Amount::Fixed(value) = next.value else {
-            return held;
+        .map(|need| term(need.variable, Compare::AtLeast, fixed(need.at_least.get())));
+    let folded = state.compares.iter().fold(first, |folded, next| {
+        let value = match &next.value {
+            Amount::Fixed(value) => fixed(value.get()),
+            Amount::Variable(other) => held(*other),
+            // `states` refuses a cell that was not read before anything is
+            // written.
+            Amount::Cell(_) => return folded,
         };
-        let term = term(next.variable, next.op, value.get());
+        let term = term(next.variable, next.op, value);
         let joined = if next.or { ") || " } else { ") && " };
-        Some(match held {
-            Some(held) => text(&["(", &held, joined, &term]),
+        Some(match folded {
+            Some(folded) => text(&["(", &folded, joined, &term]),
             None => term,
         })
     });
-    match held {
+    match folded {
         Some(held) => held,
         None => String::from("true"),
     }

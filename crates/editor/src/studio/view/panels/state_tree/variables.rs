@@ -2,11 +2,12 @@
 
 use super::tasks::{RowAt, chosen_row, rows_of};
 use super::{NARROW, Named, TreeValue, WIDE, held_at, labelled, muted, say};
+use crate::dropdown::pick_list;
 use crate::studio::contents::TreeMsg;
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use iced::Element;
-use iced::widget::{column, pick_list, row, space, text_input};
+use iced::widget::{column, row, space, text_input};
 use visual::graph::SymbolId;
 use visual::semantic::{
     StateTree, TreeField, TreeState, TreeVariable, VARIABLE_KINDS, VariablePart,
@@ -155,10 +156,26 @@ impl Studio {
         labelled(label, crate::access::choice(label, rows, now, pick, picker))
     }
 
+    /// The place variable a distance is to, chosen by its name.
+    fn place_input<'a>(&'a self, at: usize, to: u16, tree: &StateTree) -> Element<'a, Message> {
+        let places = tree.variables.iter();
+        let places = places.filter(|held| held.start == TreeValue::Place);
+        let names: Vec<String> = places.map(|held| held.name.to_string()).collect();
+        let now = tree.variables.get(usize::from(to));
+        let now = now.map(|held| held.name.to_string());
+        let pick = move |name: String| say(TreeMsg::PickSource(at, VariablePart::Start, name));
+        let picker = pick_list(names.clone(), now.clone(), pick)
+            .placeholder("Choose a place")
+            .text_size(11)
+            .width(WIDE);
+        let control = crate::access::choice("To place", names, now, pick, picker);
+        labelled("To place", control)
+    }
+
     /// The local values every run of the tree starts from.
     pub(super) fn tree_variables<'a>(&'a self, tree: &StateTree) -> Element<'a, Message> {
         let mut rows = column![muted(
-            "Variables of the tree: a state can need one, a task can write one, a query can leave its place in one. An attribute, ratio, items or ready one is read from the game and never written. An actor one is named by the game, counts as 1 while it is, and is what an ability can be aimed at."
+            "Variables of the tree: a state can need one, a task can write one, a query can leave its place in one. An attribute, ratio, items or ready one is read from the game and never written. A distance one says how far the actor is from a place variable, once something wrote that place. An actor one is named by the game, counts as 1 while it is, and is what an ability can be aimed at."
         )]
         .spacing(8);
         for (at, held) in tree.variables.iter().enumerate() {
@@ -174,6 +191,7 @@ impl Studio {
             line = match &held.start {
                 // The place of a field is kept, so the delete buttons stand in line.
                 TreeValue::Place | TreeValue::Actor => line.push(space::horizontal().width(WIDE)),
+                TreeValue::Distance(to) => line.push(self.place_input(at, *to, tree)),
                 TreeValue::Items(_) => line.push(self.source_input(at, start, "Item row", held)),
                 TreeValue::Ready(_) => line.push(self.source_input(at, start, "Ability row", held)),
                 TreeValue::Attribute(_) => {

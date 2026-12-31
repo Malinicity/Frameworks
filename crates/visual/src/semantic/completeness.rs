@@ -20,6 +20,25 @@ impl Symbols {
         self.complete_within(value, depth, &mut BTreeMap::new())
     }
 
+    /// The first row of the table `id` declares that lacks a value: its number
+    /// counted from one, its name and, when one field lacks it, that field's name.
+    pub fn first_gap(&self, id: SymbolId) -> Option<(usize, &str, Option<&str>)> {
+        let table = self.content(id)?.table()?;
+        let mut rows = table.rows.iter().enumerate();
+        let (at, row) = rows.find(|(_, row)| !self.is_complete(&row.value))?;
+        let field = match &row.value {
+            Literal::Record { fields, .. } => {
+                let owner = self.structure(table.of)?;
+                owner.fields.iter().find(|field| {
+                    let given = fields.iter().find(|(id, _)| *id == field.id);
+                    !self.is_complete(given.map_or(&field.default, |(_, held)| held))
+                })
+            }
+            _ => None,
+        };
+        Some((at + 1, &row.name, field.map(|held| &*held.name)))
+    }
+
     /// `defaults` remembers, per field, whether its default is whole: a
     /// structure can be reached by exponentially many paths.
     fn complete_within(

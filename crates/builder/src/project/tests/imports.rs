@@ -13,13 +13,20 @@ fn engine(root: &Path, body: &str) -> std::io::Result<PathBuf> {
 const COUNTED: &str = ">> \"%~3\\tries\" echo launch\r\n";
 const PREPARED: &str = "mkdir \"%~3\\.godot\\imported\" 2>nul\r\n";
 
+/// A [`folder`] that is a project: one with no `project.godot` is not imported.
+fn project(name: &str) -> std::io::Result<PathBuf> {
+    let root = folder(name)?;
+    fs::write(root.join("project.godot"), "config_version=5\n")?;
+    Ok(root)
+}
+
 fn tries(root: &Path) -> std::io::Result<usize> {
     Ok(fs::read_to_string(root.join("tries"))?.lines().count())
 }
 
 #[test]
 fn a_partial_import_directory_is_not_a_completion_witness() -> Outcome {
-    let root = folder("unimported")?;
+    let root = project("unimported")?;
     let cache = root.join(".godot");
     fs::create_dir_all(cache.join("imported"))?;
     assert!(super::super::never_imported(&root));
@@ -40,7 +47,7 @@ fn a_partial_import_directory_is_not_a_completion_witness() -> Outcome {
 /// Godot can crash once its work is done: asked again, it has nothing left.
 #[test]
 fn an_import_the_engine_ends_badly_is_asked_once_more() -> Outcome {
-    let root = folder("import-again")?;
+    let root = project("import-again")?;
     let once = "if exist \"%~3\\tried\" exit /b 0\r\ntype nul > \"%~3\\tried\"\r\nexit /b 1\r\n";
     let engine = engine(&root, &[COUNTED, PREPARED, once].concat())?;
     super::super::import(&engine, &root, &AtomicBool::new(false))?;
@@ -51,7 +58,7 @@ fn an_import_the_engine_ends_badly_is_asked_once_more() -> Outcome {
 
 #[test]
 fn an_import_that_fails_twice_leaves_no_completion_witness() -> Outcome {
-    let root = folder("import-twice-bad")?;
+    let root = project("import-twice-bad")?;
     let engine = engine(&root, &[COUNTED, PREPARED, "exit /b 1\r\n"].concat())?;
     assert!(super::super::import(&engine, &root, &AtomicBool::new(false)).is_err());
     assert_eq!(tries(&root)?, 2);
@@ -61,7 +68,7 @@ fn an_import_that_fails_twice_leaves_no_completion_witness() -> Outcome {
 
 #[test]
 fn a_completion_record_of_another_is_neither_trusted_nor_replaced() -> Outcome {
-    let root = folder("import-foreign")?;
+    let root = project("import-foreign")?;
     let cache = root.join(".godot");
     fs::create_dir_all(cache.join("imported"))?;
     let record = cache.join("frameworks-import-ready");
@@ -82,7 +89,7 @@ fn a_completion_record_of_another_is_neither_trusted_nor_replaced() -> Outcome {
 /// Godot ends well after an import that lost a file: its words and its record say so.
 #[test]
 fn an_import_that_lost_a_file_is_not_taken_for_done() -> Outcome {
-    let root = folder("import-lost")?;
+    let root = project("import-lost")?;
     let said = "echo ERROR: Error importing 'res://dot.svg'. 1>&2\r\nexit /b 0\r\n";
     let loud = engine(&root, &[COUNTED, PREPARED, said].concat())?;
     assert!(super::super::import(&loud, &root, &AtomicBool::new(false)).is_err());
@@ -109,7 +116,7 @@ fn an_import_that_lost_a_file_is_not_taken_for_done() -> Outcome {
 /// A warning says nothing of a lost file: one run is enough to take it for done.
 #[test]
 fn a_warning_of_the_engine_does_not_refuse_the_import() -> Outcome {
-    let root = folder("import-warned")?;
+    let root = project("import-warned")?;
     let warned = "echo WARNING: a texture was rescaled 1>&2\r\nexit /b 0\r\n";
     let engine = engine(&root, &[COUNTED, PREPARED, warned].concat())?;
     super::super::import(&engine, &root, &AtomicBool::new(false))?;
@@ -122,7 +129,7 @@ fn a_warning_of_the_engine_does_not_refuse_the_import() -> Outcome {
 #[test]
 fn an_answer_too_long_to_keep_is_not_read_as_done() -> Outcome {
     for (name, redirect) in [("import-long-out", ""), ("import-long-err", " 1>&2")] {
-        let root = folder(name)?;
+        let root = project(name)?;
         fs::write(
             root.join("said.txt"),
             "a line of no matter\r\n".repeat(1 << 16),
@@ -144,7 +151,7 @@ fn an_answer_too_long_to_keep_is_not_read_as_done() -> Outcome {
 /// for it, and put back when Godot did not write the record anew.
 #[test]
 fn a_file_marked_invalid_is_offered_again_and_stays_marked_when_not_tried() -> Outcome {
-    let root = folder("import-retried")?;
+    let root = project("import-retried")?;
     let record = root.join("dot.svg.import");
     let marked = "[remap]\n\nimporter=\"texture\"\nuid=\"uid://dot\"\nvalid=false\n";
     fs::write(root.join("dot.svg"), "repaired")?;
@@ -162,7 +169,7 @@ fn a_file_marked_invalid_is_offered_again_and_stays_marked_when_not_tried() -> O
 /// The record of the version that trusted an exit code is not trusted any more.
 #[test]
 fn the_record_of_the_earlier_proof_is_dropped_and_the_import_redone() -> Outcome {
-    let root = folder("import-old-proof")?;
+    let root = project("import-old-proof")?;
     let cache = root.join(".godot");
     fs::create_dir_all(cache.join("imported"))?;
     fs::write(
@@ -180,7 +187,7 @@ fn the_record_of_the_earlier_proof_is_dropped_and_the_import_redone() -> Outcome
 /// A file added or changed after the import is imported before the next Run.
 #[test]
 fn a_new_or_changed_source_is_due_for_import() -> Outcome {
-    let root = folder("import-due")?;
+    let root = project("import-due")?;
     let cache = root.join(".godot");
     fs::create_dir_all(cache.join("imported"))?;
     let engine = engine(&root, &[COUNTED, "exit /b 0\r\n"].concat())?;
@@ -207,7 +214,7 @@ fn a_new_or_changed_source_is_due_for_import() -> Outcome {
 #[cfg(windows)]
 #[test]
 fn an_import_stopped_before_it_starts_launches_nothing() -> Outcome {
-    let root = folder("import-stopped-before")?;
+    let root = project("import-stopped-before")?;
     let engine = engine(&root, COUNTED)?;
     let result = super::super::import(&engine, &root, &AtomicBool::new(true));
     assert!(matches!(&result, Err(error) if error.kind() == ErrorKind::Interrupted));
@@ -217,7 +224,7 @@ fn an_import_stopped_before_it_starts_launches_nothing() -> Outcome {
 
 #[test]
 fn stopping_an_import_does_not_start_another_process() -> Outcome {
-    let root = folder("import-stopped-in-flight")?;
+    let root = project("import-stopped-in-flight")?;
     let held = [COUNTED, PREPARED, ":hold\r\ngoto hold\r\n"].concat();
     let engine = engine(&root, &held)?;
     let cancel = AtomicBool::new(false);

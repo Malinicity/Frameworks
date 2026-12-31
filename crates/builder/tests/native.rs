@@ -37,6 +37,8 @@ mod lasting;
 mod launch;
 #[path = "engine/lending.rs"]
 mod lending;
+#[path = "engine/lint.rs"]
+mod lint;
 #[path = "engine/listeners.rs"]
 mod listeners;
 #[path = "engine/members.rs"]
@@ -81,6 +83,10 @@ mod terms;
 mod tools;
 #[path = "engine/travel.rs"]
 mod travel;
+#[path = "../../compiler/tests/cases/weak.rs"]
+mod weak;
+#[path = "engine/weak_pins.rs"]
+mod weak_pins;
 #[path = "engine/widget.rs"]
 mod widget;
 #[path = "engine/words.rs"]
@@ -172,6 +178,14 @@ fn store_of(profile: Profile) -> Made<Store> {
         Profile::Release => "target/game-store-release",
     };
     Ok(Store::open(&repository().join(root))?)
+}
+
+#[test]
+fn a_game_lints_the_corpus_without_a_warning() -> support::Outcome {
+    let _turn = turn(Profile::Debug)?;
+    let store = store_of(Profile::Debug)?;
+    store.build(&generated()?, Profile::Debug, &AtomicBool::new(false))?;
+    lint::clean(&repository().join("target/game-store-debug"))
 }
 
 /// The corpus built for debugging and installed in a project named `name`.

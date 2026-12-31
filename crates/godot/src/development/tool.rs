@@ -5,6 +5,7 @@
 //! project, with a token that must come back as it went.
 
 mod arguments;
+mod buses;
 mod compose;
 mod depends;
 mod owners;
@@ -101,11 +102,15 @@ fn call(class: &str, method: &str, arguments: &[Variant]) -> Variant {
 }
 
 fn load(path: &str) -> Result<Gd<Resource>, String> {
-    ResourceLoader::singleton()
+    let held = ResourceLoader::singleton()
         .load_ex(path)
         .cache_mode(CacheMode::IGNORE)
         .done()
-        .ok_or_else(|| ["tool: ", path, " cannot be loaded"].concat())
+        .ok_or_else(|| ["tool: ", path, " cannot be loaded"].concat())?;
+    if let Ok(scene) = held.clone().try_cast::<PackedScene>() {
+        buses::declare_saved(&scene);
+    }
+    Ok(held)
 }
 
 /// The scene at `path` made into nodes, keeping as much of where they come from as `state` says.

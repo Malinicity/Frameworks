@@ -1,5 +1,19 @@
 use visual::graph::{Edit, Endpoint, GraphError, Kind, Pin, Position, Session};
 
+/// A document may hold thousands of graphs, so one takes room for the nodes it
+/// has, not for the most it may hold.
+#[test]
+fn an_empty_graph_takes_little_room() -> Result<(), GraphError> {
+    let mut made = Ok(());
+    let measured = allocation_counter::measure(|| {
+        made = Session::new(16_384, 4_096).map(drop);
+    });
+    made?;
+    let bytes = measured.bytes_total;
+    assert!(bytes < 1 << 20, "{bytes} bytes for a graph with no node");
+    Ok(())
+}
+
 #[test]
 fn warmed_edits_do_not_allocate() -> Result<(), GraphError> {
     let mut session = Session::new(64, 512)?;

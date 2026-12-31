@@ -1,8 +1,9 @@
 //! Saving an entity and putting a save back, as bytes a game keeps where it keeps the rest.
 
 use super::on_entity;
-use crate::AbilitySystemComponent;
 use crate::report::{refused as warn, report};
+use crate::{AbilitySystemComponent, with_world};
+use gas_core::values::RandomStream;
 use gas_core::world::{RestoreError, SaveError};
 use godot::prelude::*;
 
@@ -34,6 +35,22 @@ fn refused(error: RestoreError) -> &'static str {
     }
 }
 
+/// Work on the stream the world rolls on; false, and reported, when it cannot be reached.
+fn on_stream(work: impl FnOnce(&mut RandomStream)) -> bool {
+    let reached = with_world(|world| world.random_stream().map(work).is_some());
+    match reached {
+        Ok(true) => true,
+        Ok(false) => {
+            report(&["GAS_Core: the world rolls on a source that keeps no state."]);
+            false
+        }
+        Err(error) => {
+            report(&["GAS_Core: ", error.reason()]);
+            false
+        }
+    }
+}
+
 #[godot_api(secondary)]
 impl AbilitySystemComponent {
     /// The entity as a record to keep: base values, loose tags, granted abilities, active effects
@@ -60,6 +77,23 @@ impl AbilitySystemComponent {
             }
         });
         record
+    }
+
+    /// Where the stream of the world's rolls is: the seed it was given, moved on by each draw.
+    /// It is one for the whole game, the same from every component: a save keeps it beside the
+    /// records of its entities. 0 when the world has no stream to read, which is reported.
+    #[func]
+    pub fn get_random_state(&self) -> i64 {
+        let mut state = 0;
+        on_stream(|stream| state = stream.state().cast_signed());
+        state
+    }
+
+    /// Seeds the world's rolls, or puts back a state that was read: the same state gives the
+    /// same rolls from there on. False when the world has no stream to set, which is reported.
+    #[func]
+    pub fn set_random_state(&self, state: i64) -> bool {
+        on_stream(|stream| stream.set_state(state.cast_unsigned()))
     }
 
     /// Puts a record of `save_state` on this entity, in place of all it holds; load its bag

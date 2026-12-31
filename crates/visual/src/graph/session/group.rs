@@ -160,6 +160,7 @@ impl Session {
         let frames = FramePaste::of(fragment, position)?;
         let frames = self.pasted_frames(&frames, &ids, revision)?;
         // All fallible admission and resource preparation precede publication.
+        self.room_for_nodes(end)?;
         self.graph.nodes.resize_with(end, || None);
         self.visited.resize(end, false);
         let change = Change::GroupPresence {

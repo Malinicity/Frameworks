@@ -6,7 +6,7 @@
 //! cooldown or a full bag.
 
 use crate::run::{Action, ReadView};
-use gas_core::identity::{AbilityHandle, EntityId};
+use gas_core::identity::{AbilityHandle, ActivationId, EntityId};
 use gas_core::signals::{CueParams, EventData};
 use gas_core::tags::TagId;
 use gas_core::world::{ActivationContext, World};
@@ -65,8 +65,13 @@ impl Stage<'_> {
     }
 
     /// Activates the ability at `ability` as if an event of the tag at `event`
-    /// had come from the owner to `target`.
-    pub fn aim(&mut self, ability: u32, event: u32, target: EntityId) -> Result<(), Refusal> {
+    /// had come from the owner to `target`, and names the run it started.
+    pub fn aim(
+        &mut self,
+        ability: u32,
+        event: u32,
+        target: EntityId,
+    ) -> Result<ActivationId, Refusal> {
         let handle = self.grant(ability)?;
         if !self.world.contains(target) {
             return Err(Refusal::Refused);
@@ -77,7 +82,6 @@ impl Stage<'_> {
         let context = self.world.context_from_event(data);
         self.world
             .try_activate(handle, context)
-            .map(drop)
             .map_err(|_| Refusal::Refused)
     }
 

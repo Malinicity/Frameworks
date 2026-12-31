@@ -102,21 +102,8 @@ pub(super) fn flow(host: &mut Gd<Node>) -> Box<dyn Scenario> {
                 ask(&many, "multi", &[true.to_variant(), true.to_variant()]);
             }
         });
-        let mut values: Vec<i64> = all.iter_shared().collect();
-        let cut = 3.min(values.len());
-        let (first, second) = values.split_at_mut(cut);
-        first.sort_unstable();
-        second.sort_unstable();
-        let (first, second): (Array<i64>, Array<i64>) = (
-            first.iter().copied().collect(),
-            second.iter().copied().collect(),
-        );
-        say(&[
-            text("RANDOM "),
-            first.to_variant(),
-            text(" "),
-            second.to_variant(),
-        ]);
+        // The order its seed has always given: each round of three takes each way once.
+        say(&[text("RANDOM "), all.to_variant()]);
         many.free();
     }
     let gate = told(&heard, || {

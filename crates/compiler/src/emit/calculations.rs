@@ -45,6 +45,7 @@ struct Held<'a> {
     calculation: &'a Calculation,
     /// The name of its type.
     name: String,
+    program: &'a Program,
     function: &'a Function,
     /// The room its function asks for, and where a lack of it is told.
     probe: String,
@@ -91,6 +92,7 @@ fn write(program: &Program, names: &Names<'_>, needs: &Needs) -> Result<Option<S
         all.push(Held {
             calculation,
             name: ["Calculation", &at.to_string()].concat(),
+            program,
             function,
             probe: [&need.to_string(), ", ", &site.to_string()].concat(),
         });
@@ -253,13 +255,15 @@ fn declare(out: &mut String, held: &Held<'_>) {
 }
 
 fn call(names: &Names<'_>, held: &Held<'_>, arguments: &[String]) -> String {
+    let values = arguments.to_vec();
+    let arguments = super::packed::arguments(held.program, held.function, Vec::new(), values);
     [
         "crate::support::probe(",
         &held.probe,
         ").and_then(|()| crate::functions::",
         &names.of(held.function),
         "(",
-        &arguments.join(", "),
+        &arguments,
         "))",
     ]
     .concat()

@@ -6,7 +6,8 @@
 use visual::authoring::{CaseDraft, PortDraft, Refactor, TunnelDraft};
 use visual::graph::{DataType, Literal, SymbolId};
 use visual::semantic::{
-    Carries, Case, MAX_PORTS, NativeMember, Passing, Port, Route, Shape, Symbols, TakenPort, Tunnel,
+    Carries, Case, MAX_CASES, MAX_FIELDS, MAX_PORTS, NativeMember, Passing, Port, Route, Shape,
+    SymbolError, Symbols, TakenPort, Tunnel,
 };
 
 use super::PortEdit;
@@ -186,13 +187,19 @@ impl Form {
             (_, true) => "output",
             _ => "input",
         };
+        // How many this declaration holds, and what admission says past it.
+        let (most, full) = match &self.source {
+            Source::Fields(_) => (MAX_FIELDS, SymbolError::TooManyFields),
+            Source::Cases(_) => (MAX_CASES, SymbolError::TooManyCases),
+            _ => (MAX_PORTS, SymbolError::TooManyPorts),
+        };
         let rows = if output {
             &mut self.outputs
         } else {
             &mut self.inputs
         };
         match edit {
-            PortEdit::Add if rows.len() < MAX_PORTS => {
+            PortEdit::Add if rows.len() < most => {
                 let mut name = String::from(base);
                 if !rows.is_empty() {
                     name.push('_');
@@ -207,7 +214,7 @@ impl Form {
                     held: Held::Free,
                 });
             }
-            PortEdit::Add => return Some("A declaration takes at most 32 of each"),
+            PortEdit::Add => return Some(full.message()),
             PortEdit::Name(index, name) => {
                 if let Some(row) = rows.get_mut(index) {
                     row.name = name;

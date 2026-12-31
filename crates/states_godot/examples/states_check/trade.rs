@@ -29,7 +29,7 @@ use states_godot::StateTreeRunner;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-fn content() -> Option<Content> {
+pub(crate) fn content() -> Option<Content> {
     let mut items = CatalogBuilder::new();
     let key = ItemPrototype {
         size: (1, 1),

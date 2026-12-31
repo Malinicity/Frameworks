@@ -152,7 +152,7 @@ impl Session {
         if staged.revision != self.next_revision(self.revision)? {
             return Err(GraphError::StaleRevision);
         }
-        // Room for every admitted slot was reserved when the session was built.
+        self.room_for_nodes(staged.end)?;
         self.graph.nodes.resize_with(staged.end, || None);
         self.visited.resize(staged.end, false);
         self.record_with_frames(staged.change, staged.frames, staged.revision)?;

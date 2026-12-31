@@ -167,6 +167,41 @@ fn a_renamed_row_table_or_column_is_followed_by_every_cell() -> Outcome {
     Ok(())
 }
 
+/// A row may be called anything, and a cell is written between dots and spaces:
+/// a name it cannot say would leave a document that does not open again.
+#[test]
+fn a_row_a_cell_reads_keeps_a_name_the_cell_can_say() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let held = ranges(&mut fixture)?;
+    readers(&mut fixture)?;
+    let before = text(&fixture)?;
+    let renamed = |row: usize, name: &str| Refactor::RenameRow {
+        table: held.table,
+        row,
+        name: name.into(),
+        calculations: Default::default(),
+    };
+    for name in ["Very Close", "v1.5", "a@b", "say\"so"] {
+        let taken = fixture.plan_commit(&renamed(0, name));
+        assert!(taken.is_err(), "a cell cannot say {name:?}");
+        assert_eq!(text(&fixture)?, before);
+    }
+    // The same when the table is in another document.
+    let renaming = Renaming {
+        subject: Subject::TableRow {
+            of: "Range",
+            table: "Ranges",
+        },
+        old: "Melee",
+        new: "Very Close",
+        calculations: &Calculations::new(),
+    };
+    assert!(fixture.authoring.plan_renamed(&renaming).is_err());
+    // A row no cell reads takes any name.
+    fixture.plan_commit(&renamed(1, "Very Far"))?;
+    Ok(())
+}
+
 #[test]
 fn what_a_cell_reads_is_not_taken_out() -> Outcome {
     let mut fixture = Fixture::new()?;

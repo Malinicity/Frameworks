@@ -419,6 +419,7 @@ fn a_graph_takes_the_place_of_the_hooks_of_a_cue_played_through_gas() -> Outcome
                 && !line.starts_with(' ')
                 && !line.starts_with("Godot Engine")
                 && !line.starts_with("Initialize godot-rust")
+                && !line.starts_with("[view] no window:")
                 && !line.starts_with("WARNING:")
         })
         .collect();

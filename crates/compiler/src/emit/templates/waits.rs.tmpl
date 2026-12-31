@@ -65,6 +65,12 @@ pub struct Waits<T, P = ()> {
     slots: Vec<Option<Slot<T, P>>>,
 }
 
+impl<T, P> Default for Waits<T, P> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<T, P> Waits<T, P> {
     pub fn new() -> Self {
         Self {

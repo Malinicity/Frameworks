@@ -1,4 +1,5 @@
-//! The engine's `Curve` as Godot 4.8 samples it, in single precision.
+//! The engine's `Curve` as Godot 4.8 samples it, in single precision, and the row of values
+//! by level of a table, which keeps the precision it was written with.
 
 const EPSILON: f32 = 0.000_01;
 
@@ -15,12 +16,38 @@ pub struct CurvePoint {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Curve {
     points: Vec<CurvePoint>,
+    /// The values by level; a curve that has them has no points.
+    levels: Vec<f64>,
 }
 
 impl Curve {
     /// Points in the order the engine holds them, which is by offset.
     pub fn new(points: Vec<CurvePoint>) -> Self {
-        Self { points }
+        Self {
+            points,
+            levels: Vec::new(),
+        }
+    }
+
+    /// Entry `n` is the value at level `n`: a straight line joins two levels, and a level
+    /// before the first or past the last holds that entry.
+    pub fn by_level(levels: Vec<f64>) -> Self {
+        Self {
+            points: Vec::new(),
+            levels,
+        }
+    }
+
+    fn sample_level(&self, level: f64) -> f64 {
+        let last = self.levels.len().saturating_sub(1);
+        let place = (level - 1.0).max(0.0).min(last as f64);
+        let below = place as usize;
+        let entry = |at: usize| self.levels.get(at).copied();
+        match (entry(below), entry(below + 1)) {
+            (Some(low), Some(high)) => low + (high - low) * (place - below as f64),
+            (Some(low), None) => low,
+            _ => 0.0,
+        }
     }
 
     /// The segment that holds `offset`.
@@ -48,7 +75,11 @@ impl Curve {
     }
 
     pub fn sample(&self, offset: f64) -> f64 {
-        f64::from(self.sample_single(offset as f32))
+        if self.levels.is_empty() {
+            f64::from(self.sample_single(offset as f32))
+        } else {
+            self.sample_level(offset)
+        }
     }
 
     fn sample_single(&self, offset: f32) -> f32 {

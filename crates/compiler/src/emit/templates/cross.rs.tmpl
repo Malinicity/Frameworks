@@ -94,7 +94,10 @@ pub fn ordinal<T: EngineEnum>(value: i64, site: u32) -> Outcome<T> {
 
 /// The case of an enumeration of the engine that a method of this library gave.
 pub fn known<T: EngineEnum>(value: i64) -> T {
-    T::from_ord(i32::try_from(value).map_or(0, |ord| ord))
+    let Ok(ord) = i32::try_from(value) else {
+        return T::from_ord(0);
+    };
+    T::from_ord(ord)
 }
 
 /// An enumeration of the program, whose cases are numbered.

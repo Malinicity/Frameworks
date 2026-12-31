@@ -4,8 +4,10 @@ use super::args::CueArgs;
 use super::effects::{CueEffectSet, CuePlacement, PlacementMode};
 use super::hooks::Names;
 use super::notify::CueNotify;
+use crate::report::report;
 use godot::classes::{
-    AudioStream, AudioStreamPlayer, AudioStreamPlayer3D, Node3D, PackedScene, SceneTreeTimer,
+    AudioServer, AudioStream, AudioStreamPlayer, AudioStreamPlayer3D, Node3D, PackedScene,
+    SceneTreeTimer,
 };
 use godot::prelude::*;
 
@@ -72,6 +74,39 @@ fn placement_of(set: &CueEffectSet) -> Option<(PlacementMode, Vector3, bool, boo
     ))
 }
 
+/// The bus `set` names for its sounds. A player takes a name no bus has for
+/// `Master` without a word, so it is said here.
+fn bus_of(set: &CueEffectSet) -> Option<StringName> {
+    if set.sounds.is_empty() || set.bus.is_empty() {
+        return None;
+    }
+    if AudioServer::singleton().get_bus_index(&set.bus) < 0 {
+        report(&[
+            "GAS_Core: no audio bus is named ",
+            &set.bus.to_string(),
+            ": the sounds of a cue play on Master.",
+        ]);
+    }
+    Some(set.bus.clone())
+}
+
+/// The distance `set` limits its sounds in space to. A player keeps no limit of its
+/// own, so none is given for 0.
+fn reach_of(set: &CueEffectSet) -> Option<f32> {
+    let reach = set.max_distance;
+    if set.sounds.is_empty() || reach == 0.0 {
+        return None;
+    }
+    if reach > 0.0 && reach.is_finite() {
+        return Some(reach);
+    }
+    report(&[
+        "GAS_Core: the max distance of a cue set is not a distance: its sounds carry \
+         without a limit.",
+    ]);
+    None
+}
+
 impl CueNotify {
     pub(super) fn play_set(&mut self, set: Option<Gd<CueEffectSet>>, params: &Gd<CueArgs>) {
         let Some(set) = set else {
@@ -81,8 +116,10 @@ impl CueNotify {
         if held.is_empty() {
             return;
         }
+        let bus = bus_of(&held);
+        let reach = reach_of(&held);
         for stream in held.sounds.iter_shared() {
-            self.spawn_sound(stream, &held, params);
+            self.spawn_sound(stream, bus.as_ref(), reach, &held, params);
         }
         for scene in held
             .particles
@@ -105,16 +142,32 @@ impl CueNotify {
         }
     }
 
-    fn spawn_sound(&mut self, stream: Gd<AudioStream>, set: &CueEffectSet, params: &Gd<CueArgs>) {
+    fn spawn_sound(
+        &mut self,
+        stream: Gd<AudioStream>,
+        bus: Option<&StringName>,
+        reach: Option<f32>,
+        set: &CueEffectSet,
+        params: &Gd<CueArgs>,
+    ) {
         if target_3d(params).is_none() {
             let mut flat = AudioStreamPlayer::new_alloc();
             flat.set_stream(&stream);
+            if let Some(bus) = bus {
+                flat.set_bus(bus);
+            }
             self.adopt(flat.clone().upcast(), set, params);
             flat.play();
             return;
         }
         let mut player = AudioStreamPlayer3D::new_alloc();
         player.set_stream(&stream);
+        if let Some(bus) = bus {
+            player.set_bus(bus);
+        }
+        if let Some(reach) = reach {
+            player.set_max_distance(reach);
+        }
         self.adopt(player.clone().upcast(), set, params);
         self.place(&player.clone().upcast(), set, params);
         player.play();

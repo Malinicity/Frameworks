@@ -204,7 +204,8 @@ fn a_document_that_appears_turns_the_adoption_into_an_upgrade() -> Test {
     let mut desk = Desk::new()?;
     desk.review()?;
     fs::create_dir(desk.root.join("graphs"))?;
-    let other = crate::studio::welcome::document::empty()?.bytes;
+    let file = Path::new("graphs/own.fwdoc");
+    let other = crate::studio::welcome::document::build(None, file, &[])?.bytes;
     fs::write(desk.root.join("graphs").join("own.fwdoc"), other)?;
     let changed = tree(&desk.root)?;
     desk.send(HubMsg::TrustAndOpen);

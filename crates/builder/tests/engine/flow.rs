@@ -446,7 +446,7 @@ fn execution_goes_the_way_and_the_times_the_author_said() -> Outcome {
         "TIMES [1, 2]",
         "FLIP [1, 2, 1]",
         "MULTI [1, 2, 0]",
-        "RANDOM [0, 1, 2] [0, 1, 2]",
+        "RANDOM [1, 0, 2, 1, 2, 0]",
         "GATE [1, 1]",
         "USES [1, 2]",
         "Failed",

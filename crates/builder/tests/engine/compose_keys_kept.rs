@@ -4,9 +4,7 @@
 use super::super::Game;
 use super::prepared;
 use crate::support::{Made, Outcome};
-use builder::{
-    Call, Calls, Clip, ComposeError, Looping, PropertyValue, Refusal, SceneEdit, Track,
-};
+use builder::{Call, Calls, Clip, ComposeError, Looping, PropertyValue, Refusal, SceneEdit, Track};
 use std::fs;
 use std::sync::atomic::AtomicBool;
 
@@ -134,13 +132,37 @@ fn tracks_added_to_an_imported_clip_keep_its_movement() -> Outcome {
     let fresh = Clip {
         length: Some(1.0),
         keep: false,
-        ..kept(vec![moved("visible", PropertyValue::Bool(true))], Vec::new())
+        ..kept(
+            vec![moved("visible", PropertyValue::Bool(true))],
+            Vec::new(),
+        )
     };
     let text = composed(&game, fresh)?;
     for gone in ["Body:position", "type = \"method\"", "loop_mode"] {
         assert!(!text.contains(gone), "{gone}\n{text}");
     }
     Ok(())
+}
+
+#[test]
+fn a_node_has_one_call_track_however_its_calls_are_listed() -> Outcome {
+    let game = imported("compose-keys-kept-listed")?;
+    let listed = |first: (f64, &str), second: (f64, &str)| {
+        let held = |(time, method)| called(&[(time, method, Vec::new())]);
+        kept(Vec::new(), vec![held(first), held(second)])
+    };
+    let text = composed(&game, listed((0.25, "hide"), (0.75, "show")))?;
+    assert_eq!(text.matches("type = \"method\"").count(), 1, "{text}");
+    for held in ["&\"hide\"", "&\"show\""] {
+        assert!(text.contains(held), "{held}\n{text}");
+    }
+    // Two calls of that track at one time, however they are listed.
+    let expected = Refusal::BadValue {
+        node: BODY.into(),
+        property: "show".into(),
+    };
+    let twice = SceneEdit::Key(listed((0.5, "hide"), (0.5, "show")));
+    game.refused("res://stage.tscn", twice, &expected)
 }
 
 #[test]
@@ -153,7 +175,11 @@ fn a_call_or_a_kept_clip_that_cannot_be_is_refused() -> Outcome {
         node: BODY.into(),
         method: "strike".into(),
     };
-    game.refused("res://stage.tscn", calls(&[(0.5, "strike", Vec::new())]), &expected)?;
+    game.refused(
+        "res://stage.tscn",
+        calls(&[(0.5, "strike", Vec::new())]),
+        &expected,
+    )?;
     let expected = Refusal::BadValue {
         node: BODY.into(),
         property: "rotate_y".into(),

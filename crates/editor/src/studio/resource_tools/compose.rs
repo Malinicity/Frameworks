@@ -14,7 +14,8 @@ mod tree;
 
 use crate::studio::Studio;
 pub use builder::Origin;
-use builder::{Inspection, Looping, Proposal, SceneEdit, Track};
+use builder::{Inspection, Looping, Proposal, SceneEdit};
+pub use clips::Written;
 pub use flow::Ticket;
 pub use form::{Field, Space, Typed, parents};
 #[cfg(test)]
@@ -95,11 +96,15 @@ pub enum Msg {
     /// Make the chosen node one of the written class.
     Retype,
     MakeLocal,
+    /// Make the nodes of the scene this one inherits its own.
+    ClearInheritance,
     CopyClips,
     RenameClip,
     AddTrack,
     DropTrack,
     Loop(Looping),
+    /// Whether keying adds to the clip the player holds instead of replacing it.
+    KeepTracks(bool),
     Key,
     Heir(Heir),
 }
@@ -122,8 +127,11 @@ pub struct State {
     pub typed: Typed,
     pub properties: Properties,
     /// The tracks of the clip being keyed.
-    pub tracks: Vec<Track>,
-    pub looping: Looping,
+    pub tracks: Vec<Written>,
+    /// How the clip is to loop, when chosen.
+    pub looping: Option<Looping>,
+    /// Whether keying keeps the tracks the clip already has.
+    pub keep: bool,
     /// The form of a scene that inherits this one, while it is open.
     pub heir: Option<Form>,
     pub picking: Option<Pick>,
@@ -149,10 +157,13 @@ impl State {
         let Some(node) = self.tree.node(at) else {
             return Vec::new();
         };
-        if node.parent.is_none() {
-            return Vec::from([("New inherited scene…", Msg::Heir(Heir::Open))]);
-        }
         let instance = matches!(node.origin, Origin::Instance(_));
+        if node.parent.is_none() {
+            // A root written as an instance is one that inherits.
+            let clear = instance.then_some(("Clear inheritance", Msg::ClearInheritance));
+            let heir = ("New inherited scene…", Msg::Heir(Heir::Open));
+            return std::iter::once(heir).chain(clear).collect();
+        }
         instance
             .then_some(("Make local", Msg::MakeLocal))
             .into_iter()
@@ -201,6 +212,7 @@ impl State {
             return;
         };
         let mut tree = Tree::new(&scene.nodes);
+        tree.foresee(&|base, path| listing.origin_in(base, path));
         let class_of = |path: &str| listing.class_of(path);
         let fitting = self.staged.iter();
         let fitting = { fitting }.take_while(|edit| tree.apply(edit, &class_of).is_ok());
@@ -381,7 +393,9 @@ impl Studio {
             Msg::Unstage => state.unstage(false),
             Msg::AddTrack => state.add_track(),
             Msg::DropTrack => drop(state.tracks.pop()),
-            Msg::Loop(looping) => state.looping = looping,
+            Msg::Loop(looping) => state.looping = Some(looping),
+            // A kept clip loops as it did until a loop is chosen.
+            Msg::KeepTracks(keep) => (state.keep, state.looping) = (keep, None),
             Msg::Discard => state.unstage(true),
             // A write that started is not stopped.
             Msg::Stop if matches!(state.stage, Stage::Running(_) | Stage::Reading(_)) => {

@@ -238,7 +238,7 @@ fn texts_lists_and_functions_over_them_give_what_they_say() -> Outcome {
         "LIST [1, 1, 2, 3][1, 2, 1, 3][1, 2]2false",
         "ENDS 31false0",
         "BOTH [3, 1, 2, 1, 9] [3, 1, 2, 1]",
-        "MIXED truetruetrue",
+        "MIXED truetruetruetrue",
         "MAKE [4, 5, 6]",
         "MAP [30, 10, 20, 10][]",
         "FILTER [3, 2] truefalsetruefalsetrue",

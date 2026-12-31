@@ -13,7 +13,7 @@ use dialogue_core::{
 use gas_core::library::Library;
 use gas_core::tags::{TagDeclarations, TagQuery, TagTable};
 use gas_core::world::{Limits, World, WorldConfig};
-use gas_godot::{AbilitySystemComponent, GodotRandom, with_world};
+use gas_godot::{AbilitySystemComponent, engine_stream, with_world};
 use godot::classes::Node;
 use godot::prelude::*;
 use inventory_core::equipment::{Kit, Kits};
@@ -178,7 +178,7 @@ pub(crate) fn install(mut tags: TagDeclarations) -> Option<()> {
     let world = World::new(WorldConfig {
         limits: Limits::default(),
         table,
-        random: Box::new(GodotRandom),
+        random: Box::new(engine_stream()),
     })
     .ok()?;
     rpg_godot::install_game(world, Library::default(), content).ok()?;

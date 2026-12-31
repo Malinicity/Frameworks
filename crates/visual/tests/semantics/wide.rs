@@ -1,0 +1,93 @@
+//! A structure is as wide as a real table needs; a signature side stays as
+//! narrow as a node.
+
+use crate::support::{Fixture, Made, Outcome, field};
+use visual::authoring::{PortDraft, Refactor};
+use visual::document::{decode, encode};
+use visual::graph::{DataType, Edit, Endpoint, Kind, Literal, Pin};
+use visual::semantic::MAX_FIELDS;
+
+fn columns(count: usize) -> Vec<PortDraft> {
+    let named = |index: usize| {
+        let name = ["f", &index.to_string()].concat();
+        field(&name, Literal::Integer(0))
+    };
+    (0..count).map(named).collect()
+}
+
+fn refused(fixture: &Fixture, refactor: &Refactor) -> Made<String> {
+    match fixture.plan(refactor) {
+        Ok(_) => Err("the edit was admitted".into()),
+        Err(error) => Ok(error.to_string()),
+    }
+}
+
+#[test]
+fn a_structure_of_256_fields_is_wired_given_and_read_back() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let info = fixture.declare(&Refactor::CreateStructure)?;
+    fixture.plan_commit(&Refactor::SetFields {
+        id: info,
+        fields: columns(256),
+    })?;
+    let source = fixture.place(Kind::Literal(DataType::Integer))?;
+    let make = fixture.place(Kind::Make(info))?;
+    let held = fixture.authoring.symbols().structure(info);
+    let ids: Vec<_> = held
+        .into_iter()
+        .flat_map(|item| item.fields.iter().map(|port| port.id))
+        .collect();
+    assert_eq!(ids.len(), 256);
+    // Many are connected and many hold a value of their own, the last field
+    // included. The undo history of the fixture does not take 256 edits.
+    let wired = ids.iter().take(99).chain(ids.last());
+    for id in wired {
+        fixture.connect((source, Pin::Value), (make, Pin::Port(*id)))?;
+    }
+    for id in ids.iter().skip(99).take(100) {
+        let input = Endpoint {
+            node: make,
+            pin: Pin::Port(*id),
+        };
+        let value = Some(Literal::Integer(1));
+        fixture
+            .edit(Edit::Give(input, value))
+            .map_err(visual::graph::GraphError::message)?;
+    }
+    assert_eq!(fixture.links(), 100);
+
+    let text = encode(&fixture.snapshot()?).map_err(|error| error.problem.message())?;
+    let data = decode(&text).map_err(|error| error.problem.message())?;
+    let again = encode(&data).map_err(|error| error.problem.message())?;
+    assert_eq!(again, text);
+    Ok(())
+}
+
+#[test]
+fn a_structure_past_256_fields_is_refused_and_says_so() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let info = fixture.declare(&Refactor::CreateStructure)?;
+    let over = Refactor::SetFields {
+        id: info,
+        fields: columns(257),
+    };
+    let message = refused(&fixture, &over)?;
+    let said = ["at most ", &MAX_FIELDS.to_string(), " fields"].concat();
+    assert_eq!(MAX_FIELDS, 256);
+    assert!(message.contains(&said), "{message}");
+    Ok(())
+}
+
+#[test]
+fn a_signature_side_still_holds_32_at_most() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let function = fixture.declare(&Refactor::CreateFunction)?;
+    let over = Refactor::SetSignature {
+        id: function,
+        inputs: columns(33),
+        outputs: Vec::new(),
+    };
+    let message = refused(&fixture, &over)?;
+    assert!(message.contains("at most 32 parameters"), "{message}");
+    Ok(())
+}

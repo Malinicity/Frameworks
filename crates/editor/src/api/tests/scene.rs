@@ -394,3 +394,44 @@ fn a_theme_of_the_scene_takes_an_item_it_does_not_hold() -> Outcome {
     }
     Ok(())
 }
+
+/// A skeleton of a hundred bones has more properties than one answer holds.
+#[test]
+fn the_properties_of_a_node_are_read_in_pages() -> Outcome {
+    let scratch = project()?;
+    let mut rig = String::from("[gd_scene format=3]\n\n[node name=\"Rig\" type=\"Skeleton3D\"]\n");
+    for bone in 0..100 {
+        let bone = bone.to_string();
+        rig.extend(["bones/", &bone, "/name = \"b", &bone, "\"\n"]);
+    }
+    fs::write(game(&scratch).join("rig.tscn"), rig)?;
+    let reading = session(&scratch, &[Permission::Execute], true)?;
+    let mut names = Vec::new();
+    let mut offset = 0;
+    let total = loop {
+        // The first page is the one asked for without an offset.
+        let from = [r#","properties_offset":"#, &offset.to_string()].concat();
+        let from = if offset == 0 { "" } else { &from };
+        let asked = [r#"{"scene":"res://rig.tscn","node":".""#, from, "}"].concat();
+        let held = done(&reading, "inspect_scene", &asked)?;
+        let page = held.get("properties").ok_or("no properties")?.list();
+        assert!(!page.is_empty() && page.len() <= 500, "{}", page.len());
+        let named = page.iter().filter_map(|held| held.get("name")?.text());
+        names.extend(named.map(str::to_owned));
+        let total = held.get("properties_total").and_then(Json::whole);
+        let next = held.get("properties_next").ok_or("no next")?;
+        match next.whole() {
+            Some(next) => offset = next,
+            None => break total.ok_or("no total")?,
+        }
+    };
+    assert!(offset > 0 && total > 512, "{offset} {total}");
+    assert_eq!(i64::try_from(names.len())?, total);
+    for wanted in ["bones/0/name", "bones/99/scale"] {
+        assert_eq!(names.iter().filter(|held| *held == wanted).count(), 1);
+    }
+    let alone = r#"{"scene":"res://rig.tscn","properties_offset":1}"#;
+    let found = code(&reading, "inspect_scene", alone);
+    assert_eq!(found.as_deref(), Some("malformed_request"));
+    Ok(())
+}

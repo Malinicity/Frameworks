@@ -5,7 +5,7 @@ use crate::origin::PartKind;
 use crate::states::parts::part;
 use crate::states::{Duty, Words};
 use visual::graph::Float;
-use visual::semantic::{Amount, Check, TreeState, TreeTask, TreeValue};
+use visual::semantic::{Amount, Check, TreeState, TreeTask, TreeValue, Watch};
 
 /// A task that writes its variable and succeeds.
 fn writing(need: &str, slot: &str, write: &str) -> String {
@@ -32,6 +32,33 @@ fn awaited(need: &str, at: usize, slot: &str) -> String {
         "(",
         slot,
         ", || said);\n",
+    ])
+}
+
+/// A task that has its look asked again while its state runs, and counts the
+/// seconds since one last found something.
+fn watching(need: &str, at: usize, slot: &str, watch: &Watch) -> String {
+    // `states` refuses a cell that was not read before this.
+    let Amount::Fixed(every) = watch.every else {
+        return String::new();
+    };
+    let counted = watch.unseen.map_or_else(String::new, |unseen| {
+        text(&[
+            "                board.add(",
+            &unseen.to_string(),
+            ", Value::Number(f64::MAX), level.delta());\n",
+        ])
+    });
+    text(&[
+        "                if level.every(",
+        &every.get().to_string(),
+        "_f64) {\n                    board.ask_again(",
+        &id(at),
+        ", ",
+        slot,
+        ");\n                }\n",
+        &counted,
+        &awaited(need, at, slot),
     ])
 }
 
@@ -62,7 +89,8 @@ pub(super) fn numbers(states: &[TreeState]) -> String {
             // `states` refuses a cell that was not read before this.
             let numbers = game.values.iter().filter_map(|value| match value {
                 Amount::Fixed(value) => Some(text(&[&value.get().to_string(), "_f64"])),
-                Amount::Cell(_) => None,
+                // A tree admits no task told a variable.
+                Amount::Cell(_) | Amount::Variable(_) => None,
             });
             let numbers: Vec<String> = numbers.collect();
             if !numbers.is_empty() {
@@ -89,6 +117,7 @@ impl Tree<'_> {
                 TreeValue::Attribute(row) => ["Attribute(", &row.to_string(), ")"].concat(),
                 TreeValue::Items(row) => ["Items(", &row.to_string(), ")"].concat(),
                 TreeValue::Ready(row) => ["Ready(", &row.to_string(), ")"].concat(),
+                TreeValue::Distance(to) => ["Distance(", &to.to_string(), ")"].concat(),
                 TreeValue::Ratio(of, over) => {
                     ["Ratio(", &of.to_string(), ", ", &over.to_string(), ")"].concat()
                 }
@@ -204,6 +233,7 @@ impl Tree<'_> {
                     TreeTask::Do(_)
                     | TreeTask::Talk(_)
                     | TreeTask::Query(..)
+                    | TreeTask::Watch(_)
                     | TreeTask::Aim { .. } => {
                         opened.push_str(&marked(text(&[
                             "                board.open_duty(",
@@ -212,7 +242,11 @@ impl Tree<'_> {
                             &slot,
                             ");\n",
                         ])));
-                        run.push_str(&marked(awaited(need, at, &slot)));
+                        let ran = match task {
+                            TreeTask::Watch(watch) => watching(need, at, &slot, watch),
+                            _ => awaited(need, at, &slot),
+                        };
+                        run.push_str(&marked(ran));
                     }
                     TreeTask::Write {
                         variable,

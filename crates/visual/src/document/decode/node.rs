@@ -6,9 +6,10 @@ use crate::document::names::{KINDS, TARGETS, kind, pin, value};
 use crate::document::values::{read_body, read_typed};
 use crate::document::{Dialect, FormatError, Problem};
 use crate::graph::{
-    Compare, Condition, Constant, DataType, Given, Hits, Kind, MAX_PORTS, Message, NodeRecord,
-    Position, Properties, SymbolId, Trigger, Watched,
+    Compare, Condition, Constant, DataType, Given, Hits, Kind, Message, NodeRecord, Position,
+    Properties, SymbolId, Trigger, Watched,
 };
+use crate::semantic::MAX_FIELDS;
 
 pub(super) fn node(line: &mut Line<'_>, dialect: Dialect) -> Result<NodeRecord, FormatError> {
     let id = line.parse()?;
@@ -52,7 +53,8 @@ pub(super) fn node(line: &mut Line<'_>, dialect: Dialect) -> Result<NodeRecord, 
                 };
                 literal = Some(read_body(line, ty, dialect)?);
             }
-            "with" if dialect.keeps() && given.len() < MAX_PORTS => {
+            // A Make node has the most inputs: one for each field.
+            "with" if dialect.keeps() && given.len() < MAX_FIELDS => {
                 let word = line.word()?;
                 let pin = pin(word).ok_or(line.fail(Problem::UnknownName))?;
                 given.push((pin, read_typed(line, dialect)?));

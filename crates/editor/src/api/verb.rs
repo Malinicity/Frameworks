@@ -79,10 +79,14 @@ pub(crate) enum Verb {
     ChangeImportOptions,
     /// The unit tests of the handwritten modules, built and run.
     RunTests,
+    /// The asset files no file of the project names.
+    ListUnusedAssets,
+    /// Asset files taken away, each with its sidecars.
+    DeleteAssets,
 }
 
 impl Verb {
-    pub(crate) const ALL: [Self; 47] = [
+    pub(crate) const ALL: [Self; 49] = [
         Self::DescribeProject,
         Self::ListGraphs,
         Self::ListSymbols,
@@ -130,6 +134,8 @@ impl Verb {
         Self::ReadImportOptions,
         Self::ChangeImportOptions,
         Self::RunTests,
+        Self::ListUnusedAssets,
+        Self::DeleteAssets,
     ];
 
     pub(crate) const fn name(self) -> &'static str {
@@ -181,6 +187,8 @@ impl Verb {
             Self::ReadImportOptions => "read_import_options",
             Self::ChangeImportOptions => "change_import_options",
             Self::RunTests => "run_tests",
+            Self::ListUnusedAssets => "list_unused_assets",
+            Self::DeleteAssets => "delete_assets",
         }
     }
 
@@ -209,6 +217,7 @@ impl Verb {
             | Self::ReadSource
             | Self::ReadSettings
             | Self::ListAssets
+            | Self::ListUnusedAssets
             | Self::ReadDrafts
             | Self::ReadImportOptions
             // The properties of a node also take Execute, asked then.
@@ -228,7 +237,7 @@ impl Verb {
             Self::CreateProject => &[Permission::Create],
             // The classes of the project also take its trust, asked then.
             Self::SyncCatalog => &[Permission::Compile, Permission::Execute],
-            Self::DeleteDocument | Self::MoveDocument => &[Permission::Delete],
+            Self::DeleteDocument | Self::MoveDocument | Self::DeleteAssets => &[Permission::Delete],
             Self::Compile | Self::ListTools => &[Permission::Compile],
             // Applying what a tool proposes also takes Edit, asked then.
             Self::Build | Self::RunTool | Self::RunTests => &[Permission::Compile, Permission::Execute],

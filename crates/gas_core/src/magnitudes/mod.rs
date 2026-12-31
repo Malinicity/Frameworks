@@ -75,6 +75,14 @@ impl Scalable {
         Self { value, curve: None }
     }
 
+    /// One value for each level from 1, as a row of a curve table: see [`Curve::by_level`].
+    pub fn by_level(values: &[f64]) -> Self {
+        Self {
+            value: 1.0,
+            curve: Some(Rc::new(Curve::by_level(values.to_vec()))),
+        }
+    }
+
     pub fn evaluate(&self, level: f64) -> f64 {
         match &self.curve {
             Some(curve) => curve.sample(level) * self.value,

@@ -759,3 +759,83 @@ fn tag_conditions_nest_and_a_state_holds_effects() -> Outcome {
     assert_eq!(decode(&text).map_err(|_| "no decode")?, data);
     Ok(())
 }
+
+#[test]
+fn a_query_asks_again_and_a_condition_compares_two_variables() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    kept(&mut fixture, fighter()?)?;
+    let data = fixture.authoring.snapshot().map_err(|e| e.message())?;
+    let text = encode(&data).map_err(|_| "the document did not encode")?;
+    let watched = "query none into 3 every @Ranges.Sight.every seen 1 distance 2 unseen 4";
+    let said = text
+        .replacen("frameworks-document 12", "frameworks-document 24", 1)
+        .replacen("state ", "variable \"unseen\" number 0\nstate ", 1)
+        .replacen(
+            "game \"Swing\"",
+            &["needs 2 le variable 4\n", watched].concat(),
+            1,
+        );
+    let read = decode(&said).map_err(|_| "a watch or a compared variable was not read")?;
+    let written = encode(&read).map_err(|_| "no encode")?;
+    assert!(written.starts_with("frameworks-document 24\n"), "{written}");
+    assert!(
+        written.lines().any(|line| line.trim() == watched),
+        "{written}"
+    );
+    assert!(written.contains("needs 2 le variable 4"), "{written}");
+    assert_eq!(decode(&written).map_err(|_| "no decode")?, read);
+    let older = said.replacen("frameworks-document 24", "frameworks-document 23", 1);
+    assert!(decode(&older).is_err(), "no older format says it");
+    let task = |values: &str| said.replacen(watched, values, 1);
+    let untimed = task("query none into 3 seen 1");
+    assert!(decode(&untimed).is_err(), "nothing is kept of one look");
+    let never = task("query none every 0");
+    assert!(decode(&never).is_err(), "no time between looks");
+    let varied = task("query none every variable 4");
+    assert!(decode(&varied).is_err(), "seconds are a number or a cell");
+    let wrong = task("query none every 1 seen 2");
+    assert!(decode(&wrong).is_err(), "what was seen is a flag");
+    Ok(())
+}
+
+#[test]
+fn a_variable_says_how_far_a_place_is_and_follows_it() -> Outcome {
+    let mut held = fighter()?;
+    let home = held.add_variable("place").ok_or("no place")?;
+    let away = held.add_variable("distance").ok_or("no distance")?;
+    held.set_variable(home, VariablePart::Name, "home")?;
+    held.set_variable(away, VariablePart::Name, "away")?;
+    held.admit().map_err(|why| why.message())?;
+    let to = |held: &StateTree, at: usize| held.variables.get(at).map(|held| held.start.clone());
+    let at_home = u16::try_from(home)?;
+    // A new one is to the first place there is, and another may be chosen.
+    assert!(matches!(to(&held, away), Some(TreeValue::Distance(_))));
+    held.pick_source(away, VariablePart::Start, "home")?;
+    assert_eq!(to(&held, away), Some(TreeValue::Distance(at_home)));
+    assert!(held.set_variable(away, VariablePart::Start, "3").is_err());
+    assert!(held.pick_source(away, VariablePart::Start, "away").is_err());
+
+    // Written in the schema that can hold it, and only that one reads it.
+    let mut fixture = Fixture::new()?;
+    held.number();
+    let id = kept(&mut fixture, held.clone())?;
+    let data = fixture.authoring.snapshot().map_err(|e| e.message())?;
+    let written = encode(&data).map_err(|_| "no encode")?;
+    assert!(written.starts_with("frameworks-document 25\n"), "{written}");
+    let line = ["variable \"away\" distance ", &home.to_string()].concat();
+    assert!(written.lines().any(|held| held.trim() == line), "{written}");
+    let read = decode(&written).map_err(|_| "no decode")?;
+    let back = read.symbols.content(id).and_then(|held| held.state_tree());
+    assert_eq!(back, Some(&held));
+    let older = written.replacen("frameworks-document 25", "frameworks-document 24", 1);
+    assert!(decode(&older).is_err(), "no older format says it");
+
+    // It follows its place as variables go, and says when that one is gone.
+    assert!(held.remove_variable(1));
+    let moved = u16::try_from(home - 1)?;
+    assert_eq!(to(&held, away - 1), Some(TreeValue::Distance(moved)));
+    held.pick_kind(home - 1, "number")?;
+    assert_eq!(to(&held, away - 1), Some(TreeValue::Distance(REMOVED)));
+    held.admit().map_err(|why| why.message())?;
+    Ok(())
+}

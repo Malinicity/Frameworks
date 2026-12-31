@@ -14,7 +14,7 @@ use gas_core::world::{
     Ability, AbilityCx, AbilityDefinition, ActivationContext, EntitySetup, Flow, GrantOptions,
     Limits, NetExecutionPolicy, Task, World, WorldConfig,
 };
-use gas_godot::{AbilitySystemComponent, GodotRandom, library, with_world};
+use gas_godot::{AbilitySystemComponent, engine_stream, library, with_world};
 use godot::classes::{INode, Node};
 use godot::prelude::*;
 use std::cell::{Cell, RefCell};
@@ -84,7 +84,7 @@ fn fresh_world() -> bool {
     let world = World::new(WorldConfig {
         limits: Limits::default(),
         table,
-        random: Box::new(GodotRandom),
+        random: Box::new(engine_stream()),
     });
     let (Ok(world), Some(library)) = (world, definitions()) else {
         return false;

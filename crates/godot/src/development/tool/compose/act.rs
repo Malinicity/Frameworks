@@ -3,7 +3,9 @@
 use super::super::super::OURS;
 use super::super::refs;
 use super::super::{instance_as, load, place};
-use super::{Refused, Scene, Stop, bake, cells, class, clips, local, property, refuse};
+use super::{
+    Refused, Scene, Stop, bake, cells, class, clips, inheritance, local, property, refuse,
+};
 use godot::classes::packed_scene::GenEditState;
 use godot::classes::{ClassDb, Node, Node2D, Node3D, PackedScene, SceneState};
 use godot::global::var_to_str;
@@ -354,6 +356,7 @@ pub(super) fn make(
 ) -> Result<Vec<Gd<Node>>, Stop> {
     match text(edit, 0)?.as_str() {
         "change_class" => return class::change(scene, edit, references),
+        "clear_inheritance" => return inheritance::clear(scene, references),
         "add" => add(scene, edit)?,
         "instance" => instance(scene, edit)?,
         "remove" => return Ok(vec![remove(scene, edit)?]),

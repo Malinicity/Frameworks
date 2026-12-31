@@ -277,3 +277,22 @@ fn warmed_ticks_of_a_bound_tree_ask_the_heap_for_nothing() -> Outcome {
     assert_eq!(counted.count_total, 0);
     Ok(())
 }
+
+#[test]
+fn each_wait_of_a_game_task_is_answered_by_itself() -> Outcome {
+    let mut board = Board::default();
+    board.open(OFF, 0, 0);
+    board.open(ON, 0, 0);
+    let held: Vec<_> = board.waiting().collect();
+    let [(first, OFF, 0, 0), (second, ON, 0, 0)] = held[..] else {
+        return Err("two waits of one name".into());
+    };
+    assert_ne!(first, second);
+    assert!(board.complete_wait(second, true));
+    assert!(!board.complete_wait(second, true), "it has an answer");
+    assert_eq!(board.status(OFF, 0), Status::Running);
+    assert_eq!(board.status(ON, 0), Status::Succeeded);
+    assert!(board.complete_wait(first, false));
+    assert_eq!(board.waiting().count(), 0);
+    Ok(())
+}

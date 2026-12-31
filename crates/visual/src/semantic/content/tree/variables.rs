@@ -1,12 +1,12 @@
 //! Local values of a tree: what a run starts from, what a state needs of one,
 //! and the changes that keep every reference to one where it points.
 
-use super::{REMOVED, RowRef, StateTree, TagAsk, TreeLink, TreeScore, TreeTask, is_word};
+use super::{Amount, REMOVED, RowRef, StateTree, TreeScore, TreeTask, WatchPart};
 use crate::graph::Float;
 
 pub const MAX_TREE_VARIABLES: usize = 32;
 /// The kinds of variable, as their words.
-pub const VARIABLE_KINDS: [&str; 9] = [
+pub const VARIABLE_KINDS: [&str; 10] = [
     "flag",
     "whole",
     "number",
@@ -16,6 +16,7 @@ pub const VARIABLE_KINDS: [&str; 9] = [
     "items",
     "ready",
     "actor",
+    "distance",
 ];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -45,6 +46,8 @@ pub enum TreeValue {
     Items(RowRef),
     /// Whether the actor could activate the ability of this row now.
     Ready(RowRef),
+    /// How far the actor is from the place the variable at this place holds.
+    Distance(u16),
 }
 
 /// A state is chosen only while a variable holds at least this much; a flag
@@ -67,6 +70,7 @@ impl TreeValue {
             Self::Ratio(..) => "ratio",
             Self::Items(_) => "items",
             Self::Ready(_) => "ready",
+            Self::Distance(_) => "distance",
         }
     }
 
@@ -89,7 +93,11 @@ impl TreeValue {
     pub const fn is_read(&self) -> bool {
         matches!(
             self,
-            Self::Attribute(_) | Self::Ratio(..) | Self::Items(_) | Self::Ready(_)
+            Self::Attribute(_)
+                | Self::Ratio(..)
+                | Self::Items(_)
+                | Self::Ready(_)
+                | Self::Distance(_)
         )
     }
 
@@ -119,7 +127,7 @@ impl TreeValue {
             Self::Flag(value) => u8::from(*value).to_string(),
             Self::Whole(value) => value.to_string(),
             Self::Number(value) => value.get().to_string(),
-            Self::Place | Self::Actor => String::new(),
+            Self::Place | Self::Actor | Self::Distance(_) => String::new(),
             Self::Attribute(row) | Self::Ratio(row, _) | Self::Items(row) | Self::Ready(row) => {
                 row.to_string()
             }
@@ -154,6 +162,7 @@ impl TreeValue {
             Self::Ratio(_, over) => Ok(Self::Ratio(row()?, over.clone())),
             Self::Items(_) => row().map(Self::Items),
             Self::Ready(_) => row().map(Self::Ready),
+            Self::Distance(_) => Err("Choose the place a distance is to"),
         }
     }
 
@@ -170,6 +179,8 @@ impl TreeValue {
             "ratio" => Self::Ratio(RowRef::Number(1), RowRef::Number(1)),
             "items" => Self::Items(RowRef::Number(0)),
             "ready" => Self::Ready(RowRef::Number(0)),
+            // To no place until one is chosen.
+            "distance" => Self::Distance(REMOVED),
             _ => return None,
         })
     }
@@ -221,7 +232,15 @@ impl StateTree {
         name: &str,
     ) -> Result<(), &'static str> {
         const GONE: &str = "That variable is gone";
+        let place = (0u16..)
+            .zip(&self.variables)
+            .find(|(_, held)| *held.name == *name && held.start == TreeValue::Place)
+            .map(|(at, _)| at);
         let held = self.variables.get_mut(at).ok_or(GONE)?;
+        if let (TreeValue::Distance(to), VariablePart::Start) = (&mut held.start, part) {
+            *to = place.ok_or("A distance is to a place variable")?;
+            return Ok(());
+        }
         let row = match (&mut held.start, part) {
             (
                 TreeValue::Attribute(row)
@@ -241,28 +260,42 @@ impl StateTree {
     /// What could only work with the old kind lets go of it.
     pub fn pick_kind(&mut self, at: usize, word: &str) -> Result<(), &'static str> {
         const GONE: &str = "That variable is gone";
-        let start = TreeValue::of(word).ok_or(GONE)?;
+        let mut start = TreeValue::of(word).ok_or(GONE)?;
+        let first = self.first_place();
         let held = self.variables.get_mut(at).ok_or(GONE)?;
         if held.start.word() == word {
             return Ok(());
+        }
+        if let TreeValue::Distance(to) = &mut start {
+            *to = first;
         }
         let place = start == TreeValue::Place;
         let actor = start == TreeValue::Actor;
         let numeric = start.is_number();
         let written = numeric && !start.is_read();
+        let start_of = Some(start.clone());
         held.start = start;
         let Ok(at_u16) = u16::try_from(at) else {
             return Err(GONE);
         };
+        for other in &mut self.variables {
+            if let TreeValue::Distance(to) = &mut other.start
+                && !place
+                && *to == at_u16
+            {
+                *to = REMOVED;
+            }
+        }
         for state in &mut self.states {
             if !numeric && state.score == TreeScore::Variable(at_u16) {
                 state.score = TreeScore::None;
             }
             if place {
                 state.needs = state.needs.filter(|need| usize::from(need.variable) != at);
+                let other = Amount::Variable(at_u16);
                 state
                     .compares
-                    .retain(|held| usize::from(held.variable) != at);
+                    .retain(|held| usize::from(held.variable) != at && held.value != other);
             }
             if !written {
                 state.keep_tasks(|task| {
@@ -281,6 +314,15 @@ impl StateTree {
                 {
                     *into = None;
                 }
+                if let TreeTask::Watch(watch) = task {
+                    for part in WatchPart::ALL {
+                        let held = watch.held_mut(part);
+                        let fits = |start: &TreeValue| part.takes(start);
+                        if *held == Some(at_u16) && !start_of.as_ref().is_some_and(fits) {
+                            *held = None;
+                        }
+                    }
+                }
             }
         }
         Ok(())
@@ -288,7 +330,10 @@ impl StateTree {
 
     /// A variable of this kind after the ones there are, with a name none has.
     pub fn add_variable(&mut self, word: &str) -> Option<usize> {
-        let start = TreeValue::of(word)?;
+        let mut start = TreeValue::of(word)?;
+        if let TreeValue::Distance(to) = &mut start {
+            *to = self.first_place();
+        }
         if self.variables.len() >= MAX_TREE_VARIABLES {
             return None;
         }
@@ -314,6 +359,11 @@ impl StateTree {
             return false;
         }
         self.variables.remove(gone);
+        for held in &mut self.variables {
+            if let TreeValue::Distance(to) = &mut held.start {
+                *to = closed_up(*to, gone);
+            }
+        }
         for state in &mut self.states {
             if let Some(link) = &mut state.runs {
                 link.close_up(gone);
@@ -326,12 +376,22 @@ impl StateTree {
             }
             for held in &mut state.compares {
                 held.variable = closed_up(held.variable, gone);
+                if let Amount::Variable(other) = &mut held.value {
+                    *other = closed_up(*other, gone);
+                }
             }
             for task in &mut state.tasks {
                 match task {
                     TreeTask::Aim { target, .. } => *target = closed_up(*target, gone),
                     TreeTask::Write { variable, .. } => *variable = closed_up(*variable, gone),
                     TreeTask::Query(_, Some(into)) => *into = closed_up(*into, gone),
+                    TreeTask::Watch(watch) => {
+                        for part in WatchPart::ALL {
+                            if let Some(at) = watch.held_mut(part) {
+                                *at = closed_up(*at, gone);
+                            }
+                        }
+                    }
                     TreeTask::Wait(_)
                     | TreeTask::WaitFor(_)
                     | TreeTask::Game(_)
@@ -342,68 +402,5 @@ impl StateTree {
             }
         }
         true
-    }
-
-    /// The names are words no other variable has, and every reference is to a
-    /// variable of a kind it can read or write.
-    pub(super) fn admit_variables(&self) -> bool {
-        let mut names = std::collections::BTreeSet::new();
-        let named = self.variables.len() <= MAX_TREE_VARIABLES
-            && self
-                .variables
-                .iter()
-                .all(|held| is_word(&held.name) && names.insert(&held.name));
-        let kind = |at: u16| self.variables.get(usize::from(at)).map(|held| &held.start);
-        let rows = self.variables.iter().all(|held| match &held.start {
-            TreeValue::Attribute(row) | TreeValue::Items(row) | TreeValue::Ready(row) => {
-                row.admitted()
-            }
-            TreeValue::Ratio(of, over) => of.admitted() && over.admitted(),
-            _ => true,
-        });
-        // What was removed is a draft the compiler refuses, not a wrong tree.
-        let fits =
-            |at: u16, takes: fn(&TreeValue) -> bool| at == REMOVED || kind(at).is_some_and(takes);
-        let number = |at: u16| fits(at, TreeValue::is_number);
-        let needed = |at: u16| fits(at, |value| *value != TreeValue::Place);
-        let written = |at: u16| fits(at, |value| value.is_number() && !value.is_read());
-        named
-            && rows
-            && self.states.iter().all(|state| {
-                let ours = |link: &TreeLink| link.uses.iter().all(|held| fits(held.of, |_| true));
-                state.runs.as_ref().is_none_or(ours)
-                    && state.needs.is_none_or(|need| needed(need.variable))
-                    && state.compares.iter().all(|held| needed(held.variable))
-                    && match state.score {
-                        TreeScore::Variable(variable) => number(variable),
-                        TreeScore::None | TreeScore::Attribute(_) => true,
-                    }
-                    && state.tasks.iter().all(|task| match task {
-                        TreeTask::Write { variable, .. } => written(*variable),
-                        TreeTask::Aim { target, .. } => {
-                            fits(*target, |value| *value == TreeValue::Actor)
-                        }
-                        TreeTask::Query(_, Some(into)) => {
-                            fits(*into, |value| *value == TreeValue::Place)
-                        }
-                        _ => true,
-                    })
-            })
-    }
-}
-
-impl StateTree {
-    /// Whether it says what a tree of the first form could not.
-    pub(crate) fn widened(&self) -> bool {
-        let mut variables = self.variables.iter();
-        let mut tasks = self.states.iter().flat_map(|state| &state.tasks);
-        variables.any(|held| matches!(held.start, TreeValue::Ready(_) | TreeValue::Actor))
-            || self.renumbered()
-            || self.broken()
-            || tasks.any(|task| matches!(task, TreeTask::Aim { .. }))
-            || self.states.iter().any(|state| {
-                let asked = state.requires.len() > 1 || state.matching != TagAsk::All;
-                asked || !state.groups.is_empty() || !state.effects.is_empty()
-            })
     }
 }

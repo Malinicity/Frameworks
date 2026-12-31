@@ -15,6 +15,7 @@ const NO_NUMBER: &str =
     "A query or a state tree reads a table column that is not there or holds no number.";
 const UNFIT: &str = "A table cell gives a query a number it cannot run with.";
 const NEGATIVE: &str = "A table cell gives a state tree a time below zero.";
+const NEVER: &str = "A table cell gives a state tree no time between two looks.";
 
 /// The number of `cell`, among the tables of `documents`.
 fn number(documents: &[&Symbols], cell: &CellRef) -> Result<Float, &'static str> {
@@ -69,6 +70,15 @@ fn state(documents: &[&Symbols], held: &mut TreeState) -> Result<(), &'static st
                     read(documents, value)?;
                 }
             }
+            TreeTask::Watch(watch) => {
+                if let Amount::Cell(cell) = &watch.every {
+                    let every = number(documents, cell)?;
+                    if every.get() <= 0.0 {
+                        return Err(NEVER);
+                    }
+                    watch.every = Amount::Fixed(every);
+                }
+            }
             _ => {}
         }
     }
@@ -106,6 +116,7 @@ pub(crate) fn waits(what: &Held) -> bool {
             state.tasks.iter().any(|task| match task {
                 TreeTask::WaitFor(_) => true,
                 TreeTask::Game(game) => game.values.iter().any(cell),
+                TreeTask::Watch(watch) => cell(&watch.every),
                 _ => false,
             }) || state
                 .rules

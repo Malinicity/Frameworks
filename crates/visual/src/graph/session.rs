@@ -94,36 +94,20 @@ pub struct Session {
 }
 
 impl Session {
-    /// Reserve at the document boundary, never during pointer motion or link
-    /// admission. Capacities are explicit; exhaustion is a refusal.
+    /// The history is reserved here, so that recording an edit never
+    /// allocates. Nodes and frames take room as they are added, never during
+    /// pointer motion or link admission, and are refused past `nodes` of them.
     pub fn new(nodes: usize, history: usize) -> Result<Self, GraphError> {
-        let mut graph = Graph::default();
         let mut changes = Vec::new();
         let mut tokens = Vec::new();
-        let mut visited = Vec::new();
-        let mut pending = Vec::new();
-        graph
-            .nodes
-            .try_reserve_exact(nodes)
-            .map_err(|_| GraphError::Capacity)?;
-        graph
-            .frames
-            .try_reserve_exact(nodes)
-            .map_err(|_| GraphError::Capacity)?;
         changes
             .try_reserve_exact(history)
             .map_err(|_| GraphError::Capacity)?;
         tokens
             .try_reserve_exact(history)
             .map_err(|_| GraphError::Capacity)?;
-        visited
-            .try_reserve_exact(nodes)
-            .map_err(|_| GraphError::Capacity)?;
-        pending
-            .try_reserve_exact(nodes)
-            .map_err(|_| GraphError::Capacity)?;
         Ok(Self {
-            graph,
+            graph: Graph::default(),
             revision: Revision::default(),
             next_edge: 0,
             history: changes,
@@ -133,9 +117,30 @@ impl Session {
             cursor: 0,
             node_limit: nodes,
             history_limit: history,
-            visited,
-            pending,
+            visited: Vec::new(),
+            pending: Vec::new(),
         })
+    }
+
+    /// Room for `total` node slots and for a walk over all of them, so that
+    /// admitting a link does not allocate.
+    fn room_for_nodes(&mut self, total: usize) -> Result<(), GraphError> {
+        let nodes = total.saturating_sub(self.graph.nodes.len());
+        let visited = total.saturating_sub(self.visited.len());
+        let pending = total.saturating_sub(self.pending.len());
+        self.graph
+            .nodes
+            .try_reserve(nodes)
+            .and_then(|()| self.visited.try_reserve(visited))
+            .and_then(|()| self.pending.try_reserve(pending))
+            .map_err(|_| GraphError::Capacity)
+    }
+
+    /// Room for `total` frame slots.
+    fn room_for_frames(&mut self, total: usize) -> Result<(), GraphError> {
+        let more = total.saturating_sub(self.graph.frames.len());
+        let reserved = self.graph.frames.try_reserve(more);
+        reserved.map_err(|_| GraphError::Capacity)
     }
 
     /// Advance the revision without changing content, so anything addressed to
@@ -265,6 +270,7 @@ impl Session {
         }
         let id = NodeId(self.graph.nodes.len());
         let node = Node::from_template(id, template, position, self.revision)?;
+        self.room_for_nodes(id.0 + 1)?;
         self.graph.nodes.push(None);
         self.visited.push(false);
         Ok(Change::Presence {

@@ -2,7 +2,7 @@
 //! and that one frame advances it once.
 
 use crate::drive::{frame, junk, listen, refusal, tick};
-use crate::{active, check, replaced, written};
+use crate::{active, check, replaced, twins, written};
 use godot::classes::{Engine, Node};
 use godot::obj::Singleton;
 use godot::prelude::*;
@@ -14,7 +14,7 @@ use states_godot::StateTreeRunner;
 use std::cell::Cell;
 use std::rc::Rc;
 
-const ROOT: &[StateId] = &[StateId(0)];
+pub(crate) const ROOT: &[StateId] = &[StateId(0)];
 
 /// One state with one game task and nowhere to go when it fails.
 struct Doomed(u64);
@@ -137,6 +137,8 @@ static WRITTEN: &[&dyn TreeCode] = &[
     &written::tree_timer::Tree,
     &Doomed(1),
     &Asking,
+    &twins::Twins,
+    &twins::Drawn,
 ];
 /// The same game after the tree changed.
 static CHANGED: &[&dyn TreeCode] = &[&Doomed(2)];
@@ -156,6 +158,8 @@ pub(crate) async fn drive(root: &Gd<Node>) -> bool {
     held &= restarted_by_a_listener(root).await;
     held &= replaced::given_before_a_restore(root).await;
     held &= replaced::gone_run(root).await;
+    held &= twins::twins(root);
+    held &= twins::replaced_waits(root);
     held & replaced::refused_queries(root)
 }
 

@@ -54,7 +54,7 @@ impl Authoring {
                 Renamed::Declaration { .. } => {}
             }
         }
-        bound_names::rename_all(&mut draft.symbols, &cells);
+        bound_names::rename_all(&mut draft.symbols, &cells)?;
         if self.says_the_same(&draft) {
             return Ok(None);
         }

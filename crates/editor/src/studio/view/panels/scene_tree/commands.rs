@@ -3,7 +3,9 @@
 
 use super::{action, heading, muted, say, uniform};
 use crate::studio::Message;
-use crate::studio::resource_tools::compose::{Field, Form, Heir, Msg, Node, Origin, State};
+use crate::studio::resource_tools::compose::{
+    Field, Form, Heir, Msg, Node, Origin, State, Written,
+};
 use crate::theme;
 use builder::Looping;
 use iced::widget::{Column, column, row, text_input};
@@ -62,6 +64,11 @@ pub(super) fn sections<'a>(
             .push(heading("Instance"))
             .push(button("Make local", Msg::MakeLocal));
     }
+    if node.parent.is_none() && matches!(node.origin, Origin::Instance(_)) {
+        held = held
+            .push(heading("Inheritance"))
+            .push(button("Clear inheritance", Msg::ClearInheritance));
+    }
     if node.class == "AnimationPlayer" {
         held = clips(held, state);
     }
@@ -70,8 +77,9 @@ pub(super) fn sections<'a>(
 
 fn clips<'a>(held: Column<'a, Message>, state: &State) -> Column<'a, Message> {
     let typed = &state.typed;
+    let chosen = state.loops();
     let looped = |label: &'static str, looping: Looping| {
-        let style = if state.looping == looping {
+        let style = if chosen == Some(looping) {
             theme::selected
         } else {
             theme::control
@@ -80,6 +88,17 @@ fn clips<'a>(held: Column<'a, Message>, state: &State) -> Column<'a, Message> {
             .padding([3, 7])
             .style(style)
             .on_press(say(Msg::Loop(looping)))
+    };
+    let kept = |label: &'static str, keep: bool| {
+        let style = if state.keep == keep {
+            theme::selected
+        } else {
+            theme::control
+        };
+        crate::access::button(iced::widget::text(label).size(12).center())
+            .padding([3, 7])
+            .style(style)
+            .on_press(say(Msg::KeepTracks(keep)))
     };
     let mut held = held
         .push(heading("Clips"))
@@ -105,8 +124,22 @@ fn clips<'a>(held: Column<'a, Message>, state: &State) -> Column<'a, Message> {
         )
         .push(button("Rename clip", Msg::RenameClip))
         .push(heading("Key the clip"))
+        .push(
+            uniform([
+                kept("Replace the clip", false),
+                kept("Keep other tracks", true),
+            ])
+            .fill(),
+        )
         .push(field(
-            ("Length (seconds)", "Length of the clip"),
+            (
+                if state.keep {
+                    "Length (seconds, empty keeps it)"
+                } else {
+                    "Length (seconds)"
+                },
+                "Length of the clip",
+            ),
             &typed.length,
             Field::Length,
         ))
@@ -119,19 +152,7 @@ fn clips<'a>(held: Column<'a, Message>, state: &State) -> Column<'a, Message> {
             .fill(),
         );
     for (place, track) in state.tracks.iter().enumerate() {
-        let bone = track.bone.iter().flat_map(|bone| [" · bone ", bone]);
-        let line = [
-            &place.saturating_add(1).to_string(),
-            ". ",
-            &track.node,
-            &bone.collect::<String>(),
-            " · ",
-            &track.property,
-            " · ",
-            &track.keys.len().to_string(),
-            " keys",
-        ]
-        .concat();
+        let line = [&place.saturating_add(1).to_string(), ". ", &said(track)].concat();
         held = held.push(muted(line));
     }
     held.push(
@@ -155,7 +176,15 @@ fn clips<'a>(held: Column<'a, Message>, state: &State) -> Column<'a, Message> {
         Field::Property,
     ))
     .push(field(
-        ("Keys, such as 0: 0, 0; 1.2: 4, 0", "Keys of the track"),
+        ("Or a method to call", "Method the track calls"),
+        &typed.method,
+        Field::Method,
+    ))
+    .push(field(
+        (
+            "Keys, such as 0: 0, 0; 1.2: 4, 0 · calls, such as 0.4: 1 | 2",
+            "Keys of the track",
+        ),
         &typed.keys,
         Field::Keys,
     ))
@@ -170,6 +199,30 @@ fn clips<'a>(held: Column<'a, Message>, state: &State) -> Column<'a, Message> {
         ])
         .fill(),
     )
+}
+
+/// One track written for the clip, in a line.
+fn said(track: &Written) -> String {
+    match track {
+        Written::Moved(track) => {
+            let bone = track.bone.iter().flat_map(|bone| [" · bone ", bone]);
+            [
+                &track.node,
+                &bone.collect::<String>(),
+                " · ",
+                &track.property,
+                " · ",
+                &track.keys.len().to_string(),
+                " keys",
+            ]
+            .concat()
+        }
+        Written::Called(track) => {
+            let methods = track.calls.iter().map(|call| call.method.as_str());
+            let methods = methods.collect::<Vec<_>>().join(", ");
+            [&track.node, " · calls ", &methods].concat()
+        }
+    }
 }
 
 /// The form of a scene that inherits the one being composed.

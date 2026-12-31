@@ -292,6 +292,7 @@ impl Held {
                             | TreeTask::Game(_)
                             | TreeTask::Talk(_)
                             | TreeTask::Query(..)
+                            | TreeTask::Watch(_)
                             | TreeTask::Write { .. } => {}
                         }
                     }
@@ -310,7 +311,8 @@ impl Held {
                         | TreeValue::Whole(_)
                         | TreeValue::Number(_)
                         | TreeValue::Place
-                        | TreeValue::Actor => {}
+                        | TreeValue::Actor
+                        | TreeValue::Distance(_) => {}
                     }
                 }
             }

@@ -335,16 +335,15 @@ pub(super) fn resume_due(
     w.line("let mut best: Option<(i64, usize)> = None;");
     for (at, part) in waiting.iter().enumerate() {
         let ring = names.waits_of(part);
-        w.line(&["if let Some(order) = object.", &ring, ".peek(horizon) {"].concat());
+        w.line(&["if let Some(order) = object.", &ring, ".peek(horizon)"].concat());
         w.line(
             &[
-                "    if best.is_none_or(|held| order < held.0) { best = Some((order, ",
+                "    && best.is_none_or(|held| order < held.0) { best = Some((order, ",
                 &at.to_string(),
                 ")); }",
             ]
             .concat(),
         );
-        w.line("}");
     }
     w.line("best");
     w.close("};");

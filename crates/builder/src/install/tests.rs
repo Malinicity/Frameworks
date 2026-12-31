@@ -1,7 +1,7 @@
 //! The installer's registration, and its recovery from a cut at every step.
 
 use super::transaction::Step;
-use super::{RESOURCE, extension_text, install, install_with, registered};
+use super::{RESOURCE, install, install_with, registered};
 use crate::manifest::{self, Manifest, Part};
 use crate::store::{Generation, Profile};
 use compiler::Contract;
@@ -12,9 +12,11 @@ use std::path::{Path, PathBuf};
 
 mod converted;
 mod copies;
+mod defaults;
 #[cfg(windows)]
 mod held;
 mod moved;
+mod previous;
 mod pruned;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
@@ -226,22 +228,25 @@ fn project_replacement_is_rejected_and_the_session_owns_its_lock() -> Outcome {
     fs::write(original.join("project.godot"), settings)?;
     let game = super::Project::capture(&original)?;
     let built = generation(&root.join("store"), 1, b"library")?;
-    let run = || super::install_for_run(&built, game.dir(), Some(&game), &Contract::default());
+    let run = |of: &super::Project| {
+        super::install_for_run(&built, of.dir(), Some(of), &Contract::default())
+    };
     let moved = root.join("away");
     fs::rename(&original, &moved)?;
-    assert!(run().is_err());
+    assert!(run(&game).is_err());
     assert!(!original.exists());
     fs::create_dir(&original)?;
     fs::write(original.join("project.godot"), settings)?;
-    assert!(run().is_err());
+    assert!(run(&game).is_err());
     assert_eq!(fs::read_dir(&original)?.count(), 1);
     fs::rename(&original, root.join("other"))?;
     fs::rename(moved, &original)?;
-    let guard = run()?;
+    let guard = run(&game)?;
     guard.check()?;
-    assert!(run().is_err());
+    let settled = guard.project().cloned().ok_or("no selected project")?;
+    assert!(run(&settled).is_err());
     drop(guard);
-    run()?.check()?;
+    run(&settled)?.check()?;
     Ok(())
 }
 
@@ -405,43 +410,5 @@ fn each_profile_is_offered_only_its_own_library_of_the_same_sources() -> Outcome
     assert_eq!(offered(&game), [named(3), named(3), None]);
     install(&release, &game)?;
     assert_eq!(offered(&game), [named(2), None, named(2)]);
-    Ok(())
-}
-
-#[test]
-fn an_installation_of_the_previous_version_is_taken_over() -> Outcome {
-    let root = fresh("previous")?;
-    let game = root.join("game");
-    let first = generation(&root.join("store"), 1, b"first library")?;
-    let part = &first.manifest().library;
-    let version = [manifest::hex(part.sum), "-1".into()].concat();
-    let owned = game.join(super::OWNED);
-    fs::create_dir_all(owned.join("state"))?;
-    fs::create_dir_all(owned.join(&version))?;
-    fs::write(owned.join(&version).join(&part.name), b"first library")?;
-    fs::write(owned.join("owner"), super::OWNER)?;
-    fs::write(owned.join(super::EXT), extension_text(&version, &part.name))?;
-    fs::create_dir_all(game.join(".godot"))?;
-    let list = [RESOURCE, "\n"].concat();
-    fs::write(game.join(".godot/extension_list.cfg"), list)?;
-    let body = [
-        "frameworks-record 1\nversion ",
-        &version,
-        "\nnumber 1\nidentity 0123456789abcdef\nsize ",
-        &part.size.to_string(),
-        "\nsum ",
-        &manifest::hex(part.sum),
-        "\n",
-    ]
-    .concat();
-    let mut check = compiler::Fnv::new();
-    check.feed(body.as_bytes());
-    let record = [&body, "end ", &manifest::hex(check.finish()), "\n"].concat();
-    fs::write(owned.join("state/record"), record)?;
-
-    let second = generation(&root.join("store"), 2, b"second library")?;
-    install(&second, &game)?;
-    let named = Some(manifest::library_name(2));
-    assert_eq!(offered(&game), [named.clone(), None, named]);
     Ok(())
 }

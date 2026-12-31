@@ -63,6 +63,10 @@ fn literal(value: &TreeValue) -> String {
     match value {
         TreeValue::Flag(value) => text(&["Value::Flag(", &value.to_string(), ")"]),
         TreeValue::Whole(value) => text(&["Value::Whole(", &value.to_string(), "_i64)"]),
+        // What a watch has not seen yet is this far and this long ago.
+        TreeValue::Number(value) if value.get() >= f64::MAX => {
+            String::from("Value::Number(f64::MAX)")
+        }
         TreeValue::Number(value) => text(&["Value::Number(", &value.get().to_string(), "_f64)"]),
         TreeValue::Place => String::from("Value::Place([0.0_f64; 3])"),
         TreeValue::Actor => String::from("Value::Actor(None)"),
@@ -70,7 +74,8 @@ fn literal(value: &TreeValue) -> String {
         TreeValue::Attribute(_)
         | TreeValue::Ratio(..)
         | TreeValue::Items(_)
-        | TreeValue::Ready(_) => String::from("Value::Number(0.0_f64)"),
+        | TreeValue::Ready(_)
+        | TreeValue::Distance(_) => String::from("Value::Number(0.0_f64)"),
     }
 }
 
@@ -263,6 +268,9 @@ pub(super) fn tree(
     }
     if !duties.is_empty() {
         uses.push("Duty");
+    }
+    if duties.iter().any(|duty| duty.said.contains("Sight {")) {
+        uses.push("Sight");
     }
     if body.contains("Value::") {
         uses.push("Value");

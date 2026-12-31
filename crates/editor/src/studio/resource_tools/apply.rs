@@ -180,12 +180,15 @@ impl Studio {
             return Task::none();
         };
         let made = change.made.clone();
+        let taken = made.as_ref().filter(|_| direction != Direction::Redo);
+        let open = taken.and_then(|made| self.made_named_open(made));
         let operation = self.begin_write(project.clone(), Some((change, direction)));
         if let Some(made) = made {
             return spawn(
                 move || {
                     let done = settled(&state, &project)
                         .and_then(|()| trust::check(Some(&warrant)))
+                        .and_then(|()| open.map_or(Ok(()), Err))
                         .and_then(|()| made.replay(direction == Direction::Redo));
                     (done, Ok(()))
                 },

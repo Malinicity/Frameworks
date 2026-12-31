@@ -2,11 +2,12 @@
 
 use super::signature::Rows;
 use super::{act, field, muted, owner, section, types, wide};
+use crate::dropdown::pick_list;
 use crate::studio::declare::{Act, NewSymbol};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::uniform::uniform;
-use iced::widget::{checkbox, column, pick_list, text, text_input};
+use iced::widget::{checkbox, column, text, text_input};
 use iced::{Element, Fill};
 use offered::{accesses, owners, uses};
 use visual::authoring::{Authoring, Refactor};

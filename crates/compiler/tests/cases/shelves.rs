@@ -2,6 +2,7 @@
 //! hold, for what the compiler writes and for what the engine then does.
 
 use crate::support::{Fixture, Function, Made, Outcome, port};
+use compiler::{Input, compile};
 use visual::authoring::Refactor;
 use visual::graph::{
     DataType, Element, Flow, Kind, Literal, NodeId, Operation, Pin, SymbolId, ValueType,
@@ -142,6 +143,40 @@ fn field(fixture: &Fixture, of: SymbolId, at: usize) -> Made<SymbolId> {
     let declared = fixture.authoring.symbols().structure(of);
     let found = declared.and_then(|declared| declared.fields.get(at));
     Ok(found.ok_or("no field")?.id)
+}
+
+/// A structure of many fields, as a saved game is, read several times in one
+/// function: what a copy takes on the stack is what its fields take, not what as
+/// many separate variables would.
+#[test]
+fn a_function_that_holds_several_large_structures_is_compiled() -> Outcome {
+    let mut fixture = Fixture::new(11)?;
+    let names: Vec<String> = (0..40).map(|at| ["f", &at.to_string()].concat()).collect();
+    let fields: Vec<(&str, DataType)> = names
+        .iter()
+        .map(|name| (name.as_str(), DataType::Text))
+        .collect();
+    let save = structure(&mut fixture, "Save", &fields)?;
+    let class = fixture.class("Keeper")?;
+    let kept = DataType::Struct(save);
+    let held = fixture.member(class, "held", kept, Literal::default_of(kept))?;
+    let outputs = vec![port("r", Literal::Integer(0))];
+    let mut body = fixture.method(class, "keep", vec![], outputs)?;
+    let many = DataType::List(Element::Struct(save));
+    let mut list = value(&mut fixture, &body, Literal::default_of(many))?;
+    for _ in 0..14 {
+        let copy = get(&mut fixture, &body, held)?;
+        let append = (Operation::Append, many);
+        list = collect(&mut fixture, &body, append, &[list, copy])?;
+    }
+    let length = collect(&mut fixture, &body, (Operation::Length, many), &[list])?;
+    let ret = fixture.returns(&mut body)?;
+    let out = fixture.port_of(body.id, false, 0)?;
+    fixture.connect_in(body.graph, length, (ret, out))?;
+    fixture.connect_in(body.graph, (body.entry, Pin::Next), (ret, Pin::Enter))?;
+    let input = Input::capture(&fixture.authoring, |_| None)?;
+    compile(&input).map_err(|refused| refused.to_string())?;
+    Ok(())
 }
 
 fn declared(fixture: &mut Fixture, class: SymbolId) -> Made<Shelf> {

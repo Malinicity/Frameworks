@@ -115,9 +115,11 @@ impl Builder<'_, '_> {
     /// pending here.
     pub(super) fn wait(&mut self, at: At, awaited: Awaited, site: SiteId) -> Result<Term, Refusal> {
         self.suspends(at)?;
+        let then = self.next_output(at)?;
         let resume = self.follow(at.frame, at.node, Pin::Completed)?;
         self.resumes.push(resume);
         Ok(Term::Wait {
+            then,
             awaited,
             part: crate::origin::number(self.resumes.len()),
             captured: Vec::new(),
@@ -139,8 +141,14 @@ impl Builder<'_, '_> {
     /// its own, and an ability is updated by the world it runs in.
     fn steps(&self) -> bool {
         let symbols = self.doc.symbols();
-        let ability = |class| symbols.class(class).is_some_and(|held| held.ability);
         let owner = self.declared.runs_for();
-        owner.is_some_and(|class| ability(class) || symbols.engine_lineage(class).contains(&"Node"))
+        let node = owner.is_some_and(|class| symbols.engine_lineage(class).contains(&"Node"));
+        node || self.of_ability()
+    }
+
+    pub(super) fn of_ability(&self) -> bool {
+        let symbols = self.doc.symbols();
+        let owner = self.declared.runs_for();
+        owner.is_some_and(|class| symbols.class(class).is_some_and(|held| held.ability))
     }
 }

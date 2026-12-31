@@ -24,8 +24,9 @@ pub use adopt::{
     AdoptError, AdoptionReport, Autoload, DeclaredVersion, Layer, Problem, ScriptLink, ScriptUse,
 };
 pub use files::{IGNORED, is_skipped, project_files};
-pub(crate) use import::SOURCES;
+pub(crate) use import::unimported;
 pub use import::{import, import_due, import_mark, never_imported};
+pub(crate) use import_defaults::embed_by_default;
 pub use import_options::{
     ImportOption, ImportRecord, import_record, record_options, reimport, with_import_options,
 };

@@ -75,6 +75,10 @@ pub const PROFILE_SYMBOL: &str = "frameworks_game::trace::PROFILE";
 /// The table of a Debug build where the values its frames cannot give are
 /// written, once a debugger says in its first word that it is there.
 pub const VALUES_SYMBOL: &str = "frameworks_game::shows::SHOWN";
+/// Given to the game of a Debug build whose run is timed from its first frame:
+/// it prints [`CLOCK_LINE`] then.
+pub const CLOCK_ARGUMENT: &str = "--frameworks-clock";
+pub const CLOCK_LINE: &str = "[run] first frame";
 /// The function a Debug build calls as its library closes, the last time
 /// those tables can be read.
 pub const CLOSING_SYMBOL: &str = "frameworks_game::trace::closing";
@@ -109,6 +113,7 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
                 let mut found = refusal::Gathered::default();
                 tools::check(&program, &mut found)?;
                 construct::check(&program, &mut found);
+                emit::check_width(&program, &mut found);
                 ability_rules::check(input, &program, &mut found)?;
                 let named = ability_names::resolve(input, &program, &mut found);
                 program.calculations = calculations::resolve(input, &program, &mut found)?;

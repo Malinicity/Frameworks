@@ -13,7 +13,7 @@ pub use generate::Generator;
 pub use replay::{MIXER, Replay, SealError, request_seed, seal, unseal};
 pub use service::{Handle, Poll, Queries, Refusal, TakeError};
 
-use crate::select::{STEP, mix};
+use snapshot::splitmix;
 
 /// Candidates one query may make.
 pub const MAX_POINTS: usize = 256;
@@ -125,6 +125,13 @@ pub trait Probe {
     /// between calls. Writes as many as `found` holds and returns how many
     /// there are, so that the caller knows when some did not fit.
     fn targets(&mut self, found: &mut [[f64; 3]]) -> Result<usize, Unavailable>;
+    /// Which entity each place the last `targets` wrote is of, in the same
+    /// order: writes as many as `ids` holds and returns how many it wrote. A
+    /// host that cannot say writes none, and no answer then names an entity.
+    fn target_ids(&mut self, ids: &mut [i64]) -> usize {
+        let _ = ids;
+        0
+    }
 }
 
 /// What a stage says of a point.
@@ -285,7 +292,7 @@ pub fn rise(from: [f64; 3], to: [f64; 3]) -> f64 {
 /// The `n`th draw, counted from nothing, of the sequence that starts at `seed`.
 #[must_use]
 pub fn mixed(seed: u64, n: u64) -> u64 {
-    mix(seed.wrapping_add(STEP.wrapping_mul(n.wrapping_add(1))))
+    splitmix::after(seed.wrapping_add(splitmix::STEP.wrapping_mul(n)))
 }
 
 /// What a query gives back.

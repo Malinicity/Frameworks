@@ -4,7 +4,7 @@ use super::{Named, query};
 use crate::fnv::Fnv;
 use visual::semantic::{
     Amount, RowRef, RulePriority, StateTree, TagAsk, TagGroup, TreePick, TreeRule, TreeScore,
-    TreeState, TreeTask, TreeWhen,
+    TreeState, TreeTask, TreeWhen, WatchPart,
 };
 
 /// The tags a state asks for; one asked for all of them hashes as it did when
@@ -87,8 +87,13 @@ pub(super) fn hash(tree: &StateTree, identities: &[(u32, Vec<u32>)], named: &Nam
             hash.field(if held.or { b"or" } else { b"and" });
             hash.number(u128::from(held.variable));
             hash.field(held.op.word().as_bytes());
-            if let Amount::Fixed(value) = held.value {
-                hash.number(u128::from(value.get().to_bits()));
+            match held.value {
+                Amount::Fixed(value) => hash.number(u128::from(value.get().to_bits())),
+                Amount::Variable(other) => {
+                    hash.field(b"variable");
+                    hash.number(u128::from(other));
+                }
+                Amount::Cell(_) => {}
             }
         }
         for tag in &state.tags {
@@ -136,6 +141,17 @@ pub(super) fn hash(tree: &StateTree, identities: &[(u32, Vec<u32>)], named: &Nam
                     let held = id.and_then(|id| named.queries.get(&id));
                     hash.number(held.map_or(0, |(_, held)| u128::from(query::hash(held))));
                     hash.number(into.map_or(u128::MAX, u128::from));
+                }
+                TreeTask::Watch(watch) => {
+                    hash.field(b"watch");
+                    let held = watch.query.and_then(|id| named.queries.get(&id));
+                    hash.number(held.map_or(0, |(_, held)| u128::from(query::hash(held))));
+                    if let Amount::Fixed(every) = watch.every {
+                        hash.number(u128::from(every.get().to_bits()));
+                    }
+                    for part in WatchPart::ALL {
+                        hash.number(watch.held(part).map_or(u128::MAX, u128::from));
+                    }
                 }
                 TreeTask::Aim {
                     ability,

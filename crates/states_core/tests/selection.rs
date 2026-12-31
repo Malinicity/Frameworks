@@ -186,6 +186,13 @@ fn a_refused_draw_leaves_the_seed_and_a_committed_one_advances_it() -> Outcome {
     assert_eq!(drawn[1], drawn[2]);
     assert!(drawn[2..].iter().any(|choice| *choice != drawn[2]));
     assert!(!drawn.contains(&1), "a zero weight was drawn: {drawn:?}");
+    // What this seed draws is what a saved instance goes on to draw.
+    assert_eq!(
+        drawn[2..],
+        [
+            2, 4, 0, 0, 4, 3, 7, 4, 0, 5, 3, 5, 6, 0, 7, 6, 0, 3, 3, 6, 0, 2, 7, 2
+        ]
+    );
     Ok(())
 }
 

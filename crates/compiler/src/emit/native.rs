@@ -129,7 +129,7 @@ fn subject(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>) -> String {
         _ => {
             let place = held.receiver.map_or_else(String::new, |atom| cx.seen(atom));
             [
-                "support::resolve::<",
+                "support::reach::<",
                 &path,
                 ">(&",
                 &place,
@@ -146,7 +146,7 @@ fn subject(cx: &Cx<'_>, owner: &NativeClass, held: &Use<'_>) -> String {
 fn anything(cx: &Cx<'_>, held: &Use<'_>) -> String {
     let site = cx.blame(held.site, Pin::Target);
     let place = held.receiver.map_or_else(String::new, |atom| cx.seen(atom));
-    ["support::resolve(&", &place, ", ", &site, ")?"].concat()
+    ["support::reach(&", &place, ", ", &site, ")?"].concat()
 }
 
 /// `place` as an argument of a function called by its name. A collection says

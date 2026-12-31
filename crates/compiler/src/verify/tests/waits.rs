@@ -119,6 +119,7 @@ fn part(variant: Variant, params: &[u32], blocks: Vec<Block>) -> Function {
 
 fn wait(awaited: Awaited, number: u32, captured: &[u32]) -> Term {
     Term::Wait {
+        then: None,
         awaited,
         part: number,
         captured: captured.iter().map(|id| LocalId(*id)).collect(),

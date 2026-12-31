@@ -71,10 +71,11 @@ pub use project::{
 pub use project::{record_options, record_to_change};
 pub use report::{Diagnostic, Level, Located, Place, Report};
 pub use resource_tools::{
-    Argument, BadArgument, Call, Calls, Chosen, Clip, ComposeError,Composition, Doomed, Inspection, Kept,
-    Looping, Property, PropertyValue, Proposal, Referencer, Refusal, Removal, Replace, ReportRow,
-    Request, Row, SceneEdit, SetRow, ToolError, Track, Unused, Used, ValueKind, asset_removal,
-    compose, expand, inspect, installed_by_others, preview, ready, remove_assets, unused_assets,
+    Argument, BadArgument, Call, Calls, Chosen, Clip, ComposeError, Composition, Doomed,
+    Inspection, Kept, Looping, Property, PropertyValue, Proposal, Referencer, Refusal, Removal,
+    Replace, ReportRow, Request, Row, SceneEdit, SetRow, ToolError, Track, Unused, Used, ValueKind,
+    asset_removal, compose, expand, inspect, installed_by_others, preview, ready, remove_assets,
+    unused_assets,
 };
 pub use run::{Failure, Output};
 pub use spelling::spelled_as_on_disk;

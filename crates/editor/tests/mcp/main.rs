@@ -44,7 +44,7 @@ const WRITES: [&str; 12] = [
     "run_tool",
 ];
 /// What was added after them, in the order of the list.
-const LATER: [&str; 17] = [
+const LATER: [&str; 19] = [
     "run_game",
     "debug_game",
     "sync_catalog",
@@ -62,15 +62,18 @@ const LATER: [&str; 17] = [
     "read_import_options",
     "change_import_options",
     "run_tests",
+    "list_unused_assets",
+    "delete_assets",
 ];
 /// The ones of those that only read.
-const LATER_READS: [&str; 6] = [
+const LATER_READS: [&str; 7] = [
     "read_source",
     "read_settings",
     "list_assets",
     "read_drafts",
     "inspect_scene",
     "read_import_options",
+    "list_unused_assets",
 ];
 
 /// The names of the tools a list holds, each with a closed, versioned schema.

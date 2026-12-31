@@ -3,9 +3,10 @@
 //! they are bound and new ones where not.
 
 use std::collections::BTreeMap;
-use visual::graph::SymbolId;
+use visual::graph::{Float, SymbolId};
 use visual::semantic::{
-    ContentError, MAX_STATES, StateTree, TreeLink, TreeScore, TreeState, TreeTask, TreeVariable,
+    Amount, ContentError, MAX_STATES, StateTree, TreeLink, TreeScore, TreeState, TreeTask,
+    TreeValue, TreeVariable, WatchPart,
 };
 
 const TOO_MANY: &str = "A tree and the trees it runs hold more states than a tree can.";
@@ -78,7 +79,33 @@ pub(super) fn expand(
         }
         other => other.message(),
     })?;
+    nothing_seen(&mut writing.out.tree)?;
     Ok(writing.out)
+}
+
+/// What a watch keeps starts as nothing seen, whatever the variable declares:
+/// not seen, and very far and very long ago.
+fn nothing_seen(tree: &mut StateTree) -> Result<(), &'static str> {
+    let far = Float::new(f64::MAX).ok_or("a number is not finite")?;
+    let tasks = tree.states.iter().flat_map(|state| &state.tasks);
+    let kept = tasks.filter_map(|task| match task {
+        TreeTask::Watch(watch) => Some(watch.kept()),
+        _ => None,
+    });
+    let starts: Vec<(u16, TreeValue)> = kept
+        .flatten()
+        .filter_map(|(part, at)| match part {
+            WatchPart::Into => None,
+            WatchPart::Seen => Some((at, TreeValue::Flag(false))),
+            WatchPart::Distance | WatchPart::Unseen => Some((at, TreeValue::Number(far))),
+        })
+        .collect();
+    for (at, start) in starts {
+        if let Some(held) = tree.variables.get_mut(usize::from(at)) {
+            held.start = start;
+        }
+    }
+    Ok(())
 }
 
 impl Writing<'_> {
@@ -168,6 +195,15 @@ impl Writing<'_> {
             };
             places.push(place);
         }
+        // A distance of its own is to a place of its tree, where that one is now.
+        for place in &fresh {
+            let declared = self.out.tree.variables.get_mut(usize::from(*place));
+            if let Some(TreeValue::Distance(to)) = declared.map(|held| &mut held.start)
+                && let Some(now) = places.get(usize::from(*to))
+            {
+                *to = *now;
+            }
+        }
         let root = self.out.tree.states.len();
         if !fresh.is_empty() {
             self.out.fresh.push((root, fresh));
@@ -215,6 +251,9 @@ fn moved(state: &TreeState, ours: &[u16]) -> Result<TreeState, &'static str> {
     }
     for held in &mut out.compares {
         held.variable = place(held.variable)?;
+        if let Amount::Variable(other) = &mut held.value {
+            *other = place(*other)?;
+        }
     }
     if let TreeScore::Variable(variable) = out.score {
         out.score = TreeScore::Variable(place(variable)?);
@@ -224,6 +263,13 @@ fn moved(state: &TreeState, ours: &[u16]) -> Result<TreeState, &'static str> {
             TreeTask::Write { variable, .. } => *variable = place(*variable)?,
             TreeTask::Query(_, Some(into)) => *into = place(*into)?,
             TreeTask::Aim { target, .. } => *target = place(*target)?,
+            TreeTask::Watch(watch) => {
+                for part in WatchPart::ALL {
+                    if let Some(at) = watch.held_mut(part) {
+                        *at = place(*at)?;
+                    }
+                }
+            }
             _ => {}
         }
     }

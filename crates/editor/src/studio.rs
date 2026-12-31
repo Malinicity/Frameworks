@@ -43,7 +43,7 @@ mod welcome;
 mod wires;
 mod workspace;
 
-pub(crate) use assets::listed_assets;
+pub(crate) use assets::{delete_assets, listed_assets};
 pub(crate) use authoring::requirements;
 pub(crate) use build::project::{Folder, class_name};
 #[cfg(test)]

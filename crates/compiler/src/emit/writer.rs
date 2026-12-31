@@ -5,6 +5,7 @@
 //! and never reconstructed from the text afterwards.
 
 use super::imports::{Imports, Need};
+use super::late::Late;
 use crate::limits::Bound;
 use crate::origin::{ReceiverRole, SiteId, Span};
 use crate::refusal::{Reason, Refusal};
@@ -30,6 +31,8 @@ pub(super) struct Writer {
     limit: usize,
     /// Set for good by the first text that did not fit.
     full: bool,
+    /// The locals of the body being written that are not declared yet.
+    late: Late,
 }
 
 impl Writer {
@@ -47,7 +50,16 @@ impl Writer {
             pending: String::new(),
             limit,
             full: false,
+            late: Late::default(),
         }
+    }
+
+    pub(super) const fn depth(&self) -> usize {
+        self.depth
+    }
+
+    pub(super) fn late(&mut self) -> &mut Late {
+        &mut self.late
     }
 
     /// Record that what is being written needs `need` in scope.
@@ -112,6 +124,14 @@ impl Writer {
         }
     }
 
+    /// The text of a line, which may declare the local it writes.
+    fn put_line(&mut self, text: &str) {
+        match self.late.line(text, self.depth) {
+            Some(written) => self.put(&written),
+            None => self.put(text),
+        }
+    }
+
     fn indent(&mut self) {
         for _ in 0..self.depth {
             self.put("    ");
@@ -129,7 +149,7 @@ impl Writer {
         if !text.is_empty() {
             self.indent();
             self.put_pending();
-            self.put(text);
+            self.put_line(text);
         }
         self.put("\n");
     }
@@ -139,7 +159,7 @@ impl Writer {
         self.indent();
         self.put_pending();
         let start = self.text.len();
-        self.put(text);
+        self.put_line(text);
         let end = self.text.len();
         self.put("\n");
         if self.evaluating != Some(site) {

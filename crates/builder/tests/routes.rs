@@ -196,6 +196,7 @@ fn printed(said: &str) -> Vec<&str> {
                 && !line.starts_with(' ')
                 && !line.starts_with("Godot Engine")
                 && !line.starts_with("Initialize godot-rust")
+                && !line.starts_with("[view] no window:")
                 && !line.starts_with("WARNING:")
         })
         .collect()

@@ -364,7 +364,7 @@ fn an_aimed_activation_goes_to_the_actor_named_or_nowhere() {
     assert_eq!(stage.aim(0, 9, prey), Err(Refusal::Unmapped));
     assert_eq!(stage.aim(1, 0, prey), Err(Refusal::Unmapped));
     assert_eq!(seen.get(), None);
-    assert_eq!(stage.aim(0, 0, prey), Ok(()));
+    assert!(stage.aim(0, 0, prey).is_ok());
     assert_eq!(seen.get(), Some(prey));
     seen.set(None);
     assert!(stage.world.dispose(prey).is_ok());

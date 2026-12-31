@@ -41,18 +41,24 @@ fn named(workspace: &Workspace, scene: String) -> Result<Named, Refusal> {
 /// Refuse a file that an edit gives a node in another case than the disk's.
 fn given(workspace: &Workspace, edits: &[SceneEdit]) -> Result<(), Refusal> {
     for held in edits {
-        let path = match held {
+        let paths = match held {
             SceneEdit::Instance { scene: path, .. }
             | SceneEdit::Set {
                 value: PropertyValue::Resource(path),
                 ..
-            } => path,
+            } => std::slice::from_ref(path),
+            SceneEdit::Set {
+                value: PropertyValue::Resources(paths),
+                ..
+            } => paths.as_slice(),
             _ => continue,
         };
-        // What is not a file of the project is refused by composing.
-        let relative = path.strip_prefix("res://");
-        if let Some(relative) = relative.filter(|held| workspace.locate(held).is_ok()) {
-            workspace.as_on_disk(relative)?;
+        for path in paths {
+            // What is not a file of the project is refused by composing.
+            let relative = path.strip_prefix("res://");
+            if let Some(relative) = relative.filter(|held| workspace.locate(held).is_ok()) {
+                workspace.as_on_disk(relative)?;
+            }
         }
     }
     Ok(())
@@ -104,6 +110,7 @@ fn property(held: &Property) -> Json {
         ValueKind::Texts => ("texts", none, None),
         ValueKind::Numbers(size) | ValueKind::Packed(size) => ("numbers", none, Some(*size)),
         ValueKind::Resource(classes) => ("resource", classes.as_slice(), None),
+        ValueKind::Resources(classes) => ("resources", classes.as_slice(), None),
         ValueKind::Node(classes) => ("node", classes.as_slice(), None),
         ValueKind::Nodes(classes) => ("nodes", classes.as_slice(), None),
         ValueKind::Other => ("other", none, None),
@@ -153,7 +160,11 @@ pub(super) fn inspect(workspace: &Workspace, mut params: Params) -> Result<Compi
     let scene = params.text("scene")?;
     let wanted = params.optional_text("node")?;
     let window = params.window(workspace.limits().items)?;
+    let from: Option<usize> = params.optional("properties_offset")?;
     params.end()?;
+    if wanted.is_none() && from.is_some() {
+        return Err(wrong("properties_offset", "given with node"));
+    }
     let named = named(workspace, scene)?;
     if wanted.is_some() {
         workspace.require(Permission::Execute)?;
@@ -193,12 +204,22 @@ pub(super) fn inspect(workspace: &Workspace, mut params: Params) -> Result<Compi
         let read = making.inspect_scene(&named.scene, &wanted, cancel);
         let read = read.map_err(|error| kept(workspace, &making, error))?;
         let most = workspace.limits().items;
-        let properties = read.properties.iter().take(most).map(property).collect();
+        // Without an offset, from the first.
+        let from = from.into_iter().sum::<usize>();
+        let page = read.properties.iter().skip(from).take(most);
+        let page: Vec<_> = page.map(property).collect();
+        let next = from.saturating_add(page.len());
+        let next = if next < read.properties.len() {
+            count(next)
+        } else {
+            Json::Null
+        };
         result.extend([
             ("node", text(&read.node)),
             ("from", read.from.as_deref().map_or(Json::Null, text)),
             ("properties_total", count(read.properties.len())),
-            ("properties", Json::List(properties)),
+            ("properties_next", next),
+            ("properties", Json::List(page)),
         ]);
     }
     Ok(Compiled::of(Verb::InspectScene, false, result))

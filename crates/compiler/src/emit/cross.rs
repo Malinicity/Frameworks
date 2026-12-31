@@ -67,6 +67,25 @@ pub(super) fn loosens(ty: &Ty, passing: Passing) -> bool {
         }
 }
 
+/// A closure that gives the outcome of `body` for `name`; one that only
+/// answers it is the lint `redundant_closure`.
+fn closure(name: &str, body: &str) -> String {
+    if body == name {
+        String::from("Ok")
+    } else {
+        ["|", name, "| ", &done(body)].concat()
+    }
+}
+
+/// What gives the outcome of `body`: one that `body` unwraps is given as it
+/// is, not unwrapped and wrapped again.
+pub(super) fn done(body: &str) -> String {
+    match body.strip_suffix('?') {
+        Some(outcome) => String::from(outcome),
+        None => ["Ok(", body, ")"].concat(),
+    }
+}
+
 /// Whether values of `ty` have a form the engine can carry.
 pub(crate) fn crosses(ty: &Ty) -> bool {
     match ty {
@@ -109,8 +128,11 @@ impl Cross<'_> {
     /// A closure over one part of a collection, named by value where its type
     /// is copied and by reference where not.
     fn each(&self, ty: &Ty, name: &str, body: &str) -> String {
-        let sign = if ty.is_plain() { "|&" } else { "|" };
-        [sign, name, "| Ok(", body, ")"].concat()
+        if ty.is_plain() {
+            ["|&", name, "| ", &done(body)].concat()
+        } else {
+            closure(name, body)
+        }
     }
 
     /// How the parts of a collection are spelled in this signature. The
@@ -150,8 +172,8 @@ impl Cross<'_> {
             }
             Ty::Object(class, _) | Ty::Weak(class) => {
                 let verb = match passing {
-                    Passing::Required => "resolve",
-                    _ => "optional",
+                    Passing::Required => "reach",
+                    _ => "reach_optional",
                 };
                 self.object(verb, *class, place)
             }
@@ -213,7 +235,7 @@ impl Cross<'_> {
     /// value that is no object itself.
     pub fn looked_up(&self, ty: &Ty, place: &str) -> Option<String> {
         match ty {
-            Ty::Object(class, _) => Some(self.object("optional", *class, place)),
+            Ty::Object(class, _) => Some(self.object("reach_optional", *class, place)),
             _ => None,
         }
     }
@@ -221,7 +243,7 @@ impl Cross<'_> {
     fn loose(&self, ty: &Ty, place: &str) -> String {
         let held = match ty {
             Ty::Enum(_) => ["support::Numbered::number(", place, ")"].concat(),
-            Ty::Object(class, _) | Ty::Weak(class) => self.object("optional", *class, place),
+            Ty::Object(class, _) | Ty::Weak(class) => self.object("reach_optional", *class, place),
             Ty::List(of) | Ty::Set(of) => {
                 let items = if matches!(ty, Ty::Set(_)) {
                     [place, ".items()"].concat()
@@ -299,7 +321,15 @@ impl Cross<'_> {
                 } else {
                     "list"
                 };
-                let list = ["support::", verb, "(&", given, ", |item| Ok(", &item, "))?"];
+                let list = [
+                    "support::",
+                    verb,
+                    "(&",
+                    given,
+                    ", ",
+                    &closure("item", &item),
+                    ")?",
+                ];
                 self.gathered(ty, list.concat())
             }
             Ty::Map(by, of) => {
@@ -325,7 +355,7 @@ impl Cross<'_> {
         let seen = ["&", given].concat();
         match ty {
             Ty::List(of) | Ty::Set(of) => {
-                let item = ["|item| Ok(", &self.tightened(of, "item"), ")"].concat();
+                let item = closure("item", &self.tightened(of, "item"));
                 self.gathered(ty, self.call("loose_list", &[&seen, &item]))
             }
             Ty::Map(by, of) => {

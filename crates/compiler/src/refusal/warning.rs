@@ -23,6 +23,16 @@ impl Warning {
         }
     }
 
+    /// A function with more inputs than the engine binding carries.
+    pub(crate) fn not_in_engine(origin: Origin) -> Self {
+        Self {
+            id: "FW0057",
+            message: "The engine cannot call this function: it takes more than 14 values, the most it carries. Graphs and Rust still call it.",
+            origin,
+            note: None,
+        }
+    }
+
     /// An operation on constants that faults whenever a side that is not
     /// certain to run does evaluate it.
     pub(crate) fn may_always_fault(origin: Origin) -> Self {

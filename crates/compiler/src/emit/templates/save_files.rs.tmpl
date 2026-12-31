@@ -2,6 +2,8 @@
 //! what was there stays until the new one is whole, and nothing that is not a
 //! plain file in its own folder is read or written.
 
+use super::save_intent::{self, Intent};
+use super::save_removal;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -9,11 +11,11 @@ use std::path::{Path, PathBuf};
 /// Where what belongs to a file while it is replaced is kept, beside it.
 pub(super) const PRIVATE: &str = ".frameworks-save";
 const MARKER: &str = "owner";
-const OWNED: &[u8] = b"Frameworks save slot 1\n";
+pub(super) const OWNED: &[u8] = b"Frameworks save slot 1\n";
 const LOCK: &str = "lock";
 pub(super) const PREVIOUS: &str = "previous";
 /// Says that a save went through the slot: what earlier builds kept is old.
-const PUBLISHED: &str = "published";
+pub(super) const PUBLISHED: &str = "published";
 
 /// A path that is not a file of the player.
 fn outside() -> io::Error {
@@ -213,18 +215,9 @@ const PREVIOUS_OLD: &str = "previous-old";
 // New names distinguish an unfinished new preparation from old rotations.
 const NEXT_VALUE: &str = "next-value";
 const NEXT_BACKUP: &str = "next-backup";
-const INTENT: &str = "save-intent";
 const META_NEXT: &str = "save-meta-next";
-const KEEP: &[u8] = b"Frameworks save 2 keep\n";
-const ROTATE: &[u8] = b"Frameworks save 2 rotate\n";
 
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum Rotation {
-    Keep,
-    Replace,
-}
-
-fn remove(path: &Path) -> io::Result<()> {
+pub(super) fn remove(path: &Path) -> io::Result<()> {
     if ordinary(path)? {
         fs::remove_file(path)?;
     }
@@ -233,7 +226,7 @@ fn remove(path: &Path) -> io::Result<()> {
 
 /// Whether the legacy publication marker is recognized. Reject an invalid one
 /// before committing a new value.
-fn published(slot: &Slot) -> io::Result<bool> {
+pub(super) fn published(slot: &Slot) -> io::Result<bool> {
     match bounded(&slot.dir.join(PUBLISHED), OWNED.len() as u64)? {
         None => Ok(false),
         Some(proof) if proof == OWNED => Ok(true),
@@ -242,7 +235,7 @@ fn published(slot: &Slot) -> io::Result<bool> {
 }
 
 /// Metadata is published whole under the existing slot lock.
-fn fact(slot: &Slot, name: &str, bytes: &[u8]) -> io::Result<()> {
+pub(super) fn fact(slot: &Slot, name: &str, bytes: &[u8]) -> io::Result<()> {
     let path = slot.dir.join(name);
     match bounded(&path, bytes.len() as u64)? {
         Some(held) if held == bytes => return Ok(()),
@@ -253,15 +246,6 @@ fn fact(slot: &Slot, name: &str, bytes: &[u8]) -> io::Result<()> {
     remove(&next)?;
     write_new(&next, bytes)?;
     fs::rename(&next, &path)
-}
-
-fn intent(slot: &Slot) -> io::Result<Option<Rotation>> {
-    match bounded(&slot.dir.join(INTENT), ROTATE.len() as u64)?.as_deref() {
-        None => Ok(None),
-        Some(held) if held == KEEP => Ok(Some(Rotation::Keep)),
-        Some(held) if held == ROTATE => Ok(Some(Rotation::Replace)),
-        _ => Err(io::Error::other("unrecognized save intent")),
-    }
 }
 
 /// A backup is prepared without replacing the live previous file.
@@ -306,8 +290,8 @@ fn clear_legacy(slot: &Slot) -> io::Result<()> {
     Ok(())
 }
 
-fn finish(slot: &Slot, rotate: Rotation) -> io::Result<()> {
-    if rotate == Rotation::Replace {
+fn finish(slot: &Slot, intent: Intent) -> io::Result<()> {
+    if intent == Intent::Replace {
         let backup = slot.dir.join(NEXT_BACKUP);
         let previous = slot.dir.join(PREVIOUS);
         if ordinary(&backup)? {
@@ -319,18 +303,22 @@ fn finish(slot: &Slot, rotate: Rotation) -> io::Result<()> {
     }
     fact(slot, PUBLISHED, OWNED)?;
     // Remove the intent only after all committed metadata is in place.
-    remove(&slot.dir.join(INTENT))
+    save_intent::end(slot)
 }
 
 /// Recover under the writer lock. The atomic consumption of NEXT_VALUE by
 /// rename is the publication boundary; before it, previous is untouched.
-fn recover(slot: &Slot) -> io::Result<()> {
-    if let Some(rotate) = intent(slot)? {
+pub(super) fn recover(slot: &Slot) -> io::Result<()> {
+    if let Some(intent) = save_intent::read(slot)? {
+        // A removal is settled before this; here it is not understood.
+        if !matches!(intent, Intent::Keep | Intent::Replace) {
+            return Err(save_intent::unknown());
+        }
         if ordinary(&slot.dir.join(NEXT_VALUE))? {
             // An uncommitted intent must go BEFORE its prepared value.
-            remove(&slot.dir.join(INTENT))?;
+            save_intent::end(slot)?;
         } else {
-            finish(slot, rotate)?;
+            finish(slot, intent)?;
         }
     }
     for name in [NEXT_VALUE, NEXT_BACKUP, META_NEXT] {
@@ -347,13 +335,21 @@ pub(super) fn restored(
     most: u64,
 ) -> io::Result<Option<(Vec<u8>, bool)>> {
     let ours = |bytes| (bytes, false);
+    let begun = slot.map(save_intent::read).transpose()?.flatten();
+    // A save whose removal was begun is not there, whatever is left of it.
+    if begun == Some(Intent::Delete) {
+        return Ok(None);
+    }
+    // A save that is there reads as ever, whatever else was written.
     if let Some(bytes) = bounded(target, most)? {
         return Ok(Some(ours(bytes)));
     }
     if let Some(slot) = slot {
-        let transaction = intent(slot)?;
-        let committed = transaction.is_some() && !ordinary(&slot.dir.join(NEXT_VALUE))?;
-        let previous = if committed && transaction == Some(Rotation::Replace) {
+        if begun == Some(Intent::Unknown) {
+            return Err(save_intent::unknown());
+        }
+        let committed = begun.is_some() && !ordinary(&slot.dir.join(NEXT_VALUE))?;
+        let previous = if committed && begun == Some(Intent::Replace) {
             if ordinary(&slot.dir.join(NEXT_BACKUP))? {
                 NEXT_BACKUP
             } else if ordinary(&slot.dir.join(PREVIOUS))? {
@@ -389,6 +385,7 @@ pub(super) fn publish(
     most: u64,
     rotate: bool,
 ) -> io::Result<()> {
+    save_removal::settle(target, slot)?;
     recover(slot)?;
     published(slot)?;
     let next = slot.dir.join(NEXT_VALUE);
@@ -401,18 +398,18 @@ pub(super) fn publish(
     if bounded(&next, most)?.as_deref() != Some(bytes) {
         return Err(io::Error::other("the save did not keep what was written"));
     }
-    let (rotation, proof) = if rotate {
+    let intent = if rotate {
         kept(target, &backup, most)?;
-        (Rotation::Replace, ROTATE)
+        Intent::Replace
     } else {
-        (Rotation::Keep, KEEP)
+        Intent::Keep
     };
-    fact(slot, INTENT, proof)?;
+    save_intent::begin(slot, intent)?;
     // Same atomic replacement as the existing implementation.
     ordinary(target)?;
     fs::rename(&next, target)?;
     // A failure here leaves the committed intent, not a false success.
-    finish(slot, rotation).map_err(|error| {
+    finish(slot, intent).map_err(|error| {
         io::Error::other(
             [
                 "The value was placed, but save finalization is pending: ",

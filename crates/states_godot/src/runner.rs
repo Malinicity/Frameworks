@@ -7,6 +7,7 @@ use crate::halt::Kept;
 use crate::save::Refusal;
 use crate::seek::{Answer, Seek};
 use crate::signals::{Signals, Texts};
+use crate::tasks::{Answered, Told};
 use crate::{fail, find};
 use gas_core::identity::EntityId;
 use gas_godot::{ProcessCallback, find_for_node, freeing, with_world};
@@ -15,14 +16,14 @@ use godot::obj::Singleton;
 use godot::prelude::*;
 use states_core::query::Replay;
 use states_core::{
-    Board, Compiled, CompiledTree, Duty, EventId, GasScope, Instance, MAX_TASKS, Persist, StateId,
-    Status, TreeCode, identity_of,
+    Board, Casts, Compiled, CompiledTree, Duty, EventId, GasScope, Instance, MAX_TASKS, Persist,
+    StateId, Status, TreeCode, identity_of,
 };
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// Events and answers that can wait while the tree is lent out.
-const WAITING: usize = states_core::MAX_EVENTS;
+pub(crate) const WAITING: usize = states_core::MAX_EVENTS;
 /// Ended tasks that can wait to be said: those the host did and those of a tick.
 pub(crate) const ENDED: usize = 2 * MAX_TASKS;
 
@@ -80,6 +81,8 @@ pub struct StateTreeRunner {
     /// The dialogue tasks waiting for their dialogue to end.
     pub(crate) talking: Vec<(StateId, u8)>,
     pub(crate) dialogue_over: bool,
+    /// The runs of the abilities its tasks aimed and wait for.
+    pub(crate) casts: Rc<Casts>,
     /// The queries its tasks wait for, the last answer of each, and the answers
     /// still to be said.
     pub(crate) seeking: Vec<Seek>,
@@ -97,7 +100,9 @@ pub struct StateTreeRunner {
     /// Whether it runs on the physics clock, asked for or because of a query.
     physical: bool,
     pub(crate) posted: Vec<EventId>,
-    pub(crate) answered: Vec<(u16, bool)>,
+    pub(crate) answered: Vec<(Answered, bool)>,
+    /// The task `task_started` is telling of.
+    pub(crate) announced: Option<Told>,
     pub(crate) signals_named: Signals,
     pub(crate) texts: Texts,
 }
@@ -107,7 +112,8 @@ impl StateTreeRunner {
     /// The active leaf changed.
     #[signal]
     pub fn state_changed(name: GString);
-    /// A task waits for the game; answer it with `complete_task`.
+    /// A task waits for the game; answer it with `complete_task`, or this one
+    /// alone with `finish_task(announced_task(), ..)`.
     #[signal]
     pub fn task_started(name: GString);
     /// The tree ended by itself.
@@ -219,43 +225,6 @@ impl StateTreeRunner {
         self.advance(delta)
     }
 
-    /// Say how the waiting tasks of this name went.
-    #[func]
-    pub fn complete_task(&mut self, name: GString, succeeded: bool) -> bool {
-        let name = name.to_string();
-        let names = self.code.map(TreeCode::task_names);
-        let found = names.and_then(|names| names.iter().position(|held| *held == name));
-        let Some(task) = found.and_then(|at| u16::try_from(at).ok()) else {
-            fail("STATES: the tree names no such task.");
-            return false;
-        };
-        if self.lent {
-            let room = self.answered.len() < WAITING;
-            if room {
-                self.answered.push((task, succeeded));
-            }
-            return room;
-        }
-        let run = self.run.as_mut();
-        run.is_some_and(|run| run.memory_mut().complete(task, succeeded))
-    }
-
-    /// The names of the tasks waiting for the game, such as after a restore.
-    #[func]
-    pub fn pending_tasks(&self) -> PackedStringArray {
-        let mut out = PackedStringArray::new();
-        let (Some(run), Some(code)) = (self.run.as_ref(), self.code) else {
-            return out;
-        };
-        for (_, _, task) in run.memory().pending() {
-            let names = code.task_names();
-            if let Some(name) = task.and_then(|task| names.get(usize::from(task))) {
-                out.push(&GString::from(*name));
-            }
-        }
-        out
-    }
-
     /// The name of the active leaf, empty when stopped.
     #[func]
     pub fn active_state(&self) -> GString {
@@ -333,7 +302,7 @@ impl StateTreeRunner {
             let tasks = 0..code.tasks(StateId(state));
             let mut duties =
                 tasks.filter_map(|task| code.duty(StateId(state), u8::try_from(task).ok()?));
-            duties.any(|duty| matches!(duty, Duty::Query(..)))
+            duties.any(|duty| matches!(duty, Duty::Query(..) | Duty::Watch(..)))
         });
         self.physical = asks || self.process_callback == ProcessCallback::Physics;
         let seed = self.first_seed();
@@ -388,6 +357,7 @@ impl StateTreeRunner {
             return false;
         }
         self.finish_talks();
+        self.finish_casts();
         self.finish_seeks();
         let Some(mut run) = self.run.take() else {
             return false;
@@ -445,5 +415,6 @@ impl INode for StateTreeRunner {
 
     fn exit_tree(&mut self) {
         self.stop();
+        self.deafen();
     }
 }

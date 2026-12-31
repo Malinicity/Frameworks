@@ -5,11 +5,12 @@
 //! runtime reads.
 
 use crate::emit::quoted;
-use crate::relations::{lacks, named};
-use crate::rows::{decimal, float, has, table, text, whole};
+use crate::relations::named;
+use crate::rows::{has, table, text, whole};
 use visual::semantic::relations::Target;
 use visual::semantic::{Row, Structure, Symbols};
 
+pub(crate) mod price;
 mod starts;
 
 const WRONG: &str = "A field of an ability has the wrong kind of value.";
@@ -209,60 +210,8 @@ pub(crate) fn abilities(
             let listed = listed.join(", ");
             out.push_str(&["        made.ability_tags = vec![", &listed, "];\n"].concat());
         }
-        let cost = text(structure, &row.value, "Cost", WRONG)?;
-        if !cost.is_empty() {
-            let amount = float(structure, &row.value, "CostAmount", WRONG)?;
-            out.push_str(&[
-                "        made.costs = vec![gas_core::world::Cost {\n            mode: gas_core::world::CostMode::Absolute,\n            target: ",
-                &crate::dialogue::words::upper(cost),
-                ",\n            reference: None,\n            amount: gas_core::magnitudes::Scalable::flat(",
-                &decimal(amount),
-                "),\n        }];\n",
-            ]
-            .concat());
-        }
-        let cooldown = float(structure, &row.value, "Cooldown", WRONG)?;
-        if cooldown < 0.0 {
-            return Err("The cooldown of an ability is zero or a number of seconds.");
-        }
-        let turns = if has(structure, "CooldownTurns") {
-            whole(structure, &row.value, "CooldownTurns", WRONG)?
-        } else {
-            0
-        };
-        let turns = u32::try_from(turns).map_err(
-            |_| "The cooldown of an ability in turns is zero or a whole number of turns.",
-        )?;
-        if cooldown > 0.0 && turns > 0 {
-            return Err(
-                "An ability cools down in seconds (Cooldown) or in turns (CooldownTurns), not both.",
-            );
-        }
-        let lasts = if turns > 0 {
-            Some(["TurnBased);\n        cooldown.turns = ", &turns.to_string()].concat())
-        } else {
-            (cooldown > 0.0).then(|| {
-                [
-                    "Duration);\n        cooldown.duration = ",
-                    &decimal(cooldown),
-                ]
-                .concat()
-            })
-        };
-        if let Some(lasts) = lasts {
-            let tag = text(structure, &row.value, "CooldownTag", WRONG)?;
-            if tag.is_empty() {
-                return Err(lacks("Ability", "CooldownTag"));
-            }
-            out.push_str(&[
-                "        let mut cooldown = gas_core::effects::EffectDefinition::new(gas_core::effects::DurationPolicy::",
-                &lasts,
-                ";\n        cooldown.components = vec![gas_core::effects::Component::TargetTags(vec![table.find(",
-                &quoted(tag),
-                ")?])];\n        made.cooldown_effect = Some(std::rc::Rc::new(cooldown));\n",
-            ]
-            .concat());
-        }
+        price::cost(structure, row, &mut out)?;
+        price::cooldown(structure, row, &mut out)?;
         out.push_str(
             &[
                 "        library.ability(",

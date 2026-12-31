@@ -1,9 +1,48 @@
 use super::{Made, Settings};
+use crate::studio::build::Library;
 use crate::studio::build::project::Folder;
+use crate::studio::build::tests::gates::generation;
 use builder::ExportError;
+use compiler::Contract;
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+
+#[test]
+fn installing_into_a_project_never_imported_leaves_the_export_current() -> Result<(), String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/release-settled");
+    let told = |error: std::io::Error| error.to_string();
+    match fs::remove_dir_all(&root) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(told(error)),
+    }
+    let game = root.join("game");
+    fs::create_dir_all(&game).map_err(told)?;
+    fs::write(game.join("project.godot"), "config_version=5\n").map_err(told)?;
+    let mut settings = Settings::of(&game)?;
+    let built = generation(&root.join("store"))?;
+    let chosen = &settings.project;
+    let contract = Contract::default();
+    let installed = builder::install_for_run(&built, chosen.dir(), Some(chosen), &contract);
+    let made = Made {
+        generation: Some(built.clone()),
+        notes: Vec::new(),
+        installed: Some(Arc::new(Library {
+            installed: installed.map_err(told)?,
+            scratch: None,
+            _built: built,
+        })),
+        code: None,
+        folder: Folder::of(&game).ok_or("no folder")?,
+        closed: Vec::new(),
+    };
+    settings.installed_in(&made);
+    let cancel = AtomicBool::new(false);
+    let asked = made.unchanged(&settings, false, &cancel);
+    asked.map_err(|error| error.to_string())
+}
 
 #[test]
 fn a_game_is_packaged_only_from_the_project_as_it_was_built() -> Result<(), String> {

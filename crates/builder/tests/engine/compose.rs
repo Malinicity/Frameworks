@@ -8,6 +8,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
+#[path = "compose_built.rs"]
+mod built;
 #[path = "compose_properties.rs"]
 mod properties;
 

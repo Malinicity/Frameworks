@@ -5,6 +5,8 @@
 mod cues;
 #[path = "gas/effects.rs"]
 mod effects;
+#[path = "gas/levels.rs"]
+mod levels;
 mod tables;
 
 use tables::{Said, add, seconds, text};
@@ -153,6 +155,8 @@ fn with_abilities(effect: &str) -> Symbols {
             ("Cooldown", seconds(0.0)),
             ("CooldownTag", text("")),
             ("Cue", text("")),
+            ("CostByLevel", levels::numbers(&[])),
+            ("CooldownByLevel", levels::numbers(&[])),
         ],
         &[
             (
@@ -169,6 +173,17 @@ fn with_abilities(effect: &str) -> Symbols {
             ),
             // On its owner, free: what an ability is when its row says nothing else.
             ("Mend", vec![("Effect", text("Damage"))]),
+            // Three ranks in one row: the level of the grant picks the entry.
+            (
+                "Bolt",
+                vec![
+                    ("Effect", text("Damage")),
+                    ("Cost", text("Mana")),
+                    ("CostByLevel", levels::numbers(&[8.0, 12.0, 16.0])),
+                    ("CooldownByLevel", levels::numbers(&[1.4, 1.5, 1.6])),
+                    ("CooldownTag", text("State.Poisoned")),
+                ],
+            ),
         ],
     );
     symbols

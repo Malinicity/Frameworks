@@ -199,7 +199,10 @@ fn monitor(name: &str) -> StringName {
 
 fn now() -> i64 {
     let passed = CLOCK.with(Instant::elapsed).as_micros();
-    i64::try_from(passed).map_or(i64::MAX, |passed| passed)
+    let Ok(passed) = i64::try_from(passed) else {
+        return i64::MAX;
+    };
+    passed
 }
 
 pub fn begin(_site: u32) -> Outcome<i64> {
@@ -230,7 +233,10 @@ pub fn end(name: &str, since: &i64, site: u32) -> Outcome<()> {
     if !known {
         let of = String::from(name);
         let read = Callable::from_fn("measure", move |_| {
-            MEASURES.with_borrow(|held| held.get(&of).copied().map_or(0, |last| last))
+            let Some(last) = MEASURES.with_borrow(|held| held.get(&of).copied()) else {
+                return 0;
+            };
+            last
         });
         Performance::singleton().add_custom_monitor(&monitor(name), &read);
     }

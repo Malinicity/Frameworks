@@ -36,6 +36,12 @@ fn sum(total: usize, more: usize) -> Result<usize, Refusal> {
     total.checked_add(more).ok_or_else(too_large)
 }
 
+/// What a text or a list held by a structure is counted as: what its Rust type
+/// takes. A variable of its own counts 64, for what the statement that makes it
+/// keeps beside it; a field has no statement of its own, and counting it as
+/// one refused functions that hold a few large structures, such as saved games.
+const FIELD: usize = 24;
+
 /// The bytes a value of `ty` is counted as. `inside` holds the structures
 /// being measured, so that one holding itself by value is refused.
 fn size(program: &Program, ty: &Ty, inside: &mut Vec<Qual>) -> Result<usize, Refusal> {
@@ -44,6 +50,7 @@ fn size(program: &Program, ty: &Ty, inside: &mut Vec<Qual>) -> Result<usize, Ref
         Ty::Object(..) | Ty::Weak(_) => 16,
         Ty::Builtin(_) => 64,
         Ty::Stored(_) => 128,
+        Ty::Text | Ty::List(_) if !inside.is_empty() => FIELD,
         Ty::Text | Ty::List(_) | Ty::Set(_) | Ty::Map(..) => 64,
         Ty::Maybe(held) => sum(size(program, held, inside)?, 16)?,
         Ty::Struct(of) => {

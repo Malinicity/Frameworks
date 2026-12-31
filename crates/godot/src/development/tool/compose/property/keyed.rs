@@ -1,11 +1,13 @@
-//! `["key_animation", player, clip, length, loop, [[node, bone, property,
-//! [[time, value]]]]]`: the clip is made, or replaced, in the unnamed library
-//! of the player, and it and the library are kept in the scene.
+//! `["key_animation", player, clip, length, loop, [track], keep]`: the clip is made, or
+//! replaced, in the unnamed library of the player, and it and the library are kept in the
+//! scene. A track is `[node, bone, property, [[time, value]]]`, or the calls of a node.
+//! With `keep` the other tracks of the clip stay, and so do its length and loop unless given.
 
 use super::super::act::{find, placeable, text};
 use super::super::local::Carried;
 use super::super::{Scene, Stop, refuse, refuse_property};
 use super::kinds::{Kind, animatable, converted, kind};
+use super::{calls, merge};
 use godot::classes::animation::{LoopMode, TrackType, UpdateMode};
 use godot::classes::{
     Animation, AnimationLibrary, AnimationMixer, Node, Object, Resource, Skeleton3D,
@@ -17,12 +19,12 @@ fn malformed() -> Stop {
     Stop::Failed(String::from("tool: an edit is not well formed"))
 }
 
-fn list(held: &VarArray, index: usize) -> Result<VarArray, Stop> {
+pub(super) fn list(held: &VarArray, index: usize) -> Result<VarArray, Stop> {
     let item = held.get(index).ok_or_else(malformed)?;
     item.try_to::<VarArray>().map_err(|_| malformed())
 }
 
-fn seconds(held: &VarArray, index: usize) -> Result<f64, Stop> {
+pub(super) fn seconds(held: &VarArray, index: usize) -> Result<f64, Stop> {
     text(held, index)?.parse().map_err(|_| malformed())
 }
 
@@ -48,7 +50,7 @@ fn keys(
     Ok(found)
 }
 
-fn added(clip: &mut Gd<Animation>, of: TrackType, path: &str) -> i32 {
+pub(super) fn added(clip: &mut Gd<Animation>, of: TrackType, path: &str) -> i32 {
     let track = clip.add_track(of);
     clip.track_set_path(track, &NodePath::from(path));
     track
@@ -65,6 +67,7 @@ fn stepped(wanted: &Kind) -> bool {
             | Kind::Paths(_)
             | Kind::Node(_)
             | Kind::Resource(_)
+            | Kind::Resources(_)
     )
 }
 
@@ -128,42 +131,86 @@ fn track(
     Ok(())
 }
 
+/// A copy of the clip `name` the player holds, for its tracks to be added to: the one held
+/// may be of a file, or shared with another player.
+fn copied(
+    player: &Gd<AnimationMixer>,
+    carried: &mut Carried,
+    at: &str,
+    name: &str,
+) -> Result<Gd<Animation>, Stop> {
+    let failed = |why: &str| Stop::Failed(["tool: ", at, why, name].concat());
+    let unnamed = StringName::default();
+    let own = player.has_animation_library(&unnamed);
+    let own = own
+        .then(|| player.get_animation_library(&unnamed))
+        .flatten();
+    let held = own.filter(|own| own.has_animation(name));
+    let held = held.and_then(|own| own.get_animation(name));
+    let held = held.ok_or_else(|| failed(" has no clip called "))?;
+    let local = carried.resource(&held.upcast::<Resource>())?;
+    let copy = local.duplicate_resource_ex().done_or_null();
+    let copy = copy.and_then(|held| held.try_cast::<Animation>().ok());
+    copy.ok_or_else(|| failed(" cannot copy its clip "))
+}
+
 pub(in super::super) fn key(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     let (at, name) = (text(edit, 1)?, text(edit, 2)?);
-    let (length, looping) = (seconds(edit, 3)?, text(edit, 4)?);
+    let (length, looping) = (text(edit, 3)?, text(edit, 4)?);
+    let others = text(edit, 6)? == "true";
     let node = placeable(scene, &at)?;
     let player = node.try_cast::<AnimationMixer>();
     let mut player = player.map_err(|_| refuse("wrong_kind", "node", &at))?;
-    if length <= 0.0 {
-        return Err(refuse_property("bad_value", &at, "length"));
-    }
     let base = player.get_node_or_null(&player.get_root_node());
     let base = base.ok_or_else(|| refuse_property("bad_value", &at, "root_node"))?;
-    let mut clip = Animation::new_gd();
+    let path = scene.path.clone();
+    let mut carried = Carried::into_scene(&path);
+    let mut clip = if others {
+        copied(&player, &mut carried, &at, &name)?
+    } else {
+        Animation::new_gd()
+    };
+    let unmeasured = || refuse_property("bad_value", &at, "length");
+    let length = match length.as_str() {
+        "" if others => clip.get_length(),
+        "" => return Err(unmeasured()),
+        _ => seconds(edit, 3)?,
+    };
+    if length <= 0.0 {
+        return Err(unmeasured());
+    }
     clip.set_length(length);
-    clip.set_loop_mode(match looping.as_str() {
-        "linear" => LoopMode::LINEAR,
-        "pingpong" => LoopMode::PINGPONG,
-        _ => LoopMode::NONE,
-    });
+    match looping.as_str() {
+        "linear" => clip.set_loop_mode(LoopMode::LINEAR),
+        "pingpong" => clip.set_loop_mode(LoopMode::PINGPONG),
+        "none" => clip.set_loop_mode(LoopMode::NONE),
+        _ => {}
+    }
+    let mut given = Animation::new_gd();
+    given.set_length(length);
     let tracks = list(edit, 5)?;
     for index in 0..tracks.len() {
-        track(scene, &base, &mut clip, &list(&tracks, index)?, length)?;
+        let held = list(&tracks, index)?;
+        // The calls of a node are two items, a track of values four.
+        if held.len() == 2 {
+            calls::track(scene, &base, &mut given, &held, length)?;
+        } else {
+            track(scene, &base, &mut given, &held, length)?;
+        }
     }
-    keep(scene, &mut player, &at, &name, &clip)
+    merge::into(&base, &mut clip, &given, &name)?;
+    keep(scene, &mut player, &mut carried, (&at, &name), &clip)
 }
 
 /// Put `clip` among the clips the player holds, every one kept in the scene.
 fn keep(
     scene: &mut Scene,
     player: &mut Gd<AnimationMixer>,
-    at: &str,
-    name: &str,
+    carried: &mut Carried,
+    (at, name): (&str, &str),
     clip: &Gd<Animation>,
 ) -> Result<(), Stop> {
     let refused = || Stop::Failed(["tool: the clip ", name, " cannot be added"].concat());
-    let path = scene.path.clone();
-    let mut carried = Carried::into_scene(&path);
     let mut library = AnimationLibrary::new_gd();
     let unnamed = StringName::default();
     let own = player.has_animation_library(&unnamed);
@@ -197,6 +244,9 @@ fn keep(
     if player.add_animation_library(&unnamed, &library) != Error::OK {
         return Err(refused());
     }
-    scene.row(at, "animations", before.join(", "), name.to_owned());
+    // Both sides name every clip: the one keyed alone would read as if the rest were gone.
+    let after = library.get_animation_list();
+    let after: Vec<String> = after.iter_shared().map(|held| held.to_string()).collect();
+    scene.row(at, "animations", before.join(", "), after.join(", "));
     Ok(())
 }

@@ -146,6 +146,9 @@ pub(super) fn follow(before: &Symbols, after: &mut Symbols) -> Result<(), Struct
     for content in &mut after.contents {
         content.what.each_cell(&mut |cell| {
             if let Some(then) = was.moved_cell(&now, cell)? {
+                if then != *cell && !CellRef::says(&then.row) {
+                    return Err(StructureError::CellUnsaid);
+                }
                 *cell = then;
             }
             Ok::<(), StructureError>(())
@@ -154,16 +157,25 @@ pub(super) fn follow(before: &Symbols, after: &mut Symbols) -> Result<(), Struct
     Ok(())
 }
 
-/// Rename in the cells of `symbols` what another reading calls `old`; whether one said it.
-pub(super) fn rename(symbols: &mut Symbols, part: CellPart<&str>, old: &str, new: &str) {
-    rename_all(symbols, &[(part, old, new)]);
+/// Rename in the cells of `symbols` what another reading calls `old`, or refuse.
+pub(super) fn rename(
+    symbols: &mut Symbols,
+    part: CellPart<&str>,
+    old: &str,
+    new: &str,
+) -> Result<(), StructureError> {
+    rename_all(symbols, &[(part, old, new)])
 }
 
 /// The same for several names at once: each is matched against what the cell said
-/// before any of them, so names that trade places stay apart.
-pub(super) fn rename_all(symbols: &mut Symbols, renames: &[(CellPart<&str>, &str, &str)]) {
+/// before any of them, so names that trade places stay apart. A cell is never
+/// given a name it could not be read back with.
+pub(super) fn rename_all(
+    symbols: &mut Symbols,
+    renames: &[(CellPart<&str>, &str, &str)],
+) -> Result<(), StructureError> {
     for content in &mut symbols.contents {
-        content.what.visit_cells(|cell| {
+        content.what.each_cell(&mut |cell| {
             let was = cell.clone();
             for &(part, old, new) in renames {
                 let (held, said) = match part {
@@ -177,11 +189,16 @@ pub(super) fn rename_all(symbols: &mut Symbols, renames: &[(CellPart<&str>, &str
                     ),
                 };
                 if let Some(held) = held.filter(|_| **said == *old) {
+                    if !CellRef::says(new) {
+                        return Err(StructureError::CellUnsaid);
+                    }
                     *held = new.into();
                 }
             }
-        });
+            Ok(())
+        })?;
     }
+    Ok(())
 }
 
 /// Every cell a content reads.

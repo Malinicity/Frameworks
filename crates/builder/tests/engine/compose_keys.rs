@@ -53,6 +53,12 @@ fn a_clip_keyed_on_a_player_is_kept_in_the_scene() -> Outcome {
         keyed("fall", vec![turned("Skeleton", Some("Hips"))]),
     ];
     let proposal = game.compose("res://stage.tscn", &edits)?;
+    // Each row says every clip the player holds, before and after: none is lost.
+    let rows = proposal.sets.iter();
+    let rows: Vec<(&str, &str)> = rows
+        .map(|row| (row.before.as_str(), row.after.as_str()))
+        .collect();
+    assert_eq!(rows, [("", "death"), ("death", "death, fall")]);
     let text = game.publish(&proposal)?;
     assert!(!text.contains("ext_resource"), "{text}");
     for held in [

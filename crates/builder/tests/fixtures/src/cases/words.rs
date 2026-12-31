@@ -169,6 +169,13 @@ pub(super) fn words_case() -> Box<dyn Scenario> {
             &c("sort_list", std::slice::from_ref(&mixed)),
             &ints(&twenty),
         ),
+        // The order seed 7 has always given: a saved seed gives it again.
+        equals(
+            &mixed,
+            &ints(&[
+                10, 17, 18, 14, 2, 5, 13, 15, 8, 11, 12, 1, 4, 6, 3, 19, 9, 16, 0, 7,
+            ]),
+        ),
     ]);
     say(&[t("MAKE "), c("make_three", &[int(4), int(5), int(6)])]);
     say(&[

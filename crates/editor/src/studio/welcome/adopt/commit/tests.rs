@@ -43,6 +43,7 @@ fn the_first_document_declares_the_classes_of_the_plan_only_when_asked() -> Test
     let wanted = wanted.map(|(name, base)| (name.to_owned(), base.to_owned()));
     let written = first_document(&plan, asked, Some(&catalog))?;
     assert_eq!(declared(&written)?, wanted);
+    assert_eq!(library(&written)?.as_deref(), Some("Adopted"));
 
     let without = Options {
         skeletons: false,
@@ -50,9 +51,18 @@ fn the_first_document_declares_the_classes_of_the_plan_only_when_asked() -> Test
     };
     let written = first_document(&plan, without, Some(&catalog))?;
     assert!(declared(&written)?.is_empty());
+    assert_eq!(library(&written)?.as_deref(), Some("Adopted"));
     let written = first_document(&plan, asked, None)?;
     assert!(declared(&written)?.is_empty());
+    assert_eq!(library(&written)?.as_deref(), Some("Adopted"));
     Ok(())
+}
+
+/// The class that shows the functions of a written document, when it names one.
+fn library(bytes: &[u8]) -> Result<Option<String>, Box<dyn Error>> {
+    let data = decode(std::str::from_utf8(bytes)?).map_err(|_| "not decoded")?;
+    let read = Authoring::restore(&data).map_err(|_| "not restored")?;
+    Ok(read.symbols().settings.library.as_deref().map(String::from))
 }
 
 /// The disk, with one name refused, taken by someone else first, or never

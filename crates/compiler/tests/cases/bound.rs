@@ -70,15 +70,14 @@ fn a_game_task_tells_the_game_its_values() -> Outcome {
     let method = "fn task_numbers(&self, state: StateId, task: u8) -> &'static [f64]";
     assert!(out.contains(method), "{out}");
     assert!(out.contains("(2, 2) => &[3_f64, 7.5_f64],"), "{out}");
-    // Both are waiting at once and one answer is for both: which values?
+    // Two of one name that wait together each keep their own, as a task of a
+    // StateTree has its own instance data.
     let root = tree.states.first_mut().ok_or("no state")?;
     root.tasks.push(swing(vec![Amount::Fixed(three)]));
-    let symbols = ranged(symbols_with(vec![("Chest", tree.clone())], vec![]))?;
-    assert!(written(&symbols).is_err(), "one name, two sets of values");
-    let root = tree.states.first_mut().ok_or("no state")?;
-    root.tasks = vec![swing(told)];
     let symbols = ranged(symbols_with(vec![("Chest", tree)], vec![]))?;
-    assert!(written(&symbols).is_ok(), "the same values say one thing");
+    let out = written(&symbols)?;
+    assert!(out.contains("(2, 2) => &[3_f64, 7.5_f64],"), "{out}");
+    assert!(out.contains("=> &[3_f64],"), "{out}");
     Ok(())
 }
 

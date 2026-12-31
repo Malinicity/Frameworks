@@ -25,7 +25,8 @@ impl StateTreeRunner {
         // An event or a task answer that is not in the run yet would be lost.
         let waiting = !self.posted.is_empty() || !self.answered.is_empty();
         let talked = self.dialogue_over && !self.talking.is_empty();
-        if self.lent || !self.seeking.is_empty() || waiting || talked {
+        let cast = self.casts.owed();
+        if self.lent || self.seeking.iter().any(Seek::owed) || waiting || talked || cast {
             return Err(Refusal::Busy);
         }
         let run = self.run.as_ref().ok_or(Refusal::Refused)?;
@@ -95,6 +96,7 @@ impl StateTreeRunner {
         self.replay = replay;
         let name = self.tree_name.to_string();
         self.wait_for_restored(&name);
+        self.wait_for_restored_casts(&name);
         self.announce(before, None);
     }
 }
@@ -113,7 +115,7 @@ impl StateTreeRunner {
             Err(why) => {
                 self.refusal.set(Some(why));
                 fail(match why {
-                    Refusal::Busy if !self.seeking.is_empty() => {
+                    Refusal::Busy if self.seeking.iter().any(Seek::owed) => {
                         "STATES: a query is still looking; save again once it answers."
                     }
                     _ => "STATES: there is no running tree to save, or it is acting.",

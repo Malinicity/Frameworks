@@ -10,7 +10,7 @@ use super::project::{Listed, read_document};
 use super::query::{count, finding, graph_json, opened, pin_json, restore, symbol_json};
 use builder::Json;
 use compiler::{Generated, Input, Origin, Reason, Refusals, Warning, compile};
-use rows::row;
+use rows::{message, named};
 use visual::authoring::{Authoring, Severity};
 use visual::document::DocumentId;
 
@@ -108,7 +108,7 @@ pub(super) fn located<'a>(
             other => other.id(),
         };
         let origin = refusal.origin.as_ref();
-        match row(refusal, documents) {
+        match named(refusal, documents) {
             Some(row) => row.told(said(code, &row.message(refusal), origin, documents)),
             None => said(code, &refusal.to_string(), origin, documents),
         }
@@ -165,7 +165,7 @@ fn only_compiled<'a>(
     Some(object([
         ("code", text(refusal.reason.id())),
         ("severity", text("error")),
-        ("message", text(&refusal.to_string())),
+        ("message", text(&message(refusal, documents))),
         graph,
         node,
         pin,
@@ -214,7 +214,7 @@ fn told_elsewhere<'a>(refusal: &compiler::Refusal, documents: &Documents<'a>) ->
     object([
         ("code", text(code)),
         ("severity", text("error")),
-        ("message", text(&refusal.to_string())),
+        ("message", text(&message(refusal, documents))),
         document,
         graph,
         node,

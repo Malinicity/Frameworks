@@ -7,9 +7,10 @@ mod strike {
 }
 
 use gas_core::effects::{
-    Component, DurationPolicy, EffectContext, EffectDefinition, EffectQuery, EffectSpec,
+    AbilityGrant, Component, DurationPolicy, EffectContext, EffectDefinition, EffectQuery,
+    EffectSpec, GrantRemoval,
 };
-use gas_core::identity::{AbilityHandle, EntityId};
+use gas_core::identity::{AbilityHandle, DefinitionId, EntityId};
 use gas_core::library::Library;
 use gas_core::signals::EventData;
 use gas_core::tags::{TagDeclarations, TagTable};
@@ -159,6 +160,96 @@ fn an_ability_of_its_owner_needs_no_event() -> Outcome {
     };
     assert_eq!(health(rig.caster), Some(75.0));
     assert_eq!(health(rig.foe), Some(100.0));
+    Ok(())
+}
+
+/// Bolt lists three costs and three cooldowns: the level of the grant picks the entry, and a
+/// level past the last one holds it.
+#[test]
+fn a_grant_pays_and_cools_down_as_its_level_says() -> Outcome {
+    for (level, paid, seconds) in [
+        (1.0, 8.0, 1.4),
+        (2.0, 12.0, 1.5),
+        (3.0, 16.0, 1.6),
+        (7.0, 16.0, 1.6),
+    ] {
+        let mut rig = rig()?;
+        let definition = Rc::clone(rig.library.find_ability("Bolt").ok_or("ability")?);
+        let options = GrantOptions {
+            level,
+            ..GrantOptions::default()
+        };
+        let bolt = rig
+            .world
+            .grant(rig.caster, &definition, options)
+            .ok()
+            .ok_or("grant")?;
+        // One point short of the price of this level.
+        assert!(
+            rig.world
+                .set_base(rig.caster, strike::MANA, paid - 1.0)
+                .is_ok()
+        );
+        assert!(rig.world.can_activate(bolt).is_err(), "level {level}");
+        assert!(rig.world.set_base(rig.caster, strike::MANA, paid).is_ok());
+        let done = rig.world.try_activate(bolt, ActivationContext::default());
+        assert!(done.is_ok(), "level {level}");
+        let left = rig.world.attributes(rig.caster).ok_or("caster")?;
+        assert_eq!(left.current(strike::MANA), Some(0.0), "level {level}");
+        let held = rig.world.cooldown(bolt);
+        // Exactly the number of the table, as a flat column gives it.
+        assert_eq!(
+            (held.duration, held.seconds_remaining),
+            (seconds, seconds),
+            "level {level}"
+        );
+    }
+    Ok(())
+}
+
+/// A rank is an effect that grants the ability, applied at a level: taking it away and
+/// applying it higher raises the price, and the cooldown that runs stays.
+#[test]
+fn applying_the_granting_effect_higher_raises_the_rank() -> Outcome {
+    let mut rig = rig()?;
+    let definition = Rc::clone(rig.library.find_ability("Bolt").ok_or("ability")?);
+    rig.world.define_ability(definition);
+    let mut learn = EffectDefinition::new(DurationPolicy::Infinite);
+    learn
+        .components
+        .push(Component::GrantAbilities(vec![AbilityGrant {
+            ability: DefinitionId::from_path("Bolt").ok_or("id")?,
+            level: None,
+            input: None,
+            removal: GrantRemoval::CancelAndRemove,
+        }]));
+    let learn = Rc::new(learn);
+    let bolt = |world: &World, caster| {
+        world.abilities(caster).find(|&handle| {
+            world
+                .ability(handle)
+                .is_some_and(|grant| grant.definition.name == "Bolt")
+        })
+    };
+    let learned = rig.world.apply(rig.caster, None, &learn, 1.0);
+    let learned = learned.handle.ok_or("learned")?;
+    let first = bolt(&rig.world, rig.caster).ok_or("first rank")?;
+    let done = rig.world.try_activate(first, ActivationContext::default());
+    assert!(done.is_ok());
+    assert!(rig.world.remove_effect(learned, None).is_ok());
+    assert!(bolt(&rig.world, rig.caster).is_none());
+    let learned = rig.world.apply(rig.caster, None, &learn, 2.0);
+    assert!(learned.handle.is_some());
+    let second = bolt(&rig.world, rig.caster).ok_or("second rank")?;
+    // The cooldown of the first rank still runs.
+    assert!(rig.world.can_activate(second).is_err());
+    assert_eq!(rig.world.cooldown(second).duration, 1.4);
+    assert!(rig.world.advance(rig.caster, 1.4, None));
+    let done = rig.world.try_activate(second, ActivationContext::default());
+    assert!(done.is_ok());
+    let left = rig.world.attributes(rig.caster).ok_or("caster")?;
+    assert_eq!(left.current(strike::MANA), Some(50.0 - 8.0 - 12.0));
+    assert_eq!(rig.world.cooldown(second).duration, 1.5);
     Ok(())
 }
 

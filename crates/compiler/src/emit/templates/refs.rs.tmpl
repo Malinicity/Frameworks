@@ -224,6 +224,20 @@ pub fn optional<T: Inherits<Object>>(
     resolve(reference, site).map(Some)
 }
 
+/// [`resolve`] of a reference that is looked at, as graph code holds it: taken
+/// by value, a game crate is told to move what some callers go on using.
+pub fn reach<T: Inherits<Object>>(reference: &impl Reference, site: u32) -> Outcome<Gd<T>> {
+    resolve(reference, site)
+}
+
+/// [`optional`] of a reference that is looked at.
+pub fn reach_optional<T: Inherits<Object>>(
+    reference: &impl Reference,
+    site: u32,
+) -> Outcome<Option<Gd<T>>> {
+    optional(reference, site)
+}
+
 /// The names and paths the program writes, each converted once per thread.
 #[derive(Default)]
 struct Words {

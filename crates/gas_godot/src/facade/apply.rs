@@ -12,7 +12,32 @@ use gas_core::identity::EntityId;
 use gas_core::library::Library;
 use gas_core::tags::TagId;
 use gas_core::world::World;
+use godot::builtin::AnyDictionary;
+use godot::meta::error::ConvertError;
+use godot::meta::shape::GodotShape;
+use godot::meta::{FromGodot, GodotConvert};
 use godot::prelude::*;
+
+/// Numbers of a caller under their tags, as one map. The engine is told it is a
+/// `Dictionary[StringName, float]`, so that is what a graph wires to it. One
+/// nobody typed is taken too and read entry by entry: a parameter of the typed
+/// kind alone would fail before this code could say why.
+#[derive(Debug)]
+pub struct TagValues(pub(super) AnyDictionary);
+
+impl GodotConvert for TagValues {
+    type Via = AnyDictionary;
+
+    fn godot_shape() -> GodotShape {
+        Dictionary::<StringName, f64>::godot_shape()
+    }
+}
+
+impl FromGodot for TagValues {
+    fn try_from_godot(map: AnyDictionary) -> Result<Self, ConvertError> {
+        Ok(Self(map))
+    }
+}
 
 /// A number under the name of a tag; an empty name brings nothing.
 type Brought<'a> = (&'a StringName, f64);
@@ -80,27 +105,15 @@ impl AbilitySystemComponent {
         library: &Library,
         (from, to): (EntityId, EntityId),
         (name, level): (&StringName, f64),
-        map: &Dictionary<StringName, f64>,
+        map: &AnyDictionary,
     ) -> bool {
         let Some(definition) = names::effect(library, name) else {
             report(&["GAS_Core: no effect is named ", &name.to_string()]);
             return false;
         };
-        let mut values = Vec::with_capacity(map.len());
-        for (tag, value) in map.iter_shared() {
-            if !value.is_finite() {
-                report(&[
-                    "GAS_Core: the value under ",
-                    &tag.to_string(),
-                    " is not a finite number.",
-                ]);
-                return false;
-            }
-            let Some(tag) = tag_of(world, &tag) else {
-                return false;
-            };
-            values.push((tag, value));
-        }
+        let Some(values) = mapped(world, map) else {
+            return false;
+        };
         let carries = !values.is_empty();
         let fresh = world.make_spec(Some(from), &definition, level);
         self.applied(world, (from, to), fresh, carries, values)
@@ -134,8 +147,56 @@ impl AbilitySystemComponent {
     }
 }
 
+/// Every number of `map` under the tag that is its key, or none after saying why one cannot be.
+pub(super) fn mapped(world: &World, map: &AnyDictionary) -> Option<Vec<(TagId, f64)>> {
+    let mut values = Vec::with_capacity(map.len());
+    for (key, held) in map.iter_shared() {
+        let Some(tag) = tag_name(&key) else {
+            report(&[
+                "GAS_Core: the key ",
+                &key.to_string(),
+                " of the map is not the name of a tag.",
+            ]);
+            return None;
+        };
+        let Some(value) = finite(&held) else {
+            report(&[
+                "GAS_Core: the value under ",
+                &tag.to_string(),
+                " is not a finite number.",
+            ]);
+            return None;
+        };
+        values.push((tag_of(world, &tag)?, value));
+    }
+    Some(values)
+}
+
+/// The tag a key of a map names: a `StringName` or a `String`.
+fn tag_name(key: &Variant) -> Option<StringName> {
+    match key.get_type() {
+        VariantType::STRING_NAME => key.try_to::<StringName>().ok(),
+        VariantType::STRING => (key.try_to::<GString>().ok()).map(|held| StringName::from(&held)),
+        _ => None,
+    }
+}
+
+/// The number a value of a map holds, when it is one and finite.
+fn finite(held: &Variant) -> Option<f64> {
+    let number = match held.get_type() {
+        VariantType::FLOAT => held.try_to::<f64>().ok(),
+        VariantType::INT => held.try_to::<i64>().ok().map(|whole| whole as f64),
+        _ => None,
+    };
+    number.filter(|number| number.is_finite())
+}
+
 /// Keeps `spec` for its list, after giving back what the world lent it.
-fn keep(spare: &std::cell::Cell<Option<EffectSpec>>, world: &World, mut spec: EffectSpec) {
+pub(super) fn keep(
+    spare: &std::cell::Cell<Option<EffectSpec>>,
+    world: &World,
+    mut spec: EffectSpec,
+) {
     let blank = world.make_spec(spec.source, &spec.definition, spec.level);
     spec.clone_from(&blank);
     spare.set(Some(spec));
@@ -174,18 +235,18 @@ impl AbilitySystemComponent {
     }
 
     /// As `apply_effect`, with any number of numbers, each under the tag that
-    /// is its key. A tag nobody declared or a value that is not finite applies
-    /// nothing.
+    /// is its key. The map need not be typed. A key that is no name of a
+    /// declared tag or a value that is no finite number applies nothing.
     #[func]
     pub fn apply_effect_with_values(
         &self,
         name: StringName,
         level: f64,
-        values: Dictionary<StringName, f64>,
+        values: TagValues,
     ) -> bool {
         on_entity(self, |world, library, entity| {
             let ends = (entity, entity);
-            self.apply_mapped(world, library, ends, (&name, level), &values)
+            self.apply_mapped(world, library, ends, (&name, level), &values.0)
         })
     }
 
@@ -196,14 +257,14 @@ impl AbilitySystemComponent {
         target: Gd<AbilitySystemComponent>,
         name: StringName,
         level: f64,
-        values: Dictionary<StringName, f64>,
+        values: TagValues,
     ) -> bool {
         let Some(to) = self.entity_of(&target) else {
             return false;
         };
         on_entity(self, |world, library, entity| {
             let ends = (entity, to);
-            self.apply_mapped(world, library, ends, (&name, level), &values)
+            self.apply_mapped(world, library, ends, (&name, level), &values.0)
         })
     }
 

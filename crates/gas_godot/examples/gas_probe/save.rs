@@ -2,7 +2,8 @@
 
 use super::{GasProbe, apply, check, dash, health};
 use crate::setup::STUNNED;
-use gas_godot::AbilitySystemComponent;
+use gas_core::values::RandomSource;
+use gas_godot::{AbilitySystemComponent, with_world};
 use godot::prelude::*;
 
 fn turn(component: &mut Gd<AbilitySystemComponent>) -> bool {
@@ -39,9 +40,26 @@ impl GasProbe {
         let half = record.as_slice().get(..record.len() / 2);
         let refused = half.is_some_and(|half| !copy.bind().load_state(PackedByteArray::from(half)));
         let same = health(&copy) == Some(90.0) && copy.bind().has_ability("Dash".into());
+        held &= rolls(&kept, &copy);
         held & check(
             "a_record_that_is_not_whole_changes_nothing",
             refused && same,
         )
     }
+}
+
+/// The world has one stream of rolls: what one component seeds another reads, a draw moves
+/// it, and the state read gives the same draw again.
+fn rolls(one: &Gd<AbilitySystemComponent>, other: &Gd<AbilitySystemComponent>) -> bool {
+    let draw = || with_world(|world| world.random_stream().map(|stream| stream.randf()));
+    // A state with its high bit set crosses the engine's signed integers.
+    let seeded = one.bind().set_random_state(-7);
+    let read = other.bind().get_random_state();
+    let first = draw();
+    let moved = other.bind().get_random_state() != read;
+    let again = other.bind().set_random_state(read) && draw() == first;
+    check(
+        "rolls_are_seeded_read_and_put_back",
+        seeded && read == -7 && matches!(first, Ok(Some(_))) && moved && again,
+    )
 }

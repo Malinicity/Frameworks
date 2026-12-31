@@ -4,8 +4,9 @@
 
 use gas_core::library::Library;
 use gas_core::tags::{TagDeclarations, TagTable};
+use gas_core::values::RandomStream;
 use gas_core::world::{Limits, World, WorldConfig};
-use gas_godot::GodotRandom;
+use gas_godot::engine_stream;
 use godot::prelude::{GString, ToGodot};
 
 pub use crate::generated::{HEALTH, MANA};
@@ -22,21 +23,21 @@ fn declarations(table: &TagTable) -> Option<Library> {
     Some(library)
 }
 
-fn world() -> Option<World> {
+fn world(random: RandomStream) -> Option<World> {
     let mut tags = TagDeclarations::default();
     crate::generated::tags(&mut tags)?;
     crate::extra::tags(&mut tags)?;
     let config = WorldConfig {
         limits: Limits::default(),
         table: TagTable::build(&tags).ok()?,
-        random: Box::new(GodotRandom),
+        random: Box::new(random),
     };
     World::new(config).ok()
 }
 
 /// Hand the game's rules to the adapter; a game that fails here has no world.
 pub fn install() {
-    let Some(world) = world() else {
+    let Some(world) = world(engine_stream()) else {
         return;
     };
     let Some(library) = declarations(world.table()) else {
@@ -65,7 +66,7 @@ mod tests {
     /// does when it loads: a content that cannot be built installs nothing.
     #[test]
     fn the_content_of_the_sample_builds_from_its_rules() {
-        let built = world()
+        let built = world(RandomStream::new(0))
             .and_then(|world| {
                 let library = declarations(world.table())?;
                 crate::generated::content(&library, world.table())

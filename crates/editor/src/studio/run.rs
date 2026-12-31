@@ -6,6 +6,7 @@
 //! the node. Nothing here interprets the graph: the game is the compiled
 //! library, and the debugger reads its real frames.
 
+mod clock;
 mod control;
 mod faults;
 pub(in crate::studio) mod form;

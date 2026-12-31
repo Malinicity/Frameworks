@@ -4,17 +4,22 @@
 //! into the cores; and looking for a place in a 3D world. `tests/engine.rs`
 //! runs it in Godot and reads what it prints.
 
+mod alone;
+mod cast;
 mod cost;
 mod drive;
 mod leaving;
 mod look;
 mod needs;
+mod prey;
 mod reentry;
 mod replaced;
 mod reports;
 mod said;
 mod seeded;
 mod trade;
+mod twins;
+mod watch;
 mod written {
     include!("../../../states_core/tests/generated/trees.rs");
 }
@@ -23,7 +28,7 @@ use drive::tick;
 use gas_core::library::Library;
 use gas_core::tags::{TagDeclarations, TagTable};
 use gas_core::world::{Limits, World, WorldConfig};
-use gas_godot::{AbilitySystemComponent, GodotRandom, with_world};
+use gas_godot::{AbilitySystemComponent, engine_stream, with_world};
 use godot::classes::{INode, Node};
 use godot::prelude::*;
 use states_godot::StateTreeRunner;
@@ -64,12 +69,24 @@ fn trading() -> bool {
     std::env::var_os("STATES_CHECK_TRADE").is_some()
 }
 
+fn hunting() -> bool {
+    std::env::var_os("STATES_CHECK_PREY").is_some()
+}
+
+fn asking_alone() -> bool {
+    std::env::var_os("STATES_CHECK_ALONE").is_some()
+}
+
 fn saying() -> bool {
     std::env::var_os("STATES_CHECK_SAID").is_some()
 }
 
 fn calling_back() -> bool {
     std::env::var_os("STATES_CHECK_REENTRY").is_some()
+}
+
+fn casting() -> bool {
+    std::env::var_os("STATES_CHECK_CAST").is_some()
 }
 
 /// The world and the trees, as a game installs them.
@@ -80,10 +97,13 @@ fn install() -> Option<()> {
     if calling_back() {
         return reentry::install(tags);
     }
+    if casting() {
+        return cast::install(tags);
+    }
     let world = World::new(WorldConfig {
         limits: Limits::default(),
         table: TagTable::build(&tags).ok()?,
-        random: Box::new(GodotRandom),
+        random: Box::new(engine_stream()),
     })
     .ok()?;
     if trading() {
@@ -96,6 +116,12 @@ fn install() -> Option<()> {
     }
     if looking() {
         return look::install(world);
+    }
+    if asking_alone() {
+        return alone::install(world);
+    }
+    if hunting() {
+        return prey::install(world);
     }
     let mut library = Library::default();
     written::declare(&mut library, &TagTable::build(&tags).ok()?)?;
@@ -120,6 +146,7 @@ struct StatesCheck {
     base: Base<Node>,
     look: look::Look,
     cost: cost::Cost,
+    alone: alone::Alone,
 }
 
 async fn alone(root: &Gd<Node>) -> bool {
@@ -200,7 +227,7 @@ async fn alone(root: &Gd<Node>) -> bool {
 #[godot_api]
 impl INode for StatesCheck {
     fn ready(&mut self) {
-        if looking() || costing().is_some() {
+        if looking() || costing().is_some() || asking_alone() {
             return;
         }
         let root = self.base().clone().upcast::<Node>();
@@ -211,6 +238,10 @@ impl INode for StatesCheck {
                 said::drive(&root).await
             } else if calling_back() {
                 reentry::drive(&root).await
+            } else if casting() {
+                cast::drive(&root).await
+            } else if hunting() {
+                prey::drive(root.clone()).await
             } else {
                 let first = alone(&root).await;
                 reports::drive(&root).await && first
@@ -223,6 +254,13 @@ impl INode for StatesCheck {
         if let Some(into) = costing() {
             let root = self.base().clone().upcast::<Node>();
             if let Some(held) = self.cost.step(&root, &into) {
+                check("states_passed", held);
+            }
+            return;
+        }
+        if asking_alone() {
+            let root = self.base().clone().upcast::<Node>();
+            if let Some(held) = self.alone.step(&root) {
                 check("states_passed", held);
             }
             return;

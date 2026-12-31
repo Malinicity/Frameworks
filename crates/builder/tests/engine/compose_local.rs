@@ -8,6 +8,9 @@ use builder::{Clip, ComposeError, PropertyValue, Refusal, SceneEdit, Track};
 use std::fs;
 use std::sync::atomic::AtomicBool;
 
+#[path = "compose_detach.rs"]
+mod detach;
+
 #[path = "compose_local_inherited.rs"]
 mod inherited;
 

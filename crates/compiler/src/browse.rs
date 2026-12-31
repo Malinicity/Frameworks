@@ -1,6 +1,7 @@
 //! What a document declares for the game, as one line each: the rows of the
 //! attribute, tag, effect, change, ability and cue tables, for a browser to show.
 
+use crate::abilities::price::by_level;
 use crate::rows::{float, has, table, text, whole};
 use visual::semantic::Symbols;
 
@@ -104,13 +105,26 @@ pub fn browse(symbols: &Symbols) -> Vec<String> {
             "its owner"
         };
         let mut line = ["Ability  ", &row.name, "  ·  applies ", effect, " to ", who].concat();
+        let listed = |field| {
+            let values = by_level(structure, &row.value, field).ok()?;
+            let written: Vec<String> = values.iter().map(|&value| shown(value)).collect();
+            Some(written.join("/"))
+        };
         let cost = text(structure, &row.value, "Cost", "").ok()?;
         if !cost.is_empty() {
-            let amount = float(structure, &row.value, "CostAmount", "").ok()?;
-            line.push_str(&["  ·  costs ", &shown(amount), " ", cost].concat());
+            let levels = listed("CostByLevel")?;
+            if levels.is_empty() {
+                let amount = float(structure, &row.value, "CostAmount", "").ok()?;
+                line.push_str(&["  ·  costs ", &shown(amount), " ", cost].concat());
+            } else {
+                line.push_str(&["  ·  costs ", &levels, " ", cost, " by level"].concat());
+            }
         }
+        let levels = listed("CooldownByLevel")?;
         let cooldown = float(structure, &row.value, "Cooldown", "").ok()?;
-        if cooldown > 0.0 {
+        if !levels.is_empty() {
+            line.push_str(&["  ·  cooldown ", &levels, " s by level"].concat());
+        } else if cooldown > 0.0 {
             line.push_str(&["  ·  cooldown ", &shown(cooldown), " s"].concat());
         }
         if has(structure, "CooldownTurns") {

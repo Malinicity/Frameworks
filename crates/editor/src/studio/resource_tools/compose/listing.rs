@@ -1,7 +1,7 @@
 //! The scenes of a project as the panel composes them, read off the thread of the interface.
 
 use crate::studio::assets;
-use builder::Asset;
+use builder::{Asset, Origin};
 use std::path::Path;
 
 #[derive(Clone, Debug, Default)]
@@ -19,6 +19,24 @@ pub struct Listing {
 impl Listing {
     pub fn scene(&self, path: &str) -> Option<&Asset> {
         self.scenes.iter().find(|held| held.path == path)
+    }
+
+    /// How the node at `path` of the scene at `base` is written: by that scene, or by the one
+    /// it inherits the node from.
+    pub fn origin_in(&self, base: &str, path: &str) -> Origin {
+        let mut base = base;
+        // A scene does not inherit itself, so there are no more steps than scenes.
+        for _ in &self.scenes {
+            let nodes = self.scene(base).into_iter().flat_map(|held| &held.nodes);
+            match { nodes }.find(|node| node.path == path) {
+                Some(node) => match &node.origin {
+                    Origin::Inherited(next) => base = next,
+                    origin => return origin.clone(),
+                },
+                None => break,
+            }
+        }
+        Origin::Here
     }
 
     /// What can be instanced under a node: every scene and every model.

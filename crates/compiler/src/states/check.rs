@@ -1,6 +1,5 @@
 //! What a tree must not be: rules that fire at once and never stop.
 
-use std::collections::BTreeMap;
 use visual::semantic::{
     Check, RulePriority, StateTree, TreePick, TreeScore, TreeState, TreeTask, TreeValue, TreeWhen,
 };
@@ -14,23 +13,6 @@ const PRIORITIES: [RulePriority; 3] = [
 fn child(tree: &StateTree, of: usize) -> Option<usize> {
     let mut states = tree.states.iter();
     states.position(|state| state.parent.map(usize::from) == Some(of))
-}
-
-/// One answer ends every waiting task of a name, so the ones that wait
-/// together are told the same.
-pub(super) fn told(tree: &StateTree) -> Result<(), &'static str> {
-    for leaf in 0..tree.states.len() {
-        let mut said = BTreeMap::new();
-        let way = up(tree, leaf);
-        for task in way.iter().flat_map(|(_, state)| &state.tasks) {
-            if let TreeTask::Game(game) = task
-                && *said.entry(&game.name).or_insert(&game.values) != &game.values
-            {
-                return Err("Two tasks of one name that wait together are told different values.");
-            }
-        }
-    }
-    Ok(())
 }
 
 /// Where entering a state, or following the rules of a leaf, can lead.
@@ -152,7 +134,37 @@ pub(super) fn settles(tree: &StateTree) -> bool {
     !caught.contains(&true)
 }
 
+/// No two watches of one path keep what they see in the same variable: its
+/// seconds would be counted twice.
+pub(super) fn watches(tree: &StateTree) -> Result<(), &'static str> {
+    for leaf in 0..tree.states.len() {
+        let mut kept = std::collections::BTreeSet::new();
+        for (_, state) in up(tree, leaf) {
+            for task in &state.tasks {
+                let TreeTask::Watch(watch) = task else {
+                    continue;
+                };
+                if !watch.kept().all(|(_, at)| kept.insert(at)) {
+                    return Err("Two watches of one path keep what they see in the same variable.");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Every write gives its variable something its kind holds.
+pub(super) fn distances(tree: &StateTree) -> Result<(), &'static str> {
+    let held = |to: u16| tree.variables.get(usize::from(to)).map(|held| &held.start);
+    let lost = tree.variables.iter().any(|variable| {
+        matches!(variable.start, TreeValue::Distance(to) if held(to) != Some(&TreeValue::Place))
+    });
+    if lost {
+        return Err("A distance is to a place that was removed or not chosen.");
+    }
+    Ok(())
+}
+
 pub(super) fn writes(tree: &StateTree) -> Result<(), &'static str> {
     for task in tree.states.iter().flat_map(|state| &state.tasks) {
         let TreeTask::Write {
@@ -174,7 +186,7 @@ pub(super) fn writes(tree: &StateTree) -> Result<(), &'static str> {
             }
             Some(TreeValue::Flag(_) | TreeValue::Whole(_) | TreeValue::Number(_)) => {}
             Some(TreeValue::Attribute(_) | TreeValue::Ratio(..))
-            | Some(TreeValue::Items(_) | TreeValue::Ready(_)) => {
+            | Some(TreeValue::Items(_) | TreeValue::Ready(_) | TreeValue::Distance(_)) => {
                 return Err("A value read from the game cannot be written.");
             }
             Some(TreeValue::Place | TreeValue::Actor) | None => {

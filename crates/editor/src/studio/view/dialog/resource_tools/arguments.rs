@@ -1,11 +1,12 @@
 //! The form of what the chosen tool takes, each parameter with its name and type.
 
 use super::say;
+use crate::dropdown::pick_list;
 use crate::studio::Message;
 use crate::studio::resource_tools::{Form, Msg};
 use crate::theme;
 use compiler::{ParamKind, ToolParam};
-use iced::widget::{checkbox, column, pick_list, scrollable, text, text_input};
+use iced::widget::{checkbox, column, scrollable, text, text_input};
 use iced::{Element, Fill};
 use visual::catalog::Catalog;
 

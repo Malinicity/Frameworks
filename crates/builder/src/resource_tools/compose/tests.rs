@@ -50,10 +50,10 @@ fn a_scene_is_composed_only_in_the_case_the_disk_spells_it() -> Made<()> {
     Ok(())
 }
 
-/// The engine has no class of a library that is not yet installed, so the
-/// refusal says how one gets there.
+/// The engine has no class of a library that was never built, so the refusal
+/// says how one gets there.
 #[test]
-fn a_class_the_engine_has_not_yet_says_to_publish() {
+fn a_class_the_engine_has_not_yet_says_to_build() {
     let refused = Refusal::UnknownClass {
         class: "AbilitySystemComponent".into(),
     };
@@ -61,8 +61,38 @@ fn a_class_the_engine_has_not_yet_says_to_publish() {
     assert_eq!(
         told,
         "No node can be made of AbilitySystemComponent; a class of the game, of Frameworks \
-         or of an extension is there once the project is published"
+         or of an extension is there once the project is built"
     );
+}
+
+/// What a record says the engine made has to be there, whatever the ending of its source: the
+/// same rule a preview goes by.
+#[test]
+fn a_file_whose_import_is_gone_is_refused_whatever_its_ending() -> Made<()> {
+    let (project, _) = folders(
+        "builder-unit-compose-unmade",
+        &[
+            ("m.blend", "BLENDER"),
+            (
+                "m.blend.import",
+                "[remap]\npath=\"res://.godot/imported/m.scn\"\n",
+            ),
+        ],
+    )?;
+    let edits = [instance("res://m.blend")];
+    let request = Composition {
+        root: &project,
+        engine: None,
+        project: &project,
+        scene: "res://top.tscn",
+        edits: &edits,
+    };
+    let path = "res://m.blend".into();
+    assert_eq!(
+        admit(&request, &Scenes::default()),
+        Err(Refusal::NotImported { path })
+    );
+    Ok(())
 }
 
 /// Windows finds a file by any case; an exported game does not.

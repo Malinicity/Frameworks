@@ -9,7 +9,10 @@ use gas_godot::{
     AbilitySystemComponent, CueArgs, CueEffectSet, CueHandler, CueNotify, bind_cue, bind_handler,
     fire_cue, library, pooled_count, unbind_cue, with_world,
 };
-use godot::classes::{Node, PackedScene};
+use godot::classes::{
+    AudioServer, AudioStream, AudioStreamPlayer, AudioStreamPlayer3D, AudioStreamWav, Node, Node3D,
+    PackedScene,
+};
 use godot::global::Error;
 use godot::prelude::*;
 use std::cell::{Cell, RefCell};
@@ -21,6 +24,8 @@ pub(crate) const UNHEARD: &str = "GameplayCue.Unheard";
 pub(crate) const HANDLED: &str = "GameplayCue.Handled";
 /// A scene takes it.
 pub(crate) const STAGED: &str = "GameplayCue.Staged";
+/// An audio bus the probe adds for the sounds of a cue.
+const CUE_BUS: &str = "Cues";
 
 /// What the handler of [`HANDLED`] was told, and what it keeps when asked to.
 #[derive(Default)]
@@ -150,6 +155,48 @@ fn stage(delay: f64) -> bool {
     held
 }
 
+/// Bind a burst of one sound whose set names `bus` and `reach`, or keeps what it was made
+/// with.
+fn voiced(bus: Option<&str>, reach: Option<f64>) -> bool {
+    let sound = AudioStreamWav::new_gd().upcast::<AudioStream>();
+    let mut set = CueEffectSet::new_gd();
+    set.bind_mut().sounds.push(&sound);
+    if let Some(bus) = bus {
+        set.set("bus", &StringName::from(bus).to_variant());
+    }
+    if let Some(reach) = reach {
+        set.set("max_distance", &reach.to_variant());
+    }
+    let mut cue = CueNotify::new_alloc();
+    cue.set("burst", &set.to_variant());
+    let mut scene = PackedScene::new_gd();
+    let held = scene.pack(&cue) == Error::OK && bind_cue(STAGED, &scene);
+    cue.free();
+    held
+}
+
+/// The bus of each sound playing on `target`, and how far one in space carries; they
+/// are stopped.
+fn voices(target: &Gd<Node>) -> Vec<(String, Option<f32>)> {
+    let mut held = Vec::new();
+    for child in target.get_children().iter_shared() {
+        match child.try_cast::<AudioStreamPlayer>() {
+            Ok(mut flat) => {
+                held.push((flat.get_bus().to_string(), None));
+                flat.stop();
+            }
+            Err(child) => {
+                if let Ok(mut spatial) = child.try_cast::<AudioStreamPlayer3D>() {
+                    let reach = spatial.get_max_distance();
+                    held.push((spatial.get_bus().to_string(), Some(reach)));
+                    spatial.stop();
+                }
+            }
+        }
+    }
+    held
+}
+
 fn playing(body: &Gd<Node>) -> Option<Gd<CueNotify>> {
     let children = body.get_children();
     let mut children = children.iter_shared();
@@ -219,6 +266,7 @@ impl GasProbe {
         held &= self.kept_cue_values(hero, [handled, unheard], &counter);
         held &= self.signalled(&cued, hero, unheard);
         unbind_cue(STAGED);
+        held &= self.bused();
         // Left to its delay, which the frames that follow let pass.
         held &= check(
             "a_brief_cue_is_played",
@@ -226,6 +274,52 @@ impl GasProbe {
         );
         self.frames_of_a_cue.handler = Some(counter);
         held
+    }
+
+    /// The sounds of a set play on the bus it names, flat or in space.
+    fn bused(&mut self) -> bool {
+        let mut server = AudioServer::singleton();
+        server.add_bus();
+        let added = server.get_bus_count() - 1;
+        server.set_bus_name(added, CUE_BUS);
+        // Fires a set that names `bus` and `reach` on a new actor and tells how it sounded.
+        let mut sounded = |bus: Option<&str>, reach: Option<f64>, mut body: Gd<Node>| {
+            let component = AbilitySystemComponent::new_alloc();
+            body.add_child(&component);
+            self.base_mut().add_child(&body);
+            let fired = voiced(bus, reach) && fire_cue(&body, STAGED);
+            let heard = voices(&body);
+            unbind_cue(STAGED);
+            body.queue_free();
+            if fired { heard } else { Vec::new() }
+        };
+        let spatial = || Node3D::new_alloc().upcast::<Node>();
+        let flat = sounded(Some(CUE_BUS), Some(30.0), Node::new_alloc());
+        let placed = sounded(Some(CUE_BUS), None, spatial());
+        let plain = sounded(None, None, Node::new_alloc());
+        let unknown = sounded(Some("Nobody"), None, Node::new_alloc());
+        let limited = sounded(None, Some(30.0), spatial());
+        let negative = sounded(None, Some(-1.0), spatial());
+        let on = |bus: &str, reach: Option<f32>| [(bus.to_owned(), reach)];
+        check(
+            "a_cue_sound_plays_on_the_bus_its_set_names",
+            flat == on(CUE_BUS, None),
+        ) & check(
+            "a_cue_sound_in_space_plays_on_its_bus",
+            placed == on(CUE_BUS, Some(0.0)),
+        ) & check(
+            "a_set_that_names_no_bus_plays_on_master",
+            plain == on("Master", None),
+        ) & check(
+            "a_bus_no_layout_holds_plays_on_master",
+            unknown == on("Master", None),
+        ) & check(
+            "a_cue_sound_in_space_carries_as_far_as_its_set_says",
+            limited == on("Master", Some(30.0)),
+        ) & check(
+            "a_reach_that_is_no_distance_sets_no_limit",
+            negative == on("Master", Some(0.0)),
+        )
     }
 
     /// What a receiver keeps is not written again; what nobody keeps is, and

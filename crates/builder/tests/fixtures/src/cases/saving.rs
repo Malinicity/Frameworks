@@ -38,6 +38,10 @@ fn load(slot: &Gd<Object>, path: &str) -> Variant {
     ask(slot, "load", &[text(path)])
 }
 
+fn delete(slot: &Gd<Object>, path: &str) -> Variant {
+    ask(slot, "delete", &[text(path)])
+}
+
 pub(super) fn first() -> Box<dyn Scenario> {
     let Some(slot) = slot() else {
         say(&[text("MISSING Slots")]);
@@ -138,6 +142,7 @@ pub(super) fn first() -> Box<dyn Scenario> {
         text(" "),
         save(&slot, "user://saves/linked/x", 1, "Cid"),
     ]);
+    say(&[text("UNLINKED "), delete(&slot, "user://saves/linked/x")]);
     DirAccess::remove_absolute("user://saves/linked");
     for path in [
         "res://one",
@@ -153,6 +158,17 @@ pub(super) fn first() -> Box<dyn Scenario> {
     ] {
         say(&[text("OUT "), save(&slot, path, 1, "Cid")]);
     }
+    // The current file of `one` is gone and its previous one is not: deleting
+    // takes that too, so nothing comes back.
+    say(&[
+        text("DELETED "),
+        delete(&slot, "user://saves/one"),
+        text(" "),
+        load(&slot, "user://saves/one"),
+        text(" "),
+        delete(&slot, "user://saves/one"),
+    ]);
+    say(&[text("FOLDER "), delete(&slot, "user://saves/folder")]);
     slot.free();
     Box::new(Done)
 }

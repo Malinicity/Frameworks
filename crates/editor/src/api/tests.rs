@@ -10,6 +10,7 @@ use std::fs;
 use visual::document::{DocumentData, DocumentId, GraphId, NamedGraph, encode};
 use visual::graph::GraphData;
 
+mod asset_files;
 mod borrowed;
 mod catalog;
 mod compile;
@@ -24,6 +25,7 @@ mod query;
 mod reach;
 mod scene;
 mod skill;
+mod states;
 mod timelines;
 
 type Outcome = Result<(), Box<dyn Error>>;
@@ -230,6 +232,42 @@ fn a_name_given_twice_among_the_arguments_or_in_a_revision_is_refused() -> Outco
         let code = refused(workspace, request);
         assert_eq!(code.as_deref(), Some("malformed_request"), "{request}");
     }
+    Ok(())
+}
+
+/// `debug_game` is driven as `run_game` is, so that a breakpoint that needs
+/// play can be reached: what is wrong in `input` is said, and `scene` is taken.
+#[test]
+fn debug_game_takes_the_scene_and_the_input_of_run_game() -> Outcome {
+    let scratch = project()?;
+    let permissions = Permissions::of(&[
+        Permission::Read,
+        Permission::Compile,
+        Permission::Execute,
+        Permission::WriteArtifact,
+    ]);
+    let workspace = open(&scratch, permissions)?;
+    let said = |given: &str| {
+        let request = [
+            r#"{"version":1,"id":"1","verb":"debug_game","params":{"seconds":1,"#,
+            r#""breakpoints":[{"path":"rules/door.fwdoc","graph":1,"node":1}],"#,
+            given,
+            "}}",
+        ]
+        .concat();
+        let response = super::answer(&workspace, request.as_bytes());
+        response.write(workspace.limits().response).text
+    };
+    for (given, wrong) in [
+        (r#""input":3"#, "a list of steps"),
+        (r#""input":[{"at":1,"action":"a","x":1}]"#, "at most 64"),
+    ] {
+        let answered = said(given);
+        assert!(answered.contains(wrong), "{answered}");
+    }
+    // Without trust nothing runs, and that, not `scene`, is what is said.
+    let answered = said(r#""scene":"res://play.tscn""#);
+    assert!(!answered.contains("scene"), "{answered}");
     Ok(())
 }
 

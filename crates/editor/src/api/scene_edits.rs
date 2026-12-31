@@ -2,7 +2,7 @@
 
 use super::contract::Refusal;
 use super::params::{Params, wrong};
-use builder::{Clip, Json, Looping, PropertyValue, SceneEdit, Track};
+use builder::{Call, Calls, Clip, Json, Looping, PropertyValue, SceneEdit, Track};
 
 pub(super) fn decimal(name: &str, held: &Json) -> Result<f64, Refusal> {
     let read = match held {
@@ -51,6 +51,7 @@ fn value(held: Json) -> Result<PropertyValue, Refusal> {
             PropertyValue::Float(decimal("value", &held)?)
         }
         "text" => PropertyValue::Text(params.text("value")?),
+        "bus" => PropertyValue::Bus(params.text("value")?),
         "texts" => {
             let held = params.list("value")?;
             let held = held.iter().map(|held| held.text().map(str::to_owned));
@@ -58,6 +59,12 @@ fn value(held: Json) -> Result<PropertyValue, Refusal> {
             PropertyValue::Texts(held.ok_or_else(|| wrong("value", "a list of texts"))?)
         }
         "resource" => PropertyValue::Resource(params.text("value")?),
+        "resources" => {
+            let held = params.list("value")?;
+            let held = held.iter().map(|held| held.text().map(str::to_owned));
+            let held = held.collect::<Option<_>>();
+            PropertyValue::Resources(held.ok_or_else(|| wrong("value", "a list of res:// paths"))?)
+        }
         "new" => PropertyValue::New(params.text("value")?),
         "node" => PropertyValue::Node(params.text("value")?),
         "nodes" => {
@@ -73,8 +80,8 @@ fn value(held: Json) -> Result<PropertyValue, Refusal> {
         }
         "nothing" => PropertyValue::Nothing,
         _ => {
-            let kinds =
-                "bool, int, float, text, texts, numbers, resource, new, node, nodes or nothing";
+            let kinds = "bool, int, float, text, bus, texts, numbers, resource, resources, new, \
+                         node, nodes or nothing";
             return Err(wrong("type", kinds));
         }
     };
@@ -118,31 +125,51 @@ fn outline(params: &mut Params) -> Result<Option<Vec<[f64; 2]>>, Refusal> {
 fn clip(params: &mut Params) -> Result<Clip, Refusal> {
     let player = params.text("node")?;
     let name = params.text("clip")?;
-    let length = params.given("length")?;
-    let length = decimal("length", &length)?;
+    let keep = params.flag("keep")?.is_some_and(|held| held);
+    // A clip that is kept holds its length; a new one needs it said.
+    let length = match params.take("length") {
+        Some(held) => Some(decimal("length", &held)?),
+        None if keep => None,
+        None => Some(decimal("length", &params.given("length")?)?),
+    };
     let looping = match params.take("loop") {
-        None => Looping::Once,
-        Some(held) => match held.text() {
+        None => None,
+        Some(held) => Some(match held.text() {
             Some("none") => Looping::Once,
             Some("linear") => Looping::Linear,
             Some("pingpong") => Looping::PingPong,
             _ => return Err(wrong("loop", "none, linear or pingpong")),
-        },
+        }),
     };
-    let tracks = params.list("tracks")?.into_iter().map(track);
-    Ok(Clip {
+    let mut clip = Clip {
         player,
         name,
         length,
         looping,
-        tracks: tracks.collect::<Result<_, _>>()?,
-    })
+        tracks: Vec::new(),
+        calls: Vec::new(),
+        keep,
+    };
+    for held in params.list("tracks")? {
+        track(held, &mut clip)?;
+    }
+    Ok(clip)
 }
 
-/// `{node, bone?, property, keys}`, each key `[time, {type, value}]`.
-fn track(held: Json) -> Result<Track, Refusal> {
+/// `{node, bone?, property, keys}`, each key `[time, {type, value}]`, or `{node, calls}`, each
+/// call `[time, method, [{type, value}]]`.
+fn track(held: Json, clip: &mut Clip) -> Result<(), Refusal> {
     let mut params = Params::within("tracks", held)?;
     let node = params.text("node")?;
+    if let Some(held) = params.take("calls") {
+        params.end()?;
+        let Json::List(held) = held else {
+            return Err(wrong("calls", "a list of [time, method, [{type, value}]]"));
+        };
+        let calls = held.into_iter().map(call).collect::<Result<_, _>>()?;
+        clip.calls.push(Calls { node, calls });
+        return Ok(());
+    }
     let bone = match params.take("bone") {
         None => None,
         Some(Json::Text(held)) => Some(held),
@@ -152,11 +179,32 @@ fn track(held: Json) -> Result<Track, Refusal> {
     let keys = params.list("keys")?.into_iter().map(key);
     let keys = keys.collect::<Result<_, _>>()?;
     params.end()?;
-    Ok(Track {
+    clip.tracks.push(Track {
         node,
         bone,
         property,
         keys,
+    });
+    Ok(())
+}
+
+/// The arguments of a call that takes none may be left out.
+fn call(held: Json) -> Result<Call, Refusal> {
+    let shape = || wrong("calls", "a list of [time, method, [{type, value}]]");
+    let Json::List(mut held) = held else {
+        return Err(shape());
+    };
+    if held.len() == 2 {
+        held.push(Json::List(Vec::new()));
+    }
+    let [time, method, arguments] = <[Json; 3]>::try_from(held).map_err(|_| shape())?;
+    let (Json::Text(method), Json::List(arguments)) = (method, arguments) else {
+        return Err(shape());
+    };
+    Ok(Call {
+        time: decimal("calls", &time)?,
+        method,
+        arguments: arguments.into_iter().map(value).collect::<Result<_, _>>()?,
     })
 }
 
@@ -239,6 +287,7 @@ fn edit(held: Json) -> Result<SceneEdit, Refusal> {
         "make_local" => SceneEdit::MakeLocal {
             node: params.text("node")?,
         },
+        "clear_inheritance" => SceneEdit::ClearInheritance,
         "copy_animations" => SceneEdit::CopyAnimations {
             from: params.text("from")?,
             node: params.text("node")?,
@@ -270,7 +319,38 @@ pub(super) fn read(held: Vec<Json>) -> Result<Vec<SceneEdit>, Refusal> {
 #[cfg(test)]
 mod tests {
     use super::read;
-    use builder::{SceneEdit, parse_json};
+    use builder::{PropertyValue, SceneEdit, parse_json};
+
+    #[test]
+    fn a_bus_and_a_list_of_resources_are_read_as_values() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let asked = [
+            r#"{"op":"set_property","node":"Step","property":"bus",
+                "value":{"type":"bus","value":"Music"}}"#,
+            r#"{"op":"set_property","node":"Hero","property":"burst:sounds",
+                "value":{"type":"resources","value":["res://cut.ogg","res://chop.ogg"]}}"#,
+        ];
+        let asked = asked.iter().filter_map(|held| parse_json(held)).collect();
+        let edits = read(asked).map_err(|_| "refused")?;
+        let values: Vec<_> = edits
+            .iter()
+            .filter_map(|held| match held {
+                SceneEdit::Set { value, .. } => Some(value),
+                _ => None,
+            })
+            .collect();
+        let sounds = vec!["res://cut.ogg".into(), "res://chop.ogg".into()];
+        let wanted = [
+            &PropertyValue::Bus("Music".into()),
+            &PropertyValue::Resources(sounds),
+        ];
+        assert_eq!(values, wanted);
+        let asked = r#"{"op":"set_property","node":"Hero","property":"burst:sounds",
+            "value":{"type":"resources","value":[1]}}"#;
+        let asked = parse_json(asked).ok_or("not JSON")?;
+        assert!(read(vec![asked]).is_err());
+        Ok(())
+    }
 
     #[test]
     fn a_clip_of_keys_is_read_as_one_edit() -> Result<(), Box<dyn std::error::Error>> {
@@ -295,6 +375,36 @@ mod tests {
             .collect();
         assert_eq!(bones, [None, Some("Hips")]);
         assert_eq!(clip.tracks.first().map(|held| held.keys.len()), Some(2));
+        assert_eq!((clip.keep, clip.length), (false, Some(1.2)));
+        Ok(())
+    }
+
+    #[test]
+    fn calls_added_to_a_kept_clip_are_read() -> Result<(), Box<dyn std::error::Error>> {
+        let asked = r#"{"op":"key_animation","node":"AnimationPlayer","clip":"attack","keep":true,
+            "tracks":[{"node":"Hitbox","calls":[[0.4,"strike",[{"type":"int","value":1}]],
+            [0.6,"rest"]]}]}"#;
+        let asked = parse_json(asked).ok_or("not JSON")?;
+        let edits = read(vec![asked]).map_err(|_| "refused")?;
+        let [SceneEdit::Key(clip)] = edits.as_slice() else {
+            return Err("not a clip".into());
+        };
+        assert_eq!(
+            (clip.keep, clip.length, clip.looping, clip.tracks.len()),
+            (true, None, None, 0)
+        );
+        let calls = clip.calls.first().ok_or("no calls")?;
+        assert_eq!(calls.node, "Hitbox");
+        let held: Vec<_> = calls
+            .calls
+            .iter()
+            .map(|call| (call.time, call.method.as_str(), call.arguments.len()))
+            .collect();
+        assert_eq!(held, [(0.4, "strike", 1), (0.6, "rest", 0)]);
+        // A new clip is not made without its length.
+        let asked = r#"{"op":"key_animation","node":"A","clip":"attack","tracks":[]}"#;
+        let asked = parse_json(asked).ok_or("not JSON")?;
+        assert!(read(vec![asked]).is_err());
         Ok(())
     }
 }

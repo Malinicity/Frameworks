@@ -10,6 +10,7 @@ use visual::graph::GraphError;
 fn a_query_is_edited_from_its_panel_and_run_by_a_state() -> Result<(), GraphError> {
     use super::super::{QueryMsg, TreeMsg};
     use visual::semantic::{Measure, QueryField, QueryGenerator, QueryPick, TestPart, TreeTask};
+
     let mut studio = Studio::new()?;
     studio.workspace.create()?;
     drop(studio.update(Message::Declare(Act::Create(NewSymbol::Query))));
@@ -56,6 +57,18 @@ fn a_query_is_edited_from_its_panel_and_run_by_a_state() -> Result<(), GraphErro
     drop(studio.update(Message::Declare(Act::Create(NewSymbol::StateTree))));
     tree(&mut studio, TreeMsg::AddTask("query"));
     tree(&mut studio, TreeMsg::Query(0, query));
+    assert_eq!(
+        state(&studio, 0)?.tasks,
+        [TreeTask::Query(Some(query), None)]
+    );
+    // Asking again is a choice of the same task, and picking its query keeps it.
+    tree(&mut studio, TreeMsg::PickWatching(0, true));
+    tree(&mut studio, TreeMsg::Query(0, query));
+    assert!(matches!(
+        state(&studio, 0)?.tasks.as_slice(),
+        [TreeTask::Watch(watch)] if watch.query == Some(query) && watch.seen.is_none()
+    ));
+    tree(&mut studio, TreeMsg::PickWatching(0, false));
     assert_eq!(
         state(&studio, 0)?.tasks,
         [TreeTask::Query(Some(query), None)]

@@ -13,7 +13,7 @@ use compiler::{Generated, Input, compile};
 use slash::Body;
 use support::{Fixture, Made, Outcome};
 use visual::authoring::Authoring;
-use visual::graph::{AbilityEvent, AbilityNode, DataType, Float, Kind, Literal, Pin};
+use visual::graph::{AbilityEvent, AbilityNode, DataType, Float, Flow, Kind, Literal, Pin};
 
 fn written<'g>(generated: &'g Generated, path: &str) -> Made<&'g str> {
     let found = generated.files.iter().find(|file| file.path == path);
@@ -324,6 +324,87 @@ fn a_name_of_the_rules_is_an_index_and_no_text_in_what_is_written() -> Outcome {
         let functions = written(&generated, "src/functions.rs")?;
         assert!(!functions.contains("String"), "{functions}");
     }
+    Ok(())
+}
+
+#[test]
+fn every_branch_of_a_sequence_after_a_wait_is_written() -> Outcome {
+    let mut fixture = Fixture::new(0x5AE)?;
+    let (_, body) = slash::class(&mut fixture, "Turns")?;
+    let graph = body.graph;
+    let mut held = Body {
+        fixture: &mut fixture,
+        graph,
+    };
+    let activated = held.node(AbilityNode::On(AbilityEvent::Activated))?;
+    let cue = [Literal::Text("Cue.Guard".into())];
+    let add = held.with(AbilityNode::AddCue, &cue)?;
+    let remove = held.with(AbilityNode::RemoveCue, &cue)?;
+    let delay = held.fixture.place_in(graph, Kind::Delay)?;
+    let turns = held
+        .fixture
+        .place_in(graph, Kind::Flow(Flow::Sequence(3)))?;
+    let gate = held.fixture.place_in(graph, Kind::Flow(Flow::Gate(true)))?;
+    held.wire((activated, Pin::Next), (delay, Pin::Enter))?;
+    held.wire((delay, Pin::Completed), (turns, Pin::Enter))?;
+    held.wire((turns, Pin::Slot(0)), (gate, Pin::Close))?;
+    held.wire((turns, Pin::Slot(1)), (add, Pin::Enter))?;
+    held.wire((turns, Pin::Slot(2)), (remove, Pin::Enter))?;
+    let authoring = slash::tables(&fixture.authoring, "Turns", &[])?;
+    let generated = built(&authoring)??;
+    let functions = written(&generated, "src/functions.rs")?;
+    for said in ["::add_cue(", "::remove_cue("] {
+        assert!(functions.contains(said), "{said}: {functions}");
+    }
+    Ok(())
+}
+
+/// The body of the function whose name ends in `end`.
+fn body<'t>(functions: &'t str, end: &str) -> Made<&'t str> {
+    let mut all = functions.split("pub fn ");
+    let found = all.find(|held| {
+        held.split('(')
+            .next()
+            .is_some_and(|name| name.ends_with(end))
+    });
+    Ok(found.ok_or("no such function")?)
+}
+
+#[test]
+fn an_output_that_waits_does_not_hold_the_next_one_back() -> Outcome {
+    let mut fixture = Fixture::new(0x5AF)?;
+    let (_, class) = slash::class(&mut fixture, "Both")?;
+    let graph = class.graph;
+    let mut held = Body {
+        fixture: &mut fixture,
+        graph,
+    };
+    let activated = held.node(AbilityNode::On(AbilityEvent::Activated))?;
+    let cue = [Literal::Text("Cue.Guard".into())];
+    let add = held.with(AbilityNode::AddCue, &cue)?;
+    let remove = held.with(AbilityNode::RemoveCue, &cue)?;
+    let ask = [
+        Literal::Text("Event.Strike".into()),
+        Literal::Boolean(false),
+    ];
+    let wait = held.with(AbilityNode::WaitEvent, &ask)?;
+    let turns = held
+        .fixture
+        .place_in(graph, Kind::Flow(Flow::Sequence(2)))?;
+    held.wire((activated, Pin::Next), (turns, Pin::Enter))?;
+    held.wire((turns, Pin::Slot(0)), (wait, Pin::Enter))?;
+    held.wire((wait, Pin::Completed), (add, Pin::Enter))?;
+    held.wire((turns, Pin::Slot(1)), (remove, Pin::Enter))?;
+    let authoring = slash::tables(&fixture.authoring, "Both", &[])?;
+    let generated = built(&authoring)??;
+    let functions = written(&generated, "src/functions.rs")?;
+    let begun = body(functions, "_h0")?;
+    for said in ["::wait(", "::remove_cue("] {
+        assert!(begun.contains(said), "{said}: {functions}");
+    }
+    let woken = body(functions, "_h0_r1")?;
+    assert!(woken.contains("::add_cue("), "{functions}");
+    assert!(!woken.contains("::remove_cue("), "{functions}");
     Ok(())
 }
 

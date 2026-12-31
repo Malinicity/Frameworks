@@ -90,6 +90,7 @@ fn editor<'a>(state: &State, property: &Property) -> Element<'a, Message> {
         ValueKind::Nodes(_) => Some("Node paths from the root, apart by commas"),
         ValueKind::Numbers(_) | ValueKind::Packed(_) => Some("Numbers apart by commas"),
         ValueKind::Resource(_) => Some("Path such as res://icon.png"),
+        ValueKind::Resources(_) => Some("Paths such as res://step.ogg, apart by commas"),
         ValueKind::Bool | ValueKind::Node(_) | ValueKind::Other => None,
     };
     if let Some(label) = typing {

@@ -195,11 +195,13 @@ impl Studio {
             Msg::Query(at, query) => {
                 self.alter_state("Query chosen", |state| {
                     let held = state.tasks.get_mut(at).ok_or(NO_PART)?;
-                    let into = match held {
-                        TreeTask::Query(_, into) => *into,
-                        _ => None,
-                    };
-                    *held = TreeTask::Query(Some(query), into);
+                    match held {
+                        TreeTask::Watch(watch) => watch.query = Some(query),
+                        TreeTask::Query(_, into) => {
+                            *held = TreeTask::Query(Some(query), *into);
+                        }
+                        _ => *held = TreeTask::Query(Some(query), None),
+                    }
                     Ok(())
                 });
             }
@@ -321,6 +323,13 @@ impl Studio {
             }
             Msg::PickInto(at, variable) => {
                 self.alter_state("Task changed", |state| state.pick_into(at, variable));
+            }
+            Msg::PickWatching(at, again) => {
+                self.alter_state("Task changed", |state| state.pick_watching(at, again));
+            }
+            Msg::PickWatched(at, part, variable) => {
+                let pick = |state: &mut TreeState| state.pick_watched(at, part, variable);
+                self.alter_state("Task changed", pick);
             }
             Msg::PickChildren(pick) => {
                 self.alter_state("State changed", |state| {

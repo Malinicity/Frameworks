@@ -9,8 +9,9 @@ use visual::graph::{DataType, Kind, Literal, Pin, Refer, SymbolId};
 use visual::semantic::{Holding, NativeSort};
 
 /// A function that stores what a weak variable names in an object variable,
-/// stores it back, and answers whether the weak one is still valid.
-fn used(fixture: &mut Fixture, class: SymbolId) -> Outcome {
+/// stores it back, and answers whether the weak one is still valid. The builder
+/// tests build what it emits.
+pub(super) fn used(fixture: &mut Fixture, class: SymbolId) -> Outcome {
     let answer = port("alive", Literal::Boolean(false));
     let mut look = fixture.function("look", Vec::new(), Vec::from([answer]))?;
     let kept = fixture.variable(look.id, "kept", DataType::Weak(class))?;
@@ -56,8 +57,8 @@ fn a_weak_variable_is_read_written_and_asked_about() -> Outcome {
     Ok(())
 }
 
-#[test]
-fn a_weak_variable_of_a_counted_class_is_found_without_faulting() -> Outcome {
+/// An engine class that is counted, taken into the document from its catalog.
+pub(super) fn counted(fixture: &mut Fixture) -> Made<(Catalog, SymbolId)> {
     let owner = Owner {
         name: "Curve".into(),
         sort: NativeSort::Class,
@@ -71,9 +72,15 @@ fn a_weak_variable_of_a_counted_class_is_found_without_faulting() -> Outcome {
     };
     let catalog = Catalog::new("4.8", Vec::from([owner]), Vec::new());
     let catalog = catalog.ok_or("the catalog is not well formed")?;
-    let mut fixture = Fixture::new(92)?;
     let offer = catalog.offer_class("Curve").ok_or("it cannot be used")?;
     let curve = fixture.declare(&Refactor::Take(Box::new(offer)))?;
+    Ok((catalog, curve))
+}
+
+#[test]
+fn a_weak_variable_of_a_counted_class_is_found_without_faulting() -> Outcome {
+    let mut fixture = Fixture::new(92)?;
+    let (catalog, curve) = counted(&mut fixture)?;
     used(&mut fixture, curve)?;
     let source = source(&fixture, Some(&catalog))?;
     assert!(source.contains("support::Held::found("), "{source}");

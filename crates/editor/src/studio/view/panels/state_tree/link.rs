@@ -3,10 +3,11 @@
 
 use super::variables::{offered, variable_picker};
 use super::{Named, say};
+use crate::dropdown::pick_list;
 use crate::studio::contents::TreeMsg;
 use crate::studio::{Message, Studio};
 use iced::Element;
-use iced::widget::{pick_list, row};
+use iced::widget::row;
 use visual::graph::SymbolId;
 use visual::semantic::{StateTree, TreeState};
 

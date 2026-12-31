@@ -126,6 +126,7 @@ fn nothing_is_written_before_create_and_one_publication_opens_trusted() -> Test 
         let symbols = document.authoring().symbols();
         let held = symbols.natives.iter().any(|held| &*held.name == base);
         assert!(held);
+        assert_eq!(symbols.settings.library.as_deref(), Some("Main"));
         let entry = studio.session().graph().nodes().next().ok_or("no node")?;
         assert!(matches!(entry.kind(), Kind::Entry(_)), "the body is shown");
     }

@@ -16,6 +16,20 @@ fn shapes(name: &str) -> Made<Game> {
 }
 
 #[test]
+fn what_a_resource_of_a_resource_holds_is_listed_too() -> Outcome {
+    let game = prepared("compose-nested-resource")?;
+    let block = "[gd_scene format=3]\n\n[sub_resource type=\"StandardMaterial3D\" id=\"paint\"]\nalbedo_color = Color(1, 0, 0, 1)\n\n[sub_resource type=\"BoxMesh\" id=\"box\"]\nmaterial = SubResource(\"paint\")\n\n[node name=\"Stage\" type=\"Node3D\"]\n\n[node name=\"Block\" type=\"MeshInstance3D\" parent=\".\"]\nmesh = SubResource(\"box\")\n";
+    fs::write(game.project.join("block.tscn"), block)?;
+    let read = game.inspect("res://block.tscn", &[], "Block")?;
+    let (value, inherited, overridden) = held(&read, "mesh:material:albedo_color")?;
+    assert_eq!(
+        (value, inherited, overridden),
+        ("Color(1, 0, 0, 1)", "Color(1, 1, 1, 1)", true)
+    );
+    Ok(())
+}
+
+#[test]
 fn packed_arrays_take_a_flat_list_of_numbers() -> Outcome {
     let game = shapes("compose-packed")?;
     let stage = "res://stage.tscn";

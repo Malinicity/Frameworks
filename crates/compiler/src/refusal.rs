@@ -28,6 +28,9 @@ pub enum Unsupported {
     Placeholder,
     /// A wait outside an event graph, or one the compiler cannot place.
     Wait,
+    /// A wait of an ability in a Sequence output of a function that waits,
+    /// with outputs after it.
+    TurnInFunction,
     /// A class that inherits from itself across documents.
     Inheritance,
     /// A variable of the document itself, which has no instance to live in.
@@ -68,6 +71,8 @@ pub enum Unsupported {
     TurnedOff,
     /// A timeline of a class that is not a node.
     TimelineOutsideNode,
+    /// A function only the engine could reach, with more inputs than it carries.
+    EngineInputs,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -141,6 +146,7 @@ impl Reason {
             Self::Unsupported(Unsupported::ValuelessConstant) => "FC0005",
             Self::Unsupported(Unsupported::Placeholder) => "FC0006",
             Self::Unsupported(Unsupported::Wait) => "FC0007",
+            Self::Unsupported(Unsupported::TurnInFunction) => "FC0040",
             Self::Unsupported(Unsupported::Inheritance) => "FC0010",
             Self::Unsupported(Unsupported::DocumentState) => "FC0011",
             Self::Unsupported(Unsupported::DocumentSignal) => "FC0012",
@@ -175,6 +181,7 @@ impl Reason {
             Self::Animation { .. } => "FC0036",
             Self::Unsupported(Unsupported::TimelineOutsideNode) => "FC0037",
             Self::Ability(_) => "FC0038",
+            Self::Unsupported(Unsupported::EngineInputs) => "FC0039",
             Self::Internal(_) => "FC0099",
         }
     }
@@ -216,6 +223,9 @@ impl Reason {
                 "A placeholder cannot be compiled. Replace it with a declared function or macro."
             }
             Self::Unsupported(Unsupported::Wait) => "This wait cannot be placed in compiled code.",
+            Self::Unsupported(Unsupported::TurnInFunction) => {
+                "This wait would hold back the next Sequence output of a function that waits. Put the Sequence in the event graph, or the wait in its last output."
+            }
             Self::Unsupported(Unsupported::Inheritance) => {
                 "This class inherits from itself through other documents. Change the base of one of them."
             }
@@ -263,6 +273,9 @@ impl Reason {
             }
             Self::Unsupported(Unsupported::TimelineOutsideNode) => {
                 "A timeline needs a class that is a node: only a node sees time pass."
+            }
+            Self::Unsupported(Unsupported::EngineInputs) => {
+                "A function that other games ask for, or that a Callable names, takes at most 14 values: the engine carries no more. Give it fewer inputs."
             }
             Self::Unsupported(Unsupported::Reentry) => Code::Reentry.message(),
             Self::Unsupported(Unsupported::OutsideLoop) => Code::OutsideLoop.message(),
@@ -365,9 +378,10 @@ impl std::fmt::Display for Refusal {
             formatter.write_str(" at beat ")?;
             std::fmt::Display::fmt(&beat, formatter)?;
         }
+        // Counted from one, as rows are.
         if let Reason::StateContent { state, .. } = self.reason {
             formatter.write_str(" at state ")?;
-            std::fmt::Display::fmt(&state, formatter)?;
+            std::fmt::Display::fmt(&state.saturating_add(1), formatter)?;
         }
         if let Reason::Widget { node, .. } = self.reason {
             formatter.write_str(" at control ")?;

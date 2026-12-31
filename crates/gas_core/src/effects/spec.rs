@@ -159,6 +159,11 @@ impl EffectSpec {
             for &capture in execution.required_captures() {
                 need(capture);
             }
+            for modifier in execution.scoped_modifiers() {
+                if let Some(magnitude) = &modifier.magnitude {
+                    magnitude.required_captures(&mut need);
+                }
+            }
         }
         for modifier in &definition.modifiers {
             modifier.magnitude.required_captures(&mut need);

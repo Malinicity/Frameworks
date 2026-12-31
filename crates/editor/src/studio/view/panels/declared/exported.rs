@@ -2,10 +2,11 @@
 
 use super::forms::{Choice, chooser};
 use super::{act, field, labelled, muted, section, wide};
+use crate::dropdown::pick_list;
 use crate::studio::declare::{Act, Change, Part, text_of};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
-use iced::widget::{checkbox, column, pick_list, text_input};
+use iced::widget::{checkbox, column, text_input};
 use iced::{Element, Fill};
 use visual::authoring::Authoring;
 use visual::semantic::{Accessors, Exported, Hint, Scope, Variable};

@@ -106,6 +106,8 @@ pub enum StructureError {
     RowNamed,
     /// A cell of a query or a state tree reads what would be taken out.
     CellNamed,
+    /// A rename would give a row that a cell reads a name no cell can say.
+    CellUnsaid,
     /// A graph reads a name from where a rename cannot rewrite it.
     RenameUnfollowed,
     Unavailable,
@@ -163,6 +165,9 @@ impl StructureError {
             }
             Self::CellNamed => {
                 "A query or a state tree reads a table, row or column that would be taken out. Change its cell first."
+            }
+            Self::CellUnsaid => {
+                "A query or a state tree reads this by name, and its cell cannot hold a space, a dot, a quote or @. Use another name, or change the cell first."
             }
             Self::RenameUnfollowed => {
                 "A graph takes the old name from a node or a variable that other things read too, so it was not renamed. Write the name on the ability node first."

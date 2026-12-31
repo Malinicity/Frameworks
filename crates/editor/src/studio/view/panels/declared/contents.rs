@@ -2,13 +2,14 @@
 //! timeline. Rows and keys have panels of their own.
 
 use super::{act, field, muted, section, types, wide};
+use crate::dropdown::pick_list;
 use crate::studio::contents::{Msg, RowMsg, RowPart};
 use crate::studio::declare::Act;
 use crate::studio::view::action;
 use crate::studio::{DockTab, Message, Studio};
 use crate::theme;
 use crate::uniform::uniform;
-use iced::widget::{checkbox, column, pick_list, text, text_input};
+use iced::widget::{checkbox, column, text, text_input};
 use iced::{Element, Fill};
 use visual::graph::{Kind, Literal, SymbolId};
 use visual::semantic::{Content, Held, Port, Row, Symbols, Table, Timeline};

@@ -56,7 +56,7 @@ pub use tree::{
     VariablePart, WHENS, Weight,
 };
 pub use tree::{Amount, Compare, MAX_STATE_COMPARES, TreeCompare};
-pub use tree::{GameTask, MAX_TASK_VALUES};
+pub use tree::{GameTask, MAX_TASK_VALUES, Watch, WatchPart};
 
 use super::Source;
 use crate::graph::{DataType, Literal, SymbolId};

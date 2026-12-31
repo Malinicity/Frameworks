@@ -59,7 +59,12 @@ fn the_row_of_a_menu_under_the_pointer_stands_out_from_the_menu() {
         assert!(ratio(c.hover, c.raised) >= 1.3);
         assert!(ratio(c.text, c.hover) >= 4.5);
         assert!(ratio(c.muted, c.hover) >= 4.5);
+        assert!(c.hover.r > c.hover.g && c.hover.g > c.hover.b, "not amber");
     }
+    // A title of the menu bar and a row of a menu say it alike.
+    let amber = Some(super::colors().hover.into());
+    assert_eq!(super::menu_row(&theme, Status::Hovered).background, amber);
+    assert_eq!(super::flat(&theme, Status::Hovered).background, amber);
 }
 
 /// The interface is graphite and what is chosen is amber, softer in the

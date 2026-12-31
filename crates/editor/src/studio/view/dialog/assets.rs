@@ -1,8 +1,11 @@
 //! Choosing a scene, a node of it or a resource of the project.
 
+mod removing;
+
 use super::{LIST_HEIGHT, NARROW, answers, card, closes, message_text, primary, secondary};
 use crate::access::button;
 use crate::studio::Message;
+use crate::studio::assets::removing::Step;
 use crate::studio::assets::{Form, Msg, Sort};
 use crate::theme;
 use builder::{Asset, SceneNode};
@@ -111,6 +114,9 @@ fn listed(form: &Form) -> Element<'_, Message> {
 }
 
 pub(super) fn assets(form: &Form) -> Element<'_, Message> {
+    if let Some(held) = &form.removing {
+        return removing::removing(form, held);
+    }
     let filter = text_input("Filter by name or class", &form.filter)
         .size(13)
         .padding(8)
@@ -147,6 +153,8 @@ pub(super) fn assets(form: &Form) -> Element<'_, Message> {
             secondary("New class for its root", Some(say(Msg::Derive(at)))),
         ]);
     }
+    let delete = Some(say(Msg::Removing(Step::Open)));
+    bar.answers.push(secondary("Delete files…", delete));
     bar.answers.push(secondary("Close", closes()));
     card(title, closes(), body, bar, NARROW)
 }

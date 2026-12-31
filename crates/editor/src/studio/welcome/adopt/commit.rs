@@ -180,12 +180,11 @@ fn first_document(
     options: Options,
     catalog: Option<&Catalog>,
 ) -> Result<Vec<u8>, &'static str> {
-    let classes: Vec<Class<'_>> = plan.classes().iter().map(|made| made.class()).collect();
-    let built = match catalog.filter(|_| options.skeletons && !classes.is_empty()) {
-        Some(catalog) => document::build(catalog, &classes),
-        None => document::empty(),
-    };
-    Ok(built?.bytes)
+    let asked = options.skeletons && catalog.is_some();
+    let classes = plan.classes().iter().filter(|_| asked);
+    let classes: Vec<Class<'_>> = classes.map(|made| made.class()).collect();
+    let built = document::build(catalog, Path::new(DOCUMENT), &classes)?;
+    Ok(built.bytes)
 }
 
 /// Adopt what was confirmed, if it is still what is there.

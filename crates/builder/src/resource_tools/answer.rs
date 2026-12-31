@@ -149,12 +149,21 @@ fn unnamed(
 
 /// A list the answer must have, however empty.
 pub(super) fn list<'a>(held: &'a Json, key: &str) -> Result<&'a [Json], StoreError> {
+    list_within(held, key, ROWS)
+}
+
+/// The same, of at most `most` rows.
+pub(super) fn list_within<'a>(
+    held: &'a Json,
+    key: &str,
+    most: usize,
+) -> Result<&'a [Json], StoreError> {
     let Some(Json::List(rows)) = held.get(key) else {
         return Err(StoreError::Refused(
             "the answer of the tool is not well formed",
         ));
     };
-    if rows.len() > ROWS {
+    if rows.len() > most {
         return Err(StoreError::Refused(
             "the tool proposes more rows than are shown",
         ));

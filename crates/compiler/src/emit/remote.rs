@@ -26,11 +26,12 @@ pub(super) fn attribute(remote: &Remote) -> String {
     ["#[rpc(", &words.join(", "), ")]"].concat()
 }
 
-/// A call of `function` with `args` once its check lets it in.
+/// A call of `function`, on the object `before` its `values`, once its check
+/// lets it in.
 pub(super) fn guarded(
     (program, names): (&Program, &Names<'_>),
     function: &Function,
-    (args, site): (&[String], &str),
+    (before, values, site): (&[String], &[String], &str),
 ) -> Result<String, Refusal> {
     let check = function.remote.and_then(|(_, check)| check);
     let mut checks = program.functions.iter().filter(|held| {
@@ -38,30 +39,29 @@ pub(super) fn guarded(
     });
     let check = checks.next();
     let check = check.ok_or(Refusal::internal("a check that is gone"))?;
-    // The first argument is two: the object and how it is referred to.
-    let places: Vec<String> = (0..=args.len())
+    let given: Vec<&str> = before.iter().chain(values).map(String::as_str).collect();
+    let places: Vec<String> = (0..given.len())
         .map(|at| ["given.", &at.to_string()].concat())
         .collect();
-    let copies: Vec<String> = places
+    let (object, rest) = places.split_at(before.len().min(places.len()));
+    let copies: Vec<String> = rest
         .iter()
-        .enumerate()
-        .map(|(at, place)| match at {
-            0 => place.clone(),
-            _ => [place, ".clone()"].concat(),
-        })
+        .map(|place| [place, ".clone()"].concat())
         .collect();
+    let checked = super::packed::arguments(program, check, object.to_vec(), copies);
+    let passed = super::packed::arguments(program, function, object.to_vec(), rest.to_vec());
     let name = ident(&function.name);
     Ok([
         "{ let given = (",
-        &args.join(", "),
+        &given.join(", "),
         ",); if functions::",
         &names.of(check),
         "(",
-        &copies.join(", "),
+        &checked,
         ")? { functions::",
         &names.of(function),
         "(",
-        &places.join(", "),
+        &passed,
         ") } else { support::turn_away(&given.1, \"",
         &name,
         "\", ",

@@ -2,11 +2,13 @@
 //! the engine holds it.
 
 use super::super::super::super::dict::{number, text as word};
+use super::super::super::buses;
 use super::super::act::{find, text};
 use super::super::refuse;
 use super::super::{Scene, Stop};
 use super::texts::{self, Texts};
-use godot::classes::{ClassDb, Node, Object, Resource, ResourceLoader};
+use super::{given, lists};
+use godot::classes::{ClassDb, Node, Object, Resource};
 use godot::prelude::*;
 use godot::register::info::{PropertyHint, PropertyUsageFlags};
 
@@ -29,6 +31,8 @@ pub(super) enum Kind {
     Node(Vec<String>),
     /// A resource of one of these classes, and of none named after a `-`.
     Resource(Vec<String>),
+    /// A list of resources of one of these classes.
+    Resources(Vec<String>),
     Other,
 }
 
@@ -46,8 +50,25 @@ impl Kind {
             Self::Path(_) | Self::Node(_) => "node",
             Self::Paths(_) => "nodes",
             Self::Resource(_) => "resource",
+            Self::Resources(_) => "resources",
             Self::Other => "other",
         }
+    }
+
+    /// The kind a parameter of no declared type takes: the plain one a value says it is.
+    pub(super) fn said(word: &str) -> Self {
+        let plain = [
+            Self::Bool,
+            Self::Int,
+            Self::Float,
+            Self::Text(VariantType::STRING),
+        ];
+        for kind in plain {
+            if kind.word() == word {
+                return kind;
+            }
+        }
+        Self::Other
     }
 }
 
@@ -84,7 +105,7 @@ fn hinted(item: &VarDictionary, hint: PropertyHint) -> bool {
     number(item, "hint") == i64::from(hint.ord())
 }
 
-fn listed(text: &str) -> Vec<String> {
+pub(super) fn listed(text: &str) -> Vec<String> {
     let parts = text.split(',').map(str::trim);
     parts
         .filter(|held| !held.is_empty())
@@ -119,6 +140,9 @@ pub(super) fn kind(item: &VarDictionary) -> Kind {
     }
     if let Some(classes) = texts::paths(item) {
         return Kind::Paths(classes);
+    }
+    if let Some(classes) = lists::declared_as(item) {
+        return Kind::Resources(classes);
     }
     if is(ty, VariantType::NODE_PATH) {
         let classes = if hinted(item, PropertyHint::NODE_PATH_VALID_TYPES) {
@@ -362,6 +386,11 @@ pub(super) fn converted(
             Some(StringName::from(held()?.as_str()).to_variant())
         }
         (Kind::Text(_), "text") => Some(GString::from(held()?.as_str()).to_variant()),
+        (Kind::Text(VariantType::STRING_NAME), "bus") => {
+            let name = held()?;
+            buses::declare(&name);
+            (!name.is_empty()).then(|| StringName::from(name.as_str()).to_variant())
+        }
         (Kind::Numbers(ty, count), "numbers") => {
             let read = listed();
             numbers(*ty, &read).filter(|_| read.len() == *count)
@@ -394,9 +423,7 @@ pub(super) fn converted(
             target(classes)?.map(|node| node.to_variant())
         }
         (Kind::Resource(classes), "resource") => {
-            let path = held()?;
-            let loaded = ResourceLoader::singleton().load(path.as_str());
-            let loaded = loaded.ok_or_else(|| refuse("not_a_resource", "path", &path))?;
+            let loaded = given::resource(scene, &held()?)?;
             of_classes(&loaded.clone().upcast::<Object>(), classes).then(|| loaded.to_variant())
         }
         (Kind::Resource(classes), "new") => {
@@ -405,6 +432,10 @@ pub(super) fn converted(
             let made = made.ok_or_else(|| refuse("not_creatable", "class", &class))?;
             of_classes(&made.clone().upcast::<Object>(), classes).then(|| made.to_variant())
         }
+        (Kind::Resources(classes), "resources") => match value.get(1) {
+            Some(paths) => lists::loaded(scene, classes, &paths)?,
+            None => None,
+        },
         (Kind::Path(_), "nothing") => Some(NodePath::default().to_variant()),
         (Kind::Node(_) | Kind::Resource(_), "nothing") => Some(Variant::nil()),
         _ => None,

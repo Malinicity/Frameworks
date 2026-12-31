@@ -110,6 +110,7 @@ pub(super) fn described(edit: &SceneEdit) -> String {
             ["Make ", property, " of ", named(node), " unique"].concat()
         }
         SceneEdit::MakeLocal { node } => ["Make ", named(node), " local"].concat(),
+        SceneEdit::ClearInheritance => String::from("Clear the inheritance of the scene"),
         SceneEdit::CopyAnimations { from, node } => {
             ["Copy the clips of ", named(from), " to ", named(node)].concat()
         }
@@ -147,12 +148,14 @@ pub(super) fn valued(value: &PropertyValue) -> String {
         PropertyValue::Int(held) => held.to_string(),
         PropertyValue::Float(held) => held.to_string(),
         PropertyValue::Text(held) => ["“", held, "”"].concat(),
+        PropertyValue::Bus(held) => ["the bus “", held, "” of the game"].concat(),
         PropertyValue::Numbers(held) => listed(held),
         PropertyValue::Texts(held) => {
             let held: Vec<String> = held.iter().map(|held| ["“", held, "”"].concat()).collect();
             held.join(", ")
         }
         PropertyValue::Resource(path) => path.clone(),
+        PropertyValue::Resources(paths) => paths.join(", "),
         PropertyValue::New(class) => ["a new ", class].concat(),
         PropertyValue::Node(node) => ["the node ", named(node)].concat(),
         PropertyValue::Nodes(nodes) => {

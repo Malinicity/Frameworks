@@ -5,6 +5,8 @@
 mod dropped;
 pub(super) use dropped::resource_path;
 pub(super) mod intake;
+pub(super) mod removing;
+pub(crate) use removing::delete_assets;
 #[cfg(test)]
 mod tests;
 
@@ -58,6 +60,8 @@ pub struct Form {
     /// The scene whose nodes are shown.
     pub chosen: Option<usize>,
     pub error: Option<&'static str>,
+    /// Set while files are being chosen to be deleted.
+    pub removing: Option<removing::Removing>,
     token: u64,
 }
 
@@ -82,6 +86,8 @@ pub enum Msg {
     Located(String, Result<Arc<Found>, String>),
     /// What a look for new files of the project at this folder ended with.
     Arrived(PathBuf, intake::Answer),
+    /// Deleting asset files.
+    Removing(removing::Step),
 }
 
 impl Form {
@@ -156,6 +162,7 @@ impl Studio {
         self.submenu = None;
         match msg {
             Msg::Arrived(..) => {}
+            Msg::Removing(step) => return self.removing_message(step),
             Msg::Pick(sort) => return self.ask_assets(sort, None),
             Msg::Using(class) => return self.ask_assets(Sort::Scenes, Some(class)),
             Msg::Read(token, found) => {
@@ -189,10 +196,10 @@ impl Studio {
         if self.files.dialog.is_some() {
             return Task::none();
         }
-        let Some(folder) = self.project_folder() else {
+        if self.project_folder().is_none() {
             self.status = NO_PROJECT;
             return Task::none();
-        };
+        }
         self.checks = self.checks.wrapping_add(1);
         let token = self.checks;
         self.files.ask(Dialog::Assets(Box::new(Form {
@@ -202,9 +209,21 @@ impl Studio {
             found: None,
             chosen: None,
             error: None,
+            removing: None,
             token,
         })));
-        let root = folder.path().to_path_buf();
+        self.reread_assets()
+    }
+
+    /// Read the project again for the dialog that is open.
+    fn reread_assets(&mut self) -> Task<Message> {
+        let root = self.project_folder().map(|held| held.path().to_path_buf());
+        let form = self
+            .asset_form()
+            .map(|form| (form.class.clone(), form.token));
+        let (Some(root), Some((class, token))) = (root, form) else {
+            return Task::none();
+        };
         spawn(
             move || read(&root, class.as_deref()),
             move |answer| {

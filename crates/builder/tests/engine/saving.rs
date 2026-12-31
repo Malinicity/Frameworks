@@ -160,6 +160,24 @@ fn slots(later: bool) -> Made<Desk> {
         desk.wire(graph, (node, way), (ret, Pin::Enter))?;
     }
 
+    let gives = vec![
+        port("done", Literal::Boolean(false)),
+        port("existed", Literal::Boolean(false)),
+    ];
+    let mut body = desk.fixture.method(class, "delete", vec![file()], gives)?;
+    let graph = body.graph;
+    let delete = desk.put(graph, Kind::Service(Service::Delete, None))?;
+    let path = desk.pin(graph, body.entry, true, 0)?;
+    desk.give(graph, path, delete, 0)?;
+    desk.chain(graph, &[body.entry, delete])?;
+    let existed = desk.pin(graph, delete, true, 0)?;
+    for (way, said) in [(Pin::Next, true), (Pin::False, false)] {
+        let ret = desk.fixture.returns(&mut body)?;
+        desk.fixed(graph, Literal::Boolean(said), ret, 0)?;
+        desk.give(graph, existed, ret, 1)?;
+        desk.wire(graph, (delete, way), (ret, Pin::Enter))?;
+    }
+
     let way = || port("way", text("none"));
     let gold = || port("gold", Literal::Integer(0));
     reads(
@@ -239,13 +257,17 @@ fn a_saved_game_is_read_whole_or_not_at_all() -> Outcome {
             "LEGACY [\"loaded\", 12, \"Ana\"] false",
             "REFUSED false",
             "LINKED true false",
+            // A faulted call gives no values.
+            "UNLINKED []",
+            "DELETED [true, true] [\"missing\", 5, \"\"] [true, false]",
+            "FOLDER [false, false]",
         ],
     );
     let said = |text: &str| printed.matches(text).count();
     assert_eq!(said("OUT false"), 10, "{printed}");
     assert_eq!(
         said("ERROR: Frameworks fault OutsidePlace"),
-        11,
+        12,
         "{printed}"
     );
     let printed = slots(true)?.play(NAME, "saves_next", &[])?;
@@ -262,9 +284,18 @@ fn a_saved_game_is_read_whole_or_not_at_all() -> Outcome {
     Ok(())
 }
 
+/// Deleting one, with the files of this test.
+#[path = "saving/removal.rs"]
+mod removal;
 /// The code of a generated crate that keeps the files of the player.
 #[path = "../../../compiler/src/emit/templates/save_files.rs.tmpl"]
 mod save_files;
+/// The same, for what was begun and may not be finished.
+#[path = "../../../compiler/src/emit/templates/save_intent.rs.tmpl"]
+mod save_intent;
+/// The same, for taking one away.
+#[path = "../../../compiler/src/emit/templates/save_removal.rs.tmpl"]
+mod save_removal;
 
 const MOST: u64 = 64 << 20;
 

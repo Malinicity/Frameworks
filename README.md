@@ -34,7 +34,7 @@ Frameworks provides complete, playable reference projects designed to teach deve
 
 **Draw logic and watch it run.** Place nodes, wire them, press Run. In a Debug build the path the game takes lights up on the graph. Stop at a breakpoint and read the values where they are.
 
-**Give your characters abilities.** Attributes, effects, costs and cooldowns, without building that machinery again for every game.
+**Give your characters abilities.** Attributes, effects, costs, cooldowns and ranks, without building that machinery again for every game.
 
 **Tell a story.** Items and quests come as tables, and branching dialogues are written line by line in their own panel.
 
@@ -71,7 +71,7 @@ The editor opens on a welcome screen. Choose **New Project**, pick 2D or 3D, and
 
 ## Connect an AI agent
 
-Frameworks has an MCP server built in: an AI agent can read, edit, compile, run and debug your project. There is nothing else to install, your client starts it. With Claude Code on Windows, after installing Frameworks:
+Frameworks has an MCP server built in: an AI agent can read, edit, compile, run, test and debug your project, and compose its scenes. There is nothing else to install, your client starts it. With Claude Code on Windows, after installing Frameworks:
 
 ```powershell
 claude mcp add frameworks -- "$env:LOCALAPPDATA\Programs\Frameworks\editor.exe" mcp --project "C:\Games\Garden" --allow-all --godot "C:\Godot\Godot_v4.8-stable_win64.exe"

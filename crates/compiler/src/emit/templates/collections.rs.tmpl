@@ -7,10 +7,8 @@ use std::hash::Hash;
 /// A length as the graph counts it. No collection of this platform is longer
 /// than `i64` holds; one that were would read as the most there is.
 pub fn length_i64(len: usize) -> i64 {
-    match i64::try_from(len) {
-        Ok(value) => value,
-        Err(_) => i64::MAX,
-    }
+    // Bounded first, so the conversion loses nothing.
+    len.min(i64::MAX as usize) as i64
 }
 
 pub fn list_length<T>(list: &[T]) -> i64 {
@@ -111,11 +109,8 @@ pub fn list_arrange<T, K: PartialOrd>(list: Vec<T>, keys: Vec<K>) -> Vec<T> {
 pub fn list_shuffle<T>(mut list: Vec<T>, seed: i64) -> Vec<T> {
     let mut state = u64::from_ne_bytes(seed.to_ne_bytes());
     for at in (1..list.len()).rev() {
-        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut mixed = (state ^ (state >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        mixed ^= mixed >> 31;
-        let places = u128::from(mixed) * (at as u128 + 1);
+        let drawn = crate::splitmix::next(&mut state);
+        let places = u128::from(drawn) * (at as u128 + 1);
         if let Ok(other) = usize::try_from(places >> 64) {
             list.swap(at, other);
         }
@@ -202,19 +197,28 @@ pub fn set_remove<K: Clone + Eq + Hash>(mut set: OrderedSet<K>, item: K) -> (Ord
     (set, found)
 }
 
-pub fn set_union<K: Clone + Eq + Hash>(mut left: OrderedSet<K>, right: OrderedSet<K>) -> OrderedSet<K> {
+pub fn set_union<K: Clone + Eq + Hash>(
+    mut left: OrderedSet<K>,
+    right: OrderedSet<K>,
+) -> OrderedSet<K> {
     for item in right.items {
         left.push(item);
     }
     left
 }
 
-pub fn set_intersection<K: Clone + Eq + Hash>(left: OrderedSet<K>, right: OrderedSet<K>) -> OrderedSet<K> {
+pub fn set_intersection<K: Clone + Eq + Hash>(
+    left: OrderedSet<K>,
+    right: OrderedSet<K>,
+) -> OrderedSet<K> {
     let kept = left.items.into_iter().filter(|item| right.has(item));
     OrderedSet::from_items(kept.collect())
 }
 
-pub fn set_difference<K: Clone + Eq + Hash>(left: OrderedSet<K>, right: OrderedSet<K>) -> OrderedSet<K> {
+pub fn set_difference<K: Clone + Eq + Hash>(
+    left: OrderedSet<K>,
+    right: OrderedSet<K>,
+) -> OrderedSet<K> {
     let kept = left.items.into_iter().filter(|item| !right.has(item));
     OrderedSet::from_items(kept.collect())
 }
@@ -307,12 +311,19 @@ pub fn map_get<K: Clone + Eq + Hash, V: Clone>(map: &OrderedMap<K, V>, key: &K) 
     map_at(map, key).cloned()
 }
 
-pub fn map_insert<K: Clone + Eq + Hash, V>(mut map: OrderedMap<K, V>, key: K, value: V) -> OrderedMap<K, V> {
+pub fn map_insert<K: Clone + Eq + Hash, V>(
+    mut map: OrderedMap<K, V>,
+    key: K,
+    value: V,
+) -> OrderedMap<K, V> {
     map.put(key, value);
     map
 }
 
-pub fn map_remove<K: Clone + Eq + Hash, V>(mut map: OrderedMap<K, V>, key: K) -> (OrderedMap<K, V>, bool) {
+pub fn map_remove<K: Clone + Eq + Hash, V>(
+    mut map: OrderedMap<K, V>,
+    key: K,
+) -> (OrderedMap<K, V>, bool) {
     let found = map.take(&key);
     (map, found)
 }

@@ -10,7 +10,7 @@
 //! so a function that takes or returns one stays Rust-only.
 
 use super::classes::base_of;
-use super::cross::{Cross, Edge, crosses};
+use super::cross::{Cross, Edge, crosses, done};
 use super::frame::Needs;
 use super::imports::Need;
 use super::names::{Names, ident, is_snake, local};
@@ -25,6 +25,11 @@ pub(super) type Given<'p> = (&'p Program, &'p Names<'p>, &'p Needs);
 
 /// Whether the engine can call `function`, past its receiver.
 pub(super) fn callable(function: &Function) -> bool {
+    crossing(function) && super::width::fits(function)
+}
+
+/// Whether every value `function` takes or gives has a form the engine takes.
+pub(super) fn crossing(function: &Function) -> bool {
     let skip = usize::from(function.owner.is_some());
     let params = function
         .params
@@ -296,23 +301,24 @@ pub(super) fn run(
     let given = function.params.iter().skip(skip).zip(params);
     let each =
         given.map(|(id, (ty, passing))| entering.taken((ty, *passing), &local(function, *id)));
-    let args: Vec<String> = own.map(String::from).into_iter().chain(each).collect();
-    let call = [
-        "functions::",
-        &names.of(function),
-        "(",
-        &args.join(", "),
-        ")",
-    ]
-    .concat();
+    // The object stays apart from the reference to it, the first parameter.
+    let split = own.and_then(|held| held.split_once(", "));
+    let before: Vec<String> = split
+        .iter()
+        .map(|(object, _)| String::from(*object))
+        .collect();
+    let values = split.map(|(_, held)| String::from(held));
+    let values: Vec<String> = values.into_iter().chain(each).collect();
+    let args = super::packed::arguments(program, function, before.clone(), values.clone());
+    let call = ["functions::", &names.of(function), "(", &args, ")"].concat();
     let ran = match results {
         [] if matches!(function.remote, Some((_, Some(_)))) => {
-            super::remote::guarded((program, names), function, (&args, &site))?
+            super::remote::guarded((program, names), function, (&before, &values, &site))?
         }
         [] => call,
         [(ty, passing)] => {
             let out = cross.value((ty, *passing), "value");
-            ["{ let value = ", &call, "?; Ok(", &out, ") }"].concat()
+            ["{ let value = ", &call, "?; ", &done(&out), " }"].concat()
         }
         many => {
             let values: Vec<String> = (0..many.len())

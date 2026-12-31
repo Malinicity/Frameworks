@@ -141,14 +141,20 @@ impl Said {
                 ["[", &items.join(", "), "]"].concat()
             }
             VariantType::DICTIONARY => {
+                // The engine writes the keys in their order, so the order they were added in
+                // is not something a file says. Read in one order, what is shared is named
+                // the same way on both sides too.
                 let keys = value.call("keys", &[]);
-                let items: Vec<String> = (0..length(&keys))
-                    .map(|index| {
-                        let key = keys.call("get", &[index.to_variant()]);
+                let keys: BTreeMap<String, Variant> = (0..length(&keys))
+                    .map(|index| keys.call("get", &[index.to_variant()]))
+                    .map(|key| (var_to_str(&key).to_string(), key))
+                    .collect();
+                let items: Vec<String> = keys
+                    .into_iter()
+                    .map(|(said, key)| {
                         let item = value.call("get", std::slice::from_ref(&key));
-                        let key = var_to_str(&key).to_string();
-                        let item = self.value(&item, [&at, "/", &key].concat(), file);
-                        [key, item].join(": ")
+                        let item = self.value(&item, [&at, "/", &said].concat(), file);
+                        [said, item].join(": ")
                     })
                     .collect();
                 ["{", &items.join(", "), "}"].concat()

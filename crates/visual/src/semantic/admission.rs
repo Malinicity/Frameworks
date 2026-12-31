@@ -6,8 +6,8 @@ mod needs;
 mod said;
 
 use super::{
-    ClassSort, ContentError, MAX_CASES, MAX_DOMAIN, MAX_MARKS, MAX_NATIVE_NAME, MAX_PORTS,
-    MAX_SYMBOLS, Macro, Symbols,
+    ClassSort, ContentError, MAX_CASES, MAX_DOMAIN, MAX_FIELDS, MAX_MARKS, MAX_NATIVE_NAME,
+    MAX_PORTS, MAX_SYMBOLS, Macro, Symbols,
 };
 use crate::document::{GraphId, valid_graph_name};
 use crate::graph::{DataType, LiteralError, SymbolId};
@@ -39,6 +39,7 @@ pub enum SymbolError {
     Discriminant,
     TooManySymbols,
     TooManyPorts,
+    TooManyFields,
     TooManyCases,
     /// How a member is shown by Godot is not valid for it.
     InvalidExport,
@@ -124,9 +125,8 @@ impl SymbolError {
                 "A signal belongs to a class: the document has no instance to emit it."
             }
             Self::TooManySymbols => "The document exceeds 4096 declarations.",
-            Self::TooManyPorts => {
-                "A signature side or a structure holds at most 32 parameters or fields."
-            }
+            Self::TooManyPorts => "A signature side holds at most 32 parameters.",
+            Self::TooManyFields => "A structure holds at most 256 fields.",
             Self::TooManyCases => "An enumeration holds at most 64 cases.",
             Self::InvalidDefault(error) => error.message(),
             Self::Content(error) => error.message(),
@@ -211,10 +211,13 @@ impl Symbols {
             .iter()
             .map(|m| (m.inputs.len(), m.outputs.len()));
         let signals = self.signals.iter().map(|s| (s.parameters.len(), 0));
-        let fields = self.structures.iter().map(|s| (s.fields.len(), 0));
-        let mut widths = sides.chain(tunnels).chain(signals).chain(fields);
+        let mut widths = sides.chain(tunnels).chain(signals);
         if widths.any(|(inputs, outputs)| inputs.max(outputs) > MAX_PORTS) {
             return Err(SymbolError::TooManyPorts);
+        }
+        let mut structures = self.structures.iter();
+        if structures.any(|item| item.fields.len() > MAX_FIELDS) {
+            return Err(SymbolError::TooManyFields);
         }
         for enumeration in &self.enumerations {
             let engine = enumeration.source.is_engine();

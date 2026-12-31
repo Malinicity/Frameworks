@@ -118,6 +118,23 @@ impl Place {
     }
 }
 
+/// Where the body of `from` stands: that of the nearest node of it or above it
+/// with a place, in either kind of world. None without one in the scene tree.
+pub(crate) fn position_of(from: Gd<Node>) -> Option<[f64; 3]> {
+    let mut at = Some(from).filter(|node| node.is_inside_tree());
+    while let Some(node) = at {
+        let other = match node.try_cast::<Node3D>() {
+            Ok(solid) => return Some(spot(solid.get_global_position())),
+            Err(other) => other,
+        };
+        at = match other.try_cast::<Node2D>() {
+            Ok(flat) => return Some(flat_spot(flat.get_global_position())),
+            Err(other) => other.get_parent(),
+        };
+    }
+    None
+}
+
 fn spot(at: Vector3) -> [f64; 3] {
     [f64::from(at.x), f64::from(at.y), f64::from(at.z)]
 }
@@ -348,6 +365,14 @@ impl Probe for Stage<'_> {
             *into = *at;
         }
         Ok(self.asking.found.len())
+    }
+
+    /// The instances of the nodes `targets` just found.
+    fn target_ids(&mut self, ids: &mut [i64]) -> usize {
+        for (into, (id, _)) in ids.iter_mut().zip(&self.asking.found) {
+            *into = *id;
+        }
+        self.asking.found.len().min(ids.len())
     }
 }
 

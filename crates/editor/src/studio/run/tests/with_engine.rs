@@ -18,8 +18,8 @@ use std::error::Error;
 use visual::authoring::{Inherited, Refactor};
 use visual::catalog::Form;
 use visual::graph::{
-    Compare, Condition, Constant, DataType, Edit, Flow, Kind, Literal, Message as Logged, NodeId,
-    Pin, Properties, Trigger, Watched,
+    Compare, Condition, Constant, DataType, Edit, Float, Flow, Kind, Literal, Message as Logged,
+    NodeId, Pin, Properties, Trigger, Watched,
 };
 
 /// The `_ready` of a node the sandbox adds: a loop from 1 to 5 that prints
@@ -29,9 +29,24 @@ pub(super) struct Program {
     pub(super) stops: NodeId,
     pub(super) tells: NodeId,
     /// The print after the wait, which runs once the last stop is over.
-    after: NodeId,
+    pub(super) after: NodeId,
+    /// The wait, of no time unless it is given one.
+    pause: NodeId,
     /// The graph that holds the nodes.
     pub(super) graph: visual::document::GraphId,
+}
+
+impl Program {
+    /// Wait a second before `after`, so that the game is in play by then.
+    pub(super) fn waits_a_second(&mut self) -> Result<(), Box<dyn Error>> {
+        let graph = self.graph;
+        let held = self.draft.place(graph, Kind::Literal(DataType::Float))?;
+        let second = Edit::Literal(held, Literal::Float(Float::ONE));
+        self.draft.edit(graph, second)?;
+        let wait = (self.pause, Pin::Seconds);
+        self.draft.connect(graph, (held, Pin::Value), wait)?;
+        Ok(())
+    }
 }
 
 pub(super) fn program(catalog: &visual::catalog::Catalog) -> Result<Program, Box<dyn Error>> {
@@ -103,6 +118,7 @@ pub(super) fn program(catalog: &visual::catalog::Catalog) -> Result<Program, Box
         stops,
         tells,
         after,
+        pause,
         graph,
     })
 }

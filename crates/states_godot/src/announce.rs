@@ -3,6 +3,7 @@
 
 use crate::fail;
 use crate::runner::StateTreeRunner;
+use crate::tasks::{Answered, wait_of};
 use gas_godot::Tell;
 use godot::prelude::*;
 use states_core::{EventId, Finished, MAX_TASKS, PostError, Report, StateId};
@@ -20,8 +21,14 @@ impl StateTreeRunner {
                     Err(PostError::Full(_)) => fail("STATES: the event queue is full."),
                 }
             }
-            for (task, succeeded) in self.answered.drain(..) {
-                run.memory_mut().complete(task, succeeded);
+            for (answered, succeeded) in self.answered.drain(..) {
+                let memory = run.memory_mut();
+                match answered {
+                    Answered::Name(task) => memory.complete(task, succeeded),
+                    // One of a run a restore replaced meanwhile answers nothing.
+                    Answered::Wait(task) => wait_of(self.turn, task)
+                        .is_some_and(|wait| memory.complete_wait(wait, succeeded)),
+                };
             }
         }
         self.say_cancelled(late);
@@ -38,6 +45,7 @@ impl StateTreeRunner {
         // A listener may stop or replace the run while it is being told.
         let turn = self.turn;
         self.cancel_left();
+        self.cancel_casts_left();
         self.cancel_seeks_left();
         let mut news = [None; MAX_TASKS];
         if let Some(run) = self.run.as_mut() {
@@ -53,21 +61,28 @@ impl StateTreeRunner {
         }
         self.lent = false;
         // Named before anybody hears, as a listener may bind another tree.
-        let started = news.map(|held| held.and_then(|(_, _, task)| self.texts.task(task?)));
+        let started = news.map(|held| {
+            let (state, task, name) = held?;
+            let name = name?;
+            Some((self.texts.task(name)?, self.told_of(name, state, task)))
+        });
         let after = self.leaf();
         if after.is_some() && after != before {
             self.tell(self.signals_named.state_changed.clone(), |this| {
                 [this.name_of(after).to_variant()]
             });
         }
-        for name in started.into_iter().flatten() {
+        for (name, told) in started.into_iter().flatten() {
             // A listener stopped or replaced the run these were collected for.
             if self.turn != turn {
                 break;
             }
+            // A listener may move the tree, which tells of others meanwhile.
+            let outer = std::mem::replace(&mut self.announced, told);
             self.tell(self.signals_named.task_started.clone(), |_| {
                 [name.to_variant()]
             });
+            self.announced = outer;
         }
         if let Some(report) = report
             && self.turn == turn

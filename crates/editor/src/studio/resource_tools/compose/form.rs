@@ -35,6 +35,8 @@ pub enum Field {
     Track,
     Bone,
     Property,
+    /// A method the track calls, instead of a property it moves.
+    Method,
     Keys,
 }
 
@@ -63,6 +65,7 @@ pub struct Typed {
     pub track: String,
     pub bone: String,
     pub property: String,
+    pub method: String,
     pub keys: String,
 }
 
@@ -84,6 +87,7 @@ impl Typed {
             Field::Track => &mut self.track,
             Field::Bone => &mut self.bone,
             Field::Property => &mut self.property,
+            Field::Method => &mut self.method,
             Field::Keys => &mut self.keys,
         };
         *held = text;
@@ -258,6 +262,7 @@ impl State {
                 }
             }
             Msg::MakeLocal => SceneEdit::MakeLocal { node },
+            Msg::ClearInheritance => SceneEdit::ClearInheritance,
             Msg::CopyClips => {
                 let from = self.typed.source.trim();
                 if from.is_empty() {

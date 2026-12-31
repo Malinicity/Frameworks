@@ -2,11 +2,12 @@
 
 use super::forms::{Choice, chooser, turned};
 use super::{act, field, muted, section};
+use crate::dropdown::pick_list;
 use crate::studio::Message;
 use crate::studio::declare::Act;
 use crate::studio::view::action;
 use crate::uniform::uniform;
-use iced::widget::{column, pick_list};
+use iced::widget::column;
 use iced::{Element, Fill};
 use visual::authoring::{Authoring, Code, Refactor};
 use visual::graph::{Audience, Kind, SymbolId};

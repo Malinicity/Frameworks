@@ -38,7 +38,7 @@ fn listed(
     .style(if selected {
         theme::selected
     } else {
-        theme::raised
+        theme::flat
     })
     .on_press(message)
     .into()

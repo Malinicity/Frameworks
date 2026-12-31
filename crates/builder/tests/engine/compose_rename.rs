@@ -124,7 +124,7 @@ fn a_renamed_clip_is_followed_by_what_names_it() -> Outcome {
     // tree of the other player keeps the shared machine and the old name.
     assert_eq!(text.matches("animation = &\"rest\"").count(), 2, "{text}");
     assert_eq!(text.matches("animation = &\"idle\"").count(), 2, "{text}");
-    assert_eq!(text.matches("animation = &\"walk\"").count(), 1, "{text}");
+    assert_eq!(text.matches("animation = &\"walk\"").count(), 2, "{text}");
     let root = |name: &str| {
         let held = block(&text, name);
         let line = held.lines().find(|line| line.starts_with("tree_root"));
@@ -139,13 +139,25 @@ fn a_renamed_clip_is_followed_by_what_names_it() -> Outcome {
 #[test]
 fn an_inherited_scene_renames_without_touching_its_base() -> Outcome {
     let game = prepared("compose-rename-inherited")?;
-    fs::write(game.project.join("stage.tscn"), STAGE)?;
     fs::write(game.project.join("child.tscn"), CHILD)?;
+    // A child cannot take back a blend time of its base.
+    fs::write(game.project.join("stage.tscn"), STAGE)?;
+    let expected = Refusal::Referenced {
+        by: "AnimationPlayer".into(),
+        property: "blend_times".into(),
+        path: "idle".into(),
+    };
+    game.refused("res://child.tscn", renamed("idle", "rest"), &expected)?;
+    let lines = STAGE
+        .lines()
+        .filter(|line| !line.starts_with("blend_times"));
+    let base = lines.collect::<Vec<_>>().join("\n");
+    fs::write(game.project.join("stage.tscn"), &base)?;
     let proposal = game.compose("res://child.tscn", &[renamed("idle", "rest")])?;
     let text = game.publish(&proposal)?;
     assert!(text.contains("animation = &\"rest\""), "{text}");
     assert!(text.contains("autoplay = &\"rest\""), "{text}");
-    assert_eq!(fs::read_to_string(game.project.join("stage.tscn"))?, STAGE);
+    assert_eq!(fs::read_to_string(game.project.join("stage.tscn"))?, base);
     Ok(())
 }
 

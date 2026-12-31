@@ -9,7 +9,9 @@ use builder::{Json, parse_json};
 use std::error::Error;
 use std::ffi::OsString;
 use std::fs;
+use visual::authoring::Authoring;
 use visual::catalog::{Availability, Catalog, Entry, Form, Owner, READER, write};
+use visual::document::decode;
 use visual::semantic::{Holding, NativeSort, Receiver};
 
 type Made<T> = Result<T, Box<dyn Error>>;
@@ -133,5 +135,31 @@ fn the_first_project_is_made_beside_what_the_folder_holds() -> Outcome {
     assert!(written.contains("already has content"), "{written}");
     assert!(!folder.file("docs").join("project.godot").exists());
     assert_eq!(fs::read_to_string(&plan)?, "the plan");
+    Ok(())
+}
+
+#[test]
+fn a_new_project_is_delivered_with_its_classes_and_compiles() -> Outcome {
+    let folder = Scratch::new()?;
+    let state = Scratch::new()?;
+    stored(&state)?;
+    answered(&folder, &state, Verb::CreateProject, r#"{"name":"First"}"#)?;
+    let root = folder.file("First");
+
+    // The functions of the startup document have their class before anything
+    // configures it, named like the file.
+    let held = fs::read_to_string(root.join("graphs").join("main.fwdoc"))?;
+    let data = decode(&held).map_err(|_| "not decoded")?;
+    let document = Authoring::restore(&data).map_err(|_| "not restored")?;
+    let library = document.symbols().settings.library.as_deref();
+    assert_eq!(library, Some("Main"));
+
+    let given = Permissions::of(&[Permission::Compile]);
+    let workspace = Workspace::open_for(&root, given, Some(Verb::Compile));
+    let workspace = workspace.map_err(|why| why.message)?;
+    let asked = request("compile", "{}");
+    let response = super::super::answer(&workspace, asked.as_bytes());
+    let written = response.write(workspace.limits().response);
+    assert!(written.done, "{}", written.text);
     Ok(())
 }

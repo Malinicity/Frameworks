@@ -174,6 +174,11 @@ pub(crate) fn candidates(handle: Handle) -> Vec<Candidate> {
     seen.into_iter().flatten().collect()
 }
 
+/// The node, by its instance, the best place of a ready answer is around.
+pub(crate) fn chosen(handle: Handle) -> Option<i64> {
+    with(|service| service.queries.chosen(handle)).flatten()
+}
+
 pub(crate) fn take(handle: Handle, out: &mut [Point]) -> Result<usize, TakeError> {
     match with(|service| service.queries.take(handle, out)) {
         Some(taken) => taken,

@@ -19,12 +19,13 @@ mod results;
 #[allow(dead_code, reason = "only the network test writes this game")]
 pub mod network;
 
-const NODES: [(&str, &str); 9] = [
+const NODES: [(&str, &str); 10] = [
     ("AbilitySystemComponent", "Hero/AbilitySystemComponent"),
     ("CueNotify", "Cue"),
     ("DialogueRunner", "Talk"),
     ("GasOverlay", "Overlay"),
     ("ItemBag", "Hero/Bag"),
+    ("QueryRunner", "Asker"),
     ("QuestJournal", "Hero/Journal"),
     ("StateTreeRunner", "Tree"),
     ("TargetReticle2D", "Flat"),
@@ -34,6 +35,9 @@ const NODES: [(&str, &str); 9] = [
 const EACH: usize = 12;
 const ASC: &str = "AbilitySystemComponent";
 const GRANT: &str = "GasGrant";
+const SPEC: &str = "GasSpec";
+/// An effect the sample registers, so that a spec exists to be sent.
+const EFFECT: &str = "Damage";
 const NOTICE: &str = "GasNotice";
 const ARGS: &str = "CueArgs";
 /// An ability the sample registers, so that a grant exists to be read.
@@ -72,7 +76,7 @@ impl<'c> Author<'c> {
         let mut author = Self::started(catalog, "Probe")?;
         for (class, names) in offered {
             author.class(class)?;
-            if *class != GRANT && *class != NOTICE {
+            if ![GRANT, SPEC, NOTICE].contains(class) {
                 author.calls(class, names, offered)?;
             }
         }
@@ -268,6 +272,9 @@ impl<'c> Author<'c> {
                 None if name == "grant_ability_ref" || name == "grant_ability" => {
                     Some(self.literal(text(ty, ABILITY))?)
                 }
+                None if name.starts_with("make_effect_spec") => {
+                    Some(self.literal(text(ty, EFFECT))?)
+                }
                 None if open => Some(self.literal(Literal::default_of(ty))?),
                 None => None,
             };
@@ -309,6 +316,7 @@ impl<'c> Author<'c> {
         // The grant the others are given is made first.
         names.sort_by_key(|name| *name != "grant_ability_ref");
         let grants = offered.get(GRANT).map_or(&[] as &[&str], Vec::as_slice);
+        let specs = offered.get(SPEC).map_or(&[] as &[&str], Vec::as_slice);
         for some in names.chunks(EACH) {
             let body = self.body()?;
             let target = self.find(class, path)?;
@@ -333,6 +341,17 @@ impl<'c> Author<'c> {
                 let held = self.data(node, true)?;
                 self.class(GRANT)?;
                 given.insert(GRANT, held);
+                // And a spec for the calls that send one.
+                let spec = self.member(ASC, "make_effect_spec")?;
+                let node = self.put(Kind::Call(spec))?;
+                self.wire(target, (node, Pin::Target))?;
+                let effect = self.data(node, false)?;
+                let name = self.literal(text(ty, EFFECT))?;
+                self.wire(name, effect)?;
+                self.then(node)?;
+                let held = self.data(node, true)?;
+                self.class(SPEC)?;
+                given.insert(SPEC, held);
             }
             if class == "StateTreeRunner" {
                 given.insert("Node", self.find("Node", "Hero")?);
@@ -345,6 +364,11 @@ impl<'c> Author<'c> {
                 if let (true, Some(grant)) = (*name == "grant_ability_ref", made) {
                     for read in grants {
                         self.call((GRANT, read), grant, &given)?;
+                    }
+                }
+                if let (true, Some(spec)) = (*name == "make_effect_spec", made) {
+                    for set in specs {
+                        self.call((SPEC, set), spec, &given)?;
                     }
                 }
             }

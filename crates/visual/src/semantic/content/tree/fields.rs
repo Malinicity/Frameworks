@@ -42,6 +42,8 @@ pub enum TreeField {
     Compared(usize),
     /// The values a game task is told with.
     Given(usize),
+    /// The seconds between two looks of a task that asks again.
+    Every(usize),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -106,7 +108,7 @@ impl TreeState {
                 Some(TreeTask::WaitFor(cell)) => cell.shown(),
                 Some(TreeTask::Game(game)) => String::from(&*game.name),
                 Some(TreeTask::Do(_) | TreeTask::Talk(_) | TreeTask::Query(..))
-                | Some(TreeTask::Aim { .. }) => String::new(),
+                | Some(TreeTask::Aim { .. } | TreeTask::Watch(_)) => String::new(),
                 Some(TreeTask::Write { .. }) | None => String::new(),
             },
             TreeField::Needs => self
@@ -118,6 +120,7 @@ impl TreeState {
             },
             TreeField::Compared(at) => self.compared(at),
             TreeField::Given(at) => self.given(at),
+            TreeField::Every(at) => self.every_shown(at),
             TreeField::Weight => self.weight.0.to_string(),
             TreeField::Scored => match &self.score {
                 TreeScore::Attribute(row) => row.to_string(),
@@ -174,6 +177,7 @@ impl TreeState {
                 TreeTask::Do(_)
                 | TreeTask::Talk(_)
                 | TreeTask::Query(..)
+                | TreeTask::Watch(_)
                 | TreeTask::Aim { .. }
                 | TreeTask::Write { .. } => return Err(GONE),
             },
@@ -187,6 +191,7 @@ impl TreeState {
             },
             TreeField::Compared(at) => self.type_compared(at, text)?,
             TreeField::Given(at) => self.type_given(at, text)?,
+            TreeField::Every(at) => self.type_every(at, text)?,
             TreeField::Weight => self.weight = Weight(whole(text)?),
             TreeField::Scored => match &mut self.score {
                 TreeScore::Attribute(row) => *row = RowRef::Number(whole(text)?),
@@ -339,6 +344,10 @@ impl TreeState {
         match self.tasks.get_mut(at) {
             Some(TreeTask::Query(_, into)) => {
                 *into = variable;
+                Ok(())
+            }
+            Some(TreeTask::Watch(watch)) => {
+                watch.into = variable;
                 Ok(())
             }
             _ => Err(GONE),

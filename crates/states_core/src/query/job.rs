@@ -2,8 +2,8 @@
 //! when the service is made.
 
 use super::{
-    Asked, Candidate, Context, Costs, Failure, MAX_POINTS, MAX_TARGETS, Outcome, Pick, Point,
-    Probe, QueryCode, Unavailable, Verdict, mixed,
+    Asked, Candidate, Context, Costs, Failure, Generator, MAX_POINTS, MAX_TARGETS, Outcome, Pick,
+    Point, Probe, QueryCode, Unavailable, Verdict, mixed,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -36,6 +36,9 @@ pub(super) struct Job {
     order: Vec<u16>,
     targets: Vec<[f64; 3]>,
     found: usize,
+    /// The entity of each of the first `named` targets.
+    ids: Vec<i64>,
+    named: usize,
 }
 
 const NOBODY: Asked = Asked {
@@ -57,7 +60,18 @@ impl Job {
             order: Vec::with_capacity(MAX_POINTS),
             targets: vec![[0.0; 3]; MAX_TARGETS],
             found: 0,
+            ids: vec![0; MAX_TARGETS],
+            named: 0,
         }
+    }
+
+    /// The entity the best point of the answer was made around.
+    pub(super) fn chosen(&self) -> Option<i64> {
+        let Generator::Around { per_target, .. } = self.code?.generator() else {
+            return None;
+        };
+        let of = self.ranked(0)?.index.checked_div(per_target)?;
+        self.ids.get(..self.named)?.get(usize::from(of)).copied()
     }
 
     pub(super) fn start(&mut self, code: &'static dyn QueryCode, asked: Asked) {
@@ -67,6 +81,7 @@ impl Job {
         self.marks.clear();
         self.order.clear();
         self.found = 0;
+        self.named = 0;
         let around = code.generator().count(0) == Some(0);
         self.phase = if around { Phase::Find } else { Phase::Make(0) };
     }
@@ -125,6 +140,7 @@ impl Job {
                 Ok(found) if found > MAX_TARGETS => self.fail(Failure::TooMany),
                 Ok(found) => {
                     self.found = found;
+                    self.named = probe.target_ids(&mut self.ids);
                     match code.generator().count(self.found) {
                         Some(0) => self.phase = Phase::Done(Outcome::Empty),
                         Some(count) if count <= MAX_POINTS => self.phase = Phase::Make(0),

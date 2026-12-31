@@ -5,6 +5,7 @@
 
 mod access;
 mod across;
+mod asset_files;
 mod catalog;
 mod check;
 mod cli;
@@ -129,6 +130,12 @@ fn done(workspace: &Workspace, request: &Request) -> Result<Receipt, Refusal> {
             return importing::change(workspace, params).map(Receipt::Compiled);
         }
         Verb::RunTests => return testing::run(workspace, params).map(Receipt::Compiled),
+        Verb::ListUnusedAssets => {
+            return asset_files::unused(workspace, params).map(Receipt::Compiled);
+        }
+        Verb::DeleteAssets => {
+            return asset_files::delete(workspace, params).map(Receipt::Compiled);
+        }
     };
     let path = params.text("path")?;
     let expected = params.revision()?;

@@ -38,6 +38,13 @@ pub struct CueEffectSet {
     base: Base<Resource>,
     #[export]
     pub sounds: Array<Gd<AudioStream>>,
+    /// The audio bus `sounds` play on; empty leaves them on `Master`.
+    #[export]
+    pub bus: StringName,
+    /// How far `sounds` carry from a 3D target, as `AudioStreamPlayer3D.max_distance`;
+    /// 0 sets no limit.
+    #[export(range = (0.0, 4096.0, 0.01, or_greater, suffix = "m"))]
+    pub max_distance: f32,
     #[export]
     pub particles: Array<Gd<PackedScene>>,
     #[export]

@@ -90,6 +90,10 @@ These take a file away, and take --allow-delete:
                               another document needs it
   move_document               path, to, revision; dry_run or confirm. Keeps the
                               project file right
+  delete_assets               paths [res://…]; dry_run answers the files, who
+                              names them and the revision; then revision and
+                              confirm. Takes each file with its .import and
+                              .uid; refused while any file names one
 Each edit is an object with "op" and what it takes; "as" names what it makes,
 and a later edit refers to that as "@name":
   create_graph                name
@@ -174,7 +178,8 @@ These are the tools of the editor the project holds:
                               the tool would change; apply writes it, takes
                               --allow-edit and the proposal of that answer
 These run the game of the project, built and guarded as Run does it, for at
-most 600 seconds. Each takes --allow-compile, --allow-execute,
+most 600 seconds, counted from the first frame of a debug build. Each
+takes --allow-compile, --allow-execute,
 --allow-artifact-write and --godot:
   run_game                    seconds; optional profile (debug, release),
                               headless (no window), log_lines, accept_changes,
@@ -187,10 +192,12 @@ most 600 seconds. Each takes --allow-compile, --allow-execute,
                               and how many there were (log_total, log_omitted)
   debug_game                  breakpoints (each {path, graph, node}), seconds;
                               optional steps (continue, over, into, out),
-                              locals, headless, log_lines, accept_changes. A debug
-                              build. It answers each stop with its nodes and call
-                              stack and the log as run_game, and ends at the stop
-                              after the last step
+                              locals, headless, log_lines, accept_changes, and
+                              scene and input as run_game. A debug build. It
+                              answers each stop with its nodes and call stack and
+                              the log as run_game, and ends at the stop after the
+                              last step. Time held at a stop is none of seconds
+                              or of the steps of input
 These do what the dialogs of the editor do:
   sync_catalog                optional engine_only. Asks the engine again; takes
                               --allow-compile, --allow-execute and --godot, and
@@ -217,6 +224,8 @@ These do what the dialogs of the editor do:
                               take ctrl, alt, shift, meta. Takes --allow-edit,
                               and for new events --allow-execute and --godot
   list_assets                 optional offset, limit
+  list_unused_assets          optional offset, limit: asset files no file of
+                              the project names
   read_import_options         path of a file the engine imports: its options
   change_import_options       path, options {name: value}; optional revision,
                               dry_run. Imports again: takes --allow-edit, and
@@ -235,7 +244,8 @@ the root of the scene, "." for the root:
                               its nodes and revision. With node, what its
                               properties hold, which asks the engine and takes
                               --allow-execute, --godot and the trust of the
-                              project
+                              project; 500 a page, the next one asked with
+                              properties_offset set to properties_next
   compose_scene               scene, revision, edits; optional apply, proposal,
                               confirm. It only says what would change; apply
                               writes it, takes --allow-edit, the proposal of
@@ -263,14 +273,21 @@ An edit of a scene is one of:
                               into the scene
   make_local                  node: an instance of an imported file becomes
                               nodes of the scene, with their meshes, materials,
-                              textures, sounds and clips inside it
-  copy_animations             from, node: every clip of the player from is kept
+                              textures, sounds and clips inside it. An instance
+                              of a scene of the project becomes a detached copy
+                              with its connections
+  clear_inheritance           nothing: the nodes the scene inherits become its own,
+                              with groups, connections, overrides and instances;
+                              the inherited scene is no longer named nor changed
+  copy_animations            from, node: every clip of the player from is kept
                               in the scene and added to the player node
   rename_animation            node, animation, name: a clip of the player
   key_animation              node, clip, length, tracks; optional loop (none,
-                              linear, pingpong). A track is node, property,
+                              linear, pingpong), keep. A track is node, property,
                               keys [[time, value]], or with bone for one of a
-                              skeleton. Replaces the whole clip of that name
+                              skeleton, or node and calls [[time, method, [value]]].
+                              Replaces the whole clip of that name; with keep,
+                              only the tracks given, and length may be left out
   copy_property               from, node, property: node takes the value the
                               property has on the node from
   set_cells                  node (a TileMapLayer with a tile set), cells: each

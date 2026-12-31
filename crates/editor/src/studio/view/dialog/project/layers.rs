@@ -1,13 +1,14 @@
 //! Layer Names: a name for each layer of the set chosen.
 
 use super::{MAP_HEIGHT, label, say};
+use crate::dropdown::pick_list;
 use crate::studio::Message;
 use crate::studio::files::Action;
 use crate::studio::project_settings::layers::Msg;
 use crate::studio::project_settings::{Form, Msg as Settings};
 use crate::studio::view::dialog::{category, field, file};
 use builder::LayerKind;
-use iced::widget::{column, container, pick_list, row, scrollable, text_input};
+use iced::widget::{column, container, row, scrollable, text_input};
 use iced::{Element, Fill};
 use std::fmt;
 

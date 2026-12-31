@@ -259,11 +259,8 @@ fn events(
                 && matches!(held.variant, Variant::Event { event: found, .. } if found == event)
         };
         for function in program.functions.iter().filter(of) {
-            let mut args = vec![
-                String::from("cx"),
-                String::from("this"),
-                String::from("crate::support::Held::of(this)"),
-            ];
+            let before = vec![String::from("cx"), String::from("this")];
+            let mut args = vec![String::from("crate::support::Held::of(this)")];
             let told = match event {
                 AbilityEvent::Activated => [
                     "told.level",
@@ -277,7 +274,8 @@ fn events(
             };
             args.extend(told.iter().map(|held| String::from(*held)));
             let call = names.of(function);
-            let line = ["crate::functions::", &call, "(", &args.join(", "), ")?;"];
+            let args = super::packed::arguments(program, function, before, args);
+            let line = ["crate::functions::", &call, "(", &args, ")?;"];
             w.line(&line.concat());
         }
         w.close("}");
@@ -312,11 +310,8 @@ fn resumed(w: &mut Writer, program: &Program, names: &Names<'_>, step: &str, par
             .map(|at| ["v", &at.to_string()].concat())
             .collect();
         let pattern = [step, "::", &variant(at, &held)].concat();
-        let mut args = vec![
-            String::from("cx"),
-            String::from("this"),
-            String::from("crate::support::Held::of(this)"),
-        ];
+        let before = vec![String::from("cx"), String::from("this")];
+        let mut args = vec![String::from("crate::support::Held::of(this)")];
         let borrowed = borrowed(program, part);
         let ids = part.params.iter().skip(1);
         let each = held.into_iter().zip(held_by(part)).zip(ids);
@@ -341,7 +336,7 @@ fn resumed(w: &mut Writer, program: &Program, names: &Names<'_>, step: &str, par
             }
         }
         let call = names.of(part);
-        let passed = args.join(", ");
+        let passed = super::packed::arguments(program, part, before, args);
         let line = [
             &pattern,
             " => crate::functions::",

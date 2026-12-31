@@ -31,6 +31,7 @@ impl Session {
             members: owned,
             appearance: revision,
         };
+        self.room_for_frames(id.0 + 1)?;
         self.graph.frames.push(None);
         self.record(
             Change::FramePresence {
@@ -241,6 +242,7 @@ impl Session {
         }
         let new = |step: &&Change| matches!(step, Change::FramePresence { .. });
         let slots = self.graph.frames.len() + frames.iter().filter(new).count();
+        self.room_for_frames(slots)?;
         self.graph.frames.resize_with(slots, || None);
         let mut steps = Vec::from([change]);
         steps.extend(frames);

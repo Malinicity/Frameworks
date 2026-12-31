@@ -43,6 +43,7 @@ impl Builder<'_, '_> {
             Service::ShowText => self.told(at, (service, Aid::ShowText, of), site),
             Service::Save => self.begun(at, (service, Aid::Save, Until::Started), site),
             Service::Restore => self.restored(at, of, site),
+            Service::Delete => self.deleted(at, site),
             Service::Host(by) => self.begun(at, (service, Aid::Host(by), Until::Started), site),
             Service::Join(by) => self.begun(at, (service, Aid::Join(by), Until::Started), site),
             Service::Leave => self.told(at, (service, Aid::Leave, of), site),
@@ -194,6 +195,7 @@ impl Builder<'_, '_> {
         self.fill(resume, Block { stmts, term, site })?;
         self.resumes.push(resume);
         Ok(Term::Wait {
+            then: None,
             awaited: Awaited::End { what, args },
             part: crate::origin::number(self.resumes.len()),
             captured: Vec::new(),
@@ -232,6 +234,22 @@ impl Builder<'_, '_> {
             then,
             otherwise,
         })
+    }
+
+    /// Delete a save, and go out by whether it could. Whether there was one
+    /// is given on the way.
+    fn deleted(&mut self, at: At, site: SiteId) -> Result<Term, Refusal> {
+        let args = self.given(at, Service::Delete)?;
+        let done = self.temp(Ty::Bool)?;
+        let existed = self.slot(at, 0)?;
+        self.emit(Stmt::Serve {
+            dsts: Vec::from([Some(done), existed]),
+            what: Aid::Delete,
+            class: None,
+            args,
+            site,
+        })?;
+        self.parted(at, done, Pin::Next)
     }
 
     /// Do `what`, which finds an object or not, and say whether it did.

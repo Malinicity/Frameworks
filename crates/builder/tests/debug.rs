@@ -30,7 +30,7 @@ mod trace;
 mod values;
 
 use debugger::{Error, Local, ReceiverRole, Session, Stop};
-use fixture::{SAY, TWINS, installed, launch_of, lines_with, log, session};
+use fixture::{SAY, TWINS, installed, launch_of, lines_with, log, returns, session};
 use std::fs;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -304,7 +304,7 @@ const TWICE: &str = "twice";
 fn a_stop_tells_the_calls_that_led_to_it_and_what_each_holds() -> Outcome {
     let held = installed("stack", TWICE)?;
     let mut debug = session(&held, None)?;
-    for point in lines_with(&held, "return Ok(") {
+    for point in returns(&held) {
         debug.add_breakpoint(point)?;
     }
     let mut stop = debug.run(Duration::from_secs(90))?;
@@ -366,7 +366,7 @@ fn the_nodes_execution_reaches_are_heard_without_stopping_the_game_for_them() ->
         }),
     );
     // One stop, so that the game is still there when what led to it is read.
-    for point in lines_with(&held, "return Ok(") {
+    for point in returns(&held) {
         debug.add_breakpoint(point)?;
     }
     let stop = debug.run(Duration::from_secs(90))?;

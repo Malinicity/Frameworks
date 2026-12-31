@@ -99,6 +99,21 @@ fn role(held: compiler::ReceiverRole) -> ReceiverRole {
 /// The generated lines that hold `needle`, as breakpoint positions, for the
 /// sites that nodes produced.
 pub(crate) fn lines_with(installed: &Installed, needle: &str) -> Vec<Breakpoint> {
+    lines_where(installed, |held| held.contains(needle))
+}
+
+/// The lines where a node gives what its function answers, as the last of the
+/// body or with a `return`.
+pub(crate) fn returns(installed: &Installed) -> Vec<Breakpoint> {
+    lines_where(installed, |held| {
+        // A line may begin with what tells the debugger of the node before it.
+        held.trim_start().starts_with("Ok(")
+            || held.contains("return Ok(")
+            || held.contains("; Ok(")
+    })
+}
+
+fn lines_where(installed: &Installed, wanted: impl Fn(&str) -> bool) -> Vec<Breakpoint> {
     let generated = &installed.generated;
     let mut found = Vec::new();
     for position in generated.positions() {
@@ -114,7 +129,7 @@ pub(crate) fn lines_with(installed: &Installed, needle: &str) -> Vec<Breakpoint>
         let text = held
             .zip(number)
             .and_then(|(file, line)| file.text.lines().nth(line.saturating_sub(1)));
-        if text.is_some_and(|held| held.contains(needle)) {
+        if text.is_some_and(&wanted) {
             let full = installed.root.join(position.file.replace('/', "\\"));
             found.push(Breakpoint {
                 file: full.to_string_lossy().into_owned(),

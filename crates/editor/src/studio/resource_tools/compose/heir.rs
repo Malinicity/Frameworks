@@ -15,6 +15,7 @@ use builder::Json;
 use iced::Task;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 const STAGED_FIRST: &str = "Apply or discard the staged edits to make an inherited scene";
 const NO_SCENE: &str = "Choose the scene to inherit from first";
@@ -73,16 +74,25 @@ impl Asked {
     }
 }
 
-/// A file that was made: Undo removes it and Redo writes it again, neither over another's work.
+/// A scene that was made: Undo removes it and Redo writes it again, neither over another's work.
+/// One that another file uses by now stays, as a file that is used is not deleted either.
 #[derive(Clone, Debug)]
 pub struct Made {
+    project: PathBuf,
+    /// The `res://` path of the scene.
+    scene: String,
     file: PathBuf,
     bytes: Vec<u8>,
 }
 
 impl Made {
-    pub const fn new(file: PathBuf, bytes: Vec<u8>) -> Self {
-        Self { file, bytes }
+    pub fn new(project: PathBuf, asked: &Asked, bytes: Vec<u8>) -> Self {
+        Self {
+            file: asked.file(&project),
+            scene: asked.scene.clone(),
+            project,
+            bytes,
+        }
     }
 
     pub fn replay(&self, again: bool) -> Result<(), String> {
@@ -97,6 +107,12 @@ impl Made {
             fs::read(&self.file).map_err(|error| said(&[": ", &error.to_string()].concat()))?;
         if held != self.bytes {
             return Err(said(" was changed since it was made · it is left as it is"));
+        }
+        let asked = std::slice::from_ref(&self.scene);
+        let found = builder::asset_removal(&self.project, asked, &AtomicBool::new(false))
+            .map_err(|why| why.to_string())?;
+        if let Some(why) = found.held() {
+            return Err([&why, " · it is left as it is"].concat());
         }
         fs::remove_file(&self.file).map_err(|error| said(&[": ", &error.to_string()].concat()))
     }
@@ -189,6 +205,11 @@ impl State {
 }
 
 impl Studio {
+    /// Why the made scene is not to be taken back.
+    pub(in crate::studio::resource_tools) fn made_named_open(&self, made: &Made) -> Option<String> {
+        self.named_open([made.scene.as_str()])
+    }
+
     pub(super) fn heir_message(&mut self, message: Heir) -> Task<Message> {
         // A write that started is settled whatever the panel shows by then.
         if let Heir::Created(operation, asked, written) = message {
@@ -285,7 +306,7 @@ impl Studio {
                 moves: Vec::new(),
                 pairs: Vec::new(),
             },
-            made: Some(Made::new(asked.file(&project), bytes)),
+            made: Some(Made::new(project.clone(), asked, bytes)),
         };
         // What was staged meanwhile is of the scene it was staged on.
         if held.staged.is_empty() {

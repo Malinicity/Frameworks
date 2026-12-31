@@ -100,6 +100,7 @@ impl Builder<'_, '_> {
         }
         let args = self.arguments(at, node)?;
         let mut carries = self.woken(at, node)?;
+        let goes_on = self.next_output(at)?;
         let resume = if node == AbilityNode::Repeat {
             let done = self.temp(Ty::Bool)?;
             carries.push(done);
@@ -129,6 +130,7 @@ impl Builder<'_, '_> {
             part: crate::origin::number(self.resumes.len()),
             captured: Vec::new(),
             carries,
+            then: goes_on,
             site,
         })
     }
@@ -141,7 +143,16 @@ impl Builder<'_, '_> {
         if met == Atom::Bool(true) {
             return Ok(Term::Goto(then));
         }
-        let here = self.arrivals.get(&at).copied().ok_or(WRONG)?;
+        let goes_on = self.next_output(at)?;
+        let asked = At {
+            rest: self.rest,
+            ..at
+        };
+        // Parted from a Sequence, the node is asked again with less pending.
+        let here = match goes_on {
+            Some(_) => self.arrive(asked)?,
+            None => self.arrivals.get(&at).copied().ok_or(WRONG)?,
+        };
         self.resumes.push(here);
         let wait = Term::Wait {
             awaited: Awaited::Ability {
@@ -151,6 +162,7 @@ impl Builder<'_, '_> {
             part: crate::origin::number(self.resumes.len()),
             captured: Vec::new(),
             carries: Vec::new(),
+            then: goes_on,
             site,
         };
         let otherwise = self.reserve()?;

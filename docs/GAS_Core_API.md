@@ -33,6 +33,13 @@ resource file or a script.
   `Coefficient × source attribute + Amount`, the attribute read when the effect is made.
   `Ability.CooldownTurns` cools an ability down in turns instead of the seconds of `Cooldown`.
   Tables made without these columns read as before.
+- `Ability.CostByLevel` and `CooldownByLevel` list one number for each level of the grant from 1,
+  in place of `CostAmount` and `Cooldown`. They are written as `Scalable::by_level`, a row of
+  values kept in double precision that holds its first and last entry outside its levels; the cost
+  is priced at the grant's level and the cooldown's `duration_magnitude` is read at the level it is
+  applied with, so `cooldown(handle).duration` is the entry of that level. Turns are not listed by
+  level. A level is given at the grant: `GrantOptions::level`, or the level of an effect that
+  grants the ability.
 - Optional `Effect` columns write stacking (`Stacking` 1 by source or 2 by target, `StackLimit`,
   `StackMagnitude` on by default, `RefreshDuration`, `ResetPeriod`, `Expiration`, `DenyOverflow`,
   `ClearOnOverflow`, `Overflow`) and `Chance`. The tables `EffectTag` (roles `Asset`, `Grant`,
@@ -40,8 +47,15 @@ resource file or a script.
   `EffectCue` write the tag components, granted abilities and cues of an effect; `Ability.Tags` gives
   an ability the tags those roles match. A `Change.Caller` tag makes a `SetByCaller` magnitude
   (`Coefficient` × the number, else `Amount`), and `Kit.StateTags` gives the state numbers of a worn
-  item under such tags. `Kit.ConsumeAbility` consumes an item through an ability. Executions are not
-  written in tables.
+  item under such tags. `Kit.ConsumeAbility` consumes an item through an ability.
+  `Change.Calculation` and `Effect.Execution` name a function of a document that computes an amount
+  or writes attributes (names of its inputs and outputs in [llms.md](llms.md#imports-effect-tables-kits-saves-dialogue-numbers-and-state-machines)).
+- An execution is an `effects::ExecutionCalculation`. `rolls` says how many numbers from 0 to 1
+  each run reads from `ExecutionContext::rolls`, drawn from the world's `RandomSource` (none when
+  it is 0). `Component::Chance` below 1 draws from the same source. See "Random stream" for a
+  run that repeats. `ExecutionContext::source_has` and `target_has` ask for a tag or a child of it: of the
+  source when the spec was made, of the target now. The effects it lists in
+  `ExecutionOutput::conditional` are applied when the execution is committed.
 - Optional `Ability` columns: `Graph` names the ability graph class the row runs (no `Effect` or
   `Cue` then). `Triggers` (comma-separated tags) starts the ability on a gameplay event.
   `Activation` is 0 on request, 1 `OnGranted` or 2 `Passive` (a graph only); 1 and 2 take no
@@ -128,6 +142,17 @@ The record is version 2. A version 1 record still restores, with no cues, runs o
 
 A restore resolves and checks the whole record and builds what it needs before it touches anything, so a refusal (`RestoreError`) leaves the entity as it was. Then it resets the entity and installs: effects are not applied again (no execution, chain, event, or on-application cue; their lasting cues play), no saved ability is woken by the returning tags, and abilities are granted last. Runs are put on them before any ability starts by itself, so one that activates when granted, while a tag is owned or while passive starts as it would when granted only if the record holds no run of it. A restore that puts runs back cancels no passive run for its conditions, such as a required tag that worn items give, until the entity's first `advance` or `advance_turns` after it; from then on they are judged as usual. So restore the bag and the state trees before the entity's next step (in Godot, in the same handler as `load_state`). If the bag is never restored, or comes later, that step cancels the run (`CancelReason::CancelledByTag`). Until that step a restored run also stands for what its `OwnedTagAdded` and `OwnedTagPresent` triggers start, so a tag the load brings back starts no second one; a tag removed in between, or one that returns after the step, is new. `World::life(entity)` moves at every reset; a receipt taken before it takes nothing back after it.
 
+## Random stream
+
+`values::RandomStream` is a `RandomSource` whose whole position is one `u64` (SplitMix64, from
+`snapshot::splitmix`; draws from 0 up to 1): `new(seed)`, `state()`, `set_state(state)`. `World::random_stream()` gives the one
+the world rolls on, or `None` for a source that keeps no state (`RandomSource::stream`). It belongs
+to the world, not to an entity, so `World::save` leaves it out: a game keeps `state()` in its own
+save and sets it after the entities are restored. The same state and the same calls in the same
+order draw the same numbers. In Godot, `gas_godot::engine_stream()` starts one from the engine's
+chance (a compiled game installs it), and the component has `get_random_state` and
+`set_random_state`.
+
 ## Network
 
 `net::Session` replicates entities with an authority: `attach`, `poll`, `receive`, `flush`. A
@@ -144,7 +169,8 @@ passes time and nonces.
 | `with_world(\|world\| ..)` | Work on the world from any handler; a nested call gets `WorldUnavailable::Busy`, never a second world. |
 | `AbilitySystemComponent` | Node. Exports `attribute_sets`; its signals mirror the notices. Granting is done on the world. |
 | `save_state()` / `load_state(record)` | The record of "Save and load" as a `PackedByteArray`, from a graph or from code. An `ItemBag` on the same node is left out of it (`AbilitySystemComponent::brought_by`), so save `ItemBag.save_bytes()` beside it and load the state first. |
-| `bind_cue`, `bind_handler`, `CueNotify`, `CueEffectSet` | Cue presentation: scenes, sounds, camera shake and haptic requests, pooling. |
+| `get_random_state()` / `set_random_state(state)` | The state of the world's "Random stream", one for the whole game whichever component is asked. False, or 0, and reported when it cannot be reached. |
+| `bind_cue`, `bind_handler`, `CueNotify`, `CueEffectSet` | Cue presentation: scenes, sounds, camera shake and haptic requests, pooling. The `sounds` of a `CueEffectSet` play on the audio bus its `bus` property names; empty is `Master`. Its `max_distance` limits how far they carry from a 3D target; 0 sets no limit. |
 | targeting, tasks, animation | `TargetingService`-style requests and reticles; `MoveTo`, `SpawnActor`, `PlayAnimation` and the other engine waits. |
 | `open_net`, `bind_net`, `with_net`, `recent_net_traffic` | A `SceneMultiplayer` carries one `Session`; `bind_net` makes a component a net entity. |
 | `GasOverlay`, `run_debug_command` | A label that shows one page of one entity; console lines `gas.list`, `gas.activate`, `gas.attributes`, `gas.effects`, `gas.abilities`, `gas.tags`, `gas.scopes`, `gas.ignore_costs`, `gas.ignore_cooldowns`. |
@@ -197,7 +223,7 @@ A graph cannot extend `CueNotify`: a library class is not a base for generated c
 
 ### Grants by instance
 
-Every function is one call of the world on the grant it is given. A grant of another entity, a stale one or one that is leaving is refused before anything runs (`false` or `null`; the reason goes to the engine's error list). `GasGrant` holds an `AbilityHandle` and nothing else; it is never saved.
+Every function that takes a grant is one call of the world on that grant. A grant of another entity, a stale one or one that is leaving is refused before anything runs (`false` or `null`; the reason goes to the engine's error list). `GasGrant` holds an `AbilityHandle` and nothing else; it is never saved.
 
 | Class | Signature | Operation | Actor | Success | Refusal | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -207,11 +233,14 @@ Every function is one call of the world on the grant it is given. A grant of ano
 | `AbilitySystemComponent` | `try_activate_grant(grant) -> bool` | activate | owner | admitted | the core's activation error | as above |
 | `AbilitySystemComponent` | `activate_grant_on(grant, event, target) -> bool` | activate with event | owner to target | admitted, one call, no second event | foreign grant, absent target, unknown tag | as above |
 | `AbilitySystemComponent` | `remove_grant(grant) -> bool` | remove | owner | that grant only, cancelled at once | foreign or stale grant | as above |
-| `AbilitySystemComponent` | `cancel_grant(grant) -> bool` / `cancel_ability(name) -> bool` | cancel runs, grant kept; one grant (UE `CancelAbilityHandle`) or every grant of the name (UE `CancelAbility`) | owner | what can be cancelled ended as cancelled | nothing cancellable running, foreign or stale grant | `crates/gas_godot/examples/gas_probe/mapped.rs` |
+| `AbilitySystemComponent` | `cancel_grant(grant) -> bool` / `cancel_ability(name) -> bool` | cancel runs, grant kept; one grant (UE `CancelAbilityHandle`) or every grant of the name (UE `CancelAbility`) | owner | what can be cancelled ended as cancelled | nothing cancellable running, foreign or stale grant, unknown ability name | `crates/gas_godot/examples/gas_probe/mapped.rs` |
 | `AbilitySystemComponent` | `cancel_abilities_with_tag(tag) -> bool` | cancel by tag (UE `CancelAbilities` with tags) | owner | every run whose ability carries the tag or one under it | unknown tag, nothing cancellable | as above |
 | `AbilitySystemComponent` | `apply_effect_with_values(name, level, values)` / `apply_effect_to_with_values(target, name, level, values)`, `values: Dictionary[StringName, float]` | apply with any number of caller values (UE `SetSetByCallerMagnitude`) | owner, or owner to target | applied | unknown effect or tag, value not finite; nothing applied | as above |
+| `AbilitySystemComponent` | `make_effect_spec(name, level) -> GasSpec?` / `make_effect_spec_with_values(name, level, values)` | spec read of its source now, nothing applied (UE `MakeOutgoingSpec`); Rust `World::make_outgoing_spec` | source | a `GasSpec` | `null`: unknown effect or tag, value not finite, source without an attribute the effect reads | `crates/gas_godot/examples/gas_probe/released.rs`, `crates/gas_core/tests/gas/world/outgoing.rs` |
+| `AbilitySystemComponent` | `apply_effect_spec(spec)` / `apply_effect_spec_to(target, spec)`; `GasSpec.set_by_caller(tag, value)` | apply a held spec, any number of times, source gone or not (UE `ApplyGameplayEffectSpecToSelf` / `ToTarget`, `SetByCaller`) | target, or source to target | applied; the source is told while it is there | immunity, requirements, capacity; unknown tag or value not finite | as above |
+| `AbilitySystemComponent` / `GasGrant` | `get_ability_level(name) -> float` / `level() -> float` | read the level of a grant (UE `FGameplayAbilitySpec::Level`); Rust `World::ability(handle).level` | owner / any | the level | `0` when not held or gone; unknown name reported | as above |
 | `AbilitySystemComponent` | `confirm_input()` / `cancel_input()` | decide | owner | delivered to the owner, also when called from a signal handler (`&self`); the signals say what the core decided | no entity | as above |
-| `GasNotice` | `notice_kind`, `grant_ref`, `activation_number`, `commit_succeeded`, `was_cancelled`, `application_succeeded` | read | none | value of the notice | `-1` or `null` when the notice has no such field | as above |
+| `GasNotice` | `notice_kind`, `ability_name`, `grant_ref`, `activation_number`, `commit_succeeded`, `was_cancelled`, `application_succeeded` | read | none | value of the notice | `-1` or `null` when the notice has no such field | as above |
 
 A graph replaces the hooks of a cue in `crates/builder/tests/cue_hooks.rs`.
 

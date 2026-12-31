@@ -1,0 +1,61 @@
+//! The intent file of a slot: what was begun and may not have been finished.
+//! It is written, read and removed here and nowhere else.
+
+use super::save_files::{self, Slot};
+use std::io;
+
+const FILE: &str = "save-intent";
+const KEEP: &[u8] = b"Frameworks save 2 keep\n";
+const REPLACE: &[u8] = b"Frameworks save 2 rotate\n";
+const DELETE: &[u8] = b"Frameworks save 2 delete\n";
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum Intent {
+    /// A value is put in place; the previous one stays as it is.
+    Keep,
+    /// A value is put in place; the one it replaces becomes the previous one.
+    Replace,
+    /// The save goes, with every copy kept for it.
+    Delete,
+    /// The file says something else. It is left as it is.
+    Unknown,
+}
+
+/// The refusal of a writer that does not understand what was begun.
+pub(super) fn unknown() -> io::Error {
+    io::Error::other("unrecognized save intent")
+}
+
+/// What was begun in `slot`, when anything was.
+pub(super) fn read(slot: &Slot) -> io::Result<Option<Intent>> {
+    let most = KEEP.len().max(REPLACE.len()).max(DELETE.len()) as u64;
+    let held = match save_files::bounded(&slot.dir.join(FILE), most) {
+        Ok(held) => held,
+        Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+            return Ok(Some(Intent::Unknown));
+        }
+        Err(error) => return Err(error),
+    };
+    Ok(held.map(|held| match held.as_slice() {
+        KEEP => Intent::Keep,
+        REPLACE => Intent::Replace,
+        DELETE => Intent::Delete,
+        _ => Intent::Unknown,
+    }))
+}
+
+/// Say what is about to be done, whole or not at all.
+pub(super) fn begin(slot: &Slot, intent: Intent) -> io::Result<()> {
+    let said = match intent {
+        Intent::Keep => KEEP,
+        Intent::Replace => REPLACE,
+        Intent::Delete => DELETE,
+        Intent::Unknown => return Err(unknown()),
+    };
+    save_files::fact(slot, FILE, said)
+}
+
+/// Nothing is pending any more.
+pub(super) fn end(slot: &Slot) -> io::Result<()> {
+    save_files::remove(&slot.dir.join(FILE))
+}

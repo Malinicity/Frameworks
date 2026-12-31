@@ -1,21 +1,25 @@
 //! From the documents of a request to the program they make.
 
 use super::notes::notes;
-use super::place::{cell_named, machine_part_named, place, state_named};
+use super::place::{machine_part_named, place};
 use super::project::{Closed, Folder};
 use super::target::target_of;
 use super::worker::{Finished, Native};
 use super::{Level, Line};
-use crate::studio::declare::not_taken;
+use crate::named::about;
+use crate::studio::declare::{not_taken, still_held};
 use crate::studio::reference::Shared;
 use builder::Store;
-use compiler::{Generated, Input, Reason, Refusals, Warning, compile};
+use compiler::{Generated, Input, Origin, Reason, Refusals, Warning, compile};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use visual::authoring::Authoring;
 use visual::catalog::Catalog;
 use visual::document::{DocumentData, DocumentId};
+
+#[cfg(test)]
+mod tests;
 
 /// An open document of a request, as it was when it was asked.
 pub(in crate::studio) struct Open {
@@ -59,6 +63,9 @@ fn refreshed(parts: &mut [Part]) -> Vec<Line> {
             found.map(|part| &part.authoring)
         };
         let loans = part.authoring.stale_loans(open);
+        // A file that keeps a column its lender removed is told, not only read past.
+        let kept = part.authoring.removed_columns(open);
+        told.extend(still_held(&part.name, &kept));
         let Some(part) = parts.get_mut(at) else {
             continue;
         };
@@ -202,15 +209,16 @@ fn refused(parts: &[Part], refusals: &Refusals) -> Box<Finished> {
         }
         if let Reason::StateContent { state, .. } = refusal.reason {
             target = target.map(|held| held.at_state(state));
-            let origin = refusal.origin.as_ref();
-            if let Some(name) = origin.and_then(|origin| state_named(parts, origin, state)) {
-                text.extend([" · ", name]);
-            }
         }
-        if let Reason::TableContent { field, at, .. } = refusal.reason {
-            let origin = refusal.origin.as_ref();
-            if let Some(name) = origin.and_then(|origin| cell_named(parts, origin, field, at)) {
-                text.extend([" · ", name]);
+        if let Some(Origin::Declaration { document, symbol }) = refusal.origin {
+            let same = |part: &&Part| part.authoring.id().number() == document;
+            let symbols = parts.iter().find(same).map(|part| part.authoring.symbols());
+            let named = symbols.and_then(|held| about(held, symbol, &refusal.reason));
+            if let Some(named) = named {
+                text.extend([" · ", &named.name]);
+                if let Some(field) = &named.lacking {
+                    text.extend([" · ", field]);
+                }
             }
         }
         Line {

@@ -17,6 +17,8 @@ enum Start {
     Text(&'static str),
     /// A list of whole numbers, empty.
     Wholes,
+    /// A list of numbers, empty.
+    Numbers,
 }
 
 const EMPTY: Start = Start::Text("");
@@ -34,6 +36,10 @@ impl Start {
             Self::Text(value) => Literal::Text(value.into()),
             Self::Wholes => Literal::List {
                 of: Element::Integer,
+                items: Box::new([]),
+            },
+            Self::Numbers => Literal::List {
+                of: Element::Float,
                 items: Box::new([]),
             },
         }
@@ -209,7 +215,9 @@ const HOST: [Shape; 9] = [
             ("Target", ZERO),
             ("Cost", EMPTY),
             ("CostAmount", NONE),
+            ("CostByLevel", Start::Numbers),
             ("Cooldown", NONE),
+            ("CooldownByLevel", Start::Numbers),
             ("CooldownTurns", ZERO),
             ("CooldownTag", EMPTY),
             ("Cue", EMPTY),

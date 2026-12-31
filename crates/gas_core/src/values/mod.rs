@@ -1,5 +1,7 @@
 //! Numeric and text rules of the engine the original ran on, Godot 4.8.
 
+use snapshot::splitmix;
+
 /// `CMP_EPSILON` of the engine.
 const EPSILON: f64 = 0.000_01;
 
@@ -23,4 +25,43 @@ pub fn string_hash(text: &str) -> u32 {
 pub trait RandomSource {
     /// A value from 0 to 1, as the engine's `randf`.
     fn randf(&mut self) -> f32;
+
+    /// The stream behind the source, for one whose place a game can read, keep and put back.
+    fn stream(&mut self) -> Option<&mut RandomStream> {
+        None
+    }
+}
+
+/// A sequence of draws that repeats: SplitMix64. One number, its state, says where it is: a
+/// seed is the state it starts from, and a state read and set again goes on with the same draws.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RandomStream {
+    state: u64,
+}
+
+impl RandomStream {
+    #[must_use]
+    pub const fn new(seed: u64) -> Self {
+        Self { state: seed }
+    }
+
+    #[must_use]
+    pub const fn state(&self) -> u64 {
+        self.state
+    }
+
+    pub const fn set_state(&mut self, state: u64) {
+        self.state = state;
+    }
+}
+
+impl RandomSource for RandomStream {
+    /// From 0 up to, never reaching, 1: the top 24 bits of the next output.
+    fn randf(&mut self) -> f32 {
+        (splitmix::next(&mut self.state) >> 40) as f32 / 16_777_216.0
+    }
+
+    fn stream(&mut self) -> Option<&mut RandomStream> {
+        Some(self)
+    }
 }

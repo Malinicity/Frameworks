@@ -11,8 +11,8 @@ use crate::document::GraphId;
 use crate::graph::SymbolId;
 use crate::semantic::{
     Access, Carries, Case, Dispatch, Enumeration, Function, Import, MAX_CASES, MAX_DOMAIN,
-    MAX_PORTS, MAX_SYMBOLS, Macro, Port, Purity, Receiver, Scope, Signal, Source, Structure,
-    Symbols, Tunnel, Variable, Visibility,
+    MAX_FIELDS, MAX_PORTS, MAX_SYMBOLS, Macro, Port, Purity, Receiver, Scope, Signal, Source,
+    Structure, Symbols, Tunnel, Variable, Visibility,
 };
 
 const VERSION: &str = "version=";
@@ -58,9 +58,7 @@ pub(super) fn declaration(
         "table" if dialect.engine() => contents::table(head, lines, symbols, dialect),
         "timeline" if dialect.engine() => contents::timeline(head, lines, symbols),
         "dialogue" if dialect.engine() => dialogue::dialogue(head, lines, symbols),
-        "statetree" if dialect.states() => {
-            state_tree::state_tree(head, lines, symbols, dialect.binds())
-        }
+        "statetree" if dialect.states() => state_tree::state_tree(head, lines, symbols, dialect),
         "query" if dialect.states() => query::query(head, lines, symbols, dialect.binds()),
         "widget" if dialect.screens() => screens::widget(head, lines, symbols),
         "animation" if dialect.screens() => screens::animation(head, lines, symbols),
@@ -241,7 +239,7 @@ fn structure(
         let mut line = lines.required()?;
         match line.word()? {
             "field" => {
-                admit(&line, structure.fields.len(), MAX_PORTS)?;
+                admit(&line, structure.fields.len(), MAX_FIELDS)?;
                 reserve(&mut structure.fields, line.number())?;
                 let field = port_in(line, dialect, &mut structure.source)?;
                 structure.fields.push(field);

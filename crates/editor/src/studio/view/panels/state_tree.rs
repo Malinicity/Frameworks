@@ -1,12 +1,13 @@
 //! The panel of a state tree: its states as an outline, and the tasks and
 //! rules of the chosen one.
 
+use crate::dropdown::pick_list;
 use crate::studio::contents::{Msg, TreeMsg};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
 use crate::uniform::uniform;
-use iced::widget::{checkbox, column, container, pick_list, row, scrollable, text, text_input};
+use iced::widget::{checkbox, column, container, row, scrollable, text, text_input};
 use iced::{Element, Fill, FillPortion, Padding};
 use std::fmt;
 use visual::graph::SymbolId;

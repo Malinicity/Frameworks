@@ -360,7 +360,7 @@ fn a_preview_is_stopped_and_only_the_one_awaited_is_taken() -> Outcome {
         second,
         Err(
             "No node can be made of Node; a class of the game, of Frameworks or of an extension \
-             is there once the project is published"
+             is there once the project is built"
                 .into(),
         ),
     ));

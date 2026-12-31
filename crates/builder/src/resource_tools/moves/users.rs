@@ -3,9 +3,7 @@
 //! goes. What cannot be looked into is taken to hold the file. A path a program puts together as
 //! it runs cannot be seen.
 
-use super::refs::{
-    BINARY, NAMING, extension_of, folder_of, resolved, unique_id, without_moves,
-};
+use super::refs::{BINARY, NAMING, extension_of, folder_of, resolved, unique_id, without_moves};
 use super::removal::Referencer;
 use super::rewrite::{Moved, named, quoted_strings};
 use super::written::written;
@@ -16,7 +14,7 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
 /// Files of text that can name another and are never moved by a tool.
-const MORE: [&str; 6] = ["rs", "gd", "dae", "escn", "csv", "txt"];
+const MORE: [&str; 7] = ["rs", "gd", "dae", "escn", "fnt", "csv", "txt"];
 /// What a model can keep apart from it.
 const PICTURES: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 /// The choice of a model import that keeps each picture as a file of its own.
@@ -90,7 +88,9 @@ fn number(text: &str) -> Option<[u8; 8]> {
 /// Whether `text` holds `uid` whole, not as the start of a longer one.
 fn holds_uid(text: &str, uid: &str) -> bool {
     text.match_indices(uid).any(|(at, _)| {
-        let after = text.get(at + uid.len()..).and_then(|rest| rest.chars().next());
+        let after = text
+            .get(at + uid.len()..)
+            .and_then(|rest| rest.chars().next());
         !after.is_some_and(|held| held.is_ascii_alphanumeric())
     })
 }
@@ -124,11 +124,13 @@ fn in_binary(holder: &Holder, target: &Target) -> Option<bool> {
         let name = key(name);
         let whole = ["res://", &name, "\0"].concat();
         let beside = from_folder(&folder, &name);
-        let length = u32::try_from(beside.len() + 1).map_or(0, |held| held);
-        let mut relative = length.to_le_bytes().to_vec();
-        relative.extend(beside.bytes());
-        relative.push(0);
-        holds(&lower, whole.as_bytes()) || holds(&lower, &relative)
+        let relative = u32::try_from(beside.len() + 1).ok().map(|length| {
+            let mut relative = length.to_le_bytes().to_vec();
+            relative.extend(beside.bytes());
+            relative.push(0);
+            relative
+        });
+        holds(&lower, whole.as_bytes()) || relative.is_some_and(|held| holds(&lower, &held))
     });
     let by_id = target.uid.as_deref().is_some_and(|uid| {
         holds(&holder.bytes, uid.as_bytes())
@@ -155,8 +157,8 @@ fn in_model(holder: &Holder, target: &Target) -> Option<bool> {
     }
     // FBX writes its paths as they are; a BLEND only when it is not compressed.
     if holder.extension == "blend" && !holder.bytes.starts_with(b"BLENDER") {
-        let reached = folder.is_empty()
-            || key(&target.relative).starts_with(&[&key(folder), "/"].concat());
+        let reached =
+            folder.is_empty() || key(&target.relative).starts_with(&[&key(folder), "/"].concat());
         return (!reached).then_some(false);
     }
     let lower = holder.bytes.to_ascii_lowercase();
@@ -223,8 +225,10 @@ impl Said {
                 || self.quoted.iter().any(|path| same(path))
                 // A module may put the folder before the name in another way.
                 || program && self.quoted.iter().any(|path| ending(path))
-                // A Collada model writes its paths between tags.
-                || holder.extension == "dae" && self.lower.contains(&key(file_name(&name)))
+                // A Collada model writes its paths between tags, and a bitmap font may write the
+                // names of its pages as bytes.
+                || matches!(holder.extension.as_str(), "dae" | "fnt")
+                    && self.lower.contains(&key(file_name(&name)))
                 || self.paths.iter().flatten().any(|path| same(path))
             {
                 return Some(true);
@@ -234,27 +238,38 @@ impl Said {
     }
 }
 
-/// The pictures each model still keeps apart from it, and so reads again when it is imported.
+/// The pictures each model still keeps apart from it, and so reads again when it is imported,
+/// and whether its record could be read to say so.
 fn extracting(
     root: &Path,
     record: &Holder,
     targets: &[Target],
-) -> Result<Vec<usize>, String> {
+) -> Result<(Vec<usize>, bool), String> {
     let Some(model) = record.relative.strip_suffix(".import") else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), true));
     };
     let source = String::from_utf8_lossy(&record.bytes).into_owned();
-    let Ok(text) = Text::read(source) else {
-        return Ok(Vec::new());
-    };
-    let extracts = text.section("params").is_some_and(|params| {
-        params.entries.iter().any(|entry| {
-            text.at(&entry.key).ends_with("/embedded_image_handling")
-                && text.at(&entry.value).trim() == EXTRACTS
-        })
-    });
+    let text = Text::read(source);
+    let read = text.is_ok();
+    // A model whose record cannot be read may extract: its pictures are not given up.
+    let extracts = text.map_or_else(
+        |_| {
+            matches!(
+                extension_of(model).as_str(),
+                "blend" | "fbx" | "glb" | "gltf"
+            )
+        },
+        |text| {
+            text.section("params").is_some_and(|params| {
+                params.entries.iter().any(|entry| {
+                    text.at(&entry.key).ends_with("/embedded_image_handling")
+                        && text.at(&entry.value).trim() == EXTRACTS
+                })
+            })
+        },
+    );
     if !extracts {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), true));
     }
     let recorded = recorded_pictures(root, model).map_err(|error| error.to_string())?;
     let stem = model.rsplit_once('.').map_or(model, |(stem, _)| stem);
@@ -270,7 +285,7 @@ fn extracting(
             recorded.iter().any(|held| key(held) == name)
         }
     });
-    Ok(held.map(|(at, _)| at).collect())
+    Ok((held.map(|(at, _)| at).collect(), read))
 }
 
 /// Who names each of `targets`, in their order. A file among `leaving` holds nothing: it goes too.
@@ -320,9 +335,10 @@ pub(super) fn users(
         let model = matches!(kind, "blend" | "fbx" | "glb");
         let said = (!binary && !model).then(|| Said::of(&holder));
         if kind == "import" {
-            for at in extracting(root, &holder, targets)? {
+            let (kept, read) = extracting(root, &holder, targets)?;
+            for at in kept {
                 let model = holder.relative.trim_end_matches(".import");
-                hold(at, model, true);
+                hold(at, model, read);
             }
         }
         for (at, target) in targets.iter().enumerate() {
@@ -343,6 +359,6 @@ pub(super) fn users(
         }
     }
     Ok((0..targets.len())
-        .map(|at| found.remove(&at).map_or_else(BTreeSet::new, |held| held))
+        .map(|at| found.remove(&at).into_iter().flatten().collect())
         .collect())
 }

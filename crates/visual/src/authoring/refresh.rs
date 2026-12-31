@@ -3,6 +3,7 @@
 use super::{Authoring, Code, Loans, Plan, Refactor, StructureError};
 use crate::document::DocumentId;
 use crate::graph::{GraphError, SymbolId};
+use crate::semantic::Source;
 use std::collections::BTreeMap;
 
 /// What becomes of a loan that is taken without being asked.
@@ -39,6 +40,30 @@ impl Authoring {
         let lent = wanted.into_iter();
         lent.filter_map(|(document, ids)| open(document)?.lend(&ids).ok())
             .collect()
+    }
+
+    /// The columns this document still holds of structures that no longer have them where
+    /// they are declared, as `open` supplies them: each as `Structure.column`, with the
+    /// identity the structure has here.
+    pub fn removed_columns<'a>(
+        &self,
+        open: impl Fn(DocumentId) -> Option<&'a Authoring>,
+    ) -> Vec<(SymbolId, String)> {
+        let mut found = Vec::new();
+        for held in &self.symbols.structures {
+            let Source::Elsewhere { origin, parts } = &held.source else {
+                continue;
+            };
+            let lender = open(origin.document);
+            let Some(lent) = lender.and_then(|other| other.symbols.structure(origin.symbol)) else {
+                continue;
+            };
+            let gone = |part: &SymbolId| lent.fields.iter().all(|field| field.id != *part);
+            let lost = held.fields.iter().zip(parts).filter(|(_, part)| gone(part));
+            found
+                .extend(lost.map(|(field, _)| (held.id, [&*held.name, ".", &field.name].concat())));
+        }
+        found
     }
 
     /// What taking `loan` without being asked does: the one rule of it.

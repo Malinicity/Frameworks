@@ -41,7 +41,9 @@ mod with_engine {
         if !status.success() {
             return Err("the check library did not build".into());
         }
-        let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
+        // Where the build above wrote, which the environment may move.
+        let workspace = || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
+        let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(workspace, PathBuf::from);
         let profile = if release { "release" } else { "debug" };
         Ok(std::path::absolute(target)?.join(profile).join("examples"))
     }
@@ -87,6 +89,8 @@ mod with_engine {
                 _ if measuring => "4000",
                 // Each round of the tree takes a frame a tick.
                 Some(("STATES_CHECK_SAID", _)) => "1000",
+                // It watches for seconds on end.
+                Some((_, "watch")) | Some(("STATES_CHECK_PREY", _)) => "600",
                 _ => "100",
             },
             "--path",
@@ -97,6 +101,9 @@ mod with_engine {
             .env_remove("STATES_CHECK_LOOK")
             .env_remove("STATES_CHECK_REENTRY")
             .env_remove("STATES_CHECK_SAID")
+            .env_remove("STATES_CHECK_CAST")
+            .env_remove("STATES_CHECK_ALONE")
+            .env_remove("STATES_CHECK_PREY")
             .env_remove(COST);
         if let Some((mode, value)) = mode {
             command.env(mode, value);
@@ -113,6 +120,15 @@ mod with_engine {
         assert_eq!(errors.count(), 0, "{said}");
         assert!(output.status.success(), "{said}");
         Ok(said)
+    }
+
+    #[test]
+    fn a_query_keeps_the_actor_it_found_in_the_engine() -> Made {
+        const HUNT: &str = "[gd_scene format=3]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Hero\" type=\"Node3D\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Hunt\"\nauto_start = false\n\n[node name=\"Far\" type=\"Node3D\" parent=\".\" groups=[\"prey\"]]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 0, 0)\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Far\"]\n\n[node name=\"Near\" type=\"Node3D\" parent=\".\" groups=[\"prey\"]]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Near\"]\n\n[node name=\"Stone\" type=\"Node3D\" parent=\".\"]\n";
+        let refused = ["a query found a node of no actor"];
+        let mode = Some(("STATES_CHECK_PREY", "1"));
+        run("states_check_prey", HUNT, mode, &refused)?;
+        Ok(())
     }
 
     #[test]
@@ -149,6 +165,14 @@ mod with_engine {
             "the tree reads quests and there is no QuestJournal",
         ];
         run("states_trade_project", TRADE, mode, &refused)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_state_waits_for_the_cast_it_aimed() -> Made {
+        const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Prey\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Prey\"]\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Hunt\"\nauto_start = false\nauto_tick = false\n";
+        let mode = Some(("STATES_CHECK_CAST", "1"));
+        run("states_cast_project", SCENE, mode, &[])?;
         Ok(())
     }
 
@@ -269,6 +293,29 @@ mod with_engine {
         let mode = Some(("STATES_CHECK_LOOK", "seeded"));
         let scene = LOOK.replace(scout, guard);
         run("states_seeded_project", &scene, mode, &[])?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_state_that_keeps_looking_reads_what_it_sees() -> Made {
+        let scout = "tree_name = \"Scout\"\nauto_start = false\nshow_queries = true\n";
+        let lookout = "tree_name = \"Lookout\"\nauto_start = false\n";
+        assert!(LOOK.contains(scout));
+        let mode = Some(("STATES_CHECK_LOOK", "watch"));
+        let scene = LOOK.replace(scout, lookout);
+        run("states_watch_project", &scene, mode, &[])?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_query_and_a_distance_need_no_query_task() -> Made {
+        const SCENE: &str = "[gd_scene format=3]\n\n[node name=\"Check\" type=\"StatesCheck\"]\n\n[node name=\"Hero\" type=\"Node3D\" parent=\".\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 3)\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\n[node name=\"Asker\" type=\"QueryRunner\" parent=\"Hero\"]\nquery_name = \"Circle\"\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Hero\"]\ntree_name = \"Tether\"\nauto_start = false\nauto_tick = false\n\n[node name=\"Bodiless\" type=\"Node\" parent=\".\"]\n\n[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Bodiless\"]\n\n[node name=\"Runner\" type=\"StateTreeRunner\" parent=\"Bodiless\"]\ntree_name = \"Tether\"\nauto_start = false\n";
+        let mode = Some(("STATES_CHECK_ALONE", "1"));
+        let refused = [
+            "no node with a place is the runner or above it",
+            "query \"Nowhere\": no query has that name",
+        ];
+        run("states_alone_project", SCENE, mode, &refused)?;
         Ok(())
     }
 

@@ -95,19 +95,21 @@ impl Making {
     /// Build the project and put the library in it. Nothing is asked: what
     /// needs an answer is refused.
     pub fn run(&self, cancel: &Arc<AtomicBool>) -> Result<Made, String> {
-        self.run_while(&|| Ok(()), cancel)
-    }
-
-    /// The same, installing nothing unless `still` holds for what was built.
-    fn run_while(
-        &self,
-        still: &dyn Fn() -> Result<(), String>,
-        cancel: &Arc<AtomicBool>,
-    ) -> Result<Made, String> {
         let named = Some(self.project.as_os_str().to_owned());
         let Game::Own(game) = project::game_of(named, PathBuf::new())? else {
             return Err(String::from(NO_PROJECT));
         };
+        self.run_while(game, &|| Ok(()), cancel)
+    }
+
+    /// The same for `game`, the project as it was selected, installing nothing unless
+    /// `still` holds for what was built.
+    fn run_while(
+        &self,
+        game: Project,
+        still: &dyn Fn() -> Result<(), String>,
+        cancel: &Arc<AtomicBool>,
+    ) -> Result<Made, String> {
         let folder = Folder::of(game.dir()).ok_or("The folder of the project cannot be read")?;
         // A grant is of a place: the name may lead elsewhere by now.
         let admitted = self.warrant.as_ref();
@@ -201,8 +203,9 @@ impl Making {
         cancel: &Arc<AtomicBool>,
     ) -> Result<(Made, Receipt), String> {
         // What the game is made of besides the documents, as it is now.
-        let settings = Settings::of(&self.project)?;
-        let mut made = self.run_while(still, cancel)?;
+        let mut settings = Settings::of(&self.project)?;
+        let mut made = self.run_while(settings.project.clone(), still, cancel)?;
+        settings.installed_in(&made);
         let order = Order {
             project: self.project.clone(),
             profile: self.profile,
@@ -247,6 +250,15 @@ impl Settings {
             project,
             presets,
         })
+    }
+
+    /// Installing writes the import defaults into the project file: from there on the
+    /// game is made from the project the installation hands back.
+    fn installed_in(&mut self, made: &Made) {
+        let library = made.installed.as_ref();
+        if let Some(settled) = library.and_then(|held| held.installed.project()) {
+            self.project = settled.clone();
+        }
     }
 }
 

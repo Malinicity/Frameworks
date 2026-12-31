@@ -23,6 +23,7 @@ mod fold;
 mod frame;
 mod fuse;
 mod imports;
+mod late;
 mod lend;
 mod lent;
 mod lifecycle;
@@ -31,6 +32,7 @@ mod names;
 mod native;
 mod number;
 mod offered;
+mod packed;
 mod positions;
 mod relied;
 mod remote;
@@ -45,6 +47,7 @@ mod timelines;
 pub(crate) mod ty;
 mod values;
 mod widgets;
+mod width;
 mod words;
 mod writer;
 
@@ -54,6 +57,7 @@ pub use offered::{LeftOut, ParamKind, Tool, ToolParam};
 pub use positions::{Position, Resumption};
 pub use relied::{Contract, Declared, Kept, Relied, Seen, Sort};
 pub(crate) use ty::quoted;
+pub(crate) use width::check as check_width;
 
 use crate::ir::Program;
 use crate::limits::OUTPUT;
@@ -64,7 +68,7 @@ use names::Names;
 use writer::Writer;
 
 /// The files every generated crate has.
-pub const SOURCES: [&str; 28] = [
+pub const SOURCES: [&str; 31] = [
     "Cargo.toml",
     "src/classes.rs",
     "src/collections.rs",
@@ -83,9 +87,12 @@ pub const SOURCES: [&str; 28] = [
     "src/saves.rs",
     "src/drive.rs",
     "src/save_files.rs",
+    "src/save_intent.rs",
+    "src/save_removal.rs",
     "src/scenes.rs",
     "src/shows.rs",
     "src/space.rs",
+    "src/splitmix.rs",
     "src/support.rs",
     "src/texts.rs",
     "src/ties.rs",
@@ -107,12 +114,16 @@ const REFS: &str = include_str!("templates/refs.rs.tmpl");
 const CONSTRUCT: &str = include_str!("templates/construct.rs.tmpl");
 const SAVES: &str = include_str!("templates/saves.rs.tmpl");
 const SAVE_FILES: &str = include_str!("templates/save_files.rs.tmpl");
+const SAVE_INTENT: &str = include_str!("templates/save_intent.rs.tmpl");
+const SAVE_REMOVAL: &str = include_str!("templates/save_removal.rs.tmpl");
 const SCENES: &str = include_str!("templates/scenes.rs.tmpl");
 const SPACE: &str = include_str!("templates/space.rs.tmpl");
 const TIMELINES: &str = include_str!("templates/timelines.rs.tmpl");
 const TIES: &str = include_str!("templates/ties.rs.tmpl");
 const WAITING: &str = include_str!("templates/waits.rs.tmpl");
 const TRACE: &str = include_str!("templates/trace.rs.tmpl");
+/// The generator of the cores, for a game that may link none of them.
+const SPLITMIX: &str = include_str!("../../../snapshot/src/splitmix.rs");
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SourceFile {
@@ -302,14 +313,18 @@ pub(crate) fn program_within(program: &Program, output: usize) -> Result<Generat
     files.push(file("src/refs.rs", REFS));
     files.push(file("src/saves.rs", SAVES));
     files.push(file("src/save_files.rs", SAVE_FILES));
+    files.push(file("src/save_intent.rs", SAVE_INTENT));
+    files.push(file("src/save_removal.rs", SAVE_REMOVAL));
     files.push(file("src/scenes.rs", SCENES));
     files.push(file("src/construct.rs", CONSTRUCT));
     files.push(file("src/space.rs", SPACE));
+    files.push(file("src/splitmix.rs", SPLITMIX));
     let warnings = program
         .warnings
         .iter()
         .filter_map(|site| program.sites.get(*site).cloned())
         .map(crate::refusal::Warning::may_always_fault)
+        .chain(width::warnings(program))
         .collect();
     Ok(Generated {
         files,

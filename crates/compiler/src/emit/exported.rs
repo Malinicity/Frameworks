@@ -274,7 +274,7 @@ fn reads(
         ]
         .concat(),
     );
-    w.line(&["Ok(", &cross.value(passed, "value"), ")"].concat());
+    w.line(&super::cross::done(&cross.value(passed, "value")));
     w.close("});");
     w.open("match done {");
     w.line("Ok(out) => out,");
@@ -293,7 +293,8 @@ fn writes(
 ) {
     w.require(Need::Support);
     let taken = cross(names).taken((&member.ty, Passing::Natural), "given");
-    w.line(&["let done = support::attempt(|| Ok(", &taken, "));"].concat());
+    let taken = super::cross::done(&taken);
+    w.line(&["let done = support::attempt(|| ", &taken, ");"].concat());
     w.open("match done {");
     w.line(
         &[

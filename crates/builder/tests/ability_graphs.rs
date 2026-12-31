@@ -7,6 +7,8 @@
 mod driver;
 #[path = "engine/launch.rs"]
 mod launch;
+#[path = "engine/lint.rs"]
+mod lint;
 #[path = "graph_members/project.rs"]
 #[allow(dead_code, reason = "the helpers this test has no use for")]
 mod project;
@@ -67,6 +69,7 @@ fn game() -> Made<PathBuf> {
     let repository = project::repository();
     let store = Store::open(&repository.join("target/game-store-debug"))?;
     let built = store.build(&generated, Profile::Debug, &AtomicBool::new(false))?;
+    lint::clean(&repository.join("target/game-store-debug"))?;
     let project = repository.join(["target/game-project-", NAME].concat());
     launch::clear(&project)?;
     install(&built.generation, &project)?;

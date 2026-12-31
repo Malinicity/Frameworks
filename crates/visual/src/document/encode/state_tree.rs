@@ -2,9 +2,10 @@
 //! holds.
 
 use super::Writer;
+use crate::graph::SymbolId;
 use crate::semantic::{
     Amount, Check, REMOVED, RulePriority, StateTree, TagAsk, TreePick, TreeScore, TreeTask,
-    TreeValue, TreeWhen, Weight,
+    TreeValue, TreeWhen, WatchPart, Weight,
 };
 
 impl Writer {
@@ -22,6 +23,9 @@ impl Writer {
                 }
                 TreeValue::Flag(_) | TreeValue::Whole(_) | TreeValue::Number(_) => {
                     self.word(" ").word(&variable.start.shown());
+                }
+                TreeValue::Distance(to) => {
+                    self.word(" ").place(*to);
                 }
                 TreeValue::Place | TreeValue::Actor => {}
             }
@@ -112,13 +116,15 @@ impl Writer {
                     TreeTask::Do(act) => self.word("do ").act(act),
                     TreeTask::Talk(Some(id)) => self.word("talk ").number(id.number()),
                     TreeTask::Talk(None) => self.word("talk none"),
-                    TreeTask::Query(query, into) => {
-                        match query {
-                            Some(id) => self.word("query ").number(id.number()),
-                            None => self.word("query none"),
-                        };
-                        if let Some(into) = into {
-                            self.word(" into ").place(*into);
+                    TreeTask::Query(query, into) => self.query_task(*query, *into),
+                    TreeTask::Watch(watch) => {
+                        self.query_task(watch.query, watch.into);
+                        self.word(" every ").amount(&watch.every);
+                        let parts = [WatchPart::Seen, WatchPart::Distance, WatchPart::Unseen];
+                        for (word, part) in ["seen", "distance", "unseen"].into_iter().zip(parts) {
+                            if let Some(at) = watch.held(part) {
+                                self.word(" ").word(word).word(" ").place(at);
+                            }
                         }
                         &mut *self
                     }
@@ -180,12 +186,25 @@ impl Writer {
         self.word("end statetree").line();
     }
 
-    /// A number written in place, or the cell it is read from.
+    /// A number written in place, the cell it is read from, or the variable
+    /// that holds it.
     fn amount(&mut self, value: &Amount) -> &mut Self {
         match value {
             Amount::Fixed(value) => self.number(value.get()),
             Amount::Cell(cell) => self.word(&cell.shown()),
+            Amount::Variable(at) => self.word("variable ").place(*at),
         }
+    }
+
+    fn query_task(&mut self, query: Option<SymbolId>, into: Option<u16>) -> &mut Self {
+        match query {
+            Some(id) => self.word("query ").number(id.number()),
+            None => self.word("query none"),
+        };
+        if let Some(into) = into {
+            self.word(" into ").place(into);
+        }
+        self
     }
 
     /// The place of a state or of a variable, or that it was removed.

@@ -1,8 +1,9 @@
 //! Where a node gets what its scene does not write: the scene it instances or inherits, or
 //! else its class. And what the scene, saved now, would write of each node.
 
+use super::super::super::super::dict::text as word;
 use super::super::{Scene, Stop, act};
-use godot::classes::{ClassDb, Node, PackedScene, ResourceLoader};
+use godot::classes::{ClassDb, Node, Object, PackedScene, ResourceLoader};
 use godot::global::Error;
 use godot::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,9 +21,11 @@ impl Source {
     /// what it shares with its instances is shared here too.
     pub(super) fn of(scene: &Scene, node: &Gd<Node>, at: &str) -> Result<Self, Stop> {
         let unmade = || Stop::Failed(["tool: what ", at, " comes from cannot be made"].concat());
-        // Only the root of what a scene inherits is set; its file is the scene itself.
+        // Only the root of what a scene inherits is set; its file is the scene itself, which
+        // still names the base on disk after this request cleared the inheritance.
         let part = if *node == scene.root {
-            act::base(&scene.path)
+            let inherits = scene.inherited.contains(&node.instance_id().to_i64());
+            act::base(&scene.path).filter(|_| inherits)
         } else {
             let own = node.get_scene_file_path().to_string();
             let held = (!own.is_empty()).then(|| ResourceLoader::singleton().load(own.as_str()));
@@ -48,19 +51,53 @@ impl Source {
     }
 
     /// What `name` holds untouched, as `holder` would hold it: a node is the one at the same
-    /// place from `holder`. Nothing when there is no saying it.
-    pub(super) fn value(&self, holder: &Gd<Node>, name: &str) -> Option<Variant> {
-        let value = self.node.get(name);
+    /// place from `holder`. Or else what is said instead.
+    pub(super) fn value(&self, holder: &Gd<Node>, name: &str) -> Result<Variant, &'static str> {
+        const ELSEWHERE: &str = "a node of the scene it comes from";
+        let made = self.node.clone().upcast::<Object>();
+        let holding = holder.clone().upcast::<Object>();
+        let value = start(&made, &holding, name).ok_or(NONE)?;
         if let Ok(Some(target)) = value.try_to::<Option<Gd<Node>>>() {
             let path = self.node.get_path_to(&target);
-            return holder.get_node_or_null(&path).map(|held| held.to_variant());
+            let found = holder.get_node_or_null(&path);
+            return found.map(|held| held.to_variant()).ok_or(ELSEWHERE);
         }
-        (!holds_node(&value)).then_some(value)
+        (!holds_node(&value)).then_some(value).ok_or(ELSEWHERE)
     }
 
     pub(super) fn free(self) {
         self.made.free();
     }
+}
+
+/// Said of a property that what it comes from does not start with.
+pub(super) const NONE: &str = "none";
+
+/// What `name` holds in `made`, as the Inspector finds what a property of `holder` reverts to.
+/// An element of a list `holder` filled is one `made` has not, and asking it is an engine
+/// error: it reverts only when `holder` itself says to what.
+pub(super) fn start(made: &Gd<Object>, holder: &Gd<Object>, name: &str) -> Option<Variant> {
+    let listed = || {
+        let held = made.get_property_list();
+        held.iter_shared().any(|item| word(&item, "name") == name)
+    };
+    if !element(name) || listed() {
+        return Some(made.get(name));
+    }
+    holder
+        .property_can_revert(name)
+        .then(|| holder.property_get_revert(name))
+}
+
+/// Whether `name` is a field of one element of a list, as the engine names them:
+/// `bind/0/pose`, `bones/0/name`, `surface_0/material`.
+fn element(name: &str) -> bool {
+    let mut parts = name.split('/');
+    parts.next_back();
+    parts.any(|part| {
+        let number = part.rsplit_once('_').map_or(part, |(_, held)| held);
+        !number.is_empty() && number.bytes().all(|held| held.is_ascii_digit())
+    })
 }
 
 fn holds_node(value: &Variant) -> bool {
@@ -80,7 +117,9 @@ fn holds_node(value: &Variant) -> bool {
 }
 
 /// The names of the properties the scene under `root` writes of each node, by place.
-pub(super) fn written_by(root: &Gd<Node>) -> Result<BTreeMap<String, BTreeSet<String>>, Stop> {
+pub(in super::super) fn written_by(
+    root: &Gd<Node>,
+) -> Result<BTreeMap<String, BTreeSet<String>>, Stop> {
     let unpacked = || Stop::Failed(String::from("tool: the scene cannot be packed"));
     let mut packed = PackedScene::new_gd();
     if packed.pack(root) != Error::OK {

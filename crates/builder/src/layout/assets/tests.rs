@@ -19,6 +19,31 @@ fn file(path: &str) -> PreviewFile {
     }
 }
 
+/// Godot imports a file again when any file its record names is gone, so a preview goes by
+/// that too.
+#[test]
+fn a_preview_goes_without_a_file_that_lost_part_of_its_import() -> io::Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/preview-half");
+    let (project, preview) = (root.join("project"), root.join("preview"));
+    if root.try_exists()? {
+        fs::remove_dir_all(&root)?;
+    }
+    fs::create_dir_all(&preview)?;
+    let record = "[remap]\n\npath.s3tc=\"res://.godot/imported/a.s3tc.ctex\"\n\
+                  path.etc2=\"res://.godot/imported/a.etc2.ctex\"\n";
+    put(&project, "a.png", "picture")?;
+    put(&project, "a.png.import", record)?;
+    put(&project, ".godot/imported/a.s3tc.ctex", "made")?;
+    let stop = AtomicBool::new(false);
+    let engine = Path::new("no-engine-is-run");
+    let asked = [file("res://a.png")];
+    let told = preview_assets(engine, Some(&project), &preview, &asked, &stop)?;
+    let gap = Gap::Unimported;
+    let path = "res://a.png".into();
+    assert_eq!(told, [Withheld { path, gap }]);
+    Ok(())
+}
+
 #[test]
 fn a_preview_takes_what_a_file_needs_and_nothing_with_code() -> io::Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/preview-assets");

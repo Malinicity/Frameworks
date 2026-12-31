@@ -21,10 +21,12 @@ mod cooldowns;
 mod grants;
 mod names;
 mod net;
+mod outgoing;
 mod save;
 mod timing;
 
 pub(crate) use names::{Names, attribute_name, failure_name, tag_name};
+pub use outgoing::GasSpec;
 
 fn tag_of(world: &World, name: &StringName) -> Option<TagId> {
     let found = names::tag(world, name);
@@ -32,6 +34,14 @@ fn tag_of(world: &World, name: &StringName) -> Option<TagId> {
         report(&["GAS_Core: no tag is named ", &name.to_string()]);
     }
     found
+}
+
+fn unheld(name: &StringName) {
+    report(&[
+        "GAS_Core: the entity holds no attribute ",
+        &name.to_string(),
+        ": no set named in its attribute_sets declares it.",
+    ]);
 }
 
 fn changed(change: TagChange) -> bool {
@@ -111,6 +121,11 @@ impl AbilitySystemComponent {
                 report(&["GAS_Core: no attribute is named ", &name.to_string()]);
                 return false;
             };
+            let held = world.attributes(entity).and_then(|held| held.base(id));
+            if held.is_none() {
+                unheld(&name);
+                return false;
+            }
             world.set_base(entity, id, value).is_ok()
         })
     }
@@ -304,15 +319,17 @@ impl AbilitySystemComponent {
                 return false;
             };
             let held = world.attributes(entity);
-            if let Some(number) = held.and_then(|held| {
+            let Some(number) = held.and_then(|held| {
                 if base {
                     held.base(id)
                 } else {
                     held.current(id)
                 }
-            }) {
-                value = number;
-            }
+            }) else {
+                unheld(name);
+                return false;
+            };
+            value = number;
             true
         });
         value

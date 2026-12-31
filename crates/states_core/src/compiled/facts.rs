@@ -1,6 +1,7 @@
 //! What the rules of a compiled tree can ask of the game.
 
 use super::{Board, Derived, Holdings, Observed, Value};
+use crate::query::distance;
 use gas_core::identity::{AttributeId, EntityId};
 use gas_core::tags::{Match, TagId, TagQuery};
 use gas_core::world::World;
@@ -113,6 +114,22 @@ impl Facts<'_> {
                 held.map_or(f64::NAN, |held| held.item_count(key) as f64)
             }
             Derived::Ready(_) => self.observed.value(at),
+            Derived::Distance(to) => self.away(usize::from(to)),
+        }
+    }
+
+    /// How far the actor is from the place the variable at `at` holds; not a
+    /// number without a body, and until something writes the place.
+    fn away(&self, at: usize) -> f64 {
+        // A call about to be entered starts its places over: not written yet.
+        let written = match self.start(at) {
+            Some(_) => None,
+            None => self.board.and_then(|board| board.value(at)),
+        };
+        let from = self.holdings.and_then(Holdings::position);
+        match (from, written) {
+            (Some(from), Some(Value::Place(to))) => distance(from, to),
+            _ => f64::NAN,
         }
     }
 }

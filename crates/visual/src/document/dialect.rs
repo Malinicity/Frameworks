@@ -34,9 +34,13 @@ mod talk;
 /// conditions on one answer or branch of a dialogue, and schema 22 more than 64
 /// graphs and connections between a weak reference and the object it names, and
 /// schema 23 numbers of queries and trees read from table cells and several
-/// compared conditions of a state.
+/// compared conditions of a state, and schema 24 query tasks that ask again
+/// and conditions that compare two variables, and schema 25 variables that say
+/// how far a place is.
 /// Content is written in the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 23;
+pub const SCHEMA_VERSION: u32 = 25;
+pub(super) const DISTANCE_SCHEMA: u32 = 25;
+pub(super) const SENSING_SCHEMA: u32 = 24;
 pub(super) const BOUND_SCHEMA: u32 = 23;
 pub(super) const ROOMY_SCHEMA: u32 = 22;
 pub(super) const CONDITIONS_SCHEMA: u32 = 21;
@@ -95,6 +99,16 @@ impl Dialect {
         self.0 >= BOUND_SCHEMA
     }
 
+    /// Whether a query may ask again, and a condition compare two variables.
+    pub(super) const fn senses(self) -> bool {
+        self.0 >= SENSING_SCHEMA
+    }
+
+    /// Whether a variable may say how far a place is.
+    pub(super) const fn measures(self) -> bool {
+        self.0 >= DISTANCE_SCHEMA
+    }
+
     /// Whether content may be a widget or a state machine of animations.
     pub(super) const fn screens(self) -> bool {
         self.0 >= SCREEN_SCHEMA
@@ -151,7 +165,17 @@ impl Dialect {
 impl DocumentData {
     /// The schema this content is written in.
     pub fn schema(&self) -> u32 {
-        if self.binds_cells() {
+        let trees = || {
+            self.symbols
+                .contents
+                .iter()
+                .filter_map(|held| held.state_tree())
+        };
+        if trees().any(|tree| tree.measures()) {
+            DISTANCE_SCHEMA
+        } else if trees().any(|tree| tree.senses()) {
+            SENSING_SCHEMA
+        } else if self.binds_cells() {
             BOUND_SCHEMA
         } else if self.needs_room() {
             ROOMY_SCHEMA

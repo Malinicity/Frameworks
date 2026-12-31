@@ -133,6 +133,43 @@ fn a_number_is_read_of_a_grant_and_not_of_a_notice() -> Result<(), &'static str>
     Ok(())
 }
 
+/// The level of a grant is asked; making a spec reads the source at that moment, so it keeps its
+/// place in the run.
+#[test]
+fn a_level_is_asked_and_a_spec_is_made_in_its_turn() -> Result<(), &'static str> {
+    let engine = engine().ok_or("no engine catalog")?;
+    let dump = r#"{"frameworks": 2, "broken": [], "classes": [
+        {"name": "GasGrant", "path": "", "inherits": "Node", "methods": [
+            {"name": "level", "return_value": {"type": "float"}}
+        ]},
+        {"name": "AbilitySystemComponent", "path": "", "inherits": "Node", "methods": [
+            {"name": "get_ability_level", "args": [{"name": "name", "type": "StringName"}],
+             "return_value": {"type": "float"}},
+            {"name": "make_effect_spec", "args": [{"name": "name", "type": "StringName"}],
+             "return_value": {"type": "Object", "class_name": "RefCounted"}}
+        ]}
+    ]}"#;
+    let dump = parse(dump).ok_or("not json")?;
+    let found = project(&dump, &engine).ok_or("not read")?.catalog;
+    let reads = |owner, name| match found.member(owner, name, |_| true) {
+        Some((_, entry)) => match &entry.form {
+            Form::Method { reads, .. } => Some(*reads),
+            _ => None,
+        },
+        None => None,
+    };
+    assert_eq!(reads("GasGrant", "level"), Some(true));
+    assert_eq!(
+        reads("AbilitySystemComponent", "get_ability_level"),
+        Some(true)
+    );
+    assert_eq!(
+        reads("AbilitySystemComponent", "make_effect_spec"),
+        Some(false)
+    );
+    Ok(())
+}
+
 /// Asking whether an objective is hidden changes nothing, as asking whether it is done does not.
 #[test]
 fn an_objective_is_asked_about_without_an_execution_wire() -> Result<(), &'static str> {

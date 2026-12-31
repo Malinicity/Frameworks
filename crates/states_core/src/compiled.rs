@@ -3,6 +3,7 @@
 
 mod asks;
 mod board;
+mod casts;
 mod facts;
 mod observed;
 mod reads;
@@ -10,6 +11,7 @@ mod value;
 
 pub use asks::TagAsks;
 pub use board::Board;
+pub use casts::{CastAt, Casts, Runs};
 pub use facts::Facts;
 pub use observed::Observed;
 pub use reads::Reads;
@@ -70,6 +72,11 @@ pub trait Holdings {
     fn ability(&self, _key: u32) -> Option<Rc<AbilityDefinition>> {
         None
     }
+    /// Where the actor is, when it has a body in the world; in a flat world the
+    /// third number is zero.
+    fn position(&self) -> Option<[f64; 3]> {
+        None
+    }
 }
 
 /// What a task of a tree asks of the game's other systems. The tree only says
@@ -83,13 +90,32 @@ pub enum Duty {
     /// Run the query of this name; the task succeeds when it finds a place, and
     /// writes the best one into this variable when it names one.
     Query(&'static str, Option<u16>),
+    /// Run the query of this name again and again while the state is active,
+    /// keeping what each look saw in these variables. The task never ends by
+    /// itself.
+    Watch(&'static str, Sight),
     /// Activate the ability of this row on the actor in the variable at
-    /// `target`, once, as an event of the tag of this row.
+    /// `target`, once, as an event of the tag of this row. The task ends with
+    /// the run: it succeeds when the run ends and fails when it is cancelled or
+    /// refused; see `Casts`.
     Aim {
         ability: u32,
         event: u32,
         target: u16,
     },
+}
+
+/// The variables a watch keeps what it saw in, by place.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Sight {
+    /// The best place, written only when one is found.
+    pub into: Option<u16>,
+    /// Whether the last look found a place.
+    pub seen: Option<u16>,
+    /// How far that place is; very large when none was found.
+    pub distance: Option<u16>,
+    /// Seconds since a look found one; very large before the first one does.
+    pub unseen: Option<u16>,
 }
 
 impl GasWorld for Actor<'_> {
@@ -107,6 +133,8 @@ pub enum Derived {
     Items(u32),
     /// Whether the actor could activate the ability of this row now.
     Ready(u32),
+    /// How far the actor is from the place in the variable at this place.
+    Distance(u16),
 }
 
 /// The code of one tree. The compiler writes it; it can be written by hand.

@@ -103,14 +103,8 @@ pub(super) fn run(workspace: &Workspace, mut params: Params) -> Result<Compiled,
     let headless = params.flag("headless")? == Some(true);
     let accepted = consent(params.optional_text("accept_changes")?);
     let lines = lines(workspace, &mut params)?;
-    let scene = params.optional_text("scene")?;
-    let input = match params.take("input") {
-        None => Vec::new(),
-        Some(Json::List(held)) => held,
-        Some(_) => return Err(wrong("input", "a list of steps")),
-    };
+    let (scene, input) = driven::asked(&mut params)?;
     params.end()?;
-    let input = driven::input(input)?;
     if input.is_some() && profile != Profile::Debug {
         return Err(wrong("input", "given to a debug build"));
     }
@@ -236,6 +230,7 @@ pub(super) fn debug(workspace: &Workspace, mut params: Params) -> Result<Compile
     let headless = params.flag("headless")? == Some(true);
     let accepted = consent(params.optional_text("accept_changes")?);
     let lines = lines(workspace, &mut params)?;
+    let (scene, input) = driven::asked(&mut params)?;
     params.end()?;
     let steps = steps.iter().map(step).collect::<Result<_, _>>()?;
     let making = Making {
@@ -248,7 +243,8 @@ pub(super) fn debug(workspace: &Workspace, mut params: Params) -> Result<Compile
         steps,
         values,
         lines,
-        ..Plan::default()
+        scene: driven::scene(&making.project, scene)?,
+        input,
     };
     let played = played(workspace, &making, &plan, (limit, headless))?;
     let (documents, _) = loaded(workspace)?;

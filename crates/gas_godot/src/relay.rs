@@ -177,7 +177,8 @@ fn arguments(
     carried: &mut Option<Gd<GasNotice>>,
 ) -> Arguments {
     let mut carry = || {
-        let value = GasNotice::told(entity, notice);
+        let mut value = GasNotice::told(entity, notice);
+        value.bind_mut().name_ability(world);
         let said = value.to_variant();
         *carried = Some(value);
         said

@@ -183,7 +183,7 @@ impl Authoring {
     ) -> Result<(), StructureError> {
         follow_cells(&self.symbols, &mut draft.symbols.contents, renaming);
         if let Some(part) = renaming.subject.cell() {
-            bound_names::rename(&mut draft.symbols, part, renaming.old, renaming.new);
+            bound_names::rename(&mut draft.symbols, part, renaming.old, renaming.new)?;
         }
         if let Some(table) = renaming.subject.rows_of() {
             self.follow_pins(draft, table, (renaming.old, renaming.new))?;

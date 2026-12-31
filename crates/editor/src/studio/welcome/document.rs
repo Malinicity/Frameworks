@@ -3,13 +3,17 @@
 //! classes the same way.
 
 use crate::storage;
+use crate::studio::build::project::library_name;
+use std::path::Path;
 use visual::authoring::{
     Authoring, HISTORY_RESERVE, Inherited, NODE_RESERVE, Outcome, Refactor, StructureError,
 };
 use visual::catalog::{Catalog, Form};
 use visual::document::{DocumentId, GraphId, decode, encode};
 use visual::graph::{GraphError, Kind, Session, SymbolId};
+use visual::semantic::Settings;
 
+const NO_LIBRARY: &str = "The functions of the new document have no free class name";
 const NO_BASE: &str = "The catalog of the engine does not offer the base class";
 const NO_HOOK: &str = "Godot Node._ready is unavailable";
 const NOT_OVERRIDDEN: &str = "Cannot override Node._ready";
@@ -80,21 +84,15 @@ fn entered(authoring: &Authoring, function: SymbolId, body: GraphId) -> bool {
     })
 }
 
-/// A new document, with its own identity, that declares `classes` beside an
-/// Event Graph. Any refusal gives no document at all.
+/// A new document to be kept at `file`, with its own identity, that declares
+/// `classes` beside an Event Graph and has the class of its functions from the
+/// first byte, named like the file. Classes take a catalog. Any refusal gives
+/// no document at all.
 pub(in crate::studio) fn build(
-    catalog: &Catalog,
+    catalog: Option<&Catalog>,
+    file: &Path,
     classes: &[Class<'_>],
 ) -> Result<Built, &'static str> {
-    made(Some(catalog), classes)
-}
-
-/// The document that declares no class, which takes no catalog.
-pub(in crate::studio) fn empty() -> Result<Built, &'static str> {
-    made(None, &[])
-}
-
-fn made(catalog: Option<&Catalog>, classes: &[Class<'_>]) -> Result<Built, &'static str> {
     let session = Session::new(NODE_RESERVE, HISTORY_RESERVE).map_err(GraphError::message)?;
     let graphs = [("Event Graph".into(), session)];
     let mut authoring =
@@ -111,6 +109,13 @@ fn made(catalog: Option<&Catalog>, classes: &[Class<'_>]) -> Result<Built, &'sta
             hooks.push(override_ready(catalog, &mut authoring, id)?);
         }
     }
+    let symbols = authoring.symbols();
+    let library = library_name(file, symbols, catalog).ok_or(NO_LIBRARY)?;
+    let settings = Settings {
+        library: Some(library),
+        ..symbols.settings.clone()
+    };
+    commit(&mut authoring, &Refactor::Configure(settings))?;
     let data = authoring.snapshot().map_err(GraphError::message)?;
     let text = encode(&data).map_err(|error| error.problem.message())?;
     let held = decode(&text).map_err(|error| error.problem.message())?;

@@ -7,7 +7,8 @@ use crate::graph::{Float, SymbolId, Trigger};
 use crate::semantic::content::{
     Act, Amount, Beat, Check, Dialogue, GameTask, Held, Offer, Query, QueryGenerator, QueryPick,
     QueryTest, RowRef, StateTree, TagAsk, TagGroup, Then, TreeCompare, TreeLink, TreeNeed,
-    TreePick, TreeRule, TreeScore, TreeState, TreeTask, TreeValue, TreeVariable, TreeWhen, Weight,
+    TreePick, TreeRule, TreeScore, TreeState, TreeTask, TreeValue, TreeVariable, TreeWhen, Watch,
+    Weight,
 };
 use std::convert::Infallible;
 
@@ -125,6 +126,7 @@ fn variable(held: &TreeVariable) {
             none(of);
             none(over);
         }
+        TreeValue::Distance(to) => none(to),
         TreeValue::Place | TreeValue::Actor => {}
     }
 }
@@ -206,6 +208,10 @@ fn amount<E>(held: &mut Amount, visit: &mut Visit<'_, E>) -> Result<(), E> {
             Ok(())
         }
         Amount::Cell(cell) => visit(cell),
+        Amount::Variable(at) => {
+            none(at);
+            Ok(())
+        }
     }
 }
 
@@ -224,6 +230,21 @@ fn task<E>(held: &mut TreeTask, visit: &mut Visit<'_, E>) -> Result<(), E> {
         TreeTask::Query(query, into) => {
             none(query);
             none(into);
+        }
+        TreeTask::Watch(Watch {
+            query,
+            into,
+            every,
+            seen,
+            distance,
+            unseen,
+        }) => {
+            none(query);
+            none(into);
+            none(seen);
+            none(distance);
+            none(unseen);
+            amount(every, visit)?;
         }
         TreeTask::Aim {
             ability,

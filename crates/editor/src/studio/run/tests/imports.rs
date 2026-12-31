@@ -209,6 +209,7 @@ fn a_refused_import_asks_the_engine_and_never_starts_the_game() -> Outcome {
     ];
     for (name, end, processes) in cases {
         let project = emptied(&["frameworks-run-counted-", name].concat())?;
+        std::fs::write(project.join("project.godot"), "config_version=5\n")?;
         let engine = project.join("engine.cmd");
         std::fs::write(
             &engine,

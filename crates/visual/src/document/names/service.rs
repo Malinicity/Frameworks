@@ -5,7 +5,7 @@ use crate::graph::{AbilityNode, Carrier, Kind, Moved, Service, Severity, Space, 
 
 const SERVICE: &str = "do:";
 
-const WORDS: [(Service, &str); 51] = [
+const WORDS: [(Service, &str); 52] = [
     (Service::Find, "get-node"),
     (Service::Spawn, "spawn"),
     (Service::Load, "load"),
@@ -58,6 +58,7 @@ const WORDS: [(Service, &str); 51] = [
     (Service::ShowText, "show-text"),
     (Service::Save, "save"),
     (Service::Restore, "restore"),
+    (Service::Delete, "delete-save"),
     (Service::Host(Carrier::Direct), "host"),
     (Service::Host(Carrier::Web), "host-web"),
     (Service::Join(Carrier::Direct), "join"),

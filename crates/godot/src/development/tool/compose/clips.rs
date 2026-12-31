@@ -2,7 +2,8 @@
 //! player holds is kept in this scene and added to the unnamed library of the player.
 
 use super::act::{find, placeable, text};
-use super::local::Carried;
+use super::follow::{self, Renamed};
+use super::local::{Carried, file_of_own};
 use super::{Refused, Scene, Stop};
 use godot::classes::animation::TrackType;
 use godot::classes::{
@@ -27,6 +28,15 @@ fn of(library: &Gd<AnimationLibrary>) -> Vec<(String, Gd<Animation>)> {
         Some((name.to_string(), clip))
     });
     found.collect()
+}
+
+/// The clip as this scene is to hold it: one of another scene or of an imported file is
+/// copied into it.
+pub(super) fn carried(held: &mut Carried, clip: Gd<Animation>) -> Result<Gd<Animation>, Stop> {
+    let local = held
+        .resource(&clip.upcast::<Resource>())?
+        .try_cast::<Animation>();
+    local.map_err(|_| Stop::Failed(String::from("tool: a clip was not kept")))
 }
 
 /// Whether what a track of this kind moves is under `root`: its node, and the bone, blend
@@ -86,10 +96,11 @@ fn admit(
 }
 
 /// `["rename_animation", node, animation, name]`: a clip of the unnamed library of a player,
-/// as Manage Animations renames it, with the autoplay that names it.
+/// as Manage Animations renames it, with what of the scene names it.
 pub(super) fn rename(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     let (at, from, to) = (text(edit, 1)?, text(edit, 2)?, text(edit, 3)?);
-    let mut into = player(placeable(scene, &at)?, &at)?;
+    let held = placeable(scene, &at)?;
+    let mut into = player(held.clone(), &at)?;
     let failed = |why: &[&str]| Stop::Failed(["tool: ", &why.concat()].concat());
     if from == REST || to == REST {
         let why = ["the clip ", REST, " is the rest pose and keeps its name"];
@@ -110,25 +121,39 @@ pub(super) fn rename(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
         return Err(failed(&[&at, " already has a clip called ", &to]));
     }
     // A library that is a file of the project is renamed there, not copied here.
-    let path = own.get_path().to_string();
-    if !path.is_empty() && !path.contains("::") && !path.starts_with("res://.godot/") {
+    if file_of_own(&own.clone().upcast()).is_some() {
         return Err(failed(&[&at, " keeps its clips in a file of their own"]));
     }
+    follow::base_blends(scene, &held, &at, &from)?;
+    // A name the engine does not take is said before anything changes.
+    let mut tried = AnimationLibrary::new_gd();
+    let first = clips.first().map(|(_, clip)| clip);
+    if first.is_some_and(|clip| tried.add_animation(to.as_str(), clip) != Error::OK) {
+        return Err(failed(&["a clip cannot be called ", &to]));
+    }
     let mut library = AnimationLibrary::new_gd();
+    let path = scene.path.clone();
+    let mut inside = Carried::into_scene(&path);
     for (name, clip) in clips {
-        let name = if name == from { &to } else { &name };
+        let clip = carried(&mut inside, clip)?;
         if library.add_animation(name.as_str(), &clip) != Error::OK {
-            return Err(failed(&["a clip cannot be called ", name]));
+            return Err(failed(&["a clip cannot be called ", &name]));
         }
     }
+    let renamed = Renamed {
+        from: &from,
+        to: &to,
+    };
+    let next = follow::taken_next(&into, &from);
     into.remove_animation_library(&unnamed);
     if into.add_animation_library(&unnamed, &library) != Error::OK {
         return Err(failed(&[&at, " takes no clips"]));
     }
-    let autoplay = into.get("autoplay");
-    if !autoplay.is_nil() && autoplay.stringify().to_string() == from {
-        into.set("autoplay", &StringName::from(&to).to_variant());
-    }
+    // The engine's own rename moves the player's autoplay and blend times with the name.
+    library.rename_animation(from.as_str(), to.as_str());
+    follow::give_next(&into, &next, renamed);
+    follow::trees(scene, &held, renamed, (&own, &library))?;
+    follow::tracks(scene, &held, renamed)?;
     scene.row(&at, "animations", from, to);
     Ok(())
 }
@@ -159,10 +184,7 @@ pub(super) fn gather(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
             let why = ["tool: ", &at, " already has a clip called ", &name].concat();
             return Err(Stop::Failed(why));
         }
-        let local = carried
-            .resource(&clip.upcast::<Resource>())?
-            .try_cast::<Animation>();
-        let local = local.map_err(|_| Stop::Failed(String::from("tool: a clip was not kept")))?;
+        let local = self::carried(&mut carried, clip)?;
         if library.add_animation(name.as_str(), &local) != Error::OK {
             return Err(Stop::Failed(
                 ["tool: the clip ", &name, " cannot be added"].concat(),

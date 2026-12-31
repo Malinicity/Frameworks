@@ -9,6 +9,7 @@ use super::super::params::Window;
 use super::super::project::{Listed, documents, read_document};
 use super::words::{count, graph, pin, role, severity, symbol};
 use super::{Found, missing, page, restore, told};
+use crate::named::finding_words;
 use builder::Json;
 use std::collections::BTreeSet;
 use visual::authoring::{Authoring, Code, Diagnostic, Reference, Referent, Role};
@@ -157,12 +158,12 @@ pub(in crate::api) fn opened(
 
 /// What a finding says, naming the members an import was left without.
 fn message(held: &Diagnostic, symbols: &Symbols) -> String {
-    let said = held.code.message();
     let import = held.symbol.and_then(|id| symbols.import(id));
-    match import.filter(|_| held.code == Code::WithheldMember) {
-        Some(import) => [said, " Left out: ", &import.withheld.join(", "), "."].concat(),
-        None => said.into(),
+    if let Some(import) = import.filter(|_| held.code == Code::WithheldMember) {
+        let left = import.withheld.join(", ");
+        return [held.code.message(), " Left out: ", &left, "."].concat();
     }
+    finding_words(held, symbols)
 }
 
 /// One finding of the analysis as an answer states it.

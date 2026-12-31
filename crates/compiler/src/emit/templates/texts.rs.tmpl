@@ -87,9 +87,13 @@ fn padding(text: &str, length: i64, fill: &str) -> Option<String> {
 }
 
 pub fn pad_start(text: &str, length: i64, fill: &str) -> String {
-    let mut padded = padding(text, length, fill).map_or_else(String::new, |held| held);
-    padded.push_str(text);
-    padded
+    match padding(text, length, fill) {
+        Some(mut padded) => {
+            padded.push_str(text);
+            padded
+        }
+        None => String::from(text),
+    }
 }
 
 pub fn pad_end(text: &str, length: i64, fill: &str) -> String {

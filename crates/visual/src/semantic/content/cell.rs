@@ -19,11 +19,8 @@ impl CellRef {
     pub fn of(text: &str) -> Option<Self> {
         let mut parts = text.trim().strip_prefix('@')?.split('.');
         let mut part = || {
-            let held = parts.next().filter(|held| !held.is_empty())?;
-            let plain = held
-                .chars()
-                .all(|at| !at.is_whitespace() && !at.is_control() && at != '"' && at != '@');
-            (plain && held.chars().count() <= MAX_PART).then(|| Box::<str>::from(held))
+            let held = parts.next().filter(|held| Self::says(held))?;
+            Some(Box::<str>::from(held))
         };
         let (table, row, column) = (part()?, part()?, part()?);
         parts
@@ -35,5 +32,14 @@ impl CellRef {
     #[must_use]
     pub fn shown(&self) -> String {
         ["@", &self.table, ".", &self.row, ".", &self.column].concat()
+    }
+
+    /// Whether `name` can stand between the dots of a cell and be read back.
+    #[must_use]
+    pub(crate) fn says(name: &str) -> bool {
+        let plain = name
+            .chars()
+            .all(|at| !at.is_whitespace() && !at.is_control() && !matches!(at, '"' | '@' | '.'));
+        !name.is_empty() && plain && name.chars().count() <= MAX_PART
     }
 }

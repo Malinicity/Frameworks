@@ -40,11 +40,13 @@ impl Compare {
     }
 }
 
-/// A number written in place, or the cell it is read from.
+/// A number written in place, the cell it is read from, or the variable that
+/// holds it while the tree runs, which only a condition compares with.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Amount {
     Fixed(Float),
     Cell(CellRef),
+    Variable(u16),
 }
 
 /// Conditions are folded in their order, the first of them after `needs`.
@@ -65,6 +67,7 @@ impl StateTree {
             let wait = |task: &TreeTask| match task {
                 TreeTask::WaitFor(_) => true,
                 TreeTask::Game(game) => !game.values.is_empty(),
+                TreeTask::Watch(watch) => matches!(watch.every, Amount::Cell(_)),
                 _ => false,
             };
             let after = state.rules.iter();

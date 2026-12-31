@@ -2,6 +2,7 @@
 //! interface: what Run builds, guards and starts, bounded in time. The process
 //! started here is the only one ended here.
 
+use super::clock::Clock;
 use super::printout::{self, Printout};
 use super::project;
 use super::sites::Sites;
@@ -10,6 +11,7 @@ use super::worker::{place_of, with_uses};
 use crate::storage;
 use crate::studio::build::{Made, Making, Target};
 use crate::studio::trust::{self, SAFE_MODE};
+use builder::Profile;
 use debugger::{Launch, Session, Step, Stop};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,6 +19,13 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 use visual::document::GraphId;
+
+#[cfg(test)]
+std::thread_local! {
+    /// How long a test holds the game at each stop, beyond what reading it takes.
+    pub(super) static LINGER: std::cell::Cell<Duration> =
+        const { std::cell::Cell::new(Duration::ZERO) };
+}
 
 /// Why nothing ran, or did not run to an end.
 pub(crate) enum Failed {
@@ -87,6 +96,8 @@ pub(crate) struct Played {
 pub(crate) struct Ready {
     launch: Launch,
     sites: Sites,
+    /// Whether the game says when it shows its first frame: a Debug build does.
+    framed: bool,
     /// Holds the installed library for as long as the game may run.
     _made: Made,
 }
@@ -142,6 +153,7 @@ pub(crate) fn ready(
             pause: Arc::new(AtomicBool::new(false)),
         },
         sites: Sites::new(generated, crate_dir),
+        framed: making.profile == Profile::Debug,
         _made: made,
     })
 }
@@ -183,23 +195,25 @@ impl Ready {
         }
         let arguments = &mut self.launch.arguments;
         arguments.extend(plan.scene.iter().map(Into::into));
-        if let Some(input) = &plan.input {
-            arguments.extend(["--".into(), input.into()]);
+        if self.framed {
+            arguments.extend(["--".into(), compiler::CLOCK_ARGUMENT.into()]);
+            arguments.extend(plan.input.iter().map(Into::into));
         }
-        let deadline = Instant::now() + limit;
+        let clock = Clock::new(limit, self.framed);
         let done = AtomicBool::new(false);
         let pause = Arc::clone(&self.launch.pause);
+        let printed = self.launch.log.clone();
         let driven = thread::scope(|scope| {
             // The session is busy while the game runs: this interrupts it.
             scope.spawn(|| {
                 while !done.load(Ordering::Acquire) {
-                    if cancel.load(Ordering::Acquire) || Instant::now() >= deadline {
+                    if cancel.load(Ordering::Acquire) || clock.over(&printed) {
                         pause.store(true, Ordering::Release);
                     }
                     thread::sleep(Duration::from_millis(20));
                 }
             });
-            let driven = self.drive(plan, &groups, deadline);
+            let driven = self.drive(plan, &groups, &clock);
             done.store(true, Ordering::Release);
             driven
         });
@@ -220,7 +234,7 @@ impl Ready {
         &self,
         plan: &Plan,
         groups: &[(Target, super::sites::Group)],
-        deadline: Instant,
+        clock: &Clock,
     ) -> Result<(Ending, Vec<Moment>), debugger::Error> {
         let mut session = Session::launch(&self.launch)?;
         // The place in the plan of each breakpoint of the session.
@@ -238,7 +252,7 @@ impl Ready {
         let mut next = None;
         let mut moments = Vec::new();
         loop {
-            let left = deadline.saturating_duration_since(Instant::now());
+            let left = clock.latest().saturating_duration_since(Instant::now());
             let stop = match next {
                 None => session.run(left)?,
                 Some(how) => {
@@ -246,6 +260,8 @@ impl Ready {
                     session.step_selected(how, self.sites.files(), &only, &mut Vec::new())?
                 }
             };
+            // Reading the stop is no time of the game.
+            clock.hold();
             let point = match &stop {
                 Stop::Exited(code) => return Ok((Ending::Exited(*code), moments)),
                 Stop::Paused { .. } => return Ok((Ending::TimeLimit, moments)),
@@ -253,10 +269,13 @@ impl Ready {
                 Stop::Stepped { .. } => None,
             };
             moments.push(self.moment(&mut session, plan, &stop, point));
+            #[cfg(test)]
+            thread::sleep(LINGER.get());
             match steps.next() {
                 Some(step) => next = *step,
                 None => return Ok((Ending::Stopped, moments)),
             }
+            clock.go_on();
         }
     }
 

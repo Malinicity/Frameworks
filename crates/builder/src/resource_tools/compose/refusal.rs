@@ -20,6 +20,8 @@ pub enum Refusal {
     Inherited {
         node: String,
     },
+    /// The inheritance was to be cleared of a scene that inherits no other.
+    NotInherited,
     BadName {
         name: String,
     },
@@ -104,6 +106,10 @@ pub enum Refusal {
     NotAResource {
         path: String,
     },
+    /// A file the engine imports and has not: it knows no way to load it yet.
+    NotImported {
+        path: String,
+    },
     /// Not a class of resources the engine can make anew.
     NotCreatable {
         class: String,
@@ -139,6 +145,7 @@ impl std::fmt::Display for Refusal {
             Self::Missing { node } => ["The scene has no node ", node, "", "", ""],
             Self::Instanced { node } => [node, " belongs to an instanced scene", "", "", ""],
             Self::Inherited { node } => [node, " is inherited from another scene", "", "", ""],
+            Self::NotInherited => ["The scene inherits no other scene", "", "", "", ""],
             Self::BadName { name } => ["A node cannot be called ", name, "", "", ""],
             Self::NameTaken { name } => ["There is already a node called ", name, "", "", ""],
             Self::Cycle { node } => [node, " cannot go under itself", "", "", ""],
@@ -146,7 +153,7 @@ impl std::fmt::Display for Refusal {
                 "No node can be made of ",
                 class,
                 "; a class of the game, of Frameworks or of an extension is there once the \
-                 project is published",
+                 project is built",
                 "",
                 "",
             ],
@@ -190,6 +197,7 @@ impl std::fmt::Display for Refusal {
                 ["The ", property, " of ", node, " cannot be reset"]
             }
             Self::NotAResource { path } => [path, " is not a resource of the project", "", "", ""],
+            Self::NotImported { path } => [path, " was not imported: import it first", "", "", ""],
             Self::NotCreatable { class } => ["No resource can be made of ", class, "", "", ""],
             Self::NotOwn { node, property } => [
                 "The ",
@@ -231,6 +239,7 @@ pub(super) fn answered(held: &Json) -> Result<Refusal, StoreError> {
         "inherited" => Refusal::Inherited {
             node: said("node")?,
         },
+        "not_inherited" => Refusal::NotInherited,
         "bad_name" => Refusal::BadName {
             name: said("name")?,
         },

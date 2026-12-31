@@ -9,9 +9,9 @@ mod tables;
 
 use compiler::{Input, Origin, Reason, compile};
 use support::{Fixture, Made, Outcome};
-use tables::{Said, text};
+use tables::{Said, seconds, text};
 use visual::authoring::Authoring;
-use visual::graph::SymbolId;
+use visual::graph::{Literal, SymbolId};
 
 const DOCUMENT: u128 = 0x7A;
 
@@ -58,6 +58,57 @@ fn refused(effect: &str, row: u32) -> Outcome {
         return Err("no place".into());
     };
     assert_eq!(document, DOCUMENT);
+    assert!(symbol >= SymbolId::new(92_000), "{symbol:?}");
+    Ok(())
+}
+
+/// Effects and abilities are declared under one set of names: the library that
+/// holds both would refuse the second when the game loads it.
+#[test]
+fn an_effect_and_an_ability_of_one_name_are_refused() -> Outcome {
+    let fixture = Fixture::new(DOCUMENT)?;
+    let mut data = fixture
+        .authoring
+        .snapshot()
+        .map_err(|error| error.message())?;
+    let fields = [
+        ("Policy", Literal::Integer(0)),
+        ("Duration", seconds(0.0)),
+        ("Period", seconds(0.0)),
+        ("Grants", text("")),
+    ];
+    let effect: [(&str, Said<'_>); 1] = [("Strike", Vec::new())];
+    tables::add(&mut data.symbols, 90_000, "Effect", &fields, &effect);
+    let columns = [
+        ("Effect", text("")),
+        ("Graph", text("")),
+        ("Target", Literal::Integer(0)),
+        ("Cue", text("")),
+        ("Cost", text("")),
+        ("CostAmount", seconds(0.0)),
+        ("Cooldown", seconds(0.0)),
+        ("CooldownTag", text("")),
+    ];
+    let rows = [("Strike", vec![("Effect", text("Strike"))])];
+    tables::add(&mut data.symbols, 92_000, "Ability", &columns, &rows);
+    for held in &mut data.symbols.contents {
+        held.name = [&*held.name, "Rows"].concat().into();
+    }
+    data.next_symbol = 10_100_000;
+    let document = Authoring::restore(&data).map_err(|error| error.message())?;
+    let Err(refusals) = compile(&Input::project([&document])?) else {
+        return Err("the document was built".into());
+    };
+    let refusal = refusals.all().first().ok_or("no refusal")?;
+    let said = refusal.to_string();
+    let Reason::TableContent { why, at, .. } = refusal.reason else {
+        return Err(said.into());
+    };
+    assert_eq!(at, 1, "{said}");
+    assert!(why.contains("Effect") && why.contains("Ability"), "{said}");
+    let Some(Origin::Declaration { symbol, .. }) = refusal.origin else {
+        return Err("no place".into());
+    };
     assert!(symbol >= SymbolId::new(92_000), "{symbol:?}");
     Ok(())
 }

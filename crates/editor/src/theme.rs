@@ -1,6 +1,7 @@
 //! The one source of interface colors: a typed choice between the approved
 //! dark palette and its high-contrast variant.
 
+use iced::overlay::menu;
 use iced::widget::{button, container};
 use iced::{Border, Color, Theme};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -61,43 +62,42 @@ pub struct Colors {
     pub data: Color,
     pub grid: Color,
     pub major_grid: Color,
-    /// Under the pointer, on what is already raised.
+    /// Under the pointer, in a menu or a list: a dim amber.
     pub hover: Color,
 }
 
-/// The layers stand apart as Unreal's `FStyleColors` set them: what is sunken
-/// and the lines between panels are darker than the panels, and what can be
-/// pressed, its outline and what is chosen are lighter.
+/// The graphite of the first design, with its amber a little dimmer: what is
+/// chosen is warm and quiet, never bright.
 static STANDARD: Colors = Colors {
-    canvas: Color::from_rgb8(17, 17, 17),
+    canvas: Color::from_rgb8(21, 21, 21),
     shell: Color::from_rgb8(28, 28, 29),
-    panel: Color::from_rgb8(36, 36, 37),
-    raised: Color::from_rgb8(52, 52, 54),
-    control: Color::from_rgb8(44, 44, 46),
-    border: Color::from_rgb8(78, 78, 81),
-    text: Color::from_rgb8(214, 212, 208),
-    muted: Color::from_rgb8(184, 181, 176),
-    accent: Color::from_rgb8(228, 228, 233),
-    warning: Color::from_rgb8(224, 178, 112),
+    panel: Color::from_rgb8(35, 35, 36),
+    raised: Color::from_rgb8(43, 43, 44),
+    control: Color::from_rgb8(37, 37, 38),
+    border: Color::from_rgb8(59, 59, 61),
+    text: Color::from_rgb8(242, 240, 236),
+    muted: Color::from_rgb8(181, 178, 173),
+    accent: Color::from_rgb8(190, 156, 108),
+    warning: Color::from_rgb8(190, 156, 108),
     string: Color::from_rgb8(214, 112, 196),
     green: Color::from_rgb8(138, 185, 154),
     red: Color::from_rgb8(215, 132, 128),
-    title: Color::from_rgb8(21, 21, 22),
+    title: Color::from_rgb8(24, 24, 25),
     dock: Color::from_rgb8(27, 27, 28),
-    selected: Color::from_rgb8(72, 72, 78),
-    selected_border: Color::from_rgb8(228, 228, 233),
-    tab: Color::from_rgb8(30, 30, 31),
-    split: Color::from_rgb8(10, 10, 10),
-    node: Color::from_rgb8(36, 37, 37),
-    node_body: Color::from_rgba8(40, 41, 42, 0.93),
-    node_border: Color::from_rgb8(112, 113, 110),
+    selected: Color::from_rgb8(56, 49, 42),
+    selected_border: Color::from_rgb8(105, 83, 59),
+    tab: Color::from_rgb8(32, 32, 33),
+    split: Color::from_rgb8(25, 25, 25),
+    node: Color::from_rgb8(32, 33, 33),
+    node_body: Color::from_rgba8(32, 33, 33, 0.93),
+    node_border: Color::from_rgb8(98, 99, 96),
     data: Color::from_rgb8(166, 203, 136),
-    grid: Color::from_rgb8(34, 34, 34),
-    major_grid: Color::from_rgb8(49, 49, 49),
-    hover: Color::from_rgb8(71, 71, 74),
+    grid: Color::from_rgb8(41, 41, 41),
+    major_grid: Color::from_rgb8(54, 54, 54),
+    hover: Color::from_rgb8(76, 63, 46),
 };
 
-/// Same graphite and accent, with darker surfaces and lighter text,
+/// Same graphite and warm accent, with darker surfaces and lighter text,
 /// borders and semantic hues.
 static HIGH: Colors = Colors {
     canvas: Color::from_rgb8(8, 8, 8),
@@ -108,15 +108,15 @@ static HIGH: Colors = Colors {
     border: Color::from_rgb8(140, 137, 130),
     text: Color::from_rgb8(255, 255, 255),
     muted: Color::from_rgb8(222, 219, 212),
-    accent: Color::from_rgb8(255, 255, 255),
+    accent: Color::from_rgb8(240, 192, 122),
     warning: Color::from_rgb8(240, 192, 122),
     string: Color::from_rgb8(255, 150, 232),
     green: Color::from_rgb8(166, 222, 184),
     red: Color::from_rgb8(255, 156, 150),
     title: Color::from_rgb8(6, 6, 6),
     dock: Color::from_rgb8(10, 10, 10),
-    selected: Color::from_rgb8(62, 62, 68),
-    selected_border: Color::from_rgb8(255, 255, 255),
+    selected: Color::from_rgb8(74, 56, 28),
+    selected_border: Color::from_rgb8(240, 192, 122),
     tab: Color::from_rgb8(14, 14, 14),
     split: Color::from_rgb8(0, 0, 0),
     node: Color::from_rgb8(12, 12, 12),
@@ -125,7 +125,7 @@ static HIGH: Colors = Colors {
     data: Color::from_rgb8(190, 230, 156),
     grid: Color::from_rgb8(38, 38, 38),
     major_grid: Color::from_rgb8(72, 72, 72),
-    hover: Color::from_rgb8(66, 66, 70),
+    hover: Color::from_rgb8(74, 56, 28),
 };
 
 /// Presentation-only preference. Written by the studio's update and read while
@@ -186,7 +186,7 @@ pub fn control(_: &Theme, status: button::Status) -> button::Style {
     let c = colors();
     let (background, text_color, border) = match status {
         button::Status::Active => (c.control, c.text, c.border),
-        button::Status::Hovered => (c.raised, c.text, c.accent),
+        button::Status::Hovered => (c.panel, c.text, c.accent),
         button::Status::Pressed => (c.border, c.text, c.accent),
         button::Status::Disabled => (c.shell, c.muted, c.border),
     };
@@ -217,7 +217,7 @@ pub fn flat(_: &Theme, status: button::Status) -> button::Style {
     };
     let (background, text_color) = match status {
         button::Status::Active => (Color::TRANSPARENT, c.text),
-        button::Status::Hovered => (c.raised, c.text),
+        button::Status::Hovered => (c.hover, c.text),
         button::Status::Pressed => (c.selected, c.accent),
         button::Status::Disabled => (Color::TRANSPARENT, disabled),
     };
@@ -232,14 +232,24 @@ pub fn flat(_: &Theme, status: button::Status) -> button::Style {
     }
 }
 
-/// A row of a list that lies on a popup, which is already raised: under the
-/// pointer it needs a color of its own to stand out.
+/// A row of a list that lies on a popup: under the pointer its amber is edged too.
 pub fn menu_row(theme: &Theme, status: button::Status) -> button::Style {
     let mut style = flat(theme, status);
     if status == button::Status::Hovered {
-        style.background = Some(colors().hover.into());
+        style.border.color = colors().selected_border;
+        style.border.width = 1.0;
     }
     style
+}
+
+/// The list a field drops: the row under the pointer is the amber of the menus.
+pub fn dropdown(theme: &Theme) -> menu::Style {
+    let c = colors();
+    menu::Style {
+        selected_background: c.hover.into(),
+        selected_text_color: c.text,
+        ..menu::default(theme)
+    }
 }
 
 /// Selection carries a border as well as its colors.
@@ -287,9 +297,9 @@ pub fn raised(theme: &Theme, status: button::Status) -> button::Style {
             radius: 4.0.into(),
         },
         shadow: iced::Shadow {
-            color: Color::BLACK.scale_alpha(0.65),
-            offset: iced::Vector::new(0.0, 2.0),
-            blur_radius: 4.0,
+            color: Color::BLACK.scale_alpha(0.5),
+            offset: iced::Vector::new(0.0, 1.0),
+            blur_radius: 2.0,
         },
         ..Default::default()
     }

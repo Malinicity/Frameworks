@@ -58,6 +58,8 @@ pub(crate) enum Tree {
         awaited: crate::ir::Awaited,
         part: u32,
         captured: Vec<LocalId>,
+        /// The block that follows in the text, when arming does not end it.
+        then: Option<BlockId>,
         site: SiteId,
     },
 }
@@ -86,7 +88,8 @@ pub(crate) fn successors(term: &Term) -> Vec<BlockId> {
             then, otherwise, ..
         } => vec![*then, *otherwise],
         Term::Switch { arms, .. } => arms.iter().map(|(_, _, target)| *target).collect(),
-        Term::Return(_) | Term::Fail { .. } | Term::Wait { .. } => Vec::new(),
+        Term::Wait { then, .. } => then.iter().copied().collect(),
+        Term::Return(_) | Term::Fail { .. } => Vec::new(),
     }
 }
 
@@ -336,14 +339,28 @@ impl<'f> Shape<'f> {
                 awaited,
                 part,
                 captured,
+                then,
                 site,
                 ..
-            } => Tree::Wait {
-                awaited,
-                part,
-                captured,
-                site,
-            },
+            } => {
+                let wait = Tree::Wait {
+                    awaited,
+                    part,
+                    captured,
+                    then,
+                    site,
+                };
+                let Some(target) = then else {
+                    out.push(wait);
+                    return Ok(None);
+                };
+                out.push(wait);
+                // The activation goes on from the wait it armed.
+                let Some(jump) = self.jump(block, target, context)? else {
+                    return Ok(Some(target));
+                };
+                jump
+            }
         };
         out.push(exit);
         Ok(None)

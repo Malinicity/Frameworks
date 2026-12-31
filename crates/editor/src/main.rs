@@ -2,10 +2,12 @@
 
 mod access;
 mod api;
+mod dropdown;
 mod graph;
 mod headless;
 mod icons;
 mod mcp;
+mod named;
 mod storage;
 mod strip;
 mod studio;

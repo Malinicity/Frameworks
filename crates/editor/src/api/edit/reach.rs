@@ -133,6 +133,50 @@ fn rename(given: &mut [Prepared], others: &mut [Other]) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Whether an edit took a column away from a structure the document declares.
+fn dropped(one: &Prepared) -> bool {
+    let now = one.held.symbols();
+    let structures = one.before.symbols.structures.iter();
+    let mut own = structures.filter(|held| held.source.is_here());
+    own.any(|held| {
+        let after = now.structure(held.id);
+        after.is_some_and(|after| {
+            let mut fields = held.fields.iter();
+            fields.any(|field| after.fields.iter().all(|kept| kept.id != field.id))
+        })
+    })
+}
+
+/// Take again, in every document that still holds a column that is gone, what it borrows:
+/// the file does not keep a second copy of it. What would remove nodes, connections or
+/// values stays as it is held, and its `FW0029` says so.
+fn retake(given: &mut [Prepared], others: &mut [Other]) -> Result<(), Refusal> {
+    let states = given.iter().map(|one| &one.held);
+    let states: Vec<&Authoring> = states.chain(others.iter().map(|one| &one.held)).collect();
+    let loans = states.iter().map(|held| {
+        let open = |id| states.iter().copied().find(|one| one.id() == id);
+        if held.removed_columns(open).is_empty() {
+            Vec::new()
+        } else {
+            held.stale_loans(open)
+        }
+    });
+    let mut loans: Vec<_> = loans.collect();
+    let theirs = loans.split_off(given.len());
+    for (one, loans) in given.iter_mut().zip(loans) {
+        // A document that is given whole is taken as it is given.
+        if !one.restored {
+            let taken = one.held.take_again(loans);
+            taken.map_err(|error| refused(&one.stamp.path, error.message()))?;
+        }
+    }
+    for (one, loans) in others.iter_mut().zip(theirs) {
+        let taken = one.held.take_again(loans);
+        one.changed |= taken.map_err(|error| refused(&one.stamp.path, error.message()))?;
+    }
+    Ok(())
+}
+
 /// Why something cannot be taken away, with every use that would be left of it.
 fn in_use(workspace: &Workspace, used: &[Used], paths: &[&str]) -> Refusal {
     let most = workspace.limits().items;
@@ -152,7 +196,8 @@ pub(super) fn reach(workspace: &Workspace, given: &mut Vec<Prepared>) -> Result<
         let lost = one.names.lost(&Names::of(&one.held));
         lost || !one.renamed.is_empty()
     });
-    if !touched {
+    let dropped = given.iter().any(dropped);
+    if !touched && !dropped {
         return Ok(());
     }
     let mut others = rest(workspace, given)?;
@@ -165,6 +210,9 @@ pub(super) fn reach(workspace: &Workspace, given: &mut Vec<Prepared>) -> Result<
         let paths = given.iter().map(|one| one.stamp.path.as_str());
         let paths = paths.chain(others.iter().map(|one| one.stamp.path.as_str()));
         return Err(in_use(workspace, &used, &paths.collect::<Vec<_>>()));
+    }
+    if dropped {
+        retake(given, &mut others)?;
     }
     for one in given.iter_mut() {
         let after = one.held.snapshot();

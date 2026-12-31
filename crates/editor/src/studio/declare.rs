@@ -9,7 +9,7 @@ mod carry;
 mod classes;
 mod exported;
 mod refresh;
-pub(in crate::studio) use refresh::not_taken;
+pub(in crate::studio) use refresh::{not_taken, still_held};
 mod shape;
 mod state;
 #[cfg(test)]

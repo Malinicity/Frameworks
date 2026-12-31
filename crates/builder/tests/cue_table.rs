@@ -212,6 +212,7 @@ fn run(project: &Path, scene: &str) -> Made<(Vec<String>, Vec<String>, String)> 
             && !line.starts_with(' ')
             && !line.starts_with("Godot Engine")
             && !line.starts_with("Initialize godot-rust")
+            && !line.starts_with("[view] no window:")
             && !line.starts_with("WARNING:")
             && !line.starts_with("ERROR:")
     });

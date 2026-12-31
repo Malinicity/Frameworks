@@ -46,13 +46,15 @@ impl Env {
     ) -> Option<Self> {
         let tags = placed(&crate::classes::ABILITY_TAGS, tags)?;
         let tagged = tags.iter().map(|tag| {
-            let mut query = EffectQuery::default();
-            query.asset_tags = TagQuery::new(TagQueryExpression {
+            let asset_tags = TagQuery::new(TagQueryExpression {
                 operator: Operator::AnyOf,
                 tags: vec![*tag],
                 expressions: Vec::new(),
             });
-            Rc::new(query)
+            Rc::new(EffectQuery {
+                asset_tags,
+                ..EffectQuery::default()
+            })
         });
         Some(Self {
             effects: placed(&crate::classes::ABILITY_EFFECTS, effects)?,
@@ -247,10 +249,10 @@ pub fn attribute<G: Graph>(
     let who = whom(cx, target, of_target);
     let value = who.and_then(|who| cx.world.attributes(who)?.current(id));
     // An actor without the attribute holds none of it.
-    Ok(match value {
-        Some(value) => value,
-        None => 0.0,
-    })
+    let Some(value) = value else {
+        return Ok(0.0);
+    };
+    Ok(value)
 }
 
 pub fn has_tag<G: Graph>(

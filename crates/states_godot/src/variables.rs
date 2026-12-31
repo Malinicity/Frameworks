@@ -2,7 +2,7 @@
 
 use crate::fail;
 use crate::runner::StateTreeRunner;
-use gas_godot::find_for_node;
+use gas_godot::{find_for_node, node_of, with_world};
 use godot::prelude::*;
 use states_core::{TreeCode, Value};
 
@@ -42,29 +42,46 @@ impl StateTreeRunner {
             fail("STATES: a place could not be kept in its variable.");
         }
     }
+
+    /// Whether the variable at this place names an actor.
+    pub(crate) fn names_actor(&self, at: u16) -> bool {
+        let declared = self.code.map(TreeCode::variables);
+        let held = declared.and_then(|declared| declared.get(usize::from(at)));
+        matches!(held, Some((_, Value::Actor(_))))
+    }
+
+    /// Keep the actor of the node a query chose, by its instance. With none, or
+    /// one that is gone, the variable names none. Whether it names one.
+    pub(crate) fn keep_actor(&mut self, into: u16, chosen: Option<i64>) -> bool {
+        let node = chosen
+            .and_then(InstanceId::try_from_i64)
+            .and_then(|id| Gd::<Node>::try_from_instance_id(id).ok())
+            .filter(|node| node.is_inside_tree() && !node.is_queued_for_deletion());
+        let named = node.and_then(|node| {
+            let found = {
+                let _guard = self.base_mut();
+                find_for_node(&node).and_then(|component| component.bind().entity())
+            };
+            if found.is_none() {
+                fail(
+                    "STATES: a query found a node of no actor, which an actor variable cannot hold.",
+                );
+            }
+            found
+        });
+        // The runner's own answer, so it is written while the tree acts too.
+        let run = self.run.as_mut();
+        let value = Value::Actor(named);
+        if !run.is_some_and(|run| run.memory_mut().put(usize::from(into), value)) {
+            fail("STATES: an actor could not be kept in its variable.");
+            return false;
+        }
+        named.is_some()
+    }
 }
 
 #[godot_api(secondary)]
 impl StateTreeRunner {
-    /// The numbers the waiting task of this name is told with, in the order
-    /// they are written; empty when none of that name waits or it has none.
-    #[func]
-    pub fn task_numbers(&self, name: GString) -> PackedFloat64Array {
-        let (Some(run), Some(code)) = (self.run.as_ref(), self.code) else {
-            return PackedFloat64Array::new();
-        };
-        let name = name.to_string();
-        let names = code.task_names();
-        let mut waiting = run.memory().pending();
-        // The ones of a name that wait together are told the same.
-        let found = waiting.find(|(_, _, task)| {
-            task.and_then(|task| names.get(usize::from(task)))
-                .is_some_and(|held| *held == name)
-        });
-        let numbers = found.map(|(state, task, _)| code.task_numbers(state, task));
-        numbers.into_iter().flatten().copied().collect()
-    }
-
     /// The number a variable holds; a set flag and a named actor are one. Zero
     /// for a name the tree does not declare or a place. A value read from the game is not a
     /// number when there is nothing to read it from.
@@ -112,6 +129,20 @@ impl StateTreeRunner {
             fail("STATES: the variable could not be written.");
         }
         done
+    }
+
+    /// The actor an actor variable names, as its body or its ability system.
+    /// None when it names none, or one that is gone.
+    #[func]
+    pub fn actor_variable(&self, name: GString) -> Option<Gd<Node>> {
+        let Some(Value::Actor(Some(id))) = self.held(&name) else {
+            return None;
+        };
+        let actor = with_world(|world| world.effect_target(id));
+        if actor.is_err() {
+            fail("STATES: the game is busy and cannot be read.");
+        }
+        node_of(actor.ok()?)
     }
 
     /// The place a variable holds, the origin until one is written.

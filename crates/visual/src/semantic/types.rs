@@ -7,6 +7,12 @@ use crate::graph::{Literal, SymbolId};
 /// Cases one enumeration may declare.
 pub const MAX_CASES: usize = 64;
 
+/// Fields one structure may declare, and so the columns of a table. It is not
+/// the limit of a signature ([`crate::graph::MAX_PORTS`]): a signature is read
+/// on a node, a row of a table is read in a grid. It is still bounded, as Make
+/// shows each field as an input and keeps room for its connection.
+pub const MAX_FIELDS: usize = 256;
+
 /// A nominal value type. Its fields are ports: each has a persistent identity,
 /// a name and a typed default, and their order is the order they are shown in.
 #[derive(Clone, Debug, Eq, PartialEq)]

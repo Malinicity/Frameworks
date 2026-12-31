@@ -5,8 +5,8 @@ use crate::content::{Content, content};
 use crate::{ItemBag, QuestJournal};
 use dialogue_core::Action;
 use dialogue_core::bridge::Stage;
-use gas_core::identity::EntityId;
-use gas_core::world::AbilityDefinition;
+use gas_core::identity::{ActivationId, EntityId};
+use gas_core::world::{AbilityDefinition, World};
 use gas_godot::with_world;
 use godot::prelude::*;
 use std::rc::Rc;
@@ -39,22 +39,24 @@ fn moves_items(action: Action) -> bool {
 }
 
 /// Activate the ability at `ability` of `owner` on `target`, as an event of the
-/// tag at `event`. False when it was refused or no content is installed.
-pub fn aim(owner: EntityId, ability: u32, event: u32, target: EntityId) -> bool {
-    let Some(content) = content() else {
-        return false;
+/// tag at `event`, and name the run it started. None when it was refused or no
+/// content is installed. The world is the one the caller already holds.
+pub fn aim(
+    world: &mut World,
+    owner: EntityId,
+    ability: u32,
+    event: u32,
+    target: EntityId,
+) -> Option<ActivationId> {
+    let content = content()?;
+    let mut stage = Stage {
+        world,
+        owner,
+        keys: &content.keys,
+        inventory: None,
+        quests: None,
     };
-    let performed = with_world(|world| {
-        let mut stage = Stage {
-            world,
-            owner,
-            keys: &content.keys,
-            inventory: None,
-            quests: None,
-        };
-        stage.aim(ability, event, target).is_ok()
-    });
-    performed.is_ok_and(|done| done)
+    stage.aim(ability, event, target).ok()
 }
 
 /// The ability the installed game calls by this number.

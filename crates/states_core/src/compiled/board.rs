@@ -1,7 +1,7 @@
 //! The game tasks of the active states: what the game was told and said.
 
 use super::value::{self, MAX_VARIABLES, Value};
-use super::{Failed, StateId};
+use super::{Failed, Sight, StateId};
 use crate::MAX_TASKS;
 use crate::level::Status;
 use snapshot::{Reader, SnapshotError, Writer};
@@ -20,6 +20,8 @@ struct Open {
     name: u16,
     result: Option<bool>,
     told: bool,
+    /// Which wait this is: a state entered again waits anew. No record keeps it.
+    wait: u32,
 }
 
 impl Open {
@@ -35,6 +37,8 @@ pub struct Board {
     open: [Option<Open>; MAX_TASKS],
     /// Only what a run has written; the rest is as the tree declares it.
     values: [Option<Value>; MAX_VARIABLES],
+    /// The waits opened so far, which numbers them.
+    waits: u32,
 }
 
 impl Board {
@@ -78,18 +82,83 @@ impl Board {
         }
     }
 
+    /// The number of the wait for what was asked of the host for this task,
+    /// while it is not answered: a state entered again waits anew.
+    pub fn duty_wait(&self, state: StateId, task: u8) -> Option<u32> {
+        let mut open = self.open.iter().flatten();
+        let found = open.find(|open| {
+            open.name == DUTY && open.state == state && open.task == task && open.result.is_none()
+        });
+        found.map(|open| open.wait)
+    }
+
+    /// Have the host do what was asked for this task once more: it is told
+    /// anew. Nothing for one that has ended.
+    pub fn ask_again(&mut self, state: StateId, task: u8) {
+        let mut open = self.open.iter_mut().flatten();
+        let found = open.find(|open| {
+            open.name == DUTY && open.state == state && open.task == task && open.result.is_none()
+        });
+        if let Some(open) = found {
+            open.told = false;
+        }
+    }
+
+    /// Keep what a look found: the place and how far it is, or nothing. A place
+    /// that is not one, or infinitely far, is nothing. False when a variable it
+    /// names has no place.
+    pub fn see(&mut self, sight: Sight, found: Option<([f64; 3], f64)>) -> bool {
+        let found =
+            found.filter(|(place, far)| place.iter().all(|at| at.is_finite()) && far.is_finite());
+        let seen = found.is_some();
+        let distance = found.map_or(f64::MAX, |(_, far)| far);
+        let place = found.map(|(place, _)| Value::Place(place));
+        let kept = [
+            (sight.into, place),
+            (sight.seen, Some(Value::Flag(seen))),
+            (sight.distance, Some(Value::Number(distance))),
+            (sight.unseen, seen.then_some(Value::Number(0.0))),
+        ];
+        let mut fits = true;
+        for (at, value) in kept {
+            if let (Some(at), Some(value)) = (at, value) {
+                fits &= self.put(usize::from(at), value);
+            }
+        }
+        fits
+    }
+
     /// A game task of a state being entered, by its place and name.
     pub fn open(&mut self, state: StateId, task: u8, name: u16) {
         let free = self.open.iter_mut().find(|slot| slot.is_none());
         if let Some(slot) = free {
+            self.waits = self.waits.wrapping_add(1);
             *slot = Some(Open {
                 state,
                 task,
                 name,
                 result: None,
                 told: false,
+                wait: self.waits,
             });
         }
+    }
+
+    /// The game tasks waiting for an answer: the number of the wait, the
+    /// state, the place in it and the name.
+    pub fn waiting(&self) -> impl Iterator<Item = (u32, StateId, u8, u16)> + '_ {
+        let open = self.open.iter().flatten();
+        open.filter(|open| open.name != DUTY && open.result.is_none())
+            .map(|open| (open.wait, open.state, open.task, open.name))
+    }
+
+    /// How the game says one wait went, the others of its name still waiting.
+    /// False when it was not waiting.
+    pub fn complete_wait(&mut self, wait: u32, ok: bool) -> bool {
+        let mut open = self.open.iter_mut().flatten();
+        let found =
+            open.find(|open| open.wait == wait && open.name != DUTY && open.result.is_none());
+        found.map(|open| open.result = Some(ok)).is_some()
     }
 
     pub(super) fn close(&mut self, state: StateId) {
@@ -198,12 +267,14 @@ impl Board {
             if usize::from(state.0) >= states || name != DUTY && usize::from(name) >= names {
                 return Err(SnapshotError::Invalid);
             }
+            board.waits = board.waits.wrapping_add(1);
             *slot = Some(Open {
                 state,
                 task,
                 name,
                 result,
                 told: true,
+                wait: board.waits,
             });
         }
         for _ in 0..from.u8()? {

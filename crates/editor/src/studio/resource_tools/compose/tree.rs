@@ -17,6 +17,8 @@ pub struct Node {
     pub origin: Origin,
     pub parent: Option<usize>,
     pub children: Vec<usize>,
+    /// The origin an inherited node has once the scene no longer inherits.
+    cleared: Origin,
 }
 
 /// The nodes of a scene, the root first. One that was removed stays, under nothing.
@@ -59,6 +61,7 @@ impl Tree {
                 origin: Origin::Here,
                 parent: None,
                 children: Vec::new(),
+                cleared: Origin::Here,
             });
         }
         if path == "." {
@@ -82,6 +85,7 @@ impl Tree {
             origin,
             parent: Some(parent),
             children: Vec::new(),
+            cleared: Origin::Here,
         });
         if let Some(held) = self.nodes.get_mut(parent) {
             held.children.push(at);
@@ -178,6 +182,31 @@ impl Tree {
             above = self.child(held, name);
         }
         self.at(path).map(drop)
+    }
+
+    /// Note what each inherited node is once this scene stops inheriting: what `written` says
+    /// the scene it comes from has at its path.
+    pub fn foresee(&mut self, written: &dyn Fn(&str, &str) -> Origin) {
+        let paths: Vec<String> = (0..self.nodes.len()).map(|at| self.path(at)).collect();
+        for (node, path) in self.nodes.iter_mut().zip(paths) {
+            if let Origin::Inherited(base) = &node.origin {
+                node.cleared = written(base, &path);
+            }
+        }
+    }
+
+    /// The root and every inherited node are written by this scene from now on.
+    fn clear_inheritance(&mut self) -> Result<String, Refusal> {
+        let root = self.nodes.first();
+        if !root.is_some_and(|node| matches!(node.origin, Origin::Instance(_))) {
+            return Err(Refusal::NotInherited);
+        }
+        for node in &mut self.nodes {
+            if node.parent.is_none() || matches!(node.origin, Origin::Inherited(_)) {
+                node.origin = node.cleared.clone();
+            }
+        }
+        Ok(String::from("."))
     }
 
     /// The instance at `at` and what it holds are written by this scene from now on.
@@ -341,8 +370,9 @@ impl Tree {
             }
             SceneEdit::Key(clip) => {
                 self.written(&clip.player)?;
-                for track in &clip.tracks {
-                    self.read(&track.node)?;
+                let moved = clip.tracks.iter().map(|track| &track.node);
+                for node in moved.chain(clip.calls.iter().map(|track| &track.node)) {
+                    self.read(node)?;
                 }
                 Ok(clip.player.clone())
             }
@@ -351,6 +381,7 @@ impl Tree {
                 self.localize(at);
                 Ok(node.clone())
             }
+            SceneEdit::ClearInheritance => self.clear_inheritance(),
             SceneEdit::Transform2D { node, .. }
             | SceneEdit::Transform3D { node, .. }
             | SceneEdit::Set { node, .. }

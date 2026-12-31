@@ -28,7 +28,10 @@ const DIVIDE_BY_ZERO: FaultKind = FaultKind::DivideByZero;
 /// Integer division, rounding toward zero. `MIN / -1` overflows.
 pub fn divide(left: i64, right: i64, site: u32) -> Outcome<i64> {
     if right == 0 {
-        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
+        return Err(Fault {
+            site,
+            kind: DIVIDE_BY_ZERO,
+        });
     }
     left.checked_div(right).ok_or(Fault {
         site,
@@ -39,7 +42,10 @@ pub fn divide(left: i64, right: i64, site: u32) -> Outcome<i64> {
 /// Integer remainder with the sign of the dividend. `MIN % -1` is `0`.
 pub fn remainder(left: i64, right: i64, site: u32) -> Outcome<i64> {
     if right == 0 {
-        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
+        return Err(Fault {
+            site,
+            kind: DIVIDE_BY_ZERO,
+        });
     }
     Ok(left.wrapping_rem(right))
 }
@@ -55,14 +61,20 @@ pub fn divide_or(left: i64, right: i64, fallback: i64, site: u32) -> Outcome<i64
 
 pub fn divide_float(left: f64, right: f64, site: u32) -> Outcome<f64> {
     if right == 0.0 {
-        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
+        return Err(Fault {
+            site,
+            kind: DIVIDE_BY_ZERO,
+        });
     }
     finite(left / right, site)
 }
 
 pub fn remainder_float(left: f64, right: f64, site: u32) -> Outcome<f64> {
     if right == 0.0 {
-        return Err(Fault { site, kind: DIVIDE_BY_ZERO });
+        return Err(Fault {
+            site,
+            kind: DIVIDE_BY_ZERO,
+        });
     }
     finite(left % right, site)
 }
@@ -110,7 +122,11 @@ pub fn turns(first: i64, last: i64, step: i64, site: u32) -> Outcome<i64> {
             kind: FaultKind::OutOfRange,
         });
     }
-    let turns = if span > 0 { (span + step - 1) / step } else { 0 };
+    let turns = if span > 0 {
+        (span + step - 1) / step
+    } else {
+        0
+    };
     i64::try_from(turns).map_err(|_| Fault {
         site,
         kind: FaultKind::Overflow,
@@ -140,14 +156,21 @@ pub fn route(count: u32, state: i64, again: bool, random: bool, start: i64, seed
     let free = |at: &u64| used & (1 << *at) == 0;
     let chosen = if random {
         let left = u64::from((all ^ used).count_ones());
-        let roll = scramble(seed.cast_unsigned().wrapping_add(picks)) % left;
-        (0..count).filter(free).zip(0..).find(|(_, at)| *at == roll).map(|(at, _)| at)
+        let roll = crate::splitmix::after(seed.cast_unsigned().wrapping_add(picks)) % left;
+        (0..count)
+            .filter(free)
+            .zip(0..)
+            .find(|(_, at)| *at == roll)
+            .map(|(at, _)| at)
     } else {
         let start = u64::try_from(start).map_or(0, |start| start % count);
         let from = if last == 0 { start } else { last };
         (0..count).map(|at| (from + at) % count).find(free)
     };
-    let chosen = chosen.map_or(0, |at| at);
+    // Where no output is free, none is chosen.
+    let Some(chosen) = chosen else {
+        return (picks << PICKS | used).cast_signed();
+    };
     let next = (picks + 1) << PICKS | (chosen + 1) << CHOSEN | used | 1 << chosen;
     (next & u64::MAX >> 1).cast_signed()
 }
@@ -155,12 +178,4 @@ pub fn route(count: u32, state: i64, again: bool, random: bool, start: i64, seed
 /// The output chosen last, or `-1` for none.
 pub const fn routed(state: i64) -> i64 {
     ((state.cast_unsigned() >> CHOSEN) & LAST).cast_signed() - 1
-}
-
-/// A number that looks unrelated to `seed`: the finalizer of SplitMix64.
-const fn scramble(seed: u64) -> u64 {
-    let mixed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
-    let mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    let mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    mixed ^ (mixed >> 31)
 }

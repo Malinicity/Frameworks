@@ -209,6 +209,28 @@ fn depends(authoring: &Authoring, found: &mut BTreeMap<Subject, String>) {
 }
 
 impl Studio {
+    /// Why files are not to be taken away while an open document names one of them, which it
+    /// may do in work that is not saved.
+    pub(in crate::studio) fn named_open<'a>(
+        &self,
+        paths: impl IntoIterator<Item = &'a str>,
+    ) -> Option<String> {
+        let documents = self.workspace.documents();
+        let held = |path: &&str| {
+            let mut open = documents.iter();
+            open.any(|document| !named(document.authoring(), path).is_empty())
+        };
+        let path = paths.into_iter().find(held)?;
+        Some(
+            [
+                "An open document refers to ",
+                path,
+                " · take that out first",
+            ]
+            .concat(),
+        )
+    }
+
     fn leads(
         &self,
         (key, authoring): (Option<u64>, &Authoring),

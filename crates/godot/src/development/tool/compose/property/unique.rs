@@ -1,21 +1,16 @@
 //! Keeping inside the scene a copy of the resource a property holds, as the Inspector's Make
 //! Unique. What that resource holds inside its file is copied with it; the files it uses stay
-//! references.
+//! references. A file the engine imports, as a picture or a sound, is carried as Make Local
+//! carries it: a plain copy would only name the engine's cache.
 
 use super::super::act::{placeable, text};
-use super::super::{Scene, Stop, refuse, refuse_property};
+use super::super::local::{Carried, file_of, imported};
+use super::super::{Scene, Stop, refuse_property};
 use super::{give, named, nested};
+use godot::classes::Resource;
 use godot::classes::resource::DeepDuplicateMode;
-use godot::classes::{FileAccess, Resource};
 use godot::prelude::*;
 use godot::register::info::PropertyUsageFlags;
-
-/// The file a resource is of or inside, when it is of one.
-fn file_of(resource: &Gd<Resource>) -> String {
-    let path = resource.get_path().to_string();
-    path.split_once("::")
-        .map_or(path.clone(), |(file, _)| file.to_owned())
-}
 
 fn items(list: &Variant) -> impl Iterator<Item = Variant> {
     let size = list.call("size", &[]).try_to::<i64>();
@@ -75,21 +70,36 @@ fn copy_of(scene: &mut Scene, held: &Gd<Resource>) -> Result<Gd<Resource>, Stop>
         return Ok(copy.clone());
     }
     let file = file_of(held);
-    // A copy of what the engine imports would only name its cache.
-    if FileAccess::file_exists(&[&file, ".import"].concat()) {
-        return Err(refuse("imported", "path", &file));
-    }
     let failed = |why: &str| Stop::Failed(["tool: ", &file, why].concat());
-    let copy = held
-        .duplicate_resource_ex()
-        .deep(DeepDuplicateMode::INTERNAL)
-        .done_or_null()
-        .ok_or_else(|| failed(" cannot be copied"))?;
+    let copy = if imported(&file) {
+        Carried::keeping_files(&scene.path).taken(held)?
+    } else {
+        held.duplicate_resource_ex()
+            .deep(DeepDuplicateMode::INTERNAL)
+            .done_or_null()
+            .ok_or_else(|| failed(" cannot be copied"))?
+    };
     if !file.is_empty() && reaches_into(&copy, &file) {
         return Err(failed(" holds something that cannot be copied out of it"));
     }
     scene.copies.push((held.clone(), copy.clone()));
     Ok(copy)
+}
+
+/// The list `held` with a copy of each resource it holds in its place; none when it holds no
+/// resource.
+fn copies_of(scene: &mut Scene, held: &Variant) -> Result<Option<Variant>, Stop> {
+    let list = held.call("duplicate", &[]);
+    let mut found = false;
+    for (index, item) in (0_i64..).zip(items(held)) {
+        let Ok(Some(resource)) = item.try_to::<Option<Gd<Resource>>>() else {
+            continue;
+        };
+        let copy = copy_of(scene, &resource)?;
+        list.call("set", &[index.to_variant(), copy.to_variant()]);
+        found = true;
+    }
+    Ok(found.then_some(list))
 }
 
 /// `["make_unique", node, property]`.
@@ -98,17 +108,21 @@ pub(in super::super) fn make(scene: &mut Scene, edit: &VarArray) -> Result<(), S
     let node = placeable(scene, &at)?;
     let (holder, name) = nested::holder(scene, &node, &at, &path)?;
     named(&holder, &at, &name, &path)?;
-    let held = holder.get(name.as_str()).try_to::<Option<Gd<Resource>>>();
-    let held = held.ok().flatten();
-    let held = held.ok_or_else(|| refuse_property("no_resource", &at, &path))?;
-    let copy = copy_of(scene, &held)?;
+    let held = holder.get(name.as_str());
+    let none = || refuse_property("no_resource", &at, &path);
+    let copy = if held.get_type() == VariantType::ARRAY {
+        copies_of(scene, &held)?.ok_or_else(none)?
+    } else {
+        let one = held.try_to::<Option<Gd<Resource>>>().ok().flatten();
+        copy_of(scene, &one.ok_or_else(none)?)?.to_variant()
+    };
     if copy == held {
         return Ok(());
     }
     scene
         .reset
         .retain(|(held, property)| *held != node || *property != path);
-    let done = give(scene, &holder, (&at, &name, &path), &copy.to_variant());
+    let done = give(scene, &holder, (&at, &name, &path), &copy);
     done.then_some(())
         .ok_or_else(|| refuse_property("bad_value", &at, &path))
 }

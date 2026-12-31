@@ -1,5 +1,6 @@
 //! The list of breakpoints and the fields of the one being written.
 
+use crate::dropdown::pick_list;
 use crate::studio::build::Target;
 use crate::studio::run::Msg as Run;
 use crate::studio::run::form::{Choice, Form, HitRule, Msg};
@@ -8,7 +9,7 @@ use crate::studio::view::{action, chip, proceed};
 use crate::studio::{Message, Studio};
 use crate::theme;
 use crate::uniform::uniform;
-use iced::widget::{Column, checkbox, column, container, pick_list, row, scrollable, text};
+use iced::widget::{Column, checkbox, column, container, row, scrollable, text};
 use iced::{Element, Fill};
 use visual::graph::Compare;
 

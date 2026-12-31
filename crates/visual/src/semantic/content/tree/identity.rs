@@ -3,7 +3,7 @@
 //! other part is ever given that one again. What points inside a tree does so
 //! by place, and says so when what it pointed at is gone.
 
-use super::{REMOVED, StateTree, TreeScore, TreeState, TreeTask};
+use super::{Amount, REMOVED, StateTree, TreeCompare, TreeScore, TreeState, TreeTask};
 
 impl TreeState {
     /// Whether a rule of it goes to a state that was removed.
@@ -13,8 +13,11 @@ impl TreeState {
 
     /// Whether it uses a variable that was removed.
     pub fn lost_variable(&self) -> bool {
+        let gone = |held: &TreeCompare| {
+            held.variable == REMOVED || held.value == Amount::Variable(REMOVED)
+        };
         let needs = self.needs.is_some_and(|need| need.variable == REMOVED)
-            || self.compares.iter().any(|held| held.variable == REMOVED);
+            || self.compares.iter().any(gone);
         let scores = self.score == TreeScore::Variable(REMOVED);
         let linked = self.runs.iter().flat_map(|link| &link.uses);
         let mut tasks = self.tasks.iter();
@@ -25,6 +28,7 @@ impl TreeState {
                 TreeTask::Aim { target: at, .. }
                 | TreeTask::Write { variable: at, .. }
                 | TreeTask::Query(_, Some(at)) => *at == REMOVED,
+                TreeTask::Watch(watch) => watch.kept().any(|(_, at)| at == REMOVED),
                 TreeTask::Wait(_)
                 | TreeTask::WaitFor(_)
                 | TreeTask::Game(_)

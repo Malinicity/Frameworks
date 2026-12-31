@@ -26,6 +26,10 @@ use changes::{
 use effect::{Said, effect};
 use visual::semantic::{Content, Held, Row, Structure, Symbols};
 
+/// Both kinds of row are declared under one set of names, so the second of a
+/// name would stop the whole game from declaring its rules.
+const SHARED_NAME: &str = "A row of the table Ability and a row of the table Effect have the same name, and effects and abilities share one set of names: rename one of the two.";
+
 const DECLARE: &str = "pub fn declare(library: &mut gas_core::library::Library, table: &gas_core::tags::TagTable) -> Option<()> {
 ";
 
@@ -182,6 +186,9 @@ pub(crate) fn gas(symbols: &Symbols) -> Result<Option<String>, Wrong> {
             let one = std::slice::from_ref(row);
             let admitted = relations::admit(symbols, structure, one, |_| true);
             admitted.map_err(|why| at_row(symbols, &held.rows, index, why))?;
+            if effect_names.contains(&&*row.name) {
+                return Err(at_row(symbols, &held.rows, index, SHARED_NAME));
+            }
         }
     }
     let said = Said {

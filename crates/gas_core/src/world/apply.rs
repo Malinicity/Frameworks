@@ -131,7 +131,7 @@ impl World {
     }
 
     /// Resolve the authored timing and take what the source holds now.
-    fn prepare_captures(&mut self, spec: &mut EffectSpec) -> bool {
+    pub(super) fn prepare_captures(&mut self, spec: &mut EffectSpec) -> bool {
         if spec.source.is_none()
             && let Some(Actor::Entity(instigator)) = spec.context.instigator
         {

@@ -10,6 +10,7 @@ mod cued;
 mod dash;
 mod mapped;
 mod noticed;
+mod released;
 mod save;
 mod setup;
 
@@ -244,11 +245,19 @@ impl GasProbe {
         };
         let node = hero.try_get_node_as::<dash::ProbeDash>("Abilities/Dash");
         let mut held = check("a_scene_ability_is_granted", node.is_some());
+        let kept = Rc::new(std::cell::RefCell::new(None));
+        let held_notice = Rc::clone(&kept);
+        hero.signals()
+            .ability_activated()
+            .connect(move |notice| *held_notice.borrow_mut() = Some(notice));
         let started = with_world(|world| world.try_activate(handle, Default::default()));
         let ran = node.as_ref().is_some_and(|node| node.bind().runs() == 1);
         held &= check("a_scene_ability_runs", matches!(started, Ok(Ok(_))) && ran);
         let _ = with_world(|world| world.remove_ability(handle, RemovalPolicy::CancelImmediately));
         let leaving = node.is_some_and(|node| node.is_queued_for_deletion());
+        // The grant is gone by now: the kept notice still names what was activated.
+        let named = kept.take().map(|notice| notice.bind().ability_name());
+        held &= check("an_activation_is_named", named == Some("Dash".into()));
         held & check("a_removed_scene_ability_leaves_the_scene", leaving)
     }
 
@@ -411,6 +420,7 @@ impl INode for GasProbe {
         held &= self.cued();
         held &= self.called();
         held &= self.mapped();
+        held &= self.released();
         self.expiry();
         self.held = held;
     }

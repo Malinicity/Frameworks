@@ -1,8 +1,7 @@
 //! Writing a generated crate, building it and publishing the result.
 
-use super::layout::{freshen, managed, ours, place, validate};
-use super::{BUILD_LOCK, Built, Generation, Profile, Spent, Store, StoreError, lock_file, lock_of};
-use crate::catalog;
+use super::layout::{freshen, managed, ours, place};
+use super::{Built, Generation, Profile, Spent, Store, StoreError, lock_of};
 use crate::environment::{BuildEnvironment, TARGET};
 use crate::manifest::{self, Manifest, Part, hex};
 use crate::modules::Handwritten;
@@ -21,7 +20,7 @@ use std::time::{Duration, Instant};
 /// The root of a generated crate.
 const ROOT: &str = "src/lib.rs";
 
-fn checkpoint(cancel: &AtomicBool) -> Result<(), StoreError> {
+pub(super) fn checkpoint(cancel: &AtomicBool) -> Result<(), StoreError> {
     if cancel.load(Ordering::Acquire) {
         Err(StoreError::Cargo(Failure::Cancelled))
     } else {
@@ -74,7 +73,7 @@ impl Store {
     /// place of those of the last build. The compiler of Rust keeps what it
     /// worked out for a crate by where the crate is: one that moved is compiled
     /// whole again. A directory that is not ours is set aside, as it was.
-    fn write(
+    pub(super) fn write(
         &self,
         generated: &Generated,
         profile: Profile,
@@ -138,27 +137,14 @@ impl Store {
         cancel: &AtomicBool,
     ) -> Result<Built, StoreError> {
         let started = Instant::now();
-        // The room of the world is what the settings of the project say.
-        let generated = crate::project::limited(self.project.as_deref(), generated)?;
-        let generated = generated.as_ref();
-        validate(generated)?;
+        // Held to the end: the store is shared by every project.
+        let laid = self.lay(generated, profile, cancel)?;
+        let generated = laid.generated.as_ref();
+        let handwritten = laid.handwritten.as_ref();
+        let directory = &laid.directory;
         let rows = probe::rows(&generated.api)?;
-        checkpoint(cancel)?;
-        let handwritten = self.handwritten(generated, cancel)?;
-        let handwritten = handwritten.as_ref();
-        let typed = handwritten.map(|_| Handwritten::typed(generated));
-        let typed = typed.transpose()?;
-        let generated = match &typed {
-            Some(made) => made,
-            None => generated,
-        };
-        let lock = lock_file(self.root.join(BUILD_LOCK))?;
-        await_build_lock(&lock, cancel)?;
-
-        let directory = self.write(generated, profile, handwritten)?;
-        checkpoint(cancel)?;
         let environment =
-            BuildEnvironment::capture(&directory, &self.root, self.engine.as_deref(), cancel)?;
+            BuildEnvironment::capture(directory, &self.root, self.engine.as_deref(), cancel)?;
         let targets = self.root.join("target");
         let manifest = directory.join("Cargo.lock");
         let held = lock_of(generated).as_bytes();
@@ -185,6 +171,7 @@ impl Store {
             );
             match loaded {
                 Ok(()) => {
+                    self.remember_built(&generation);
                     let spent = Spent {
                         prepare: proving.duration_since(started),
                         cargo: None,
@@ -224,7 +211,7 @@ impl Store {
             arguments.push("--release");
         }
         checkpoint(cancel)?;
-        freshen(&directory, generated)?;
+        freshen(directory, generated)?;
         let compiling = Instant::now();
         let built = run(environment.command(&target, profile, &arguments), cancel)?;
         let compiled = Instant::now();
@@ -266,6 +253,7 @@ impl Store {
             symbols: None,
         };
         let generation = self.publish(&artifact, description, &environment, &rows, cancel)?;
+        self.remember_built(&generation);
         let spent = Spent {
             prepare: compiling.duration_since(started),
             cargo: Some(compiled.duration_since(compiling)),
@@ -277,32 +265,6 @@ impl Store {
             reused: false,
             spent,
         })
-    }
-
-    /// The handwritten modules this build takes, with their class names
-    /// admitted. The library of editor tools takes none.
-    fn handwritten(
-        &self,
-        generated: &Generated,
-        cancel: &AtomicBool,
-    ) -> Result<Option<Handwritten>, StoreError> {
-        let project = self.project.as_deref().filter(|_| !generated.tools);
-        let Some(held) = project.map(Handwritten::gather).transpose()?.flatten() else {
-            return Ok(None);
-        };
-        let engine = if held.declares_classes()? {
-            let engine = self.engine.as_deref();
-            let kept = catalog::stored(&self.root, engine, cancel).filter(|held| held.current);
-            Some(match kept {
-                Some(kept) => kept.catalog,
-                None => catalog::refresh(&self.root, engine, cancel)?,
-            })
-        } else {
-            None
-        };
-        held.admit(generated, engine.as_ref())?;
-        checkpoint(cancel)?;
-        Ok(Some(held))
     }
 
     /// Load a copy of the library in the engine it was built against.

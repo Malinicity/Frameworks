@@ -3,7 +3,7 @@
 use super::imports::{Imports, Need};
 use super::stmt::Cx;
 use super::ty;
-use crate::ir::{Atom, Rvalue, Ty};
+use crate::ir::{Atom, Const, Rvalue, Ty};
 use crate::live::Set;
 use visual::semantic::Holding;
 
@@ -53,6 +53,9 @@ pub(super) fn assign(
                 _ => cx.names.is(*class, &place),
             }
         }
+        // Nodes push into a list made empty: `vec![]` before them is the lint
+        // `vec_init_then_push`.
+        Rvalue::Const(Const::List(_, items)) if items.is_empty() => String::from("Vec::from([])"),
         Rvalue::Const(held) => ty::constant(cx.names, held),
         Rvalue::Use(_) => read(0),
         Rvalue::Empty(_) => String::from("None"),
@@ -159,12 +162,17 @@ pub(super) fn assign(
                 None => cx.object(*class, atoms, site),
             };
             let name = cx.names.member(*class, *field);
+            let mut members = cx.program.classes.iter().flat_map(|held| &held.members);
+            let plain = members.any(|held| held.id == *field && held.ty.is_plain());
+            let copy = if plain { "" } else { ".clone()" };
+            // The borrow ends before the object it is of goes (edition 2024).
             [
                 "{ let object = ",
                 &object,
-                "; let value = object.bind().",
+                "; object.bind().",
                 &name,
-                ".clone(); value }",
+                copy,
+                " }",
             ]
             .concat()
         }

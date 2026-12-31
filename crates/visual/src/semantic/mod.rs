@@ -62,7 +62,7 @@ pub use content::{
     CURVES, FROM, GENERATORS, MAX_QUERY_POINTS, MAX_QUERY_TESTS, MEASURES, Measure, PICKS, Query,
     QueryCurve, QueryField, QueryGenerator, QueryPick, QueryTest, SPACES, TestPart,
 };
-pub use content::{GameTask, MAX_TASK_VALUES};
+pub use content::{GameTask, MAX_TASK_VALUES, Watch, WatchPart};
 pub use content::{ITEM_CELL, ITEM_CELL_HINT};
 pub use content::{RowFault, RowIndex, RowKind, RowPlace, RowRef, RowWrong};
 pub use exported::{Accessors, Exported, Hint, Layers, MAX_FLAGS, Range};
@@ -78,7 +78,8 @@ pub use settings::{LIBRARY, MAX_MARKS, Mark, Settings};
 pub use signals::{carried, signal_name};
 pub use source::Source;
 pub use types::{
-    Carries, Case, Class, Enumeration, Import, MAX_CASES, Macro, Signal, Structure, Tunnel,
+    Carries, Case, Class, Enumeration, Import, MAX_CASES, MAX_FIELDS, Macro, Signal, Structure,
+    Tunnel,
 };
 pub(crate) use unknown::share;
 pub use unknown::{Keeper, MAX_UNKNOWN, Unknown};

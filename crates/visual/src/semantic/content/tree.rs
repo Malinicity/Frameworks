@@ -2,6 +2,7 @@
 //! under one of the ones before it, so a subtree is a run. The compiler writes
 //! it as the Rust of the state tree runtime; nothing here is run.
 
+mod admit;
 mod asks;
 mod choose;
 mod compare;
@@ -12,6 +13,7 @@ mod inputs;
 mod link;
 mod tasks;
 mod variables;
+mod watch;
 
 pub use asks::{TAG_ASKS, TagAsk, TagGroup};
 pub use choose::{PICKS_OF_CHILD, SCORES, TreePick, TreeScore, Weight};
@@ -22,6 +24,7 @@ pub use link::{TreeLink, TreeUse};
 pub use variables::{
     MAX_TREE_VARIABLES, TreeNeed, TreeValue, TreeVariable, VARIABLE_KINDS, VariablePart,
 };
+pub use watch::{Watch, WatchPart};
 
 use super::{Act, CellRef, Check, ContentError, RowRef};
 use crate::graph::{Float, SymbolId, Trigger};
@@ -109,6 +112,8 @@ pub enum TreeTask {
     /// Looks for places and succeeds when it finds one, writing the best into a
     /// place variable when one is chosen. None chosen yet.
     Query(Option<SymbolId>, Option<u16>),
+    /// The same query, asked again while the state is active.
+    Watch(Watch),
     /// Activates an ability on the actor a variable holds, once, as an event
     /// of the tag of this row.
     Aim {
@@ -246,6 +251,7 @@ impl StateTree {
         let linked = self.states.iter().filter_map(|state| state.runs.as_ref());
         let run = self.tasks().filter_map(|task| match task {
             TreeTask::Talk(id) | TreeTask::Query(id, _) => *id,
+            TreeTask::Watch(watch) => watch.query,
             TreeTask::Wait(_)
             | TreeTask::WaitFor(_)
             | TreeTask::Game(_)
@@ -263,7 +269,12 @@ impl StateTree {
                 link.tree = symbol(link.tree);
             }
             for task in &mut state.tasks {
-                if let TreeTask::Talk(Some(id)) | TreeTask::Query(Some(id), _) = task {
+                if let TreeTask::Talk(Some(id))
+                | TreeTask::Query(Some(id), _)
+                | TreeTask::Watch(Watch {
+                    query: Some(id), ..
+                }) = task
+                {
                     *id = symbol(*id);
                 }
             }
@@ -339,7 +350,12 @@ impl TreeState {
         }
         let task = |task: &TreeTask| match task {
             TreeTask::Wait(seconds) => seconds.get() >= 0.0,
-            TreeTask::Game(game) => is_word(&game.name) && game.values.len() <= MAX_TASK_VALUES,
+            TreeTask::Game(game) => {
+                let mut values = game.values.iter();
+                let told = values.all(|value| !matches!(value, Amount::Variable(_)));
+                is_word(&game.name) && game.values.len() <= MAX_TASK_VALUES && told
+            }
+            TreeTask::Watch(watch) => watch.timed(),
             TreeTask::Do(act) => act.admit(),
             TreeTask::Aim { ability, event, .. } => ability.admitted() && event.admitted(),
             TreeTask::Talk(_)

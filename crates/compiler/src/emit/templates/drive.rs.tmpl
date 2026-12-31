@@ -1,8 +1,10 @@
-//! Actions a run asks for, given to the game as the engine's own input events.
-//! Only a Debug build holds it, and without the argument it does nothing.
+//! What an unattended run needs of the game, in a Debug build only: the view a
+//! run without a window has, and the actions a run asks for, given to the game
+//! as the engine's own input events.
 
 use godot::classes::{
-    Engine, Input, InputEventAction, InputEventMouseMotion, InputMap, Os, SceneTree, Time,
+    DisplayServer, Engine, Input, InputEventAction, InputEventMouseMotion, InputMap, Os,
+    ProjectSettings, SceneTree, Time, Window,
 };
 use godot::prelude::*;
 use std::cell::RefCell;
@@ -17,7 +19,19 @@ enum Act {
 struct Plan {
     /// Milliseconds after the first frame, in their order, each with what asked for it.
     steps: std::collections::VecDeque<(u64, Act, String)>,
-    started: u64,
+    /// The time of the game since that frame, and the tick it was counted to.
+    passed: u64,
+    counted: u64,
+}
+
+/// The most one frame adds to the time of the run: what the engine itself would
+/// simulate of it. So a game that was held, at a breakpoint or by a long load,
+/// does not find its steps all due at once.
+fn longest_frame() -> u64 {
+    let engine = Engine::singleton();
+    let held = |said: i32| u64::try_from(said).map_or(1, |said| said.max(1));
+    let steps = held(engine.get_max_physics_steps_per_frame());
+    steps * 1000 / held(engine.get_physics_ticks_per_second())
 }
 
 /// Say which steps the game has not been given. A game that ends, by itself or at
@@ -55,19 +69,74 @@ fn step(said: &str) -> Option<(u64, Act)> {
     Some((at, act))
 }
 
+fn scene_tree() -> Option<Gd<SceneTree>> {
+    let held = Engine::singleton().get_main_loop();
+    held.and_then(|held| held.try_cast::<SceneTree>().ok())
+}
+
+fn fail(why: &str) {
+    godot::global::push_error(&[GString::from(why).to_variant()]);
+}
+
 fn stop(why: &str) {
-    let said = ["[input] ", why].concat();
-    godot::global::push_error(&[GString::from(said.as_str()).to_variant()]);
-    let tree = Engine::singleton().get_main_loop();
-    if let Some(mut tree) = tree.and_then(|held| held.try_cast::<SceneTree>().ok()) {
+    fail(&["[input] ", why].concat());
+    if let Some(mut tree) = scene_tree() {
         tree.quit_ex().exit_code(1).done();
     }
+}
+
+/// The engine gives a run without a window one of 64 by 64 and never sends it
+/// a size, so the game is given the window the project asks for, which the
+/// project's stretch then reads as it does a real one. The root takes the
+/// size of the display when it enters the tree, before any node's `_ready`.
+pub fn start() {
+    let windowless = DisplayServer::singleton().get_name() == "headless";
+    if Engine::singleton().is_editor_hint() || !windowless {
+        return;
+    }
+    let Some(mut root) = scene_tree().map(|tree| tree.get_root()) else {
+        return fail("[view] the game has no root window to size");
+    };
+    if root.is_inside_tree() {
+        return size(&mut root);
+    }
+    let mut held = root.clone();
+    let entered = Callable::from_fn("frameworks_view", move |_| {
+        size(&mut held);
+        Variant::nil()
+    });
+    if root.connect("tree_entered", &entered) != godot::global::Error::OK {
+        fail("[view] the root window cannot be sized");
+    }
+}
+
+/// The window a desktop would open: the override where the project states one.
+fn size(root: &mut Gd<Window>) {
+    let settings = ProjectSettings::singleton();
+    let set = |name: &str| {
+        let path = ["display/window/size/", name].concat();
+        let held = settings.get_setting_with_override(path.as_str());
+        held.try_to::<i32>().ok().filter(|held| *held > 0)
+    };
+    let side = |over: &str, view: &str| set(over).or_else(|| set(view));
+    let width = side("window_width_override", "viewport_width");
+    let height = side("window_height_override", "viewport_height");
+    let Some((width, height)) = width.zip(height) else {
+        return fail("[view] the project states no window size");
+    };
+    root.set_size(Vector2i::new(width, height));
+    say(&["[view] no window: sized ", &width.to_string(), "x", &height.to_string()]);
 }
 
 fn read() -> Plan {
     let mut steps = std::collections::VecDeque::new();
     for argument in Os::singleton().get_cmdline_user_args().as_slice() {
         let argument = argument.to_string();
+        // This is read at the first frame, which is where such a run counts from.
+        if argument == "__CLOCK_ARGUMENT__" {
+            say(&["__CLOCK_LINE__"]);
+            continue;
+        }
         let Some(said) = argument.strip_prefix(ARGUMENT) else {
             continue;
         };
@@ -88,7 +157,8 @@ fn read() -> Plan {
     }
     Plan {
         steps,
-        started: Time::singleton().get_ticks_msec(),
+        passed: 0,
+        counted: Time::singleton().get_ticks_msec(),
     }
 }
 
@@ -100,7 +170,9 @@ pub fn frame() {
     PLAN.with_borrow_mut(|plan| {
         let plan = plan.get_or_insert_with(read);
         let now = Time::singleton().get_ticks_msec();
-        let passed = now.saturating_sub(plan.started);
+        plan.passed += now.saturating_sub(plan.counted).min(longest_frame());
+        plan.counted = now;
+        let passed = plan.passed;
         let mut given = false;
         while plan.steps.front().is_some_and(|(at, _, _)| *at <= passed) {
             let Some((_, act, _)) = plan.steps.pop_front() else {

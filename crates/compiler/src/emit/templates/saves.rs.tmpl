@@ -5,6 +5,7 @@
 
 use crate::collections::{OrderedMap, OrderedSet};
 use crate::save_files::{self, Slot};
+use crate::save_removal;
 use crate::support::{Fault, FaultKind, Numbered, Outcome, Stored};
 use godot::classes::ProjectSettings;
 use godot::global::{bytes_to_var, var_to_bytes};
@@ -295,6 +296,7 @@ fn written<T: Record>(steps: &[&str], bytes: &[u8]) -> io::Result<()> {
     let (parent, target) = located.ok_or(io::ErrorKind::NotFound)?;
     let slot = save_files::slot(&parent, &target, true)?;
     let slot = slot.ok_or(io::ErrorKind::NotFound)?;
+    save_removal::settle(&target, &slot)?;
     // Only a whole value of this record becomes the previous one.
     let rotate = match save_files::bounded(&target, MOST) {
         Ok(Some(there)) => match held::<T>(&there) {
@@ -345,6 +347,19 @@ pub fn save<T: Record>(value: &T, file: &str, site: u32) -> Outcome<bool> {
     }
 }
 
+/// Delete the save of a file. Gives whether it could, and whether there was
+/// one.
+pub fn delete_save(file: &str, site: u32) -> Outcome<(bool, bool)> {
+    match save_removal::removed(&root(), &placed(file, site)?) {
+        Ok(existed) => Ok((true, existed)),
+        Err(error) if error.kind() == io::ErrorKind::InvalidInput => Err(outside(site)),
+        Err(error) => {
+            warn(&[file, " delete did not complete: ", &error.to_string()]);
+            Ok((false, false))
+        }
+    }
+}
+
 /// Say in the engine what did not go as asked.
 fn warn(parts: &[&str]) {
     let text = ["Frameworks: ", &parts.concat()].concat();
@@ -391,7 +406,7 @@ fn framed<T: Record>(bytes: &[u8]) -> Read<(bool, Variant)> {
     let said = |at: usize| held.get(at).and_then(|held| held.try_to::<GString>().ok());
     let mut ours = true;
     for (at, wanted) in T::WHOSE.iter().enumerate() {
-        ours &= said(at).ok_or(Trouble::Damaged)?.to_string() == *wanted;
+        ours &= said(at).ok_or(Trouble::Damaged)? == *wanted;
     }
     Ok((ours, held.get(2).ok_or(Trouble::Damaged)?))
 }

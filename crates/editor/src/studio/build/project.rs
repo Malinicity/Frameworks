@@ -8,7 +8,8 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use visual::authoring::Refactor;
-use visual::semantic::Settings;
+use visual::catalog::Catalog;
+use visual::semantic::{Settings, Symbols};
 
 /// Where the editor installs what it builds.
 const INSTALLED: &str = "frameworks_generated";
@@ -238,22 +239,12 @@ impl Studio {
         if document.binding().is_some() || symbols.settings.library.is_some() {
             return;
         }
-        let Some(stem) = path.file_stem() else {
-            return;
-        };
-        let named = |name: &String| {
-            let engine = self.reference.held();
-            let engine = engine.is_some_and(|held| held.catalog.owner(name).is_some());
-            let mut classes = symbols.classes.iter();
-            !engine && !classes.any(|class| class.name.eq_ignore_ascii_case(name))
-        };
-        let plain = class_name(&stem.to_string_lossy());
-        let longer = [&plain, "Library"].concat();
-        let Some(name) = [plain, longer].into_iter().find(named) else {
+        let engine = self.reference.held().map(|held| &held.catalog);
+        let Some(name) = library_name(path, symbols, engine) else {
             return;
         };
         let settings = Settings {
-            library: Some(name.into()),
+            library: Some(name),
             ..symbols.settings.clone()
         };
         let planned = document.plan(&Refactor::Configure(settings));
@@ -270,6 +261,24 @@ impl Studio {
             });
         }
     }
+}
+
+/// The class for the functions of the document kept at `file`: named like the
+/// file, with `Library` after it where `engine` or a class of the document has
+/// that name; none when both are taken.
+pub(in crate::studio) fn library_name(
+    file: &Path,
+    symbols: &Symbols,
+    engine: Option<&Catalog>,
+) -> Option<Box<str>> {
+    let plain = class_name(&file.file_stem()?.to_string_lossy());
+    let longer = [&plain, "Library"].concat();
+    let free = |name: &String| {
+        let native = engine.is_some_and(|held| held.owner(name).is_some());
+        let mut classes = symbols.classes.iter();
+        !native && !classes.any(|class| class.name.eq_ignore_ascii_case(name))
+    };
+    [plain, longer].into_iter().find(free).map(Into::into)
 }
 
 /// A class named like the words of `text`.

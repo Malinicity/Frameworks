@@ -1,11 +1,14 @@
 //! The choices over the files of a real project folder.
 
+use super::removing::{Removing, Step};
 use super::{Form, Msg, Sort, read};
 use crate::storage::tests::Scratch;
 use crate::studio::files::Dialog;
 use crate::studio::{Message, Studio};
 use std::error::Error;
 use std::fs;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use visual::authoring::Refactor;
 use visual::graph::{Builtin, DataType, Kind, Literal, Parts, Service};
 
@@ -38,6 +41,22 @@ impl Desk {
         drop(self.studio.update(Message::Assets(msg)));
     }
 
+    fn removing(&mut self) -> Result<&Removing, Box<dyn Error>> {
+        let form = self.studio.asset_form().ok_or("no dialog")?;
+        Ok(form.removing.as_ref().ok_or("not deleting")?)
+    }
+
+    /// Ask what names the chosen files, and answer it.
+    fn review(&mut self, root: &std::path::Path) -> Outcome {
+        self.say(Msg::Removing(Step::Review));
+        let held = self.removing()?;
+        let asked: Vec<String> = held.chosen.iter().cloned().collect();
+        let token = held.token_of();
+        let found = builder::asset_removal(root, &asked, &AtomicBool::new(false))?;
+        self.say(Msg::Removing(Step::Reviewed(token, Ok(Arc::new(found)))));
+        Ok(())
+    }
+
     /// Ask, and answer with what the folder holds.
     fn ask(&mut self, msg: Msg) -> Result<&Form, Box<dyn Error>> {
         self.say(msg);
@@ -50,6 +69,80 @@ impl Desk {
             _ => Err("no dialog".into()),
         }
     }
+}
+
+#[test]
+fn a_file_is_chosen_and_deleted_only_when_nothing_names_it() -> Outcome {
+    let mut desk = Desk::new()?;
+    let scene = "[gd_scene format=3]\n[ext_resource path=\"res://face.png\" id=\"1\"]\n";
+    fs::write(desk.scratch.file("wall.tscn"), scene)?;
+    fs::write(desk.scratch.file("loose.txt"), "l")?;
+    desk.studio.build.store = Some(desk.scratch.file("state").join("builds"));
+    desk.ask(Msg::Pick(Sort::Resources))?;
+    desk.say(Msg::Removing(Step::Open));
+    let root = desk.scratch.path().to_path_buf();
+    let listed = builder::unused_assets(&root, &AtomicBool::new(false))?;
+    assert!(listed.files.iter().any(|path| path == "res://face.png"));
+    let token = desk.removing()?.token_of();
+    desk.say(Msg::Removing(Step::Listed(token, Ok(Arc::new(listed)))));
+
+    // A named file is shown with what names it and stays.
+    desk.say(Msg::Removing(Step::Choose("res://face.png".into())));
+    desk.review(&root)?;
+    let held = desk.removing()?.review.clone().ok_or("not reviewed")??;
+    let by = held.used.first().and_then(|used| used.by.first());
+    assert_eq!(by.map(|by| by.path.as_str()), Some("res://wall.tscn"));
+    desk.say(Msg::Removing(Step::Delete));
+    assert!(desk.scratch.file("face.png").is_file());
+
+    desk.say(Msg::Removing(Step::Back));
+    desk.say(Msg::Removing(Step::Choose("res://face.png".into())));
+    desk.say(Msg::Removing(Step::Choose("res://loose.txt".into())));
+    desk.review(&root)?;
+    desk.say(Msg::Removing(Step::Delete));
+    let gone = (0..500).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        !desk.scratch.file("loose.txt").exists()
+    });
+    assert!(gone);
+    let token = desk.removing()?.token_of();
+    desk.say(Msg::Removing(Step::Deleted(token, Ok(()))));
+    assert!(desk.removing()?.chosen.is_empty());
+    assert!(desk.scratch.file("state").join("deleted").is_dir());
+    desk.say(Msg::Removing(Step::Back));
+    assert!(desk.studio.asset_form().ok_or("closed")?.removing.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_delete_answered_after_its_dialog_left_is_still_told() -> Outcome {
+    let mut desk = Desk::new()?;
+    fs::write(desk.scratch.file("loose.txt"), "l")?;
+    desk.studio.build.store = Some(desk.scratch.file("state").join("builds"));
+    desk.ask(Msg::Pick(Sort::Resources))?;
+    desk.say(Msg::Removing(Step::Open));
+    let root = desk.scratch.path().to_path_buf();
+    let listed = builder::unused_assets(&root, &AtomicBool::new(false))?;
+    let token = desk.removing()?.token_of();
+    desk.say(Msg::Removing(Step::Listed(token, Ok(Arc::new(listed)))));
+    desk.say(Msg::Removing(Step::Choose("res://loose.txt".into())));
+    desk.review(&root)?;
+    desk.say(Msg::Removing(Step::Delete));
+    let gone = (0..500).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        !desk.scratch.file("loose.txt").exists()
+    });
+    assert!(gone);
+    let token = desk.removing()?.token_of();
+    // Back leaves the review, and again leaves the deleting, while the answer is on its way.
+    desk.say(Msg::Removing(Step::Back));
+    desk.say(Msg::Removing(Step::Back));
+    desk.say(Msg::Removing(Step::Deleted(token, Err("locked".into()))));
+    let told = desk.studio.build.lines.iter();
+    assert!({ told }.any(|line| line.text.contains("locked")));
+    desk.say(Msg::Removing(Step::Deleted(token, Ok(()))));
+    assert!(desk.studio.status.starts_with("Deleted"));
+    Ok(())
 }
 
 #[test]

@@ -71,6 +71,7 @@ impl StateTreeRunner {
         };
         self.turn = self.turn.wrapping_add(1);
         self.cancel_left();
+        self.cancel_casts_left();
         self.hide_queries();
         self.drop_seeks();
         let events = run.cancel_events();

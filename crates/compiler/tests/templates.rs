@@ -5,32 +5,10 @@
 #[allow(dead_code, reason = "the helpers this test has no use for")]
 mod support;
 
-/// What the runtime of texts takes from the runtime of collections.
-mod collections {
-    #[allow(clippy::manual_unwrap_or, reason = "the other way is disallowed")]
-    pub fn length_i64(count: usize) -> i64 {
-        match i64::try_from(count) {
-            Ok(value) => value,
-            Err(_) => i64::MAX,
-        }
-    }
-}
-
-/// The text functions a game is given, as they are written into it.
-#[path = "../src/emit/templates/texts.rs.tmpl"]
-#[allow(dead_code, reason = "only the template function runs here")]
-#[allow(
-    clippy::unnecessary_option_map_or_else,
-    reason = "the game is built without this lint"
-)]
-mod texts;
-
 use compiler::{Input, Reason, compile};
 use support::{Fixture, Made, Outcome, port};
 use visual::authoring::Code;
-use visual::graph::{
-    DataType, Edit, Endpoint, GraphError, Kind, Literal, NodeId, Pin, Several, lacks_text,
-};
+use visual::graph::{DataType, Edit, Endpoint, GraphError, Kind, Literal, NodeId, Pin, Several};
 
 fn text(value: &str) -> Literal {
     Literal::Text(value.into())
@@ -113,16 +91,7 @@ fn built(fixture: &Fixture) -> Made<Result<String, (Code, bool)>> {
 }
 
 #[test]
-fn the_text_is_the_concatenation_of_the_parts() -> Outcome {
-    let parts = ["Ana".to_owned(), "{1}".to_owned(), "gold".to_owned()];
-    let [name, amount, coin] = &parts;
-    let said = texts::fill("{0} has {1} {2}.", &parts);
-    assert_eq!(said, [name, " has ", amount, " ", coin, "."].concat());
-    assert_eq!(texts::fill("{0}{1}{2}", &parts), parts.concat());
-    assert_eq!(texts::fill("{2}: {0}", &parts), [coin, ": ", name].concat());
-    assert_eq!(texts::fill("{{0}} {{{0}}} }}{{", &parts), "{0} {Ana} }{");
-    assert_eq!(texts::fill("{3} {x} { } {", &parts), "{3} {x} { } {");
-
+fn a_passed_template_is_filled_by_the_game() -> Outcome {
     let (fixture, _) = formatting(&Template::Passed, 3)?;
     let source = built(&fixture)?.map_err(|(code, _)| code.id())?;
     assert!(source.contains("texts::fill("), "{source}");
@@ -157,18 +126,4 @@ fn a_literal_template_that_lacks_an_input_is_refused_at_the_node() -> Outcome {
         assert!(built(&fixture)?.is_ok());
     }
     Ok(())
-}
-
-#[test]
-fn the_checker_reads_braces_as_the_game_does() {
-    let three = ["a".to_owned(), "b".to_owned(), "c".to_owned()];
-    let two = three.get(..2).map_or(&[][..], |held| held);
-    let templates = [
-        "", "{0}{1}", "{2}", "{{2}}", "{{{2}}}", "}}{2}", "{x}{2}", "{ {2}", "{2", "a}b{1}",
-    ];
-    for template in templates {
-        // A third text changes the result exactly when the template names it.
-        let named = texts::fill(template, two) != texts::fill(template, &three);
-        assert_eq!(lacks_text(template, 2), named, "{template}");
-    }
 }

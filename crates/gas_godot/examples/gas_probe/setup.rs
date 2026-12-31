@@ -4,17 +4,17 @@ use gas_core::attributes::{
     AttributeDeclaration, AttributeRef, AttributeRules, ModifierOp, SetDefinition, SetId,
 };
 use gas_core::effects::{
-    Component, CueBinding, CueKind, DurationPolicy, EffectDefinition, Modifier, OnReapplication,
-    StackingType,
+    CaptureActor, CaptureDefinition, CapturePolicy, CaptureValue, Component, CueBinding, CueKind,
+    DurationPolicy, EffectDefinition, Modifier, OnReapplication, StackingType,
 };
 use gas_core::identity::AttributeId;
 use gas_core::library::Library;
-use gas_core::magnitudes::{Magnitude, Scalable, SetByCaller};
+use gas_core::magnitudes::{AttributeBased, Calculation, Magnitude, Scalable, SetByCaller, Shape};
 use gas_core::tags::{TagDeclarations, TagQuery, TagTable};
 use gas_core::world::{
     Ability, AbilityCx, AbilityDefinition, Cost, CostMode, Flow, Limits, World, WorldConfig,
 };
-use gas_godot::{GodotRandom, scene_ability};
+use gas_godot::{engine_stream, scene_ability};
 use std::rc::Rc;
 
 pub const HEALTH: AttributeId = AttributeId::new(1);
@@ -54,6 +54,34 @@ fn strike() -> EffectDefinition {
     effect
 }
 
+/// Takes a tenth of the health its source had when the spec was made.
+fn blow() -> EffectDefinition {
+    let mut effect = strike();
+    for modifier in &mut effect.modifiers {
+        modifier.magnitude = Magnitude::AttributeBased(Box::new(AttributeBased {
+            capture: CaptureDefinition {
+                actor: CaptureActor::Source,
+                attribute: AttributeRef {
+                    set: None,
+                    attribute: HEALTH,
+                },
+                value: CaptureValue::Current,
+                policy: CapturePolicy::Snapshot,
+            },
+            calculation: Calculation::Magnitude,
+            shape: Shape {
+                coefficient: Some(Scalable::flat(-0.1)),
+                pre_add: None,
+                post_add: None,
+            },
+            curve: None,
+            source_requirements: TagQuery::default(),
+            target_requirements: TagQuery::default(),
+        }));
+    }
+    effect
+}
+
 /// Lasts 5 seconds and takes 1 of health, unless its caller brings other numbers.
 fn hex(table: &TagTable) -> Option<EffectDefinition> {
     let brought = |name: &str, default: f64| {
@@ -89,6 +117,7 @@ fn library(table: &TagTable) -> Option<Library> {
     };
     library.set("vital", vital.into()).ok()?;
     library.effect("Strike", strike()).ok()?;
+    library.effect("Blow", blow()).ok()?;
     library.effect("Hex", hex(table)?).ok()?;
     let mut mark = hex(table)?;
     mark.modifiers.clear();
@@ -159,7 +188,7 @@ fn world() -> Option<World> {
     World::new(WorldConfig {
         limits: Limits::default(),
         table: TagTable::build(&tags).ok()?,
-        random: Box::new(GodotRandom),
+        random: Box::new(engine_stream()),
     })
     .ok()
 }

@@ -28,8 +28,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub use answer::ReportRow;
 pub use arguments::{Argument, BadArgument};
 pub use compose::{
-    Call, Calls, Clip, ComposeError, Composition, Inspection, Looping, Property, PropertyValue, Refusal,
-    SceneEdit, Track, ValueKind, compose, inspect,
+    Call, Calls, Clip, ComposeError, Composition, Inspection, Looping, Property, PropertyValue,
+    Refusal, SceneEdit, Track, ValueKind, compose, inspect,
 };
 pub use moves::{
     Doomed, Kept, Referencer, Removal, Row, Unused, Used, asset_removal, expand, ready,

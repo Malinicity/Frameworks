@@ -45,6 +45,14 @@ impl<F: Copy> Level<'_, F> {
         self.elapsed
     }
 
+    /// Whether this pass crossed a multiple of `seconds` of the time the level
+    /// has been active: what a task that repeats is due by. Never on the first
+    /// pass of a level, and nothing keeps it but the time itself.
+    pub fn every(&self, seconds: f64) -> bool {
+        let periods = |elapsed: f64| (elapsed / seconds).floor();
+        seconds > 0.0 && periods(self.elapsed) > periods(self.elapsed - self.delta)
+    }
+
     /// Run task `index`, without which the level does not succeed.
     pub fn required(&mut self, index: usize, run: impl FnOnce() -> Status<F>) -> Status<F> {
         self.task(index, true, run)

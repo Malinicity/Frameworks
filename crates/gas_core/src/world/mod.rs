@@ -14,6 +14,7 @@ mod inhibition;
 mod live;
 mod mutations;
 mod notice;
+mod outgoing;
 mod persist;
 mod predicted;
 mod publish;
@@ -61,7 +62,7 @@ use crate::identity::{
 };
 use crate::signals::{CueParams, EventData, TargetData};
 use crate::tags::{TagCounts, TagId, TagTable};
-use crate::values::RandomSource;
+use crate::values::{RandomSource, RandomStream};
 use entity::Entity;
 use publish::Receipts;
 use removal::Purge;
@@ -211,6 +212,12 @@ impl World {
 
     pub fn table(&self) -> &TagTable {
         &self.table
+    }
+
+    /// The stream the world rolls on, when its source has one: a game seeds it, keeps its
+    /// state in its save and puts it back. It is the world's: no record of an entity holds it.
+    pub fn random_stream(&mut self) -> Option<&mut RandomStream> {
+        self.random.stream()
     }
 
     fn entity(&self, id: EntityId) -> Option<&Entity> {

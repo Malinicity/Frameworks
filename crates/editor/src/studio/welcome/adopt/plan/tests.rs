@@ -86,7 +86,8 @@ fn one_class_is_shared_by_its_uses_and_names_do_not_collide() -> Test {
     assert_eq!(group(&uses, Some(&catalog)).0, made);
 
     let classes: Vec<Class<'_>> = made.iter().map(Made::class).collect();
-    let built = document::build(&catalog, &classes)?;
+    let file = std::path::Path::new(DOCUMENT);
+    let built = document::build(Some(&catalog), file, &classes)?;
     let data = decode(std::str::from_utf8(&built.bytes)?).map_err(|_| "not decoded")?;
     let read = Authoring::restore(&data).map_err(|_| "not restored")?;
     assert_eq!(read.symbols().classes.len(), 3);

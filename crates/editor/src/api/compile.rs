@@ -17,6 +17,7 @@ use crate::studio::offers::Offers;
 use crate::studio::{Folder, Making, Target};
 use builder::{Json, Level, Profile};
 use compiler::{Generated, Input, compile as compiled};
+use std::sync::Arc;
 use visual::authoring::Authoring;
 use visual::document::DocumentId;
 
@@ -287,6 +288,8 @@ pub(super) struct Built {
     content_hash: Json,
     /// Null when nothing was built.
     pub(super) artifact: Json,
+    /// What was built, for the crate of its tests to be written the same.
+    pub(super) generated: Option<Arc<Generated>>,
     identity: Option<String>,
     lines: Vec<Json>,
 }
@@ -320,6 +323,7 @@ pub(super) fn built(workspace: &Workspace, making: &Making) -> Result<Built, Ref
         content_hash: Json::Null,
         program,
         artifact: Json::Null,
+        generated: None,
         identity: None,
         lines: Vec::new(),
     };
@@ -353,6 +357,7 @@ pub(super) fn built(workspace: &Workspace, making: &Making) -> Result<Built, Ref
         };
     };
     done.content_hash = content_hash(finished.generated.as_deref());
+    done.generated = finished.generated;
     done.identity = Some(candidate.generation.identity().to_owned());
     done.artifact = artifact(&candidate.generation);
     Ok(done)

@@ -1,12 +1,13 @@
 //! The panel of a dialogue: its beats in the order they were made, each with
 //! the fields it says and where it leads.
 
+use crate::dropdown::pick_list;
 use crate::studio::contents::{BEATS_ID, Msg, TalkMsg, event_choices, lost_row};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::theme;
 use crate::uniform::uniform;
-use iced::widget::{column, container, pick_list, row, scrollable, space, text, text_input};
+use iced::widget::{column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill};
 use std::fmt;
 use visual::semantic::{Answer, Beat, Field, Gate, MAX_CHECKS, Part, RowIndex, RowKind, RowRef};

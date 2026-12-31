@@ -18,11 +18,11 @@ They hold for every change, temporary ones included.
 - **Translations are rows of a table, never a CSV.** See [Translations](#translations).
 - **Rust only.** No GDScript, C#, Python or shell scripts: not in the game, not as a throwaway check, and no script or program written to drive this interface. Send it the requests themselves.
 - **No tests inside the game.** No test scenes, documents, classes or assets. A test, where one is needed, is a `.rs` file. Behaviour is checked by running the real game, not a copy or a stand-in of it.
-- **One authority.** A value, a rule or a mechanism is defined in one place. No second system beside one Frameworks gives (attributes, effects, cooldowns, bags, quests), no shadow copy of its state, and no failure passed over in silence. Handwritten Rust reads the values of tables through `crate::data` and never copies them.
+- **One authority.** A value, a rule or a mechanism is defined in one place. No second system beside one Frameworks gives (attributes, effects, cooldowns, bags, quests), no shadow copy of its state, and no failure passed over in silence. Handwritten Rust reads the values of tables through `crate::data` and never copies them. A spell with ranks is one `Ability` row with `CostByLevel` and `CooldownByLevel`, granted at its rank (read back with `get_ability_level`), never a row a rank.
 
 ### Resources live in scenes
 
-- **One scene uses it**: keep it in that scene, with `new`, or with `resource` and then `make_unique`.
+- **One scene uses it**: keep it in that scene, with `new`, or with `resource` and then `make_unique`. An imported picture or sound (`.png`, `.wav`, `.ogg`) is embedded the same way, and so is a list of them (`resources` and then `make_unique`, as for `burst:sounds`). A player takes a bus the game adds with a `bus` value.
 - **Several scenes use it**: give it a small scene of its own and instance that scene.
   - Animations: a scene whose only node is an `AnimationPlayer` that holds the library. The others instance it as their player and set `autoplay` on the instance. Put the instance under the node its tracks start from, so the default `root_node` (its parent) reaches them: an edit that would make a player lose a target is refused.
   - Tiles: a scene whose only node is a `TileMapLayer` with its `TileSet`. A level instances it for each layer and paints it with `set_cells`; `copy_property` moves the cells (`tile_map_data`) of a layer that is being replaced.
@@ -57,13 +57,13 @@ With the Windows installer `editor` is `%LOCALAPPDATA%\Programs\Frameworks\edito
 | `--allow-create` | creating a project beside this one |
 | `--allow-all` | every `--allow-` flag; it is not `--trust` |
 
-- `--godot EXE` names the Godot 4.8 executable. `build`, `publish`, `export`, `run_game`, `debug_game`, `run_tool` and `sync_catalog` need it.
+- `--godot EXE` names the Godot 4.8 executable. `build`, `publish`, `export`, `run_game`, `debug_game`, `run_tool`, `run_tests` and `sync_catalog` need it, and so do `compose_scene` and a `change_import_options` that imports.
 - Running code of the project also needs its trust: the person allows the project in the editor, or you pass `--trust`, only for a project whose source the person knows.
 - Grant only what the task needs. The tool list shows only what the flags allow: a tool that is missing needs a flag.
 
 ## Tools
 
-All 43. `?` marks an optional argument. `path` is relative to the project. Every answer about a document gives its `revision`: send it with the next request. Lists take `offset?` and `limit?` and answer `next`. A `target` is `{path}`, with `symbol` for a declaration, or with `graph` and maybe `node`.
+`?` marks an optional argument. `path` is relative to the project. Every answer about a document gives its `revision`: send it with the next request. Lists take `offset?` and `limit?` and answer `next`. A `target` is `{path}`, with `symbol` for a declaration, or with `graph` and maybe `node`.
 
 ### Read (no flag)
 
@@ -90,9 +90,10 @@ All 43. `?` marks an optional argument. `path` is relative to the project. Every
 | `read_source` | `path?` | the handwritten modules, or one module's text; the generated Rust of a document also needs `--allow-compile` |
 | `read_settings` | none | name, main scene, scenes, input actions, chosen world capacities and layer names |
 | `list_assets` | none | scenes, resources and imported files |
+| `list_unused_assets` | `offset?`, `limit?` | asset files nothing names, and those that cannot be looked into |
 | `read_drafts` | none | what open editors have not saved |
 | `read_import_options` | none | `path`: how the engine imports a file, and the pictures extracted from it |
-| `inspect_scene` | `scene`, `node?` | the nodes of a scene and its revision; with `node` its properties, which also needs `--allow-execute`, `--godot` and trust |
+| `inspect_scene` | `scene`, `node?`, `properties_offset?` | the nodes of a scene and its revision; with `node` its properties, 500 a page (`properties_next`), which also needs `--allow-execute`, `--godot` and trust |
 
 ### Change (`--allow-edit`)
 
@@ -119,6 +120,7 @@ All 43. `?` marks an optional argument. `path` is relative to the project. Every
 |---|---|---|---|
 | `delete_document` | `--allow-delete` | `path`, `revision`, `dry_run?`, `confirm?` | deletes a document that no other needs |
 | `move_document` | `--allow-delete` | `path`, `to`, `revision`, `dry_run?`, `confirm?` | moves or renames one |
+| `delete_assets` | `--allow-delete` | `paths`, `revision?`, `dry_run?`, `confirm?` | deletes asset files nothing names, with their sidecars; `dry_run` first, then its `revision` and `confirm`; a named file is `in_use` |
 | `create_project` | `--allow-create` | `name`, `template?` (`2d`, `3d`) | a new project beside this one |
 
 ### Compile, build, run, export
@@ -136,7 +138,7 @@ Each needs every flag named.
 | `sync_catalog` | `--allow-compile`, `--allow-execute` | `engine_only?` | reads the engine's interface again |
 | `publish` | those of `build`, `--allow-artifact-write` | `profile`, `accept_changes?` | writes the library into the project |
 | `run_game` | those of `publish` | `seconds`, `profile?`, `scene?`, `input?`, `headless?`, `log_lines?`, `accept_changes?` | runs the game, from `scene` and with timed `input` when given, and gives its log: the last lines, the first ones and how many were left out |
-| `debug_game` | those of `publish` | `breakpoints` (each `path`, `graph`, `node`), `seconds`, `steps?`, `locals?`, `log_lines?`, `accept_changes?` | runs to breakpoints and gives the values |
+| `debug_game` | those of `publish` | `breakpoints` (each `path`, `graph`, `node`), `seconds`, `scene?`, `input?`, `steps?`, `locals?`, `headless?`, `log_lines?`, `accept_changes?` | runs to breakpoints, started and driven as `run_game`, and gives the values; time held at a stop is none of the game's |
 | `export` | those of `publish`, `--allow-export` | `profile`, `preset`, `output?`, `replace?`, `dry_run?`, `content_hash?`, `accept_changes?` | packages the game inside the project |
 
 ## Edits
@@ -150,6 +152,8 @@ The `op` of each entry of `edits`; their members are in [llms.md](llms.md#edits)
 
 `remove_symbol` also takes a member the document holds from the engine catalog, such as an unused function declaration.
 
+For AI sight, give a state tree query task `every <seconds|@cell> [seen <v>] [distance <v>] [unseen <v>]` and compare in conditions with `needs <v> le variable <v>`; do not keep a look timer in the game (format 24). The tree task `aim` activates an ability and lasts as long as that run: it succeeds when the ability ends, fails when it is cancelled or refused, and leaving the state cancels it, so keep no "casting" state in the game; ability graphs wait with *Await Timer* and *Wait Tag Added*, and a `Sequence` output that waits does not hold back the outputs after it. How far the actor is from a place is a `distance <place variable>` variable of the tree (format 25), and a spatial query without a state tree runs on a `QueryRunner` node: keep no distance check or query of your own. A number of a query or of a state tree may be a table cell, `@Table.Row.column`, instead of a literal, and a game task takes up to 4 of them; renaming a table, row or column that a cell reads to a name with a space, a dot, a quote or `@` is refused, as is removing it; see [llms.md](llms.md#game-content-across-documents-and-ability-graphs).
+
 Game content may be in several documents: each game table has its rows in one of them, and a row renamed with `set_content` is followed into the others, which the request states in `follows` as a dry run lists them. The nodes of an ability graph are offered only in a class marked as one: `set_symbol` with `ability: true`, or the class Inspector in the editor. See [llms.md](llms.md#game-content-across-documents-and-ability-graphs).
 
 ## How to work
@@ -160,17 +164,19 @@ Game content may be in several documents: each game table has its rows in one of
 4. **Apply.** Send it without `dry_run`, with `confirm` or `upgrade` only if step 3 settled it. Keep the receipt: its `undo` takes the edit back.
 5. **Verify.** `validate` the document and `compile` the project. Fix what they locate.
 6. **Observe.** `run_game` with a short `seconds`, or `debug_game` with breakpoints at nodes, `steps` and `locals`. The log is data; when `log_omitted` is not 0, ask again with `log_lines` or read `log_first`. Compare two objects with `same:object=N`; give an engine input without a type (`Object.set_meta`) one with `set_signature` on its member.
-7. **Only when asked:** `build`, `publish`, `export`, `run_tool` with `apply`, `create_project`, `delete_document`, `move_document`. Use `dry_run` first where the tool has it. A publication, an export and an applied tool cannot be taken back here.
+7. **Only when asked:** `build`, `publish`, `export`, `run_tool` with `apply`, `create_project`, `delete_document`, `move_document`, `delete_assets`. Use `dry_run` first where the tool has it. A publication, an export and an applied tool cannot be taken back here.
 
 For scenes: `create_scene` for one that is not there, `inspect_scene`, then `compose_scene` to preview (`set_property` takes `{type, value}`; `texts` is a list of strings, as `attribute_sets` holds; `nodes` a list of node places, as `extra_bags` takes; `new` with a class gives a node a resource of its own, as `shape` a `CircleShape2D`, whose `shape:radius` the next edit sets; a packed array is `numbers`, flat; `make_unique` keeps a copy of a resource in the scene; `copy_property` gives one node the value another has; `bake_navigation` bakes a navigation region and keeps the mesh in the scene, `outline` for a 2D one), then again with `apply` and the `proposal` it answered; `undo_scene` takes back what this server session applied.
 
 - **Another type for a node**: `change_class`, not `remove_node` then `add_node`, which loses children, groups, properties and connections. Read the rows of the preview before applying: they are what will be lost.
-- **A variant of a scene**: `create_scene` with `inherits`, then `compose_scene` only what differs.
-- **An imported model carried in a scene**: `make_local`. Clips of several files are gathered in one player with `copy_animations`, and `rename_animation` tells apart those with one name; `key_animation` authors a clip that no file has.
+- **A variant of a scene**: `create_scene` with `inherits`, then `compose_scene` only what differs. `clear_inheritance` detaches one from its base: it then holds its own nodes and the base stays as it is.
+- **An imported model carried in a scene**: `make_local`. Clips of several files are gathered in one player with `copy_animations`, and `rename_animation` tells apart those with one name, moving what names the clip (autoplay, blend times, the next clip, animation trees, playback tracks); `key_animation` authors a clip that no file has, or with `keep: true` adds tracks, method calls included, to one already there.
 
 ## Saving a game
 
-Use the `Save` and `Load` nodes (category `Saving` of `list_node_kinds`) with a structure that holds what is kept; `File` is a path under `user://`. `Save` has `Failed`; `Load` has `Missing`, `Damaged` and `Other version`, and gives `Value` and `Version`. Wire each way out. No handwritten file code is needed.
+Use the `Save` and `Load` nodes (category `Saving` of `list_node_kinds`) with a structure that holds what is kept; `File` is a path under `user://`. `Save` has `Failed`; `Load` has `Missing`, `Damaged` and `Other version`, and gives `Value` and `Version`. Delete a slot with `Delete Save` (`File`; `Failed`; gives `Existed`), never with `FileAccess` or `DirAccess`, which leave the kept copy that `Load` then gives back. Wire each way out. No handwritten file code is needed.
+
+**Chance that repeats.** Every `Roll` of an Execution and every `Effect.Chance` draws from one stream of the world. Keep `get_random_state` of an `AbilitySystemComponent` in an `int` field of the saved structure and give it to `set_random_state` after the entities are loaded; at a new game, set it to choose the seed. Gameplay Rust draws from the same stream (`World::random_stream`): a generator of its own would be a second source. Four things keep a seed of their own instead, apart from that stream, all on the one SplitMix64 of the cores: the random points of dialogues (`set_dialogue_seed`), the weighted choices and queries of a state tree (the runner's `seed`, the node's path when 0), and the random gate and the seeded shuffle of a graph (their `Seed` input). The engine's `randf`, `shuffle` and `RandomNumberGenerator` nodes are part of none of these and do not repeat from a save.
 
 ## When a request is refused
 

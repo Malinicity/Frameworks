@@ -157,7 +157,16 @@ fn extract(
                     arms: mapped,
                 }
             }
-            other => other.clone(),
+            other => {
+                let mut kept = other.clone();
+                if let Term::Wait {
+                    then: Some(target), ..
+                } = &mut kept
+                {
+                    *target = renumber(target)?;
+                }
+                kept
+            }
         };
         budget.blocks.spend(1, origin, Bound::Blocks)?;
         budget

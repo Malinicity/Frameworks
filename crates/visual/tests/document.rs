@@ -1,6 +1,7 @@
 use std::error::Error;
 use visual::document::{
-    DocumentData, DocumentId, FormatError, GraphId, NamedGraph, Problem, decode, encode,
+    DocumentData, DocumentId, FormatError, GraphId, NamedGraph, Problem, SCHEMA_VERSION, decode,
+    encode,
 };
 use visual::graph::{
     Edit, Endpoint, FrameRect, GraphError, ImportError, Kind, Node, NodeId, Pin, Position,
@@ -382,9 +383,10 @@ fn every_truncation_is_rejected() -> Outcome {
 
 #[test]
 fn incompatible_and_unknown_content_is_rejected() -> Outcome {
+    let newer = ["frameworks-document ", &(SCHEMA_VERSION + 1).to_string()].concat();
     let cases = [
         (
-            altered("frameworks-document 1", "frameworks-document 24"),
+            altered("frameworks-document 1", &newer),
             Problem::NewerSchema,
         ),
         (

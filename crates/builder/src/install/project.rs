@@ -32,6 +32,7 @@ fn open(path: &Path, directory: bool) -> io::Result<File> {
     Ok(file)
 }
 
+/// One selection: the folder, the settings file in it and what that file says.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Project {
     chosen: PathBuf,
@@ -83,6 +84,17 @@ impl Project {
         &self.settings
     }
 
+    /// This project with the import defaults of Frameworks in its settings. They are written
+    /// before a run guards `project.godot`: the first import could not replace it after. That
+    /// replaces the file, so from then on the project is this one, which the installation
+    /// hands back ([`Installed::project`]).
+    pub(super) fn settled(&self) -> io::Result<Self> {
+        drop(self.pin()?);
+        let scratch = paths::descend(&self.root, ".godot")?;
+        crate::project::embed_by_default(&self.root, &scratch)?;
+        Self::capture(&self.chosen)
+    }
+
     pub(super) fn pin(&self) -> io::Result<Guard> {
         let (now, guard) = Self::read(&self.chosen)?;
         if &now != self {
@@ -107,6 +119,12 @@ pub struct Installed {
 impl Installed {
     pub fn library(&self) -> &Path {
         &self.library
+    }
+
+    /// The selected project as it is with the library in it; none for a folder of the
+    /// editor's own.
+    pub fn project(&self) -> Option<&Project> {
+        self.project.as_ref()
     }
 
     pub fn check(&self) -> io::Result<()> {

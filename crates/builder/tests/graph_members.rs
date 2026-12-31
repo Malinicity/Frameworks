@@ -35,6 +35,7 @@ attribute_sets = Array[String]([\"combatant\"])\n\n\
 [node name=\"Chest\" type=\"ItemBag\" parent=\"Foe\"]\n\n\
 [node name=\"Talk\" type=\"DialogueRunner\" parent=\".\"]\n\n\
 [node name=\"Tree\" type=\"StateTreeRunner\" parent=\".\"]\n\n\
+[node name=\"Asker\" type=\"QueryRunner\" parent=\".\"]\n\n\
 [node name=\"Overlay\" type=\"GasOverlay\" parent=\".\"]\n\n\
 [node name=\"Flat\" type=\"TargetReticle2D\" parent=\".\"]\n\n\
 [node name=\"Deep\" type=\"TargetReticle3D\" parent=\".\"]\n\n\
@@ -43,7 +44,7 @@ auto_destroy = false\n";
 
 /// Adapter classes the matrix has no row for: every method of theirs is
 /// called like the others.
-const ALSO: [&str; 1] = ["StateTreeRunner"];
+const ALSO: [&str; 3] = ["GasSpec", "QueryRunner", "StateTreeRunner"];
 
 /// A declared function: its class and its name.
 type Declared = (String, String);

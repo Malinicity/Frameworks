@@ -121,5 +121,27 @@ pub fn declare(library: &mut gas_core::library::Library, table: &gas_core::tags:
         made.requires_event_target = false;
         library.ability("Mend", made).ok()?;
     }
+    {
+        let applied = std::rc::Rc::clone(library.find_effect("Damage")?);
+        let cues = vec![];
+        let factory = std::rc::Rc::new(move || {
+            Some(Box::new(Applies { effect: std::rc::Rc::clone(&applied), cues: cues.clone() }) as Box<dyn gas_core::world::Ability>)
+        });
+        let mut made = gas_core::world::AbilityDefinition::new(factory);
+        made.name = "Bolt".to_owned();
+        made.requires_event_target = false;
+        made.costs = vec![gas_core::world::Cost {
+            mode: gas_core::world::CostMode::Absolute,
+            target: MANA,
+            reference: None,
+            amount: gas_core::magnitudes::Scalable::by_level(&[8.0, 12.0, 16.0]),
+        }];
+        let mut cooldown = gas_core::effects::EffectDefinition::new(gas_core::effects::DurationPolicy::Duration);
+        cooldown.duration = 1.4;
+        cooldown.duration_magnitude = Some(gas_core::magnitudes::Magnitude::Scalable(gas_core::magnitudes::Scalable::by_level(&[1.4, 1.5, 1.6])));
+        cooldown.components = vec![gas_core::effects::Component::TargetTags(vec![table.find("State.Poisoned")?])];
+        made.cooldown_effect = Some(std::rc::Rc::new(cooldown));
+        library.ability("Bolt", made).ok()?;
+    }
     Some(())
 }

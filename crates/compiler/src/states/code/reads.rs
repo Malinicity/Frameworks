@@ -26,7 +26,8 @@ fn held(start: &TreeValue) -> Option<(Scalar, &'static str, String)> {
         | TreeValue::Attribute(_)
         | TreeValue::Ratio(..)
         | TreeValue::Items(_)
-        | TreeValue::Ready(_) => None,
+        | TreeValue::Ready(_)
+        | TreeValue::Distance(_) => None,
     }
 }
 

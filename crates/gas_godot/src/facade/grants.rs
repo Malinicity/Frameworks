@@ -97,6 +97,26 @@ impl AbilitySystemComponent {
         found.into_iter().map(GasGrant::wrap).collect()
     }
 
+    /// The level the entity holds the ability at, such as the rank of a spell;
+    /// 0 when it does not hold it. With several grants, that of the first one,
+    /// as `ability_grants` lists them.
+    #[func]
+    pub fn get_ability_level(&self, name: StringName) -> f64 {
+        let mut level = 0.0;
+        on_entity(self, |world, library, entity| {
+            let Some(definition) = names::ability(library, &name) else {
+                report(&["GAS_Core: no ability is named ", &name.to_string()]);
+                return false;
+            };
+            let first = grants_of(world, entity, &definition).next();
+            level = first
+                .and_then(|handle| world.ability(handle))
+                .map_or(0.0, |held| held.level);
+            true
+        });
+        level
+    }
+
     /// Gives the grant its input slot; the others lose it when `exclusive`.
     #[func]
     pub fn bind_grant_input(&self, grant: Gd<GasGrant>, input: i64, exclusive: bool) -> bool {

@@ -277,7 +277,8 @@ pub fn install_for_run(
             return Err(io::Error::other("an unowned sandbox cannot be launched"));
         }
     }
-    let installed = publish_locked(generation, project, own, &|_| Ok(()))?;
+    let own = own.map(Project::settled).transpose()?;
+    let installed = publish_locked(generation, project, own.as_ref(), &|_| Ok(()))?;
     // A stop before this leaves what the library before it offered, which
     // is compared again: nothing uses it any more.
     let state = project.join(OWNED).join("state");

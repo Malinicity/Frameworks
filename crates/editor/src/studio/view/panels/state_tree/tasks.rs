@@ -2,16 +2,18 @@
 
 use super::variables::{offered, takes_number, variable_picker};
 use super::{Named, TreeValue, WIDE, labelled, say, words};
+use crate::dropdown::pick_list;
 use crate::studio::contents::{TreeMsg, lost_row};
 use crate::studio::view::action;
 use crate::studio::{Message, Studio};
 use crate::uniform::uniform;
 use iced::Element;
-use iced::widget::{checkbox, column, pick_list, row};
+use iced::widget::{Row, checkbox, column, row};
 use std::fmt;
+use visual::graph::SymbolId;
 use visual::semantic::{
     ACTS, ActPart, AskPart, CHECKS, Check, REMOVED, STATES, StateTree, TreeField, TreeState,
-    TreeTask,
+    TreeTask, WatchPart,
 };
 use visual::semantic::{RowIndex, RowKind, RowRef};
 
@@ -75,7 +77,60 @@ fn row_title(stands: Option<&((&'static str, u32), RowRef)>) -> &'static str {
     stands.map_or("Row number", |((table, _), _)| table)
 }
 
+/// The variables a task that asks again keeps what it sees in.
+const KEPT: [(&str, WatchPart); 3] = [
+    ("Keeps whether seen in", WatchPart::Seen),
+    ("Keeps distance in", WatchPart::Distance),
+    ("Keeps seconds unseen in", WatchPart::Unseen),
+];
+
+/// The place or actor variable the query task at `at` writes into.
+fn into_picker<'a>(
+    line: Row<'a, Message>,
+    tree: &StateTree,
+    at: usize,
+    into: Option<u16>,
+) -> Row<'a, Message> {
+    let places = offered(tree, true, |value| {
+        matches!(value, TreeValue::Place | TreeValue::Actor)
+    });
+    if places.len() > 1 || into == Some(REMOVED) {
+        let pick = move |into| say(TreeMsg::PickInto(at, into));
+        return line.push(variable_picker("Writes found into", places, into, pick));
+    }
+    line
+}
+
+/// Whether the query task at `at` asks again while its state is active.
+fn asks_again<'a>(at: usize, again: bool) -> Element<'a, Message> {
+    let turned = move |again| say(TreeMsg::PickWatching(at, again));
+    let held = checkbox(again)
+        .label("Asks again")
+        .size(14)
+        .text_size(11)
+        .on_toggle(turned);
+    let taken = Some(say(TreeMsg::PickWatching(at, !again)));
+    crate::access::check("Asks again", again, taken, held)
+}
+
 impl Studio {
+    /// The query the task at `at` runs.
+    fn query_picker<'a>(
+        &'a self,
+        at: usize,
+        id: Option<SymbolId>,
+        queries: &[Named],
+    ) -> Element<'a, Message> {
+        let now = queries.iter().find(|held| Some(held.id) == id).cloned();
+        let go = move |held: Named| say(TreeMsg::Query(at, held.id));
+        let picker = pick_list(queries.to_vec(), now.clone(), go)
+            .placeholder("Choose a query")
+            .text_size(11)
+            .width(WIDE);
+        let chosen = crate::access::choice("Runs query", queries.to_vec(), now, go, picker);
+        labelled("Runs query", chosen)
+    }
+
     /// What must hold besides the tag for the state to be chosen.
     pub(super) fn state_asks<'a>(&'a self, state: &TreeState) -> Element<'a, Message> {
         let pick = |word| say(TreeMsg::PickAsks(word));
@@ -185,19 +240,26 @@ impl Studio {
                     line.push(labelled("Runs dialogue", chosen))
                 }
                 TreeTask::Query(id, into) => {
-                    let now = queries.iter().find(|held| Some(held.id) == *id).cloned();
-                    let go = move |held: Named| say(TreeMsg::Query(at, held.id));
-                    let picker = pick_list(queries.to_vec(), now.clone(), go)
-                        .placeholder("Choose a query")
-                        .text_size(11)
-                        .width(WIDE);
-                    let chosen =
-                        crate::access::choice("Runs query", queries.to_vec(), now, go, picker);
-                    let mut line = line.push(labelled("Runs query", chosen));
-                    let places = offered(tree, true, |value| *value == TreeValue::Place);
-                    if places.len() > 1 || *into == Some(REMOVED) {
-                        let pick = move |into| say(TreeMsg::PickInto(at, into));
-                        line = line.push(variable_picker("Writes place into", places, *into, pick));
+                    let line = line.push(self.query_picker(at, *id, queries));
+                    let line = into_picker(line, tree, at, *into);
+                    line.push(asks_again(at, false))
+                }
+                TreeTask::Watch(watch) => {
+                    let line = line.push(self.query_picker(at, watch.query, queries));
+                    let line = into_picker(line, tree, at, watch.into);
+                    let every = TreeField::Every(at);
+                    let mut line = line.push(asks_again(at, true)).push(self.state_input(
+                        state,
+                        "Every: seconds or @cell",
+                        every,
+                    ));
+                    for (title, part) in KEPT {
+                        let held = watch.held(part);
+                        let fitting = offered(tree, true, move |value| part.takes(value));
+                        if fitting.len() > 1 || held == Some(REMOVED) {
+                            let pick = move |to| say(TreeMsg::PickWatched(at, part, to));
+                            line = line.push(variable_picker(title, fitting, held, pick));
+                        }
                     }
                     line
                 }

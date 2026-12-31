@@ -2,6 +2,7 @@
 
 use super::frame::{LARGE, Needs, Prepared};
 use super::imports::Need;
+use super::late::gives;
 use super::names::Names;
 use super::shown::Planned;
 use super::stmt::Cx;
@@ -98,10 +99,14 @@ pub(super) fn function(
         let held = ["own: &godot::obj::Gd<", &names.own_path(class), ">"];
         held.concat()
     });
-    let params: Vec<String> = super::ability::world(program, function)
+    let before = super::ability::world(program, function)
         .into_iter()
         .chain(own)
-        .chain(function.params.iter().map(|id| {
+        .collect();
+    let params: Vec<(String, String)> = function
+        .params
+        .iter()
+        .map(|id| {
             let held = function
                 .local(*id)
                 .map_or_else(String::new, |local| ty::ty(names, &local.ty));
@@ -116,19 +121,16 @@ pub(super) fn function(
             } else {
                 name
             };
-            [&name, ": ", &held].concat()
-        }))
+            (name, held)
+        })
         .collect();
-    let head = [
-        "pub fn ",
-        &names.of(function),
-        "(",
-        &params.join(", "),
-        ") -> crate::support::Outcome<",
-        &returns(names, &function.results),
-        "> {",
-    ]
-    .concat();
+    let name = names.of(function);
+    let gives_back = returns(names, &function.results);
+    let (alias, head) =
+        super::packed::declared(program, (&name, function), before, (&params, &gives_back));
+    if let Some(alias) = alias {
+        w.line(&alias);
+    }
     // A body joins the method that calls it: what the optimizer learns filling a
     // list is then still known where the list is read.
     w.line(if needs.of(names, function)? > LARGE {
@@ -147,6 +149,7 @@ pub(super) fn function(
         let held = if world { ", &cx" } else { "" };
         w.line(&["let _ = (&", &cx.local(*first), ", &own", held, ");"].concat());
     }
+    super::packed::handed_on(w, program, function, &params);
     timed(w, &cx, number);
     let shown = super::shown::plan(&cx, &plan);
     shown.begin(w, &cx);
@@ -173,11 +176,11 @@ pub(super) fn function(
         } else {
             "let "
         };
-        let line = [keyword, &cx.local(id), ": ", &ty::ty(names, &local.ty), ";"].concat();
-        w.line(&line);
+        w.declare(keyword, cx.local(id), &ty::ty(names, &local.ty));
     }
     let body = tree(function).map_err(found_at)?;
-    emit_tree(w, &cx, (&plan, &shown), &body)?;
+    emit_tree(w, &cx, (&plan, &shown), &body, true)?;
+    w.declared_all();
     w.leave_body();
     w.close("}");
     super::shown::record(w, &cx, &plan, shown, place);
@@ -266,11 +269,13 @@ fn forgotten(cx: &Cx<'_>, class: Qual, awaited: &Awaited, site: SiteId) -> Strin
     out
 }
 
+/// `last` says that nothing of the body runs after `node` in the text.
 fn emit_tree(
     w: &mut Writer,
     cx: &Cx<'_>,
     held: (&Plan, &Planned),
     node: &Tree,
+    last: bool,
 ) -> Result<(), Refusal> {
     let (plan, shown) = held;
     match node {
@@ -300,8 +305,8 @@ fn emit_tree(
             }
         }
         Tree::Seq(items) => {
-            for item in items {
-                emit_tree(w, cx, held, item)?;
+            for (at, item) in items.iter().enumerate() {
+                emit_tree(w, cx, held, item, last && at + 1 == items.len())?;
             }
         }
         Tree::If {
@@ -312,10 +317,10 @@ fn emit_tree(
         } => {
             let test = cx.read(&[*condition], 0, &crate::live::Set::new());
             w.open_at(*site, &["if ", &test, " {"].concat());
-            emit_tree(w, cx, held, then)?;
+            emit_tree(w, cx, held, then, last)?;
             w.close("} else {");
             w.open("");
-            emit_tree(w, cx, held, otherwise)?;
+            emit_tree(w, cx, held, otherwise, last)?;
             w.close("}");
         }
         Tree::Match { site, value, arms } => {
@@ -325,19 +330,19 @@ fn emit_tree(
                 let name = cx.names.enumeration_path(*of);
                 let pattern = [&name, "::", &cx.names.case(*of, *case)];
                 w.open(&[&pattern.concat(), " => {"].concat());
-                emit_tree(w, cx, held, arm)?;
+                emit_tree(w, cx, held, arm, last)?;
                 w.close("}");
             }
             w.close("}");
         }
         Tree::Labelled { label: id, body } => {
             w.open(&[&label(*id), ": {"].concat());
-            emit_tree(w, cx, held, body)?;
+            emit_tree(w, cx, held, body, false)?;
             w.close("}");
         }
         Tree::Loop { label: id, body } => {
             w.open(&[&label(*id), ": loop {"].concat());
-            emit_tree(w, cx, held, body)?;
+            emit_tree(w, cx, held, body, false)?;
             w.close("}");
         }
         Tree::Break(id) => w.line(&["break ", &label(*id), ";"].concat()),
@@ -346,15 +351,23 @@ fn emit_tree(
             awaited,
             part,
             captured,
+            then,
             site,
         } if super::ability::runs_in_world(cx.program, cx.function) => {
-            super::ability_nodes::arm(w, cx, (awaited, *part), (captured, *site))?;
+            // What the activation goes on to read is not given away here.
+            let after = then.and_then(|next| plan.live.entry(next));
+            let after = after.map_or_else(crate::live::Set::new, Clone::clone);
+            super::ability_nodes::arm(w, cx, (awaited, *part), (captured, &after, *site))?;
+            if then.is_none() {
+                w.line(&gives("Ok(())", last));
+            }
         }
         Tree::Wait {
             awaited,
             part,
             captured,
             site,
+            ..
         } => {
             let class = cx
                 .function
@@ -408,14 +421,14 @@ fn emit_tree(
                 *site,
                 &["{ let mut object = ", &object, "; ", &arm, " }"].concat(),
             );
-            w.line("return Ok(());");
+            w.line(&gives("Ok(())", last));
         }
         Tree::Fail { message, site } => {
             w.require(Need::Support);
             let text = cx.seen(*message);
             let number = site.number().to_string();
-            let line = ["return Err(support::failed(&", &text, ", ", &number, "));"];
-            w.site_line(*site, &line.concat());
+            let failed = ["Err(support::failed(&", &text, ", ", &number, "))"];
+            w.site_line(*site, &gives(&failed.concat(), last));
         }
         Tree::Return(results, site) => {
             let none = crate::live::Set::new();
@@ -427,7 +440,7 @@ fn emit_tree(
                 [only] => String::from(super::ty::bare(only)),
                 many => ["(", &many.join(", "), ")"].concat(),
             };
-            w.site_line(*site, &["return Ok(", &value, ");"].concat());
+            w.site_line(*site, &gives(&["Ok(", &value, ")"].concat(), last));
         }
     }
     Ok(())

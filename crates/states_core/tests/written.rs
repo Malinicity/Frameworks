@@ -6,6 +6,8 @@
 mod written {
     include!("generated/trees.rs");
 }
+#[path = "cases/sight.rs"]
+mod sight;
 
 use dialogue_core::Action;
 use gas_core::attributes::{AttributeDeclaration, AttributeRules, SetDefinition, SetId};

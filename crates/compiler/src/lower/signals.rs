@@ -144,6 +144,7 @@ impl Builder<'_, '_> {
         let resume = self.either(done, (completed, missed), site)?;
         self.resumes.push(resume);
         Ok(Term::Wait {
+            then: None,
             awaited: Awaited::Signal {
                 signal,
                 source,

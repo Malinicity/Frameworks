@@ -2,6 +2,7 @@
 //! no window to lead to a node.
 
 use super::{Outcome, compiled, studio};
+use crate::named::tests::unfinished;
 use crate::storage::tests::Scratch;
 use crate::studio::build::compile::{Part, part};
 use crate::studio::build::export::Event;
@@ -319,6 +320,26 @@ fn a_row_the_build_refuses_is_named() -> Outcome {
     let line = studio.build.lines.first().ok_or("nothing was said")?;
     assert!(line.text.contains("FC0033"), "{}", line.text);
     assert!(line.text.ends_with(" · Strike"), "{}", line.text);
+    Ok(())
+}
+
+#[test]
+fn a_row_that_lacks_a_value_is_named_in_what_the_build_says() -> Outcome {
+    let mut studio = studio()?;
+    drop(studio.shown(""));
+    studio.follow_declarations();
+    unfinished(|refactor| {
+        let key = studio.workspace.active.document();
+        let held = studio.workspace.document().ok_or("no document")?;
+        let plan = held.plan(refactor).map_err(|error| error.message())?;
+        let done = studio.workspace.commit(key, plan);
+        Ok::<_, &'static str>(done.map_err(|error| error.message())?.symbol)
+    })?;
+    compiled(&mut studio)?;
+    let mut lines = studio.build.lines.iter();
+    let line = lines.find(|line| line.text.contains("FW0026"));
+    let line = line.ok_or("it was not refused")?;
+    assert!(line.text.ends_with(" · Hero · which"), "{}", line.text);
     Ok(())
 }
 

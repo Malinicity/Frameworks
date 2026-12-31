@@ -84,6 +84,10 @@ pub enum SceneEdit {
     MakeLocal {
         node: String,
     },
+    /// The nodes of the scene this one inherits become its own, as Clear Inheritance: they are
+    /// written here with their groups, connections and what this scene overrode, instances stay
+    /// instances, and the inherited scene is no longer named. That scene is not changed.
+    ClearInheritance,
     /// Every clip of the player at `from` is kept in the scene and added to the player `node`.
     CopyAnimations {
         from: String,
@@ -212,6 +216,7 @@ impl SceneEdit {
             Self::Reset { node, property } => list("reset", &[node, property], &[]),
             Self::MakeUnique { node, property } => list("make_unique", &[node, property], &[]),
             Self::MakeLocal { node } => list("make_local", &[node], &[]),
+            Self::ClearInheritance => list("clear_inheritance", &[], &[]),
             Self::CopyAnimations { from, node } => list("copy_animations", &[from, node], &[]),
             Self::RenameAnimation {
                 node,
@@ -315,6 +320,7 @@ impl SceneEdit {
             | Self::Reset { .. }
             | Self::MakeUnique { .. }
             | Self::MakeLocal { .. }
+            | Self::ClearInheritance
             | Self::CopyAnimations { .. }
             | Self::RenameAnimation { .. }
             | Self::CopyProperty { .. }

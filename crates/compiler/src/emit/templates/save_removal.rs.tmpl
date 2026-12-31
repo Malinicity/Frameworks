@@ -1,0 +1,99 @@
+//! Taking a save of the player away, with every copy kept for it. Once its
+//! intent is written it reads as missing however far the removal got, and the
+//! next writer of its slot finishes it. Only the marks of the slot stay.
+
+use super::save_files::{self, OWNED, PREVIOUS, PRIVATE, PUBLISHED, Slot, fact, ordinary, remove};
+use super::save_intent::{self, Intent};
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// The copy an earlier build kept beside the file, unless a save of this build
+/// went to that name: then it is a save of its own.
+fn beside(target: &Path) -> io::Result<Option<PathBuf>> {
+    let (parent, name) = target
+        .parent()
+        .zip(target.file_name())
+        .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+    let mut name = name.to_os_string();
+    name.push(".bak");
+    let own = parent.join(PRIVATE).join(&name).join(PUBLISHED);
+    Ok((!ordinary(&own)?).then(|| parent.join(name)))
+}
+
+/// Every file that holds a value of the save, the current one first. One that
+/// is not a plain file is refused before any of them goes.
+fn values(target: &Path, slot: &Slot) -> io::Result<Vec<PathBuf>> {
+    let mut all = Vec::from([target.to_path_buf(), slot.dir.join(PREVIOUS)]);
+    all.extend(beside(target)?);
+    let mut there = Vec::new();
+    for path in all {
+        if ordinary(&path)? {
+            there.push(path);
+        }
+    }
+    Ok(there)
+}
+
+fn finish(target: &Path, slot: &Slot) -> io::Result<()> {
+    for path in values(target, slot)? {
+        remove(&path)?;
+    }
+    // Whatever an earlier build left is old from now on.
+    fact(slot, PUBLISHED, OWNED)?;
+    save_intent::end(slot)
+}
+
+/// Finish a removal that was cut off, before what is left of it is looked at.
+pub(super) fn settle(target: &Path, slot: &Slot) -> io::Result<()> {
+    if save_intent::read(slot)? == Some(Intent::Delete) {
+        finish(target, slot)?;
+    }
+    Ok(())
+}
+
+/// Take the save of `target` away. `false` when there was none.
+fn delete(target: &Path, slot: &Slot) -> io::Result<bool> {
+    // As a save does: what an earlier writer left is settled first, and what
+    // is not understood is left.
+    settle(target, slot)?;
+    save_files::recover(slot)?;
+    save_files::published(slot)?;
+    let there = values(target, slot)?;
+    let Some(first) = there.first() else {
+        return Ok(false);
+    };
+    // From here on it reads as missing.
+    save_intent::begin(slot, Intent::Delete)?;
+    // While nothing went, a removal that cannot start is taken back.
+    if let Err(error) = remove(first) {
+        save_intent::end(slot)?;
+        return Err(error);
+    }
+    finish(target, slot).map_err(|error| {
+        io::Error::other(
+            [
+                "The save is deleted, but removing all of its files is pending: ",
+                &error.to_string(),
+            ]
+            .concat(),
+        )
+    })?;
+    Ok(true)
+}
+
+/// Delete the save at `steps` under `root`. `false` when there was none, and
+/// then nothing is made.
+pub(super) fn removed(root: &Path, steps: &[&str]) -> io::Result<bool> {
+    let Some((parent, target)) = save_files::located(root, steps, false)? else {
+        return Ok(false);
+    };
+    let mut there = ordinary(&target)?;
+    if let Some(copy) = beside(&target)? {
+        there |= ordinary(&copy)?;
+    }
+    if !there && save_files::slot(&parent, &target, false)?.is_none() {
+        return Ok(false);
+    }
+    let slot = save_files::slot(&parent, &target, true)?;
+    delete(&target, &slot.ok_or(io::ErrorKind::NotFound)?)
+}

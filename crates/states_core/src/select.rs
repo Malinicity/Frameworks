@@ -2,11 +2,7 @@
 
 use crate::level::Status;
 use crate::tree::{Move, Tree};
-
-/// The step of the seed and the two multipliers of the SplitMix64 mixer.
-pub(crate) const STEP: u64 = 0x9e37_79b9_7f4a_7c15;
-const FIRST: u64 = 0xbf58_476d_1ce4_e5b9;
-const SECOND: u64 = 0x94d0_49bb_1331_11eb;
+use snapshot::splitmix;
 
 /// The instance as a rule sees it. Nothing here changes it: the seed a draw
 /// advances is kept only when the choice is committed.
@@ -68,8 +64,7 @@ impl<T: Tree> Selection<'_, T> {
         if total == 0 {
             return None;
         }
-        self.seed = self.seed.wrapping_add(STEP);
-        let mut left = mix(self.seed) % total;
+        let mut left = splitmix::next(&mut self.seed) % total;
         weights.iter().position(|weight| {
             let rest = left.checked_sub(u64::from(*weight));
             if let Some(rest) = rest {
@@ -90,8 +85,7 @@ impl<T: Tree> Selection<'_, T> {
         if total == 0 {
             return None;
         }
-        self.seed = self.seed.wrapping_add(STEP);
-        let mut left = mix(self.seed) % total;
+        let mut left = splitmix::next(&mut self.seed) % total;
         for (path, weight) in eligible() {
             match left.checked_sub(weight) {
                 Some(rest) => left = rest,
@@ -115,12 +109,6 @@ impl<T: Tree> Selection<'_, T> {
             by_event: false,
         }
     }
-}
-
-pub(crate) fn mix(seed: u64) -> u64 {
-    let first = (seed ^ (seed >> 30)).wrapping_mul(FIRST);
-    let second = (first ^ (first >> 27)).wrapping_mul(SECOND);
-    second ^ (second >> 31)
 }
 
 /// The index of the highest score, the first of equals. Nothing when a score is
