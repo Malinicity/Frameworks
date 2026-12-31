@@ -173,7 +173,7 @@ fn only_files_of_a_class_the_property_takes_are_offered() -> Outcome {
 }
 
 #[test]
-fn a_node_named_by_a_value_is_one_of_the_scene_and_a_child_of_an_instance_is_not_set() -> Outcome {
+fn a_node_named_by_a_value_is_one_of_the_scene_and_a_child_of_an_instance_is_reset() -> Outcome {
     let mut desk = Desk::read_held()?;
     desk.property(Change::Open("remote_path".into()));
     desk.property(Change::Give(PropertyValue::Node("Gone".into())));
@@ -189,7 +189,12 @@ fn a_node_named_by_a_value_is_one_of_the_scene_and_a_child_of_an_instance_is_not
     let ticket = desk.asked()?;
     desk.say(Msg::Inspected(ticket, Ok(inspection("Held/Inner"))));
     desk.property(Change::Reset("visible".into()));
-    assert!(desk.note().contains("instanced scene"), "{}", desk.note());
+    // As `compose_scene` does, a property inside an instance is overridden.
+    let reset = SceneEdit::Reset {
+        node: "Held/Inner".into(),
+        property: "visible".into(),
+    };
+    assert_eq!(desk.state()?.staged.last(), Some(&reset), "{}", desk.note());
     Ok(())
 }
 

@@ -273,9 +273,20 @@ impl Studio {
             Group::Variables => {
                 if let Some(class) = context {
                     create.push(("+  New member variable", NewSymbol::ClassMember(class)));
-                    if sees_time(symbols, class) {
-                        create.push(("+  New timeline", NewSymbol::Timeline(class)));
+                }
+                // The widget in front, chosen itself or by one of its timelines.
+                let widget = self.content().and_then(|held| match &held.what {
+                    Held::Widget(_) => Some(held.id),
+                    Held::Timeline(timeline) => {
+                        symbols.content(timeline.owner)?.widget()?;
+                        Some(timeline.owner)
                     }
+                    _ => None,
+                });
+                // A widget plays its timelines; a class of nodes steps its own.
+                let timed = widget.or(context.filter(|class| sees_time(symbols, *class)));
+                if let Some(owner) = timed {
+                    create.push(("+  New timeline", NewSymbol::Timeline(owner)));
                 }
                 create.push(("+  New constant", NewSymbol::Member));
                 if let Some(function) = owner(self) {

@@ -42,6 +42,51 @@ fn a_page_says_how_many_files_it_could_not_look_into() -> Outcome {
     Ok(())
 }
 
+/// L-SCN-1: a scene is deleted by the same verb, and whatever names it keeps it.
+#[test]
+fn a_scene_is_deleted_only_when_nothing_names_it() -> Outcome {
+    let scratch = project()?;
+    let level = "[gd_scene format=3 uid=\"uid://c1level\"]\n";
+    let holder = "[gd_scene format=3]\n[ext_resource path=\"res://part.tscn\" id=\"1\"]\n";
+    let spare = "[gd_scene format=3 uid=\"uid://c1spare\"]\n";
+    let settings = "config_version=5\n[application]\nrun/main_scene=\"uid://c1level\"\n";
+    for (name, text) in [
+        ("project.godot", settings),
+        ("level.tscn", level),
+        ("holder.tscn", holder),
+        ("part.tscn", "[gd_scene format=3]\n"),
+        ("spare.tscn", spare),
+    ] {
+        fs::write(scratch.file(name), text)?;
+    }
+    fs::remove_file(scratch.file("torn.fwdoc"))?;
+    let state = Scratch::new()?;
+    let toolchain = Toolchain {
+        state: Some(state.path().to_path_buf()),
+        ..Toolchain::default()
+    };
+    let every = [Permission::Read, Permission::Delete];
+    let deleting = open(&scratch, Permissions::of(&every))?.with(toolchain);
+
+    for (scene, namer) in [("level", "project.godot"), ("part", "holder.tscn")] {
+        let asked = [r#"{"paths":["res://"#, scene, r#".tscn"],"dry_run":true}"#].concat();
+        let held = done(&deleting, "delete_assets", &asked)?;
+        let used = held.get("used").ok_or("no used")?.list();
+        let by = used.first().ok_or("not used")?;
+        assert_eq!(paths(by, "by"), [["res://", namer].concat()]);
+    }
+    let asked = r#"{"paths":["res://spare.tscn"],"dry_run":true}"#;
+    let held = done(&deleting, "delete_assets", asked)?;
+    assert_eq!(paths(&held, "used"), [""; 0]);
+    let revision = held.get("revision").and_then(Json::write);
+    let revision = revision.ok_or("no revision")?;
+    let head = r#"{"paths":["res://spare.tscn"],"confirm":true,"revision":"#;
+    done(&deleting, "delete_assets", &[head, &revision, "}"].concat())?;
+    assert!(!scratch.file("spare.tscn").exists());
+    assert!(scratch.file("level.tscn").is_file());
+    Ok(())
+}
+
 #[test]
 fn an_asset_is_deleted_only_when_nothing_names_it() -> Outcome {
     let scratch = project()?;

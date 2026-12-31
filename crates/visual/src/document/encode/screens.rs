@@ -64,6 +64,19 @@ impl Writer {
         if !node.tooltip.is_empty() {
             self.word("tooltip ").text(&node.tooltip).line();
         }
+        if let Some(held) = node.text_align {
+            self.word("text_align ").word(held.word()).line();
+        }
+        if let Some(held) = node.text_valign {
+            self.word("text_valign ").word(held.word()).line();
+        }
+        if let Some(held) = node.follow {
+            self.word("follow");
+            for part in held.offset.into_iter().chain(held.pivot) {
+                self.word(" ").number(part.get());
+            }
+            self.line();
+        }
         if let Some(mouse) = node.mouse {
             self.word("mouse ").word(mouse.word()).line();
         }

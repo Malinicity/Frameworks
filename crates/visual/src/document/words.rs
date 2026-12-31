@@ -6,12 +6,17 @@
 use super::dialect::{Dialect, SCHEMA_VERSION};
 use super::{FormatError, decode, names, values};
 use crate::graph::{DataType, Kind, Pin};
-use crate::semantic::Content;
+use crate::semantic::{Content, Structure};
 
 /// The content that `records` state, in the words
 /// [`declaration_records`](super::declaration_records) writes one with.
 pub fn read_content(records: &str) -> Result<Content, FormatError> {
     decode::content(records)
+}
+
+/// The structure that `records` state, in the same words.
+pub fn read_structure(records: &str) -> Result<Structure, FormatError> {
+    decode::structure(records)
 }
 
 /// The kind of node `word` names. What this version does not know has none.

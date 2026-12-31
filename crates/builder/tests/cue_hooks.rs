@@ -384,7 +384,14 @@ fn run(project: &Path) -> Made<String> {
     let log = project.join("engine.log");
     let sink = fs::File::create(&log)?;
     let mut child = Command::new(launch::godot()?)
-        .args(["--headless", "--quit-after", "600", "--path"])
+        .args([
+            "--headless",
+            "--max-fps",
+            "60",
+            "--quit-after",
+            "600",
+            "--path",
+        ])
         .arg(project)
         .stdin(Stdio::null())
         .stdout(sink.try_clone()?)

@@ -329,6 +329,8 @@ impl<'c> Author<'c> {
             if class == ASC {
                 let other = self.find(ASC, "Foe/AbilitySystemComponent")?;
                 given.insert(ASC, other);
+                // Who caused a cue that is told so.
+                given.insert("Node", self.find("Node", "Foe")?);
                 // A grant of its own for the calls that are given one.
                 let grant = self.member(ASC, "grant_ability_ref")?;
                 let node = self.put(Kind::Call(grant))?;

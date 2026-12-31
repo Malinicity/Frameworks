@@ -1,0 +1,75 @@
+//! What a run with no window a person sees needs of the game, in a Debug build
+//! only: the pictures it is asked for, written as PNG files outside the
+//! project, and its windows and pointer kept from whoever is at the computer.
+
+use godot::classes::input::MouseMode;
+use godot::classes::{Input, Os, SceneTree};
+use godot::global::Error;
+use godot::prelude::*;
+
+/// Where the pictures are written. A run that is given it draws into a window
+/// that is on no screen.
+const ARGUMENT: &str = "--frameworks-images=";
+
+pub fn folder() -> Option<String> {
+    let arguments = Os::singleton().get_cmdline_user_args();
+    let mut held = arguments.as_slice().iter().map(ToString::to_string);
+    held.find_map(|held| held.strip_prefix(ARGUMENT).map(str::to_owned))
+}
+
+/// Keep every window the game opens inside the one on no screen: a window of
+/// its own would be on the screen.
+pub fn keep_inside(tree: &Gd<SceneTree>) {
+    tree.get_root().set_embedding_subwindows(true);
+}
+
+/// The engine captures or confines the pointer of a window nobody sees as it
+/// does any other, and it is the pointer of whoever is at the computer: it is
+/// given back.
+pub fn release_pointer() {
+    let mut input = Input::singleton();
+    let mode = input.get_mouse_mode();
+    let held = [
+        MouseMode::CAPTURED,
+        MouseMode::CONFINED,
+        MouseMode::CONFINED_HIDDEN,
+    ];
+    if held.contains(&mode) {
+        input.set_mouse_mode(MouseMode::VISIBLE);
+    }
+}
+
+/// Write what the root view shows to `<folder>/at-<at>.png`, or why there is
+/// no picture to `<folder>/at-<at>.why`.
+pub fn take(folder: &str, at: u64) {
+    let named = |ending: &str| format!("{folder}/at-{at}.{ending}");
+    match written(&named("part"), &named("png")) {
+        Ok(size) => crate::drive::say(&[
+            "[image] ",
+            &at.to_string(),
+            " ms ",
+            &size.x.to_string(),
+            "x",
+            &size.y.to_string(),
+        ]),
+        Err(why) => {
+            if std::fs::write(named("why"), why).is_err() {
+                godot::global::push_error(&[why.to_variant()]);
+            }
+        }
+    }
+}
+
+/// The file is whole under its name: a game that is ended while it writes
+/// leaves only the part.
+fn written(part: &str, path: &str) -> Result<Vector2i, &'static str> {
+    let tree = crate::drive::scene_tree().ok_or("the game has no scene tree")?;
+    let view = tree.get_root().get_texture();
+    let image = view.and_then(|held| held.get_image());
+    let image = image.filter(|held| !held.is_empty());
+    let image = image.ok_or("the engine drew no picture")?;
+    if image.save_png(part) != Error::OK || std::fs::rename(part, path).is_err() {
+        return Err("the picture could not be written");
+    }
+    Ok(image.get_size())
+}

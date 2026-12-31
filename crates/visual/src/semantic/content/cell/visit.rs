@@ -219,6 +219,10 @@ fn task<E>(held: &mut TreeTask, visit: &mut Visit<'_, E>) -> Result<(), E> {
     match held {
         TreeTask::Wait(seconds) => none(seconds),
         TreeTask::WaitFor(cell) => visit(cell)?,
+        TreeTask::WaitAbout(wait, spread) => {
+            amount(wait, visit)?;
+            amount(spread, visit)?;
+        }
         TreeTask::Game(GameTask { name, values }) => {
             none(name);
             for value in values {

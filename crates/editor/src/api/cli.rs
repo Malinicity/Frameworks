@@ -77,10 +77,12 @@ These write, and take --allow-edit:
   create_document             optional graph, dry_run. The class for its
                               functions is named like the file
   edit_document               revision, edits; optional dry_run, confirm,
-                              upgrade, follows
-  edit_documents              documents (each {path, revision, edits}); optional
-                              dry_run, confirm, upgrade, follows. One save, all
-                              or none. A new name reaches every document of the
+                              upgrade, follows, undo (false leaves out of the
+                              receipt the request that takes the edit back,
+                              which is often as long as the document)
+  edit_documents             documents (each {path, revision, edits}); optional
+                              dry_run, confirm, upgrade, follows, undo. One
+                              save, all or none. A new name reaches every document of the
                               project: follows states {path, revision} of those
                               not edited, as a dry run lists them
   recover                     optional dry_run, confirm. Settles the saves of
@@ -90,10 +92,11 @@ These take a file away, and take --allow-delete:
                               another document needs it
   move_document               path, to, revision; dry_run or confirm. Keeps the
                               project file right
-  delete_assets               paths [res://…]; dry_run answers the files, who
-                              names them and the revision; then revision and
-                              confirm. Takes each file with its .import and
-                              .uid; refused while any file names one
+  delete_assets               paths [res://…] of assets or scenes; dry_run
+                              answers the files, who names them and the
+                              revision; then revision and confirm. Takes each
+                              file with its .import and .uid; refused while
+                              any file names one
 Each edit is an object with "op" and what it takes; "as" names what it makes,
 and a later edit refers to that as "@name":
   create_graph                name
@@ -145,6 +148,19 @@ and a later edit refers to that as "@name":
                               help, get, set}, each optional
   duplicate                   symbol or graph
   set_content                 symbol, records as describe_symbol answers them
+  remove_state                symbol (a state tree), state (its name)
+  remove_tree_variable        symbol (a state tree), variable (its name)
+  add_row                     symbol, row (its name), values {column: value};
+                              optional before (a row name)
+  set_row                     symbol, row; optional values, name, before
+  set_cell                    symbol, row, column, value
+  remove_row                  symbol, row
+  add_widget                  symbol, class, name; optional parent (a control
+                              path, `.` for the root), before (a name), records
+  set_widget                  symbol, control (its path); optional records as
+                              describe_symbol answers them, clear (words to
+                              take away), name, parent, before
+  remove_widget               symbol, control
   configure                   library or null, tool, excluded
   import                      path of another document; symbol there, or none
                               for its functions outside classes
@@ -184,8 +200,18 @@ takes --allow-compile, --allow-execute,
   run_game                    seconds; optional profile (debug, release),
                               headless (no window), log_lines, accept_changes,
                               scene (res:// started instead of the main one),
-                              input (debug: steps {at, action, for} or
-                              {at, x, y}, times in milliseconds).
+                              input (debug: steps {at, action, for},
+                              {at, x, y} or a click {at, x, y, button, for},
+                              times in milliseconds),
+                              watch (debug: {at, controls?: true, players?:
+                              [node name or path]}; the answer's watched holds
+                              each control's rect in the pointer's coordinates,
+                              visible and mouse_filter, and each player's clip
+                              or each tree's states at that time),
+                              images (debug, Windows, not with headless: times
+                              in milliseconds; the game draws into a window on
+                              no screen and the answer's images holds the PNG
+                              file of each, or why there is none).
                               No breakpoint stops it. The answer holds how it
                               ended, the end of its log (log, 100 lines or
                               log_lines, up to 500), its first lines (log_first)
@@ -213,6 +239,8 @@ These do what the dialogs of the editor do:
   change_settings             revision; optional name, main_scene (a scene or
                               null), actions (each {name, optional remove,
                               deadzone, events}; an action not listed stays),
+                              display ({key: value or null}: window/size/*,
+                              window/stretch/*, window/vsync/vsync_mode),
                               limits ({name: number or null}), layers
                               ({3d_physics: {"1": name or null}}; also
                               2d_physics, 2d_render, 3d_render, 2d_navigation,
@@ -245,8 +273,12 @@ the root of the scene, "." for the root:
                               properties hold, which asks the engine and takes
                               --allow-execute, --godot and the trust of the
                               project; 500 a page, the next one asked with
-                              properties_offset set to properties_next
-  compose_scene               scene, revision, edits; optional apply, proposal,
+                              properties_offset set to properties_next. With
+                              route {from, to}, each the path of a node or two
+                              or three numbers, the way the game would find
+                              across the navigation meshes, asked of the engine
+                              in the same way
+  compose_scene             scene, revision, edits; optional apply, proposal,
                               confirm. It only says what would change; apply
                               writes it, takes --allow-edit, the proposal of
                               that answer and confirm to remove a node. Takes
@@ -282,7 +314,14 @@ An edit of a scene is one of:
   copy_animations            from, node: every clip of the player from is kept
                               in the scene and added to the player node
   rename_animation            node, animation, name: a clip of the player
-  key_animation              node, clip, length, tracks; optional loop (none,
+  remove_animation            node, animation: the clip is taken out of the
+                              player; refused while something of the scene names it
+  create_collision            node (a MeshInstance3D), shape (trimesh, convex or
+                              convex_pieces): a static body with the shapes of
+                              its mesh
+  create_ragdoll              node (a Skeleton3D), bones: rows {bone, radius,
+                              mass}, optional toward, swing and twist
+  key_animation             node, clip, length, tracks; optional loop (none,
                               linear, pingpong), keep. A track is node, property,
                               keys [[time, value]], or with bone for one of a
                               skeleton, or node and calls [[time, method, [value]]].

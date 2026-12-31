@@ -61,6 +61,69 @@ fn the_tables_name_functions_as_calculation_and_execution() -> Outcome {
     Ok(())
 }
 
+/// `authoring` with a table of the game whose column `Source` names attributes.
+fn derived(authoring: &Authoring, health: &str) -> Made<Authoring> {
+    let mut data = authoring.snapshot().map_err(|error| error.message())?;
+    let rows = [
+        ("Health", vec![("Source", text(health))]),
+        ("Mana", vec![("Source", text("Attack"))]),
+    ];
+    let columns = [("Source", text(""))];
+    tables::add(&mut data.symbols, 90_600, "Derived", &columns, &rows);
+    // A structure is named apart from its table.
+    let held = data.symbols.structures.last_mut().ok_or("no structure")?;
+    held.name = "DerivedRow".into();
+    Ok(Authoring::restore(&data).map_err(|error| error.message())?)
+}
+
+#[test]
+fn an_input_captures_the_attribute_a_table_cell_names() -> Outcome {
+    for (source, health, expected) in [
+        ("SourceCell_Derived__Health__Source", "Armor", Ok("ARMOR")),
+        (
+            "SourceCell_Derived__Health__Source",
+            "Nowhere",
+            Err("table cell"),
+        ),
+        (
+            "SourceCell_Derived__Stamina__Source",
+            "Armor",
+            Err("table cell"),
+        ),
+    ] {
+        let mut fixture = authored()?;
+        let inputs = [(source, 0.0), ("TargetCell_Derived__Mana__Source", 0.0)];
+        let mut body = Body::pure(&mut fixture, "backed", &inputs, &["amount"])?;
+        let given = body.input(0)?;
+        body.gives(&[given])?;
+        let named = Named {
+            strike: Some("backed"),
+            ..Named::default()
+        };
+        let authoring = derived(&author::tables(&fixture.authoring, &named)?, health)?;
+        match (built(&authoring)?, expected) {
+            (Ok(generated), Ok(constant)) => {
+                let code = written(&generated, "src/calculations.rs")?;
+                for (actor, attribute) in [("Source", constant), ("Target", "ATTACK")] {
+                    let line = [
+                        "capture(gas_core::effects::CaptureActor::",
+                        actor,
+                        ", crate::content::",
+                        attribute,
+                        ")",
+                    ]
+                    .concat();
+                    assert!(code.contains(&line), "{line}\n{code}");
+                }
+            }
+            (Err(refused), Err(why)) => assert!(refused.contains(why), "{why}\n{refused}"),
+            (Ok(_), Err(_)) => return Err(["built: ", source, " ", health].concat().into()),
+            (Err(refused), Ok(_)) => return Err(refused.into()),
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn an_execution_reads_tags_and_rolls_and_asks_for_an_effect() -> Outcome {
     let fixture = authored()?;

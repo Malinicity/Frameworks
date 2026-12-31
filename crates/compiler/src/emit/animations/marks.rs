@@ -31,6 +31,8 @@ pub(super) struct Marked<'a> {
     pub(super) part: PartId,
     /// Which point of a blend space; zero for a single clip.
     point: usize,
+    /// Whether an instance may be without its state.
+    optional: bool,
     /// Whether it plays its clip from the end to the start.
     reversed: bool,
     /// The parameters of the tree of this node.
@@ -66,14 +68,15 @@ impl Marked<'_> {
 pub(super) fn marked(machine: &Machine) -> Vec<Marked<'_>> {
     let states = machine.states.iter().map(|held| {
         let path = pace::played_path(machine, held);
-        (held.id, path, &held.motion, held.is_reversed())
+        let ways = (held.is_reversed(), held.optional);
+        (held.id, path, &held.motion, ways)
     });
     let layers = machine.layers.iter().map(|held| {
         let path = ["parameters/layer", &held.id.0.to_string()].concat();
-        (held.id, path, &held.motion, false)
+        (held.id, path, &held.motion, (false, false))
     });
     let mut found = Vec::new();
-    for (part, path, played, reversed) in states.chain(layers) {
+    for (part, path, played, (reversed, optional)) in states.chain(layers) {
         for (point, clip) in played.clips().enumerate() {
             let of = |id: PartId, held: &str| id == part && held == clip;
             let mut notifies: Vec<&Told> = machine
@@ -100,6 +103,7 @@ pub(super) fn marked(machine: &Machine) -> Vec<Marked<'_>> {
                 number: found.len(),
                 part,
                 point,
+                optional,
                 reversed,
                 path,
                 clip,
@@ -132,6 +136,7 @@ pub(super) fn checks(w: &mut Writer, marks: &[Marked<'_>], site: &str) {
         let Some(last) = last else {
             continue;
         };
+        let guarded = guard(w, held);
         // A key at the very end is not lost to how the length is rounded.
         let past = [
             "if player.get_animation(",
@@ -149,7 +154,18 @@ pub(super) fn checks(w: &mut Writer, marks: &[Marked<'_>], site: &str) {
         report(w, &lost.concat(), site);
         w.line("whole = false;");
         w.close("}");
+        if guarded {
+            w.close("}");
+        }
     }
+}
+
+/// Open the test that the instance has the state of `held`, if it may not.
+fn guard(w: &mut Writer, held: &Marked<'_>) -> bool {
+    if held.optional {
+        w.open(&["if ", &super::has(held.part), " {"].concat());
+    }
+    held.optional
 }
 
 /// The lines that make the node the tracks write to and the copies of the clips.
@@ -172,7 +188,11 @@ pub(super) fn copies(w: &mut Writer, marks: &[Marked<'_>], site: &str) {
     }
     w.line("let mut copies = godot::classes::AnimationLibrary::new_gd();");
     for held in marks {
+        let guarded = guard(w, held);
         copy(w, held, site);
+        if guarded {
+            w.close("}");
+        }
     }
 }
 
@@ -306,6 +326,7 @@ pub(super) fn keep(w: &mut Writer, marks: &[Marked<'_>]) {
     }
     for held in marks.iter().filter(|held| !held.notifies.is_empty()) {
         let clip = ty::quoted(held.clip);
+        let guarded = guard(w, held);
         w.open(&["if let Some(held) = player.get_animation(", &clip, ") {"].concat());
         w.open("let looping = match held.get_loop_mode() {");
         let modes = "godot::classes::animation::LoopMode::";
@@ -325,6 +346,9 @@ pub(super) fn keep(w: &mut Writer, marks: &[Marked<'_>]) {
         ];
         w.line(&set.concat());
         w.close("}");
+        if guarded {
+            w.close("}");
+        }
     }
     w.line(&["this.clone().bind_mut().", VALUES, " = Some(values);"].concat());
 }
@@ -364,7 +388,14 @@ fn told(
     number: &dyn Fn(&str, &str) -> String,
     site: &str,
 ) {
-    w.open("{");
+    // A tree without the state of an optional clip says nothing of it.
+    if held.optional {
+        let at = ty::quoted(&[held.path.as_str(), "/current_position"].concat());
+        let there = ["if !tree.get(&support::name(", &at, ")).is_nil() {"];
+        w.open(&there.concat());
+    } else {
+        w.open("{");
+    }
     let weight = number("kept.get_meta", &held.probe());
     w.line(&["let weight = ", &weight, ";"].concat());
     w.open("let at = [");

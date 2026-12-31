@@ -163,6 +163,7 @@ fn hero(fixture: &mut Fixture) -> Outcome {
             clip: clip.into(),
             x: float(x)?,
             y: Float::ZERO,
+            bound: [None; 2],
         })
     };
     let space = BlendSpace::new(

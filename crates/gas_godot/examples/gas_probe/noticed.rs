@@ -122,7 +122,51 @@ impl GasProbe {
         held &= component.bind().remove_ability(leap);
         held &= self.aimed_grant(&component);
         held &= self.reticle_redraws();
+        held &= self.effects_are_named(&component, entity);
         held & self.kept_notices(&component, &heard)
+    }
+
+    /// A changed attribute and an executed effect say which effect it was.
+    fn effects_are_named(&self, component: &Gd<AbilitySystemComponent>, entity: EntityId) -> bool {
+        let mut component = component.clone();
+        let seen: Rc<RefCell<Vec<(&str, String)>>> = Rc::default();
+        let listening = [("attribute_changed", 3), ("gameplay_effect_executed", 0)].map(
+            |(signal, at): (&'static str, usize)| {
+                let seen = Rc::clone(&seen);
+                let heard = Callable::from_fn("named", move |arguments| {
+                    let notice = arguments
+                        .get(at)
+                        .and_then(|said| said.try_to::<Gd<GasNotice>>().ok());
+                    if let Some(notice) = notice {
+                        let name = notice.bind().effect_name().to_string();
+                        seen.borrow_mut().push((signal, name));
+                    }
+                });
+                component.connect(signal, &heard);
+                (signal, heard)
+            },
+        );
+        let done = with_world(|world| {
+            apply(world, entity, "Strike")
+                && apply(world, entity, "Burn")
+                && world.advance(entity, 1.0, None)
+        });
+        for (signal, heard) in &listening {
+            component.disconnect(*signal, heard);
+        }
+        let expected = [
+            ("attribute_changed", "Strike"),
+            ("attribute_changed", "Burn"),
+            ("gameplay_effect_executed", "Burn"),
+        ];
+        let named = expected.iter().all(|(signal, name)| {
+            let seen = seen.borrow();
+            seen.iter().any(|(at, said)| at == signal && said == name)
+        });
+        check(
+            "a_notice_names_its_effect",
+            done.is_ok_and(|done| done) && named,
+        )
     }
 
     /// Activating a grant with an event, which the world keeps, asks for nothing.

@@ -258,8 +258,9 @@ pub(super) fn write_cue(writer: &mut BitWriter<'_>, cue: &CueWire) -> Option<()>
         !cue.source_tags.is_empty(),
         !cue.target_tags.is_empty(),
         cue.location.is_some(),
+        cue.normal.is_some(),
     ]);
-    writer.bits(written, 13)?;
+    writer.bits(written, 14)?;
     if let Some(matched) = &cue.matched {
         let same = *matched == cue.tag;
         writer.flag(same)?;
@@ -282,15 +283,18 @@ pub(super) fn write_cue(writer: &mut BitWriter<'_>, cue: &CueWire) -> Option<()>
     if !cue.target_tags.is_empty() {
         writer.names(&cue.target_tags, MOST_CARRIED_TAGS)?;
     }
-    match &cue.location {
-        Some(location) => writer.position(location),
+    if let Some(location) = &cue.location {
+        writer.position(location)?;
+    }
+    match &cue.normal {
+        Some(normal) => writer.normal(normal),
         None => Some(()),
     }
 }
 
 pub(super) fn read_cue(reader: &mut BitReader<'_>) -> Option<CueWire> {
     let mut cue = CueWire::new(reader.name()?);
-    let written = reader.bits(13)?;
+    let written = reader.bits(14)?;
     if holds(written, 0) {
         cue.matched = Some(if reader.flag()? {
             Rc::clone(&cue.tag)
@@ -322,6 +326,7 @@ pub(super) fn read_cue(reader: &mut BitReader<'_>) -> Option<CueWire> {
         cue.target_tags = reader.names(MOST_CARRIED_TAGS)?;
     }
     cue.location = optional(written, 12, || reader.position(3))?;
+    cue.normal = optional(written, 13, || reader.normal(3))?;
     Some(cue)
 }
 

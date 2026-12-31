@@ -145,7 +145,13 @@ impl<T: Persist, S: Scope<T>> Instance<T, S> {
             out.u8(short(count)?);
             for task in tasks.by_ref().take(count) {
                 match task.status {
-                    Status::Running => out.u8(0),
+                    Status::Running => match task.drawn {
+                        Some(seconds) => {
+                            out.u8(3);
+                            out.u64(seconds.to_bits());
+                        }
+                        None => out.u8(0),
+                    },
                     Status::Succeeded => out.u8(1),
                     Status::Failed(why) => {
                         out.u8(2);
@@ -237,6 +243,11 @@ impl<T: Persist, S: Scope<T>> Instance<T, S> {
                     0 => Status::Running,
                     1 => Status::Succeeded,
                     2 => Status::Failed(self.tree.read_failure(&mut from)?),
+                    // Running a wait whose seconds were drawn.
+                    3 => {
+                        slot.drawn = Some(f64::from_bits(from.u64()?));
+                        Status::Running
+                    }
                     _ => return Err(SnapshotError::Invalid.into()),
                 };
                 slot.required = from.bool()?;

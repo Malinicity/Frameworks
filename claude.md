@@ -1,6 +1,6 @@
 # Frameworks · Engineering instructions
 
-**Aligned with Frameworks Canon 5.21.** Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
+**Aligned with Frameworks Canon 5.22.** Communicate with the owner in Spanish. Write code, tests, diagnostics and project documentation in English.
 
 ## 1. Authority and starting point.
 
@@ -43,6 +43,8 @@ Hosted CI and GitHub Actions remain suspended. Do not create, restore or run CI 
 
 **Rust only.** Use handwritten or AOT-generated Rust. Only the Godot boundary uses GDExtension. No GDScript, C#, Python, shell glue or other scripting in Frameworks, games, plugins, probes, previews, fixtures, tests, generated files or exports. This includes code embedded in strings. Invoke Cargo, Godot and utilities directly from the terminal.
 
+**No scripting in project work either.** Use no shell script, shell variable, loop, heredoc, `sed` or `awk`, and no Python or Node, to edit, generate or check project files. Edit with the editor tools. No language other than Rust for project work.
+
 ## 5. Environment and dependency authority
 
 Use Windows x86_64 MSVC, Rust 1.100.1, edition 2024, Godot 4.8 stable, gdext 0.5.6 with `api-custom` and Iced 0.14.0 with the locked wgpu renderer. Preserve the absolute `GDRUST_GODOT_BIN` across builds. Verify the actual executable and host before native checks. The owner's comparative graphics baseline uses Vulkan and an NVIDIA RTX 4080 SUPER. Record the actual backend and device.
@@ -57,10 +59,12 @@ Apply all 15 policies in canon chapter 3, including `PARITY`. Use chapters 3–4
 - Keep domain code independent of Godot. No unsafe core, panic-based recovery, unchecked indexing, ignored mutation failure or hidden fallback. Preserve workspace lint rules for `unwrap`, `expect` and formatting, including tests.
 - Keep first-party production files and templates within 450 physical lines. Split by responsibility. Apply the canon's treatment of test-only code and user-graph output. Never hide production logic in a fixture.
 - Use short English names without roadmap identifiers. Avoid speculative crates, duplicate adapters, generic buses, a second scheduler and custom verification platforms.
+- Add no second runtime and no parallel source of truth, in Frameworks or in a game.
+- Keep the values of a game in tables, never as constants in Rust or graphs.
 
 ## 7. Reference-first corrections
 
-Apply canon §2.5 to every defect, gap, regression and architecture or performance issue before designing a fix. Check Unreal (Blueprint/Slate and the system concerned) and Unity at the pins in §§2.1–2.2. Reuse matching evidence. Record revision, path, behavior, difference and decision once. Report unavailable evidence or missing equivalents. Never invent parity or copy third-party code.
+Apply canon §2.5 to every defect, gap, regression and architecture or performance issue before designing a fix. Check Unreal (Blueprint/Slate and the system concerned) and Unity at the pins in §§2.1–2.2. Reuse matching evidence. Record revision, path, behavior, difference and decision once. Report unavailable evidence or missing equivalents. Never invent parity or copy third-party code. A gap found is fixed, not left open, after that check.
 
 For renderer faults inspect locked Iced/wgpu sources and reproduce on the affected backend. Preserve the original GAS_Engine guarantees under §§2.3 and 6.4. Keep the frozen product and its harness outside Frameworks.
 
@@ -99,9 +103,9 @@ Choose by scope. Verify actual coverage in `.cargo/config.toml` and `xtask/src/m
 | Desktop application | `cargo xtask editor` builds the desktop application; `--godot PATH` also prepares the development library and `--open` starts it for an authorized interactive session. Frameworks never depends on an EditorPlugin or on an open Godot editor. |
 | Workspace | `cargo xtask check` for source and build checks, `cargo xtask test` for workspace tests. |
 | Native integration | `cargo xtask verify` for integrated checks and native consumers. GUI and export remain separate. |
-| Distribution | `cargo xtask export --templates target/templates` includes verification and consumer export. `cargo xtask package` prepares a package. Verify its launch separately; no clean machine is required. |
+| Distribution | `cargo xtask export --templates target/templates` includes verification and consumer export. `cargo xtask package` prepares a package and `cargo xtask installer` builds the Windows installer from it. Verify the launch separately; no clean machine is required. |
 
-Check legacy routes before execution. At `80df89d`, `xtask/src/{native,consumer}.rs` and the builder load probe still used scripting. Migrate affected paths in Rust when authorized, preserving the original assertions. Otherwise run independent Rust checks and mark the blocked scope `NOT_RUN`. Never weaken a gate.
+Check legacy routes before execution. At `80df89d`, `xtask/src/{native,consumer}.rs` and the builder load probe still used scripting; they no longer do. Should any path still use it, migrate it in Rust when authorized, preserving the original assertions. Otherwise run independent Rust checks and mark the blocked scope `NOT_RUN`. Never weaken a gate.
 
 Run affected regressions per coherent change and applicable final gates on the delivered state. Avoid redundant full runs. Check exit status, diagnostics, expected behavior and generation identity. Empty selections, failed imports and stale libraries cannot pass.
 
@@ -115,7 +119,7 @@ Use focused searches and diffs. Before compaction preserve goal, decisions, modi
 
 ## 14. Git and workspace safety
 
-Preserve owner edits, untracked work and evidence. No independent branch creation, automatic commit, push, force-push, history rewrite, destructive reset or clean. Publication belongs to the owner. Review the final diff and untracked files. Exclude secrets, caches and accidental binaries.
+Preserve owner edits, untracked work and evidence. Make no backup copy of anything unless the owner asks for it. No independent branch creation, automatic commit, push, force-push, history rewrite, destructive reset or clean. Publication belongs to the owner. Review the final diff and untracked files. Exclude secrets, caches and accidental binaries.
 
 ## 15. Product scope
 

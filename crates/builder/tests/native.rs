@@ -53,6 +53,8 @@ mod nodes;
 mod owners;
 #[path = "export/pack.rs"]
 mod pack;
+#[path = "engine/pictures.rs"]
+mod pictures;
 #[path = "engine/player.rs"]
 mod player;
 #[path = "engine/project.rs"]
@@ -75,6 +77,8 @@ mod saving;
 mod services;
 #[path = "../../compiler/tests/cases/shelves.rs"]
 mod shelves;
+#[path = "engine/step.rs"]
+mod step;
 #[path = "../../compiler/tests/cases/support.rs"]
 mod support;
 #[path = "../../compiler/tests/cases/terms.rs"]
@@ -89,6 +93,8 @@ mod weak;
 mod weak_pins;
 #[path = "engine/widget.rs"]
 mod widget;
+#[path = "engine/widget_animations.rs"]
+mod widget_animations;
 #[path = "engine/words.rs"]
 mod words;
 #[path = "engine/wrap.rs"]

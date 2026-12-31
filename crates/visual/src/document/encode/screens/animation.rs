@@ -33,6 +33,9 @@ impl Writer {
             self.text(one_clip(&state.motion)).line();
             self.space(state.id, &state.motion);
             self.alias(state.id, &state.motion);
+            if state.optional {
+                self.word("optional ").number(state.id.0).line();
+            }
             if state.is_paced() {
                 let by = state.speed_parameter.map_or(0, |id| id.0);
                 self.word("speed ").number(state.id.0);
@@ -163,6 +166,20 @@ impl Writer {
             self.word(" ").number(point.x.get());
             self.word(" ").number(point.y.get());
             self.word(" ").text(&point.clip).line();
+        }
+        // Each by its place among the points; zero is an axis it keeps.
+        for (at, point) in space.points.iter().enumerate() {
+            let [x, y] = point.bound;
+            if x.is_none() && y.is_none() {
+                continue;
+            }
+            self.word("bound ").number(part.0);
+            self.word(" ").number(at);
+            self.word(" ")
+                .number(axis(x))
+                .word(" ")
+                .number(axis(y))
+                .line();
         }
         for (at, axis) in space.axis.iter().enumerate() {
             if *axis == BlendAxis::default() {

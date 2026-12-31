@@ -2,7 +2,7 @@
 
 use crate::ops::{ask, emit, hear, listen, new_node, real, text};
 use crate::plan::Plan;
-use crate::{Done, Scenario, say};
+use crate::{Done, Scenario, fixed, say};
 use godot::classes::{Engine, Node};
 use godot::prelude::*;
 use std::cell::RefCell;
@@ -34,6 +34,45 @@ fn both(first: Box<dyn FnMut()>, second: Box<dyn FnMut()>) -> Box<dyn FnMut()> {
         first();
         second();
     })
+}
+
+/// The player of a widget, asked by its name, and what it gives its control.
+pub(super) fn keyed(host: &mut Gd<Node>) -> Box<dyn Scenario> {
+    let Some(hud) = new_node("Hud") else {
+        say(&[text("MISSING Hud")]);
+        return Box::new(Done);
+    };
+    host.add_child(&hud);
+    Box::new(Keyed { hud })
+}
+
+struct Keyed {
+    hud: Gd<Node>,
+}
+
+impl Scenario for Keyed {
+    /// The tree is made once the widget is ready, which is by the first step.
+    fn step(&mut self, _host: &mut Gd<Node>, _delta: f64) -> bool {
+        let player = self.hud.get_node_or_null("Appear");
+        let title = self.hud.get_node_or_null("Title");
+        let (Some(mut player), Some(title)) = (player, title) else {
+            say(&[text("MISSING Appear or Title")]);
+            return true;
+        };
+        player.call("play", &["Appear".to_variant()]);
+        for at in [0.25_f64, 0.75] {
+            player.call("seek", &[at.to_variant(), true.to_variant()]);
+            let place = title.get("position").to::<Vector2>();
+            let scale = title.get("scale").to::<Vector2>();
+            let tint = title.get("modulate").to::<Color>();
+            let shown = title.get("visible").to::<bool>();
+            let numbers = [place.x, place.y, scale.x, tint.r, tint.g];
+            let numbers = numbers.map(|held| fixed(held, 2)).join(" ");
+            let said = ["AT ", &numbers, " ", &shown.to_string()].concat();
+            say(&[text(&said)]);
+        }
+        true
+    }
 }
 
 pub(super) fn moving(host: &mut Gd<Node>) -> Box<dyn Scenario> {

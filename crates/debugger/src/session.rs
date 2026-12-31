@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -141,12 +141,18 @@ impl Session {
     /// Start the process under the debugger. It runs until `run` is called
     /// for the first time; nothing of it is observed before.
     pub fn launch(launch: &Launch) -> Result<Self, Error> {
-        Self::launch_with(launch, sys::symbols_start)
+        Self::launch_in(launch, &[])
     }
 
-    /// `launch`, with what starts the symbols of the new process.
+    /// `launch`, with variables of its environment set for the new process.
+    pub fn launch_in(launch: &Launch, set: &[(&str, &Path)]) -> Result<Self, Error> {
+        Self::launch_with(launch, set, sys::symbols_start)
+    }
+
+    /// `launch_in`, with what starts the symbols of the new process.
     fn launch_with(
         launch: &Launch,
+        set: &[(&str, &Path)],
         symbols: fn(usize, &str) -> std::io::Result<()>,
     ) -> Result<Self, Error> {
         let log = File::create(&launch.log)?;
@@ -154,6 +160,7 @@ impl Session {
             .args(&launch.arguments)
             .creation_flags(DEBUG_ONLY_THIS_PROCESS)
             .env(NORMAL_HEAP.0, NORMAL_HEAP.1)
+            .envs(set.iter().copied())
             .stdin(Stdio::null())
             .stdout(log.try_clone()?)
             .stderr(log)

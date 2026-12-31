@@ -23,6 +23,7 @@ mod making;
 mod manifests;
 mod params;
 mod play;
+mod playtest;
 mod project;
 mod query;
 mod recover;

@@ -5,9 +5,9 @@ use visual::authoring::{Code, Refactor, Role};
 use visual::document::{MergeError, Proposal, Reason, Subject, decode, encode};
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
-    ContentError, Edges, FocusMode, Held, MouseFilter, PartId, SizeFlags, Sizing, TextureFile,
-    ThemeFile, ValueRange, Widget, WidgetClass, WidgetEdit, WidgetError, WidgetFault,
-    WidgetProperty, WidgetSide, WidgetSignal,
+    ContentError, Edges, FocusMode, Held, MouseFilter, PartId, SizeFlags, Sizing, TextAlign,
+    TextValign, TextureFile, ThemeFile, ValueRange, Widget, WidgetClass, WidgetEdit, WidgetError,
+    WidgetFault, WidgetProperty, WidgetSide, WidgetSignal,
 };
 
 fn widget(fixture: &Fixture, id: SymbolId) -> Made<Widget> {
@@ -507,6 +507,53 @@ fn any_control_keeps_a_theme_of_the_project() -> Outcome {
     }
     set(&mut fixture, id, list, WidgetProperty::Theme(None))?;
     assert!(!written(&fixture)?.contains("\ntheme "));
+    Ok(())
+}
+
+#[test]
+fn where_a_control_draws_its_text_is_kept_under_a_newer_header() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let (id, [root, ..]) = menu(&mut fixture)?;
+    let title = add(&mut fixture, id, root, WidgetClass::Label)?;
+    for property in [
+        WidgetProperty::TextAlign(Some(TextAlign::Center)),
+        WidgetProperty::TextValign(Some(TextValign::Fill)),
+    ] {
+        set(&mut fixture, id, title, property)?;
+    }
+    let text = written(&fixture)?;
+    assert!(
+        text.contains("\ntext_align center\ntext_valign fill\n"),
+        "{text}"
+    );
+    assert!(text.starts_with("frameworks-document 26\n"), "{text}");
+    assert!(decode(&text).is_ok(), "{text}");
+    assert!(decode(&text.replacen("document 26", "document 25", 1)).is_err());
+    assert!(decode(&text.replacen("text_valign fill", "text_valign left", 1)).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_root_that_follows_an_actor_is_kept_under_a_newer_header() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let (id, [root, list, ..]) = menu(&mut fixture)?;
+    let real = |value| visual::graph::Float::new(value).ok_or("not finite");
+    let follow = WidgetProperty::Follow(Some(visual::semantic::Follow {
+        offset: [real(0.0)?, real(2.5)?, real(0.0)?],
+        pivot: [real(0.5)?, real(1.0)?],
+    }));
+    let below = WidgetEdit::Set {
+        node: list,
+        property: follow.clone(),
+    };
+    let why = Some(WidgetError::Follow.message());
+    assert_eq!(refused(&fixture, id, below), why);
+    set(&mut fixture, id, root, follow)?;
+    let text = written(&fixture)?;
+    assert!(text.contains("\nfollow 0 2.5 0 0.5 1\n"), "{text}");
+    assert!(text.starts_with("frameworks-document 28\n"), "{text}");
+    assert!(decode(&text).is_ok(), "{text}");
+    assert!(decode(&text.replacen("document 28", "document 27", 1)).is_err());
     Ok(())
 }
 

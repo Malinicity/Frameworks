@@ -16,7 +16,7 @@ use crate::development::{self, Operation};
 use crate::environment::{Engine, Private, last_words};
 use crate::json;
 use crate::paths;
-use crate::run::{Failure, capture};
+use crate::run::{BUILD, Failure, PROGRESS, capture_heard};
 use crate::store::{Generation, StoreError};
 use compiler::Fnv;
 use std::fs;
@@ -28,8 +28,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub use answer::ReportRow;
 pub use arguments::{Argument, BadArgument};
 pub use compose::{
-    Call, Calls, Clip, ComposeError, Composition, Inspection, Looping, Property, PropertyValue,
-    Refusal, SceneEdit, Track, ValueKind, compose, inspect,
+    Call, Calls, Clip, Collision, ComposeError, Composition, Inspection, Looping, Property,
+    PropertyValue, RagdollBone, Refusal, Route, SceneEdit, Track, ValueKind, Waypoint, compose,
+    inspect, route,
 };
 pub use moves::{
     Doomed, Kept, Referencer, Removal, Row, Unused, Used, asset_removal, expand, ready,
@@ -262,6 +263,58 @@ fn needed(request: &Request<'_>) -> Result<Vec<String>, StoreError> {
     Ok(loads)
 }
 
+/// The first thing the engine complained of on one of its streams, with the step told
+/// before it. A shader's own line says what is wrong and the line after it where; both
+/// come before the bare `ERROR:` that follows them.
+fn complaint(stream: &str) -> Option<String> {
+    let mut step = None;
+    let mut lines = stream.lines().map(str::trim_start);
+    while let Some(line) = lines.next() {
+        if let Some(told) = line.strip_prefix(PROGRESS) {
+            step = Some(told);
+            continue;
+        }
+        let shader = line.starts_with("SHADER ERROR:");
+        // A tool that fails is told by the library with a line of its own; the answer says why.
+        let own = line.starts_with("ERROR: Frameworks fault ");
+        let engine = line.starts_with("ERROR:") || line.starts_with("SCRIPT ERROR:");
+        if !shader && (own || !engine) {
+            continue;
+        }
+        let mut said = line.to_owned();
+        // `at: (null) (:3)`: the number ends the line.
+        let number = shader
+            .then(|| lines.next())
+            .flatten()
+            .filter(|at| at.starts_with("at:"))
+            .and_then(|at| at.trim_end_matches(')').rsplit(':').next())
+            .and_then(|at| at.parse::<u32>().ok());
+        if let Some(number) = number {
+            said = [&said, " (line ", &number.to_string(), " of the shader)"].concat();
+        }
+        if let Some(step) = step {
+            said = [&said, " during ", step].concat();
+        }
+        return Some(said);
+    }
+    None
+}
+
+/// The size of the files under `folder`; what cannot be read counts for nothing.
+fn bytes_under(folder: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return 0;
+    };
+    entries
+        .filter_map(Result::ok)
+        .map(|entry| match entry.metadata() {
+            Ok(held) if held.is_dir() => bytes_under(&entry.path()),
+            Ok(held) => held.len(),
+            Err(_) => 0,
+        })
+        .sum()
+}
+
 /// Start the engine on the temporary project laid out in `scratch` and read what it answered.
 fn answered(
     engine: &Engine,
@@ -272,22 +325,15 @@ fn answered(
     let mut command = Command::new(&engine.path);
     command.current_dir(folder);
     command.args(development::arguments(scratch, Operation::Tool));
-    let said = capture(command, cancel, PATIENCE).map_err(|error| match error {
+    // A step the engine cannot tell the progress of, loading or saving, grows with
+    // what was copied for it: each megabyte allows one more second of silence.
+    let quiet = PATIENCE + Duration::from_secs(bytes_under(scratch) >> 20);
+    let said = capture_heard(command, cancel, quiet, BUILD).map_err(|error| match error {
         Failure::Cancelled => StoreError::from(Failure::Cancelled),
         Failure::Process(error) => StoreError::Io(error),
     })?;
-    let complaint = said
-        .stdout
-        .lines()
-        .chain(said.stderr.lines())
-        .map(str::trim_start)
-        .find(|line| {
-            // A tool that fails is told by the library with a line of its own; the answer says why.
-            let own = line.starts_with("ERROR: Frameworks fault ");
-            !own && (line.starts_with("ERROR:") || line.starts_with("SCRIPT ERROR:"))
-        });
-    if let Some(line) = complaint {
-        return Err(StoreError::Rejected(line.to_owned()));
+    if let Some(complaint) = complaint(&said.stdout).or_else(|| complaint(&said.stderr)) {
+        return Err(StoreError::Rejected(complaint));
     }
     if !said.success || !said.stdout.lines().any(|line| line.trim() == MARKER) {
         return Err(StoreError::Rejected(last_words(&said.stderr).to_owned()));

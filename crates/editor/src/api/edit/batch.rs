@@ -50,6 +50,10 @@ pub(super) struct Batch<'a> {
     pub(super) renamed: Vec<Vec<Renamed>>,
     /// Whether a step gave the document whole.
     pub(super) restored: bool,
+    /// The edits that take back the steps that have short ones, in their order.
+    pub(super) inverse: Vec<Json>,
+    /// Whether a step has none, so that only the whole document takes it back.
+    pub(super) whole: bool,
 }
 
 pub(super) fn refused_graph(error: GraphError) -> Refusal {
@@ -83,6 +87,7 @@ fn add(sum: &mut Impact, more: Impact) {
     sum.members += more.members;
     sum.overrides += more.overrides;
     sum.types += more.types;
+    sum.emptied += more.emptied;
 }
 
 impl<'a> Batch<'a> {
@@ -102,6 +107,8 @@ impl<'a> Batch<'a> {
             offers: None,
             renamed: Vec::new(),
             restored: false,
+            inverse: Vec::new(),
+            whole: false,
         }
     }
 
@@ -116,7 +123,9 @@ impl<'a> Batch<'a> {
         let named = [" (", &op, ")"].concat();
         let label = params.optional_text("as").map_err(|why| at(&named, why))?;
         let before = Names::of(&self.held);
+        let short = self.inverse.len();
         let made = self.step(&op, params).map_err(|why| at(&named, why))?;
+        self.whole |= self.inverse.len() == short;
         let renamed = before.renamed(&Names::of(&self.held));
         if !renamed.is_empty() {
             self.renamed.push(renamed);
@@ -164,6 +173,15 @@ impl<'a> Batch<'a> {
             "set_export" => self.set_export(params),
             "duplicate" => self.duplicate(params),
             "set_content" => self.set_content(params),
+            "remove_state" => self.remove_state(params),
+            "remove_tree_variable" => self.remove_tree_variable(params),
+            "add_row" => self.add_row(params),
+            "set_row" => self.set_row(params),
+            "set_cell" => self.set_cell(params),
+            "remove_row" => self.remove_row(params),
+            "add_widget" => self.add_widget(params),
+            "set_widget" => self.set_widget(params),
+            "remove_widget" => self.remove_widget(params),
             "configure" => self.configure(params),
             "rename_graph" => self.rename_graph(params),
             "delete_graph" => self.delete_graph(params),

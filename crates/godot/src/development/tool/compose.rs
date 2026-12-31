@@ -7,11 +7,14 @@ mod bake;
 mod cells;
 mod class;
 mod clips;
+mod collision;
 mod follow;
 mod inheritance;
 mod local;
 mod planned;
 mod property;
+mod ragdoll;
+mod route;
 
 pub(super) use self::planned::Planned;
 
@@ -19,7 +22,9 @@ use super::owners::{self, Owner};
 use super::{instance_as, refs};
 use godot::classes::packed_scene::GenEditState;
 use godot::classes::{Node, Resource};
+use godot::global::printerr;
 use godot::prelude::*;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Why an edit is not made. The word and the fields it needs are read by the application.
@@ -71,6 +76,8 @@ struct Scene {
     reset: Vec<(Gd<Node>, String)>,
     /// Each resource made unique, beside the copy every property that held it is given.
     copies: Vec<(Gd<Resource>, Gd<Resource>)>,
+    /// What was read of each file of the disk an edit gave.
+    read: RefCell<Vec<(String, Gd<Resource>)>>,
 }
 
 impl Scene {
@@ -130,11 +137,30 @@ pub(super) fn referenced(broken: refs::Broken) -> Stop {
     })
 }
 
+/// Tell the builder how far the work got: it waits for as long as it is told,
+/// and says the last of these lines when it gives up.
+pub(super) fn progress(told: &str) {
+    // On the stream of the engine's errors, so that each follows the step that raised it.
+    printerr(&[["FRAMEWORKS_PROGRESS ", told].concat().to_variant()]);
+}
+
+/// An edit's word and the names it was given first: the node, then the property.
+fn named(edit: &VarArray) -> String {
+    let texts = (0..edit.len().min(3))
+        .filter_map(|at| edit.get(at))
+        .filter(|held| held.get_type() == VariantType::STRING)
+        .map(|held| held.to_string());
+    texts.collect::<Vec<_>>().join(" ")
+}
+
 fn run_on(scene: &mut Scene, edits: &VarArray) -> Result<(), Stop> {
-    for edit in edits.iter_shared() {
+    let all = edits.len();
+    for (at, edit) in edits.iter_shared().enumerate() {
         let edit = edit
             .try_to::<VarArray>()
             .map_err(|_| String::from("tool: an edit is not well formed"))?;
+        let (at, all) = ((at + 1).to_string(), all.to_string());
+        progress(&["edit ", &at, " of ", &all, " (", &named(&edit), ")"].concat());
         for node in one(scene, &edit)? {
             node.free();
         }
@@ -142,15 +168,17 @@ fn run_on(scene: &mut Scene, edits: &VarArray) -> Result<(), Stop> {
     Ok(())
 }
 
-/// The item after the edits that asks for the properties of a node, when there is one: the
-/// scene is then looked at and not saved.
+/// The item after the edits that asks for the properties of a node, or for a way across the
+/// navigation meshes, when there is one: the scene is then looked at and not saved.
 fn looked_at(edits: &VarArray) -> (VarArray, Option<VarArray>) {
     let mut made = VarArray::new();
     let mut looked = None;
     for item in edits.iter_shared() {
         let word = item.try_to::<VarArray>().ok().filter(|held| {
-            held.get(0)
-                .is_some_and(|word| word.stringify() == "inspect")
+            held.get(0).is_some_and(|word| {
+                let word = word.stringify().to_string();
+                word == "inspect" || word == "route"
+            })
         });
         match word {
             Some(held) => looked = Some(held),
@@ -163,13 +191,23 @@ fn looked_at(edits: &VarArray) -> (VarArray, Option<VarArray>) {
 fn finish(scene: &mut Scene, edits: &VarArray) -> Result<VarDictionary, Stop> {
     let (edits, looked) = looked_at(edits);
     prepare(scene)?;
+    progress("the scene is loaded");
     run_on(scene, &edits)?;
     property::reset_kept(scene)?;
     if let Some(looked) = looked {
-        return property::inspect(scene, &looked);
+        let route = looked
+            .get(0)
+            .is_some_and(|word| word.stringify() == "route");
+        return if route {
+            route::find(scene, &looked)
+        } else {
+            property::inspect(scene, &looked)
+        };
     }
     let owners = BTreeMap::from([(scene.path.clone(), Owner::Scene(scene.root.clone()))]);
+    progress("saving the scene");
     owners::save(&owners).map_err(Stop::Failed)?;
+    progress("the scene is saved");
     Ok(answer(scene))
 }
 
@@ -184,6 +222,7 @@ pub(super) fn run(path: &str, edits: &VarArray) -> Result<VarDictionary, Stop> {
         rows: Vec::new(),
         reset: Vec::new(),
         copies: Vec::new(),
+        read: RefCell::default(),
     };
     let said = finish(&mut scene, edits);
     scene.root.free();

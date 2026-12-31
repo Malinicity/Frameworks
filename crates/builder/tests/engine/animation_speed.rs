@@ -239,6 +239,7 @@ fn the_speed_of_the_machine_is_over_its_states_and_layers() -> Outcome {
             clip: clip.into(),
             x: float(x)?,
             y: Float::ZERO,
+            bound: [None; 2],
         })
     };
     let points = vec![point("idle", 0.0)?, point("stroll", 1.0)?];

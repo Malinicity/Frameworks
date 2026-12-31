@@ -29,6 +29,27 @@ impl CellRef {
             .then_some(Self { table, row, column })
     }
 
+    /// The cell the name of an input writes as `Table__Row__column`, a name
+    /// having no `@` and no dots.
+    #[must_use]
+    pub fn of_port(text: &str) -> Option<Self> {
+        let mut parts = text.split("__");
+        let mut part = || {
+            let held = parts.next().filter(|held| Self::says(held))?;
+            Some(Box::<str>::from(held))
+        };
+        let (table, row, column) = (part()?, part()?, part()?);
+        parts
+            .next()
+            .is_none()
+            .then_some(Self { table, row, column })
+    }
+
+    #[must_use]
+    pub fn port_form(&self) -> String {
+        [&*self.table, &*self.row, &*self.column].join("__")
+    }
+
     #[must_use]
     pub fn shown(&self) -> String {
         ["@", &self.table, ".", &self.row, ".", &self.column].concat()

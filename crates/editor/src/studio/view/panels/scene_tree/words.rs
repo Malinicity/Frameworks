@@ -114,6 +114,11 @@ pub(super) fn described(edit: &SceneEdit) -> String {
         SceneEdit::CopyAnimations { from, node } => {
             ["Copy the clips of ", named(from), " to ", named(node)].concat()
         }
+        SceneEdit::CreateCollision { node, .. } => ["Make collision of ", named(node)].concat(),
+        SceneEdit::CreateRagdoll { node, .. } => ["Make a ragdoll of ", named(node)].concat(),
+        SceneEdit::RemoveAnimation { node, animation } => {
+            ["Remove the clip ", animation, " of ", named(node)].concat()
+        }
         SceneEdit::RenameAnimation {
             node,
             animation,

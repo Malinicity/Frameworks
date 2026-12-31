@@ -242,6 +242,7 @@ fn every_kind() -> Result<Vec<Message>, Broken> {
         source_tags: vec![text("State.Burning")],
         target_tags: vec![text("State.Burning")],
         location: Some([1.0, 0.0, -1.0]),
+        normal: Some([0.0, 1.0, 0.0]),
         ..CueWire::new(text("Cue.Fire.Big"))
     });
     all.push(cue);

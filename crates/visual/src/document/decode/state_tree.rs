@@ -343,10 +343,11 @@ fn part(
             admit(line, state.tasks.len(), MAX_STATE_TASKS)?;
             reserve(&mut state.tasks, line.number())?;
             let task = match word {
-                "wait" => match amount(line, binds)? {
-                    Amount::Fixed(seconds) => TreeTask::Wait(seconds),
-                    Amount::Cell(cell) => TreeTask::WaitFor(cell),
-                    Amount::Variable(_) => return Err(line.fail(Problem::Malformed)),
+                "wait" => match (amount(line, binds)?, line.is_done()) {
+                    (Amount::Variable(_), _) => return Err(line.fail(Problem::Malformed)),
+                    (Amount::Fixed(seconds), true) => TreeTask::Wait(seconds),
+                    (Amount::Cell(cell), true) => TreeTask::WaitFor(cell),
+                    (seconds, false) => TreeTask::WaitAbout(seconds, amount(line, binds)?),
                 },
                 "do" => TreeTask::Do(act(line)?),
                 "talk" => TreeTask::Talk(dialogue::target(line)?),

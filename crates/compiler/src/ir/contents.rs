@@ -40,7 +40,19 @@ pub struct Widget {
     /// The class each control that is an instance of another widget is made of.
     pub instances: std::collections::BTreeMap<visual::semantic::PartId, Qual>,
     pub calls: Vec<WidgetCall>,
+    pub animations: Vec<Animation>,
     pub site: SiteId,
+}
+
+/// A timeline that keys controls of the tree, played by an `AnimationPlayer`
+/// of its name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Animation {
+    pub name: String,
+    pub held: visual::semantic::Timeline,
+    /// The way from the root to the control each track keys and its property,
+    /// in the order of the tracks.
+    pub keyed: Vec<(String, String)>,
 }
 
 /// A signal of one control that a function of the program hears.

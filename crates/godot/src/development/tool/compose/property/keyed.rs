@@ -3,7 +3,7 @@
 //! scene. A track is `[node, bone, property, [[time, value]]]`, or the calls of a node.
 //! With `keep` the other tracks of the clip stay, and so do its length and loop unless given.
 
-use super::super::act::{find, placeable, text};
+use super::super::act::{authored, find, text};
 use super::super::local::Carried;
 use super::super::{Scene, Stop, refuse, refuse_property};
 use super::kinds::{Kind, animatable, converted, kind};
@@ -158,7 +158,7 @@ pub(in super::super) fn key(scene: &mut Scene, edit: &VarArray) -> Result<(), St
     let (at, name) = (text(edit, 1)?, text(edit, 2)?);
     let (length, looping) = (text(edit, 3)?, text(edit, 4)?);
     let others = text(edit, 6)? == "true";
-    let node = placeable(scene, &at)?;
+    let node = authored(scene, &at)?;
     let player = node.try_cast::<AnimationMixer>();
     let mut player = player.map_err(|_| refuse("wrong_kind", "node", &at))?;
     let base = player.get_node_or_null(&player.get_root_node());

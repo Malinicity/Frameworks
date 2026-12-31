@@ -8,8 +8,8 @@ use super::{admit, reserve};
 use crate::graph::{Float, SymbolId};
 use crate::semantic::{
     Content, Edges, Extent, FocusMode, Held, MAX_WIDGET_ITEMS, MAX_WIDGET_NODES, Margins,
-    MouseFilter, PartId, ScrollBar, SizeFlags, Sizing, Symbols, TextureFile, ThemeFile, ValueRange,
-    Widget, WidgetClass, WidgetNode, WidgetSide, WidgetSignal,
+    MouseFilter, PartId, ScrollBar, SizeFlags, Sizing, Symbols, TextAlign, TextValign, TextureFile,
+    ThemeFile, ValueRange, Widget, WidgetClass, WidgetNode, WidgetSide, WidgetSignal,
 };
 
 mod animation;
@@ -258,6 +258,21 @@ fn property(
         "tab" => {
             once(27)?;
             node.settings.tab = Some(part(line)?);
+        }
+        "text_align" => {
+            once(28)?;
+            node.text_align = Some(TextAlign::of(line.word()?).ok_or(malformed)?);
+        }
+        "text_valign" => {
+            once(29)?;
+            node.text_valign = Some(TextValign::of(line.word()?).ok_or(malformed)?);
+        }
+        "follow" => {
+            once(30)?;
+            node.follow = Some(crate::semantic::Follow {
+                offset: [number(line)?, number(line)?, number(line)?],
+                pivot: [number(line)?, number(line)?],
+            });
         }
         "focus" => {
             let side = WidgetSide::of(line.word()?).ok_or(malformed)?;

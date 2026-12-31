@@ -53,6 +53,7 @@ impl Session {
         wire.source_tags = names(&params.source_tags);
         wire.target_tags = names(&params.target_tags);
         wire.location = params.location;
+        wire.normal = params.normal;
         let mut message = Message::new(MessageKind::Cue, id);
         message.body = Body::Cue(wire);
         self.publish(message, None)
@@ -81,6 +82,7 @@ impl Session {
         params.source_tags = tags(&wire.source_tags)?;
         params.target_tags = tags(&wire.target_tags)?;
         params.location = wire.location;
+        params.normal = wire.normal;
         Some(params)
     }
 }

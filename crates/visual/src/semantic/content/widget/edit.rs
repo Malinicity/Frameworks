@@ -2,8 +2,8 @@
 
 use super::{
     Edges, Extent, FocusMode, MAX_WIDGET_NODES, Margins, MouseFilter, ScrollBar, SizeFlags,
-    TextureFile, ThemeFile, ValueRange, Widget, WidgetClass, WidgetError, WidgetNode, WidgetSide,
-    WidgetSignal,
+    TextAlign, TextValign, TextureFile, ThemeFile, ValueRange, Widget, WidgetClass, WidgetError,
+    WidgetNode, WidgetSide, WidgetSignal,
 };
 use crate::graph::{Float, SymbolId};
 use crate::semantic::content::{ContentError, PartId};
@@ -92,6 +92,11 @@ pub enum WidgetProperty {
     /// Whether what a control holds is cut at its rectangle.
     Clip(bool),
     Tooltip(Box<str>),
+    /// Where its text is drawn across and down, or as the class draws it.
+    TextAlign(Option<TextAlign>),
+    TextValign(Option<TextValign>),
+    /// The root only: over which point of the actor that holds it the widget is drawn.
+    Follow(Option<super::Follow>),
     /// How the mouse is taken, or as the class does.
     Mouse(Option<MouseFilter>),
     /// How the focus is taken, or as the class does.
@@ -372,6 +377,9 @@ impl Widget {
             WidgetProperty::Variation(variation) => node.variation = variation.clone(),
             WidgetProperty::Clip(clip) => node.clip = *clip,
             WidgetProperty::Tooltip(tooltip) => node.tooltip = tooltip.clone(),
+            WidgetProperty::TextAlign(held) => node.text_align = *held,
+            WidgetProperty::TextValign(held) => node.text_valign = *held,
+            WidgetProperty::Follow(held) => node.follow = *held,
             WidgetProperty::Mouse(mouse) => node.mouse = *mouse,
             WidgetProperty::FocusMode(mode) => node.focus_mode = *mode,
             WidgetProperty::Focus(side, to) => *node.focus.slot(*side) = *to,

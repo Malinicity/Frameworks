@@ -10,7 +10,7 @@ mod settings;
 
 pub use assets::{Gap, PreviewFile, Withheld, preview_assets};
 pub use paint::{Along, Paint, PaintBox, PaintText, Rgba, Screen};
-pub use pixels::PreviewPixels;
+pub use pixels::{PreviewPixels, UNSEEN_WINDOW};
 pub use settings::preview_settings;
 
 use crate::json::{self, Json};

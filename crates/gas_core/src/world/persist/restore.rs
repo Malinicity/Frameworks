@@ -15,12 +15,15 @@ use crate::world::publish::status_of;
 use crate::world::{AbilityDefinition, CuePhase, GrantOptions, Notice, World};
 use std::rc::Rc;
 
+/// A saved ability with its instances, none for one the game no longer has.
+pub(super) type Direct = Option<(Rc<AbilityDefinition>, Vec<Instance>, GrantOptions)>;
+
 /// The instances and grants a record needs, built while the entity is still whole.
 struct Built {
-    direct: Vec<(Rc<AbilityDefinition>, Vec<Instance>, GrantOptions)>,
-    granted: Vec<Vec<PreparedGrant>>,
+    direct: Vec<Direct>,
+    granted: Vec<Option<Vec<PreparedGrant>>>,
     /// The instance of its grant that each saved run goes to.
-    runs: Vec<usize>,
+    runs: Vec<Option<usize>>,
 }
 
 impl World {
@@ -28,22 +31,28 @@ impl World {
     /// first, so what another system had put on it is gone and that system puts it again: restore
     /// the entity, then its equipment and its state trees. It keeps its attribute sets, so it
     /// must have the sets the record names.
+    ///
+    /// An attribute, a loose tag, an effect or an ability the game no longer has is left out and
+    /// named in the answer, which the caller warns of. A removed effect brings none of its
+    /// modifiers, tags or grants, and a removed ability none of its runs. Empty when everything
+    /// came back.
     pub fn restore(
         &mut self,
         entity: EntityId,
         catalog: &Catalog,
         bytes: &[u8],
-    ) -> Result<(), RestoreError> {
+    ) -> Result<Vec<String>, RestoreError> {
         if self.accepting(entity).ok_or(RestoreError::Gone)?.loading {
             return Err(RestoreError::Restoring);
         }
         let mut saved = self.decode(entity, catalog, bytes)?;
         let built = self.prepare_restore(entity, &mut saved)?;
+        let skipped = std::mem::take(&mut saved.skipped);
         self.reset(entity).map_err(|_| RestoreError::Gone)?;
         self.set_loading(entity, true);
         self.install(entity, saved, built);
         self.set_loading(entity, false);
-        Ok(())
+        Ok(skipped)
     }
 
     fn set_loading(&mut self, entity: EntityId, loading: bool) {
@@ -71,7 +80,11 @@ impl World {
         let suppressed = held.suppress_grants;
         let mut room = usize::from(self.limits.abilities);
         let mut direct = Vec::with_capacity(saved.abilities.len());
-        for (definition, options) in std::mem::take(&mut saved.abilities) {
+        for held in std::mem::take(&mut saved.abilities) {
+            let Some((definition, options)) = held else {
+                direct.push(None);
+                continue;
+            };
             if suppressed {
                 return Err(RestoreError::Suppressed);
             }
@@ -79,15 +92,19 @@ impl World {
             let instances = self
                 .build_instances(&definition)
                 .map_err(|_| RestoreError::Instantiation)?;
-            direct.push((definition, instances, options));
+            direct.push(Some((definition, instances, options)));
         }
         let mut granted = Vec::with_capacity(saved.effects.len());
         for effect in &saved.effects {
+            let Some(effect) = effect else {
+                granted.push(None);
+                continue;
+            };
             let grants = self
                 .prepare_grants_within(&effect.spec, room, suppressed)
                 .ok_or(RestoreError::Instantiation)?;
             room = room.saturating_sub(grants.len());
-            granted.push(grants);
+            granted.push(Some(grants));
         }
         let (runs, owned) = keep_instances(&saved.runs, &mut direct, &mut granted)?;
         self.fits(saved, owned)?;
@@ -100,18 +117,15 @@ impl World {
 
     /// Whether the record fits the capacities an entity has, with the tags its runs own.
     fn fits(&self, saved: &Saved, mut tags: Vec<TagId>) -> Result<(), RestoreError> {
-        let modifiers: usize = saved
-            .effects
-            .iter()
-            .map(|effect| effect.contributions.len())
-            .sum();
+        let effects = || saved.effects.iter().flatten();
+        let modifiers: usize = effects().map(|effect| effect.contributions.len()).sum();
         tags.extend(saved.tags.iter().map(|(tag, _)| *tag));
-        for effect in &saved.effects {
+        for effect in effects() {
             tags.extend(effect.spec.definition.granted_tags());
         }
         tags.sort_unstable();
         tags.dedup();
-        let fits = saved.effects.len() <= usize::from(self.limits.effects)
+        let fits = effects().count() <= usize::from(self.limits.effects)
             && modifiers <= usize::from(self.limits.modifiers)
             && tags.len() <= self.limits.tags as usize;
         if fits {
@@ -141,7 +155,7 @@ impl World {
         // Grants start nothing and nothing is judged again until every run is back on them.
         let was_restoring = self.set_restoring(entity, true);
         // The abilities come last, so that no tag coming back wakes one. Their places are kept.
-        let mut left = built.direct.len();
+        let mut left = built.direct.iter().flatten().count();
         self.keep_places(entity, left);
         self.begin_mutation(entity);
         let mut receipts = self.receipts();
@@ -155,9 +169,10 @@ impl World {
             if self.life(entity) != Some(life) {
                 break;
             }
-            placed
-                .effects
-                .push(self.install_effect(entity, effect, grants));
+            let handle = effect
+                .zip(grants)
+                .and_then(|(effect, grants)| self.install_effect(entity, effect, grants));
+            placed.effects.push(handle);
         }
         if self.life(entity) == Some(life) {
             self.install_bases(entity, &saved.bases);
@@ -166,10 +181,14 @@ impl World {
             self.forget_what_moved(entity);
         }
         self.end_mutation(entity);
-        for (definition, instances, options) in built.direct {
+        for held in built.direct {
             if self.life(entity) != Some(life) {
                 break;
             }
+            let Some((definition, instances, options)) = held else {
+                placed.abilities.push(None);
+                continue;
+            };
             left = left.saturating_sub(1);
             self.keep_places(entity, left);
             // The place was counted and kept: only an entity that is gone refuses.

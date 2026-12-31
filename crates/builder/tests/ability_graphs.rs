@@ -37,7 +37,8 @@ sounds = Array[AudioStream]([SubResource(\"wav\")])\n\n\
 [node name=\"Driver\" type=\"Driver\"]\n\n\
 [node name=\"Hero\" type=\"Node\" parent=\".\"]\n\n\
 [node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Hero\"]\n\
-attribute_sets = Array[String]([\"AttributeRows\"])\n\n\
+attribute_sets = Array[String]([\"AttributeRows\"])\n\
+row_name = \"Brute\"\n\n\
 [node name=\"Spare\" type=\"Node\" parent=\".\"]\n\n\
 [node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Spare\"]\n\n\
 [node name=\"Cue\" type=\"CueNotify\" parent=\".\"]\n\

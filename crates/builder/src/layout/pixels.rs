@@ -15,9 +15,9 @@ const FILE: &str = "frameworks_pixels.rgba";
 /// out. The application draws the picture as one texture, which has these limits.
 const MOST: u64 = 4096 * 4096;
 const LONGEST: u32 = 8192;
-/// `HWND_MESSAGE` of Windows: what is under it is a window that is never on a screen, in the
-/// taskbar or in the list of windows, and can still be rendered to.
-const UNSEEN: &str = "-3";
+/// The arguments of an engine whose window is under `HWND_MESSAGE` of Windows: what is under
+/// it is never on a screen, in the taskbar or in the list of windows, and is still rendered to.
+pub const UNSEEN_WINDOW: [&str; 2] = ["--wid", "-3"];
 
 /// The canvas as the engine drew it: rows from the top, four bytes a pixel, red first. It
 /// covers the canvas of the [`super::Screen`] of the same layout.
@@ -51,7 +51,8 @@ pub(super) fn draw(command: &mut Command, project: &Path, view: ViewSize) -> std
     }
     let size = [view.width.to_string(), view.height.to_string()].join("x");
     command
-        .args(["--wid", UNSEEN, "--resolution", &size])
+        .args(UNSEEN_WINDOW)
+        .args(["--resolution", &size])
         .args(["--rendering-method", "gl_compatibility"])
         .args(["--audio-driver", "Dummy", "--disable-vsync"]);
     Ok(())

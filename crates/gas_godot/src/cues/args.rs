@@ -68,6 +68,11 @@ pub struct CueArgs {
     pub has_location: bool,
     #[var]
     pub location: Vector3,
+    #[var]
+    pub has_normal: bool,
+    /// The way the surface at `location` faces.
+    #[var]
+    pub normal: Vector3,
     /// Where the aim that reached the target landed, when it landed.
     #[var]
     pub has_hit_position: bool,
@@ -128,6 +133,8 @@ impl CueArgs {
         write_tags(world, &mut self.target_tags, &params.target_tags);
         self.has_location = params.location.is_some();
         self.location = params.location.map_or(Vector3::ZERO, spot);
+        self.has_normal = params.normal.is_some();
+        self.normal = params.normal.map_or(Vector3::ZERO, spot);
         self.has_hit_position = place.is_some();
         self.hit_position = place.map_or(Vector3::ZERO, spot);
     }

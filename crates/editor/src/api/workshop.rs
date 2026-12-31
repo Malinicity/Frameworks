@@ -42,6 +42,7 @@ pub(super) fn settings(workspace: &Workspace, params: Params) -> Result<Compiled
         ),
         ("limits", chosen(&held.limits)),
         ("layers", layers(&held.layers)),
+        ("display", Json::Object(held.display.into_iter().collect())),
     ]);
     Ok(Compiled::of(Verb::ReadSettings, false, result))
 }
@@ -139,6 +140,11 @@ pub(super) fn change(workspace: &Workspace, mut params: Params) -> Result<Compil
         }
         Some(_) => return Err(wrong("layers", "an object of layer sets")),
     };
+    let display = match params.take("display") {
+        None => Vec::new(),
+        Some(Json::Object(held)) => held.into_iter().collect(),
+        Some(_) => return Err(wrong("display", "an object of display settings")),
+    };
     let dry_run = params.flag("dry_run")? == Some(true);
     params.end()?;
     let path = workspace.locate_for_writing("project.godot")?;
@@ -167,6 +173,7 @@ pub(super) fn change(workspace: &Workspace, mut params: Params) -> Result<Compil
         main_scene: scene,
         input: actions,
         layers,
+        display,
     };
     let root = workspace.folder().path();
     let done = studio::change_settings(root, expected.0, asked, &limits, &writer, dry_run);

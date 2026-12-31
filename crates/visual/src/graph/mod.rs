@@ -24,7 +24,7 @@ mod trigger;
 mod value;
 
 pub use builtin::{Builtin, Form, Parts};
-pub use contract::{Contract, MAX_PORTS, Pin, PinSpec, SymbolId};
+pub use contract::{Contract, MAX_PARAMETERS, MAX_PORTS, Pin, PinSpec, SymbolId};
 pub use document::{Graph, Link, MAX_EDGES};
 pub use flow::{Flow, OUTPUTS};
 pub use fragment::Fragment;

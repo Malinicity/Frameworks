@@ -8,13 +8,16 @@
 //! A control that is an instance of another widget is made of the class that
 //! makes that one, so no widget can hold itself.
 
+mod animations;
+
 use super::doc::Doc;
 use super::family::Family;
 use super::natives::Natives;
 use crate::input::Input;
-use crate::ir::{Class, Program, Qual, Ty, Widget, WidgetCall};
+use crate::ir::{Class, Program, Qual, Timeline, Ty, Widget, WidgetCall};
 use crate::origin::{Origin, SiteId};
 use crate::refusal::{Gathered, Reason, Refusal, Refusals, Unsupported};
+use animations::Sequences;
 use std::collections::{BTreeMap, BTreeSet};
 use visual::graph::SymbolId;
 use visual::semantic::{Content, Holding, PartId, Purity, WidgetSignal};
@@ -76,12 +79,13 @@ pub(super) fn gather(
         .iter()
         .map(|planned| (planned.tree.id(), planned))
         .collect();
+    let sequences = Sequences::of(input, natives);
     for planned in &trees {
         let done = planned.instances(&declared, &held);
         let Some(Some(instances)) = found.keep(done)? else {
             continue;
         };
-        found.keep(planned.place(&instances, program))?;
+        found.keep(planned.place((&instances, &sequences), program))?;
     }
     Ok(())
 }
@@ -101,6 +105,8 @@ struct Planned<'a> {
     targets: Vec<(Qual, Vec<WidgetCall>)>,
     /// The one of them an instance of the widget is made of.
     maker: Option<Qual>,
+    /// The timelines the widget has of its own.
+    timelines: Vec<Timeline>,
 }
 
 impl Planned<'_> {
@@ -150,7 +156,7 @@ impl Planned<'_> {
     /// Give the tree to the classes that make it.
     fn place(
         &self,
-        instances: &BTreeMap<PartId, Qual>,
+        (instances, sequences): (&BTreeMap<PartId, Qual>, &Sequences),
         program: &mut Program,
     ) -> Result<(), Refusal> {
         let root = self.tree.held.nodes.first();
@@ -163,10 +169,12 @@ impl Planned<'_> {
                     "A class makes one widget: it or a class it inherits from already has one.";
                 return Err(self.tree.refuse(root.id, why));
             }
+            let animations = sequences.keyed(class, (&self.tree.held.nodes, &self.timelines));
             class.widget = Some(Box::new(Widget {
                 nodes: self.tree.held.nodes.clone(),
                 instances: instances.clone(),
                 calls: calls.clone(),
+                animations: animations.map_err(|why| self.tree.refuse(root.id, why))?,
                 site: self.site,
             }));
         }
@@ -391,11 +399,13 @@ impl<'a> Tree<'a> {
             }
             makers.push((target, calls));
         }
+        let timelines = animations::owned(&self.doc, self.content.id, &mut program.sites);
         Ok(Planned {
             tree: self,
             site,
             targets: makers,
             maker,
+            timelines,
         })
     }
 }

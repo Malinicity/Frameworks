@@ -41,7 +41,11 @@ impl<'a> Version<'a> {
         let id = match need {
             Need::Graph(graph) => return Some(Subject::Graph(graph)),
             Need::Value(_) => return None,
-            Need::Class(id) | Need::Function(id) | Need::Base(id) | Need::Interface(id) => id,
+            Need::Class(id)
+            | Need::Keeper(id)
+            | Need::Function(id)
+            | Need::Base(id)
+            | Need::Interface(id) => id,
             Need::Overridden(id) | Need::Start { member: id, .. } => {
                 let taken = self.symbols.taken(id).map(|(import, _)| import.id);
                 let native = || self.symbols.native_member(id).map(|(native, _)| native.id);

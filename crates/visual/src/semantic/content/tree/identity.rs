@@ -31,6 +31,7 @@ impl TreeState {
                 TreeTask::Watch(watch) => watch.kept().any(|(_, at)| at == REMOVED),
                 TreeTask::Wait(_)
                 | TreeTask::WaitFor(_)
+                | TreeTask::WaitAbout(..)
                 | TreeTask::Game(_)
                 | TreeTask::Do(_)
                 | TreeTask::Talk(_)

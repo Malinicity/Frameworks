@@ -79,15 +79,16 @@ fn a_structure_past_256_fields_is_refused_and_says_so() -> Outcome {
 }
 
 #[test]
-fn a_signature_side_still_holds_32_at_most() -> Outcome {
+fn a_signature_side_does_not_grow_as_wide_as_a_structure() -> Outcome {
     let mut fixture = Fixture::new()?;
+    // A function of the document itself; one of a class holds 32 (`admission`).
     let function = fixture.declare(&Refactor::CreateFunction)?;
     let over = Refactor::SetSignature {
         id: function,
-        inputs: columns(33),
+        inputs: columns(65),
         outputs: Vec::new(),
     };
     let message = refused(&fixture, &over)?;
-    assert!(message.contains("at most 32 parameters"), "{message}");
+    assert!(message.contains("64 in a function"), "{message}");
     Ok(())
 }

@@ -44,7 +44,7 @@ const SORTS: Kind = Kind::OneOf(&[
 
 pub(super) type Edit = (&'static str, bool, &'static [Param]);
 
-pub(super) const EDITS: [Edit; 35] = [
+pub(super) const EDITS: [Edit; 37] = [
     ("create_graph", true, &[NAME]),
     ("rename_graph", false, &[IN, NAME]),
     ("delete_graph", false, &[IN]),
@@ -223,6 +223,12 @@ pub(super) const EDITS: [Edit; 35] = [
         false,
         &[WHICH, needed("records", Kind::Lines)],
     ),
+    ("remove_state", false, &[WHICH, needed("state", Kind::Text)]),
+    (
+        "remove_tree_variable",
+        false,
+        &[WHICH, needed("variable", Kind::Text)],
+    ),
     (
         "configure",
         false,
@@ -301,11 +307,17 @@ pub(super) const SCENE_EDITS: &[(&str, &[Param])] = &[
             needed("name", Kind::Text),
         ],
     ),
+    ("create_collision", &[PLACE, needed("shape", Kind::Text)]),
+    (
+        "remove_animation",
+        &[PLACE, needed("animation", Kind::Text)],
+    ),
     (
         "copy_property",
         &[needed("from", Kind::Text), PLACE, PROPERTY],
     ),
     ("set_cells", &[PLACE, needed("cells", Kind::Cells)]),
+    ("create_ragdoll", &[PLACE, needed("bones", Kind::Bones)]),
     (
         "key_animation",
         &[

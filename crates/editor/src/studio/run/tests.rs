@@ -14,6 +14,7 @@ use std::sync::atomic::AtomicBool;
 
 mod debugged;
 mod imports;
+mod playtests;
 mod recorded;
 mod states;
 mod unattended;

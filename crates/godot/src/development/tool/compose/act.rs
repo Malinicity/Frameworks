@@ -4,7 +4,8 @@ use super::super::super::OURS;
 use super::super::refs;
 use super::super::{instance_as, load, place};
 use super::{
-    Refused, Scene, Stop, bake, cells, class, clips, inheritance, local, property, refuse,
+    Refused, Scene, Stop, bake, cells, class, clips, collision, inheritance, local, property,
+    ragdoll, refuse,
 };
 use godot::classes::packed_scene::GenEditState;
 use godot::classes::{ClassDb, Node, Node2D, Node3D, PackedScene, SceneState};
@@ -137,12 +138,18 @@ fn parent_of(node: &Gd<Node>, at: &str) -> Result<Gd<Node>, Stop> {
         .ok_or_else(|| refuse("missing", "node", at))
 }
 
-/// A name the engine takes as it is, and that no other child of `parent` has.
-fn free_name(parent: &Gd<Node>, name: &str, except: Option<&Gd<Node>>) -> Result<(), Stop> {
+/// A name the engine takes as it is.
+fn valid_name(name: &str) -> Result<(), Stop> {
     let valid = GString::from(name).validate_node_name();
     if name.is_empty() || valid != name {
         return Err(refuse("bad_name", "name", name));
     }
+    Ok(())
+}
+
+/// A name the engine takes as it is, and that no other child of `parent` has.
+fn free_name(parent: &Gd<Node>, name: &str, except: Option<&Gd<Node>>) -> Result<(), Stop> {
+    valid_name(name)?;
     let wanted = StringName::from(name);
     let taken = parent
         .get_children_ex()
@@ -240,8 +247,15 @@ fn remove(scene: &mut Scene, edit: &VarArray) -> Result<Gd<Node>, Stop> {
 
 fn rename(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     let (at, name) = (text(edit, 1)?, text(edit, 2)?);
-    let mut node = movable(scene, &at)?;
-    free_name(&parent_of(&node, &at)?, &name, Some(&node))?;
+    let mut node = find(scene, &at)?;
+    // The root is called otherwise as any node is, as the Scene dock lets it: no path of the
+    // scene and no scene that instances it goes by its name. It has no siblings.
+    if node == scene.root {
+        valid_name(&name)?;
+    } else {
+        node = movable(scene, &at)?;
+        free_name(&parent_of(&node, &at)?, &name, Some(&node))?;
+    }
     let before = node.get_name().to_string();
     node.set_name(name.as_str());
     scene.row(&at, "name", before, name);
@@ -293,12 +307,39 @@ fn reorder(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     Ok(())
 }
 
-/// A node whose place and properties this scene may say. An inherited node is one:
-/// the scene saves what differs and the rest stays in the one it inherits.
+/// A node whose place and properties this scene may say. An inherited node is one, and so is
+/// one inside an instance: the scene saves what differs and the rest stays where it is written.
+/// Each instance on the way is marked as the engine's Editable Children, or it saves nothing
+/// of what is inside.
 pub(super) fn placeable(scene: &Scene, at: &str) -> Result<Gd<Node>, Stop> {
+    let node = find(scene, at)?;
+    let mut held = node.clone();
+    while held != scene.root {
+        let owner = held.get_owner();
+        let owner = owner.ok_or_else(|| refuse("instanced", "node", at))?;
+        if owner != scene.root {
+            scene.root.clone().set_editable_instance(&owner, true);
+        }
+        held = owner;
+    }
+    Ok(node)
+}
+
+/// A node written in this scene, and not in one it instances: what is inside its resources or
+/// its class is this scene's to change.
+pub(super) fn authored(scene: &Scene, at: &str) -> Result<Gd<Node>, Stop> {
     let node = find(scene, at)?;
     written(scene, &node, at)?;
     Ok(node)
+}
+
+/// The instance this scene writes that holds `node`, when the node is inside one.
+pub(super) fn instance_holding(scene: &Scene, node: &Gd<Node>) -> Option<Gd<Node>> {
+    let outer = |held: &Gd<Node>| held.get_owner().filter(|owner| *owner != scene.root);
+    if *node == scene.root {
+        return None;
+    }
+    std::iter::successors(outer(node), outer).last()
 }
 
 /// Set one property of the place of a node, when the edit says it.
@@ -374,6 +415,9 @@ pub(super) fn make(
         "make_local" => local::make(scene, edit)?,
         "copy_animations" => clips::gather(scene, edit)?,
         "rename_animation" => clips::rename(scene, edit)?,
+        "remove_animation" => clips::remove(scene, edit)?,
+        "create_collision" => collision::create(scene, edit)?,
+        "create_ragdoll" => ragdoll::create(scene, edit)?,
         "key_animation" => property::key(scene, edit)?,
         _ => return Err(Stop::Failed(String::from("tool: an edit is not known"))),
     }

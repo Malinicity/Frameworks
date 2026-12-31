@@ -7,7 +7,7 @@ use crate::store::StoreError;
 /// Why an edit is not made. Nothing is written when one is refused.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Refusal {
-    /// The root is not removed, renamed, moved or reordered.
+    /// The root is not removed, moved or reordered.
     Root,
     Missing {
         node: String,
@@ -72,6 +72,14 @@ pub enum Refusal {
     NotRegion {
         node: String,
     },
+    /// A way was asked of a scene without an enabled navigation region of that space.
+    NoRegion {
+        node: String,
+    },
+    /// An end of a way is no node with a position, or a point of the wrong size.
+    NotAPlace {
+        node: String,
+    },
     /// An outline was given to a region that takes none.
     NoOutline {
         node: String,
@@ -104,6 +112,10 @@ pub enum Refusal {
         property: String,
     },
     NotAResource {
+        path: String,
+    },
+    /// A file of the disk that is not there, or whose kind no scene can hold as it is.
+    NotEmbeddable {
         path: String,
     },
     /// A file the engine imports and has not: it knows no way to load it yet.
@@ -167,6 +179,14 @@ impl std::fmt::Display for Refusal {
             }
             Self::WrongKind { node } => [node, " has no transform of that kind", "", "", ""],
             Self::NotRegion { node } => [node, " is not a navigation region", "", "", ""],
+            Self::NoRegion { node } => [
+                node,
+                " holds no enabled navigation region for those ends",
+                "",
+                "",
+                "",
+            ],
+            Self::NotAPlace { node } => [node, " is not a place a way can end at", "", "", ""],
             Self::NoOutline { node } => {
                 [node, " takes no outline; only a 2D region does", "", "", ""]
             }
@@ -198,6 +218,13 @@ impl std::fmt::Display for Refusal {
             }
             Self::NotAResource { path } => [path, " is not a resource of the project", "", "", ""],
             Self::NotImported { path } => [path, " was not imported: import it first", "", "", ""],
+            Self::NotEmbeddable { path } => [
+                path,
+                " is not a file a scene can hold: a picture (png, jpg, webp, svg, bmp, tga, ",
+                "hdr, exr) or a font (ttf, otf, woff, woff2) that is there",
+                "",
+                "",
+            ],
             Self::NotCreatable { class } => ["No resource can be made of ", class, "", "", ""],
             Self::NotOwn { node, property } => [
                 "The ",
@@ -267,6 +294,12 @@ pub(super) fn answered(held: &Json) -> Result<Refusal, StoreError> {
             node: said("node")?,
         },
         "not_region" => Refusal::NotRegion {
+            node: said("node")?,
+        },
+        "no_region" => Refusal::NoRegion {
+            node: said("node")?,
+        },
+        "not_a_place" => Refusal::NotAPlace {
             node: said("node")?,
         },
         "no_outline" => Refusal::NoOutline {

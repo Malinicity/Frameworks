@@ -58,7 +58,8 @@ pub(super) struct SavedQueue {
 pub(super) struct Placed {
     pub effects: Vec<Option<EffectHandle>>,
     pub abilities: Vec<Option<AbilityHandle>>,
-    pub runs: Vec<(AbilityHandle, ActivationId)>,
+    /// None for a run of a removed ability, which did not come back.
+    pub runs: Vec<Option<(AbilityHandle, ActivationId)>>,
 }
 
 fn write_command(scribe: &mut Scribe<'_>, command: &Command) -> Result<(), SaveError> {
@@ -105,17 +106,26 @@ fn write_command(scribe: &mut Scribe<'_>, command: &Command) -> Result<(), SaveE
     }
 }
 
-fn read_command(scholar: &mut Scholar<'_, '_>) -> Result<SavedCommand, RestoreError> {
-    Ok(match scholar.reader.u8()? {
-        ACTIVATE => SavedCommand::Activate {
-            ability: scholar.ability()?,
-            effect: scholar.context()?,
-            event: if scholar.reader.bool()? {
-                Some(scholar.event()?)
+/// None for a command of a removed tag.
+fn read_command(scholar: &mut Scholar<'_, '_>) -> Result<Option<SavedCommand>, RestoreError> {
+    Ok(Some(match scholar.reader.u8()? {
+        ACTIVATE => {
+            let ability = scholar.ability()?;
+            let effect = scholar.context()?;
+            let event = if scholar.reader.bool()? {
+                let Some(event) = scholar.event()? else {
+                    return Ok(None);
+                };
+                Some(event)
             } else {
                 None
-            },
-        },
+            };
+            SavedCommand::Activate {
+                ability,
+                effect,
+                event,
+            }
+        }
         REMOVE => SavedCommand::Remove {
             ability: scholar.ability()?,
             policy: if scholar.reader.bool()? {
@@ -124,11 +134,12 @@ fn read_command(scholar: &mut Scholar<'_, '_>) -> Result<SavedCommand, RestoreEr
                 RemovalPolicy::CancelImmediately
             },
         },
-        SELF_EVENT => SavedCommand::SelfEvent {
-            tag: scholar.name()?,
-            magnitude: number(scholar.reader)?,
-        },
-        EVENT => SavedCommand::Event(scholar.event()?),
+        SELF_EVENT => {
+            let tag = scholar.name()?;
+            let magnitude = number(scholar.reader)?;
+            return Ok(tag.map(|tag| SavedCommand::SelfEvent { tag, magnitude }));
+        }
+        EVENT => return Ok(scholar.event()?.map(SavedCommand::Event)),
         CANCEL => SavedCommand::Cancel {
             run: scholar.run()?,
         },
@@ -137,7 +148,7 @@ fn read_command(scholar: &mut Scholar<'_, '_>) -> Result<SavedCommand, RestoreEr
             data: Rc::new(scholar.target()?),
         },
         _ => return Err(SnapshotError::Invalid.into()),
-    })
+    }))
 }
 
 impl World {
@@ -168,7 +179,7 @@ impl World {
     ) -> Result<(Vec<SavedCue>, Vec<SavedRun>, SavedQueue), RestoreError> {
         let mut cues = Vec::new();
         for _ in 0..count(scholar.reader)? {
-            cues.push(scholar.cue()?);
+            cues.extend(scholar.cue()?);
         }
         let runs = Self::read_runs(scholar)?;
         scholar.runs = runs.len();
@@ -183,7 +194,8 @@ impl World {
             if delay < 0.0 {
                 return Err(SnapshotError::Invalid.into());
             }
-            commands.push((delay, read_command(scholar)?));
+            let command = read_command(scholar)?;
+            commands.extend(command.map(|command| (delay, command)));
         }
         Ok((cues, runs, SavedQueue { order, commands }))
     }
@@ -196,7 +208,7 @@ impl World {
         placed: &Placed,
     ) -> Option<AbilityHandle> {
         let found = match saved {
-            AbilityRef::Gone => None,
+            AbilityRef::Gone | AbilityRef::Lapsed => None,
             AbilityRef::Direct(at) => placed.abilities.get(at).copied().flatten(),
             AbilityRef::Granted(effect, at) => placed
                 .effects
@@ -234,7 +246,8 @@ impl World {
         event
     }
 
-    /// `None` only for an entity that issues no more handles.
+    /// `None` for a command of a run that did not come back, or for an entity that issues no
+    /// more handles.
     pub(super) fn placed_command(
         &mut self,
         entity: EntityId,
@@ -260,11 +273,11 @@ impl World {
             SavedCommand::SelfEvent { tag, magnitude } => Command::SelfEvent { tag, magnitude },
             SavedCommand::Event(event) => Command::Event(self.placed_event(entity, event, placed)),
             SavedCommand::Cancel { run } => {
-                let &(handle, activation) = placed.runs.get(run)?;
+                let (handle, activation) = placed.runs.get(run).copied().flatten()?;
                 Command::Cancel { handle, activation }
             }
             SavedCommand::TargetData { run, data } => {
-                let &(handle, activation) = placed.runs.get(run)?;
+                let (handle, activation) = placed.runs.get(run).copied().flatten()?;
                 Command::TargetData {
                     handle,
                     activation,

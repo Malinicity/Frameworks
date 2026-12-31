@@ -25,6 +25,9 @@ mod controls;
 #[path = "widget_theme.rs"]
 mod theme;
 
+#[path = "widget_follow.rs"]
+mod follow;
+
 fn taken(fixture: &mut Fixture, engine: &Catalog, name: &str) -> Made<SymbolId> {
     let offer = engine.offer_class(name).ok_or("no class")?;
     fixture.declare(&Refactor::Take(Box::new(offer)))

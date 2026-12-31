@@ -1,13 +1,17 @@
-//! `run_tests`: build the project as `build` does, then run the unit tests of its handwritten
-//! Rust modules in the crate that was built, as the Test Runner of an engine does.
+//! `run_tests`: build the project as `build` does, run the unit tests of its handwritten
+//! Rust modules in the crate that was built, then play in the game the playtests those
+//! tests declared, as the Test Runner of an engine does with both.
 
-use super::access::Workspace;
+use super::access::{Permission, Workspace};
 use super::compile::{Compiled, built, profile};
 use super::contract::{Code, Refusal, Verb, number, text};
-use super::making::{admitted, stopped};
+use super::making::{admitted, consent, stopped};
 use super::params::Params;
+use super::playtest::{self, Declared};
 use super::project::going_on;
-use builder::{Json, Store};
+use crate::studio::Making;
+use builder::{Json, Profile, Store};
+use std::collections::BTreeSet;
 
 /// What every test of a handwritten module has in its name.
 const MODULES: &str = "modules::";
@@ -60,6 +64,16 @@ fn selection(filter: Option<String>) -> String {
     }
 }
 
+/// The playtests to play. A test that declared one has only said its steps: playing them
+/// says whether it passes, so the harness's pass is not counted beside that. A test that
+/// failed has nothing to play.
+fn stood(summary: &mut Summary, mut declared: Vec<Declared>) -> Vec<Declared> {
+    declared.retain(|held| !summary.failures.contains(&held.test));
+    let tests: BTreeSet<&str> = declared.iter().map(|held| held.test.as_str()).collect();
+    summary.passed = summary.passed.saturating_sub(tests.len() as u64);
+    declared
+}
+
 /// Refuses a run that selected no test: it proves nothing.
 fn selected(summary: &Summary, filter: &str) -> Result<(), Refusal> {
     if summary.ran && summary.passed + summary.failed + summary.ignored == 0 {
@@ -72,8 +86,14 @@ fn selected(summary: &Summary, filter: &str) -> Result<(), Refusal> {
 pub(super) fn run(workspace: &Workspace, mut params: Params) -> Result<Compiled, Refusal> {
     let profile = profile(&mut params)?;
     let filter = params.optional_text("filter")?;
+    let accepted = consent(params.optional_text("accept_changes")?);
     params.end()?;
-    let making = admitted(workspace, profile)?;
+    // Only a Debug build takes input and is watched.
+    let plays = profile == Profile::Debug;
+    let making = Making {
+        consent: accepted,
+        ..admitted(workspace, profile)?
+    };
     going_on(workspace)?;
     let done = built(workspace, &making)?;
     let generated = done.generated.clone();
@@ -96,9 +116,32 @@ pub(super) fn run(workspace: &Workspace, mut params: Params) -> Result<Compiled,
         }
     })?;
     going_on(workspace)?;
-    let summary = summed(&said);
+    let mut summary = summed(&said);
+    let playtests = stood(&mut summary, playtest::declared(&said));
+    if plays && !playtests.is_empty() {
+        // Playing puts the library in the project, as running does.
+        workspace.require(Permission::WriteArtifact)?;
+    }
+    let mut outcomes = Vec::new();
+    for declared in playtests {
+        if !plays {
+            summary.ignored += 1;
+            continue;
+        }
+        let outcome = playtest::play(workspace, &making, declared)?;
+        match outcome.failure() {
+            None => summary.passed += 1,
+            Some(why) => {
+                summary.failed += 1;
+                summary.failures.push(why);
+            }
+        }
+        outcomes.push(outcome.json());
+    }
     selected(&summary, &filter)?;
-    let lines: Vec<_> = said.lines().collect();
+    let lines = said.lines();
+    let lines = lines.filter(|line| !line.starts_with(builder::playtest::MARK));
+    let lines: Vec<_> = lines.collect();
     let tail = lines.get(lines.len().saturating_sub(LINES)..);
     let failures = summary.failures.iter().take(workspace.limits().items);
     let result = Vec::from([
@@ -110,17 +153,38 @@ pub(super) fn run(workspace: &Workspace, mut params: Params) -> Result<Compiled,
             "failures",
             Json::List(failures.map(|name| text(name)).collect()),
         ),
+        ("playtests", Json::List(outcomes)),
         (
             "output",
             text(&tail.map_or(&[][..], |held| held).join("\n")),
         ),
     ]);
-    Ok(Compiled::of(Verb::RunTests, !succeeded, result))
+    let failed = !succeeded || summary.failed > 0;
+    Ok(Compiled::of(Verb::RunTests, failed, result))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Code, Summary, selected, selection, summed};
+    use super::{Code, Summary, playtest, selected, selection, stood, summed};
+
+    #[test]
+    fn a_test_that_declares_a_playtest_is_counted_by_the_playing_alone() {
+        let mark = builder::playtest::MARK;
+        let said = [
+            mark,
+            "{\"test\":\"modules::a::tests::opens\",\"steps\":[]}\n",
+            mark,
+            "{\"test\":\"modules::a::tests::fails\",\"steps\":[]}\n",
+            "test modules::a::tests::fails ... FAILED\n",
+            "test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 filtered out\n",
+        ]
+        .concat();
+        let mut summary = summed(&said);
+        let played = stood(&mut summary, playtest::declared(&said));
+        let played: Vec<&str> = played.iter().map(|held| held.test.as_str()).collect();
+        assert_eq!(played, ["modules::a::tests::opens"]);
+        assert_eq!((summary.passed, summary.failed), (1, 1));
+    }
 
     #[test]
     fn a_test_name_is_matched_anywhere_in_a_module_test() {

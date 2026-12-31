@@ -98,7 +98,16 @@ impl Recorder {
             ),
             Notice::Refused(refusal) => format!("refused {refusal:?}"),
             Notice::DirectCue { phase, params, .. } => {
-                format!("cue {phase:?} {}", tag_name(world, params.tag))
+                let own = params.target.map(|on| world.effect_target(on));
+                format!(
+                    "cue {phase:?} {} on {} at {:?} facing {:?} of {} by its target {}",
+                    tag_name(world, params.tag),
+                    self.role(params.target),
+                    params.location,
+                    params.normal,
+                    params.magnitude,
+                    params.instigator == own
+                )
             }
             Notice::Cue { phase, tag, .. } => {
                 format!("effect cue {phase:?} {}", tag_name(world, *tag))

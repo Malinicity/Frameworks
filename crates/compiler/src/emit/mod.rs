@@ -68,7 +68,7 @@ use names::Names;
 use writer::Writer;
 
 /// The files every generated crate has.
-pub const SOURCES: [&str; 31] = [
+pub const SOURCES: [&str; 32] = [
     "Cargo.toml",
     "src/classes.rs",
     "src/collections.rs",
@@ -82,6 +82,7 @@ pub const SOURCES: [&str; 31] = [
     "src/network.rs",
     "src/numbers.rs",
     "src/ongoing.rs",
+    "src/pictures.rs",
     "src/plan.rs",
     "src/refs.rs",
     "src/saves.rs",

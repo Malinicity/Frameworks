@@ -2,6 +2,7 @@
 //! read as data and changed only where a name of the library changed.
 
 mod adopt;
+mod display;
 mod files;
 mod import;
 mod import_defaults;
@@ -23,6 +24,7 @@ mod write;
 pub use adopt::{
     AdoptError, AdoptionReport, Autoload, DeclaredVersion, Layer, Problem, ScriptLink, ScriptUse,
 };
+pub use display::{display_settings, with_display};
 pub use files::{IGNORED, is_skipped, project_files};
 pub(crate) use import::unimported;
 pub use import::{import, import_due, import_mark, never_imported};

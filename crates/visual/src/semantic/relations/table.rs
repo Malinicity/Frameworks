@@ -66,7 +66,7 @@ const ROW_EFFECT: Link = row(
 .needed();
 const MOVED: &str = "A moved row leads to a name that the content does not have.";
 
-pub const RELATIONS: [Relation; 49] = [
+pub const RELATIONS: [Relation; 50] = [
     one(
         "Quest",
         "Reward",
@@ -154,6 +154,14 @@ pub const RELATIONS: [Relation; 49] = [
         row(
             "Tag",
             "An effect takes its duration from a tag that is not in the table of tags.",
+        ),
+    ),
+    one(
+        "Effect",
+        "PeriodCaller",
+        row(
+            "Tag",
+            "An effect takes its period from a tag that is not in the table of tags.",
         ),
     ),
     one("Reward", "Take", REWARD_ITEM),

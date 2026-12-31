@@ -3,6 +3,7 @@
 //! started here is the only one ended here.
 
 use super::clock::Clock;
+use super::pictures;
 use super::printout::{self, Printout};
 use super::project;
 use super::sites::Sites;
@@ -59,7 +60,43 @@ pub(crate) struct Plan {
     pub(crate) scene: Option<String>,
     /// The argument of the actions the game is driven with.
     pub(crate) input: Option<String>,
+    /// Where the game writes the pictures `input` asks for. The engine then
+    /// draws, into a window that is on no screen.
+    pub(crate) pictures: Option<PathBuf>,
+    /// Where the game keeps `user://` instead of the player's own folder.
+    pub(crate) user_data: Option<PathBuf>,
+    /// Whether every watched line is kept: what is judged and not answered
+    /// has no room to fit in.
+    pub(crate) all_watched: bool,
 }
+
+/// A user data folder for one run alone: empty when it is made and removed when
+/// it is dropped.
+pub(crate) struct UserData(PathBuf);
+
+impl UserData {
+    pub(crate) fn new() -> std::io::Result<Self> {
+        let named = ["frameworks-user-data-", &storage::nonce().to_string()].concat();
+        let dir = std::env::temp_dir().join(named);
+        std::fs::create_dir(&dir)?;
+        Ok(Self(dir))
+    }
+
+    pub(crate) fn dir(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for UserData {
+    fn drop(&mut self) {
+        // What cannot be removed stays among the temporary files.
+        drop(std::fs::remove_dir_all(&self.0));
+    }
+}
+
+/// What the engine finds the user data folder by: the first on Windows, the
+/// second on Linux.
+const DATA_HOMES: [&str; 2] = ["APPDATA", "XDG_DATA_HOME"];
 
 /// One time the game stopped.
 pub(crate) struct Moment {
@@ -96,6 +133,8 @@ pub(crate) struct Played {
 pub(crate) struct Ready {
     launch: Launch,
     sites: Sites,
+    /// Whether a run that asks for no picture draws nothing.
+    headless: bool,
     /// Whether the game says when it shows its first frame: a Debug build does.
     framed: bool,
     /// Holds the installed library for as long as the game may run.
@@ -138,12 +177,10 @@ pub(crate) fn ready(
     let symbols =
         symbols.ok_or_else(|| Failed::Start(String::from("The library has no folder")))?;
     let log = ["engine-api-", &storage::nonce().to_string(), ".log"].concat();
-    let mut arguments = vec!["--path".into(), dir.as_os_str().to_owned()];
-    // No window is opened by a test.
-    if headless || cfg!(test) {
-        arguments.push("--headless".into());
-    }
+    let arguments = vec!["--path".into(), dir.as_os_str().to_owned()];
     Ok(Ready {
+        // No window is opened by a test.
+        headless: headless || cfg!(test),
         launch: Launch {
             program: making.engine.clone(),
             arguments,
@@ -194,10 +231,16 @@ impl Ready {
             });
         }
         let arguments = &mut self.launch.arguments;
+        match plan.pictures {
+            Some(_) => arguments.extend(pictures::engine()),
+            None if self.headless => arguments.push("--headless".into()),
+            None => {}
+        }
         arguments.extend(plan.scene.iter().map(Into::into));
         if self.framed {
             arguments.extend(["--".into(), compiler::CLOCK_ARGUMENT.into()]);
             arguments.extend(plan.input.iter().map(Into::into));
+            arguments.extend(plan.pictures.as_deref().map(pictures::argument));
         }
         let clock = Clock::new(limit, self.framed);
         let done = AtomicBool::new(false);
@@ -218,7 +261,12 @@ impl Ready {
             driven
         });
         // The session is gone by now, and its game with it.
-        let log = printout::read(&self.launch.log, plan.lines);
+        let watches = if plan.all_watched {
+            usize::MAX
+        } else {
+            printout::WATCHES
+        };
+        let log = printout::read(&self.launch.log, plan.lines, watches);
         // A log that cannot be removed stays in the folder of the editor.
         drop(std::fs::remove_file(&self.launch.log));
         let (ending, moments) = driven.map_err(|error| Failed::Start(error.to_string()))?;
@@ -236,7 +284,10 @@ impl Ready {
         groups: &[(Target, super::sites::Group)],
         clock: &Clock,
     ) -> Result<(Ending, Vec<Moment>), debugger::Error> {
-        let mut session = Session::launch(&self.launch)?;
+        let data = plan.user_data.as_deref();
+        let homes = data.map(|dir| DATA_HOMES.map(|name| (name, dir)));
+        let mut session =
+            Session::launch_in(&self.launch, homes.as_ref().map_or(&[], |held| held))?;
         // The place in the plan of each breakpoint of the session.
         let mut placed = Vec::new();
         for (target, group) in groups {
@@ -306,5 +357,21 @@ impl Point {
     fn is(&self, target: Target) -> bool {
         matches!(target, Target::Node { document, graph, node }
             if document == self.document && graph == self.graph && node.number() == self.node)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UserData;
+
+    #[test]
+    fn a_user_data_folder_is_empty_when_made_and_goes_when_dropped() -> std::io::Result<()> {
+        let data = UserData::new()?;
+        let dir = data.dir().to_path_buf();
+        assert!(std::fs::read_dir(&dir)?.next().is_none());
+        std::fs::write(dir.join("save"), "")?;
+        drop(data);
+        assert!(!dir.exists());
+        Ok(())
     }
 }

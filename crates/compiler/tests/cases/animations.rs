@@ -13,6 +13,8 @@ use visual::semantic::{
 
 #[path = "animation_clock.rs"]
 mod clock;
+#[path = "animation_optional.rs"]
+mod optional;
 #[path = "animation_speed.rs"]
 mod speed;
 
@@ -263,10 +265,17 @@ fn blend_spaces_layers_and_root_motion_are_nodes_of_the_engine_tree() -> Outcome
         clip: "walk".into(),
         x: Float::ONE,
         y: Float::ZERO,
+        bound: [None; 2],
+    };
+    // One the instance places by its own variable.
+    let own = BlendPoint {
+        x: Float::ZERO,
+        bound: [Some(speed), None],
+        ..point.clone()
     };
     let space = AnimationMotion::Space(BlendSpace::new(
         BlendAxes::One(Some(speed)),
-        Vec::from([point]),
+        Vec::from([point, own]),
     ));
     let what = AnimationEdit::SetMotion {
         part: held.walk,
@@ -324,7 +333,9 @@ fn blend_spaces_layers_and_root_motion_are_nodes_of_the_engine_tree() -> Outcome
     let weight = ["parameters/blend", &layer.0.to_string(), "/blend_amount"].concat();
     for wanted in [
         "godot::classes::AnimationNodeBlendSpace1D::new_gd()",
-        "add_blend_point(&point, 1.0_f64 as f32)",
+        // Named, so that the engine does not warn of one without.
+        "add_blend_point_ex(&point, 1.0_f64 as f32).name(\"",
+        "add_blend_point_ex(&point, { let held = this.bind(); ",
         "godot::classes::AnimationNodeBlendTree::new_gd()",
         "godot::classes::AnimationNodeBlend2::new_gd()",
         "set_filter_path(\"Model:Spine\", true)",
@@ -477,6 +488,7 @@ fn smoothing_sync_and_branch_filters_are_calls_of_the_engine() -> Outcome {
         clip: clip.into(),
         x,
         y,
+        bound: [None; 2],
     };
     let (zero, one) = (Float::ZERO, Float::ONE);
     let smoothing = Float::new(0.25).ok_or("not finite")?;

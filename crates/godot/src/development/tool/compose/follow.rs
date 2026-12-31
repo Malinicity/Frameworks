@@ -205,6 +205,62 @@ pub(super) fn trees(
     Ok(())
 }
 
+/// Refuse to take a clip out of a player while something of the scene names it: its autoplay,
+/// another clip's next, a blend time, a tree that reads it or a track that plays it.
+pub(super) fn unused(
+    scene: &Scene,
+    (player, mixer): (&Gd<Node>, &Gd<AnimationMixer>),
+    at: &str,
+    clip: &str,
+) -> Result<(), Stop> {
+    if let Ok(held) = mixer.clone().try_cast::<AnimationPlayer>() {
+        if held.get_autoplay() == clip {
+            return Err(referenced(at, "autoplay", clip));
+        }
+        for name in held.get_animation_list().as_slice() {
+            let name = name.to_string();
+            if name != clip && held.animation_get_next(name.as_str()) == clip {
+                return Err(referenced(at, &["next/", &name].concat(), clip));
+            }
+        }
+        let blends = player.get("blend_times").try_to::<VarArray>().ok();
+        if blends.is_some_and(|held| held.iter_shared().any(|item| item.to_string() == clip)) {
+            return Err(referenced(at, "blend_times", clip));
+        }
+    }
+    for node in nodes(scene) {
+        let Ok(mixer) = node.clone().try_cast::<AnimationMixer>() else {
+            continue;
+        };
+        let place = scene.root.get_path_to(&node).to_string();
+        if let Some(path) = anim_player(&node) {
+            let root = node.get("tree_root").try_to::<Gd<Resource>>().ok();
+            let reads = node.get_node_or_null(&path).as_ref() == Some(player);
+            let plays = root.filter(|_| reads).map(|root| named(&root, clip, None));
+            if plays.is_some_and(|found| found != Ok(false)) {
+                return Err(referenced(&place, "tree_root", clip));
+            }
+            continue;
+        }
+        let Some(base) = mixer.get_node_or_null(&mixer.get_root_node()) else {
+            continue;
+        };
+        for library in mixer.get_animation_library_list().iter_shared() {
+            let Some(library) = mixer.get_animation_library(&library) else {
+                continue;
+            };
+            for name in library.get_animation_list().iter_shared() {
+                let held = library.get_animation(&name);
+                if held.is_some_and(|held| !playing(&base, &held, player, clip).is_empty()) {
+                    let property = ["clip ", &name.to_string()].concat();
+                    return Err(referenced(&place, &property, clip));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The keys of `clip` that play the old name on the player, by track and place.
 fn playing(
     base: &Gd<Node>,

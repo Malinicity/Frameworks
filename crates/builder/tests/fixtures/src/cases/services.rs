@@ -307,7 +307,7 @@ pub(super) fn services(host: &mut Gd<Node>) -> Box<dyn Scenario> {
                     ask(
                         &flyer,
                         "slide3",
-                        &[Vector3::new(0.0, 60.0, 0.0).to_variant()],
+                        &[Vector3::new(0.0, 60.0, 0.0).to_variant(), real(0.0)],
                     ),
                     text(" "),
                     get(&flyer, "position"),

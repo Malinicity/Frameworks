@@ -5,6 +5,7 @@
 //! one crate, one registration and one world. The folder is its author's. It is
 //! only read here; generation and cleanup never write or remove anything in it.
 
+pub mod playtest;
 mod scan;
 #[cfg(test)]
 mod tests;
@@ -212,6 +213,12 @@ impl Handwritten {
             ]);
         }
         out.push_str("}\n");
+        // What their playtests are written with: the exported game is no test build.
+        out.extend([
+            "\n#[cfg(test)]\npub mod playtest {\n",
+            include_str!("modules/playtest.rs"),
+            "}\n",
+        ]);
         Ok(out)
     }
 

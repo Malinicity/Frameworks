@@ -3,6 +3,7 @@
 //! every one of them was done. Nothing of the project runs.
 
 mod batch;
+mod controls;
 mod declare;
 mod exported;
 mod graphs;
@@ -12,6 +13,7 @@ mod nodes;
 mod reach;
 mod report;
 mod restore;
+mod rows;
 mod set;
 mod signature;
 mod symbols;
@@ -203,6 +205,8 @@ struct Prepared {
     renamed: Vec<Vec<Renamed>>,
     /// Whether the document was given whole.
     restored: bool,
+    /// The edits that take these back, when each of them has a short one.
+    inverse: Option<Vec<Json>>,
 }
 
 /// Do every edit of `order` on its document at the revision it expects.
@@ -235,6 +239,7 @@ fn prepare(workspace: &Workspace, order: Order, confirmed: bool) -> Result<Prepa
     let bytes = written_text(workspace, &after)?;
     let steps = report::steps(&batch.made, batch.impact);
     let (renamed, restored) = (batch.renamed, batch.restored);
+    let inverse = (!batch.whole).then(|| batch.inverse.into_iter().rev().collect());
     let held = batch.held;
     Ok(Prepared {
         path,
@@ -247,6 +252,7 @@ fn prepare(workspace: &Workspace, order: Order, confirmed: bool) -> Result<Prepa
         names,
         renamed,
         restored,
+        inverse,
     })
 }
 
@@ -266,25 +272,24 @@ impl Prepared {
         Ok(report)
     }
 
-    /// The receipt, of the revision that was written when it was.
-    fn receipt(
-        self,
-        workspace: &Workspace,
-        mut report: Vec<(String, Json)>,
-        written: Option<Base>,
-    ) -> Edited {
-        let mut revision = self.stamp.revision;
-        if let Some(base) = written {
-            revision = Revision(base);
-            let undo = report::undo(workspace, &self.stamp.path, revision, &self.before);
-            report.push((String::from("undo"), undo));
+    /// The request that takes this document alone back, over the revision
+    /// written.
+    fn undo(&self, workspace: &Workspace, written: Base) -> Json {
+        let (path, revision) = (&self.stamp.path, Revision(written));
+        match &self.inverse {
+            Some(edits) => report::undo_by(workspace, path, revision, edits.clone()),
+            None => report::undo(workspace, path, revision, &self.before),
         }
+    }
+
+    /// The receipt, of the revision that was written when it was.
+    fn receipt(self, report: Vec<(String, Json)>, written: Option<Base>) -> Edited {
         Edited {
             verb: Verb::EditDocument,
             path: self.stamp.path,
             id: self.stamp.id,
             previous: Some(self.stamp.revision),
-            revision: Some(revision),
+            revision: Some(written.map_or(self.stamp.revision, Revision)),
             written: written.is_some(),
             report,
         }
@@ -299,6 +304,8 @@ pub(crate) fn edit(workspace: &Workspace, mut params: Params) -> Result<Edited, 
     let confirmed = params.flag("confirm")? == Some(true);
     let upgrade = params.flag("upgrade")? == Some(true);
     let follows = reach::stated(&mut params)?;
+    // It is as long as the document, so a caller may leave it out.
+    let takes_back = params.flag("undo")? != Some(false);
     params.end()?;
     // A dry run tells what would be taken away instead of asking first.
     let mut held = Vec::from([prepare(workspace, order, confirmed || dry_run)?]);
@@ -326,30 +333,24 @@ pub(crate) fn edit(workspace: &Workspace, mut params: Params) -> Result<Edited, 
     if let Some(first) = reports.first_mut() {
         first.extend(warning);
     }
-    let undo = (held.len() > 1 && written.len() == held.len())
-        .then(|| report::undo_set(workspace, &held, &written));
+    // Documents written together are taken back together, by one request.
+    let undo = match held.as_slice() {
+        _ if !takes_back || written.len() != held.len() => None,
+        [one] => written.first().map(|base| one.undo(workspace, *base)),
+        several => Some(report::undo_set(workspace, several, &written)),
+    };
     let mut written = written.into_iter();
     let receipts = held.into_iter().zip(reports);
-    let mut receipts = receipts.map(|(one, report)| {
-        let base = written.next();
-        one.receipt(workspace, report, base)
-    });
+    let mut receipts = receipts.map(|(one, report)| one.receipt(report, written.next()));
     let none = || Refusal::new(Code::EditRefused, "There are no edits");
     let mut first = receipts.next().ok_or_else(none)?;
-    let followed: Vec<Json> = receipts
-        .map(|mut other| {
-            // They are taken back together, by the undo of the first.
-            other.report.retain(|(name, _)| name != "undo");
-            other.json()
-        })
-        .collect();
+    let followed: Vec<Json> = receipts.map(|other| other.json()).collect();
     if !followed.is_empty() {
         first
             .report
             .push((String::from("followed"), Json::List(followed)));
     }
     if let Some(undo) = undo {
-        first.report.retain(|(name, _)| name != "undo");
         first.report.push((String::from("undo"), undo));
     }
     Ok(first)

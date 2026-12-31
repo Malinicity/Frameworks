@@ -3,8 +3,8 @@
 
 use crate::slash::PRESSED;
 use crate::slash::{
-    BLOW, BRACED, CANCELLED, COUNTED, ENDED, GRANTED, LEVELLED, READ, REMOVED, STRUCK, TAPPED,
-    UNBRACED,
+    BLOW, BRACED, CANCELLED, COUNTED, ENDED, GRANTED, LEVELLED, READ, REMOVED, ROWED, STRUCK,
+    TAPPED, UNBRACED,
 };
 use crate::support::{Fixture, Made, Outcome};
 use crate::tables::seconds;
@@ -42,7 +42,9 @@ pub const SAID: &[&str] = &[
     CANCELLED,
     "nothing waits after a cancel",
     TAPPED,
+    ROWED,
     TAPPED,
+    ROWED,
     GRANTED,
     PRESSED,
     BRACED,

@@ -46,6 +46,14 @@ impl WidgetNode {
         if !self.handlers.keys().all(|held| self.class.emits(*held)) {
             return Err(WidgetError::Signal);
         }
+        if self.text_align.is_some() && !self.class.aligns_text()
+            || self.text_valign.is_some() && !self.class.valigns_text()
+        {
+            return Err(WidgetError::Alignment);
+        }
+        if self.follow.is_some() && self.parent.is_some() {
+            return Err(WidgetError::Follow);
+        }
         if self.toggle && self.class != WidgetClass::Button {
             return Err(WidgetError::Toggle);
         }

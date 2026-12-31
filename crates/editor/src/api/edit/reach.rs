@@ -234,6 +234,7 @@ pub(super) fn reach(workspace: &Workspace, given: &mut Vec<Prepared>) -> Result<
             steps: report::steps(&[], Impact::default()),
             renamed: Vec::new(),
             restored: false,
+            inverse: None,
         });
     }
     Ok(())

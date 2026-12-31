@@ -39,6 +39,9 @@ pub struct Impact {
     pub overrides: usize,
     /// Variables, ports and fields left with a type that is no longer declared.
     pub types: usize,
+    /// Rows of tables that held values and are left with none. Each of them is
+    /// counted among `values` too.
+    pub emptied: usize,
 }
 
 /// A value of a table that a change takes away.

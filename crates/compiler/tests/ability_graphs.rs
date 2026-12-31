@@ -13,7 +13,9 @@ use compiler::{Generated, Input, compile};
 use slash::Body;
 use support::{Fixture, Made, Outcome};
 use visual::authoring::Authoring;
-use visual::graph::{AbilityEvent, AbilityNode, DataType, Float, Flow, Kind, Literal, Pin};
+use visual::graph::{
+    AbilityEvent, AbilityNode, Builtin, DataType, Float, Flow, Kind, Literal, Parts, Pin,
+};
 
 fn written<'g>(generated: &'g Generated, path: &str) -> Made<&'g str> {
     let found = generated.files.iter().find(|file| file.path == path);
@@ -32,6 +34,9 @@ fn an_ability_graph_is_a_type_of_the_core_that_its_row_names() -> Outcome {
     slash::guard(&mut fixture)?;
     slash::tap(&mut fixture)?;
     let authoring = slash::tables(&fixture.authoring, "Slash", &["Guard", "Tap"])?;
+    // An editor that does not know the node of the owner's row refuses the document.
+    let document = authoring.snapshot().map_err(|error| error.message())?;
+    assert_eq!(document.schema(), 28);
     let generated = built(&authoring)??;
     let classes = written(&generated, "src/classes.rs")?;
     assert!(classes.contains("impl crate::abilities::Graph for Slash"));
@@ -242,6 +247,35 @@ fn a_name_no_table_has_is_refused_at_every_pin_that_takes_one() -> Outcome {
         };
         assert!(said.contains(why), "{why}: {said}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_cue_node_passes_where_it_happens_how_much_and_who_caused_it() -> Outcome {
+    let cue = || Literal::Text("Cue.Guard".into());
+    let no = Literal::Boolean(false);
+    let spot = |parts: [f64; 3]| {
+        let parts = parts.into_iter().filter_map(Float::new).collect();
+        Literal::Builtin(Builtin::Vector3, Parts::Reals(parts))
+    };
+    let much = Float::new(4.5).map(Literal::Float);
+    let much = much.ok_or("not a finite number")?;
+    let call = |names: &[Literal]| -> Made<String> {
+        let generated = one_node(AbilityNode::Cue, names)??;
+        let functions = written(&generated, "src/functions.rs")?;
+        let line = functions.lines().find(|line| line.contains("::cue("));
+        let line = line.ok_or("no cue")?;
+        let from = line.find("::cue(").ok_or("no cue")?;
+        Ok(line.get(from..).ok_or("no cue")?.to_string())
+    };
+    // A pin left alone passes nothing, as in a graph saved before it was there.
+    let bare = call(&[cue()])?;
+    assert_eq!(bare.matches("false.then_some(").count(), 3, "{bare}");
+    let up = spot([0.0, 1.0, 0.0]);
+    let at = spot([1.0, 2.0, 3.0]);
+    let told = call(&[cue(), no.clone(), at, up, much, no])?;
+    assert_eq!(told.matches("true.then_some(").count(), 3, "{told}");
+    assert!(told.contains(&4.5_f64.to_bits().to_string()), "{told}");
     Ok(())
 }
 

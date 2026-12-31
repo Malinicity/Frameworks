@@ -167,7 +167,7 @@ impl Tree {
         })
     }
 
-    /// A node an edit only reads from or moves: one listed, or one that may be inside an
+    /// A node an edit only reads from, moves or overrides: one listed, or one that may be inside an
     /// instanced or inherited scene, which is not listed and which the engine finds or refuses.
     fn read(&self, path: &str) -> Result<(), Refusal> {
         let mut above = Some(0);
@@ -382,15 +382,22 @@ impl Tree {
                 Ok(node.clone())
             }
             SceneEdit::ClearInheritance => self.clear_inheritance(),
+            SceneEdit::RenameAnimation { node, .. }
+            | SceneEdit::RemoveAnimation { node, .. }
+            | SceneEdit::CreateCollision { node, .. }
+            | SceneEdit::CreateRagdoll { node, .. } => {
+                self.written(node)?;
+                Ok(node.clone())
+            }
+            // Properties are overridden inside an instance too, as `compose_scene` does.
             SceneEdit::Transform2D { node, .. }
             | SceneEdit::Transform3D { node, .. }
             | SceneEdit::Set { node, .. }
             | SceneEdit::Reset { node, .. }
             | SceneEdit::MakeUnique { node, .. }
-            | SceneEdit::RenameAnimation { node, .. }
             | SceneEdit::Cells { node, .. }
             | SceneEdit::BakeNavigation { node, .. } => {
-                self.written(node)?;
+                self.read(node)?;
                 if let SceneEdit::Set {
                     value: PropertyValue::Node(target),
                     ..

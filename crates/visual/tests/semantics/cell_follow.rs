@@ -117,6 +117,41 @@ fn said(fixture: &Fixture, radius: &str, pause: &str) -> Made<(usize, usize)> {
 }
 
 #[test]
+fn a_renamed_row_table_or_column_is_followed_by_the_inputs_that_write_the_cell() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let held = ranges(&mut fixture)?;
+    let function = fixture.declare(&Refactor::CreateFunction)?;
+    fixture.plan_commit(&Refactor::SetSignature {
+        id: function,
+        inputs: Vec::from([number("TargetCell_Ranges__Melee__radius")]),
+        outputs: Vec::new(),
+    })?;
+    fixture.plan_commit(&Refactor::RenameRow {
+        table: held.table,
+        row: 0,
+        name: "Close".into(),
+        calculations: Default::default(),
+    })?;
+    fixture.rename(held.table, "Reach")?;
+    let zero = Literal::Float(Default::default());
+    let fields = vec![
+        port(Some(held.radius), "span", zero.clone()),
+        port(Some(held.pause), "pause", zero),
+    ];
+    fixture.plan_commit(&Refactor::SetFields {
+        id: held.of,
+        fields,
+    })?;
+    let now = fixture.authoring.symbols().function(function);
+    let input = now.and_then(|held| held.inputs.first());
+    assert_eq!(
+        input.map(|port| &*port.name),
+        Some("TargetCell_Reach__Close__span")
+    );
+    Ok(())
+}
+
+#[test]
 fn a_renamed_row_table_or_column_is_followed_by_every_cell() -> Outcome {
     let mut fixture = Fixture::new()?;
     let held = ranges(&mut fixture)?;

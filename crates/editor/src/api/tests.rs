@@ -15,6 +15,7 @@ mod borrowed;
 mod catalog;
 mod compile;
 mod dialogs;
+mod display;
 mod exported;
 mod first;
 mod importing;

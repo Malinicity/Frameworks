@@ -73,9 +73,10 @@ pub(super) fn write(
     let shown = class.widget.is_some();
     let (idle, physics) = (ticks(class, Clock::Idle), ticks(class, Clock::Physics));
     let (animated, fed) = (class.machine.is_some(), animations::fed_at(class));
+    let followed = widgets::follow_call(names, class);
     // What needs the instance to be ready, and what needs it at each step.
     let readied = shown || animated;
-    let stepped = steps || idle || fed == Some(Clock::Idle);
+    let stepped = steps || idle || fed == Some(Clock::Idle) || followed.is_some();
     let pressed = physics || fed == Some(Clock::Physics);
     if hooks.is_empty() && !moves && events.is_empty() && !steps && built.is_none() && !readied {
         return Ok(());
@@ -101,6 +102,11 @@ pub(super) fn write(
         // After the construction, which may have made the player.
         if animated {
             w.line(&animations::call(names, class));
+        }
+        if let Some(call) = &followed {
+            // After what moves the actor and the camera in the same frame.
+            w.line("this.clone().set_process_priority(1_000_000);");
+            w.line(call);
         }
         Ok(())
     };
@@ -133,6 +139,9 @@ pub(super) fn write(
         timelines::advance(w, given, class, Clock::Idle)?;
         if fed == Some(Clock::Idle) {
             animations::feed(w, names, class);
+        }
+        if let Some(call) = &followed {
+            w.line(call);
         }
         Ok(())
     };

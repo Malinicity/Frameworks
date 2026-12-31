@@ -111,8 +111,10 @@ impl Coded {
 
     fn cue_on(&self, cx: &mut AbilityCx<'_>, who: EntityId, name: &str) {
         if let Some(id) = tag(cx.world, name) {
-            let at = Some(cx.world.effect_target(who));
-            let params = CueParams::for_target(id, at, Some(cx.entity()), 0.0);
+            let by = Some(cx.world.effect_target(cx.entity()));
+            let mut params = CueParams::for_target(id, by, Some(who), 4.0);
+            params.location = Some([1.0, 2.0, 3.0]);
+            params.normal = Some([0.0, 1.0, 0.0]);
             cx.world.execute_cue(who, params);
         }
     }

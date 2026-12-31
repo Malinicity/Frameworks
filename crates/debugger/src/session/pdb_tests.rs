@@ -183,7 +183,7 @@ fn without_symbols() -> Result<PathBuf, Box<dyn std::error::Error>> {
 fn a_library_whose_symbols_cannot_be_loaded_is_named() -> Outcome {
     let mut launch = debugged(USES)?;
     launch.library = Some(without_symbols()?);
-    let mut session = Session::launch_with(&launch, |_, _| Ok(()))?;
+    let mut session = Session::launch_with(&launch, &[], |_, _| Ok(()))?;
     session.add_breakpoint(at("events.rs", 1))?;
     let why = loop {
         let event = next()?;

@@ -7,7 +7,7 @@ use crate::studio::symbols::Group;
 use visual::authoring::Refactor;
 use visual::catalog::{Availability, Catalog, Owner};
 use visual::graph::{GraphError, SymbolId};
-use visual::semantic::{Holding, NativeSort};
+use visual::semantic::{Held, Holding, NativeSort};
 
 #[test]
 fn a_function_of_a_class_is_renamed_by_its_own_name() -> Outcome {
@@ -107,6 +107,27 @@ fn a_timeline_is_offered_and_made_only_for_a_class_of_nodes() -> Outcome {
     );
     let document = studio.workspace.document().ok_or(GraphError::Unresolved)?;
     assert!(document.authoring().symbols().contents.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_timeline_is_offered_and_made_for_the_widget_in_front() -> Outcome {
+    let mut studio = studio()?;
+    act(&mut studio, Act::Create(NewSymbol::Widget));
+    let widget = selected(&studio)?;
+    let timeline = ("+  New timeline", NewSymbol::Timeline(widget));
+    assert!(studio.offered(Group::Variables).contains(&timeline));
+
+    act(&mut studio, Act::Create(NewSymbol::Timeline(widget)));
+    let made = selected(&studio)?;
+    assert_ne!(made, widget);
+    let owner = studio.content().and_then(|held| match &held.what {
+        Held::Timeline(held) => Some(held.owner),
+        _ => None,
+    });
+    assert_eq!(owner, Some(widget));
+    // With its timeline in front, the widget is still offered another.
+    assert!(studio.offered(Group::Variables).contains(&timeline));
     Ok(())
 }
 

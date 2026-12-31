@@ -2,7 +2,7 @@
 
 use super::{Notice, World, lend};
 use crate::attributes::stack_scaled;
-use crate::effects::{CaptureActor, CapturePolicy, WriteMode};
+use crate::effects::{CaptureActor, CaptureDefinition, CapturePolicy, WriteMode};
 use crate::identity::{AttributeId, EffectHandle, EntityId};
 use crate::magnitudes::{Magnitude, MagnitudeContext};
 use std::rc::Rc;
@@ -15,8 +15,25 @@ pub(super) struct Binding {
     target: EntityId,
     handle: EffectHandle,
     modifier: usize,
-    /// None for a custom calculation, which is told with `invalidate`.
+    /// None for what `invalidate` tells a custom calculation about.
     observed: Option<(EntityId, AttributeId)>,
+}
+
+/// The attribute whose change moves `read`: none for a snapshot, or without the
+/// source it reads.
+fn followed(
+    read: &CaptureDefinition,
+    source: Option<EntityId>,
+    target: EntityId,
+) -> Option<(EntityId, AttributeId)> {
+    if read.policy != CapturePolicy::Live {
+        return None;
+    }
+    let entity = match read.actor {
+        CaptureActor::Source => source?,
+        CaptureActor::Target => target,
+    };
+    Some((entity, read.attribute.attribute))
 }
 
 impl World {
@@ -29,29 +46,37 @@ impl World {
         }
         let spec = Rc::clone(&active.spec);
         for (modifier, authored) in spec.definition.modifiers.iter().enumerate() {
-            let observed = match &authored.magnitude {
-                Magnitude::Custom(_) => None,
-                Magnitude::AttributeBased(based) if based.capture.policy == CapturePolicy::Live => {
-                    let entity = match based.capture.actor {
-                        CaptureActor::Source => spec.source,
-                        CaptureActor::Target => Some(target),
-                    };
-                    match entity {
-                        Some(entity) => Some((entity, based.capture.attribute.attribute)),
-                        None => continue,
-                    }
-                }
-                _ => continue,
-            };
-            let binding = Binding {
+            let binding = |observed| Binding {
                 target,
                 handle,
                 modifier,
                 observed,
             };
-            if !self.bindings.contains(&binding) {
-                self.bindings.push(binding);
+            match &authored.magnitude {
+                Magnitude::Custom(custom) => {
+                    self.bind(binding(None));
+                    let written = (target, authored.attribute.attribute);
+                    for read in custom.calculation.required_captures() {
+                        // Following the attribute it writes would never settle.
+                        let observed = followed(read, spec.source, target);
+                        if let Some(observed) = observed.filter(|held| *held != written) {
+                            self.bind(binding(Some(observed)));
+                        }
+                    }
+                }
+                Magnitude::AttributeBased(based) => {
+                    if let Some(observed) = followed(&based.capture, spec.source, target) {
+                        self.bind(binding(Some(observed)));
+                    }
+                }
+                Magnitude::Scalable(_) | Magnitude::SetByCaller(_) => {}
             }
+        }
+    }
+
+    fn bind(&mut self, binding: Binding) {
+        if !self.bindings.contains(&binding) {
+            self.bindings.push(binding);
         }
     }
 

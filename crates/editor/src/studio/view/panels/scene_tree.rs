@@ -107,9 +107,12 @@ fn fields<'a>(state: &State, at: usize, node: &Node) -> Column<'a, Message> {
             .spacing(6),
         );
     }
-    if node.origin == Origin::Within {
-        return held.push(muted(
-            "This node is written in an instanced scene. Change it by composing that scene.",
+    // Its values are overridden here; its structure is that of the instanced scene.
+    let within = node.origin == Origin::Within;
+    if within {
+        held = held.push(muted(
+            "This node is written in an instanced scene. Its values are overridden here; add, \
+             move or remove nodes by composing that scene.",
         ));
     }
     let bake = match node.class.as_str() {
@@ -122,7 +125,16 @@ fn fields<'a>(state: &State, at: usize, node: &Node) -> Column<'a, Message> {
             .push(heading("Navigation"))
             .push(uniform([action(bake, Some(say(Msg::Bake)))]).fill());
     }
-    held = commands::sections(held, state, node);
+    if !within {
+        held = commands::sections(held, state, node);
+        held = adding(held, state);
+    }
+    placing(held, state, at)
+}
+
+/// A child of the chosen node: a new one or a scene.
+fn adding<'a>(mut held: Column<'a, Message>, state: &State) -> Column<'a, Message> {
+    let typed = &state.typed;
     let instance = state.picking == Some(Pick::Instance);
     held = held
         .push(heading("Add a child"))
@@ -161,6 +173,12 @@ fn fields<'a>(state: &State, at: usize, node: &Node) -> Column<'a, Message> {
             });
         held = held.push(choices(others.collect(), "The project has no other scene"));
     }
+    held
+}
+
+/// Where the chosen node stands.
+fn placing<'a>(mut held: Column<'a, Message>, state: &State, at: usize) -> Column<'a, Message> {
+    let typed = &state.typed;
     let three = state.space() == Space::Three;
     let space_of = |label: &'static str, space: Space, on: bool| {
         let style = if on { theme::selected } else { theme::control };
@@ -306,10 +324,7 @@ impl Studio {
             let hint = text("Choose a scene to see and compose its nodes.").size(12);
             return body.push(container(hint).padding(14)).into();
         };
-        let mut middle = fields(state, at, node);
-        if node.origin != Origin::Within {
-            middle = middle.push(properties(state, blocked.is_none()));
-        }
+        let middle = fields(state, at, node).push(properties(state, blocked.is_none()));
         body.push(row![
             scrollable(self.outline(state, at)).height(Fill).width(Fill),
             scrollable(middle).height(Fill).width(Fill),

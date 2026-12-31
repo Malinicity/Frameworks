@@ -54,7 +54,11 @@ pub(crate) use navigate::{matching, named};
 pub(crate) use project_settings::{Asked as AskedSettings, Kept, change_settings, shown_settings};
 pub(crate) use reference::{offers, sync_catalog};
 pub(crate) use resource_tools::{History as Applied, Replayed};
-pub(crate) use run::{Call, Ending, Failed, Plan, Played, Point, Reading, ready};
+#[cfg(test)]
+pub(crate) use run::WATCHED;
+pub(crate) use run::{
+    Call, Ending, Failed, Plan, Played, Point, Reading, UserData, picture_folder, ready,
+};
 pub(crate) use trust::granted;
 pub(crate) use welcome::new_project;
 

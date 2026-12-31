@@ -3,7 +3,7 @@
 //! lists the uses: what a rename would rewrite is what names it.
 
 use super::across::{calculations, copy};
-use super::{Renaming, renamed};
+use super::{Renaming, renamed, words};
 use crate::authoring::bound_names::{self, Book};
 use crate::authoring::{Authoring, StructureError};
 use crate::document::{DocumentId, Subject as Part, differences};
@@ -105,7 +105,9 @@ impl Names {
         let tables = symbols.contents.iter().filter_map(|content| {
             let table = content.table().filter(|table| table.source.is_here())?;
             let structure = symbols.structure(table.of)?;
-            Some((content.id, structure.name.clone(), table.clone()))
+            let mut table = table.clone();
+            words::keep_asked(structure, &mut table);
+            Some((content.id, structure.name.clone(), table))
         });
         Self {
             document,
@@ -303,6 +305,16 @@ pub fn left_behind(before: &[Names], after: &[&Authoring]) -> Result<Vec<Used>, 
                     name: cell.shown().into(),
                     document,
                     place: content.name.to_string(),
+                });
+            }
+        }
+        for function in &held.symbols().functions {
+            let cells = bound_names::input_cells(function);
+            for cell in cells.filter(|cell| was.reads(cell) && !is.reads(cell)) {
+                found.push(Used {
+                    name: cell.shown().into(),
+                    document,
+                    place: held.name(function.graph).map_or("", |name| name).into(),
                 });
             }
         }

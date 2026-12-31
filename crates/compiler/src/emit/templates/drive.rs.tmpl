@@ -1,19 +1,31 @@
 //! What an unattended run needs of the game, in a Debug build only: the view a
-//! run without a window has, and the actions a run asks for, given to the game
-//! as the engine's own input events.
+//! run without a window has, the actions a run asks for, given to the game as
+//! the engine's own input events, what it asks to see of its controls and
+//! animations, and when it asks for a picture.
 
+use godot::classes::control::MouseFilter;
 use godot::classes::{
-    DisplayServer, Engine, Input, InputEventAction, InputEventMouseMotion, InputMap, Os,
-    ProjectSettings, SceneTree, Time, Window,
+    AnimationNodeStateMachinePlayback, AnimationPlayer, AnimationTree, Control, DisplayServer,
+    Engine, Input, InputEventAction, InputEventMouseButton, InputEventMouseMotion, InputMap, Json,
+    Node, Os, ProjectSettings, SceneTree, Time, Window,
 };
+use godot::global::MouseButton;
 use godot::prelude::*;
 use std::cell::RefCell;
 
 const ARGUMENT: &str = "--frameworks-input=";
 
+/// The start of a line of what was watched, which the run answers apart from
+/// the log.
+const WATCHED: &str = "[watched] ";
+
 enum Act {
     Action(StringName, bool),
     Pointer(Vector2),
+    Button(MouseButton, bool, Vector2),
+    Controls,
+    Player(String),
+    Image(u64),
 }
 
 struct Plan {
@@ -22,6 +34,11 @@ struct Plan {
     /// The time of the game since that frame, and the tick it was counted to.
     passed: u64,
     counted: u64,
+    /// The folder of the pictures of a run that draws into no window.
+    pictures: Option<String>,
+    /// Pictures whose time has come: each is taken once the game has drawn a
+    /// frame with what was given at that time.
+    due: Vec<u64>,
 }
 
 /// The most one frame adds to the time of the run: what the engine itself would
@@ -45,7 +62,7 @@ fn pending(steps: &std::collections::VecDeque<(u64, Act, String)>) {
     }
 }
 
-fn say(parts: &[&str]) {
+pub(crate) fn say(parts: &[&str]) {
     godot::global::print(&[GString::from(parts.concat().as_str()).to_variant()]);
 }
 
@@ -53,25 +70,197 @@ thread_local! {
     static PLAN: RefCell<Option<Plan>> = const { RefCell::new(None) };
 }
 
-/// `at:press:action`, `at:release:action` or `at:pointer:x:y`.
+/// `at:press:action`, `at:release:action`, `at:pointer:x:y`, `at:down:button:x:y`,
+/// `at:up:button:x:y`, `at:controls`, `at:player:path` or `at:image`.
 fn step(said: &str) -> Option<(u64, Act)> {
     let mut parts = said.split(':');
     let at = parts.next()?.parse().ok()?;
     let act = match parts.next()? {
         "press" => Act::Action(parts.next()?.into(), true),
         "release" => Act::Action(parts.next()?.into(), false),
-        "pointer" => {
-            let x = parts.next()?.parse().ok()?;
-            Act::Pointer(Vector2::new(x, parts.next()?.parse().ok()?))
+        "pointer" => Act::Pointer(point(parts)?),
+        way @ ("down" | "up") => {
+            let button = match parts.next()? {
+                "left" => MouseButton::LEFT,
+                "right" => MouseButton::RIGHT,
+                "middle" => MouseButton::MIDDLE,
+                _ => return None,
+            };
+            Act::Button(button, way == "down", point(parts)?)
         }
+        "controls" => Act::Controls,
+        "player" => Act::Player(parts.next()?.to_owned()),
+        "image" => Act::Image(at),
         _ => return None,
     };
     Some((at, act))
 }
 
-fn scene_tree() -> Option<Gd<SceneTree>> {
+fn point<'a>(mut parts: impl Iterator<Item = &'a str>) -> Option<Vector2> {
+    let x = parts.next()?.parse().ok()?;
+    Some(Vector2::new(x, parts.next()?.parse().ok()?))
+}
+
+/// Say to the game that the pointer is at `position`.
+fn moved(position: Vector2) {
+    let mut event = InputEventMouseMotion::new_gd();
+    event.set_position(position);
+    event.set_global_position(position);
+    Input::singleton().parse_input_event(&event);
+}
+
+pub(crate) fn scene_tree() -> Option<Gd<SceneTree>> {
     let held = Engine::singleton().get_main_loop();
     held.and_then(|held| held.try_cast::<SceneTree>().ok())
+}
+
+/// One line of what was watched at `at`, its values already JSON.
+fn watched(at: u64, fields: &[(&str, String)]) {
+    let mut line = format!("{WATCHED}{{\"at\":{at}");
+    for (name, value) in fields {
+        line.push_str(&format!(",\"{name}\":{value}"));
+    }
+    line.push('}');
+    say(&[&line]);
+}
+
+fn quoted(said: &str) -> String {
+    Json::stringify(&GString::from(said).to_variant()).to_string()
+}
+
+/// `from` and every node under it, in the order of the tree.
+fn under(from: Gd<Node>, found: &mut Vec<Gd<Node>>) {
+    found.push(from.clone());
+    for child in from.get_children().iter_shared() {
+        under(child, found);
+    }
+}
+
+fn nodes() -> Vec<Gd<Node>> {
+    let mut found = Vec::new();
+    if let Some(tree) = scene_tree() {
+        under(tree.get_root().upcast(), &mut found);
+    }
+    found
+}
+
+/// Every control: its rectangle in the coordinates of the pointer of `input`,
+/// whether it is seen and what it does with the mouse.
+fn controls(at: u64) {
+    let root = scene_tree().map(|tree| tree.get_root().upcast::<Node>().instance_id());
+    let mut count = 0;
+    for node in nodes() {
+        let Ok(control) = node.try_cast::<Control>() else {
+            continue;
+        };
+        let Some(view) = control.get_viewport() else {
+            continue;
+        };
+        count += 1;
+        let placed = view.get_final_transform() * control.get_global_transform_with_canvas();
+        let size = control.get_size();
+        let corners = [
+            Vector2::ZERO,
+            Vector2::new(size.x, 0.0),
+            Vector2::new(0.0, size.y),
+            size,
+        ]
+        .map(|corner| placed * corner);
+        let (mut low, mut high) = (corners[0], corners[0]);
+        for held in corners {
+            low = Vector2::new(low.x.min(held.x), low.y.min(held.y));
+            high = Vector2::new(high.x.max(held.x), high.y.max(held.y));
+        }
+        let filter = match control.get_mouse_filter() {
+            MouseFilter::STOP => "stop",
+            MouseFilter::PASS => "pass",
+            _ => "ignore",
+        };
+        let rect = format!("[{},{},{},{}]", low.x, low.y, high.x - low.x, high.y - low.y);
+        let mut fields = vec![
+            ("control", quoted(&control.get_path().to_string())),
+            ("class", quoted(&control.get_class().to_string())),
+            ("rect", rect),
+            ("visible", control.is_visible_in_tree().to_string()),
+            ("mouse_filter", quoted(filter)),
+        ];
+        // A control of a view of its own is placed in that view.
+        if Some(view.instance_id()) != root {
+            fields.push(("viewport", quoted(&view.get_path().to_string())));
+        }
+        watched(at, &fields);
+    }
+    watched(at, &[("controls", count.to_string())]);
+}
+
+/// Whether `asked` is the end of `path`, in whole names.
+fn named(path: &str, asked: &str) -> bool {
+    let before = path.strip_suffix(asked);
+    before.is_some_and(|before| before.is_empty() || before.ends_with('/'))
+}
+
+/// The clip of each player `asked` names, or the state of each machine of each
+/// tree it names.
+fn players(at: u64, asked: &str) {
+    let mut found = false;
+    for node in nodes() {
+        let path = node.get_path().to_string();
+        if !named(&path, asked) {
+            continue;
+        }
+        let path = ("player", quoted(&path));
+        match node.try_cast::<AnimationPlayer>() {
+            Ok(player) => {
+                let clip = player.get_current_animation().to_string();
+                let position = match clip.is_empty() {
+                    true => 0.0,
+                    false => player.get_current_animation_position(),
+                };
+                let assigned = player.get_assigned_animation().to_string();
+                watched(
+                    at,
+                    &[
+                        path,
+                        ("clip", quoted(&clip)),
+                        ("assigned", quoted(&assigned)),
+                        ("playing", player.is_playing().to_string()),
+                        ("position", format!("{position:.3}")),
+                    ],
+                );
+                found = true;
+            }
+            Err(node) => {
+                let Ok(tree) = node.try_cast::<AnimationTree>() else {
+                    continue;
+                };
+                let mut states = Vec::new();
+                for held in tree.get_property_list().iter_shared() {
+                    let name = held.get("name").map(|held| held.to::<GString>().to_string());
+                    let Some(name) = name.filter(|name| name.ends_with("playback")) else {
+                        continue;
+                    };
+                    let value = tree.get(name.as_str());
+                    let playback = value.try_to::<Gd<AnimationNodeStateMachinePlayback>>();
+                    let Ok(playback) = playback else {
+                        continue;
+                    };
+                    states.push(format!(
+                        "{{\"of\":{},\"state\":{},\"position\":{:.3}}}",
+                        quoted(&name),
+                        quoted(&playback.get_current_node().to_string()),
+                        playback.get_current_play_position(),
+                    ));
+                }
+                let states = format!("[{}]", states.join(","));
+                let active = tree.is_active().to_string();
+                watched(at, &[path, ("active", active), ("states", states)]);
+                found = true;
+            }
+        }
+    }
+    if !found {
+        watched(at, &[("player", quoted(asked)), ("found", "false".into())]);
+    }
 }
 
 fn fail(why: &str) {
@@ -90,8 +279,17 @@ fn stop(why: &str) {
 /// project's stretch then reads as it does a real one. The root takes the
 /// size of the display when it enters the tree, before any node's `_ready`.
 pub fn start() {
-    let windowless = DisplayServer::singleton().get_name() == "headless";
-    if Engine::singleton().is_editor_hint() || !windowless {
+    if Engine::singleton().is_editor_hint() {
+        return;
+    }
+    // A run for pictures has a window, which is on no screen.
+    if crate::pictures::folder().is_some() {
+        if let Some(tree) = scene_tree() {
+            crate::pictures::keep_inside(&tree);
+        }
+        return;
+    }
+    if DisplayServer::singleton().get_name() != "headless" {
         return;
     }
     let Some(mut root) = scene_tree().map(|tree| tree.get_root()) else {
@@ -159,6 +357,8 @@ fn read() -> Plan {
         steps,
         passed: 0,
         counted: Time::singleton().get_ticks_msec(),
+        pictures: crate::pictures::folder(),
+        due: Vec::new(),
     }
 }
 
@@ -169,6 +369,12 @@ pub fn frame() {
     }
     PLAN.with_borrow_mut(|plan| {
         let plan = plan.get_or_insert_with(read);
+        if let Some(folder) = &plan.pictures {
+            crate::pictures::release_pointer();
+            for at in plan.due.drain(..) {
+                crate::pictures::take(folder, at);
+            }
+        }
         let now = Time::singleton().get_ticks_msec();
         plan.passed += now.saturating_sub(plan.counted).min(longest_frame());
         plan.counted = now;
@@ -180,6 +386,9 @@ pub fn frame() {
             };
             given = true;
             match act {
+                Act::Controls => controls(passed),
+                Act::Player(asked) => players(passed, &asked),
+                Act::Image(at) => plan.due.push(at),
                 Act::Action(action, pressed) => {
                     let mut event = InputEventAction::new_gd();
                     event.set_action(&action);
@@ -195,11 +404,26 @@ pub fn frame() {
                     ]);
                 }
                 Act::Pointer(position) => {
-                    let mut event = InputEventMouseMotion::new_gd();
+                    moved(position);
+                    say(&["[input] ", &passed.to_string(), " ms pointer ", &position.to_string()]);
+                }
+                Act::Button(button, pressed, position) => {
+                    // A mouse is where it clicks: what is under it learns it first.
+                    moved(position);
+                    let mut event = InputEventMouseButton::new_gd();
+                    event.set_button_index(button);
+                    event.set_pressed(pressed);
                     event.set_position(position);
                     event.set_global_position(position);
                     Input::singleton().parse_input_event(&event);
-                    say(&["[input] ", &passed.to_string(), " ms pointer ", &position.to_string()]);
+                    say(&[
+                        "[input] ",
+                        &passed.to_string(),
+                        " ms button pressed=",
+                        &pressed.to_string(),
+                        " ",
+                        &position.to_string(),
+                    ]);
                 }
             }
         }

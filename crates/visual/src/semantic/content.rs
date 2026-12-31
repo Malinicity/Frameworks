@@ -26,10 +26,11 @@ pub use animation::{
 };
 pub use animation::{BlendAxis, BlendSync, Comparison, StateAlias, transition_sources};
 pub use widget::{
-    Area, Areas, ClassSettings, Edges, Extent, Focus, FocusMode, Grip, MAX_GRID_COLUMNS,
+    Area, Areas, ClassSettings, Edges, Extent, Focus, FocusMode, Follow, Grip, MAX_GRID_COLUMNS,
     MAX_WIDGET_DEPTH, MAX_WIDGET_ITEMS, MAX_WIDGET_NODES, Margins, MouseFilter, ScrollBar,
-    SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange, Widget, WidgetClass, WidgetEdit,
-    WidgetError, WidgetFault, WidgetGesture, WidgetNode, WidgetProperty, WidgetSide, WidgetSignal,
+    SizeFlags, Sizing, TextAlign, TextValign, TextureFile, ThemeFile, ValueRange, Widget,
+    WidgetClass, WidgetEdit, WidgetError, WidgetFault, WidgetGesture, WidgetNode, WidgetProperty,
+    WidgetSide, WidgetSignal,
 };
 pub use widget::{ITEM_CELL, ITEM_CELL_HINT};
 

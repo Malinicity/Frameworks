@@ -21,6 +21,7 @@ fn integer_faults(op: Arithmetic, left: i64, right: i64) -> bool {
         Arithmetic::Multiply => left.checked_mul(right).is_none(),
         Arithmetic::Divide => right == 0 || left.checked_div(right).is_none(),
         Arithmetic::Remainder => right == 0,
+        Arithmetic::Minimum | Arithmetic::Maximum => false,
     }
 }
 
@@ -31,6 +32,8 @@ fn float_faults(op: Arithmetic, left: f64, right: f64) -> bool {
         Arithmetic::Multiply => left * right,
         Arithmetic::Divide => left / right,
         Arithmetic::Remainder => left % right,
+        Arithmetic::Minimum => left.min(right),
+        Arithmetic::Maximum => left.max(right),
     };
     let divides = matches!(op, Arithmetic::Divide | Arithmetic::Remainder);
     (divides && right == 0.0) || !value.is_finite()
@@ -105,6 +108,22 @@ impl Builder<'_, '_> {
             self.always_faults(frame, from)?;
         }
         self.assign(Ty::Float, Rvalue::Float(op, left, right), site)
+    }
+
+    /// A value held between two bounds: not below `Min`, then not above `Max`.
+    pub(super) fn clamp(
+        &mut self,
+        frame: FrameId,
+        from: NodeId,
+        site: SiteId,
+    ) -> Result<Atom, Refusal> {
+        let value = self.demand(frame, from, Pin::Value)?;
+        let least = self.demand(frame, from, Pin::Minimum)?;
+        let most = self.demand(frame, from, Pin::Maximum)?;
+        let raised = Rvalue::Float(Arithmetic::Maximum, value, least);
+        let raised = self.assign(Ty::Float, raised, site)?;
+        let held = Rvalue::Float(Arithmetic::Minimum, raised, most);
+        self.assign(Ty::Float, held, site)
     }
 
     /// `Divide or`: the quotient, or the fallback for a zero divisor.

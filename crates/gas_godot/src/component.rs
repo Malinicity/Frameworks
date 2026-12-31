@@ -2,7 +2,7 @@
 //! what the world does with [`AbilitySystemComponent::entity`].
 
 use crate::freeing::{GasFreeGuard, put_off};
-use crate::host::{enter, retire};
+use crate::host::{enter, name_row, retire};
 use crate::relay::Relay;
 use crate::report::report;
 use crate::{GasGrant, GasNotice, actor, library, with_world};
@@ -57,6 +57,11 @@ pub struct AbilitySystemComponent {
     /// Names of sets the game registered; the entity takes its own values.
     #[export]
     attribute_sets: Array<GString>,
+    /// The row of the game's tables that stands for this actor, which an
+    /// ability graph reads with *Owner Row Name*.
+    #[export]
+    #[var(set = set_row_name)]
+    row_name: GString,
     /// Name of the registered rules of how abilities block and require.
     #[export]
     ability_tag_relationships: GString,
@@ -86,6 +91,14 @@ pub type Brought = Box<dyn Fn(&World, &mut Derived) -> bool>;
 
 #[godot_api]
 impl AbilitySystemComponent {
+    #[func]
+    fn set_row_name(&mut self, name: GString) {
+        self.row_name = name;
+        if let Some(entity) = self.entity {
+            name_row(entity, self.row_name.to_string());
+        }
+    }
+
     #[signal]
     pub fn tag_added(tag: StringName);
     #[signal]
@@ -247,6 +260,7 @@ impl AbilitySystemComponent {
             .internal(InternalMode::BACK)
             .done();
         enter(entity, id);
+        name_row(entity, self.row_name.to_string());
         let body = self.base().get_parent().map(|parent| actor(&parent));
         // Handlers reached from here may ask this node for its entity.
         let _guard = self.base_mut();

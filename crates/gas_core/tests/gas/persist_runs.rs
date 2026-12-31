@@ -138,13 +138,21 @@ impl Ability for Channel {
     }
 }
 
-struct Game {
-    rig: Rig,
-    library: Library,
+pub(crate) struct Game {
+    pub(crate) rig: Rig,
+    pub(crate) library: Library,
     trace: Rc<Trace>,
 }
 
-fn game(adjust: impl FnOnce(&mut AbilityDefinition, &Rig)) -> Result<Game, Fail> {
+pub(crate) fn game(adjust: impl FnOnce(&mut AbilityDefinition, &Rig)) -> Result<Game, Fail> {
+    game_named("Aura", adjust)
+}
+
+/// The same game with the effect that grants the ability under another name.
+pub(crate) fn game_named(
+    effect: &str,
+    adjust: impl FnOnce(&mut AbilityDefinition, &Rig),
+) -> Result<Game, Fail> {
     let mut rig = rig()?;
     let mut library = Library::default();
     let attributes = [
@@ -189,7 +197,7 @@ fn game(adjust: impl FnOnce(&mut AbilityDefinition, &Rig)) -> Result<Game, Fail>
         input: None,
         removal: GrantRemoval::CancelAndRemove,
     }])];
-    named(library.effect("Aura", aura))?;
+    named(library.effect(effect, aura))?;
     library.publish(&mut rig.world);
     Ok(Game {
         rig,
@@ -199,13 +207,13 @@ fn game(adjust: impl FnOnce(&mut AbilityDefinition, &Rig)) -> Result<Game, Fail>
 }
 
 impl Game {
-    fn give(&mut self) -> Result<AbilityHandle, Fail> {
+    pub(crate) fn give(&mut self) -> Result<AbilityHandle, Fail> {
         let channel = Rc::clone(self.library.find_ability("Channel").ok_or(Fail::Missing)?);
         let options = GrantOptions::default();
         named(self.rig.world.grant(self.rig.actor, &channel, options))
     }
 
-    fn start(&mut self, handle: AbilityHandle) -> Result<ActivationId, Fail> {
+    pub(crate) fn start(&mut self, handle: AbilityHandle) -> Result<ActivationId, Fail> {
         let mut event = EventData::new(self.rig.tags.marked);
         event.instigator = Some(self.rig.actor);
         event.magnitude = 3.0;
@@ -213,7 +221,7 @@ impl Game {
         named(self.rig.world.try_activate(handle, context))
     }
 
-    fn save(&self, entity: EntityId) -> Result<Vec<u8>, SaveError> {
+    pub(crate) fn save(&self, entity: EntityId) -> Result<Vec<u8>, SaveError> {
         let (catalog, derived) = (self.library.catalog(), Derived::default());
         self.rig.world.save(entity, catalog, &derived)
     }
@@ -225,7 +233,10 @@ impl Game {
         let listening = self.rig.world.listen(other, heard.clone());
         listening.ok_or(Fail::Missing)?;
         let catalog = self.library.catalog();
-        assert_eq!(self.rig.world.restore(other, catalog, saved), Ok(()));
+        assert_eq!(
+            self.rig.world.restore(other, catalog, saved),
+            Ok(Vec::new())
+        );
         Ok((other, heard))
     }
 
@@ -233,7 +244,7 @@ impl Game {
         self.rig.world.abilities(entity).next().ok_or(Fail::Missing)
     }
 
-    fn running(&self, entity: EntityId) -> u32 {
+    pub(crate) fn running(&self, entity: EntityId) -> u32 {
         self.rig
             .world
             .abilities(entity)
@@ -242,7 +253,7 @@ impl Game {
             .sum()
     }
 
-    fn owned(&self, entity: EntityId) -> u32 {
+    pub(crate) fn owned(&self, entity: EntityId) -> u32 {
         let tags = self.rig.world.tags(entity);
         tags.map_or(0, |held| held.count_exact(self.rig.tags.stunned))
     }
@@ -257,7 +268,7 @@ impl Game {
         ours.map(|tick| tick.1).collect()
     }
 
-    fn ends(&self, entity: EntityId) -> Vec<bool> {
+    pub(crate) fn ends(&self, entity: EntityId) -> Vec<bool> {
         let ends = self.trace.ends.borrow();
         let ours = ends.iter().filter(|end| end.0 == entity);
         ours.map(|end| end.1).collect()
@@ -508,7 +519,10 @@ fn a_save_is_refused_until_a_restore_is_over() -> Outcome {
         let listening = game.rig.world.listen(other, meddler.clone());
         listening.ok_or(Fail::Missing)?;
         let catalog = library.catalog();
-        assert_eq!(game.rig.world.restore(other, catalog, &saved), Ok(()));
+        assert_eq!(
+            game.rig.world.restore(other, catalog, &saved),
+            Ok(Vec::new())
+        );
         let told = meddler.told.borrow().clone();
         assert!(told.contains(&Err(SaveError::Restoring)));
         let refused = |one: &Result<(), SaveError>| *one == Err(SaveError::Restoring);
@@ -547,7 +561,10 @@ fn a_passive_granted_after_a_reset_is_judged_at_once() -> Outcome {
         let listening = game.rig.world.listen(other, meddler);
         listening.ok_or(Fail::Missing)?;
         let catalog = library.catalog();
-        assert_eq!(game.rig.world.restore(other, catalog, &saved), Ok(()));
+        assert_eq!(
+            game.rig.world.restore(other, catalog, &saved),
+            Ok(Vec::new())
+        );
         if !during {
             game.rig.world.reset(other).map_err(|_| Fail::Missing)?;
         }

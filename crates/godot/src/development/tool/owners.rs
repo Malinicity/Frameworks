@@ -7,8 +7,8 @@ use super::sets::Set;
 use godot::classes::packed_scene::GenEditState;
 use godot::classes::resource_loader::CacheMode;
 use godot::classes::{
-    FileAccess, Node, Object, PackedScene, PortableCompressedTexture2D, Resource, ResourceLoader,
-    ResourceSaver, ResourceUid,
+    FileAccess, FontFile, Node, Object, PackedScene, PortableCompressedTexture2D, Resource,
+    ResourceLoader, ResourceSaver, ResourceUid,
 };
 use godot::global::{Error, var_to_str};
 use godot::prelude::*;
@@ -68,13 +68,12 @@ impl Said {
             let owner = owner.map_or_else(String::new, |held| place(root, &held));
             self.set(&at, "#owner", owner);
             if node != *root {
+                let instance = node.get_scene_file_path();
                 self.set(&at, "#index", node.get_index().to_string());
-                self.set(&at, "#instance", node.get_scene_file_path().to_string());
-                self.set(
-                    &at,
-                    "#editable",
-                    root.is_editable_instance(&node).to_string(),
-                );
+                self.set(&at, "#instance", instance.to_string());
+                // Only an instance is editable: a node made local keeps the flag and writes none.
+                let editable = !instance.is_empty() && root.is_editable_instance(&node);
+                self.set(&at, "#editable", editable.to_string());
             }
             let groups = node.get_groups();
             let groups: BTreeSet<String> = groups
@@ -90,6 +89,10 @@ impl Said {
     }
 
     fn properties(&mut self, at: &str, object: &Gd<Object>, file: &str) {
+        // The glyphs of a font that holds its bytes are made from them whenever text is
+        // measured, so they are no part of what a file has to say.
+        let font = object.clone().try_cast::<FontFile>();
+        let made = font.is_ok_and(|font| !font.get_data().is_empty());
         for item in object.get_property_list().iter_shared() {
             let usage = item
                 .get("usage")
@@ -101,6 +104,9 @@ impl Said {
             let Some(name) = item.get("name").map(|value| value.stringify().to_string()) else {
                 continue;
             };
+            if made && name.starts_with("cache/") {
+                continue;
+            }
             let value = self.value(&object.get(name.as_str()), [at, "/", &name].concat(), file);
             self.set(at, &name, value);
         }
@@ -277,13 +283,35 @@ fn on_disk(file: &str, scene: bool) -> Result<Said, String> {
     Ok(said)
 }
 
+/// The engine saves what is inside an instance only while the instance is editable. Each one the
+/// file already writes into is made so, or saving would drop what it holds differently there.
+fn keep_overrides(file: &str, root: &Gd<Node>) -> Result<(), String> {
+    let scene = fresh(file)?.try_cast::<PackedScene>().ok();
+    let state = scene
+        .and_then(|held| held.get_state())
+        .ok_or_else(|| ["tool: ", file, " cannot be read again"].concat())?;
+    let written = (0..state.get_node_count()).map(|index| state.get_node_path(index));
+    let connected = 0..state.get_connection_count();
+    let connected = connected.map(|index| state.get_connection_source(index));
+    for path in written.chain(connected) {
+        let mut held = root.get_node_or_null(&path);
+        while let Some(node) = held.filter(|node| node != root) {
+            if let Some(owner) = node.get_owner().filter(|owner| owner != root) {
+                root.clone().set_editable_instance(&owner, true);
+            }
+            held = node.get_parent();
+        }
+    }
+    Ok(())
+}
+
 /// Whether the scene held under `root` says what its file says, so that saving it changes only
-/// what is then changed.
+/// what is then changed. What it writes inside instances is then marked to be saved again.
 pub(super) fn faithful(file: &str, root: &Gd<Node>) -> Result<(), String> {
     let said = Said::of(&Owner::Scene(root.clone()), file);
     match said.differs(&on_disk(file, true)?) {
         Some(what) => Err([file, " is not as the tool holds it: ", &what].concat()),
-        None => Ok(()),
+        None => keep_overrides(file, root),
     }
 }
 
@@ -333,10 +361,13 @@ pub(super) fn resolve(
             .concat());
         }
         let whole = matches!(owner, Owner::Scene(_));
-        if !(whole && changed)
-            && let Some(what) = said.differs(&on_disk(file, whole)?)
-        {
-            return Err([file, " is not as the tool holds it: ", &what].concat());
+        if !(whole && changed) {
+            if let Some(what) = said.differs(&on_disk(file, whole)?) {
+                return Err([file, " is not as the tool holds it: ", &what].concat());
+            }
+            if let Owner::Scene(root) = &owner {
+                keep_overrides(file, root)?;
+            }
         }
         owners.insert(file.clone(), owner);
     }

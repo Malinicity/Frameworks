@@ -8,7 +8,7 @@
 //! connections. The scene it came from and the resource files of the project stay as they are.
 
 use super::super::{instance_as, place};
-use super::act::{placeable, text};
+use super::act::{authored, text};
 use super::{Scene, Stop, refuse};
 use godot::classes::image::Format;
 use godot::classes::packed_scene::GenEditState;
@@ -42,7 +42,7 @@ pub(super) fn imported(file: &str) -> bool {
 
 /// The pixels of a texture as a scene is to hold them: compressed without loss, or as they are
 /// where the graphics card reads them compressed already or a channel has more than eight bits.
-fn pixels(image: &Gd<Image>) -> Option<Gd<Texture2D>> {
+pub(super) fn pixels(image: &Gd<Image>) -> Option<Gd<Texture2D>> {
     let format = image.get_format();
     let eight = [Format::L8, Format::LA8, Format::RGB8, Format::RGBA8].contains(&format);
     if !eight {
@@ -232,19 +232,66 @@ impl<'s> Carried<'s> {
             made.set_name(&texture.get_name());
             return Ok(made.upcast());
         }
-        held.duplicate_resource_ex()
-            .done_or_null()
-            .ok_or_else(|| failed(" cannot be copied"))
+        let copy = held.duplicate_resource_ex().done_or_null();
+        let copy = copy.ok_or_else(|| failed(" cannot be copied"))?;
+        mend(&held.to_variant(), &copy.to_variant(), &mut Vec::new());
+        Ok(copy)
     }
 }
 
-/// What a property gives another one: a resource from inside an imported file can only be
-/// named by the engine's cache, so the scene is given a copy of its own.
+/// The engine's duplicate gives a compressed texture its pixels and then sets
+/// `keep_compressed_buffer`, which drops them: they are given again to each one that was
+/// duplicated in `copy`, of what `from` holds.
+pub(super) fn mend(from: &Variant, copy: &Variant, seen: &mut Vec<InstanceId>) {
+    let item = |held: &Variant, key: &Variant| held.call("get", std::slice::from_ref(key));
+    match from.get_type() {
+        VariantType::ARRAY => {
+            let size = from.call("size", &[]).try_to::<i64>();
+            for index in 0..size.into_iter().sum::<i64>() {
+                let index = index.to_variant();
+                mend(&item(from, &index), &item(copy, &index), seen);
+            }
+        }
+        VariantType::DICTIONARY => {
+            let keys = from.call("keys", &[]);
+            let size = keys.call("size", &[]).try_to::<i64>();
+            for index in 0..size.into_iter().sum::<i64>() {
+                let key = item(&keys, &index.to_variant());
+                mend(&item(from, &key), &item(copy, &key), seen);
+            }
+        }
+        VariantType::OBJECT => {
+            let (Ok(from), Ok(mut copy)) =
+                (from.try_to::<Gd<Resource>>(), copy.try_to::<Gd<Resource>>())
+            else {
+                return;
+            };
+            if from == copy || seen.contains(&from.instance_id()) {
+                return;
+            }
+            seen.push(from.instance_id());
+            if from.is_class("PortableCompressedTexture2D") {
+                // In this order: the first would drop the pixels given before it.
+                for name in ["keep_compressed_buffer", "_data", "size_override"] {
+                    copy.set(name, &from.get(name));
+                }
+                return;
+            }
+            for name in Carried::written(&from.to_variant()) {
+                mend(&from.get(name.as_str()), &copy.get(name.as_str()), seen);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// What a property gives another one. A resource inside another file cannot be named from this
+/// scene, which would be saved with it whole, so the scene is given a copy of its own.
 pub(super) fn kept(scene: &Scene, value: Variant) -> Result<Variant, Stop> {
     let resource = value.try_to::<Gd<Resource>>().ok();
     let inside = resource.filter(|held| {
         let path = held.get_path().to_string();
-        path.contains("::") && imported(&file_of(held))
+        path.contains("::") && file_of(held) != scene.path
     });
     match inside {
         Some(held) => Ok(Carried::into_scene(&scene.path)
@@ -365,7 +412,7 @@ pub(super) fn adopt_connections(node: &Gd<Node>) -> Result<(), Stop> {
 /// `["make_local", node]`.
 pub(super) fn make(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     let at = text(edit, 1)?;
-    let node = placeable(scene, &at)?;
+    let node = authored(scene, &at)?;
     // The base says what this node is, and a scene that inherits it cannot unsay it.
     if scene.inherited.contains(&node.instance_id().to_i64()) {
         return Err(refuse("inherited", "node", &at));
@@ -383,11 +430,14 @@ pub(super) fn make(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     let mut carried = Carried::into_scene(&path);
     let mut all = Vec::new();
     under(&node, &mut all);
-    for child in all {
+    let count = all.len();
+    for (done, child) in all.into_iter().enumerate() {
         // What an instance of a scene of the project holds stays that scene's.
         if child == node || child.get_owner().as_ref() == Some(&scene.root) {
             carried.properties(&child.to_variant())?;
         }
+        let (done, count) = ((done + 1).to_string(), count.to_string());
+        super::progress(&[&at, ": ", &done, " of ", &count, " nodes made local"].concat());
     }
     scene.row(&at, "local", part, String::new());
     Ok(())

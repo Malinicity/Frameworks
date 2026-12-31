@@ -64,6 +64,7 @@ fn reshaped(machine: &Animation, motion: &AnimationMotion, count: usize) -> Anim
                 clip: clip.clone(),
                 x: Float::ZERO,
                 y: Float::ZERO,
+                bound: [None; 2],
             };
             let points = (!clip.is_empty()).then_some(point);
             (first_number(machine, None), Vec::from_iter(points))
@@ -92,6 +93,7 @@ fn reshaped(machine: &Animation, motion: &AnimationMotion, count: usize) -> Anim
             });
             for point in &mut points {
                 point.y = Float::ZERO;
+                point.bound[1] = None;
             }
             BlendAxes::One(x)
         }
@@ -128,7 +130,13 @@ fn free_place(space: &BlendSpace) -> Option<(Float, Float)> {
     let covers = |(x, y): &(Float, Float)| {
         let mut with = space.clone();
         let clip = "".into();
-        with.points.push(BlendPoint { clip, x: *x, y: *y });
+        let bound = [None; 2];
+        with.points.push(BlendPoint {
+            clip,
+            x: *x,
+            y: *y,
+            bound,
+        });
         with.covers()
     };
     let found = near.iter().find(|place| covers(place));
@@ -237,7 +245,10 @@ pub fn changed(
             let space = played(chosen)?.1.space()?;
             let (x, y) = free_place(space)?;
             let clip = "".into();
-            spaced(chosen, |space| space.points.push(BlendPoint { clip, x, y }))?
+            let bound = [None; 2];
+            spaced(chosen, |space| {
+                space.points.push(BlendPoint { clip, x, y, bound })
+            })?
         }
         Msg::RemovePoint(at) => spaced(chosen, |space| {
             let at = usize::from(at);

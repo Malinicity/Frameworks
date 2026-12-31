@@ -168,6 +168,11 @@ fn library(table: &TagTable) -> Option<Library> {
     let mut aura = EffectDefinition::new(DurationPolicy::Infinite);
     aura.cues = vec![cue(crate::cued::HANDLED, CueKind::Persistent)?];
     library.effect("Aura", aura).ok()?;
+    let mut burn = strike();
+    burn.policy = DurationPolicy::Duration;
+    burn.duration = 1.5;
+    burn.period = 1.0;
+    library.effect("Burn", burn).ok()?;
     Some(library)
 }
 

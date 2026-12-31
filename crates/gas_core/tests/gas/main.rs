@@ -10,6 +10,7 @@ mod magnitudes;
 mod net;
 mod observe;
 mod persist;
+mod persist_removed;
 mod persist_runs;
 mod signals;
 mod tag_counts;

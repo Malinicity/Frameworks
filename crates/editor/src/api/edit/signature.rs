@@ -8,6 +8,7 @@ use super::batch::{Batch, Made, missing};
 use super::symbols::literal;
 use builder::Json;
 use visual::authoring::{CaseDraft, PortDraft, Refactor, TunnelDraft};
+use visual::document::same_name;
 use visual::graph::{DataType, Literal, SymbolId};
 use visual::semantic::{Carries, Port, Shape, Symbols};
 
@@ -162,6 +163,37 @@ fn side(proposed: Option<Vec<Proposed>>, held: &[Held]) -> Result<Vec<Settled>, 
     }
 }
 
+/// A port that gives no `symbol` is the held one of its name, unless another of
+/// the request claims that one: what is stored for it stays.
+fn identified(proposed: &mut [Proposed], held: &[Held]) {
+    let mut claimed: Vec<SymbolId> = proposed.iter().filter_map(|port| port.id).collect();
+    for port in proposed.iter_mut().filter(|port| port.id.is_none()) {
+        let Some(name) = &port.name else {
+            continue;
+        };
+        let mut free = held.iter().filter(|held| !claimed.contains(&held.id));
+        if let Some(found) = free.find(|held| same_name(&held.name, name)) {
+            port.id = Some(found.id);
+            claimed.push(found.id);
+        }
+    }
+}
+
+/// Why a structure is not given fields that would empty rows: the new names
+/// are new fields, which a rename without `symbol` does not mean.
+fn emptying(rows: usize) -> Refusal {
+    let rows = rows.to_string();
+    let why = [
+        "This would leave ",
+        &rows,
+        " row(s) of its tables with no value: the fields whose names it does not give go, \
+         and the new names are new fields. A field keeps its values by its name or by its \
+         `symbol`; give `symbol` with the new `name` to rename it, or take the old fields \
+         away and add the new ones in two edits",
+    ];
+    Refusal::new(Code::EditRefused, why.concat())
+}
+
 fn no_execution() -> Refusal {
     let why = "Only a tunnel of a macro carries execution";
     Refusal::new(Code::EditRefused, why)
@@ -221,12 +253,38 @@ impl Batch<'_> {
 
     pub(super) fn set_signature(&mut self, mut params: Params) -> Result<Made, Refusal> {
         let id = self.declared(&mut params)?;
-        let inputs = self.proposals(&mut params, "inputs")?;
-        let outputs = self.proposals(&mut params, "outputs")?;
+        let mut inputs = self.proposals(&mut params, "inputs")?;
+        let mut outputs = self.proposals(&mut params, "outputs")?;
         params.end()?;
         if inputs.is_none() && outputs.is_none() {
             return Err(wrong("inputs", "given, or `outputs`"));
         }
+        self.give_ports(id, &mut inputs, &mut outputs)
+    }
+
+    /// Give the structure `id` the fields its records state: one that has the
+    /// number of a field it holds is that field, as `set_signature` keeps it.
+    pub(super) fn set_fields(&mut self, id: SymbolId, fields: Vec<Port>) -> Result<Made, Refusal> {
+        let symbols = self.held.symbols();
+        let current = symbols.structure(id).ok_or_else(|| missing("structure"))?;
+        let held = |id| current.fields.iter().any(|field| field.id == id);
+        let fields = fields.into_iter().map(|field| Proposed {
+            id: Some(field.id).filter(|id| held(*id)),
+            ty: Some(field.ty()),
+            name: Some(field.name.into()),
+            value: Some(field.default),
+            execution: None,
+        });
+        let mut inputs = Some(fields.collect());
+        self.give_ports(id, &mut inputs, &mut None)
+    }
+
+    fn give_ports(
+        &mut self,
+        id: SymbolId,
+        inputs: &mut Option<Vec<Proposed>>,
+        outputs: &mut Option<Vec<Proposed>>,
+    ) -> Result<Made, Refusal> {
         let (sort, held_in, held_out) = current(self.held.symbols(), id).ok_or_else(|| {
             let why = "That declaration has no ports to edit";
             Refusal::new(Code::EditRefused, why)
@@ -235,6 +293,13 @@ impl Batch<'_> {
             let why = "Only a function or a macro has outputs";
             return Err(Refusal::new(Code::EditRefused, why));
         }
+        for (proposed, held) in [(&mut *inputs, &held_in), (&mut *outputs, &held_out)] {
+            if let Some(proposed) = proposed {
+                identified(proposed, held);
+            }
+        }
+        let (inputs, outputs) = (inputs.take(), outputs.take());
+        let adds = inputs.iter().flatten().any(|port| port.id.is_none());
         let typed =
             |port: &Proposed| port.ty.is_some() || port.value.is_some() || port.execution.is_some();
         if matches!(sort, Sort::Enumeration) && inputs.iter().flatten().any(typed) {
@@ -279,6 +344,13 @@ impl Batch<'_> {
                 outputs: tunnels(side(outputs, &held_out)?),
             },
         };
+        if adds
+            && matches!(refactor, Refactor::SetFields { .. })
+            && let Ok(plan) = self.held.plan(&refactor)
+            && plan.impact().emptied > 0
+        {
+            return Err(emptying(plan.impact().emptied));
+        }
         self.settle(&refactor)?;
         Ok(Made::default())
     }

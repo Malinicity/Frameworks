@@ -36,6 +36,10 @@ impl Catalog {
         self.definitions.contains_key(&id)
     }
 
+    pub(crate) fn name(&self, id: DefinitionId) -> Option<&str> {
+        self.definitions.get(&id).map(|name| &**name)
+    }
+
     /// Name an attribute so that its value travels.
     pub fn attribute(&mut self, name: &str, id: AttributeId) -> Result<(), CatalogError> {
         if name.is_empty() {

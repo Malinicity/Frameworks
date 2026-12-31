@@ -107,6 +107,7 @@ pub(in crate::api) fn edit_set(
     let confirmed = params.flag("confirm")? == Some(true);
     let upgrade = params.flag("upgrade")? == Some(true);
     let follows = reach::stated(&mut params)?;
+    let takes_back = params.flag("undo")? != Some(false);
     params.end()?;
     let mut held = all(workspace, orders, confirmed || dry_run)?;
     let given = held.len();
@@ -125,21 +126,20 @@ pub(in crate::api) fn edit_set(
     let followed = followed.map(|one| text(&one.stamp.path)).collect();
     let undo = written
         .as_deref()
+        .filter(|_| takes_back)
         .map(|bases| report::undo_set(workspace, &held, bases));
     let mut bases = written.iter().flatten().copied();
     let receipts = held.into_iter().zip(reports);
-    let receipts = receipts.map(|(one, report)| {
-        let base = bases.next();
-        one.receipt(workspace, report, base).json()
-    });
-    let result = Vec::from([
+    // The set is taken back by its own undo: no document says one of its own.
+    let receipts = receipts.map(|(one, report)| one.receipt(report, bases.next()).json());
+    let mut result = Vec::from([
         ("documents", Json::List(receipts.collect())),
         ("followed", Json::List(followed)),
         ("written", Json::Bool(!dry_run)),
-        (
-            "undo",
-            Option::into_iter(undo).fold(Json::Null, |_, held| held),
-        ),
     ]);
+    if takes_back {
+        let undo = Option::into_iter(undo).fold(Json::Null, |_, held| held);
+        result.push(("undo", undo));
+    }
     Ok(Compiled::of(Verb::EditDocuments, false, result))
 }

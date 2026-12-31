@@ -21,6 +21,16 @@ impl DocumentData {
         self.any_control(WidgetNode::later)
     }
 
+    /// Whether a control says where it draws its text.
+    pub(super) fn aligns_text(&self) -> bool {
+        self.any_control(|node| node.text_align.is_some() || node.text_valign.is_some())
+    }
+
+    /// Whether a widget follows an actor.
+    pub(super) fn follows_actors(&self) -> bool {
+        self.any_control(|node| node.follow.is_some())
+    }
+
     fn any_control(&self, says: impl Fn(&WidgetNode) -> bool) -> bool {
         let mut held = self.symbols.contents.iter().filter_map(Content::widget);
         held.any(|held| held.nodes.iter().any(&says))

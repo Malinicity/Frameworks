@@ -404,6 +404,8 @@ pub(crate) const fn symbol(op: Arithmetic) -> &'static str {
         Arithmetic::Multiply => "*",
         Arithmetic::Divide => "/",
         Arithmetic::Remainder => "%",
+        Arithmetic::Minimum => "min",
+        Arithmetic::Maximum => "max",
     }
 }
 

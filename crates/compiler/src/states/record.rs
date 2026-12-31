@@ -110,6 +110,17 @@ pub(super) fn hash(tree: &StateTree, identities: &[(u32, Vec<u32>)], named: &Nam
             match task {
                 TreeTask::Wait(seconds) => hash.number(u128::from(seconds.get().to_bits())),
                 TreeTask::WaitFor(cell) => hash.field(cell.shown().as_bytes()),
+                TreeTask::WaitAbout(wait, spread) => {
+                    for held in [wait, spread] {
+                        match held {
+                            visual::semantic::Amount::Fixed(value) => {
+                                hash.number(u128::from(value.get().to_bits()));
+                            }
+                            // No tree is written with a cell that was not read.
+                            _ => hash.field(b"cell"),
+                        }
+                    }
+                }
                 TreeTask::Game(game) => {
                     hash.field(game.name.as_bytes());
                     if !game.values.is_empty() {

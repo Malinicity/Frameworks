@@ -29,6 +29,16 @@ pub(crate) fn say(parts: &[Variant]) {
     godot::global::print(parts);
 }
 
+/// `value` rounded to `places` decimals, at least one of them, as the tests read it.
+pub(crate) fn fixed(value: f32, places: u32) -> String {
+    let unit = 10_u32.pow(places);
+    let scaled = (f64::from(value) * f64::from(unit)).round();
+    let sign = if scaled < 0.0 { "-" } else { "" };
+    let (unit, scaled) = (u64::from(unit), scaled.abs() as u64);
+    let tail = (unit + scaled % unit).to_string();
+    [sign, &(scaled / unit).to_string(), ".", &tail[1..]].concat()
+}
+
 /// Say a label and then the values, as `print("LABEL ", a, " ", b)` does.
 pub(crate) fn tell(label: &str, values: &[Variant]) {
     let mut parts = vec![label.to_variant(), " ".to_variant()];

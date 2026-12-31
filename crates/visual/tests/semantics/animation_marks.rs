@@ -48,6 +48,7 @@ fn space(clips: &[&str]) -> Made<AnimationMotion> {
             clip: (*clip).into(),
             x: float(f64::from(at))?,
             y: Float::ZERO,
+            bound: [None; 2],
         })
     });
     Ok(AnimationMotion::Space(BlendSpace::new(

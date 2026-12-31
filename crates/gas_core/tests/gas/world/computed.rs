@@ -11,7 +11,10 @@ use gas_core::effects::{
     ExecutionCalculation, ExecutionContext, ExecutionOutput, Modifier, ScopedModifier,
 };
 use gas_core::identity::{AttributeId, EntityId};
-use gas_core::magnitudes::{AttributeBased, Calculation, Magnitude, Scalable, SetByCaller, Shape};
+use gas_core::magnitudes::{
+    AttributeBased, Calculation, Custom, Magnitude, MagnitudeCalculation, MagnitudeContext,
+    MagnitudeError, Scalable, SetByCaller, Shape,
+};
 use gas_core::tags::TagQuery;
 use gas_core::world::{EntitySetup, Notice, SetSetup};
 use std::rc::Rc;
@@ -89,6 +92,57 @@ fn a_live_magnitude_of_its_own_attribute_is_refused() -> Outcome {
         ApplicationStatus::EvaluationFailed(refusal)
             if refusal.status == EvaluationStatus::LiveMagnitudeCycle
     ));
+    Ok(())
+}
+
+/// A calculation of a game's own: what it captures, as it is.
+#[derive(Debug)]
+struct Echo([CaptureDefinition; 1]);
+
+impl MagnitudeCalculation for Echo {
+    fn required_captures(&self) -> &[CaptureDefinition] {
+        &self.0
+    }
+
+    fn calculate(&self, context: &MagnitudeContext<'_>) -> Result<f64, MagnitudeError> {
+        context.captured(&self.0[0])
+    }
+}
+
+fn echoing(target: AttributeId, read: AttributeId, policy: CapturePolicy) -> Modifier {
+    Modifier {
+        magnitude: Magnitude::Custom(Custom {
+            calculation: Rc::new(Echo([capture(CaptureActor::Target, read, policy)])),
+            shape: Shape::default(),
+            curve: None,
+        }),
+        ..add(target, 0.0)
+    }
+}
+
+#[test]
+fn a_custom_calculation_follows_what_it_reads_live() -> Outcome {
+    // ATTACK starts at 10 and DEFENSE at 5.
+    let cases = [(CapturePolicy::Live, 25.0), (CapturePolicy::Snapshot, 15.0)];
+    for (policy, expected) in cases {
+        let mut rig = rig()?;
+        rig.hold(infinite(vec![echoing(ATTACK, DEFENSE, policy)]))?;
+        assert_eq!(rig.current(ATTACK)?, 15.0);
+        rig.set_base(DEFENSE, 15.0)?;
+        assert_eq!(rig.current(ATTACK)?, expected);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_custom_calculation_reads_what_its_own_effect_moved() -> Outcome {
+    let mut rig = rig()?;
+    // MANA reads ATTACK, which the modifier before it of the same effect raises.
+    let raised = add(ATTACK, 5.0);
+    let read = echoing(MANA, ATTACK, CapturePolicy::Live);
+    rig.hold(infinite(vec![raised, read]))?;
+    assert_eq!(rig.current(ATTACK)?, 15.0);
+    assert_eq!(rig.current(MANA)?, 65.0);
     Ok(())
 }
 

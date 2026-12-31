@@ -17,7 +17,7 @@ mod stage;
 
 pub use args::CueArgs;
 pub use declared::declare_cues;
-pub use effects::{CueEffectSet, CuePlacement, PlacementMode};
+pub use effects::{CueAttenuation, CueEffectSet, CuePlacement, PlacementMode};
 pub use hooks::HOOKS_NODE;
 pub use library::CueLibrary;
 pub use notify::CueNotify;

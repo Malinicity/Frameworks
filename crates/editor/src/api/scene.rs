@@ -14,8 +14,8 @@ use super::tools::{identity, inside, proposed};
 use crate::storage::Base;
 use crate::studio::{Making, Replayed};
 use builder::{
-    ComposeError, Json, Origin, Profile, Property, PropertyValue, SceneEdit, SceneNode, Scenes,
-    ValueKind,
+    ComposeError, Json, Origin, Profile, Property, PropertyValue, Route, SceneEdit, SceneNode,
+    Scenes, ValueKind, Waypoint,
 };
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -155,18 +155,65 @@ fn failed(workspace: &Workspace, making: &Making, why: String, otherwise: Code) 
     }
 }
 
-/// `inspect_scene`: the nodes of a scene and, with `node`, what its properties hold.
+/// One end of a way: the path of a node, or two or three numbers.
+fn end(params: &mut Params, name: &str) -> Result<Waypoint, Refusal> {
+    let expected = || {
+        wrong(
+            name,
+            "the path of a node, or a list of two or three numbers",
+        )
+    };
+    match params.given(name)? {
+        Json::Text(node) => Ok(Waypoint::Node(node)),
+        Json::List(held) if matches!(held.len(), 2 | 3) => held
+            .iter()
+            .map(|held| scene_edits::decimal(name, held))
+            .collect::<Result<_, _>>()
+            .map(Waypoint::Point),
+        _ => Err(expected()),
+    }
+}
+
+/// The two ends `route` names, when it is given.
+fn ends(params: &mut Params) -> Result<Option<(Waypoint, Waypoint)>, Refusal> {
+    let Some(held) = params.take("route") else {
+        return Ok(None);
+    };
+    let mut held = Params::within("route", held)?;
+    let ends = (end(&mut held, "from")?, end(&mut held, "to")?);
+    held.end()?;
+    Ok(Some(ends))
+}
+
+fn way(found: &Route) -> Json {
+    let number = |held: f64| Json::Number(held.to_string().into_boxed_str());
+    let point = |held: &Vec<f64>| Json::List(held.iter().map(|held| number(*held)).collect());
+    object([
+        ("reaches", Json::Bool(found.reaches)),
+        ("length", number(found.length)),
+        ("from_off", number(found.from_off)),
+        ("to_off", number(found.to_off)),
+        (
+            "points",
+            Json::List(found.points.iter().map(point).collect()),
+        ),
+    ])
+}
+
+/// `inspect_scene`: the nodes of a scene; with `node`, what its properties hold; with `route`,
+/// the way between two places.
 pub(super) fn inspect(workspace: &Workspace, mut params: Params) -> Result<Compiled, Refusal> {
     let scene = params.text("scene")?;
     let wanted = params.optional_text("node")?;
     let window = params.window(workspace.limits().items)?;
     let from: Option<usize> = params.optional("properties_offset")?;
+    let asked = ends(&mut params)?;
     params.end()?;
     if wanted.is_none() && from.is_some() {
         return Err(wrong("properties_offset", "given with node"));
     }
     let named = named(workspace, scene)?;
-    if wanted.is_some() {
+    if wanted.is_some() || asked.is_some() {
         workspace.require(Permission::Execute)?;
     }
     going_on(workspace)?;
@@ -221,6 +268,12 @@ pub(super) fn inspect(workspace: &Workspace, mut params: Params) -> Result<Compi
             ("properties_next", next),
             ("properties", Json::List(page)),
         ]);
+    }
+    if let Some((from, to)) = asked {
+        let making = admitted(workspace, Profile::Debug)?;
+        let found = making.scene_route(&named.scene, (&from, &to), cancel);
+        let found = found.map_err(|error| kept(workspace, &making, error))?;
+        result.push(("route", way(&found)));
     }
     Ok(Compiled::of(Verb::InspectScene, false, result))
 }

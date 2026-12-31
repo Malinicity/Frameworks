@@ -24,6 +24,8 @@ pub struct CueParams {
     pub stack_count: u32,
     /// In the single precision of the engine's vectors.
     pub location: Option<[f32; 3]>,
+    /// The way the surface at `location` faces.
+    pub normal: Option<[f32; 3]>,
     pub effect: Option<EffectHandle>,
 }
 
@@ -46,6 +48,7 @@ impl CueParams {
             target_tags: Vec::new(),
             stack_count: 1,
             location: None,
+            normal: None,
             effect: None,
         }
     }

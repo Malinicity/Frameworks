@@ -27,6 +27,7 @@ fn point(clip: &str, x: f64, y: f64) -> Made<BlendPoint> {
         clip: clip.into(),
         x: Float::new(x).ok_or("not finite")?,
         y: Float::new(y).ok_or("not finite")?,
+        bound: [None; 2],
     })
 }
 

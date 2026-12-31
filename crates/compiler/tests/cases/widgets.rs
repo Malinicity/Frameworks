@@ -6,10 +6,13 @@ use visual::authoring::Refactor;
 use visual::catalog::{Availability, Catalog, Owner};
 use visual::graph::{DataType, Float, Literal, Pin, SymbolId};
 use visual::semantic::{
-    Edges, FocusMode, Holding, MouseFilter, NativeSort, PartId, SizeFlags, Sizing, TextureFile,
-    ThemeFile, ValueRange, WidgetClass, WidgetEdit, WidgetProperty, WidgetSide, WidgetSignal,
+    Edges, FocusMode, Holding, MouseFilter, NativeSort, PartId, SizeFlags, Sizing, TextAlign,
+    TextValign, TextureFile, ThemeFile, ValueRange, WidgetClass, WidgetEdit, WidgetProperty,
+    WidgetSide, WidgetSignal,
 };
 
+#[path = "widget_animations.rs"]
+mod animations;
 #[path = "widget_controls.rs"]
 mod controls;
 #[path = "item_grid.rs"]
@@ -292,6 +295,33 @@ fn clipping_a_tooltip_and_how_input_is_taken_are_given_by_direct_calls() -> Outc
             "set_focus_mode(godot::classes::control::FocusMode::NONE);",
         ],
     );
+    Ok(())
+}
+
+#[test]
+fn text_is_drawn_where_a_control_says() -> Outcome {
+    let mut fixture = Fixture::new(0x99)?;
+    let menu = menu(&mut fixture)?;
+    let title = add(&mut fixture, menu.widget, menu.list, WidgetClass::Label)?;
+    for (node, property) in [
+        (title, WidgetProperty::TextAlign(Some(TextAlign::Center))),
+        (title, WidgetProperty::TextValign(Some(TextValign::Bottom))),
+        (menu.play, WidgetProperty::TextAlign(Some(TextAlign::Right))),
+    ] {
+        set(&mut fixture, menu.widget, node, property)?;
+    }
+    let generated = compiled(&fixture)?;
+    holds(
+        text(&generated, "src/classes.rs")?,
+        &[
+            "set_horizontal_alignment(godot::global::HorizontalAlignment::CENTER);",
+            "set_vertical_alignment(godot::global::VerticalAlignment::BOTTOM);",
+            "set_text_alignment(godot::global::HorizontalAlignment::RIGHT);",
+        ],
+    );
+    // A button has no vertical alignment of its own.
+    let refused = WidgetProperty::TextValign(Some(TextValign::Top));
+    assert!(set(&mut fixture, menu.widget, menu.play, refused).is_err());
     Ok(())
 }
 

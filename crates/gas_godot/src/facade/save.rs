@@ -103,7 +103,16 @@ impl AbilitySystemComponent {
         let bytes = record.to_vec();
         on_entity(self, |world, library, entity| {
             match world.restore(entity, library.catalog(), &bytes) {
-                Ok(()) => true,
+                Ok(skipped) => {
+                    if !skipped.is_empty() {
+                        let list = skipped.join(", ");
+                        warn(&[
+                            "GAS_Core: loaded without what the game no longer has: ",
+                            &list,
+                        ]);
+                    }
+                    true
+                }
                 Err(error) => {
                     warn(&["GAS_Core: not loaded: ", refused(error)]);
                     false

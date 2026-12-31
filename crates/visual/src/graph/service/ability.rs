@@ -45,6 +45,7 @@ pub enum AbilityNode {
     Threshold,
     EffectApplied,
     EffectRemoved,
+    OwnerRow,
 }
 
 /// What kind of thing a node is, which says how its pins run.
@@ -87,9 +88,10 @@ const fn any_or_row_of(table: &'static str) -> Option<Named> {
 
 const TAG: AbilityPart = ("Tag", Carried::Text);
 const TARGET: AbilityPart = ("To Target", Carried::Boolean);
+const PLACE: Carried = Carried::Builtin(crate::graph::Builtin::Vector3);
 
 impl AbilityNode {
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::On(AbilityEvent::Activated),
         Self::On(AbilityEvent::InputPressed),
         Self::On(AbilityEvent::InputReleased),
@@ -118,6 +120,7 @@ impl AbilityNode {
         Self::Threshold,
         Self::EffectApplied,
         Self::EffectRemoved,
+        Self::OwnerRow,
     ];
 
     pub const fn shape(self) -> AbilityShape {
@@ -130,7 +133,7 @@ impl AbilityNode {
             | Self::AddCue
             | Self::RemoveCue
             | Self::Send => AbilityShape::Action,
-            Self::Level | Self::Attribute | Self::HasTag => AbilityShape::Read,
+            Self::Level | Self::Attribute | Self::HasTag | Self::OwnerRow => AbilityShape::Read,
             _ => AbilityShape::Wait,
         }
     }
@@ -147,7 +150,15 @@ impl AbilityNode {
                 ("Second Caller Tag", Carried::Text),
                 ("Second Caller Value", Carried::Float),
             ],
-            Self::Cue => &[TAG, TARGET],
+            // The later pins go last: a saved graph names a pin by its place.
+            Self::Cue => &[
+                TAG,
+                TARGET,
+                ("Location", PLACE),
+                ("Normal", PLACE),
+                ("Magnitude", Carried::Float),
+                ("Target Instigates", Carried::Boolean),
+            ],
             Self::AddCue | Self::RemoveCue => &[TAG],
             Self::Send => &[TAG, ("Magnitude", Carried::Float), TARGET],
             Self::Attribute => &[
@@ -170,6 +181,7 @@ impl AbilityNode {
                 ("Value", Carried::Float),
             ],
             Self::EffectApplied | Self::EffectRemoved => &[("Effect Tag", Carried::Text)],
+            Self::OwnerRow => &[("Of Target", Carried::Boolean)],
             Self::On(_)
             | Self::Commit
             | Self::Level
@@ -220,6 +232,7 @@ impl AbilityNode {
             Self::WaitEvent => &[("Magnitude", Carried::Float)],
             Self::WaitConfirm => &[("Confirmed", Carried::Boolean)],
             Self::AttributeChanged => &[("New Value", Carried::Float)],
+            Self::OwnerRow => &[("Row Name", Carried::Text)],
             _ => &[],
         }
     }
@@ -267,6 +280,7 @@ impl AbilityNode {
             Self::Threshold => "Wait Attribute Threshold",
             Self::EffectApplied => "Wait Effect Applied",
             Self::EffectRemoved => "Wait Effect Removed",
+            Self::OwnerRow => "Owner Row Name",
         }
     }
 
@@ -301,6 +315,7 @@ impl AbilityNode {
             Self::Threshold => "ability-threshold",
             Self::EffectApplied => "ability-effect-applied",
             Self::EffectRemoved => "ability-effect-removed",
+            Self::OwnerRow => "ability-owner-row",
         }
     }
 
@@ -323,7 +338,9 @@ impl AbilityNode {
             Self::Apply => {
                 "Applies an effect of the table of effects, to the owner or to the target of the event. It can bring up to two numbers, each under its own tag: a pair with an empty tag brings nothing."
             }
-            Self::Cue => "Plays a cue once, on the owner or on the target of the event.",
+            Self::Cue => {
+                "Plays a cue once, on the owner or on the target of the event. Location and Normal say where, and the way the surface there faces; left unwired they say nothing. Magnitude says how much. Target Instigates names who caused it: the target of the event when true, the owner when false, and the usual one when unwired."
+            }
             Self::AddCue => {
                 "Starts a cue on the owner that plays until it is removed, or until this run ends."
             }
@@ -355,6 +372,9 @@ impl AbilityNode {
             }
             Self::EffectRemoved => {
                 "Goes on when an effect with the asset tag is removed from the owner; any effect when the tag is empty."
+            }
+            Self::OwnerRow => {
+                "The row of the game's tables that stands for the owner or for the target of the event: the row_name of its ability system component. Empty when none was named."
             }
         }
     }

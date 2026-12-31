@@ -21,7 +21,7 @@ pub(super) const TYPES: [(DataType, &str); 4] = [
 ];
 
 /// Kinds that exist from schema 3 on and carry no reference.
-const TYPED_KINDS: [(Kind, &str); 22] = [
+const TYPED_KINDS: [(Kind, &str); 25] = [
     (Kind::Literal(DataType::Float), "literal-f64"),
     (Kind::Literal(DataType::Integer), "literal-i64"),
     (Kind::Literal(DataType::Boolean), "literal-bool"),
@@ -34,6 +34,9 @@ const TYPED_KINDS: [(Kind, &str); 22] = [
     (Kind::RemainderInteger, "remainder-i64"),
     (Kind::Divide, "divide-f64"),
     (Kind::Remainder, "remainder-f64"),
+    (Kind::Minimum, "min-f64"),
+    (Kind::Maximum, "max-f64"),
+    (Kind::Clamp, "clamp-f64"),
     (Kind::DivideOrInteger, "divide-or-i64"),
     (Kind::DivideOr, "divide-or-f64"),
     (Kind::Truncate, "truncate-f64"),
@@ -353,7 +356,7 @@ pub(super) const KINDS: [(Kind, &str); 16] = [
     (Kind::Macro, "macro"),
 ];
 
-pub(super) const PINS: [(Pin, &str); 35] = [
+pub(super) const PINS: [(Pin, &str); 37] = [
     (Pin::Enter, "enter"),
     (Pin::Next, "next"),
     (Pin::Amount, "amount"),
@@ -375,6 +378,8 @@ pub(super) const PINS: [(Pin, &str); 35] = [
     (Pin::Item, "item"),
     (Pin::Target, "target"),
     (Pin::Fallback, "fallback"),
+    (Pin::Minimum, "minimum"),
+    (Pin::Maximum, "maximum"),
     (Pin::First, "first"),
     (Pin::Last, "last"),
     (Pin::Step, "step"),

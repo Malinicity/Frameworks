@@ -16,7 +16,7 @@ pub(in crate::studio) use capture::Capture;
 pub(crate) use machine::{Asked, Kept, change_settings, shown_settings};
 pub(in crate::studio) use text::main_scene;
 
-use file::{changed, composed, layered, limited, read, unread, unsaved, write};
+use file::{changed, composed, displayed, layered, limited, read, unread, unsaved, write};
 
 use super::assets::NO_PROJECT;
 use super::files::{Action, Dialog};

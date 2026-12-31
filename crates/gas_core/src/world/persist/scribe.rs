@@ -8,6 +8,7 @@ use super::runs::Running;
 use super::save;
 use super::{BODY, DIRECT, GONE, GRANTED, ITSELF, NOBODY, PLANE, SPACE, SaveError, authored};
 use crate::identity::{AbilityHandle, ActivationId, EffectHandle, EntityId};
+use crate::net::Catalog;
 use crate::signals::{Actor, CueParams, EffectContext, EventData, Place, TargetData, TargetHit};
 use crate::tags::TagId;
 use crate::world::World;
@@ -18,6 +19,7 @@ use snapshot::Writer;
 pub(super) struct Scribe<'a> {
     pub world: &'a World,
     pub writer: &'a mut Writer,
+    pub catalog: &'a Catalog,
     pub entity: EntityId,
     pub held: &'a Entity,
     /// The effects and the abilities the record holds, in its order.
@@ -117,6 +119,10 @@ impl Scribe<'_> {
             self.writer.u8(GRANTED);
             self.place(effect)?;
             self.place(at)?;
+            // Which ability it was: the effect may grant others by the time this is read.
+            let held = self.world.ability(handle).ok_or(self.unsaved)?;
+            let id = held.definition.id.ok_or(self.unsaved)?;
+            save::definition(self.writer, self.catalog, id)?;
         }
         Ok(())
     }
@@ -249,6 +255,8 @@ impl Scribe<'_> {
             target_tags,
             stack_count,
             location,
+            // Given only to a cue that is executed, which no save holds.
+            normal: _,
             effect,
         } = params;
         self.name(*tag)?;

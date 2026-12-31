@@ -164,7 +164,7 @@ impl StructureError {
                 "A dialogue or a state tree names a row that would be taken out. Change it there first."
             }
             Self::CellNamed => {
-                "A query or a state tree reads a table, row or column that would be taken out. Change its cell first."
+                "A query, a state tree or an input of a calculation reads a table, row or column that would be taken out. Change what reads it first."
             }
             Self::CellUnsaid => {
                 "A query or a state tree reads this by name, and its cell cannot hold a space, a dot, a quote or @. Use another name, or change the cell first."

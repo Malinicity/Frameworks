@@ -177,7 +177,10 @@ fn a_saved_entity_comes_back_and_goes_on_as_it_was() -> Outcome {
     )?;
     let before = reading(&rig.world, rig.actor)?;
     let other = spawn(&mut rig.world)?;
-    assert_eq!(rig.world.restore(other, library.catalog(), &saved), Ok(()));
+    assert_eq!(
+        rig.world.restore(other, library.catalog(), &saved),
+        Ok(Vec::new())
+    );
     let after = reading(&rig.world, other)?;
     assert_eq!(after, before);
     // Written again it is the same record.
@@ -211,7 +214,10 @@ fn a_restored_ability_starts_with_no_activation_answer() -> Outcome {
             .save(rig.actor, library.catalog(), &Derived::default()),
     )?;
     let other = spawn(&mut rig.world)?;
-    assert_eq!(rig.world.restore(other, library.catalog(), &saved), Ok(()));
+    assert_eq!(
+        rig.world.restore(other, library.catalog(), &saved),
+        Ok(Vec::new())
+    );
     let restored: Vec<AbilityHandle> = rig.world.abilities(other).collect();
     assert!(!restored.is_empty());
     for handle in restored {
@@ -236,7 +242,10 @@ fn restoring_applies_nothing_again() -> Outcome {
     rig.world
         .listen(other, heard.clone())
         .ok_or(Fail::Missing)?;
-    assert_eq!(rig.world.restore(other, library.catalog(), &saved), Ok(()));
+    assert_eq!(
+        rig.world.restore(other, library.catalog(), &saved),
+        Ok(Vec::new())
+    );
     let restored = rig
         .world
         .attributes(other)
@@ -272,7 +281,10 @@ fn what_someone_else_brings_is_left_out() -> Outcome {
     derived.tag(rig.tags.stunned);
     let saved = named(rig.world.save(rig.actor, library.catalog(), &derived))?;
     let other = spawn(&mut rig.world)?;
-    assert_eq!(rig.world.restore(other, library.catalog(), &saved), Ok(()));
+    assert_eq!(
+        rig.world.restore(other, library.catalog(), &saved),
+        Ok(Vec::new())
+    );
     let tags = rig.world.tags(other).ok_or(Fail::Missing)?;
     assert_eq!(tags.count_exact(rig.tags.stunned), 2);
     assert_eq!(tags.count_exact(rig.tags.burning), 0);
@@ -337,7 +349,10 @@ fn a_listener_cannot_take_the_place_of_a_saved_ability() -> Outcome {
     rig.world
         .listen(other, Rc::new(greedy))
         .ok_or(Fail::Missing)?;
-    assert_eq!(rig.world.restore(other, library.catalog(), &saved), Ok(()));
+    assert_eq!(
+        rig.world.restore(other, library.catalog(), &saved),
+        Ok(Vec::new())
+    );
     let dash = rig
         .world
         .abilities(other)
@@ -359,7 +374,10 @@ fn an_entity_reset_while_it_is_restored_stays_empty() -> Outcome {
     rig.world
         .listen(other, Rc::new(Restarts(Cell::new(false))))
         .ok_or(Fail::Missing)?;
-    assert_eq!(rig.world.restore(other, library.catalog(), &saved), Ok(()));
+    assert_eq!(
+        rig.world.restore(other, library.catalog(), &saved),
+        Ok(Vec::new())
+    );
     assert!(rig.world.effects(other).is_empty());
     assert_eq!(rig.world.abilities(other).count(), 0);
     let tags = rig.world.tags(other).ok_or(Fail::Missing)?;
@@ -461,7 +479,10 @@ fn queued_commands_come_back_in_order_with_their_delay_and_run_once() -> Outcome
         rig.world
             .listen(other, heard.clone())
             .ok_or(Fail::Missing)?;
-        assert_eq!(rig.world.restore(other, library.catalog(), &saved), Ok(()));
+        assert_eq!(
+            rig.world.restore(other, library.catalog(), &saved),
+            Ok(Vec::new())
+        );
         assert_eq!(rig.world.pending_commands(other), 6);
         assert!(settled(&heard).is_empty());
         let again = named(
@@ -523,7 +544,10 @@ fn what_is_queued_while_restoring_goes_behind_the_saved_commands() -> Outcome {
     rig.world
         .listen(other, Rc::new(Eager(Cell::new(false), rig.tags.marked)))
         .ok_or(Fail::Missing)?;
-    assert_eq!(rig.world.restore(other, library.catalog(), &saved), Ok(()));
+    assert_eq!(
+        rig.world.restore(other, library.catalog(), &saved),
+        Ok(Vec::new())
+    );
     assert_eq!(rig.world.flush_commands(other), 2);
     let ran = [
         (CommandKind::Activate, CommandStatus::Succeeded),
@@ -588,7 +612,10 @@ fn a_lasting_cue_started_by_hand_is_added_once_and_can_be_removed() -> Outcome {
     rig.world
         .listen(other, heard.clone())
         .ok_or(Fail::Missing)?;
-    assert_eq!(rig.world.restore(other, library.catalog(), &saved), Ok(()));
+    assert_eq!(
+        rig.world.restore(other, library.catalog(), &saved),
+        Ok(Vec::new())
+    );
     let listed: Vec<_> = rig
         .world
         .added_cues(other)
@@ -715,7 +742,10 @@ fn the_bound_avatar_is_saved_as_whatever_body_is_bound_at_restore() -> Outcome {
         if let Some(id) = bound {
             named(rig.world.bind_actor(other, body(id)))?;
         }
-        assert_eq!(rig.world.restore(other, library.catalog(), &saved), Ok(()));
+        assert_eq!(
+            rig.world.restore(other, library.catalog(), &saved),
+            Ok(Vec::new())
+        );
         let found = Some(bound.map_or(Actor::Entity(other), Actor::Object));
         let (_, told) = rig.world.added_cues(other).next().ok_or(Fail::Missing)?;
         let named_in_it = [told.instigator, told.causer, told.source_object];
@@ -750,13 +780,60 @@ fn a_record_of_the_first_version_restores() -> Outcome {
     let cue = CueParams::new(rig.tags.marked);
     rig.world.add_cue(rig.actor, cue).ok_or(Fail::Missing)?;
     let catalog = library.catalog();
-    assert_eq!(rig.world.restore(rig.actor, catalog, &saved), Ok(()));
+    assert_eq!(
+        rig.world.restore(rig.actor, catalog, &saved),
+        Ok(Vec::new())
+    );
     let tags = rig.world.tags(rig.actor).ok_or(Fail::Missing)?;
     assert_eq!(tags.count_exact(rig.tags.stunned), 2);
     let attributes = rig.world.attributes(rig.actor).ok_or(Fail::Missing)?;
     assert_eq!(attributes.base(HEALTH), Some(70.0));
     assert_eq!(rig.world.added_cues(rig.actor).count(), 0);
     assert_eq!(rig.world.pending_commands(rig.actor), 0);
+    Ok(())
+}
+
+#[test]
+fn what_the_game_removed_is_left_out_and_named() -> Outcome {
+    let (mut rig, library) = busy()?;
+    let mut writer = Writer::new(u32::from_le_bytes(*b"GAS1"), 1);
+    writer.u16(2);
+    for tag in ["State.Gone", "State.Stunned"] {
+        named(writer.bytes(tag.as_bytes()))?;
+        writer.u32(1);
+    }
+    writer.u16(0);
+    writer.u16(2);
+    for (name, value) in [("Stamina", 5.0_f64), ("Health", 70.0)] {
+        named(writer.bytes(name.as_bytes()))?;
+        writer.u64(value.to_bits());
+    }
+    writer.u16(0);
+    let old = named(writer.finish())?;
+    let restored = rig.world.restore(rig.actor, library.catalog(), &old);
+    let gone = vec!["tag State.Gone".to_owned(), "attribute Stamina".to_owned()];
+    assert_eq!(restored, Ok(gone));
+    let attributes = rig.world.attributes(rig.actor).ok_or(Fail::Missing)?;
+    assert_eq!(attributes.base(HEALTH), Some(70.0));
+    let tags = rig.world.tags(rig.actor).ok_or(Fail::Missing)?;
+    assert_eq!(tags.count_exact(rig.tags.stunned), 1);
+
+    // An attribute an effect in force modifies, removed with the effect still there.
+    let (mut rig, library) = busy()?;
+    let saved = named(
+        rig.world
+            .save(rig.actor, library.catalog(), &Derived::default()),
+    )?;
+    let mut catalog = Catalog::default();
+    for (name, id) in [("Health", HEALTH), ("Attack", ATTACK), ("Mana", MANA)] {
+        named(catalog.attribute(name, id))?;
+    }
+    for (name, id) in [("Defense", DEFENSE), ("MaxMana", MAX_MANA)] {
+        named(catalog.attribute(name, id))?;
+    }
+    let restored = rig.world.restore(rig.actor, &catalog, &saved);
+    assert_eq!(restored, Ok(vec!["attribute MaxHealth".to_owned()]));
+    assert_eq!(rig.world.effects(rig.actor).len(), 5);
     Ok(())
 }
 

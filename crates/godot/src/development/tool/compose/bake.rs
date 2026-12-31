@@ -94,8 +94,12 @@ fn flat(at: &Gd<Node>, polygon: &Gd<NavigationPolygon>) {
     server.bake_from_source_geometry_data(polygon, &data);
 }
 
-/// Run `bake` on the node at `at` of a copy of the scene that stands in the tree.
-fn in_tree(scene: &Scene, at: &str, bake: impl FnOnce(&Gd<Node>)) -> Result<(), Stop> {
+/// Run `ask` on the node at `at` of a copy of the scene that stands in the tree.
+pub(super) fn in_tree<T>(
+    scene: &Scene,
+    at: &str,
+    ask: impl FnOnce(&Gd<Node>) -> T,
+) -> Result<T, Stop> {
     let lost = || Stop::Failed(String::from("tool: there is no tree to bake in"));
     let tree = Engine::singleton().get_main_loop();
     let tree = tree.and_then(|held| held.try_cast::<SceneTree>().ok());
@@ -110,7 +114,7 @@ fn in_tree(scene: &Scene, at: &str, bake: impl FnOnce(&Gd<Node>)) -> Result<(), 
     } else {
         copy.get_node_or_null(&NodePath::from(at))
     };
-    let found = region.map(|region| bake(&region));
+    let found = region.map(|region| ask(&region));
     copy.free();
     found.ok_or_else(|| refuse("missing", "node", at))
 }

@@ -8,9 +8,12 @@ use super::super::refuse;
 use super::super::{Scene, Stop};
 use super::texts::{self, Texts};
 use super::{given, lists};
+use built::{numbers, packed};
 use godot::classes::{ClassDb, Node, Object, Resource};
 use godot::prelude::*;
 use godot::register::info::{PropertyHint, PropertyUsageFlags};
+
+mod built;
 
 /// What a property takes.
 pub(super) enum Kind {
@@ -72,7 +75,13 @@ impl Kind {
     }
 }
 
-const NUMBERS: [(VariantType, usize); 9] = [
+const NUMBERS: [(VariantType, usize); 15] = [
+    (VariantType::PLANE, 4),
+    (VariantType::QUATERNION, 4),
+    (VariantType::AABB, 6),
+    (VariantType::TRANSFORM2D, 6),
+    (VariantType::BASIS, 9),
+    (VariantType::TRANSFORM3D, 12),
     (VariantType::VECTOR2, 2),
     (VariantType::VECTOR2I, 2),
     (VariantType::VECTOR3, 3),
@@ -174,7 +183,18 @@ pub(super) fn kind(item: &VarDictionary) -> Kind {
 /// What `holder` keeps in a scene and may be set, but for its script, which would run code.
 pub(super) fn declared(holder: &Gd<Object>) -> Vec<(String, VarDictionary)> {
     let kept = PropertyUsageFlags::STORAGE.ord() | PropertyUsageFlags::CHECKABLE.ord();
-    of_usage(holder, kept)
+    let mut found = of_usage(holder, kept);
+    // A mesh keeps the material of each surface among its surfaces and names it only for the
+    // Inspector.
+    if holder.is_class("ArrayMesh") {
+        let shown = of_usage(holder, PropertyUsageFlags::EDITOR.ord());
+        found.extend(
+            shown
+                .into_iter()
+                .filter(|(name, _)| name.starts_with("surface_") && name.ends_with("/material")),
+        );
+    }
+    found
 }
 
 /// What a track may move: what a scene keeps and what the Inspector only shows, as
@@ -196,112 +216,6 @@ fn of_usage(holder: &Gd<Object>, kept: u64) -> Vec<(String, VarDictionary)> {
         .map(|item| (word(&item, "name"), item))
         .filter(|(name, _)| name != "script" && !name.starts_with('_'))
         .collect()
-}
-
-fn whole(value: f64) -> Option<i32> {
-    let fits = value.fract() == 0.0 && value >= f64::from(i32::MIN);
-    (fits && value <= f64::from(i32::MAX)).then_some(value as i32)
-}
-
-fn numbers(ty: VariantType, held: &[f64]) -> Option<Variant> {
-    let real = |value: f64| value as f32;
-    Some(match (ty, held) {
-        (VariantType::VECTOR2, &[x, y]) => Vector2::new(real(x), real(y)).to_variant(),
-        (VariantType::VECTOR2I, &[x, y]) => Vector2i::new(whole(x)?, whole(y)?).to_variant(),
-        (VariantType::VECTOR3, &[x, y, z]) => Vector3::new(real(x), real(y), real(z)).to_variant(),
-        (VariantType::VECTOR3I, &[x, y, z]) => {
-            Vector3i::new(whole(x)?, whole(y)?, whole(z)?).to_variant()
-        }
-        (VariantType::VECTOR4, &[x, y, z, w]) => {
-            Vector4::new(real(x), real(y), real(z), real(w)).to_variant()
-        }
-        (VariantType::VECTOR4I, &[x, y, z, w]) => {
-            Vector4i::new(whole(x)?, whole(y)?, whole(z)?, whole(w)?).to_variant()
-        }
-        (VariantType::RECT2, &[x, y, w, h]) => {
-            let position = Vector2::new(real(x), real(y));
-            Rect2::new(position, Vector2::new(real(w), real(h))).to_variant()
-        }
-        (VariantType::RECT2I, &[x, y, w, h]) => {
-            let position = Vector2i::new(whole(x)?, whole(y)?);
-            Rect2i::new(position, Vector2i::new(whole(w)?, whole(h)?)).to_variant()
-        }
-        (VariantType::COLOR, &[r, g, b, a]) => {
-            Color::from_rgba(real(r), real(g), real(b), real(a)).to_variant()
-        }
-        _ => return None,
-    })
-}
-
-/// A packed array of `count` numbers to each item; nothing when a number is left over or
-/// does not fit the item.
-fn packed(ty: VariantType, count: usize, held: &[f64]) -> Option<Variant> {
-    if !held.len().is_multiple_of(count) {
-        return None;
-    }
-    let real = |value: f64| value as f32;
-    // Past this a number read from JSON is no longer the whole number that was written.
-    let exact = |value: f64| {
-        (value.fract() == 0.0 && value.abs() <= 9_007_199_254_740_992.0).then_some(value as i64)
-    };
-    let items = held.chunks_exact(count);
-    Some(match ty {
-        VariantType::PACKED_BYTE_ARRAY => {
-            let held = held
-                .iter()
-                .map(|held| whole(*held).and_then(|held| u8::try_from(held).ok()));
-            let held: Vec<u8> = held.collect::<Option<_>>()?;
-            PackedByteArray::from(held.as_slice()).to_variant()
-        }
-        VariantType::PACKED_INT32_ARRAY => {
-            let held: Vec<i32> = held
-                .iter()
-                .map(|held| whole(*held))
-                .collect::<Option<_>>()?;
-            PackedInt32Array::from(held.as_slice()).to_variant()
-        }
-        VariantType::PACKED_INT64_ARRAY => {
-            let held: Vec<i64> = held
-                .iter()
-                .map(|held| exact(*held))
-                .collect::<Option<_>>()?;
-            PackedInt64Array::from(held.as_slice()).to_variant()
-        }
-        VariantType::PACKED_FLOAT32_ARRAY => {
-            let held: Vec<f32> = held.iter().map(|held| real(*held)).collect();
-            PackedFloat32Array::from(held.as_slice()).to_variant()
-        }
-        VariantType::PACKED_FLOAT64_ARRAY => PackedFloat64Array::from(held).to_variant(),
-        VariantType::PACKED_VECTOR2_ARRAY => items
-            .filter_map(|held| match held {
-                &[x, y] => Some(Vector2::new(real(x), real(y))),
-                _ => None,
-            })
-            .collect::<PackedVector2Array>()
-            .to_variant(),
-        VariantType::PACKED_VECTOR3_ARRAY => items
-            .filter_map(|held| match held {
-                &[x, y, z] => Some(Vector3::new(real(x), real(y), real(z))),
-                _ => None,
-            })
-            .collect::<PackedVector3Array>()
-            .to_variant(),
-        VariantType::PACKED_VECTOR4_ARRAY => items
-            .filter_map(|held| match held {
-                &[x, y, z, w] => Some(Vector4::new(real(x), real(y), real(z), real(w))),
-                _ => None,
-            })
-            .collect::<PackedVector4Array>()
-            .to_variant(),
-        VariantType::PACKED_COLOR_ARRAY => items
-            .filter_map(|held| match held {
-                &[r, g, b, a] => Some(Color::from_rgba(real(r), real(g), real(b), real(a))),
-                _ => None,
-            })
-            .collect::<PackedColorArray>()
-            .to_variant(),
-        _ => return None,
-    })
 }
 
 /// Whether `object` is of one of `classes`, or there is none to be of.

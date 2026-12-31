@@ -12,10 +12,12 @@ mod lending;
 mod listeners;
 mod moving;
 mod network;
+mod pictures;
 mod resources;
 mod saving;
 mod second;
 mod services;
+mod steps;
 mod third;
 mod words;
 
@@ -49,6 +51,7 @@ pub(crate) fn begin(name: &str, argument: &str, host: &mut Gd<Node>) -> Option<B
         "quiet" => classes::quiet(host),
         "moving" => moving::moving(host),
         "held" => moving::held(host),
+        "keyed" => moving::keyed(host),
         "listeners" => listeners::listeners(host),
         "interfaces" => listeners::interfaces(host),
         "flow" => flow::flow(host),
@@ -59,6 +62,8 @@ pub(crate) fn begin(name: &str, argument: &str, host: &mut Gd<Node>) -> Option<B
         "properties" => resources::properties(host),
         "projectile" => resources::projectile(host),
         "services" => services::services(host),
+        "steps" => steps::steps(host),
+        "pixels" => pictures::pixels(argument),
         "project" => words::project(),
         "total" => words::total(),
         "words" => words::words_case(),

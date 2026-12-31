@@ -5,8 +5,8 @@
 use super::StructureError;
 use super::retarget::moved;
 use crate::graph::SymbolId;
-use crate::semantic::relations::CellPart;
-use crate::semantic::{CellRef, Held, Symbols};
+use crate::semantic::relations::{CellPart, SOURCE_CELL_PORT, TARGET_CELL_PORT};
+use crate::semantic::{CellRef, Function, Held, Symbols};
 
 /// One table as cells name it.
 #[derive(Clone, Debug)]
@@ -139,22 +139,55 @@ impl Book {
     }
 }
 
+/// The prefix and the cell of the name of an input that reads a table cell.
+fn port_cell(name: &str) -> Option<(&'static str, CellRef)> {
+    let prefixes = [SOURCE_CELL_PORT, TARGET_CELL_PORT];
+    prefixes
+        .into_iter()
+        .find_map(|prefix| Some((prefix, CellRef::of_port(name.strip_prefix(prefix)?)?)))
+}
+
+/// The cells the inputs of a function read.
+pub(super) fn input_cells(function: &Function) -> impl Iterator<Item = CellRef> {
+    let inputs = function.inputs.iter();
+    inputs.filter_map(|port| Some(port_cell(&port.name)?.1))
+}
+
+/// Rename the inputs that read a cell which `change` gives another name.
+fn each_input(
+    functions: &mut [Function],
+    mut change: impl FnMut(&mut CellRef) -> Result<(), StructureError>,
+) -> Result<(), StructureError> {
+    for port in functions.iter_mut().flat_map(|held| &mut held.inputs) {
+        let Some((prefix, mut cell)) = port_cell(&port.name) else {
+            continue;
+        };
+        let was = cell.clone();
+        change(&mut cell)?;
+        if cell != was {
+            port.name = [prefix, &cell.port_form()].concat().into();
+        }
+    }
+    Ok(())
+}
+
 /// Make the cells of `after` read what they read in `before`, or refuse.
 pub(super) fn follow(before: &Symbols, after: &mut Symbols) -> Result<(), StructureError> {
     let was = Book::of(before);
     let now = Book::of(after);
-    for content in &mut after.contents {
-        content.what.each_cell(&mut |cell| {
-            if let Some(then) = was.moved_cell(&now, cell)? {
-                if then != *cell && !CellRef::says(&then.row) {
-                    return Err(StructureError::CellUnsaid);
-                }
-                *cell = then;
+    let moved = |cell: &mut CellRef| {
+        if let Some(then) = was.moved_cell(&now, cell)? {
+            if then != *cell && !CellRef::says(&then.row) {
+                return Err(StructureError::CellUnsaid);
             }
-            Ok::<(), StructureError>(())
-        })?;
+            *cell = then;
+        }
+        Ok(())
+    };
+    for content in &mut after.contents {
+        content.what.each_cell(&mut |cell| moved(cell))?;
     }
-    Ok(())
+    each_input(&mut after.functions, moved)
 }
 
 /// Rename in the cells of `symbols` what another reading calls `old`, or refuse.
@@ -174,31 +207,30 @@ pub(super) fn rename_all(
     symbols: &mut Symbols,
     renames: &[(CellPart<&str>, &str, &str)],
 ) -> Result<(), StructureError> {
-    for content in &mut symbols.contents {
-        content.what.each_cell(&mut |cell| {
-            let was = cell.clone();
-            for &(part, old, new) in renames {
-                let (held, said) = match part {
-                    CellPart::Table => (Some(&mut cell.table), &was.table),
-                    CellPart::Row(table) => {
-                        ((*was.table == *table).then_some(&mut cell.row), &was.row)
-                    }
-                    CellPart::Column(table) => (
-                        (*was.table == *table).then_some(&mut cell.column),
-                        &was.column,
-                    ),
-                };
-                if let Some(held) = held.filter(|_| **said == *old) {
-                    if !CellRef::says(new) {
-                        return Err(StructureError::CellUnsaid);
-                    }
-                    *held = new.into();
+    let renamed = |cell: &mut CellRef| {
+        let was = cell.clone();
+        for &(part, old, new) in renames {
+            let (held, said) = match part {
+                CellPart::Table => (Some(&mut cell.table), &was.table),
+                CellPart::Row(table) => ((*was.table == *table).then_some(&mut cell.row), &was.row),
+                CellPart::Column(table) => (
+                    (*was.table == *table).then_some(&mut cell.column),
+                    &was.column,
+                ),
+            };
+            if let Some(held) = held.filter(|_| **said == *old) {
+                if !CellRef::says(new) {
+                    return Err(StructureError::CellUnsaid);
                 }
+                *held = new.into();
             }
-            Ok(())
-        })?;
+        }
+        Ok(())
+    };
+    for content in &mut symbols.contents {
+        content.what.each_cell(&mut |cell| renamed(cell))?;
     }
-    Ok(())
+    each_input(&mut symbols.functions, renamed)
 }
 
 /// Every cell a content reads.

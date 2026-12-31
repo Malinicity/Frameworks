@@ -129,6 +129,21 @@ pub(super) fn layered(
     Ok((written != held.text).then_some(written))
 }
 
+/// `made`, or else what was read, with the display settings of `changes`.
+pub(super) fn displayed(
+    held: &Held,
+    made: Option<String>,
+    changes: &[(String, builder::Json)],
+) -> Result<Option<String>, String> {
+    if changes.is_empty() {
+        return Ok(made);
+    }
+    let text = made.as_deref().map_or(held.text.as_str(), |made| made);
+    let written = builder::with_display(text, changes)
+        .map_err(|error| ["Cannot save project.godot: ", &error.to_string()].concat())?;
+    Ok((written != held.text).then_some(written))
+}
+
 /// The text to publish: `made` with the input map, which may run the engine.
 pub(super) fn composed(
     held: &Held,

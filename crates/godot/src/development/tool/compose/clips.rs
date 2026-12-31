@@ -1,7 +1,7 @@
 //! Gathering clips into one player, as the engine's Manage Animations does: every clip another
 //! player holds is kept in this scene and added to the unnamed library of the player.
 
-use super::act::{find, placeable, text};
+use super::act::{authored, find, text};
 use super::follow::{self, Renamed};
 use super::local::{Carried, file_of_own};
 use super::{Refused, Scene, Stop};
@@ -95,34 +95,97 @@ fn admit(
     Ok(())
 }
 
+type Clips = Vec<(String, Gd<Animation>)>;
+
+/// The unnamed library of a player, which holds a clip called `name`, and its clips.
+fn held_clips(
+    into: &Gd<AnimationMixer>,
+    at: &str,
+    name: &str,
+) -> Result<(Gd<AnimationLibrary>, Clips), Stop> {
+    let unnamed = StringName::default();
+    let own = into.has_animation_library(&unnamed);
+    let own = own.then(|| into.get_animation_library(&unnamed)).flatten();
+    let found = own.map(|own| {
+        let clips = of(&own);
+        (own, clips)
+    });
+    let found = found.filter(|(_, clips)| clips.iter().any(|(held, _)| held == name));
+    let why = || Stop::Failed(["tool: ", at, " has no clip called ", name].concat());
+    let (own, clips) = found.ok_or_else(why)?;
+    // A library that is a file of the project is changed there, not copied here.
+    if file_of_own(&own.clone().upcast()).is_some() {
+        let why = ["tool: ", at, " keeps its clips in a file of their own"].concat();
+        return Err(Stop::Failed(why));
+    }
+    Ok((own, clips))
+}
+
+/// A library of this scene that holds these clips.
+fn local_library(scene: &Scene, clips: Clips) -> Result<Gd<AnimationLibrary>, Stop> {
+    let mut library = AnimationLibrary::new_gd();
+    let mut inside = Carried::into_scene(&scene.path);
+    for (name, clip) in clips {
+        let clip = carried(&mut inside, clip)?;
+        if library.add_animation(name.as_str(), &clip) != Error::OK {
+            let why = ["tool: a clip cannot be called ", &name].concat();
+            return Err(Stop::Failed(why));
+        }
+    }
+    Ok(library)
+}
+
+/// Put a library in place of the unnamed one of a player.
+fn give(
+    into: &mut Gd<AnimationMixer>,
+    at: &str,
+    library: &Gd<AnimationLibrary>,
+) -> Result<(), Stop> {
+    let unnamed = StringName::default();
+    into.remove_animation_library(&unnamed);
+    if into.add_animation_library(&unnamed, library) != Error::OK {
+        return Err(Stop::Failed(["tool: ", at, " takes no clips"].concat()));
+    }
+    Ok(())
+}
+
+/// `["remove_animation", node, animation]`: a clip of the unnamed library of a player, as
+/// Manage Animations removes it, refused while the scene names it.
+pub(super) fn remove(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
+    let (at, name) = (text(edit, 1)?, text(edit, 2)?);
+    let held = authored(scene, &at)?;
+    let mut into = player(held.clone(), &at)?;
+    let (own, mut clips) = held_clips(&into, &at, &name)?;
+    follow::unused(scene, (&held, &into), &at, &name)?;
+    clips.retain(|(clip, _)| *clip != name);
+    let library = local_library(scene, clips)?;
+    // What it played after itself goes with it.
+    follow::taken_next(&into, &name);
+    give(&mut into, &at, &library)?;
+    // A tree that holds the player's library itself is given the one without the clip.
+    let gone = Renamed {
+        from: &name,
+        to: &name,
+    };
+    follow::trees(scene, &held, gone, (&own, &library))?;
+    scene.row(&at, "animations", name, String::new());
+    Ok(())
+}
+
 /// `["rename_animation", node, animation, name]`: a clip of the unnamed library of a player,
 /// as Manage Animations renames it, with what of the scene names it.
 pub(super) fn rename(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     let (at, from, to) = (text(edit, 1)?, text(edit, 2)?, text(edit, 3)?);
-    let held = placeable(scene, &at)?;
+    let held = authored(scene, &at)?;
     let mut into = player(held.clone(), &at)?;
     let failed = |why: &[&str]| Stop::Failed(["tool: ", &why.concat()].concat());
     if from == REST || to == REST {
         let why = ["the clip ", REST, " is the rest pose and keeps its name"];
         return Err(failed(&why));
     }
-    let unnamed = StringName::default();
-    let own = into.has_animation_library(&unnamed);
-    let own = own.then(|| into.get_animation_library(&unnamed)).flatten();
-    let missing = || failed(&[&at, " has no clip called ", &from]);
-    let Some(own) = own else {
-        return Err(missing());
-    };
-    let clips = of(&own);
-    if !clips.iter().any(|(name, _)| *name == from) {
-        return Err(missing());
-    }
+    let (own, clips) = held_clips(&into, &at, &from)?;
     if clips.iter().any(|(name, _)| *name == to) {
         return Err(failed(&[&at, " already has a clip called ", &to]));
-    }
-    // A library that is a file of the project is renamed there, not copied here.
-    if file_of_own(&own.clone().upcast()).is_some() {
-        return Err(failed(&[&at, " keeps its clips in a file of their own"]));
     }
     follow::base_blends(scene, &held, &at, &from)?;
     // A name the engine does not take is said before anything changes.
@@ -131,24 +194,13 @@ pub(super) fn rename(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     if first.is_some_and(|clip| tried.add_animation(to.as_str(), clip) != Error::OK) {
         return Err(failed(&["a clip cannot be called ", &to]));
     }
-    let mut library = AnimationLibrary::new_gd();
-    let path = scene.path.clone();
-    let mut inside = Carried::into_scene(&path);
-    for (name, clip) in clips {
-        let clip = carried(&mut inside, clip)?;
-        if library.add_animation(name.as_str(), &clip) != Error::OK {
-            return Err(failed(&["a clip cannot be called ", &name]));
-        }
-    }
+    let mut library = local_library(scene, clips)?;
     let renamed = Renamed {
         from: &from,
         to: &to,
     };
     let next = follow::taken_next(&into, &from);
-    into.remove_animation_library(&unnamed);
-    if into.add_animation_library(&unnamed, &library) != Error::OK {
-        return Err(failed(&[&at, " takes no clips"]));
-    }
+    give(&mut into, &at, &library)?;
     // The engine's own rename moves the player's autoplay and blend times with the name.
     library.rename_animation(from.as_str(), to.as_str());
     follow::give_next(&into, &next, renamed);
@@ -162,7 +214,7 @@ pub(super) fn rename(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
 pub(super) fn gather(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     let (source, at) = (text(edit, 1)?, text(edit, 2)?);
     let from = player(find(scene, &source)?, &source)?;
-    let mut into = player(placeable(scene, &at)?, &at)?;
+    let mut into = player(authored(scene, &at)?, &at)?;
     let path = scene.path.clone();
     let mut carried = Carried::into_scene(&path);
     let mut library = AnimationLibrary::new_gd();

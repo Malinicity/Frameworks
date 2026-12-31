@@ -325,6 +325,80 @@ impl MouseFilter {
     }
 }
 
+/// Where a control draws its text along the width of its rectangle.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TextAlign {
+    Left,
+    Center,
+    Right,
+    /// Stretched to both ends.
+    Fill,
+}
+
+impl TextAlign {
+    pub const ALL: [Self; 4] = [Self::Left, Self::Center, Self::Right, Self::Fill];
+
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Center => "center",
+            Self::Right => "right",
+            Self::Fill => "fill",
+        }
+    }
+
+    pub fn of(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|held| held.word() == word)
+    }
+}
+
+/// Where a control draws its text along the height of its rectangle.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TextValign {
+    Top,
+    Center,
+    Bottom,
+    Fill,
+}
+
+impl TextValign {
+    pub const ALL: [Self; 4] = [Self::Top, Self::Center, Self::Bottom, Self::Fill];
+
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Top => "top",
+            Self::Center => "center",
+            Self::Bottom => "bottom",
+            Self::Fill => "fill",
+        }
+    }
+
+    pub fn of(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|held| held.word() == word)
+    }
+}
+
+impl WidgetClass {
+    /// Whether it says where its text is drawn along its width.
+    pub const fn aligns_text(self) -> bool {
+        matches!(
+            self,
+            Self::Label
+                | Self::Button
+                | Self::CheckBox
+                | Self::CheckButton
+                | Self::Option
+                | Self::LineEdit
+                | Self::RichText
+        )
+    }
+
+    /// Whether it says where its text is drawn along its height.
+    pub const fn valigns_text(self) -> bool {
+        matches!(self, Self::Label | Self::RichText)
+    }
+}
+
 /// How a control can be given the focus.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FocusMode {

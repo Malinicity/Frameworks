@@ -3,7 +3,7 @@
 //! waits, and everything else of the graph is lowered as any other.
 
 use super::function::{At, Builder};
-use crate::aid::{Aid, plain};
+use crate::aid::{Aid, CUE_OPTIONAL, plain};
 use crate::ir::{Atom, Awaited, Block, LocalId, Stmt, Term, Ty};
 use crate::origin::SiteId;
 use crate::refusal::Refusal;
@@ -16,6 +16,14 @@ impl Builder<'_, '_> {
         let mut args = Vec::new();
         for (slot, _) in (0..).zip(node.takes()) {
             args.push(self.demand(at.frame, at.node, Pin::Slot(slot))?);
+        }
+        if node == AbilityNode::Cue {
+            for slot in CUE_OPTIONAL {
+                let pin = Pin::Slot(slot);
+                let wired = self.view(at.frame)?.source.contains_key(&(at.node, pin));
+                let typed = self.node(at.frame, at.node)?.given(pin).is_some();
+                args.push(Atom::Bool(wired || typed));
+            }
         }
         Ok(args)
     }

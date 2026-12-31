@@ -394,6 +394,7 @@ impl StateTree {
                     }
                     TreeTask::Wait(_)
                     | TreeTask::WaitFor(_)
+                    | TreeTask::WaitAbout(..)
                     | TreeTask::Game(_)
                     | TreeTask::Do(_)
                     | TreeTask::Talk(_)

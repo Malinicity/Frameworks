@@ -258,6 +258,24 @@ impl Tree<'_> {
                     }
                     // `states` refuses a cell that was not read before this.
                     TreeTask::WaitFor(_) => {}
+                    TreeTask::WaitAbout(wait, spread) => {
+                        // `states` refuses a cell that was not read before this.
+                        if let (Amount::Fixed(wait), Amount::Fixed(spread)) = (wait, spread) {
+                            run.push_str(&marked(text(&[
+                                "                let over = level.elapsed() >= level.about(",
+                                &slot,
+                                ", ",
+                                &wait.get().to_string(),
+                                "_f64, ",
+                                &spread.get().to_string(),
+                                "_f64);\n                level.",
+                                need,
+                                "(",
+                                &slot,
+                                ", || if over { Status::Succeeded } else { Status::Running });\n",
+                            ])));
+                        }
+                    }
                     TreeTask::Wait(seconds) => run.push_str(&marked(text(&[
                         "                let over = level.elapsed() >= ",
                         &seconds.get().to_string(),

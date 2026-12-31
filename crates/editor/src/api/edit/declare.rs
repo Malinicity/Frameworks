@@ -7,9 +7,9 @@ use super::batch::{Batch, Made, missing, refused};
 use super::symbols::literal;
 use builder::Json;
 use visual::authoring::Refactor;
-use visual::document::{FormatError, read_content};
+use visual::document::{FormatError, read_content, read_structure};
 use visual::graph::SymbolId;
-use visual::semantic::{Access, Purity, Receiver, Timeline, Visibility};
+use visual::semantic::{Access, Held, Purity, Receiver, StateTree, Timeline, Visibility};
 
 fn refusal(message: &str) -> Refusal {
     Refusal::new(Code::EditRefused, message)
@@ -175,7 +175,8 @@ impl Batch<'_> {
     pub(super) fn set_start(&mut self, mut params: Params) -> Result<Made, Refusal> {
         let class = self.declared(&mut params)?;
         let member = self.symbol_in("member", params.given("member")?)?;
-        let value = text_or_null(&mut params, "value")?;
+        let value = text_or_null(&mut params, "value")
+            .map_err(|_| wrong("value", "text such as \"f64 10\", or null"))?;
         let value = value.ok_or_else(|| wrong("value", "given, as text or null"))?;
         let value = value.as_deref().map(literal).transpose()?;
         params.end()?;
@@ -252,12 +253,20 @@ impl Batch<'_> {
         params.end()?;
         let lines = records.iter().map(Json::text).collect::<Option<Vec<_>>>();
         let lines = lines.ok_or_else(|| wrong("records", "a list of text"))?;
+        let another = "The records are of another declaration; a rename has an edit of its own";
+        if let Some(current) = self.held.symbols().structure(id) {
+            let stated = read_structure(&lines.join("\n"));
+            let stated = stated.map_err(|error| unread(error, &lines))?;
+            if stated.id != id || stated.name != current.name {
+                return Err(refusal(another));
+            }
+            return self.set_fields(id, stated.fields);
+        }
         let content = read_content(&lines.join("\n")).map_err(|error| unread(error, &lines))?;
         let current = self.held.symbols().content(id);
         let current = current.ok_or_else(|| missing("content"))?;
         if content.id != id || content.name != current.name {
-            let why = "The records are of another declaration; a rename has an edit of its own";
-            return Err(refusal(why));
+            return Err(refusal(another));
         }
         if let (Some(now), Some(then)) = (current.timeline(), content.timeline()) {
             keeps(now, then)?;
@@ -268,6 +277,51 @@ impl Batch<'_> {
             return Err(refusal(why));
         }
         let what = Box::new(content.what);
+        self.settle(&Refactor::SetContent { id, what })?;
+        Ok(Made::default())
+    }
+
+    /// Take a state of a tree away with what is under it, as the panel does: the states
+    /// that stay are numbered anew, and a rule that led there stays and says so.
+    pub(super) fn remove_state(&mut self, mut params: Params) -> Result<Made, Refusal> {
+        let id = self.declared(&mut params)?;
+        let name = params.text("state")?;
+        params.end()?;
+        let mut tree = self.state_tree(id)?;
+        let mut named = tree.states.iter().enumerate();
+        let mut named = named.by_ref().filter(|(_, held)| *held.name == *name);
+        let at = named.next().ok_or_else(|| missing("state"))?.0;
+        if named.next().is_some() {
+            return Err(refusal("Two states of the tree have that name"));
+        }
+        if !tree.remove(at) {
+            return Err(refusal("The root state stays"));
+        }
+        self.put_tree(id, tree)
+    }
+
+    /// Take a variable of a tree away, as the panel does. What read or wrote it stays and
+    /// says it is gone.
+    pub(super) fn remove_tree_variable(&mut self, mut params: Params) -> Result<Made, Refusal> {
+        let id = self.declared(&mut params)?;
+        let name = params.text("variable")?;
+        params.end()?;
+        let mut tree = self.state_tree(id)?;
+        let at = tree.variables.iter().position(|held| *held.name == *name);
+        let at = at.ok_or_else(|| missing("variable"))?;
+        tree.remove_variable(at);
+        self.put_tree(id, tree)
+    }
+
+    fn state_tree(&self, id: SymbolId) -> Result<StateTree, Refusal> {
+        match self.held.symbols().content(id).map(|held| &held.what) {
+            Some(Held::StateTree(tree)) => Ok(tree.clone()),
+            _ => Err(missing("state tree")),
+        }
+    }
+
+    fn put_tree(&mut self, id: SymbolId, tree: StateTree) -> Result<Made, Refusal> {
+        let what = Box::new(Held::StateTree(tree));
         self.settle(&Refactor::SetContent { id, what })?;
         Ok(Made::default())
     }

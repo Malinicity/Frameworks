@@ -11,7 +11,10 @@
 //! from the moment it is created, so connecting, replacing and replaying
 //! history never grow it.
 
-use super::{EdgeId, Endpoint, Flow, GraphError, Kind, Link, MAX_PORTS, NodeId, Pin, ValueType};
+use super::{
+    EdgeId, Endpoint, Flow, GraphError, Kind, Link, MAX_PARAMETERS, MAX_PORTS, NodeId, Pin,
+    ValueType,
+};
 
 /// Enough for every catalog node without a second allocation.
 const INLINE: usize = 3;
@@ -20,16 +23,17 @@ const INLINE: usize = 3;
 /// declaration takes later.
 pub(super) const fn widest(kind: Kind) -> usize {
     match kind {
+        // Calls, entries and returns are those of a function, of either width.
         Kind::Call(_) | Kind::Parent(_) | Kind::Emit(_) | Kind::Send(..) | Kind::Gather(..) => {
-            MAX_PORTS + 2
+            MAX_PARAMETERS + 2
         }
         Kind::Several(several) => several.count() as usize + 1,
         Kind::Await(_) => MAX_PORTS + 6,
         Kind::Listen(_) => 4,
-        Kind::Return(_) | Kind::Outputs(_) => MAX_PORTS + 1,
+        Kind::Return(_) | Kind::Outputs(_) => MAX_PARAMETERS + 1,
         Kind::Make(_) => crate::semantic::MAX_FIELDS + 1,
-        Kind::Unknown(_) | Kind::Expand(_) => MAX_PORTS * 2,
-        Kind::Inputs(_) => MAX_PORTS,
+        Kind::Unknown(_) | Kind::Expand(_) => MAX_PARAMETERS * 2,
+        Kind::Inputs(_) => MAX_PARAMETERS,
         Kind::Switch(_) => crate::semantic::MAX_CASES + 1,
         Kind::Collection(..) => 4,
         Kind::Flow(Flow::Match(_, count)) => 2 * count as usize + 3,

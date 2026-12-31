@@ -36,6 +36,35 @@ fn a_number_bound_to_a_table_cell_is_kept_as_the_cell() -> Outcome {
 }
 
 #[test]
+fn a_wait_says_how_far_it_varies() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let id = fixture.declare(&Refactor::CreateStateTree)?;
+    let what = Box::new(Held::StateTree(StateTree::new()));
+    fixture.plan_commit(&Refactor::SetContent { id, what })?;
+    let text = encode(&fixture.snapshot()?).map_err(|_| "the document did not encode")?;
+    let said = "state \"Root\" root\nwait @Ranges.Melee.pause 0.5\nwait 1 0\n";
+    let varying: String = text
+        .replacen(EMPTY_TREE, said, 1)
+        .lines()
+        .filter(|line| !line.starts_with("ids "))
+        .enumerate()
+        .map(|(at, line)| match at {
+            0 => "frameworks-document 27\n".into(),
+            _ => [line, "\n"].concat(),
+        })
+        .collect();
+    let again = decode(&varying).map_err(|_| ["not read:\n", &varying].concat())?;
+    let back = encode(&again).map_err(|_| "the tree did not encode")?;
+    assert_eq!(back, varying);
+    let older = varying.replacen("frameworks-document 27", "frameworks-document 26", 1);
+    assert!(
+        decode(&older).is_err(),
+        "a wait that varies under an older header"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_state_keeps_several_conditions_and_cells_for_its_waits() -> Outcome {
     let mut fixture = Fixture::new()?;
     let id = fixture.declare(&Refactor::CreateStateTree)?;

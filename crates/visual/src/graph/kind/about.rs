@@ -16,7 +16,10 @@ impl Kind {
             | Self::Divide
             | Self::Remainder
             | Self::DivideOrInteger
-            | Self::DivideOr => "Math",
+            | Self::DivideOr
+            | Self::Minimum
+            | Self::Maximum
+            | Self::Clamp => "Math",
             Self::Truncate | Self::Floor | Self::Ceiling | Self::Round => "Conversion",
             Self::Not | Self::And | Self::Or | Self::Select(_) | Self::Relate(..) => "Logic",
             Self::CancelWaits => "Async",
@@ -94,6 +97,9 @@ impl Kind {
             Self::DivideOr => {
                 "Divides A by B; gives Fallback when B is zero. Faults only when the result is not finite."
             }
+            Self::Minimum => "The lesser of A and B.",
+            Self::Maximum => "The greater of A and B.",
+            Self::Clamp => "Value, never below Min nor above Max. Max wins when they cross.",
             Self::Truncate => "Converts an f64 to i64, toward zero. Faults when it does not fit.",
             Self::Floor => "Converts an f64 to i64, rounding down. Faults when it does not fit.",
             Self::Ceiling => "Converts an f64 to i64, rounding up. Faults when it does not fit.",

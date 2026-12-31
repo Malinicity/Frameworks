@@ -42,10 +42,15 @@ impl Studio {
         let names = |kind| rows.rows(kind).map(|(_, name)| name).collect::<Vec<_>>();
         let (attributes, tags) = (names(RowKind::Attribute), names(RowKind::Tag));
         let effects = names(RowKind::Effect);
+        let held = self.project_documents().into_iter();
+        let held: Vec<_> = held
+            .map(|document| document.authoring().symbols())
+            .collect();
         let ports = PortRows {
             attributes: &attributes,
             tags: &tags,
             effects: &effects,
+            documents: &held,
         };
         let documents = self.project_documents().into_iter();
         let functions: Vec<_> = documents

@@ -7,7 +7,7 @@ mod said;
 
 use super::{
     ClassSort, ContentError, MAX_CASES, MAX_DOMAIN, MAX_FIELDS, MAX_MARKS, MAX_NATIVE_NAME,
-    MAX_PORTS, MAX_SYMBOLS, Macro, Symbols,
+    MAX_PARAMETERS, MAX_PORTS, MAX_SYMBOLS, Macro, Symbols,
 };
 use crate::document::{GraphId, valid_graph_name};
 use crate::graph::{DataType, LiteralError, SymbolId};
@@ -125,7 +125,9 @@ impl SymbolError {
                 "A signal belongs to a class: the document has no instance to emit it."
             }
             Self::TooManySymbols => "The document exceeds 4096 declarations.",
-            Self::TooManyPorts => "A signature side holds at most 32 parameters.",
+            Self::TooManyPorts => {
+                "A signature side holds at most 32 parameters, 64 in a function of the document itself."
+            }
             Self::TooManyFields => "A structure holds at most 256 fields.",
             Self::TooManyCases => "An enumeration holds at most 64 cases.",
             Self::InvalidDefault(error) => error.message(),
@@ -202,17 +204,20 @@ impl Symbols {
         {
             return Err(SymbolError::SharedGraph);
         }
-        let sides = self
-            .functions
-            .iter()
-            .map(|f| (f.inputs.len(), f.outputs.len()));
+        let sides = self.functions.iter().map(|f| {
+            let most = match f.owner {
+                Some(_) => MAX_PORTS,
+                None => MAX_PARAMETERS,
+            };
+            (f.inputs.len(), f.outputs.len(), most)
+        });
         let tunnels = self
             .macros
             .iter()
-            .map(|m| (m.inputs.len(), m.outputs.len()));
-        let signals = self.signals.iter().map(|s| (s.parameters.len(), 0));
+            .map(|m| (m.inputs.len(), m.outputs.len(), MAX_PORTS));
+        let signals = (self.signals.iter()).map(|s| (s.parameters.len(), 0, MAX_PORTS));
         let mut widths = sides.chain(tunnels).chain(signals);
-        if widths.any(|(inputs, outputs)| inputs.max(outputs) > MAX_PORTS) {
+        if widths.any(|(inputs, outputs, most)| inputs.max(outputs) > most) {
             return Err(SymbolError::TooManyPorts);
         }
         let mut structures = self.structures.iter();

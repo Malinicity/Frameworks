@@ -6,11 +6,12 @@
 //! Nothing here keeps a state of its own, and a name nobody declared is
 //! reported in the engine's error list and answered with `false`.
 
+use crate::locator::actor;
 use crate::report::report;
 use crate::{AbilitySystemComponent, library, with_world};
 use gas_core::identity::EntityId;
 use gas_core::library::Library;
-use gas_core::signals::{CueParams, EventData};
+use gas_core::signals::{Actor, CueParams, EventData};
 use gas_core::tags::{TagChange, TagId};
 use gas_core::world::{ActivationContext, RemovalPolicy, World};
 use godot::prelude::*;
@@ -294,6 +295,53 @@ impl AbilitySystemComponent {
             tag_of(world, &tag).is_some_and(|id| world.execute_cue(entity, CueParams::new(id)))
         })
     }
+
+    /// As `execute_gameplay_cue`, telling the cue where it happens, the way the surface there
+    /// faces, who caused it and how much: each arrives in its `CueArgs`. `location` and
+    /// `normal` are a `Vector3` or null; `instigator` is a node or null.
+    #[func]
+    pub fn execute_gameplay_cue_with(
+        &self,
+        tag: StringName,
+        location: Variant,
+        normal: Variant,
+        instigator: Option<Gd<Node>>,
+        #[opt(default = 0.0)] magnitude: f64,
+    ) -> bool {
+        let (Some(location), Some(normal)) = (spot(&location), spot(&normal)) else {
+            report(&["GAS_Core: the location or normal of a cue is not a finite Vector3."]);
+            return false;
+        };
+        if !magnitude.is_finite() {
+            report(&["GAS_Core: the magnitude of a cue is not a finite number."]);
+            return false;
+        }
+        let instigator = instigator.map(|node| {
+            let component = node.clone().try_cast::<AbilitySystemComponent>().ok();
+            component
+                .and_then(|component| self.entity_of(&component))
+                .map_or_else(|| actor(&node), Actor::Entity)
+        });
+        on_entity(self, |world, _, entity| {
+            tag_of(world, &tag).is_some_and(|id| {
+                let mut params = CueParams::new(id);
+                params.location = location;
+                params.normal = normal;
+                params.instigator = instigator;
+                params.set_magnitude(magnitude, 0.0, 1.0);
+                world.execute_cue(entity, params)
+            })
+        })
+    }
+}
+
+/// The place `value` names: none for null, and nothing at all for what is no place.
+fn spot(value: &Variant) -> Option<Option<[f32; 3]>> {
+    if value.is_nil() {
+        return Some(None);
+    }
+    let at = value.try_to::<Vector3>().ok().filter(|at| at.is_finite())?;
+    Some(Some([at.x, at.y, at.z]))
 }
 
 impl AbilitySystemComponent {

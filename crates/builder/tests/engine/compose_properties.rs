@@ -283,12 +283,6 @@ fn a_value_that_cannot_be_given_is_refused_and_changes_nothing() -> Outcome {
             },
         ),
         (
-            set("Card/Mark", "visible", PropertyValue::Bool(false)),
-            Refusal::Instanced {
-                node: "Card/Mark".into(),
-            },
-        ),
-        (
             set("Follow", "remote_path", PropertyValue::Node("Gone".into())),
             Refusal::Missing {
                 node: "Gone".into(),

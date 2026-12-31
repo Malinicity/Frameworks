@@ -50,6 +50,14 @@ resource file or a script.
   item under such tags. `Kit.ConsumeAbility` consumes an item through an ability.
   `Change.Calculation` and `Effect.Execution` name a function of a document that computes an amount
   or writes attributes (names of its inputs and outputs in [llms.md](llms.md#imports-effect-tables-kits-saves-dialogue-numbers-and-state-machines)).
+  Such a function takes up to 64 inputs and 64 outputs. A lasting effect computes its calculation
+  again when an attribute it reads live changes (in the tables those of the target, also one the
+  same effect moved; source reads are snapshots). The attribute the row writes is not followed, and
+  `World::invalidate(handle)` asks again for what is no capture. `SourceCell_Table__Row__column`
+  and `TargetCell_…` capture the attribute a text cell names.
+- Optional `Effect` columns `ExecuteOnApplication` also runs a periodic effect when it is applied,
+  and `PeriodCaller` (a tag) lets the caller set the period, `Period` otherwise. Both need a
+  `Period` above 0.
 - An execution is an `effects::ExecutionCalculation`. `rolls` says how many numbers from 0 to 1
   each run reads from `ExecutionContext::rolls`, drawn from the world's `RandomSource` (none when
   it is 0). `Component::Chance` below 1 draws from the same source. See "Random stream" for a
@@ -136,11 +144,13 @@ The body the entity acts from (`World::effect_target`: the bound avatar, which `
 
 A restore queues the saved commands once, ahead of any queued while it runs, and none of them runs before it ends. It tells `CuePhase::Add` once for each saved cue (not where cues are suppressed, though the cue is kept). Old `CueHandle`s are dead: `World::added_cues(entity)` lists the cues started by hand with their new ones. Until the restore returns, a save of that entity (from a listener or a behaviour) is refused with `SaveError::Restoring`, and another restore of it with `RestoreError::Restoring`.
 
-The record is version 2. A version 1 record still restores, with no cues, runs or commands, and leaves the delivery order as it is set.
+The record is version 4; versions 1 to 3 still restore. Version 1 holds no cues, runs or commands and leaves the delivery order as it is set. Versions 1 and 2 name a removed effect or ability by number (`ability #7`), and before version 4 a run of a granted ability is found by its place among the effect's grants only.
+
+What the game no longer has is no refusal: `restore` leaves it out and returns its name (`load_state` warns). That is an attribute, with its contributions and the captured values that no longer fit for it; a tag, with the cues, events and queued commands of that tag (a run goes on without its removed event); an effect or its cooldown, with its modifiers, tags and grants; and an ability, or one a kept effect no longer grants, with its runs and their queued commands.
 
 `Derived` is how a system says what it puts again itself; `inventory_core::equipment::Equipment::derived` fills it with what worn items give. So a game saves the entity with it and the bag beside it, and loads in that order: the entity, then `Equipment::restore_bag`, then its state trees.
 
-A restore resolves and checks the whole record and builds what it needs before it touches anything, so a refusal (`RestoreError`) leaves the entity as it was. Then it resets the entity and installs: effects are not applied again (no execution, chain, event, or on-application cue; their lasting cues play), no saved ability is woken by the returning tags, and abilities are granted last. Runs are put on them before any ability starts by itself, so one that activates when granted, while a tag is owned or while passive starts as it would when granted only if the record holds no run of it. A restore that puts runs back cancels no passive run for its conditions, such as a required tag that worn items give, until the entity's first `advance` or `advance_turns` after it; from then on they are judged as usual. So restore the bag and the state trees before the entity's next step (in Godot, in the same handler as `load_state`). If the bag is never restored, or comes later, that step cancels the run (`CancelReason::CancelledByTag`). Until that step a restored run also stands for what its `OwnedTagAdded` and `OwnedTagPresent` triggers start, so a tag the load brings back starts no second one; a tag removed in between, or one that returns after the step, is new. `World::life(entity)` moves at every reset; a receipt taken before it takes nothing back after it.
+A restore resolves and checks the whole record and builds what it needs before it touches anything, so a refusal (`RestoreError`) leaves the entity as it was: a damaged or newer record, one none of whose attributes are known, an attribute the game has and the entity does not, what does not fit the entity, or a run its ability will not take back. Then it resets the entity and installs: effects are not applied again (no execution, chain, event, or on-application cue; their lasting cues play), no saved ability is woken by the returning tags, and abilities are granted last. Runs are put on them before any ability starts by itself, so one that activates when granted, while a tag is owned or while passive starts as it would when granted only if the record holds no run of it. A restore that puts runs back cancels no passive run for its conditions, such as a required tag that worn items give, until the entity's first `advance` or `advance_turns` after it; from then on they are judged as usual. So restore the bag and the state trees before the entity's next step (in Godot, in the same handler as `load_state`). If the bag is never restored, or comes later, that step cancels the run (`CancelReason::CancelledByTag`). Until that step a restored run also stands for what its `OwnedTagAdded` and `OwnedTagPresent` triggers start, so a tag the load brings back starts no second one; a tag removed in between, or one that returns after the step, is new. `World::life(entity)` moves at every reset; a receipt taken before it takes nothing back after it.
 
 ## Random stream
 
@@ -167,10 +177,11 @@ passes time and nonces.
 | Ability graphs | A class marked as an ability graph is compiled to a type that implements `world::Ability` through an adapter, with `save_run`, `load_run` and `restored`. See "Ability graphs" below. |
 | `install(world, library)` / `shutdown()` | The one world of the process. A game library calls it in the scene stage of its extension entry. |
 | `with_world(\|world\| ..)` | Work on the world from any handler; a nested call gets `WorldUnavailable::Busy`, never a second world. |
-| `AbilitySystemComponent` | Node. Exports `attribute_sets`; its signals mirror the notices. Granting is done on the world. |
+| `AbilitySystemComponent` | Node. Exports `attribute_sets` and `row_name` (the entity's table row); its signals mirror the notices, and `GasNotice.effect_name()` names the library effect one speaks of. Granting is done on the world. |
+| `execute_gameplay_cue_with(tag, location, normal, instigator, magnitude)` | A one-shot cue told where, the way the surface faces, who caused it and how much (`CueArgs`). `location`, `normal` and `instigator` may be null. Peers need the same build. |
 | `save_state()` / `load_state(record)` | The record of "Save and load" as a `PackedByteArray`, from a graph or from code. An `ItemBag` on the same node is left out of it (`AbilitySystemComponent::brought_by`), so save `ItemBag.save_bytes()` beside it and load the state first. |
 | `get_random_state()` / `set_random_state(state)` | The state of the world's "Random stream", one for the whole game whichever component is asked. False, or 0, and reported when it cannot be reached. |
-| `bind_cue`, `bind_handler`, `CueNotify`, `CueEffectSet` | Cue presentation: scenes, sounds, camera shake and haptic requests, pooling. The `sounds` of a `CueEffectSet` play on the audio bus its `bus` property names; empty is `Master`. Its `max_distance` limits how far they carry from a 3D target; 0 sets no limit. |
+| `bind_cue`, `bind_handler`, `CueNotify`, `CueEffectSet` | Cue presentation: scenes, sounds, camera shake and haptic requests, pooling. The `sounds` of a `CueEffectSet` play on the audio bus its `bus` property names; empty is `Master`. `volume_db`, `pitch_scale` and `attenuation_model` set how loud, how high and how they fade. Its `max_distance` limits how far they carry from a 3D target; 0 sets no limit. |
 | targeting, tasks, animation | `TargetingService`-style requests and reticles; `MoveTo`, `SpawnActor`, `PlayAnimation` and the other engine waits. |
 | `open_net`, `bind_net`, `with_net`, `recent_net_traffic` | A `SceneMultiplayer` carries one `Session`; `bind_net` makes a component a net entity. |
 | `GasOverlay`, `run_debug_command` | A label that shows one page of one entity; console lines `gas.list`, `gas.activate`, `gas.attributes`, `gas.effects`, `gas.abilities`, `gas.tags`, `gas.scopes`, `gas.ignore_costs`, `gas.ignore_cooldowns`. |
@@ -181,9 +192,11 @@ A complete game: `examples/action_sample` (rules in `rules.rs`, the scenario in 
 
 A class marked as an ability graph holds the logic of one ability: events (activated, input pressed
 and released, ended, granted, removed), actions (commit, end, apply effect, execute, add and remove
-cue, send gameplay event), reads (level, attribute, tag) and waits (delay, repeat, condition,
+cue, send gameplay event), reads (level, attribute, tag, owner row name) and waits (delay, repeat, condition,
 gameplay event, input, confirm or cancel, tag, attribute, effect). The row of the `Ability` table
-that names it in `Graph` runs it, and pays cost and cooldown only when the graph commits.
+that names it in `Graph` runs it, and pays cost and cooldown only when the graph commits. The node
+that executes a cue takes `Location`, `Normal`, `Magnitude` and `Target Instigates`, and *To Target*
+plays it on the target with the owner as instigator.
 
 It runs inside the world, so it reaches no engine object, signal, engine event, timeline, widget,
 state machine or remote call; it sends a gameplay event and the graph of that actor answers. The

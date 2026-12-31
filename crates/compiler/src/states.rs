@@ -324,6 +324,7 @@ fn duties(
                 .concat(),
                 TreeTask::Wait(_)
                 | TreeTask::WaitFor(_)
+                | TreeTask::WaitAbout(..)
                 | TreeTask::Game(_)
                 | TreeTask::Write { .. } => continue,
             };

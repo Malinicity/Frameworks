@@ -3,15 +3,16 @@
 
 use super::load::{count, maybe};
 use super::pending::Placed;
+use super::restore::Direct;
 use super::save;
 use super::scholar::{AbilityRef, SavedCue, SavedRun, Scholar};
 use super::scribe::Scribe;
 use super::{MAX_SNAPSHOT, RestoreError, SaveError};
 use crate::identity::{AbilityHandle, ActivationId, EntityId};
 use crate::tags::TagId;
-use crate::world::ability::{Instance, PreparedGrant, Run};
+use crate::world::ability::{PreparedGrant, Run};
 use crate::world::entity::Entity;
-use crate::world::{AbilityDefinition, ActivationContext, GrantOptions, World};
+use crate::world::{ActivationContext, World};
 use snapshot::{Reader, SnapshotError};
 use std::rc::Rc;
 
@@ -104,14 +105,15 @@ impl World {
             let committed = scholar.reader.bool()?;
             let effect = scholar.context()?;
             let event = if scholar.reader.bool()? {
-                Some(scholar.event()?)
+                // A run of a removed event goes on without it.
+                scholar.event()?
             } else {
                 None
             };
             let state = scholar.reader.bytes(MAX_SNAPSHOT)?.to_vec();
             let mut cues: Vec<SavedCue> = Vec::new();
             for _ in 0..count(scholar.reader)? {
-                cues.push(scholar.cue()?);
+                cues.extend(scholar.cue()?);
             }
             runs.push(SavedRun {
                 ability,
@@ -132,23 +134,26 @@ impl World {
         &mut self,
         entity: EntityId,
         runs: Vec<SavedRun>,
-        instances: &[usize],
+        instances: &[Option<usize>],
         placed: &mut Placed,
     ) -> Vec<(AbilityHandle, usize, ActivationId)> {
         let life = self.life(entity);
         let first = self.reserve_activations(entity, runs.len());
         // Every run gets its names before any is described: a command may name one.
-        for (number, run) in (first..).zip(&runs) {
-            if let Some(handle) = self.placed_ability(entity, run.ability, placed) {
-                placed.runs.push((handle, ActivationId::new(number)));
-            }
+        for (number, (run, index)) in (first..).zip(runs.iter().zip(instances)) {
+            let handle = index.and_then(|_| self.placed_ability(entity, run.ability, placed));
+            let named = handle.map(|handle| (handle, ActivationId::new(number)));
+            placed.runs.push(named);
         }
         let mut resumed = Vec::with_capacity(runs.len());
         let named = placed.runs.clone();
-        for ((run, &index), (handle, activation)) in runs.into_iter().zip(instances).zip(named) {
+        for ((run, &index), named) in runs.into_iter().zip(instances).zip(named) {
             if self.life(entity) != life {
                 break;
             }
+            let (Some(index), Some((handle, activation))) = (index, named) else {
+                continue;
+            };
             let context = ActivationContext {
                 effect: self.placed_context(entity, run.effect, placed),
                 event: run
@@ -174,41 +179,56 @@ impl World {
 }
 
 /// Give each saved run an instance of those built for its grant and let it take back its state.
-/// The instance stays busy until the run is on it. Returns where each run goes and the tags the
-/// running abilities own.
+/// The instance stays busy until the run is on it. Returns where each run goes, nowhere for one
+/// of a removed ability, and the tags the running abilities own.
 pub(super) fn keep_instances(
     runs: &[SavedRun],
-    direct: &mut [(Rc<AbilityDefinition>, Vec<Instance>, GrantOptions)],
-    granted: &mut [Vec<PreparedGrant>],
-) -> Result<(Vec<usize>, Vec<TagId>), RestoreError> {
+    direct: &mut [Direct],
+    granted: &mut [Option<Vec<PreparedGrant>>],
+) -> Result<(Vec<Option<usize>>, Vec<TagId>), RestoreError> {
     let mut places = Vec::with_capacity(runs.len());
     let mut owned = Vec::new();
     for (at, run) in runs.iter().enumerate() {
+        let removed = match run.ability {
+            AbilityRef::Direct(grant) => matches!(direct.get(grant), Some(None)),
+            AbilityRef::Granted(effect, _) => matches!(granted.get(effect), Some(None)),
+            AbilityRef::Lapsed => true,
+            AbilityRef::Gone => false,
+        };
+        if removed {
+            places.push(None);
+            continue;
+        }
         let index = runs
             .iter()
             .take(at)
             .filter(|earlier| earlier.ability == run.ability)
             .count();
-        let instance = match run.ability {
-            AbilityRef::Direct(grant) => direct.get_mut(grant).and_then(|built| {
-                owned.extend_from_slice(&built.0.activation_owned_tags);
-                built.1.get_mut(index)
-            }),
-            AbilityRef::Granted(effect, grant) => granted
-                .get_mut(effect)
-                .and_then(|grants| grants.get_mut(grant))
-                .and_then(|built| {
-                    owned.extend_from_slice(&built.definition().activation_owned_tags);
-                    built.instance_mut(index)
-                }),
-            AbilityRef::Gone => None,
-        };
+        let instance =
+            match run.ability {
+                AbilityRef::Direct(grant) => direct
+                    .get_mut(grant)
+                    .and_then(Option::as_mut)
+                    .and_then(|built| {
+                        owned.extend_from_slice(&built.0.activation_owned_tags);
+                        built.1.get_mut(index)
+                    }),
+                AbilityRef::Granted(effect, grant) => granted
+                    .get_mut(effect)
+                    .and_then(Option::as_mut)
+                    .and_then(|grants| grants.get_mut(grant))
+                    .and_then(|built| {
+                        owned.extend_from_slice(&built.definition().activation_owned_tags);
+                        built.instance_mut(index)
+                    }),
+                AbilityRef::Gone | AbilityRef::Lapsed => None,
+            };
         let instance = instance.ok_or(RestoreError::Capacity)?;
         if !instance.ability.load_run(&run.state) {
             return Err(RestoreError::NotResumable);
         }
         instance.busy += 1;
-        places.push(index);
+        places.push(Some(index));
     }
     Ok((places, owned))
 }

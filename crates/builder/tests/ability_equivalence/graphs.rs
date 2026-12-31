@@ -6,7 +6,8 @@ use crate::support::{Fixture, Made, Outcome};
 use crate::tables::{add, seconds, text};
 use visual::authoring::Authoring;
 use visual::graph::{
-    AbilityEvent, AbilityNode, DataType, Kind, Literal, NodeId, Pin, Relation, ValueType,
+    AbilityEvent, AbilityNode, Builtin, DataType, Float, Kind, Literal, NodeId, Parts, Pin,
+    Relation, ValueType,
 };
 
 /// Every ability, each a class of its own name.
@@ -84,7 +85,21 @@ fn strike(body: &mut Body<'_>) -> Outcome {
     step(body, (checked, Pin::True), AbilityNode::End, &[yes(true)])?;
     let at = commit(body, (checked, Pin::False))?;
     let at = apply(body, at, "Hurt", true)?;
-    step(body, at, AbilityNode::Cue, &[text("Cue.Hit"), yes(true)])?;
+    // Where it happens, how much, and that its owner caused it.
+    let spot = |parts: [f64; 3]| {
+        let parts = parts.into_iter().filter_map(Float::new).collect();
+        Literal::Builtin(Builtin::Vector3, Parts::Reals(parts))
+    };
+    let (at_spot, up) = (spot([1.0, 2.0, 3.0]), spot([0.0, 1.0, 0.0]));
+    let told = [
+        text("Cue.Hit"),
+        yes(true),
+        at_spot,
+        up,
+        seconds(4.0),
+        yes(false),
+    ];
+    step(body, at, AbilityNode::Cue, &told)?;
     Ok(())
 }
 

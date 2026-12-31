@@ -21,16 +21,27 @@ impl Source {
     /// what it shares with its instances is shared here too.
     pub(super) fn of(scene: &Scene, node: &Gd<Node>, at: &str) -> Result<Self, Stop> {
         let unmade = || Stop::Failed(["tool: what ", at, " comes from cannot be made"].concat());
+        let inherits = |held: &Gd<Node>| scene.inherited.contains(&held.instance_id().to_i64());
+        let loaded = |held: &Gd<Node>| {
+            let own = held.get_scene_file_path().to_string();
+            let found = (!own.is_empty()).then(|| ResourceLoader::singleton().load(own.as_str()));
+            found
+                .flatten()
+                .and_then(|found| found.try_cast::<PackedScene>().ok())
+        };
+        // A node inside an instance starts as the outermost instance this scene writes makes
+        // it, or as the base does where that instance is inherited. The path in it is kept.
         // Only the root of what a scene inherits is set; its file is the scene itself, which
         // still names the base on disk after this request cleared the inheritance.
-        let part = if *node == scene.root {
-            let inherits = scene.inherited.contains(&node.instance_id().to_i64());
-            act::base(&scene.path).filter(|_| inherits)
-        } else {
-            let own = node.get_scene_file_path().to_string();
-            let held = (!own.is_empty()).then(|| ResourceLoader::singleton().load(own.as_str()));
-            held.flatten()
-                .and_then(|held| held.try_cast::<PackedScene>().ok())
+        let (part, inner) = match act::instance_holding(scene, node) {
+            Some(top) if inherits(&top) => {
+                (act::base(&scene.path), Some(scene.root.get_path_to(node)))
+            }
+            Some(top) => (loaded(&top), Some(top.get_path_to(node))),
+            None if *node == scene.root => {
+                (act::base(&scene.path).filter(|_| inherits(node)), None)
+            }
+            None => (loaded(node), None),
         };
         let Some(part) = part else {
             let class = StringName::from(&node.get_class());
@@ -43,8 +54,16 @@ impl Source {
             });
         };
         let made = part.instantiate().ok_or_else(unmade)?;
+        let found = match &inner {
+            Some(path) => made.get_node_or_null(path),
+            None => Some(made.clone()),
+        };
+        let Some(node) = found else {
+            made.free();
+            return Err(unmade());
+        };
         Ok(Self {
-            node: made.clone(),
+            node,
             made,
             from: part.get_path().to_string(),
         })

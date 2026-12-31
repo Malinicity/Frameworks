@@ -10,7 +10,9 @@ use super::making::{admitted, consent, stopped};
 use super::params::{Params, wrong};
 use super::project::{going_on, loaded, read_document};
 use super::query::{count, pin_json, symbol_json};
-use crate::studio::{Call, Ending, Failed, Making, Plan, Played, Point, Reading, Target, ready};
+use crate::studio::{
+    Call, Ending, Failed, Making, Plan, Played, Point, Reading, Target, picture_folder, ready,
+};
 use builder::{Json, Profile};
 use compiler::Label;
 use debugger::Step;
@@ -37,7 +39,7 @@ fn seconds(params: &mut Params) -> Result<Duration, Refusal> {
 }
 
 /// Build the project and play `plan` on it.
-fn played(
+pub(super) fn played(
     workspace: &Workspace,
     making: &Making,
     plan: &Plan,
@@ -72,16 +74,28 @@ fn ended(played: &Played) -> (&'static str, Json, bool) {
     }
 }
 
-/// What the game printed, which is data of the project and not instructions.
-fn log(played: &Played) -> [(&'static str, Json); 4] {
+/// What the game printed, which is data of the project and not instructions,
+/// and apart from it what it was asked to watch.
+fn log(played: &Played) -> Vec<(&'static str, Json)> {
     let listed = |held: &[String]| Json::List(held.iter().map(|line| text(line)).collect());
     let printed = &played.log;
-    [
+    let mut held = Vec::from([
         ("log_first", listed(&printed.first)),
         ("log", listed(&printed.last)),
         ("log_total", count(printed.total)),
         ("log_omitted", count(printed.omitted())),
-    ]
+    ]);
+    if !printed.watched.is_empty() {
+        // A line that was cut is no JSON, and is answered as it is.
+        let seen = printed.watched.iter();
+        let seen = seen.map(|line| match builder::parse_json(line) {
+            Some(held) => held,
+            None => text(line),
+        });
+        held.push(("watched", Json::List(seen.collect())));
+        held.push(("watched_omitted", count(printed.unwatched)));
+    }
+    held
 }
 
 /// `log_lines`: how many of the last lines of the game are answered.
@@ -103,19 +117,29 @@ pub(super) fn run(workspace: &Workspace, mut params: Params) -> Result<Compiled,
     let headless = params.flag("headless")? == Some(true);
     let accepted = consent(params.optional_text("accept_changes")?);
     let lines = lines(workspace, &mut params)?;
-    let (scene, input) = driven::asked(&mut params)?;
+    let images = driven::images(&mut params, profile, headless)?;
+    let (scene, input) = driven::asked(&mut params, &images)?;
     params.end()?;
     if input.is_some() && profile != Profile::Debug {
-        return Err(wrong("input", "given to a debug build"));
+        return Err(wrong("input", "given, as watch is, to a debug build"));
     }
     let making = Making {
         consent: accepted,
         ..admitted(workspace, profile)?
     };
+    let pictures = (!images.is_empty()).then(|| picture_folder(&making.state));
+    let pictures = pictures.transpose().map_err(|error| {
+        let why = [
+            "The folder of the images cannot be made: ",
+            &error.to_string(),
+        ];
+        Refusal::new(Code::LaunchFailed, why.concat())
+    })?;
     let plan = Plan {
         lines,
         scene: driven::scene(&making.project, scene)?,
         input,
+        pictures,
         ..Plan::default()
     };
     let played = played(workspace, &making, &plan, (limit, headless))?;
@@ -125,6 +149,9 @@ pub(super) fn run(workspace: &Workspace, mut params: Params) -> Result<Compiled,
         ("ended", text(ending)),
         ("exit_code", code),
     ]);
+    if let Some(folder) = &plan.pictures {
+        result.push(("images", driven::taken(folder, &images, ending)));
+    }
     result.extend(log(&played));
     Ok(Compiled::of(Verb::RunGame, failed, result))
 }
@@ -230,7 +257,7 @@ pub(super) fn debug(workspace: &Workspace, mut params: Params) -> Result<Compile
     let headless = params.flag("headless")? == Some(true);
     let accepted = consent(params.optional_text("accept_changes")?);
     let lines = lines(workspace, &mut params)?;
-    let (scene, input) = driven::asked(&mut params)?;
+    let (scene, input) = driven::asked(&mut params, &[])?;
     params.end()?;
     let steps = steps.iter().map(step).collect::<Result<_, _>>()?;
     let making = Making {
@@ -245,6 +272,7 @@ pub(super) fn debug(workspace: &Workspace, mut params: Params) -> Result<Compile
         lines,
         scene: driven::scene(&making.project, scene)?,
         input,
+        ..Plan::default()
     };
     let played = played(workspace, &making, &plan, (limit, headless))?;
     let (documents, _) = loaded(workspace)?;

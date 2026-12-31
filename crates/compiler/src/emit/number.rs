@@ -124,6 +124,19 @@ fn integer(
         Arithmetic::Multiply => "multiply",
         Arithmetic::Divide => "divide",
         Arithmetic::Remainder => "remainder",
+        // No node asks for these of integers; the engine's own names serve.
+        Arithmetic::Minimum | Arithmetic::Maximum => {
+            return [
+                "i64::",
+                crate::verify::symbol(op),
+                "(",
+                left,
+                ", ",
+                right,
+                ")",
+            ]
+            .concat();
+        }
     };
     call(uses, verb, &[left, right, site])
 }
@@ -135,6 +148,10 @@ fn float(
     site: &str,
 ) -> String {
     let symbol = crate::verify::symbol(op);
+    // Either of two finite numbers, so nothing to check.
+    if matches!(op, Arithmetic::Minimum | Arithmetic::Maximum) {
+        return ["f64::", symbol, "(", left, ", ", right, ")"].concat();
+    }
     if divides(op) && !safe_divisor(atoms.get(1)) {
         let verb = if op == Arithmetic::Divide {
             "divide_float"

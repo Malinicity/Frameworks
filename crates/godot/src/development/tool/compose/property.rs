@@ -10,6 +10,7 @@ mod library;
 mod lists;
 mod merge;
 mod nested;
+mod outside;
 mod source;
 mod texts;
 mod unique;
@@ -17,7 +18,7 @@ mod unique;
 pub(super) use self::copy::paste;
 pub(super) use self::keyed::key;
 use self::kinds::{Kind, converted, creatable, declared, fitting, fresh, kind};
-use self::library::{new_library, new_theme_item, write};
+use self::library::{drop_theme_item, new_library, new_theme_item, write};
 use self::nested::{WITHIN, own};
 pub(super) use self::source::written_by;
 use self::source::{NONE, Source, start};
@@ -68,6 +69,16 @@ fn same(held: &Variant, wanted: &Variant) -> bool {
         && let (Ok(held), Ok(wanted)) = reals
     {
         return close(held, wanted);
+    }
+    // The engine declares some properties as one kind of text and keeps the other.
+    let text = |value: &Variant| {
+        matches!(
+            value.get_type(),
+            VariantType::STRING | VariantType::STRING_NAME
+        )
+    };
+    if text(held) && text(wanted) {
+        return held.stringify() == wanted.stringify();
     }
     held.get_type() == wanted.get_type() && held == wanted
 }
@@ -208,6 +219,12 @@ pub(super) fn reset(scene: &mut Scene, edit: &VarArray) -> Result<(), Stop> {
     named(&holder, &at, &name, &path)?;
     let refused = || refuse_property("unresettable", &at, &path);
     if path.contains(WITHIN) {
+        let before = shown(&scene.root, &holder.get(name.as_str()));
+        if drop_theme_item(&holder, &name) {
+            let after = shown(&scene.root, &holder.get(name.as_str()));
+            scene.row(&at, &path, before, after);
+            return Ok(());
+        }
         let initial = fresh(&holder.get_class().to_string()).ok_or_else(refused)?;
         let value = start(&initial.upcast(), &holder, &name).ok_or_else(refused)?;
         let done = give(scene, &holder, (&at, &name, &path), &value);

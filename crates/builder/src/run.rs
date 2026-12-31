@@ -2,14 +2,15 @@
 //! pipe and never keep more of their output than they can report.
 
 use crate::report::Report;
+use ending::stop;
 use std::io::{self, BufRead, BufReader, Read};
-#[cfg(windows)]
-use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
+
+mod ending;
 
 #[derive(Debug)]
 pub enum Failure {
@@ -99,47 +100,6 @@ fn messages(reader: impl Read) -> io::Result<Report> {
         }
         report.line(String::from_utf8_lossy(&line).trim_end());
     }
-}
-
-/// End the process `root` and what it started, found by who started whom. Only
-/// Cargo ends what it starts by itself: the linker of a compiler, or what a
-/// command interpreter runs, would go on holding files of the build.
-#[cfg(windows)]
-fn end_tree(root: u32) -> io::Result<()> {
-    let system = std::env::var_os("SystemRoot")
-        .ok_or_else(|| io::Error::other("Windows does not say where it is"))?;
-    // What it answers also counts processes that ended by themselves while it
-    // worked, so only that it ran is looked at; `stop` checks `root` itself.
-    Command::new(Path::new(&system).join("System32").join("taskkill.exe"))
-        .args(["/T", "/F", "/PID", &root.to_string()])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|_| ())
-}
-
-#[cfg(not(windows))]
-fn end_tree(_root: u32) -> io::Result<()> {
-    Ok(())
-}
-
-fn stop(child: &mut Child) -> io::Result<()> {
-    // Only while it runs is it the root by which what it started is found.
-    let tree = match child.try_wait()? {
-        None => end_tree(child.id()),
-        Some(_) => Ok(()),
-    };
-    // A process that already ended cannot be killed, and needs no kill; one
-    // still running after a refused kill is not stopped, and the caller says
-    // so instead of claiming it.
-    if let Err(error) = child.kill()
-        && child.try_wait()?.is_none()
-    {
-        return Err(error);
-    }
-    child.wait()?;
-    tree
 }
 
 /// Wait for `child`, looking at `cancel` and the clock between short waits.
@@ -262,6 +222,106 @@ pub fn capture(
         code: status.code(),
         stdout: answer?,
         stderr: errors?,
+    })
+}
+
+/// What starts a line on which a long tool tells how far it got.
+pub const PROGRESS: &str = "FRAMEWORKS_PROGRESS ";
+
+/// As [`capture`], for a tool whose work can be long. It is stopped after `quiet`
+/// without a line of output, or after `longest` in all, and the failure then says
+/// the last step it told with [`PROGRESS`].
+pub fn capture_heard(
+    mut command: Command,
+    cancel: &AtomicBool,
+    quiet: Duration,
+    longest: Duration,
+) -> Result<Answer, Failure> {
+    let mut child = piped(&mut command)?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| io::Error::other("no stdout"))?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| io::Error::other("no stderr"))?;
+    let (out_send, out) = mpsc::channel();
+    let (err_send, err) = mpsc::channel();
+    let answer = thread::spawn(move || lines(stdout, &out_send));
+    let errors = thread::spawn(move || lines(stderr, &err_send));
+    let started = Instant::now();
+    let mut heard = started;
+    let mut step = None;
+    let mut said = [String::new(), String::new()];
+    // Of steps told one after another only the last is kept, before what follows it, so
+    // that many steps never crowd out an error.
+    let mut last: [Option<String>; 2] = [None, None];
+    let keep_line = |held: &mut String, line: &str| {
+        if held.len() + line.len() < STDERR {
+            held.push_str(line);
+            held.push('\n');
+        }
+    };
+    // At most this many lines of a stream between two looks at the clock.
+    const AT_ONCE: usize = 1000;
+    let mut take = |heard: &mut Instant, step: &mut Option<String>, at_once: usize| {
+        let streams = said.iter_mut().zip(&mut last);
+        for (receive, (held, told)) in [&out, &err].into_iter().zip(streams) {
+            for line in receive.try_iter().take(at_once) {
+                *heard = Instant::now();
+                if let Some(got) = line.trim_start().strip_prefix(PROGRESS) {
+                    *step = Some(got.to_owned());
+                    *told = Some(line);
+                    continue;
+                }
+                if let Some(told) = told.take() {
+                    keep_line(held, &told);
+                }
+                keep_line(held, &line);
+            }
+        }
+    };
+    let status = loop {
+        take(&mut heard, &mut step, AT_ONCE);
+        if cancel.load(Ordering::Acquire) {
+            stop(&mut child)?;
+            return Err(Failure::Cancelled);
+        }
+        let silent = heard.elapsed() > quiet;
+        if silent || started.elapsed() > longest {
+            stop(&mut child)?;
+            let (missed, limit) = if silent {
+                ("said nothing for ", quiet)
+            } else {
+                ("ran more than ", longest)
+            };
+            let seconds = limit.as_secs().to_string();
+            let why = ["a process took too long: it ", missed, &seconds, " s"].concat();
+            let got = step.map_or_else(String::new, |told| ["; it got as far as ", &told].concat());
+            return Err(io::Error::new(io::ErrorKind::TimedOut, why + &got).into());
+        }
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        thread::sleep(Duration::from_millis(20));
+    };
+    let answer = joined(answer);
+    let errors = joined(errors);
+    take(&mut heard, &mut step, usize::MAX);
+    answer?;
+    errors?;
+    for (held, told) in said.iter_mut().zip(last) {
+        if let Some(told) = told {
+            keep_line(held, &told);
+        }
+    }
+    let [stdout, stderr] = said;
+    Ok(Answer {
+        success: status.success(),
+        code: status.code(),
+        stdout,
+        stderr,
     })
 }
 

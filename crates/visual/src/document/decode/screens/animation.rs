@@ -74,6 +74,7 @@ pub(in crate::document::decode) fn animation(
                 held.states.push(AnimationState::new(id, name, motion));
             }
             "speed" => speed(&mut line, &mut held)?,
+            "optional" => optional(&mut line, &mut held)?,
             word @ ("parameter" | "number") => {
                 admit(&line, held.parameters.len(), MAX_ANIMATION_PARAMETERS)?;
                 reserve(&mut held.parameters, line.number())?;
@@ -96,6 +97,7 @@ pub(in crate::document::decode) fn animation(
             }
             "space" => space(&mut line, &mut held)?,
             "point" => point(&mut line, &mut held)?,
+            "bound" => bound(&mut line, &mut held)?,
             "track" => track(&mut line, &mut held)?,
             "branch" => branch(&mut line, &mut held)?,
             "synced" => layer_of(&mut line, &mut held)?.sync = true,
@@ -231,7 +233,19 @@ fn point(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
     reserve(&mut space.points, line.number())?;
     let (x, y) = (number(line)?, number(line)?);
     let clip = line.text()?.into();
-    space.points.push(BlendPoint { clip, x, y });
+    let bound = [None; 2];
+    space.points.push(BlendPoint { clip, x, y, bound });
+    Ok(())
+}
+
+/// The parameters that place one point already read, by its place among them.
+fn bound(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
+    let space = space_of(line, held)?;
+    let at: usize = line.parse()?;
+    let bound = [axis(line)?, axis(line)?];
+    let found = space.points.get_mut(at);
+    let found = found.filter(|held| held.bound == [None; 2] && bound != [None; 2]);
+    found.ok_or(line.fail(Problem::Malformed))?.bound = bound;
     Ok(())
 }
 
@@ -305,6 +319,18 @@ fn speed(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
     if !state.is_paced() {
         return Err(line.fail(Problem::Malformed));
     }
+    Ok(())
+}
+
+/// The state the next word of `line` names is one an instance may lack.
+fn optional(line: &mut Line<'_>, held: &mut Animation) -> Result<(), FormatError> {
+    let id = part(line)?;
+    let found = held.states.iter_mut().find(|held| held.id == id);
+    let state = found.ok_or(line.fail(Problem::Malformed))?;
+    if state.optional {
+        return Err(line.fail(Problem::Malformed));
+    }
+    state.optional = true;
     Ok(())
 }
 

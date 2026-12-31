@@ -6,8 +6,8 @@
 use visual::authoring::{CaseDraft, PortDraft, Refactor, TunnelDraft};
 use visual::graph::{DataType, Literal, SymbolId};
 use visual::semantic::{
-    Carries, Case, MAX_CASES, MAX_FIELDS, MAX_PORTS, NativeMember, Passing, Port, Route, Shape,
-    SymbolError, Symbols, TakenPort, Tunnel,
+    Carries, Case, MAX_CASES, MAX_FIELDS, MAX_PARAMETERS, MAX_PORTS, NativeMember, Passing, Port,
+    Route, Shape, SymbolError, Symbols, TakenPort, Tunnel,
 };
 
 use super::PortEdit;
@@ -85,7 +85,8 @@ impl PortRow {
 /// The declared ports a form was loaded from.
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Source {
-    Function(Vec<Port>, Vec<Port>),
+    /// With the most ports a side of it may hold.
+    Function(Vec<Port>, Vec<Port>, usize),
     /// A function nobody else declares, or one whose types are open.
     Native(Vec<TakenPort>, Vec<TakenPort>),
     Fields(Vec<Port>),
@@ -96,7 +97,15 @@ enum Source {
 
 fn source_of(symbols: &Symbols, id: SymbolId) -> Option<Source> {
     if let Some(item) = symbols.function(id) {
-        Some(Source::Function(item.inputs.clone(), item.outputs.clone()))
+        let most = match item.owner {
+            Some(_) => MAX_PORTS,
+            None => MAX_PARAMETERS,
+        };
+        Some(Source::Function(
+            item.inputs.clone(),
+            item.outputs.clone(),
+            most,
+        ))
     } else if let Some(item) = symbols.structure(id) {
         Some(Source::Fields(item.fields.clone()))
     } else if let Some(item) = symbols.signal(id) {
@@ -122,7 +131,7 @@ fn native_source(member: &NativeMember) -> Option<Source> {
     };
     if member.route == Route::Stated {
         let ports = |list: &[TakenPort]| list.iter().map(|held| held.port.clone()).collect();
-        return Some(Source::Function(ports(inputs), ports(outputs)));
+        return Some(Source::Function(ports(inputs), ports(outputs), MAX_PORTS));
     }
     let mut every = inputs.iter().chain(outputs);
     let open = every.any(|held| matches!(held.passing, Passing::Variant | Passing::Untyped));
@@ -161,7 +170,7 @@ impl Form {
         };
         let (inputs, outputs) = match &source {
             Source::Native(inputs, outputs) => (taken(inputs), taken(outputs)),
-            Source::Function(inputs, outputs) => (ports(inputs), ports(outputs)),
+            Source::Function(inputs, outputs, _) => (ports(inputs), ports(outputs)),
             Source::Fields(fields) | Source::Parameters(fields) => (ports(fields), Vec::new()),
             Source::Cases(cases) => (cases.iter().map(PortRow::case).collect(), Vec::new()),
             Source::Tunnels(inputs, outputs) => (tunnels(inputs), tunnels(outputs)),
@@ -191,6 +200,7 @@ impl Form {
         let (most, full) = match &self.source {
             Source::Fields(_) => (MAX_FIELDS, SymbolError::TooManyFields),
             Source::Cases(_) => (MAX_CASES, SymbolError::TooManyCases),
+            Source::Function(_, _, most) => (*most, SymbolError::TooManyPorts),
             _ => (MAX_PORTS, SymbolError::TooManyPorts),
         };
         let rows = if output {

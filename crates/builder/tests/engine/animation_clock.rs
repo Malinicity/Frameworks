@@ -17,11 +17,11 @@ use visual::semantic::{
 
 /// Sets the flag at a physics step and says at which steps the notifies came.
 const INSPECTOR: &str = r#"//! Drives a machine of the physics step and says when it is heard.
-use godot::classes::animation::{LoopMode, TrackType};
+use godot::classes::animation::{LoopMode, TrackType, UpdateMode};
 use godot::classes::animation_mixer::AnimationCallbackModeProcess;
 use godot::classes::{
-    Animation, AnimationLibrary, AnimationPlayer, AnimationTree, ClassDb, Engine, INode, Node,
-    Node2D,
+    Animation, AnimationLibrary, AnimationPlayer, AnimationTree, ClassDb, CpuParticles2D, Engine,
+    INode, Node, Node2D,
 };
 use godot::prelude::*;
 
@@ -100,9 +100,20 @@ impl ClockInspector {
         let mut body = Node2D::new_alloc();
         body.set_name("Body");
         hero.add_child(&body);
+        // A one-shot property that the walk keys once, in a discrete track.
+        let mut sparks = CpuParticles2D::new_alloc();
+        sparks.set_name("Sparks");
+        sparks.set_one_shot(true);
+        sparks.set_emitting(false);
+        hero.add_child(&sparks);
+        let mut walk = clip(10.0);
+        let track = walk.add_track(TrackType::VALUE);
+        walk.track_set_path(track, "Sparks:emitting");
+        walk.value_track_set_update_mode(track, UpdateMode::DISCRETE);
+        walk.track_insert_key(track, 0.0, &true.to_variant());
         let mut library = AnimationLibrary::new_gd();
         library.add_animation("idle", &clip(0.0));
-        library.add_animation("walk", &clip(10.0));
+        library.add_animation("walk", &walk);
         let mut player = AnimationPlayer::new_alloc();
         player.set_name("Player");
         player.add_animation_library("", &library);
@@ -131,6 +142,16 @@ impl INode for ClockInspector {
             10 => {
                 self.set_at = Engine::singleton().get_physics_frames();
                 hero.set("moving", &true.to_variant());
+            }
+            // Still in the first turn of the walk: what its key set is set back,
+            // and is not set again until the key is passed again.
+            15 | 20 => {
+                let sparks = hero.try_get_node_as::<CpuParticles2D>("Sparks");
+                if let Some(mut sparks) = sparks {
+                    let emitting = sparks.is_emitting().to_string();
+                    say(&["SPARKS", &self.step.to_string(), &emitting]);
+                    sparks.set_emitting(false);
+                }
             }
             90 => {
                 let tree = hero.try_get_node_as::<AnimationTree>("AnimationTree");
@@ -288,5 +309,20 @@ fn a_tree_that_is_not_active_tells_no_notify_again() -> Outcome {
     // What the last advance passed was told once, by what stopped the tree.
     assert!(!after.contains("TOLD"), "{said}");
     assert!(said.contains("TOLD stepped "), "{said}");
+    Ok(())
+}
+
+#[test]
+fn a_discrete_track_of_the_tree_is_set_when_its_key_is_passed() -> Outcome {
+    let engine = catalog::catalog()?;
+    let mut fixture = Fixture::new(0x3dae)?;
+    hero(&mut fixture, Clock::Idle)?;
+    let input = Input::capture(&fixture.authoring, |_| None)?;
+    let made = with_inspector(compile(&input.against(Some(&engine)))?, INSPECTOR)?;
+    let made = project(&made, "game-project-animation-discrete", "ClockInspector")?;
+    let said = ran_at(&made, "60")?;
+    assert!(!said.contains("oneshot property"), "{said}");
+    assert!(said.contains("SPARKS 15 true"), "{said}");
+    assert!(said.contains("SPARKS 20 false"), "{said}");
     Ok(())
 }

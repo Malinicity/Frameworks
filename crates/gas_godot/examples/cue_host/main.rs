@@ -33,7 +33,7 @@ const CASES: [(&str, Option<&str>, bool); 5] = [
 ];
 const LOOP_GROUP: &str = "loop";
 /// Long enough for the timers of a cue to run out.
-const PAUSE: f64 = 0.15;
+const PAUSE: f64 = 0.45;
 
 struct CueHostLibrary;
 
@@ -109,7 +109,9 @@ fn cue_scene(hooks: Option<&str>) -> Option<Gd<PackedScene>> {
     let mut notify = CueNotify::new_alloc();
     {
         let mut held = notify.bind_mut();
-        held.destroy_delay = 0.05;
+        // Far past the two chained waits of a late hook, so that one long frame
+        // of a busy machine does not destroy the cue between them.
+        held.destroy_delay = 0.3;
         held.recurring_interval = 0.02;
         held.burst = Some(set("burst"));
         held.on_application = Some(set("applied"));

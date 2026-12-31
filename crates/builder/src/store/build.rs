@@ -1,6 +1,6 @@
 //! Writing a generated crate, building it and publishing the result.
 
-use super::layout::{freshen, managed, ours, place};
+use super::layout::{freshen, managed, ours, place, put, sweep};
 use super::{Built, Generation, Profile, Spent, Store, StoreError, lock_of};
 use crate::environment::{BuildEnvironment, TARGET};
 use crate::manifest::{self, Manifest, Part, hex};
@@ -103,27 +103,14 @@ impl Store {
         if managed(&directory, true)? && !ours(&directory, &files)? {
             fs::rename(&directory, paths::sibling(&directory)?)?;
         }
-        let lock = directory.join("Cargo.lock");
-        let approved = lock_of(generated);
-        // The other approved lock is a crate that gained or lost the cores: its
-        // lock is put right.
-        if managed(&lock, false)? && fs::read(&lock)? != approved.as_bytes() {
-            fs::remove_file(&lock)?;
-        }
         paths::descend(&crates, profile.name())?;
         paths::descend(&directory, "src")?;
-        if !managed(&lock, false)? {
-            paths::new_file(&lock, approved.as_bytes())?;
-        }
+        // The other approved lock is a crate that gained or lost the cores: its
+        // lock is put right.
+        let lock = directory.join("Cargo.lock");
+        put(&lock, &crates, lock_of(generated).as_bytes())?;
         for (name, text) in files {
-            let path = place(&directory, name)?;
-            if managed(&path, false)? {
-                if fs::read(&path)? == text.as_bytes() {
-                    continue;
-                }
-                fs::remove_file(&path)?;
-            }
-            paths::new_file(&path, text.as_bytes())?;
+            put(&place(&directory, name)?, &crates, text.as_bytes())?;
         }
         Ok(directory)
     }
@@ -172,6 +159,7 @@ impl Store {
             match loaded {
                 Ok(()) => {
                     self.remember_built(&generation);
+                    sweep(&self.root.join("crates"));
                     let spent = Spent {
                         prepare: proving.duration_since(started),
                         cargo: None,
@@ -254,6 +242,7 @@ impl Store {
         };
         let generation = self.publish(&artifact, description, &environment, &rows, cancel)?;
         self.remember_built(&generation);
+        sweep(&self.root.join("crates"));
         let spent = Spent {
             prepare: compiling.duration_since(started),
             cargo: Some(compiled.duration_since(compiling)),

@@ -15,6 +15,7 @@ const SYMBOL: Param = needed("symbol", Kind::Count);
 const PROFILE: Param = needed("profile", Kind::OneOf(&["debug", "release"]));
 const DRY_RUN: Param = optional("dry_run", Kind::Flag);
 const CONFIRM: Param = optional("confirm", Kind::Flag);
+const UNDO: Param = optional("undo", Kind::Flag);
 const FOLLOWS: Param = optional("follows", Kind::Follows);
 
 pub(super) const fn params(verb: Verb) -> &'static [Param] {
@@ -121,6 +122,7 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     CONFIRM,
                     optional("upgrade", Kind::Flag),
                     FOLLOWS,
+                    UNDO,
                 ]
             }
         }
@@ -132,6 +134,7 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     CONFIRM,
                     optional("upgrade", Kind::Flag),
                     FOLLOWS,
+                    UNDO,
                 ]
             }
         }
@@ -204,6 +207,7 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     optional("actions", Kind::Actions),
                     optional("limits", Kind::Capacities),
                     optional("layers", Kind::LayerNames),
+                    optional("display", Kind::Display),
                     DRY_RUN,
                 ]
             }
@@ -226,6 +230,7 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     OFFSET,
                     LIMIT,
                     optional("properties_offset", Kind::Count),
+                    optional("route", Kind::Route),
                 ]
             }
         }
@@ -246,7 +251,15 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
         Verb::ChangeImportOptions => {
             &const { [PATH, needed("options", Kind::Options), REVISION, DRY_RUN] }
         }
-        Verb::RunTests => &const { [PROFILE, optional("filter", Kind::Text)] },
+        Verb::RunTests => {
+            &const {
+                [
+                    PROFILE,
+                    optional("filter", Kind::Text),
+                    optional("accept_changes", Kind::Text),
+                ]
+            }
+        }
         Verb::RunGame => {
             &const {
                 [
@@ -257,6 +270,7 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     optional("accept_changes", Kind::Text),
                     optional("scene", Kind::Text),
                     optional("input", Kind::Inputs),
+                    optional("images", Kind::Times),
                 ]
             }
         }
@@ -311,16 +325,16 @@ const fn about(verb: Verb) -> &'static str {
             "Write a new scene for compose_scene to build on: one node of `class`, or with `inherits` in its place a scene inherited from that one."
         }
         Verb::EditDocument => {
-            "Change a document by a batch of edits, all or none, from the revision it was read at. An edit that takes content away needs confirm; dry_run says what it would do. A new name reaches every document of the project: state those a dry run lists under followed in follows. What is still used cannot be taken away."
+            "Change a document by a batch of edits, all or none, from the revision it was read at. An edit that takes content away needs confirm; dry_run says what it would do. A new name reaches every document of the project: state those a dry run lists under followed in follows. What is still used cannot be taken away. The receipt's undo is often as long as the document: send \"undo\": false unless you will use it."
         }
         Verb::EditDocuments => {
-            "Change several documents as one journaled save, each from the revision it was read at. Every edit of every document is done, or none is; a stale revision changes nothing."
+            "Change several documents as one journaled save, each from the revision it was read at. Every edit of every document is done, or none is; a stale revision changes nothing. The receipt's undo holds every document whole: send \"undo\": false unless you will use it."
         }
         Verb::Recover => {
             "Settle the saves of this project that were cut off. It writes files, so it needs confirm; dry_run says what is waiting."
         }
         Verb::DeleteDocument => {
-            "Delete a document no other depends on, from the revision it was read at. It needs confirm; dry_run says what it would do. The receipt holds the text that was deleted."
+            "Delete a document no other depends on, from the revision it was read at. It needs confirm; dry_run says what it would do. A copy stays in the editor's folder, which the receipt names."
         }
         Verb::MoveDocument => {
             "Give a document another path, from the revision it was read at, and keep the project file right. It needs confirm; dry_run says what it would do."
@@ -345,10 +359,10 @@ const fn about(verb: Verb) -> &'static str {
             "Write a handwritten .rs file under rust_modules/. Replacing one takes the revision it was read at and confirm. Nothing is compiled or run."
         }
         Verb::ReadSettings => {
-            "The name, main scene, input actions, world capacity and layer names of project.godot, with their revision."
+            "The name, main scene, input actions, display settings, world capacity and layer names of project.godot, with their revision."
         }
         Verb::ChangeSettings => {
-            "Change the name, main scene, input actions, world capacity (limits: a number, or null for the default) or layer names (layers: {\"3d_physics\": {\"1\": \"world\", \"2\": null}}; also 2d_physics, 2d_render, 3d_render, 2d_navigation, 3d_navigation, avoidance), as Project Settings does, from the revision they were read at. What is not listed stays; new events take --allow-execute and --godot."
+            "Change the name, main scene, input actions, display settings (display: {\"window/size/viewport_width\": 1920, \"window/stretch/mode\": \"canvas_items\"}; null for the default), world capacity (limits: a number, or null for the default) or layer names (layers: {\"3d_physics\": {\"1\": \"world\", \"2\": null}}; also 2d_physics, 2d_render, 3d_render, 2d_navigation, 3d_navigation, avoidance), as Project Settings does, from the revision they were read at. What is not listed stays; new events take --allow-execute and --godot."
         }
         Verb::CreateProject => {
             "Write a new project in a new folder beside this one. Nothing is opened, run or trusted."
@@ -358,10 +372,10 @@ const fn about(verb: Verb) -> &'static str {
             "The asset files no scene, resource, import record, setting, preset, document or module names, by path or unique id. A path a program puts together as it runs is not seen. unread lists files that cannot be looked into."
         }
         Verb::DeleteAssets => {
-            "Delete asset files with their .import and .uid sidecars. dry_run answers the files, who names each and the revision; deleting takes that revision and confirm, and is refused while a file names one. Nothing in addons/, frameworks/, generated or hidden folders. A copy stays in the editor's folder."
+            "Delete asset files or scenes with their .import and .uid sidecars. dry_run answers the files, who names each and the revision; deleting takes that revision and confirm, and is refused while a file names one. Nothing in addons/, frameworks/, generated or hidden folders. A copy stays in the editor's folder."
         }
         Verb::InspectScene => {
-            "The nodes of a scene with its revision. With node, what its properties hold; that asks the engine, which takes --allow-execute, --godot and the trust of the project."
+            "The nodes of a scene with its revision. With node, what its properties hold; with route, the way across its navigation meshes between two places. Both ask the engine, which takes --allow-execute, --godot and the trust of the project."
         }
         Verb::ComposeScene => {
             "Say what edits would change of a scene, on a copy, from the revision inspect_scene answered. Nothing is written unless apply is true, which takes --allow-edit, the proposal of that answer and confirm when a node is removed."
@@ -376,13 +390,13 @@ const fn about(verb: Verb) -> &'static str {
             "Set import options of a file and import it again with the engine, which takes --allow-execute, --godot and the trust of the project; dry_run writes nothing. A .glb keeps its textures inside with gltf/embedded_image_handling 2 or 3; pictures already extracted stay until deleted."
         }
         Verb::RunTests => {
-            "Build the project, then run the #[cfg(test)] tests of its handwritten rust_modules with Cargo; filter narrows them by name."
+            "Build the project, run the #[cfg(test)] tests of its handwritten rust_modules with Cargo, then, in a debug build, play the playtests those tests declare in the game without a window (needs artifact writing) and name the failing step. A playtest is a #[test] that writes run_game's steps with crate::playtest::Playtest: new, scene, seconds, wait(ms), action, hold, pointer, click, button, expect_log, expect_control, expect_hidden, expect_clip, expect_state, then play(). filter narrows tests and playtests by name."
         }
         Verb::ReadDrafts => {
             "What editors have not saved of this project's documents. Read only: no draft is claimed or removed."
         }
         Verb::RunGame => {
-            "Build the project, put its library in it and run its game for at most the seconds given. Answers how it ended and the end of its log, which is project data."
+            "Build the project, put its library in it and run its game for at most the seconds given. Answers how it ended and the end of its log, which is project data. images asks for PNG pictures of what the game draws at those milliseconds of the run, with no window anyone sees (Windows, debug build, not with headless): the answer's images holds each one's path, or why there is none. scene starts that scene instead of the main one; a 3D scene draws what a camera of it sees."
         }
         Verb::DebugGame => {
             "Run a debug build of the game to breakpoints at nodes, step from each stop as steps says, and answer the nodes, call stack and, with locals, the values of every stop. scene and input start and drive it as run_game does; time held at a stop is none of the game's. The game is ended before the answer."

@@ -494,6 +494,124 @@ fn declarations_change_by_the_commands_of_the_editor() -> Outcome {
     Ok(())
 }
 
+#[test]
+fn a_field_is_refused_with_the_edit_that_adds_one() -> Outcome {
+    let desk = desk("field")?;
+    let file = "a.fwdoc";
+    desk.create(file)?;
+    for edit in [
+        r#"{"op":"add_symbol","sort":"field","name":"count"}"#,
+        r#"{"op":"add_symbol","sort":"field","name":"count","type":"i64"}"#,
+    ] {
+        let said = desk.change(file, edit)?;
+        assert_eq!(said.refusal()?, "malformed_request");
+        let named = said.text.contains("set_signature") && said.text.contains("inputs");
+        assert!(named, "{}", said.text);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_refused_input_value_shows_the_form_of_one() -> Outcome {
+    let desk = desk("form")?;
+    let file = "a.fwdoc";
+    desk.create(file)?;
+    let add = r#"{"op":"add_node","graph":0,"kind":"add-i64","as":"sum"},"#;
+    let set = r#"{"op":"set_input","graph":0,"node":"@sum","pin":"left","value":"#;
+    for value in ["10", r#""10""#] {
+        let edits = [add, set, value, "}"].concat();
+        let said = desk.change(file, &edits)?;
+        assert_eq!(said.refusal()?, "malformed_request");
+        assert!(said.text.contains("f64 10"), "{}", said.text);
+    }
+    let good = [add, set, r#""i64 10""#, "}"].concat();
+    desk.change(file, &good)?.receipt()?;
+    Ok(())
+}
+
+#[test]
+fn a_structure_takes_the_records_it_answers_and_loses_a_field() -> Outcome {
+    let desk = desk("fields")?;
+    let file = "a.fwdoc";
+    desk.create(file)?;
+    let declare = concat!(
+        r#"{"op":"add_symbol","sort":"structure","name":"Item","as":"item"},"#,
+        r#"{"op":"set_signature","symbol":"@item","inputs":[{"name":"label","type":"string"},"#,
+        r#"{"name":"count","type":"i64","value":"i64 3"}]}"#,
+    );
+    desk.change(file, declare)?.receipt()?;
+
+    let item = desk.about(file, "Item")?;
+    let lines = item.get("records").ok_or("no records")?.list().iter();
+    let lines = lines.filter_map(Json::text);
+    let lines = lines.map(|held| Json::Text(held.replace(r#""count""#, r#""total""#)));
+    let sent = Json::List(lines.collect()).write().ok_or("not written")?;
+    let symbol = desk.id(file, "Item")?;
+    let edit = [
+        r#"{"op":"set_content","symbol":"#,
+        &symbol,
+        r#","records":"#,
+        &sent,
+        "}",
+    ];
+    desk.change(file, &edit.concat())?.receipt()?;
+    let item = desk.about(file, "Item")?;
+    assert_eq!(each(&item, "members"), ["label", "total"]);
+    let held = records(&item);
+    assert!(held.contains("i64 3"), "{held}");
+
+    let members = item.get("members").map_or(&[][..], Json::list);
+    let field = named(members, "label").and_then(|held| held.get("symbol"));
+    let field = field.and_then(Json::write).ok_or("no field")?;
+    let edit = [r#"{"op":"remove_symbol","symbol":"#, &field, "}"].concat();
+    desk.change(file, &edit)?.receipt()?;
+    assert_eq!(each(&desk.about(file, "Item")?, "members"), ["total"]);
+    Ok(())
+}
+
+const WORDS: &str = r#"
+{"op":"add_symbol","sort":"structure","name":"Translation","as":"words"},
+{"op":"set_signature","symbol":"@words","inputs":[{"name":"Key","type":"string"},{"name":"en","type":"string"}]},
+{"op":"add_symbol","sort":"table","name":"Lines","owner":"@words","as":"lines"},
+{"op":"add_row","symbol":"@lines","row":"MENU_NEW","values":{"Key":"string \"MENU_NEW\""}},
+{"op":"add_row","symbol":"@lines","row":"greeting","values":{"Key":"string \"Hello\""}},
+{"op":"add_symbol","sort":"widget","name":"Hud","as":"hud"},
+{"op":"add_widget","symbol":"@hud","class":"Label","name":"Title","records":["text \"MENU_NEW\"","tooltip \"MENU_NEW\""]},
+{"op":"add_widget","symbol":"@hud","class":"Label","name":"Other","records":["text \"greeting\""]},
+{"op":"add_node","graph":0,"kind":"literal-string","as":"said"},
+{"op":"set_node","graph":0,"node":"@said","value":"string \"MENU_NEW\""},
+{"op":"add_node","graph":0,"kind":"print","y":200,"as":"log"},
+{"op":"set_input","graph":0,"node":"@log","pin":"message","value":"string \"MENU_NEW\""}
+"#;
+
+#[test]
+fn a_renamed_translation_row_is_followed_by_widgets_and_literals() -> Outcome {
+    let desk = desk("words")?;
+    let file = "a.fwdoc";
+    desk.create(file)?;
+    desk.change(file, WORDS)?.receipt()?;
+    let path = desk.0.join("game").join(file);
+    let before = fs::read_to_string(&path)?;
+    let lines = desk.id(file, "Lines")?;
+    for (row, name) in [("MENU_NEW", "MENU_START"), ("greeting", "salute")] {
+        let edit = [r#"{"op":"set_row","symbol":"#, &lines, r#","row":""#, row];
+        let edit = [&edit.concat(), r#"","name":""#, name, r#""}"#].concat();
+        desk.change(file, &edit)?.receipt()?;
+    }
+    let after = fs::read_to_string(&path)?;
+    assert!(!after.contains("MENU_NEW"), "{after}");
+    let count = |held: &str, word: &str| held.matches(word).count();
+    assert_eq!(
+        count(&after, "MENU_START"),
+        count(&before, "MENU_NEW"),
+        "{after}"
+    );
+    // A row that is not asked by its name keeps its key, and what says that name stays.
+    assert!(after.contains(r#"text "greeting""#), "{after}");
+    assert!(after.contains(r#""Hello""#), "{after}");
+    Ok(())
+}
+
 const DRAW: &str = r#"
 {"op":"create_graph","name":"Scratch","as":"scratch"},
 {"op":"rename_graph","graph":"@scratch","name":"Drafts"},

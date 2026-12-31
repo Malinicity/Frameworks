@@ -115,6 +115,9 @@ pub struct BlendPoint {
     pub clip: Box<str>,
     pub x: Float,
     pub y: Float,
+    /// The number parameters that place it on each axis when the tree is made,
+    /// in place of `x` and `y`, so each instance has its own sample speeds.
+    pub bound: [Option<PartId>; 2],
 }
 
 /// How much of a layer is seen.
@@ -215,6 +218,16 @@ impl AnimationMotion {
             .chain(points.iter().map(|point| &*point.clip))
     }
 
+    /// The number parameters its blend space names: those of its axes and
+    /// those that place its points.
+    pub fn parameters(&self) -> impl Iterator<Item = PartId> {
+        let space = self.space().into_iter();
+        space.flat_map(|space| {
+            let placed = space.points.iter().flat_map(|point| point.bound);
+            space.axes.parameters().into_iter().chain(placed).flatten()
+        })
+    }
+
     pub const fn space(&self) -> Option<&BlendSpace> {
         match self {
             Self::Clip(_) | Self::Alias(_) => None,
@@ -243,7 +256,6 @@ impl AnimationLayer {
             LayerWeight::Parameter(id) => Some(id),
             LayerWeight::Fixed(_) => None,
         };
-        let axes = self.motion.space().map(|space| space.axes.parameters());
-        axes.into_iter().flatten().chain([weight]).flatten()
+        self.motion.parameters().chain(weight)
     }
 }

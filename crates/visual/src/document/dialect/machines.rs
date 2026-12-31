@@ -3,10 +3,36 @@
 use crate::document::DocumentData;
 use crate::semantic::{
     Animation, AnimationCondition, AnimationMotion, AnimationState, AnimationTransition, BlendAxis,
-    BlendSync, Clock, Content,
+    BlendSync, Clock, Content, TreeTask,
 };
 
 impl DocumentData {
+    /// Whether a state tree waits a time that varies.
+    fn waits_about(&self) -> bool {
+        let trees = self.symbols.contents.iter().filter_map(Content::state_tree);
+        let mut tasks = trees.flat_map(|held| held.states.iter().flat_map(|held| &held.tasks));
+        tasks.any(|task| matches!(task, TreeTask::WaitAbout(..)))
+    }
+
+    /// Whether anything says what only schema 27 holds: a state a machine may
+    /// be without, a blend point placed by a parameter or a wait that varies.
+    pub(super) fn tunes_runtime(&self) -> bool {
+        let bound = |motion: &AnimationMotion| {
+            let mut points = motion.space().into_iter().flat_map(|held| &held.points);
+            points.any(|point| point.bound != [None; 2])
+        };
+        let mut held = self.symbols.contents.iter().filter_map(Content::animation);
+        self.waits_about()
+            || held.any(|held| {
+                let states = held.states.iter();
+                let states = states.map(|state| (state.optional, &state.motion));
+                let layers = held.layers.iter().map(|layer| (false, &layer.motion));
+                states
+                    .chain(layers)
+                    .any(|(optional, motion)| optional || bound(motion))
+            })
+    }
+
     /// Whether a state machine has an alias or compares a number.
     pub(super) fn uses_rules(&self) -> bool {
         let compares = |held: &AnimationTransition| {

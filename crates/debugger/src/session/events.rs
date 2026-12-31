@@ -384,7 +384,7 @@ mod tests {
     fn a_process_whose_symbols_cannot_be_started_is_ended() -> Result<(), Box<dyn std::error::Error>>
     {
         let program = copied("refused")?;
-        let refused = Session::launch_with(&untouched(program.clone()), |_, _| {
+        let refused = Session::launch_with(&untouched(program.clone()), &[], |_, _| {
             Err(std::io::Error::other("refused"))
         });
         assert!(refused.is_err());

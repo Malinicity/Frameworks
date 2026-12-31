@@ -3,6 +3,9 @@
 use super::edits::{EDITS, SCENE_EDITS};
 use crate::api::{POINTS, number, object, text};
 use builder::Json;
+use settings::{ACTION, CAPACITIES, EVENT, LAYER_SETS};
+
+mod settings;
 
 /// What one parameter holds.
 #[derive(Clone, Copy)]
@@ -51,6 +54,8 @@ pub(super) enum Kind {
     Capacities,
     /// The names of the layers, by set and number.
     LayerNames,
+    /// Display settings by the engine's key: a value, or null for the default.
+    Display,
     /// Values of import options, by name: true or false, a number or a text.
     Options,
     /// The events of one of them.
@@ -63,12 +68,18 @@ pub(super) enum Kind {
     SceneValue,
     /// Cells of a `TileMapLayer`, each a short list of whole numbers.
     Cells,
+    /// The rows of a ragdoll, one for each bone that becomes a body.
+    Bones,
     /// Whatever the type beside it says.
     Any,
     /// The edits of a scene.
     SceneEdits,
     /// The actions and pointer moves a run is driven with.
     Inputs,
+    /// The times of a run at which something is taken, in milliseconds.
+    Times,
+    /// The two ends of a way across navigation meshes: nodes or points.
+    Route,
 }
 
 #[derive(Clone, Copy)]
@@ -184,58 +195,6 @@ const VALUE: [Param; 2] = [
         ]),
     ),
     optional("value", Kind::Any),
-];
-
-/// The capacities of the world of a game, each a number or null.
-const CAPACITIES: [Param; 10] = [
-    optional("entities", Kind::Any),
-    optional("tags", Kind::Any),
-    optional("attributes", Kind::Any),
-    optional("modifiers", Kind::Any),
-    optional("effects", Kind::Any),
-    optional("abilities", Kind::Any),
-    optional("instances", Kind::Any),
-    optional("tasks", Kind::Any),
-    optional("commands", Kind::Any),
-    optional("receipts", Kind::Any),
-];
-
-/// The sets of layers, each an object of layer numbers to a name or null.
-const LAYER_SETS: [Param; 7] = [
-    optional("2d_physics", Kind::Any),
-    optional("3d_physics", Kind::Any),
-    optional("2d_render", Kind::Any),
-    optional("3d_render", Kind::Any),
-    optional("2d_navigation", Kind::Any),
-    optional("3d_navigation", Kind::Any),
-    optional("avoidance", Kind::Any),
-];
-
-/// A change to one input action.
-const ACTION: [Param; 4] = [
-    needed("name", Kind::Text),
-    optional("remove", Kind::Flag),
-    optional("deadzone", Kind::Decimal),
-    optional("events", Kind::Events),
-];
-
-/// One event of an action; which members it takes depends on `type`.
-const EVENT: [Param; 12] = [
-    needed(
-        "type",
-        Kind::OneOf(&["key", "mouse", "joy_button", "joy_axis", "other"]),
-    ),
-    optional("key", Kind::Text),
-    optional("physical", Kind::Flag),
-    optional("button", Kind::Text),
-    optional("axis", Kind::Text),
-    optional("direction", Kind::Whole),
-    optional("index", Kind::Count),
-    optional("ctrl", Kind::Flag),
-    optional("alt", Kind::Flag),
-    optional("shift", Kind::Flag),
-    optional("meta", Kind::Flag),
-    optional("label", Kind::Text),
 ];
 
 /// How the Inspector of Godot edits a member; which members it takes depends
@@ -382,6 +341,16 @@ fn schema(kind: Kind, most: usize) -> Json {
         Kind::Events => list(shape(&EVENT, most)),
         Kind::Capacities => shape(&CAPACITIES, most),
         Kind::LayerNames => shape(&LAYER_SETS, most),
+        Kind::Display => object([
+            ("type", text("object")),
+            (
+                "additionalProperties",
+                object([(
+                    "type",
+                    Json::List(Vec::from(["boolean", "number", "string", "null"].map(text))),
+                )]),
+            ),
+        ]),
         Kind::Options => object([
             ("type", text("object")),
             (
@@ -397,6 +366,19 @@ fn schema(kind: Kind, most: usize) -> Json {
         Kind::Follows => some(shape(&FOLLOWED, most), most),
         // The steps of `run_game`, which checks each of them itself.
         Kind::Inputs => list(typed("object")),
+        Kind::Times => object([
+            ("type", text("array")),
+            ("minItems", number(1)),
+            ("maxItems", number(64)),
+            (
+                "items",
+                object([
+                    ("type", text("integer")),
+                    ("minimum", number(0)),
+                    ("maximum", number(600_000)),
+                ]),
+            ),
+        ]),
         Kind::Breakpoints => some(shape(&BREAKPOINT, most), POINTS),
         Kind::Steps => object([
             ("type", text("array")),
@@ -409,7 +391,32 @@ fn schema(kind: Kind, most: usize) -> Json {
             ("maxItems", number(size as u64)),
             ("items", typed("number")),
         ]),
+        Kind::Route => {
+            let point = object([
+                ("type", text("array")),
+                ("minItems", number(2)),
+                ("maxItems", number(3)),
+                ("items", typed("number")),
+            ]);
+            let end = object([("anyOf", Json::List(Vec::from([typed("string"), point])))]);
+            let properties = Vec::from([("from", end.clone()), ("to", end)]);
+            Json::Object(closed(properties, &["from", "to"]))
+        }
         Kind::SceneValue => shape(&VALUE, most),
+        Kind::Bones => list(object([
+            ("type", text("object")),
+            (
+                "properties",
+                object([
+                    ("bone", typed("string")),
+                    ("toward", typed("string")),
+                    ("radius", typed("number")),
+                    ("mass", typed("number")),
+                    ("swing", typed("number")),
+                    ("twist", typed("number")),
+                ]),
+            ),
+        ])),
         Kind::Cells => list(object([
             ("type", text("array")),
             ("items", typed("integer")),

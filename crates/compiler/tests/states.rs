@@ -3,7 +3,7 @@
 
 use visual::graph::{Float, SymbolId};
 use visual::semantic::{
-    Act, Beat, Check, Content, Dialogue, Held, Measure, Query, QueryField, QueryGenerator,
+    Act, Amount, Beat, Check, Content, Dialogue, Held, Measure, Query, QueryField, QueryGenerator,
     QueryPick, QueryTest, REMOVED, RowRef, RulePriority, StateTree, Symbols, TagAsk, TestPart,
     Then, TreeNeed, TreeRule, TreeState, TreeTask, TreeValue, TreeVariable, TreeWhen,
 };
@@ -470,6 +470,20 @@ fn stalled() -> Symbols {
 
 fn written(symbols: &Symbols) -> Result<String, &'static str> {
     compiler::content(&named(symbols.clone()))?.ok_or("nothing was written")
+}
+
+#[test]
+fn a_wait_with_a_deviation_waits_what_is_drawn_for_it() -> Outcome {
+    let mut tree = guard()?;
+    let held = tree.states.get_mut(4).ok_or("no state")?;
+    held.tasks = vec![TreeTask::WaitAbout(
+        Amount::Fixed(seconds(1.0)?),
+        Amount::Fixed(seconds(0.5)?),
+    )];
+    let text = written(&symbols_with(vec![("Guard", tree)], Vec::new()))?;
+    let wanted = "let over = level.elapsed() >= level.about(0, 1_f64, 0.5_f64);";
+    assert!(text.contains(wanted), "{text}");
+    Ok(())
 }
 
 #[test]

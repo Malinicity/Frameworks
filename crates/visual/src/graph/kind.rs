@@ -47,6 +47,12 @@ pub enum Kind {
     DivideOrInteger,
     /// Quotient that yields the fallback for a zero divisor (f64).
     DivideOr,
+    /// The lesser of two f64 values.
+    Minimum,
+    /// The greater of two f64 values.
+    Maximum,
+    /// An f64 held between two bounds.
+    Clamp,
     /// f64 to i64, toward zero; a value that does not fit faults.
     Truncate,
     /// f64 to i64, rounded down; a value that does not fit faults.
@@ -178,7 +184,7 @@ impl Kind {
     ];
 
     /// Typed literals, operators and flow nodes available in any graph.
-    pub const GENERAL: [Self; 39] = [
+    pub const GENERAL: [Self; 42] = [
         Self::Literal(DataType::Integer),
         Self::Literal(DataType::Float),
         Self::Literal(DataType::Boolean),
@@ -192,6 +198,9 @@ impl Kind {
         Self::Divide,
         Self::Remainder,
         Self::DivideOr,
+        Self::Minimum,
+        Self::Maximum,
+        Self::Clamp,
         Self::ToFloat,
         Self::Truncate,
         Self::Floor,

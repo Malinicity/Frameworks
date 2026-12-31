@@ -2,7 +2,8 @@
 
 use super::runs::running;
 use super::scribe::Scribe;
-use super::{COOLDOWN, Derived, KIND, MAX_SNAPSHOT, OPERATIONS, PUBLISHED, SaveError, VERSION};
+use super::{COOLDOWN, Derived, KIND, MAX_NAME, MAX_SNAPSHOT, OPERATIONS, PUBLISHED};
+use super::{SaveError, VERSION};
 use crate::attributes::Contribution;
 use crate::effects::EffectDefinition;
 use crate::identity::{AbilityHandle, AttributeId, DefinitionId, EffectHandle, EntityId};
@@ -34,6 +35,18 @@ pub(super) fn text(writer: &mut Writer, value: &str) -> Result<(), SaveError> {
         .map_err(|_| SaveError::TooLarge)
 }
 
+/// The id of a definition and its name, which says what a later game no longer has. The name
+/// is empty when the catalog has none that a load would read.
+pub(super) fn definition(
+    writer: &mut Writer,
+    catalog: &Catalog,
+    id: DefinitionId,
+) -> Result<(), SaveError> {
+    writer.u32(id.value());
+    let name = catalog.name(id).filter(|name| name.len() <= MAX_NAME);
+    text(writer, name.map_or("", |name| name))
+}
+
 impl World {
     /// The entity as one record, with the names `catalog` gives its attributes. What `derived`
     /// names is left out, and so is everything else another system brings again by itself.
@@ -54,10 +67,11 @@ impl World {
         self.write_tags(&mut writer, held, derived)?;
         self.write_effects(&mut writer, entity, held, catalog, &effects)?;
         write_attributes(&mut writer, held, catalog)?;
-        self.write_abilities(&mut writer, held, &abilities)?;
+        self.write_abilities(&mut writer, held, catalog, &abilities)?;
         self.write_pending(&mut Scribe {
             world: self,
             writer: &mut writer,
+            catalog,
             entity,
             held,
             effects: &effects,
@@ -157,11 +171,11 @@ impl World {
             match self.found(&spec.definition) {
                 Some(Found::Published(id)) => {
                     writer.u8(PUBLISHED);
-                    writer.u32(id.value());
+                    definition(writer, catalog, id)?;
                 }
                 Some(Found::Cooldown(id, at)) => {
                     writer.u8(COOLDOWN);
-                    writer.u32(id.value());
+                    definition(writer, catalog, id)?;
                     writer.u8(at);
                 }
                 None => return Err(SaveError::UnknownEffect(handle)),
@@ -219,6 +233,7 @@ impl World {
         &self,
         writer: &mut Writer,
         held: &Entity,
+        catalog: &Catalog,
         kept: &[AbilityHandle],
     ) -> Result<(), SaveError> {
         count(writer, kept.len())?;
@@ -232,7 +247,7 @@ impl World {
             let id = self
                 .known(&grant.definition)
                 .ok_or(SaveError::UnknownAbility(grant.handle))?;
-            writer.u32(id.value());
+            definition(writer, catalog, id)?;
             number(writer, grant.level);
             writer.bool(grant.input_id.is_some());
             if let Some(input) = grant.input_id {

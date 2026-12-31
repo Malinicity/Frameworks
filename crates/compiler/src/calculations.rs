@@ -22,9 +22,12 @@ const WRITES: &str = "The function of an Execution has outputs, each named like 
     which it adds to that attribute, or Apply_ followed by one effect, with _ for each dot, \
     which it applies when the output is not 0.";
 const READS: &str = "An input of a Calculation or an Execution is named Level, Stacks \
-    (in an Execution only), Source_ or Target_ followed by an attribute, or Caller_ followed \
-    by one tag, with _ for each dot. An Execution also takes SourceTag_ or TargetTag_ \
-    followed by one tag, Roll, and Roll_ followed by a word.";
+    (in an Execution only), Source_ or Target_ followed by an attribute, SourceCell_ or \
+    TargetCell_ followed by Table__Row__column, or Caller_ followed by one tag, with _ for \
+    each dot. An Execution also takes SourceTag_ or TargetTag_ followed by one tag, Roll, \
+    and Roll_ followed by a word.";
+const CELL: &str = "A SourceCell_ or TargetCell_ input of a Calculation or an Execution reads a \
+    table cell that is not there, that two tables have, or that names no attribute.";
 const REACH: &str = "The function of a Calculation or an Execution runs inside the gameplay \
     world: it reaches no object and waits for nothing.";
 
@@ -65,10 +68,15 @@ pub(crate) fn resolve(
     let names = |kind| crate::ability_names::names(&rows, kind).collect::<Vec<_>>();
     let (attributes, tags) = (names(RowKind::Attribute), names(RowKind::Tag));
     let effects = names(RowKind::Effect);
+    let documents: Vec<_> = input
+        .documents()
+        .map(|document| document.symbols())
+        .collect();
     let ports = PortRows {
         attributes: &attributes,
         tags: &tags,
         effects: &effects,
+        documents: &documents,
     };
     let functions: Vec<_> = input
         .documents()
@@ -129,6 +137,7 @@ fn said(unfit: Unfit) -> &'static str {
         Unfit::One => ONE,
         Unfit::Writes => WRITES,
         Unfit::Reads => READS,
+        Unfit::Cell => CELL,
     }
 }
 

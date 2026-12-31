@@ -5,15 +5,17 @@ mod edit;
 mod inspect;
 mod keys;
 mod refusal;
+mod route;
 #[cfg(test)]
 mod tests;
 mod value;
 
-pub use edit::SceneEdit;
 pub(super) use edit::claimed;
+pub use edit::{Collision, RagdollBone, SceneEdit};
 pub use inspect::{Inspection, Property, ValueKind, inspect};
 pub use keys::{Call, Calls, Clip, Looping, Track};
 pub use refusal::Refusal;
+pub use route::{Route, Waypoint, route};
 pub use value::PropertyValue;
 
 use super::answer::{bounded, list, proposed, set_row};
@@ -134,6 +136,17 @@ fn placed(path: &str) -> bool {
     !path.contains("://") && path.contains(':')
 }
 
+/// Whether what an edit gives names a file of the disk, by its whole path: a picture or a font
+/// that the scene then holds itself. A node's name cannot hold what parts a drive.
+fn on_disk(path: &str) -> bool {
+    !path.contains("://") && Path::new(path).is_absolute()
+}
+
+/// The files of the disk a scene can hold what is in, as the engine reads them by itself.
+const HELD: [&str; 13] = [
+    "png", "jpg", "jpeg", "webp", "svg", "bmp", "tga", "hdr", "exr", "ttf", "otf", "woff", "woff2",
+];
+
 /// What can be told of the scene and the edits before the engine is started.
 fn admit(request: &Composition<'_>, scenes: &Scenes) -> Result<(), Refusal> {
     let spelled = |held: &str| spelled_as_on_disk(request.project, held);
@@ -160,8 +173,21 @@ fn admit(request: &Composition<'_>, scenes: &Scenes) -> Result<(), Refusal> {
                 node: node.to_owned(),
             });
         }
+        for path in given(held).iter().filter(|path| on_disk(path)) {
+            let ending = Path::new(path).extension().and_then(|held| held.to_str());
+            let taken = ending
+                .is_some_and(|ending| HELD.iter().any(|held| held.eq_ignore_ascii_case(ending)));
+            if !taken || !Path::new(path).is_file() {
+                return Err(Refusal::NotEmbeddable {
+                    path: path.to_owned(),
+                });
+            }
+        }
         // What the scene holds is for the engine to find.
-        for path in given(held).iter().filter(|path| !placed(path)) {
+        for path in given(held)
+            .iter()
+            .filter(|path| !placed(path) && !on_disk(path))
+        {
             if !there(path) {
                 return Err(Refusal::NotAResource {
                     path: path.to_owned(),

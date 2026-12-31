@@ -1,6 +1,6 @@
 //! Drafts of the changes that concern what a document holds as data.
 
-use super::named::{Renaming, renamed};
+use super::named::{Renaming, renamed, words};
 use super::plan::Draft;
 use super::retarget::Moved;
 use super::{Authoring, StructureError};
@@ -23,8 +23,11 @@ impl Authoring {
 
     pub(super) fn create_timeline(&self, owner: SymbolId) -> Result<Draft, StructureError> {
         self.own(owner)?;
-        let held = self.symbols.class(owner);
-        held.ok_or(StructureError::MissingSymbol)?;
+        // A class steps its timelines, or a widget plays them.
+        let widget = self.symbols.content(owner).and_then(|held| held.widget());
+        if widget.is_none() && self.symbols.class(owner).is_none() {
+            return Err(StructureError::MissingSymbol);
+        }
         // Only a node has a step of its own. A lineage that cannot be told is
         // left to the compiler.
         let lineage = self.symbols.engine_lineage(owner);
@@ -266,6 +269,12 @@ impl Authoring {
         let Some((old, new)) = renamed(now, then) else {
             return Ok(());
         };
+        let mut drafted = draft.symbols.contents.iter_mut();
+        if let Some(Held::Table(after)) = drafted.find(|held| held.id == id).map(|at| &mut at.what)
+            && !words::rekey(structure, now, after, (old, new))
+        {
+            return Ok(());
+        }
         let renaming = Renaming {
             subject: Subject::Row(&structure.name),
             old,

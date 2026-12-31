@@ -8,8 +8,8 @@ use super::{admit, reserve};
 use crate::document::DocumentId;
 use crate::graph::SymbolId;
 use crate::semantic::{
-    Access, Import, MAX_PORTS, MAX_SYMBOLS, Origin, Passing, Port, Purity, Receiver, Shape, Taken,
-    TakenPort, Visibility,
+    Access, Import, MAX_PARAMETERS, MAX_SYMBOLS, Origin, Passing, Port, Purity, Receiver, Shape,
+    Taken, TakenPort, Visibility,
 };
 
 fn document(line: &mut Line<'_>) -> Result<DocumentId, FormatError> {
@@ -206,7 +206,7 @@ pub(super) fn ports(
             }
             _ => return Err(line.fail(Problem::Malformed)),
         };
-        admit(&line, ports.len(), MAX_PORTS)?;
+        admit(&line, ports.len(), MAX_PARAMETERS)?;
         reserve(ports, line.number())?;
         ports.push(port(line, dialect)?);
     }

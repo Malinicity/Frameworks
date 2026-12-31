@@ -6,7 +6,10 @@ use super::{Change, History};
 use crate::storage::resource_tools::{Batch, changed};
 use crate::studio::Making;
 use crate::studio::trust::{self, SAFE_MODE};
-use builder::{ComposeError, Composition, Inspection, Proposal, SceneEdit, compose, inspect};
+use builder::{
+    ComposeError, Composition, Inspection, Proposal, Route, SceneEdit, Waypoint, compose, inspect,
+    route,
+};
 use std::sync::atomic::AtomicBool;
 
 /// What applied edits of a scene are called in a history.
@@ -114,6 +117,16 @@ impl Making {
         cancel: &AtomicBool,
     ) -> Result<Inspection, ComposeError> {
         self.asking((scene, &[]), |request| inspect(request, node, cancel))
+    }
+
+    /// The way across the navigation meshes of `scene`, as the game would find it.
+    pub(crate) fn scene_route(
+        &self,
+        scene: &str,
+        (from, to): (&Waypoint, &Waypoint),
+        cancel: &AtomicBool,
+    ) -> Result<Route, ComposeError> {
+        self.asking((scene, &[]), |request| route(request, from, to, cancel))
     }
 
     /// What `edits` would change of `scene`, from a copy: the project is not written to.

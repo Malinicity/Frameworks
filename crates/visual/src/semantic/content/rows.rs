@@ -289,6 +289,7 @@ impl Held {
                             }
                             TreeTask::Wait(_)
                             | TreeTask::WaitFor(_)
+                            | TreeTask::WaitAbout(..)
                             | TreeTask::Game(_)
                             | TreeTask::Talk(_)
                             | TreeTask::Query(..)

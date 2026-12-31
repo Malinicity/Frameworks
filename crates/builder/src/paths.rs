@@ -203,6 +203,16 @@ pub(crate) fn sibling(path: &Path) -> io::Result<PathBuf> {
     Ok(path.with_file_name(unique))
 }
 
+/// Whether `name` is one `sibling` makes: `<name>.<process>.<turn>.tmp`.
+pub(crate) fn is_sibling(name: &str) -> bool {
+    let number = |said: &str| !said.is_empty() && said.bytes().all(|byte| byte.is_ascii_digit());
+    let mut parts = name.rsplit('.');
+    parts.next() == Some("tmp")
+        && parts.next().is_some_and(number)
+        && parts.next().is_some_and(number)
+        && parts.next().is_some()
+}
+
 fn unchanged(path: &Path, before: Option<&[u8]>) -> io::Result<()> {
     let limit = before.map_or(0, <[u8]>::len).max(1 << 20) as u64;
     if read(path, limit)?.as_deref() != before {

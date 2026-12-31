@@ -47,11 +47,11 @@ pub use install::{
 pub use json::{Json, parse as parse_json};
 pub use layout::{
     Along, Gap, Layout, LayoutError, LayoutRefusal, Paint, PaintBox, PaintText, PreviewControl,
-    PreviewFile, PreviewFont, PreviewPixels, Rgba, Screen, ViewRect, ViewSize, Withheld,
-    preview_assets, preview_layout, preview_settings,
+    PreviewFile, PreviewFont, PreviewPixels, Rgba, Screen, UNSEEN_WINDOW, ViewRect, ViewSize,
+    Withheld, preview_assets, preview_layout, preview_settings,
 };
 pub use legacy::{Leftover, Legacy, admit, find, remove, scan};
-pub use modules::{MODULES, RustModule, rust_modules};
+pub use modules::{MODULES, RustModule, playtest, rust_modules};
 pub use paths::{contained, identity as file_identity};
 pub use project::{
     AdoptError, AdoptionReport, Asset, Autoload, Binding, DEADZONE, DeclaredVersion, Edit, Held,
@@ -68,14 +68,15 @@ pub use project::{
     WORLD_LIMITS_SECTION, with_world_limits, world_limit_key, world_limit_value, world_limits,
     world_memory,
 };
+pub use project::{display_settings, with_display};
 pub use project::{record_options, record_to_change};
 pub use report::{Diagnostic, Level, Located, Place, Report};
 pub use resource_tools::{
-    Argument, BadArgument, Call, Calls, Chosen, Clip, ComposeError, Composition, Doomed,
-    Inspection, Kept, Looping, Property, PropertyValue, Proposal, Referencer, Refusal, Removal,
-    Replace, ReportRow, Request, Row, SceneEdit, SetRow, ToolError, Track, Unused, Used, ValueKind,
-    asset_removal, compose, expand, inspect, installed_by_others, preview, ready, remove_assets,
-    unused_assets,
+    Argument, BadArgument, Call, Calls, Chosen, Clip, Collision, ComposeError, Composition, Doomed,
+    Inspection, Kept, Looping, Property, PropertyValue, Proposal, RagdollBone, Referencer, Refusal,
+    Removal, Replace, ReportRow, Request, Route, Row, SceneEdit, SetRow, ToolError, Track, Unused,
+    Used, ValueKind, Waypoint, asset_removal, compose, expand, inspect, installed_by_others,
+    preview, ready, remove_assets, route, unused_assets,
 };
 pub use run::{Failure, Output};
 pub use spelling::spelled_as_on_disk;

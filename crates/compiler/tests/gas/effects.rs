@@ -84,6 +84,8 @@ fn symbols(game: &Game<'_>) -> Symbols {
             ("ClearOnOverflow", yes(false)),
             ("Overflow", text("")),
             ("Chance", seconds(1.0)),
+            ("ExecuteOnApplication", yes(false)),
+            ("PeriodCaller", text("")),
         ],
         &[
             ("Hit", vec![]),
@@ -334,6 +336,31 @@ fn an_effect_can_take_its_duration_from_its_caller() -> Result<(), Box<dyn std::
 }
 
 #[test]
+fn a_periodic_effect_can_run_when_applied_and_take_its_period_from_its_caller()
+-> Result<(), Box<dyn std::error::Error>> {
+    let aura = vec![
+        ("Period", seconds(1.0)),
+        ("ExecuteOnApplication", Literal::Boolean(true)),
+        ("PeriodCaller", text("Effect.Poison")),
+    ];
+    holds(
+        &Game {
+            aura,
+            ..Game::default()
+        },
+        &[
+            "effect.period = 1.0;",
+            "effect.execute_on_application = true;",
+            "effect.period_magnitude = Some(gas_core::magnitudes::Magnitude::SetByCaller(gas_core::magnitudes::SetByCaller { tag: table.find(\"Effect.Poison\")?, default: 1.0, required: false }));",
+        ],
+    )?;
+    let source = written(&symbols(&Game::default()))?;
+    assert!(!source.contains("execute_on_application"), "{source}");
+    assert!(!source.contains("period_magnitude"), "{source}");
+    Ok(())
+}
+
+#[test]
 fn a_wrong_column_or_row_says_why() {
     let (whole, yes) = (Literal::Integer, Literal::Boolean);
     let stacked = |said: &[(&'static str, Literal)]| {
@@ -380,6 +407,21 @@ fn a_wrong_column_or_row_says_why() {
             "Overflow names an effect",
         ),
         (aura(vec![("Chance", seconds(1.5))]), "Chance"),
+        (
+            aura(vec![("ExecuteOnApplication", yes(true))]),
+            "needs a Period",
+        ),
+        (
+            aura(vec![("PeriodCaller", text("State.Guard"))]),
+            "needs a Period",
+        ),
+        (
+            aura(vec![
+                ("Period", seconds(1.0)),
+                ("PeriodCaller", text("Nowhere")),
+            ]),
+            "period from a tag that is not in the table of tags",
+        ),
         (
             aura(vec![("DurationCaller", text("State.Guard"))]),
             "only for an effect with a duration",

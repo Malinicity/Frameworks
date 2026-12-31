@@ -9,6 +9,9 @@ use super::{
 use crate::graph::Float;
 use crate::semantic::content::dialogue::{Slot, change, whole};
 use crate::semantic::{Act, Check, STATES};
+use text::{NOT_SECONDS, listed, number, said, seconds, typed_list, waited};
+
+mod text;
 
 /// A part of a state that is typed or picked.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -66,33 +69,7 @@ pub enum ActPart {
     Event,
 }
 
-const NOT_SECONDS: &str = "Write seconds, zero or more";
 const GONE: &str = "That part of the state is gone";
-
-fn seconds(text: &str) -> Result<Float, &'static str> {
-    let number = text.trim().parse::<f64>().ok();
-    let number = number.filter(|seconds| *seconds >= 0.0);
-    number.and_then(Float::new).ok_or(NOT_SECONDS)
-}
-
-fn number(text: &str) -> Result<Float, &'static str> {
-    let number = text.trim().parse::<f64>().ok().and_then(Float::new);
-    number.ok_or("Write a number")
-}
-
-fn listed(tags: &[Box<str>]) -> String {
-    let tags: Vec<&str> = tags.iter().map(|tag| &**tag).collect();
-    tags.join(", ")
-}
-
-/// The names typed between commas.
-fn typed_list(text: &str) -> Vec<Box<str>> {
-    let names = text.split(',').map(str::trim);
-    names
-        .filter(|name| !name.is_empty())
-        .map(Box::from)
-        .collect()
-}
 
 impl TreeState {
     /// What the field of `part` shows.
@@ -106,6 +83,7 @@ impl TreeState {
             TreeField::Task(at) => match self.tasks.get(at) {
                 Some(TreeTask::Wait(seconds)) => seconds.get().to_string(),
                 Some(TreeTask::WaitFor(cell)) => cell.shown(),
+                Some(TreeTask::WaitAbout(wait, spread)) => [said(wait), said(spread)].join(" "),
                 Some(TreeTask::Game(game)) => String::from(&*game.name),
                 Some(TreeTask::Do(_) | TreeTask::Talk(_) | TreeTask::Query(..))
                 | Some(TreeTask::Aim { .. } | TreeTask::Watch(_)) => String::new(),
@@ -167,11 +145,8 @@ impl TreeState {
             TreeField::Tags => self.tags = typed_list(text),
             TreeField::Matching => self.matching = TagAsk::of(text).ok_or(GONE)?,
             TreeField::Task(at) => match self.tasks.get_mut(at).ok_or(GONE)? {
-                task @ (TreeTask::Wait(_) | TreeTask::WaitFor(_)) => {
-                    *task = match CellRef::of(text) {
-                        Some(cell) => TreeTask::WaitFor(cell),
-                        None => TreeTask::Wait(seconds(text)?),
-                    };
+                task @ (TreeTask::Wait(_) | TreeTask::WaitFor(_) | TreeTask::WaitAbout(..)) => {
+                    *task = waited(text)?;
                 }
                 TreeTask::Game(held) => held.name = text.into(),
                 TreeTask::Do(_)

@@ -126,6 +126,56 @@ pub(super) fn ours(directory: &Path, files: &BTreeMap<&str, &str>) -> Result<boo
         && (!managed(&lock, false)? || super::approved(&fs::read(&lock)?)))
 }
 
+/// Put `data` at `path`, unless it already holds it: staged in `scratch`, on the same
+/// volume, then renamed over the name. Never removed and created again: where the profile
+/// is a merged view of two folders, as the application data of a packaged app is, removing
+/// a file shows the one under it, and no new file can take that name.
+pub(super) fn put(path: &Path, scratch: &Path, data: &[u8]) -> Result<(), StoreError> {
+    if managed(path, false)? && fs::read(path)? == data {
+        return Ok(());
+    }
+    let name = path
+        .file_name()
+        .ok_or(StoreError::Refused("a generated file without a name"))?;
+    let staged = paths::sibling(&scratch.join(name))?;
+    paths::new_file(&staged, data)?;
+    if let Err(error) = paths::rename(&staged, path) {
+        if let Err(left) = paths::remove_file(&staged) {
+            paths::tell("a staged crate file stays", &left);
+        }
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+/// Remove what earlier builds left in `crates`: the crate folders that were set aside and
+/// the files staged by a write that was interrupted. Only the build lock's holder calls
+/// this. What cannot be removed stays and is told.
+pub(super) fn sweep(crates: &Path) {
+    let entries = match fs::read_dir(crates) {
+        Ok(entries) => entries,
+        Err(error) => return paths::tell("the set aside crates stay", &error),
+    };
+    for entry in entries.flatten() {
+        if !entry.file_name().to_str().is_some_and(paths::is_sibling) {
+            continue;
+        }
+        let path = entry.path();
+        let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        // A link is left alone: nothing of ours is one.
+        let removed = paths::ordinary(&path, folder).and_then(|()| {
+            if folder {
+                fs::remove_dir_all(&path)
+            } else {
+                fs::remove_file(&path)
+            }
+        });
+        if let Err(error) = removed {
+            paths::tell("a set aside crate stays", &error);
+        }
+    }
+}
+
 /// Make the sources about to be built the newest files there are: Cargo tells
 /// what it has built from what it has to build only by their age.
 pub(super) fn freshen(directory: &Path, generated: &Generated) -> io::Result<()> {
@@ -188,6 +238,60 @@ mod tests {
         assert!(!ours(&folder, &BTreeMap::new())?);
         fs::remove_dir(folder.join("other"))?;
         Ok(())
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_replaced_is_left_as_it_was() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let folder = fresh("crate-put")?;
+        let file = folder.join("Cargo.toml");
+        fs::write(&file, "old")?;
+        // Nothing can be staged in a folder that is not there.
+        assert!(super::put(&file, &folder.join("absent"), b"new").is_err());
+        assert_eq!(fs::read_to_string(&file)?, "old");
+        super::put(&file, &folder, b"new")?;
+        assert_eq!(fs::read_to_string(&file)?, "new");
+        assert_eq!(fs::read_dir(&folder)?.count(), 1);
+        fs::remove_dir_all(&folder)?;
+        Ok(())
+    }
+
+    #[test]
+    fn what_earlier_builds_set_aside_is_removed() -> Result<(), Box<dyn std::error::Error>> {
+        let crates = fresh("crate-sweep")?;
+        for folder in [
+            "debug",
+            "debug.123.0.tmp/src",
+            "release.7.21.tmp",
+            "release.stale-1",
+        ] {
+            fs::create_dir_all(crates.join(folder))?;
+        }
+        fs::write(crates.join("debug.123.0.tmp/src/lib.rs"), "")?;
+        fs::write(crates.join("Cargo.toml.123.1.tmp"), "")?;
+        fs::write(crates.join("notes.tmp"), "")?;
+        super::sweep(&crates);
+        let mut left = Vec::new();
+        for entry in fs::read_dir(&crates)? {
+            left.push(entry?.file_name().to_string_lossy().into_owned());
+        }
+        left.sort();
+        assert_eq!(left, ["debug", "notes.tmp", "release.stale-1"]);
+        fs::remove_dir_all(&crates)?;
+        Ok(())
+    }
+
+    /// An empty folder of this name under the build folder.
+    fn fresh(name: &str) -> std::io::Result<std::path::PathBuf> {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target")
+            .join(name);
+        match fs::remove_dir_all(&folder) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        fs::create_dir_all(&folder)?;
+        Ok(folder)
     }
 
     #[test]

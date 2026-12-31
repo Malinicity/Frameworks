@@ -102,6 +102,9 @@ pub enum TreeTask {
     Wait(Float),
     /// The same, with the seconds of a table cell.
     WaitFor(CellRef),
+    /// Waits these seconds give or take the second value, never below zero,
+    /// drawn each time the state is entered. Each is a number or a cell.
+    WaitAbout(Amount, Amount),
     /// Runs until the game says how it went, by its name.
     Game(GameTask),
     /// Asks another system for this once, as a beat of a dialogue does, and
@@ -254,6 +257,7 @@ impl StateTree {
             TreeTask::Watch(watch) => watch.query,
             TreeTask::Wait(_)
             | TreeTask::WaitFor(_)
+            | TreeTask::WaitAbout(..)
             | TreeTask::Game(_)
             | TreeTask::Do(_)
             | TreeTask::Aim { .. }
@@ -354,6 +358,13 @@ impl TreeState {
                 let mut values = game.values.iter();
                 let told = values.all(|value| !matches!(value, Amount::Variable(_)));
                 is_word(&game.name) && game.values.len() <= MAX_TASK_VALUES && told
+            }
+            TreeTask::WaitAbout(seconds, deviation) => {
+                [seconds, deviation].into_iter().all(|held| match held {
+                    Amount::Fixed(value) => value.get() >= 0.0,
+                    Amount::Cell(_) => true,
+                    Amount::Variable(_) => false,
+                })
             }
             TreeTask::Watch(watch) => watch.timed(),
             TreeTask::Do(act) => act.admit(),

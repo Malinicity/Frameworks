@@ -1,15 +1,21 @@
-//! A resource an edit gives: a file of the project, or one the scene holds itself, named by
-//! where it holds it, `node:property`, the property as one to set, and then the position of an
-//! item when it holds a list.
+//! A resource an edit gives: a file of the project, one of the disk whose content the scene then
+//! holds, or one the scene holds itself, named by where it holds it, `node:property`, the
+//! property as one to set, and then the position of an item when it holds a list.
 
 use super::super::act::find;
 use super::super::{Scene, Stop, refuse, refuse_property};
 use super::kinds::declared;
 use super::nested::{self, WITHIN, own};
+use super::outside;
 use godot::classes::{Resource, ResourceLoader};
 use godot::prelude::*;
+use std::path::Path;
 
 pub(super) fn resource(scene: &Scene, said: &str) -> Result<Gd<Resource>, Stop> {
+    // A whole path of the disk starts with what no node's name can.
+    if !said.contains("://") && Path::new(said).is_absolute() {
+        return outside::resource(scene, said);
+    }
     // A file says its scheme, and a node's name cannot hold what parts a place.
     let place = (!said.contains("://")).then(|| said.split_once(WITHIN));
     if let Some((at, path)) = place.flatten() {

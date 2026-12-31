@@ -140,6 +140,25 @@ fn every_edit_of_a_machine_is_one_step_of_history() -> Outcome {
 }
 
 #[test]
+fn an_optional_state_is_written_in_schema_27() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let held = walker(&mut fixture)?;
+    let optional = |state| AnimationEdit::SetOptional {
+        state,
+        optional: true,
+    };
+    assert!(refused(&fixture, held.id, optional(held.idle)).is_some());
+    edit(&mut fixture, held.id, optional(held.run))?;
+    let text = written(&fixture)?;
+    assert!(text.starts_with("frameworks-document 27"), "{text}");
+    assert!(
+        text.contains(&["optional ", &held.run.0.to_string()].concat()),
+        "{text}"
+    );
+    Ok(())
+}
+
+#[test]
 fn an_edit_that_would_leave_it_wrong_is_refused() -> Outcome {
     let mut fixture = Fixture::new()?;
     let held = walker(&mut fixture)?;
@@ -351,7 +370,51 @@ fn point(clip: &str, x: f64, y: f64) -> Made<BlendPoint> {
         clip: clip.into(),
         x: Float::new(x).ok_or("not finite")?,
         y: Float::new(y).ok_or("not finite")?,
+        bound: [None; 2],
     })
+}
+
+#[test]
+fn a_blend_point_may_take_its_place_from_a_number_parameter() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let held = walker(&mut fixture)?;
+    let id = held.id;
+    let speed = number(&mut fixture, id, "speed")?;
+    let run = number(&mut fixture, id, "run_speed")?;
+    let space = |bound: PartId| -> Made<AnimationMotion> {
+        let mut fast = point("run", 3.75, 0.0)?;
+        fast.bound = [Some(bound), None];
+        Ok(AnimationMotion::Space(BlendSpace::new(
+            BlendAxes::One(Some(speed)),
+            Vec::from([point("walk", 0.0, 0.0)?, fast]),
+        )))
+    };
+    let what = AnimationEdit::SetMotion {
+        part: held.walk,
+        motion: space(PartId(9999))?,
+    };
+    assert!(edit(&mut fixture, id, what).is_err(), "no such parameter");
+    let what = AnimationEdit::SetMotion {
+        part: held.walk,
+        motion: space(run)?,
+    };
+    edit(&mut fixture, id, what)?;
+    let text = written(&fixture)?;
+    let record = [
+        "\nbound ",
+        &held.walk.0.to_string(),
+        " 1 ",
+        &run.0.to_string(),
+        " 0\n",
+    ];
+    assert!(text.contains(&record.concat()), "{text}");
+    edit(&mut fixture, id, AnimationEdit::RemoveParameter(run))?;
+    assert!(
+        machine(&fixture, id)?
+            .faults()
+            .contains(&AnimationFault::Parameter(held.walk))
+    );
+    Ok(())
 }
 
 fn number(fixture: &mut Fixture, id: SymbolId, name: &str) -> Made<PartId> {

@@ -4,7 +4,7 @@
 use super::super::contract::{Code, Refusal};
 use super::super::params::{Params, wrong};
 use super::batch::{Batch, Made, missing, refused};
-use visual::authoring::{Inherited, Refactor};
+use visual::authoring::{Inherited, PortDraft, Refactor};
 use visual::document::{GraphId, decode, read_literal, read_type};
 use visual::graph::{DataType, Literal, SymbolId};
 use visual::semantic::Scope;
@@ -19,7 +19,8 @@ fn made(held: Option<SymbolId>) -> Result<SymbolId, Refusal> {
 }
 
 pub(super) fn literal(held: &str) -> Result<Literal, Refusal> {
-    read_literal(held).ok_or_else(|| wrong("value", "a value as an answer states it"))
+    let form = "a value as an answer states it, such as \"f64 10\", \"i64 3\" or \"bool true\"";
+    read_literal(held).ok_or_else(|| wrong("value", form))
 }
 
 impl Batch<'_> {
@@ -174,6 +175,12 @@ impl Batch<'_> {
         if sort == "variable" {
             return self.variable(name.as_deref(), owner, ty, value);
         }
+        if sort == "field" {
+            let why = "a sort of declaration: a field is given with `set_signature` on its \
+                       structure, whose `inputs` list every field it is to have, as \
+                       `{\"name\":\"count\",\"type\":\"i64\"}`";
+            return Err(wrong("sort", why));
+        }
         if ty.is_some() || value.is_some() {
             return Err(wrong("sort", "variable to take `type` or `value`"));
         }
@@ -236,7 +243,21 @@ impl Batch<'_> {
         let id = self.declared(&mut params)?;
         params.end()?;
         let symbols = self.held.symbols();
-        let refactor = if symbols.function(id).is_some() {
+        let mut structures = symbols.structures.iter();
+        let holder = structures.find(|held| held.fields.iter().any(|field| field.id == id));
+        let refactor = if let Some(structure) = holder {
+            // A field is a part of its structure, which goes on with the others.
+            let kept = structure.fields.iter().filter(|field| field.id != id);
+            let fields = kept.map(|field| PortDraft {
+                id: Some(field.id),
+                name: String::from(&*field.name),
+                default: field.default.clone(),
+            });
+            Refactor::SetFields {
+                id: structure.id,
+                fields: fields.collect(),
+            }
+        } else if symbols.function(id).is_some() {
             Refactor::DeleteFunction(id)
         } else if symbols.variable(id).is_some() {
             Refactor::DeleteVariable(id)

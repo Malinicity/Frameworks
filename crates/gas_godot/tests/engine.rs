@@ -132,6 +132,9 @@ mod with_engine {
             ("the entity holds no attribute Health", 2),
             ("no audio bus is named Nobody", 1),
             ("the max distance of a cue set is not a distance", 1),
+            ("the volume of a cue set is not a gain", 1),
+            ("the pitch scale of a cue set is not a pitch", 1),
+            ("the location or normal of a cue is not a finite Vector3", 1),
         ];
         let mut expected = refused;
         for (message, times) in wrong {

@@ -65,7 +65,8 @@ impl StateTree {
     pub fn binds_cells(&self) -> bool {
         self.states.iter().any(|state| {
             let wait = |task: &TreeTask| match task {
-                TreeTask::WaitFor(_) => true,
+                // Schema 27 holds a wait that varies, so cells or not.
+                TreeTask::WaitFor(_) | TreeTask::WaitAbout(..) => true,
                 TreeTask::Game(game) => !game.values.is_empty(),
                 TreeTask::Watch(watch) => matches!(watch.every, Amount::Cell(_)),
                 _ => false,

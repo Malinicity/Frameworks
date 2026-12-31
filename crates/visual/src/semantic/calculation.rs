@@ -3,8 +3,9 @@
 //! it what a table names, and the editor offers by it what a cell can name.
 
 use super::relations::{APPLY_PORT, CALLER_PORT, CalculationRole, ROLL_PORT, caller_form};
+use super::relations::{SOURCE_CELL_PORT, TARGET_CELL_PORT};
 use super::relations::{SOURCE_PORT, SOURCE_TAG_PORT, TARGET_PORT, TARGET_TAG_PORT};
-use super::{Function, Port, Purity};
+use super::{CellRef, Function, Port, Purity, Symbols};
 use crate::graph::Literal;
 
 /// What one input of the function is given.
@@ -63,6 +64,8 @@ pub enum Unfit {
     Writes,
     /// An input says nothing that can be read.
     Reads,
+    /// An input reads a table cell that is not there, or that names no attribute.
+    Cell,
 }
 
 /// The names of the rows that the ports of a calculation can name.
@@ -71,6 +74,29 @@ pub struct PortRows<'a> {
     pub attributes: &'a [&'a str],
     pub tags: &'a [&'a str],
     pub effects: &'a [&'a str],
+    /// The documents whose tables hold the cells a port can read.
+    pub documents: &'a [&'a Symbols],
+}
+
+/// The attribute that the cell written `wanted` names, in the one table that has it.
+fn in_cell<'a>(rows: PortRows<'a>, wanted: &str) -> Option<&'a str> {
+    let cell = CellRef::of_port(wanted)?;
+    let mut found = rows.documents.iter().flat_map(|symbols| {
+        symbols.contents.iter().filter_map(|content| {
+            let table = content.table().filter(|table| table.source.is_here())?;
+            let row = table.rows.iter().find(|row| row.name == cell.row)?;
+            let fields = &symbols.structure(table.of)?.fields;
+            let field = fields.iter().find(|field| field.name == cell.column)?;
+            (content.name == cell.table).then(|| row.cell(field))
+        })
+    });
+    let (Some(Literal::Text(said)), None) = (found.next(), found.next()) else {
+        return None;
+    };
+    rows.attributes
+        .iter()
+        .copied()
+        .find(|name| **name == **said)
 }
 
 /// The calculation `name` of `role` among the functions of the documents of a project,
@@ -157,6 +183,12 @@ fn reading(port: &Port, role: CalculationRole, rows: PortRows<'_>) -> Result<Rea
             }
         }
     }
+    for (prefix, target) in [(SOURCE_CELL_PORT, false), (TARGET_CELL_PORT, true)] {
+        if let Some(wanted) = name.strip_prefix(prefix) {
+            let attribute = String::from(in_cell(rows, wanted).ok_or(Unfit::Cell)?);
+            return Ok(Read::Captured { target, attribute });
+        }
+    }
     for (prefix, target) in [(SOURCE_PORT, false), (TARGET_PORT, true)] {
         if let Some(attribute) = name.strip_prefix(prefix)
             && rows.attributes.contains(&attribute)
@@ -194,6 +226,7 @@ mod tests {
             attributes: &[],
             tags: &[],
             effects: &[],
+            documents: &[],
         };
         let wanted = ("half", CalculationRole::Magnitude);
         let one = [("half", &function)];

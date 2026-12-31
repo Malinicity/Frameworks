@@ -1,10 +1,10 @@
 //! A process that leaves another holding its output must not hold its caller.
 //! The test binary plays both the tool and what the tool leaves behind.
 
-use super::{Failure, capture, follow};
+use super::{Failure, PROGRESS, capture, capture_heard, follow};
 use std::env;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -128,6 +128,63 @@ fn a_tool_that_does_not_answer_in_time_is_stopped() -> io::Result<()> {
     let timed_out = |error: &io::Error| error.kind() == io::ErrorKind::TimedOut;
     assert!(matches!(outcome, Err(Failure::Process(ref error)) if timed_out(error)));
     assert!(started.elapsed() < HOLDS / 2);
+    Ok(())
+}
+
+/// Four seconds in all, never more than half a second without a step told.
+#[test]
+#[ignore = "started by the tests of this module"]
+fn tells_each_step() -> io::Result<()> {
+    let mut out = io::stdout();
+    for step in 1..=8 {
+        thread::sleep(Duration::from_millis(500));
+        let told = ["\n", PROGRESS, "step ", &step.to_string(), "\n"].concat();
+        out.write_all(told.as_bytes())?;
+        out.flush()?;
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "started by the tests of this module"]
+fn tells_a_step_and_falls_silent() -> io::Result<()> {
+    let mut out = io::stdout();
+    out.write_all(["\n", PROGRESS, "edit 2 of 9\n"].concat().as_bytes())?;
+    out.flush()?;
+    thread::sleep(HOLDS);
+    Ok(())
+}
+
+#[test]
+fn a_long_tool_that_tells_its_steps_is_not_stopped() -> Result<(), Failure> {
+    let tool = this_test("run::tests::tells_each_step")?;
+    let quiet = Duration::from_secs(2);
+    let answer = capture_heard(tool, &AtomicBool::new(false), quiet, HOLDS)?;
+    assert!(answer.success);
+    assert!(answer.stdout.contains("step 8"));
+    Ok(())
+}
+
+#[test]
+fn a_tool_that_falls_silent_is_stopped_and_how_far_it_got_is_said() -> io::Result<()> {
+    let tool = this_test("run::tests::tells_a_step_and_falls_silent")?;
+    let started = Instant::now();
+    let quiet = Duration::from_secs(2);
+    let outcome = capture_heard(tool, &AtomicBool::new(false), quiet, HOLDS * 3);
+    assert!(started.elapsed() < HOLDS / 2);
+    assert!(matches!(outcome, Err(Failure::Process(ref error))
+        if error.kind() == io::ErrorKind::TimedOut && error.to_string().contains("edit 2 of 9")));
+    Ok(())
+}
+
+#[test]
+fn telling_steps_does_not_pass_the_longest_run() -> io::Result<()> {
+    let tool = this_test("run::tests::tells_each_step")?;
+    let quiet = Duration::from_secs(2);
+    let longest = Duration::from_secs(1);
+    let outcome = capture_heard(tool, &AtomicBool::new(false), quiet, longest);
+    assert!(matches!(outcome, Err(Failure::Process(ref error))
+        if error.kind() == io::ErrorKind::TimedOut));
     Ok(())
 }
 

@@ -131,6 +131,7 @@ pub(super) fn steps(made: &[Step], impact: Impact) -> [(String, Json); 2] {
         ("members", amount(impact.members)),
         ("overrides", amount(impact.overrides)),
         ("types", amount(impact.types)),
+        ("emptied_rows", amount(impact.emptied)),
     ]);
     [
         (String::from("created"), Json::List(made.collect())),
@@ -174,6 +175,22 @@ pub(super) fn undo(
         return Json::Null;
     };
     let params = object([path, revision, ("confirm", Json::Bool(true)), edits]);
+    request(workspace, "edit_document", params)
+}
+
+/// The request that takes an edit back by the edits that undo its steps.
+pub(super) fn undo_by(
+    workspace: &Workspace,
+    path: &str,
+    revision: Revision,
+    edits: Vec<Json>,
+) -> Json {
+    let params = object([
+        ("path", text(path)),
+        ("revision", revision.json()),
+        ("confirm", Json::Bool(true)),
+        ("edits", Json::List(edits)),
+    ]);
     request(workspace, "edit_document", params)
 }
 

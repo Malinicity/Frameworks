@@ -8,6 +8,9 @@ use builder::{Json, parse_json};
 use std::error::Error;
 use std::fs;
 
+mod document_edits;
+mod receipts;
+
 pub(super) struct Desk {
     pub(super) scratch: Scratch,
     workspace: Workspace,

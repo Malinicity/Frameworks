@@ -93,9 +93,10 @@ impl Animation {
         if !self.transitions.iter().all(joins) {
             return Err(AnimationError::Transition);
         }
+        // Every instance starts somewhere, so the entry is in every machine.
         match self.state(self.entry) {
-            Some(_) => Ok(()),
-            None => Err(AnimationError::Entry),
+            Some(state) if !state.optional => Ok(()),
+            _ => Err(AnimationError::Entry),
         }
     }
 
@@ -107,6 +108,10 @@ impl Animation {
             }
             admit_motion(&state.motion)?;
             admit_speed(state)?;
+            // An alias plays no clip that could be missing.
+            if state.optional && state.motion.alias().is_some() {
+                return Err(AnimationError::Alias);
+            }
             if !names.insert(&*state.name) {
                 return Err(AnimationError::RepeatedName);
             }
@@ -226,10 +231,9 @@ impl Animation {
             StateAlias::Every => &[][..],
             StateAlias::Of(states) => states,
         });
-        let spaces = self.states.iter().filter_map(|held| held.motion.space());
-        let placed = spaces.flat_map(|space| space.axes.parameters());
+        let placed = self.states.iter().flat_map(|held| held.motion.parameters());
         let layered = self.layers.iter().flat_map(|held| held.numbers());
-        let parts = joined.chain(placed).chain(paces).flatten().chain(layered);
+        let parts = joined.chain(paces).flatten().chain(placed).chain(layered);
         let mut named = parts.chain(stood.copied());
         let named = named.all(given);
         (ordered && own && named)

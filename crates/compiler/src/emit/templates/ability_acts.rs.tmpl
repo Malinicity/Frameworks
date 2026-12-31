@@ -7,6 +7,7 @@ use gas_core::signals::{CueParams, EventData};
 use gas_core::effects::{EffectDefinition, EffectQuery, EffectSpec};
 use gas_core::tags::{Operator, TagId, TagQuery, TagQueryExpression};
 use gas_core::world::{AbilityCx, CommitStatus};
+use godot::builtin::Vector3;
 use godot::obj::Gd;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -169,22 +170,40 @@ pub fn apply<G: Graph>(
     Ok(applied)
 }
 
+/// Where a cue happens, the way the surface there faces, how much, and whether
+/// the target of the event is who caused it. None says nothing of it.
+pub type Told = (Option<Vector3>, Option<Vector3>, f64, Option<bool>);
+
 pub fn cue<G: Graph>(
     cx: &mut AbilityCx<'_>,
     own: &Gd<G>,
     tag: usize,
     to_target: bool,
+    (location, normal, magnitude, of_target): Told,
     site: u32,
 ) -> Outcome<()> {
     let (env, target) = held(own);
     let tag = env.tag(tag, site)?;
-    if !to_target {
-        cx.execute_cue(tag);
-    } else if let Some(who) = whom(cx, target, true) {
-        let at = Some(cx.world.effect_target(who));
-        let params = CueParams::for_target(tag, at, Some(cx.entity()), 0.0);
-        cx.world.execute_cue(who, params);
+    let spot = |at: Option<Vector3>| match at {
+        Some(at) if !at.is_finite() => Err(support::failed("A cue was given a place that is not finite.", site)),
+        at => Ok(at.map(|at| [at.x, at.y, at.z])),
+    };
+    let (location, normal) = (spot(location)?, spot(normal)?);
+    if !magnitude.is_finite() {
+        return Err(support::failed("A cue was given a magnitude that is not a finite number.", site));
     }
+    let Some(who) = whom(cx, target, to_target) else {
+        return Ok(());
+    };
+    // It happens on whom it was told of, and the owner of the run caused it.
+    let by = Some(cx.world.effect_target(cx.entity()));
+    let mut params = CueParams::for_target(tag, by, Some(who), magnitude);
+    params.location = location;
+    params.normal = normal;
+    if let Some(by) = of_target.and_then(|of_target| whom(cx, target, of_target)) {
+        params.instigator = Some(cx.world.effect_target(by));
+    }
+    cx.world.execute_cue(who, params);
     Ok(())
 }
 
@@ -253,6 +272,13 @@ pub fn attribute<G: Graph>(
         return Ok(0.0);
     };
     Ok(value)
+}
+
+/// The row that stands for the owner or the target, empty when none does.
+pub fn owner_row<G: Graph>(cx: &AbilityCx<'_>, own: &Gd<G>, of_target: bool) -> String {
+    let (_, target) = held(own);
+    let who = whom(cx, target, of_target);
+    who.map(gas_godot::row_of).unwrap_or_default()
 }
 
 pub fn has_tag<G: Graph>(

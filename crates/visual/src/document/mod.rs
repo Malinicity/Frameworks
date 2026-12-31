@@ -12,7 +12,7 @@ mod names;
 mod values;
 mod words;
 
-pub use words::{read_content, read_kind, read_pin, read_type};
+pub use words::{read_content, read_kind, read_pin, read_structure, read_type};
 
 pub use merge::{
     Conflict, Difference, Edited, Loss, MergeError, Proposal, Reason, Side, Subject, differences,

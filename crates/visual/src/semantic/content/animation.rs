@@ -82,6 +82,9 @@ pub struct AnimationState {
     /// The number parameter that multiplies `speed` at each step, if any. A
     /// value below zero turns the way it plays around where it is.
     pub speed_parameter: Option<PartId>,
+    /// An instance whose player lacks a clip of it has the machine without
+    /// this state and the transitions that touch it. Never the entry.
+    pub optional: bool,
 }
 
 impl AnimationState {
@@ -93,6 +96,7 @@ impl AnimationState {
             motion,
             speed: Float::ONE,
             speed_parameter: None,
+            optional: false,
         }
     }
 
@@ -180,7 +184,7 @@ impl AnimationError {
             }
             Self::RepeatedName => "Another state, layer or parameter of the machine has that name.",
             Self::Entry => {
-                "A machine starts in one of its states. Choose another before deleting this one."
+                "A machine starts in one of its states, which is not optional. Choose another before deleting this one or making it optional."
             }
             Self::Missing => {
                 "That part is not in the machine, or is a parameter of the other kind."
@@ -329,9 +333,8 @@ impl Animation {
 
     /// Whether `motion` is a blend space with an axis no number parameter moves.
     fn is_unplaced(&self, motion: &AnimationMotion) -> bool {
-        motion.space().is_some_and(|space| {
-            let mut named = space.axes.parameters().into_iter().flatten();
-            space.axes.is_open() || named.any(|id| !self.is_parameter(id, true))
-        })
+        let mut named = motion.parameters();
+        motion.space().is_some_and(|space| space.axes.is_open())
+            || named.any(|id| !self.is_parameter(id, true))
     }
 }

@@ -93,6 +93,7 @@ impl<T: Tree, S: Scope<T>> Instance<T, S> {
                 overrun: &mut overrun,
                 delta: if *fresh { 0.0 } else { delta },
                 elapsed: *elapsed,
+                seed: &mut self.seed,
             };
             self.tree.tick(*state, &mut level, &mut self.memory, world);
             self.closed |= (running & !running_of(level.tasks)) << first;

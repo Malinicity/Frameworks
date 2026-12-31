@@ -28,15 +28,16 @@ mod values;
 pub use animation::{Claim, Surface};
 pub use component::{AbilitySystemComponent, Brought, CompatibilityProfile, ProcessCallback};
 pub use cues::{
-    CueArgs, CueEffectSet, CueHandler, CueLibrary, CueNotify, CuePlacement, HOOKS_NODE,
-    PlacementMode, TARGET_METHOD, bind_cue, bind_handler, declare_cues, event as cue_event,
-    fire_cue, is_cue_active, pooled_count, preallocate_cues, stop_cues_at, unbind_cue,
+    CueArgs, CueAttenuation, CueEffectSet, CueHandler, CueLibrary, CueNotify, CuePlacement,
+    HOOKS_NODE, PlacementMode, TARGET_METHOD, bind_cue, bind_handler, declare_cues,
+    event as cue_event, fire_cue, is_cue_active, pooled_count, preallocate_cues, stop_cues_at,
+    unbind_cue,
 };
 pub use debug::{GasOverlay, commands as debug_commands, run as run_debug_command};
 pub use facade::{GasSpec, ability_handle};
 pub use failure::failure_tag;
 pub use host::{
-    InstallError, WorldUnavailable, component_of, install, library, shutdown, with_world,
+    InstallError, WorldUnavailable, component_of, install, library, row_of, shutdown, with_world,
     with_world_or_later,
 };
 #[cfg(debug_assertions)]

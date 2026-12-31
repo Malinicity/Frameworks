@@ -92,8 +92,11 @@ impl Service {
             Self::Load => {
                 "Loads the resource. Failed runs when it is missing or of another class. The same resource is shared by everything that loads it."
             }
-            Self::Slide(_) => {
+            Self::Slide(Space::Plane) => {
                 "Moves this body by a velocity in units per second, sliding along what it touches. Do not multiply it by the step. Gives the velocity that is left and how many things it touched."
+            }
+            Self::Slide(Space::Solid) => {
+                "Moves this body by a velocity in units per second, sliding along what it touches. Do not multiply it by the step. Max Step Height above 0 walks it up a step no higher than that; set the body's floor_snap_length to the same to walk down it. Gives the velocity that is left and how many things it touched."
             }
             Self::Ray(_) => {
                 "Finds the first thing between two points of the world. Collider is empty when what was hit is of another class. Only in the physics step."

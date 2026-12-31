@@ -197,6 +197,44 @@ fn voices(target: &Gd<Node>) -> Vec<(String, Option<f32>)> {
     held
 }
 
+/// Bind a burst of one sound whose set holds the named properties.
+fn tuned(held: &[(&str, Variant)]) -> bool {
+    let sound = AudioStreamWav::new_gd().upcast::<AudioStream>();
+    let mut set = CueEffectSet::new_gd();
+    set.bind_mut().sounds.push(&sound);
+    for (name, value) in held {
+        set.set(*name, value);
+    }
+    let mut cue = CueNotify::new_alloc();
+    cue.set("burst", &set.to_variant());
+    let mut scene = PackedScene::new_gd();
+    let packed = scene.pack(&cue) == Error::OK && bind_cue(STAGED, &scene);
+    cue.free();
+    packed
+}
+
+/// The gain, the pitch and, in space, the attenuation model of each sound playing on
+/// `target`; they are stopped.
+fn tones(target: &Gd<Node>) -> Vec<(f32, f32, Option<i32>)> {
+    let mut held = Vec::new();
+    for child in target.get_children().iter_shared() {
+        match child.try_cast::<AudioStreamPlayer>() {
+            Ok(mut flat) => {
+                held.push((flat.get_volume_db(), flat.get_pitch_scale(), None));
+                flat.stop();
+            }
+            Err(child) => {
+                if let Ok(mut spatial) = child.try_cast::<AudioStreamPlayer3D>() {
+                    let model = Some(spatial.get_attenuation_model().ord());
+                    held.push((spatial.get_volume_db(), spatial.get_pitch_scale(), model));
+                    spatial.stop();
+                }
+            }
+        }
+    }
+    held
+}
+
 fn playing(body: &Gd<Node>) -> Option<Gd<CueNotify>> {
     let children = body.get_children();
     let mut children = children.iter_shared();
@@ -265,8 +303,10 @@ impl GasProbe {
         held &= check("the_handler_was_told", told.iter().all(|count| *count > 0));
         held &= self.kept_cue_values(hero, [handled, unheard], &counter);
         held &= self.signalled(&cued, hero, unheard);
+        held &= self.told_of(&cued, &counter);
         unbind_cue(STAGED);
         held &= self.bused();
+        held &= self.toned();
         // Left to its delay, which the frames that follow let pass.
         held &= check(
             "a_brief_cue_is_played",
@@ -274,6 +314,44 @@ impl GasProbe {
         );
         self.frames_of_a_cue.handler = Some(counter);
         held
+    }
+
+    /// A cue played with what it is told of: where, which way, by whom and how much.
+    fn told_of(&self, component: &Gd<AbilitySystemComponent>, counter: &Counter) -> bool {
+        let named = StringName::from(HANDLED);
+        let (at, facing) = (Vector3::new(1.0, 2.0, 3.0), Vector3::UP);
+        let by: Gd<Node> = self.base().get_node_as("Heeding");
+        let play = |place: Variant, way: Variant, by: Option<Gd<Node>>, much: f64| {
+            let cue = named.clone();
+            component
+                .bind()
+                .execute_gameplay_cue_with(cue, place, way, by, much)
+        };
+        let heard = || counter.kept.borrow_mut().take();
+        counter.keeping.set(true);
+        let (place, way) = (at.to_variant(), facing.to_variant());
+        let played = play(place, way, Some(by.clone()), 0.5);
+        let told = heard().is_some_and(|args| {
+            let args = args.bind();
+            args.has_location
+                && args.location == at
+                && args.has_normal
+                && args.normal == facing
+                && args.instigator.as_ref() == Some(&by)
+                && args.magnitude == 0.5
+        });
+        let bare = play(Variant::nil(), Variant::nil(), None, 0.0)
+            && heard().is_some_and(|args| {
+                let args = args.bind();
+                !args.has_location && !args.has_normal && args.instigator.is_none()
+            });
+        counter.keeping.set(false);
+        let refused = !play(5.to_variant(), Variant::nil(), None, 0.0);
+        check(
+            "a_cue_is_told_where_which_way_by_whom_and_how_much",
+            played && told,
+        ) & check("a_cue_played_with_nothing_more_names_no_place", bare)
+            & check("a_place_that_is_none_plays_no_cue", refused)
     }
 
     /// The sounds of a set play on the bus it names, flat or in space.
@@ -319,6 +397,48 @@ impl GasProbe {
         ) & check(
             "a_reach_that_is_no_distance_sets_no_limit",
             negative == on("Master", Some(0.0)),
+        )
+    }
+
+    /// The sounds of a set carry its gain and pitch, and in space its attenuation
+    /// model.
+    fn toned(&mut self) -> bool {
+        let mut sounded = |held: &[(&str, Variant)], mut body: Gd<Node>| {
+            let component = AbilitySystemComponent::new_alloc();
+            body.add_child(&component);
+            self.base_mut().add_child(&body);
+            let fired = tuned(held) && fire_cue(&body, STAGED);
+            let heard = tones(&body);
+            unbind_cue(STAGED);
+            body.queue_free();
+            if fired { heard } else { Vec::new() }
+        };
+        let spatial = || Node3D::new_alloc().upcast::<Node>();
+        let set = [
+            ("volume_db", (-6.0).to_variant()),
+            ("pitch_scale", 1.5.to_variant()),
+            ("attenuation_model", 2.to_variant()),
+        ];
+        let flat = sounded(&set, Node::new_alloc());
+        let placed = sounded(&set, spatial());
+        let plain = sounded(&[], spatial());
+        let wrong = [
+            ("volume_db", f64::NAN.to_variant()),
+            ("pitch_scale", 0.0.to_variant()),
+        ];
+        let refused = sounded(&wrong, spatial());
+        check(
+            "a_cue_sound_takes_the_gain_and_pitch_of_its_set",
+            flat == [(-6.0, 1.5, None)],
+        ) & check(
+            "a_cue_sound_in_space_takes_the_attenuation_model_of_its_set",
+            placed == [(-6.0, 1.5, Some(2))],
+        ) & check(
+            "a_set_that_says_nothing_keeps_the_tone_of_the_engine",
+            plain == [(0.0, 1.0, Some(0))],
+        ) & check(
+            "a_gain_or_a_pitch_that_is_none_is_not_given",
+            refused == [(0.0, 1.0, Some(0))],
         )
     }
 

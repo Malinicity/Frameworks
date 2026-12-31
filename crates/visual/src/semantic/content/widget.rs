@@ -12,7 +12,10 @@ mod shown;
 mod specific;
 
 pub use arrange::{Area, Areas, Grip, WidgetGesture};
-pub use class::{FocusMode, MouseFilter, SizeFlags, Sizing, WidgetClass, WidgetSide, WidgetSignal};
+pub use class::{
+    FocusMode, MouseFilter, SizeFlags, Sizing, TextAlign, TextValign, WidgetClass, WidgetSide,
+    WidgetSignal,
+};
 pub use edit::{WidgetEdit, WidgetProperty};
 pub use error::{WidgetError, WidgetFault};
 pub use shown::{TextureFile, ThemeFile, ValueRange};
@@ -100,6 +103,9 @@ pub struct WidgetNode {
     pub minimum: Extent,
     /// Empty for a class that shows none.
     pub text: Box<str>,
+    /// Without one the text is drawn as the class draws it.
+    pub text_align: Option<TextAlign>,
+    pub text_valign: Option<TextValign>,
     pub visible: bool,
     /// Whether a button stays down when it is pressed, and tells of it.
     pub toggle: bool,
@@ -123,6 +129,17 @@ pub struct WidgetNode {
     pub focus: Focus,
     /// The function each connected signal calls.
     pub handlers: BTreeMap<WidgetSignal, SymbolId>,
+    /// The root only: the widget is drawn over the 3D actor it is a child of.
+    pub follow: Option<Follow>,
+}
+
+/// Where a widget that follows an actor is drawn: the point `offset` of the
+/// actor, as the camera sees it, holds the point `pivot` of the widget's
+/// rectangle, both fractions of its size.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Follow {
+    pub offset: [Float; 3],
+    pub pivot: [Float; 2],
 }
 
 /// Whether the engine can give a node, or a state, this name.
@@ -149,6 +166,8 @@ impl WidgetNode {
             vertical: SizeFlags::default(),
             minimum: Extent::default(),
             text: "".into(),
+            text_align: None,
+            text_valign: None,
             visible: true,
             toggle: false,
             texture: None,
@@ -162,6 +181,7 @@ impl WidgetNode {
             focus_mode: None,
             focus: Focus::default(),
             handlers: BTreeMap::new(),
+            follow: None,
         }
     }
 

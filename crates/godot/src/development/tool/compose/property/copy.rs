@@ -1,5 +1,6 @@
 //! Giving a property of a node the value a property of another node holds, as the Inspector's
-//! Copy Value and Paste Value. A resource stays the one it is.
+//! Copy Value and Paste Value. A resource stays the one it is, unless another file holds it
+//! inside, when the scene takes a copy of its own.
 
 use super::super::super::super::dict::number;
 use super::super::act::{find, placeable, text};

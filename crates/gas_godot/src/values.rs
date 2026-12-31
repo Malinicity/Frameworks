@@ -2,6 +2,7 @@
 
 use crate::host::with_told;
 use crate::kept::{Kept, Reused};
+use gas_core::effects::EffectSpec;
 use gas_core::identity::{AbilityHandle, EntityId};
 use gas_core::values::RandomStream;
 use gas_core::world::{CommitStatus, Notice, World};
@@ -33,6 +34,9 @@ pub struct GasNotice {
     /// The name of the ability the notice speaks of, taken when it was told: a handler may
     /// keep the notice past the grant.
     ability: StringName,
+    /// The library name of the effect the notice speaks of, taken when it was told: the
+    /// effect may be gone when a kept notice is asked.
+    effect: StringName,
     /// Whether the list of kept values holds it.
     listed: bool,
 }
@@ -63,6 +67,7 @@ impl GasNotice {
                 entity,
                 notice: Notice::TriggerCycle,
                 ability: StringName::default(),
+                effect: StringName::default(),
                 listed: false,
             })
         });
@@ -71,16 +76,45 @@ impl GasNotice {
         written.entity = entity;
         written.notice = notice.clone();
         written.ability = StringName::default();
+        written.effect = StringName::default();
         drop(written);
         value
     }
 
-    /// Takes the name of the ability the notice speaks of while the world holds its grant.
-    pub(crate) fn name_ability(&mut self, world: &World) {
+    /// Takes the names of what the notice speaks of while the world holds it.
+    pub(crate) fn name_subjects(&mut self, world: &World) {
         let found = self.grant().and_then(|handle| world.ability(handle));
         self.ability = found.map_or_else(StringName::default, |found| {
             StringName::from(found.definition.name.as_str())
         });
+        let library = crate::host::library();
+        let definition = self.effect_spec(world).map(|spec| &spec.definition);
+        let named = library
+            .as_ref()
+            .zip(definition)
+            .and_then(|(library, definition)| library.effect_name(definition));
+        self.effect = named.map_or_else(StringName::default, StringName::from);
+    }
+
+    /// The spec of the effect the notice speaks of, when it speaks of one that is still held.
+    fn effect_spec<'a>(&'a self, world: &'a World) -> Option<&'a EffectSpec> {
+        let handle = match &self.notice {
+            Notice::AttributeChanged { spec, .. } => return spec.as_deref(),
+            Notice::EffectRemoved { spec, .. }
+            | Notice::EffectExecuted { spec, .. }
+            | Notice::AppliedToTarget { spec, .. }
+            | Notice::Received { spec, .. }
+            | Notice::Cue { spec, .. } => return Some(spec),
+            Notice::EffectAdded(handle)
+            | Notice::EffectRefreshed(handle)
+            | Notice::StackOverflowed(handle)
+            | Notice::RequirementCycle(handle)
+            | Notice::StackChanged { handle, .. }
+            | Notice::InhibitionChanged { handle, .. }
+            | Notice::TimeChanged { handle, .. } => *handle,
+            _ => return None,
+        };
+        world.effect(handle).map(|active| active.spec())
     }
 
     /// The handle of the grant the notice speaks of, when it speaks of one.
@@ -129,6 +163,14 @@ impl GasNotice {
     #[must_use]
     pub fn ability_name(&self) -> StringName {
         self.ability.clone()
+    }
+
+    /// The library name of the effect the notice speaks of: the one that changed the
+    /// attribute, executed, or was added or removed. Empty when no effect of the library did.
+    #[func]
+    #[must_use]
+    pub fn effect_name(&self) -> StringName {
+        self.effect.clone()
     }
 
     /// The tag of the gameplay event the notice speaks of; empty when it speaks of none.

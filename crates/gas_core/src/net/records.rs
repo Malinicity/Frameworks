@@ -22,6 +22,7 @@ pub struct CueWire {
     pub source_tags: Vec<Rc<str>>,
     pub target_tags: Vec<Rc<str>>,
     pub location: Option<[f32; 3]>,
+    pub normal: Option<[f32; 3]>,
 }
 
 impl CueWire {
@@ -41,6 +42,7 @@ impl CueWire {
             source_tags: Vec::new(),
             target_tags: Vec::new(),
             location: None,
+            normal: None,
         }
     }
 }

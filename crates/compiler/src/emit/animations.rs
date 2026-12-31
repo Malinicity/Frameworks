@@ -65,9 +65,18 @@ fn found(w: &mut Writer, machine: &Machine, marks: &[marks::Marked<'_>]) {
     report(w, &lost, &site);
     w.line("return;");
     w.close("};");
-    // Every clip that is missing is told, and then no tree is made.
+    // Every clip that is missing is told, and then no tree is made, unless it
+    // is of a state the instance may be without.
     w.line("let mut whole = true;");
-    let states = machine.states.iter();
+    for held in machine.states.iter().filter(|held| held.optional) {
+        let asked = held
+            .motion
+            .clips()
+            .map(|clip| ["player.has_animation(", &ty::quoted(clip), ")"].concat());
+        let asked: Vec<String> = asked.collect();
+        w.line(&["let ", &has(held.id), " = ", &asked.join(" && "), ";"].concat());
+    }
+    let states = machine.states.iter().filter(|held| !held.optional);
     let states = states.map(|held| ("state", &held.name, &held.motion));
     let layers = machine.layers.iter();
     let layers = layers.map(|held| ("layer", &held.name, &held.motion));
@@ -97,22 +106,32 @@ fn found(w: &mut Writer, machine: &Machine, marks: &[marks::Marked<'_>]) {
     marks::copies(w, marks, &site);
 }
 
+/// The local that says whether the instance has the optional state `id`.
+fn has(id: PartId) -> String {
+    ["has_s", &id.0.to_string()].concat()
+}
+
 fn report(w: &mut Writer, told: &str, site: &str) {
     let fault = ["support::failed(", &ty::quoted(told), ", ", site, ")"];
     w.line(&["support::report(", &fault.concat(), ");"].concat());
 }
 
-fn state(w: &mut Writer, held: &AnimationState, marks: &[marks::Marked<'_>]) {
+fn state(w: &mut Writer, held: &AnimationState, marks: &[marks::Marked<'_>], at: &motion::At<'_>) {
+    if held.optional {
+        w.open(&["if ", &has(held.id), " {"].concat());
+    }
     let local = ["s", &held.id.0.to_string()].concat();
     let played = (&held.motion, held.is_reversed());
-    motion::node(w, &local, played, &|point, clip| {
-        marks::played(marks, held.id, point, clip)
-    });
+    let named = |point, clip: &str| marks::played(marks, held.id, point, clip);
+    motion::node(w, &local, played, (&named, at));
     if held.is_paced() {
         pace::wrap(w, &local);
     }
     let name = ty::quoted(&held.name);
     w.line(&["machine.add_node(", &name, ", &", &local, ");"].concat());
+    if held.optional {
+        w.close("}");
+    }
 }
 
 /// One transition of the engine from `from` to `to`, with what `set` gives it.
@@ -156,7 +175,17 @@ fn transition(w: &mut Writer, machine: &Machine, held: &AnimationTransition) {
     let (priority, _) = held.precedence();
     set.push(["held.set_priority(", &priority.to_string(), ");"].concat());
     for from in transition_sources(&machine.states, held) {
+        // A transition is made only where both states it joins are.
+        let ends = machine.states.iter();
+        let ends = ends.filter(|end| end.optional && (end.id == from.id || end.id == held.to));
+        let there: Vec<String> = ends.map(|end| has(end.id)).collect();
+        if !there.is_empty() {
+            w.open(&["if ", &there.join(" && "), " {"].concat());
+        }
         join(w, (&from.name, to), &set);
+        if !there.is_empty() {
+            w.close("}");
+        }
     }
 }
 
@@ -184,9 +213,14 @@ pub(super) fn write(w: &mut Writer, names: &Names<'_>, class: &Class) {
     let marks = marks::marked(machine);
     found(w, machine, &marks);
     w.line(&["let mut machine = ", NEW, "::new_gd();"].concat());
+    // A bound point is where the instance's variable says when the tree is made.
+    let at = |id: PartId| {
+        let value = feed::value_of(names, class, feed::variable(machine, id)?);
+        Some(["{ let held = this.bind(); ", &value, " as f32 }"].concat())
+    };
     for held in &machine.states {
         if held.motion.alias().is_none() {
-            state(w, held, &marks);
+            state(w, held, &marks, &at);
         }
     }
     join(w, ("Start", entry), &[]);
@@ -197,7 +231,7 @@ pub(super) fn write(w: &mut Writer, names: &Names<'_>, class: &Class) {
     w.line("let mut tree = godot::classes::AnimationTree::new_alloc();");
     w.line("tree.set_name(\"AnimationTree\");");
     if pace::in_tree(machine) {
-        motion::layers(w, machine, &marks);
+        motion::layers(w, machine, &marks, &at);
         w.line("tree.set_tree_root(&root);");
     } else {
         w.line("tree.set_tree_root(&machine);");
@@ -209,6 +243,9 @@ pub(super) fn write(w: &mut Writer, names: &Names<'_>, class: &Class) {
     if machine.clock == Clock::Physics {
         w.line(&["tree.set_callback_mode_process(", MANUAL, ");"].concat());
     }
+    // A discrete track is played as the player plays it: a tree of the engine
+    // sets it every frame unless told, which a one-shot property warns of.
+    w.line("tree.set_callback_mode_discrete(player.get_callback_mode_discrete());");
     w.line("this.clone().add_child(&tree);");
     marks::libraries(w, &marks, &machine.site.number().to_string());
     w.line("tree.set_active(true);");

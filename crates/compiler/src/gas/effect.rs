@@ -5,7 +5,7 @@ use super::changes::modifier;
 use super::parts::Parts;
 use super::{Rows, stacking};
 use crate::emit::quoted;
-use crate::rows::{decimal, float, has, text, whole};
+use crate::rows::{decimal, float, has, text, whole, yes};
 use visual::semantic::{Row, Structure};
 
 /// What the rows of an effect may name, and what the tables beside it say.
@@ -56,14 +56,48 @@ fn called_duration(
     if policy != "Duration" {
         return Err("DurationCaller is only for an effect with a duration (policy 1).");
     }
-    Ok([
-        "    effect.duration_magnitude = Some(gas_core::magnitudes::Magnitude::SetByCaller(gas_core::magnitudes::SetByCaller { tag: table.find(",
+    Ok(by_caller("duration_magnitude", tag, duration))
+}
+
+/// The statement that reads `magnitude` from the caller under `tag`.
+fn by_caller(magnitude: &str, tag: &str, otherwise: f64) -> String {
+    [
+        "    effect.",
+        magnitude,
+        " = Some(gas_core::magnitudes::Magnitude::SetByCaller(gas_core::magnitudes::SetByCaller { tag: table.find(",
         &quoted(tag),
         ")?, default: ",
-        &decimal(duration),
+        &decimal(otherwise),
         ", required: false }));\n",
     ]
-    .concat())
+    .concat()
+}
+
+/// The statements of the optional columns of a period: whether it also runs
+/// when the effect is applied, and whether whoever applies it sets how long it
+/// is under the tag of `PeriodCaller`, with `Period` when nothing brings one.
+fn of_the_period(structure: &Structure, row: &Row, period: f64) -> Result<String, &'static str> {
+    let mut out = String::new();
+    let wrong = "ExecuteOnApplication of an effect is true or false.";
+    if has(structure, "ExecuteOnApplication")
+        && yes(structure, &row.value, "ExecuteOnApplication", wrong)?
+    {
+        if period <= 0.0 {
+            return Err("ExecuteOnApplication needs a Period above 0.");
+        }
+        out.push_str("    effect.execute_on_application = true;\n");
+    }
+    if has(structure, "PeriodCaller") {
+        let wrong = "PeriodCaller of an effect is text.";
+        let tag = text(structure, &row.value, "PeriodCaller", wrong)?;
+        if !tag.is_empty() {
+            if period <= 0.0 {
+                return Err("PeriodCaller needs a Period above 0, used when nothing brings one.");
+            }
+            out.push_str(&by_caller("period_magnitude", tag, period));
+        }
+    }
+    Ok(out)
 }
 
 /// The block that registers the effect of `row`.
@@ -106,6 +140,8 @@ pub(super) fn effect(
     }
     let duration = float(structure, &row.value, "Duration", wrong)?;
     out.push_str(&called_duration(structure, row, (policy, duration))?);
+    let period = float(structure, &row.value, "Period", wrong)?;
+    out.push_str(&of_the_period(structure, row, period)?);
     if let Some((held, _)) = said.changes {
         for change in held.rows {
             let owner = text(held.structure, &change.value, "Effect", wrong)?;

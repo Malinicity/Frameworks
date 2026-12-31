@@ -194,7 +194,7 @@ impl Studio {
         for (at, task) in state.tasks.iter().enumerate() {
             let mut line = row![].spacing(8).align_y(iced::alignment::Vertical::Bottom);
             line = match task {
-                TreeTask::Wait(_) | TreeTask::WaitFor(_) => {
+                TreeTask::Wait(_) | TreeTask::WaitFor(_) | TreeTask::WaitAbout(..) => {
                     let part = TreeField::Task(at);
                     line.push(self.state_input(state, "Wait, in seconds", part))
                 }

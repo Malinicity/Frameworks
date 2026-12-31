@@ -68,7 +68,9 @@ impl Authoring {
         } else if symbols.signal(id).is_some() {
             draft.symbols.signals.retain(|item| item.id != id);
         } else if symbols.content(id).is_some() {
-            draft.symbols.contents.retain(|item| item.id != id);
+            // The timelines of a widget go with it.
+            let contents = &mut draft.symbols.contents;
+            contents.retain(|item| item.id != id && item.owner() != Some(id));
         } else if let Some(item) = symbols.expansion(id) {
             draft.remove_body(item.graph);
         } else if let Some(class) = symbols.class(id) {
@@ -192,6 +194,13 @@ impl Authoring {
             copy.renumber();
             let new = copy.id;
             draft.symbols.contents.push(copy);
+            // The timelines of a widget are copied with it.
+            for held in symbols.contents.iter().filter(|c| c.owner() == Some(id)) {
+                let mut member = held.clone();
+                member.id = fresh(&mut draft, &mut renamed, held.id)?;
+                member.renamed(&|symbol| remap(&renamed, symbol));
+                draft.symbols.contents.push(member);
+            }
             new
         } else if let Some(source) = symbols.expansion(id) {
             let name = self.name(source.graph).ok_or(GraphError::StaleRevision)?;

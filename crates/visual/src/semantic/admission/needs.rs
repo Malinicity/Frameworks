@@ -13,6 +13,8 @@ pub(crate) enum Need<'a> {
     Graph(GraphId),
     /// The class it is a member of.
     Class(SymbolId),
+    /// The class or the widget that a timeline belongs to.
+    Keeper(SymbolId),
     /// The function it is a local of.
     Function(SymbolId),
     /// The function it replaces.
@@ -81,7 +83,7 @@ impl Symbols {
         }
         for held in &self.contents {
             if let Some(owner) = held.owner() {
-                visit(held.id, Need::Class(owner));
+                visit(held.id, Need::Keeper(owner));
             }
         }
         for class in &self.classes {
@@ -115,6 +117,11 @@ impl Symbols {
         match need {
             Need::Graph(graph) => met(has_graph(graph), SymbolError::MissingGraph),
             Need::Class(id) => met(self.class(id).is_some(), SymbolError::MissingClass),
+            Need::Keeper(id) => {
+                let widget = self.content(id).and_then(|held| held.widget());
+                let found = widget.is_some() || self.class(id).is_some();
+                met(found, SymbolError::MissingClass)
+            }
             Need::Function(id) => met(self.function(id).is_some(), SymbolError::MissingFunction),
             Need::Overridden(id) => met(self.purity(id).is_some(), SymbolError::MissingOverridden),
             Need::Base(id) => {

@@ -28,7 +28,7 @@ use crate::graph::{
     Counters, EdgeRecord, FrameRecord, FrameRect, Given, GraphData, ImportError, Kind, NodeRecord,
     Pin, Position, Properties,
 };
-use crate::semantic::{Content, Keeper, MAX_UNKNOWN, Symbols};
+use crate::semantic::{Content, Keeper, MAX_UNKNOWN, Structure, Symbols};
 use node::node;
 use std::collections::BTreeMap;
 
@@ -43,6 +43,18 @@ pub fn decode(text: &str) -> Result<DocumentData, FormatError> {
 
 /// The content that `records` state, when they state one and nothing else.
 pub(super) fn content(records: &str) -> Result<Content, FormatError> {
+    let content = declared(records)?.contents.pop();
+    content.ok_or(FormatError::new(1, Problem::UnknownRecord))
+}
+
+/// The structure that `records` state, when they state one and nothing else.
+pub(super) fn structure(records: &str) -> Result<Structure, FormatError> {
+    let structure = declared(records)?.structures.pop();
+    structure.ok_or(FormatError::new(1, Problem::UnknownRecord))
+}
+
+/// The one declaration that `records` state, among declarations of nothing else.
+fn declared(records: &str) -> Result<Symbols, FormatError> {
     if records.len() > MAX_BYTES {
         return Err(FormatError::new(0, Problem::TooLarge));
     }
@@ -62,8 +74,7 @@ pub(super) fn content(records: &str) -> Result<Content, FormatError> {
             return Err(line.fail(Problem::TrailingContent));
         }
     }
-    let content = declared.contents.pop();
-    content.ok_or(FormatError::new(1, Problem::UnknownRecord))
+    Ok(declared)
 }
 
 /// The document as its records state it, before its declarations are admitted.

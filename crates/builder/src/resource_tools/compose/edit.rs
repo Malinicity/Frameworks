@@ -99,6 +99,24 @@ pub enum SceneEdit {
         animation: String,
         name: String,
     },
+    /// Take a clip out of the unnamed library of a player, as the engine's Manage Animations
+    /// does, refused while the scene names it.
+    RemoveAnimation {
+        node: String,
+        animation: String,
+    },
+    /// Give a `MeshInstance3D` the static body and shapes of its mesh, as the engine's Mesh
+    /// menu does.
+    CreateCollision {
+        node: String,
+        shape: Collision,
+    },
+    /// Give a `Skeleton3D` of this scene the engine's `PhysicalBoneSimulator3D`, with one
+    /// `PhysicalBone3D`, capsule and joint for each bone of the table.
+    CreateRagdoll {
+        node: String,
+        bones: Vec<RagdollBone>,
+    },
     /// Give a property of a node the value it has on the node `from`, as the Inspector's Copy
     /// Value and Paste Value. A resource stays the one it is, but for one inside an imported
     /// file, of which the scene keeps a copy.
@@ -147,6 +165,63 @@ fn numbers(held: Option<&[f64]>) -> String {
             ["[", &held.join(","), "]"].concat()
         },
     )
+}
+
+/// One body of a ragdoll.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RagdollBone {
+    /// The bone that becomes a body.
+    pub bone: String,
+    /// The bone its capsule reaches; empty for the first child of the bone, and with none
+    /// the capsule carries on from the parent.
+    pub toward: String,
+    /// Of the capsule, in the units of the scene; never more than half its length.
+    pub radius: f64,
+    pub mass: f64,
+    /// Of the cone joint to the body above, in degrees.
+    pub swing: f64,
+    pub twist: f64,
+}
+
+impl RagdollBone {
+    /// The row as the engine side reads it.
+    fn asked(&self) -> String {
+        let numbers = [self.radius, self.mass, self.swing, self.twist];
+        let numbers = numbers.map(|held| held.to_string()).join(",");
+        [
+            "[",
+            &quote(&self.bone),
+            ",",
+            &quote(&self.toward),
+            ",",
+            &numbers,
+            "]",
+        ]
+        .concat()
+    }
+}
+
+/// The shapes the Mesh menu of the engine's editor makes a static body of.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Collision {
+    /// The faces of the mesh, as they are.
+    Trimesh,
+    /// One convex hull around it.
+    Convex,
+    /// Convex hulls that together follow its form.
+    ConvexPieces,
+}
+
+impl Collision {
+    pub const ALL: [Self; 3] = [Self::Trimesh, Self::Convex, Self::ConvexPieces];
+
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Trimesh => "trimesh",
+            Self::Convex => "convex",
+            Self::ConvexPieces => "convex_pieces",
+        }
+    }
 }
 
 fn list(word: &str, texts: &[&str], rest: &[String]) -> String {
@@ -223,6 +298,16 @@ impl SceneEdit {
                 animation,
                 name,
             } => list("rename_animation", &[node, animation, name], &[]),
+            Self::RemoveAnimation { node, animation } => {
+                list("remove_animation", &[node, animation], &[])
+            }
+            Self::CreateCollision { node, shape } => {
+                list("create_collision", &[node], &[quote(shape.word())])
+            }
+            Self::CreateRagdoll { node, bones } => {
+                let rows: Vec<String> = bones.iter().map(RagdollBone::asked).collect();
+                list("create_ragdoll", &[node], &rows)
+            }
             Self::CopyProperty {
                 from,
                 node,
@@ -295,6 +380,8 @@ impl SceneEdit {
             }
             // What another scene overrides on the node could be lost without a word.
             Self::Remove { node } | Self::ChangeClass { node, .. } => vec![node.clone()],
+            // No other scene names a root by its name: an instance has its own.
+            Self::Rename { node, .. } if node == "." => Vec::new(),
             Self::Rename { node, name } => {
                 let parent = node.rsplit_once('/').map_or(".", |(parent, _)| parent);
                 let renamed = child(parent, name);
@@ -323,6 +410,9 @@ impl SceneEdit {
             | Self::ClearInheritance
             | Self::CopyAnimations { .. }
             | Self::RenameAnimation { .. }
+            | Self::RemoveAnimation { .. }
+            | Self::CreateCollision { .. }
+            | Self::CreateRagdoll { .. }
             | Self::CopyProperty { .. }
             | Self::Cells { .. }
             | Self::BakeNavigation { .. }

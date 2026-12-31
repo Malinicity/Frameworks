@@ -1,7 +1,7 @@
 //! An ability written as a graph, with the rules it uses: it pays, hurts its
 //! owner, hurts it again twice, waits to be struck and ends.
 
-use crate::support::{Fixture, Function, Made, Outcome};
+use crate::support::{Fixture, Function, Made, Outcome, port};
 use crate::tables::{add, seconds, text};
 use visual::authoring::{Authoring, Refactor};
 use visual::document::GraphId;
@@ -9,6 +9,11 @@ use visual::graph::{
     AbilityEvent, AbilityNode, DataType, Element, Kind, Literal, NodeId, Pin, Relation, Service,
     SymbolId, ValueType,
 };
+use visual::semantic::{Held, Row, Table};
+
+/// The owner `Tap` expects, and the line it says when its row is read.
+pub const KIN: &str = "Brute";
+pub const ROWED: &str = "tap read its row";
 
 pub type Value = (NodeId, Pin);
 
@@ -281,16 +286,56 @@ pub fn guard(fixture: &mut Fixture) -> Outcome {
     held.guard(seen)
 }
 
-/// The ability `Tap`, which waits for nothing and so ends as it returns.
+/// The ability `Tap`, which waits for nothing and so ends as it returns. It
+/// reads a cell of the row of a game table that its owner names.
 pub fn tap(fixture: &mut Fixture) -> Outcome {
     let (_, body) = class(fixture, "Tap")?;
+    let (of, table, wait) = kin(fixture)?;
     let mut held = Body {
         fixture,
         graph: body.graph,
     };
     let activated = held.node(AbilityNode::On(AbilityEvent::Activated))?;
-    held.says((activated, Pin::Next), TAPPED)?;
+    let after = held.says((activated, Pin::Next), TAPPED)?;
+    let owner = held.node(AbilityNode::OwnerRow)?;
+    let row = held.fixture.place_in(held.graph, Kind::Row(table))?;
+    held.wire((owner, Pin::Slot(0)), (row, Pin::Value))?;
+    let split = held.fixture.place_in(held.graph, Kind::Break(of))?;
+    held.wire((row, Pin::Result), (split, Pin::Value))?;
+    let wanted = held.literal(seconds(0.75))?;
+    let kind = Kind::Relate(Relation::Equal, DataType::Float);
+    let same = held.operator(kind, (split, Pin::Port(wait)), wanted)?;
+    let branch = held.fixture.place_in(held.graph, Kind::Branch)?;
+    held.wire(same, (branch, Pin::Condition))?;
+    held.wire(after, (branch, Pin::Enter))?;
+    held.says((branch, Pin::True), ROWED)?;
     Ok(())
+}
+
+/// A table of the game with a row for the kind of an owner: its structure, the
+/// table and the field.
+fn kin(fixture: &mut Fixture) -> Made<(SymbolId, SymbolId, SymbolId)> {
+    let of = fixture.declare(&Refactor::CreateStructure)?;
+    let fields = vec![port("Wait", seconds(0.0))];
+    fixture.commit(&Refactor::SetFields { id: of, fields })?;
+    let table = fixture.declare(&Refactor::CreateTable(of))?;
+    let structure = fixture.authoring.symbols().structure(of);
+    let field = structure.and_then(|held| held.fields.first());
+    let field = field.ok_or("no field")?.id;
+    let row = Row {
+        name: KIN.into(),
+        value: Literal::Record {
+            of,
+            fields: vec![(field, seconds(0.75))].into(),
+        },
+    };
+    let what = Box::new(Held::Table(Table {
+        of,
+        rows: vec![row],
+        source: Default::default(),
+    }));
+    fixture.commit(&Refactor::SetContent { id: table, what })?;
+    Ok((of, table, field))
 }
 
 /// A class that is a graph of an ability, and the graph its nodes are placed in.

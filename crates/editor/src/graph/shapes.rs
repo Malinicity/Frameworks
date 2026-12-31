@@ -304,6 +304,9 @@ pub(super) fn header_color(kind: Kind) -> Color {
         | Kind::Remainder
         | Kind::DivideOrInteger
         | Kind::DivideOr
+        | Kind::Minimum
+        | Kind::Maximum
+        | Kind::Clamp
         | Kind::Truncate
         | Kind::Floor
         | Kind::Ceiling

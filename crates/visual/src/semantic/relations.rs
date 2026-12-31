@@ -27,6 +27,11 @@ pub const SOURCE_PORT: &str = "Source_";
 pub const TARGET_PORT: &str = "Target_";
 /// The input that reads the number the caller brings under a tag, before [`caller_form`].
 pub const CALLER_PORT: &str = "Caller_";
+/// The input that reads the attribute of the source a table cell names, before
+/// the cell as `CellRef::port_form` writes it.
+pub const SOURCE_CELL_PORT: &str = "SourceCell_";
+/// The same of the target.
+pub const TARGET_CELL_PORT: &str = "TargetCell_";
 
 /// The input of an execution that is 1 when the source has a tag and 0 when not,
 /// before [`caller_form`].

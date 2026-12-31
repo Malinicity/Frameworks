@@ -76,9 +76,14 @@ pub(crate) fn plain(carried: Carried) -> Option<Ty> {
         Carried::Integer => Ty::Int,
         Carried::Float => Ty::Float,
         Carried::Text => Ty::Text,
+        Carried::Builtin(builtin) => Ty::Builtin(builtin),
         _ => return None,
     })
 }
+
+/// The data pins of the cue node that pass nothing when left alone. After what
+/// the node takes, the job is told for each whether it was given.
+pub(crate) const CUE_OPTIONAL: [u8; 3] = [2, 3, 5];
 
 const fn vector(space: Space) -> Ty {
     Ty::Builtin(match space {
@@ -97,7 +102,7 @@ impl Aid {
             Self::Load => "load",
             Self::Make => "make",
             Self::Slide(Space::Plane) => "slide_plane",
-            Self::Slide(Space::Solid) => "slide_solid",
+            Self::Slide(Space::Solid) => "stepped_solid",
             Self::Ray(Space::Plane) => "ray_plane",
             Self::Ray(Space::Solid) => "ray_solid",
             Self::Overlap(Space::Plane) => "overlap_plane",
@@ -229,7 +234,8 @@ impl Aid {
             Self::Find => vec![None, path()],
             Self::Create | Self::Load | Self::Rebuild | Self::Built => vec![None],
             Self::Place => vec![None, None, path(), Some(Ty::Bool)],
-            Self::Slide(space) => vec![None, Some(vector(space))],
+            Self::Slide(Space::Plane) => vec![None, Some(vector(Space::Plane))],
+            Self::Slide(Space::Solid) => vec![None, Some(vector(Space::Solid)), Some(Ty::Float)],
             Self::Ray(space) => {
                 let (point, rest) = query(space);
                 let mut all = vec![None, point.clone(), point];
@@ -285,7 +291,16 @@ impl Aid {
             Self::Entrust => vec![None, Some(Ty::Int), Some(Ty::Bool)],
             Self::Selected => Vec::new(),
             Self::Rename | Self::Report(_) => vec![Some(Ty::Text), Some(Ty::Text)],
-            Self::Ability(node) => node.takes().iter().map(|part| plain(part.1)).collect(),
+            Self::Ability(node) => {
+                let told = match node {
+                    AbilityNode::Cue => CUE_OPTIONAL.len(),
+                    _ => 0,
+                };
+                let takes = node.takes().iter().map(|part| plain(part.1));
+                takes
+                    .chain(std::iter::repeat_n(Some(Ty::Bool), told))
+                    .collect()
+            }
         }
     }
 

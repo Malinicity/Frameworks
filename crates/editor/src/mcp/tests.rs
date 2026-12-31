@@ -41,14 +41,18 @@ fn sample(kind: Kind) -> Option<Json> {
         Kind::Actions => r#"[{"name":"a"}]"#,
         Kind::Capacities => r#"{"entities":512}"#,
         Kind::LayerNames => r#"{"3d_physics":{"1":"a"}}"#,
+        Kind::Display => r#"{"window/size/resizable":null}"#,
         Kind::Options => r#"{"a":true}"#,
         Kind::Events => r#"[{"type":"key","key":"A"}]"#,
         Kind::Inputs => r#"[{"at":0,"action":"a"}]"#,
+        Kind::Times => "[500]",
         Kind::Decimal => "0.5",
         Kind::Vector(2) => "[0,0]",
         Kind::Vector(_) => "[0,0,0]",
         Kind::SceneValue => r#"{"type":"bool","value":true}"#,
+        Kind::Route => r#"{"from":"A","to":[0,0,0]}"#,
         Kind::Cells => "[[0,0,-1,0,0]]",
+        Kind::Bones => r#"[{"bone":"Hips","radius":0.1,"mass":5}]"#,
         Kind::Any => "true",
         Kind::SceneEdits => r#"[{"op":"remove_node","node":"A"}]"#,
         Kind::Follows => {
@@ -204,13 +208,20 @@ fn every_schema_says_what_its_verb_takes_and_needs() -> Result<(), Box<dyn Error
     for verb in Verb::ALL {
         let taken = params(verb);
         // With everything it states, nothing is unknown or of a wrong type.
-        let code = refused(&workspace, verb, taken)?;
-        assert_ne!(
-            code.as_deref(),
-            Some("malformed_request"),
-            "{}",
-            verb.name()
-        );
+        // `headless` draws nothing, so a request never gives it with `images`.
+        let without = |gone: &str| {
+            let kept = taken.iter().filter(|param| param.name != gone);
+            kept.copied().collect::<Vec<_>>()
+        };
+        for given in [without("headless"), without("images")] {
+            let code = refused(&workspace, verb, &given)?;
+            assert_ne!(
+                code.as_deref(),
+                Some("malformed_request"),
+                "{}",
+                verb.name()
+            );
+        }
         // Without one it needs, the request is not whole.
         for left in taken.iter().filter(|param| param.required) {
             let given: Vec<_> = taken

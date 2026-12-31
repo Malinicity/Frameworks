@@ -25,6 +25,11 @@ pub enum AnimationEdit {
         state: PartId,
         clip: Box<str>,
     },
+    /// Whether the machine is made without the state where its clips are not.
+    SetOptional {
+        state: PartId,
+        optional: bool,
+    },
     /// How fast a state plays, and the number parameter that multiplies it.
     SetSpeed {
         state: PartId,
@@ -158,6 +163,9 @@ impl Animation {
             AnimationEdit::SetClip { state, clip } => {
                 self.state_mut(*state)?;
                 self.set_motion(*state, &AnimationMotion::Clip(clip.clone()))?;
+            }
+            AnimationEdit::SetOptional { state, optional } => {
+                self.state_mut(*state)?.optional = *optional;
             }
             AnimationEdit::SetSpeed {
                 state,
@@ -408,12 +416,9 @@ impl Animation {
         if kept.alias().is_some() || motion.alias().is_some() {
             return Err(AnimationError::Alias);
         }
-        let kept = kept.space().map(|space| space.axes.parameters());
-        let named = motion.space().map(|space| space.axes.parameters());
-        let mut named = named.into_iter().flatten().flatten();
-        let known = named.all(|id| {
-            self.is_parameter(id, true) || kept.is_some_and(|held| held.contains(&Some(id)))
-        });
+        let kept: Vec<PartId> = kept.parameters().collect();
+        let mut named = motion.parameters();
+        let known = named.all(|id| self.is_parameter(id, true) || kept.contains(&id));
         if !known {
             return Err(AnimationError::Missing);
         }

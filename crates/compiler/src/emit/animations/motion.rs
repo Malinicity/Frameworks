@@ -7,7 +7,7 @@ use super::super::writer::Writer;
 use super::{CLIP, marks, pace};
 use crate::ir::Machine;
 use visual::semantic::{
-    AnimationLayer, AnimationMotion, BlendAxes, BlendPoint, BlendSync, LayerWeight,
+    AnimationLayer, AnimationMotion, BlendAxes, BlendPoint, BlendSync, LayerWeight, PartId,
 };
 
 const TREE_ROOT: &str = "godot::classes::AnimationNodeBlendTree";
@@ -43,13 +43,23 @@ fn clip(w: &mut Writer, local: &str, (clip, reversed): (&str, bool)) {
     }
 }
 
-fn place(point: &BlendPoint, plane: bool) -> String {
-    let single = |held: f64| [&ty::float(held), " as f32"].concat();
-    let x = single(point.x.get());
+/// The expression of the variable of a number parameter, if it has one.
+pub(super) type At<'a> = dyn Fn(PartId) -> Option<String> + 'a;
+
+/// The name of the clip at a place among those of a motion.
+pub(super) type Named<'a> = dyn Fn(usize, &str) -> String + 'a;
+
+fn place(point: &BlendPoint, plane: bool, at: &At<'_>) -> String {
+    let single = |bound: Option<PartId>, held: f64| match bound.and_then(at) {
+        Some(variable) => variable,
+        None => [&ty::float(held), " as f32"].concat(),
+    };
+    let [along, up] = point.bound;
+    let x = single(along, point.x.get());
     if !plane {
         return x;
     }
-    let y = single(point.y.get());
+    let y = single(up, point.y.get());
     ["godot::builtin::Vector2::new(", &x, ", ", &y, ")"].concat()
 }
 
@@ -60,7 +70,7 @@ pub(super) fn node(
     w: &mut Writer,
     local: &str,
     (motion, reversed): (&AnimationMotion, bool),
-    named: &dyn Fn(usize, &str) -> String,
+    (named, from): (&Named<'_>, &At<'_>),
 ) {
     let space = match motion {
         AnimationMotion::Clip(held) => return clip(w, local, (&named(0, held), reversed)),
@@ -74,8 +84,11 @@ pub(super) fn node(
     for (index, point) in space.points.iter().enumerate() {
         w.open("{");
         clip(w, "point", (&named(index, &point.clip), reversed));
-        let at = place(point, plane);
-        w.line(&[local, ".add_blend_point(&point, ", &at, ");"].concat());
+        let at = place(point, plane, from);
+        // The engine warns of a point without a name; its place among them is one.
+        let name = index.to_string();
+        let added = [local, ".add_blend_point_ex(&point, ", &at, ").name(\""];
+        w.line(&[&added.concat(), &*name, "\").done();"].concat());
         w.close("}");
     }
     let mode = match space.sync {
@@ -158,7 +171,7 @@ fn branch_of(w: &mut Writer, list: &str, (path, bone): (&str, &str), site: &str)
 
 /// The lines that put `machine`, the layers over it and its speed in a blend
 /// tree, `root`.
-pub(super) fn layers(w: &mut Writer, machine: &Machine, marks: &[marks::Marked<'_>]) {
+pub(super) fn layers(w: &mut Writer, machine: &Machine, marks: &[marks::Marked<'_>], at: &At<'_>) {
     w.line(&["let mut root = ", TREE_ROOT, "::new_gd();"].concat());
     let states = ty::quoted(STATES);
     w.line(&["root.add_node(", &states, ", &machine);"].concat());
@@ -169,9 +182,8 @@ pub(super) fn layers(w: &mut Writer, machine: &Machine, marks: &[marks::Marked<'
         let (played, blend) = (["layer", &id].concat(), ["blend", &id].concat());
         let (played, blend_name) = (ty::quoted(&played), ty::quoted(&blend));
         // A layer has no speed of its own.
-        node(w, &local, (&layer.motion, false), &|point, clip| {
-            marks::played(marks, layer.id, point, clip)
-        });
+        let named = |point, clip: &str| marks::played(marks, layer.id, point, clip);
+        node(w, &local, (&layer.motion, false), (&named, at));
         w.line(&["root.add_node(", &played, ", &", &local, ");"].concat());
         let kind = if layer.additive { ADD } else { REPLACE };
         let filtered = !layer.tracks.is_empty() || !layer.branches.is_empty();

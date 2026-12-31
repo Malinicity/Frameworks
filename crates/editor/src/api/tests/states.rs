@@ -9,7 +9,8 @@ use visual::authoring::Authoring;
 use visual::document::{DocumentData, DocumentId, encode};
 use visual::graph::{DataType, GraphError, Literal, Session, SymbolId};
 use visual::semantic::{
-    CellRef, Content, Held, Port, Row, Source, StateTree, Structure, Table, TreeState, TreeTask,
+    CellRef, Content, Held, Port, Row, Source, StateTree, Structure, Table, TreeNeed, TreeState,
+    TreeTask,
 };
 
 /// A project of one document `id` with what `fill` declares, and its workspace.
@@ -27,7 +28,7 @@ fn project(
     fill(&mut held)?;
     let written = encode(&held).map_err(|error| error.problem.message())?;
     fs::write(scratch.file("held.fwdoc"), written)?;
-    let allowed = Permissions::of(&[Permission::Read, Permission::Compile]);
+    let allowed = Permissions::of(&[Permission::Read, Permission::Edit, Permission::Compile]);
     let workspace = open(&scratch, allowed)?;
     Ok((scratch, workspace))
 }
@@ -110,6 +111,77 @@ fn a_row_that_lacks_a_value_is_named_with_its_field() -> Outcome {
     let row = at.get("row").ok_or("no row")?;
     assert_eq!(row.get("field").and_then(Json::text), Some("Cost"));
     assert_eq!(row.get("number").and_then(Json::whole), Some(2));
+    Ok(())
+}
+
+/// The answer to one edit of the tree of `held.fwdoc`, as it is now.
+fn edited(workspace: &Workspace, edit: &str) -> Result<(Json, bool), Box<dyn Error>> {
+    let (read, _) = asked(workspace, "list_graphs", r#"{"path":"held.fwdoc"}"#)?;
+    let document = read.get("document").ok_or("no document")?;
+    let revision = document.get("revision").and_then(Json::write);
+    let revision = revision.ok_or("no revision")?;
+    let params = [
+        r#"{"path":"held.fwdoc","upgrade":true,"revision":"#,
+        &revision,
+        r#","edits":["#,
+        edit,
+        "]}",
+    ]
+    .concat();
+    asked(workspace, "edit_document", &params)
+}
+
+fn records(workspace: &Workspace) -> Result<String, Box<dyn Error>> {
+    let params = r#"{"path":"held.fwdoc","symbol":96200}"#;
+    let (result, _) = asked(workspace, "describe_symbol", params)?;
+    let definition = result.get("definition").ok_or("no definition")?;
+    let lines = definition.get("records").ok_or("no records")?.list();
+    let lines = lines.iter().filter_map(Json::text);
+    Ok(lines.collect::<Vec<_>>().join("\n"))
+}
+
+#[test]
+fn a_state_and_a_variable_of_a_tree_go_and_the_rest_are_numbered_anew() -> Outcome {
+    let (_scratch, workspace) = project(0xAB4, |held| {
+        let mut tree = StateTree::new();
+        // Named `value` and `value 2`, as the panel names them.
+        for _ in 0..2 {
+            tree.add_variable("flag").ok_or("no variable")?;
+        }
+        for (name, parent) in [("Gone", 0), ("Under", 1), ("Kept", 0)] {
+            let needs = (name == "Kept").then(|| TreeNeed {
+                variable: 1,
+                at_least: Default::default(),
+            });
+            tree.states.push(TreeState {
+                name: name.into(),
+                parent: Some(parent),
+                needs,
+                ..TreeState::default()
+            });
+        }
+        tree.number();
+        held.symbols.contents.push(Content {
+            id: SymbolId::new(96_200),
+            name: "Keeper".into(),
+            what: Held::StateTree(tree),
+        });
+        Ok(())
+    })?;
+    let root = r#"{"op":"remove_state","symbol":96200,"state":"Root"}"#;
+    // A refusal has no receipt, so it comes back as the error.
+    assert!(edited(&workspace, root).is_err());
+    let gone = r#"{"op":"remove_state","symbol":96200,"state":"Gone"}"#;
+    assert!(edited(&workspace, gone)?.1);
+    let text = records(&workspace)?;
+    assert!(!text.contains("Gone") && !text.contains("Under"), "{text}");
+    assert!(text.contains(r#"state "Kept" under=0"#), "{text}");
+    assert!(text.contains("needs 1 "), "{text}");
+    let first = r#"{"op":"remove_tree_variable","symbol":96200,"variable":"value"}"#;
+    assert!(edited(&workspace, first)?.1);
+    let text = records(&workspace)?;
+    assert!(!text.contains(r#""value""#), "{text}");
+    assert!(text.contains("needs 0 "), "{text}");
     Ok(())
 }
 

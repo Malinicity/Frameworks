@@ -4,7 +4,7 @@
 
 use super::super::super::dict::{number, text as entry};
 use super::super::{place, refs};
-use super::act::{create, placeable, text};
+use super::act::{authored, create, text};
 use super::{Scene, Stop, refuse};
 use godot::classes::{ClassDb, Node, Resource, Script};
 use godot::global::var_to_str;
@@ -181,7 +181,7 @@ pub(super) fn change(
     references: &mut [refs::Reference],
 ) -> Result<Vec<Gd<Node>>, Stop> {
     let (at, class) = (text(edit, 1)?, text(edit, 2)?);
-    let old = placeable(scene, &at)?;
+    let old = authored(scene, &at)?;
     if scene.inherited.contains(&old.instance_id().to_i64()) {
         return Err(refuse("inherited", "node", &at));
     }

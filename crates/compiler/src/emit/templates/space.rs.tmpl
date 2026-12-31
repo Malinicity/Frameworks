@@ -6,7 +6,7 @@ use godot::classes::base_material_3d::{Flags, ShadingMode};
 use godot::classes::mesh::PrimitiveType;
 use godot::classes::{
     CharacterBody2D, CharacterBody3D, CircleShape2D, CollisionObject2D, CollisionObject3D, Engine,
-    ImmediateMesh, Line2D, MeshInstance3D, Node, PhysicsDirectSpaceState2D,
+    ImmediateMesh, KinematicCollision3D, Line2D, MeshInstance3D, Node, PhysicsDirectSpaceState2D,
     PhysicsDirectSpaceState3D, PhysicsIntersectRayResult2D, PhysicsIntersectRayResult3D,
     PhysicsRayQueryParameters2D, PhysicsRayQueryParameters3D,
     PhysicsShapeQueryParameters2D, PhysicsShapeQueryParameters3D, SphereShape3D,
@@ -200,6 +200,78 @@ space!(
     PhysicsShapeQueryParameters3D SphereShape3D
     PhysicsIntersectRayResult3D
 );
+
+/// Move and Slide 3D, walking up a step no higher than `height` first; none for 0.
+pub fn stepped_solid(
+    this: &Ref,
+    velocity: &Vector3,
+    height: &f64,
+    site: u32,
+) -> Outcome<(Vector3, bool, i64)> {
+    if *height > 0.0 {
+        let mut body = resolve::<CharacterBody3D>(this, site)?;
+        let seconds = single(body.get_physics_process_delta_time(), site)?;
+        climb(&mut body, *velocity, seconds, single(*height, site)?);
+    }
+    slide_solid(this, velocity, site)
+}
+
+/// Lifts a walking body onto the step in its way, as far as `height` reaches. A slope the body
+/// walks up, another character, a wall and a low ceiling are left to the slide.
+fn climb(body: &mut Gd<CharacterBody3D>, velocity: Vector3, seconds: f32, height: f32) {
+    let up = body.get_up_direction();
+    let motion = (velocity - up * velocity.dot(up)) * seconds;
+    if velocity.dot(up) > 0.0 || motion == Vector3::ZERO {
+        return;
+    }
+    let steepest = body.get_floor_max_angle();
+    let walked = |normal: Vector3| normal.angle_to(up) <= steepest;
+    let from = body.get_global_transform();
+    let riser = KinematicCollision3D::new_gd();
+    if !body.test_move_ex(from, motion).collision(&riser).done() {
+        return;
+    }
+    let met = riser.get_collider();
+    let character = met.is_some_and(|met| met.try_cast::<CharacterBody3D>().is_ok());
+    if character || walked(riser.get_normal()) {
+        return;
+    }
+    let floor = KinematicCollision3D::new_gd();
+    let down = up * -height;
+    if !body.test_move_ex(from, down).collision(&floor).done() {
+        return;
+    }
+    let mut over = from;
+    over.origin += up * height;
+    if body.test_move(from, up * height) || body.test_move(over, motion) {
+        return;
+    }
+    over.origin += motion;
+    let step = KinematicCollision3D::new_gd();
+    if !body.test_move_ex(over, down).collision(&step).done() {
+        return;
+    }
+    let margin = body.get_safe_margin();
+    let edge = step.get_position();
+    let rise = (edge - floor.get_position()).dot(up);
+    if rise <= 0.0 || rise > height + margin {
+        return;
+    }
+    // A round body meets the edge of a step at a slant: ask what lies just past the edge.
+    let past = edge + motion.normalized() * (margin * 10.0);
+    if walked(step.get_normal()) || top(body, past, up * height).is_some_and(walked) {
+        body.set_global_position(from.origin + up * (rise + margin));
+    }
+}
+
+/// The normal of what a short ray finds under `at`.
+fn top(body: &Gd<CharacterBody3D>, at: Vector3, reach: Vector3) -> Option<Vector3> {
+    let mut state = state_solid(&body.clone().upcast())?;
+    let mut query = PhysicsRayQueryParameters3D::create(at + reach, at - reach)?;
+    query.set_collision_mask(body.get_collision_mask());
+    query.set_exclude(&[body.get_rid()].into_iter().collect::<Array<Rid>>());
+    state.intersect_ray(&query).get("normal")?.try_to().ok()
+}
 
 /// Give the questions back to the engine, while it is still there.
 pub fn forget() {

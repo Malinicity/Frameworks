@@ -175,7 +175,7 @@ fn a_loaded_owner_holds_once_what_it_wears() {
         let restored = scene
             .world
             .restore(scene.owner, &scene.attributes, &saved.ok()?);
-        assert_eq!(restored, Ok(()));
+        assert_eq!(restored, Ok(Vec::new()));
         assert_eq!((scene.power()?, scene.shiny_holds()?), (12.0, 0));
         let worn =
             scene

@@ -10,7 +10,8 @@ use visual::graph::{
     Properties, SymbolId, ValueType,
 };
 use visual::semantic::{
-    Access, Function, MAX_PORTS, Port, Scope, SymbolError, Symbols, Variable, Visibility,
+    Access, Class, Function, MAX_PARAMETERS, MAX_PORTS, Port, Scope, SymbolError, Symbols,
+    Variable, Visibility,
 };
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
@@ -125,7 +126,12 @@ fn parameter(index: usize) -> Pin {
 /// integer literals into calls of a function with the widest signature. It is
 /// built as data, so reaching the production budget takes no editing.
 fn with_connections(count: usize) -> DocumentData {
-    let inputs = (0..MAX_PORTS)
+    with_width(MAX_PORTS, count)
+}
+
+/// As [`with_connections`], with a function of `width` parameters.
+fn with_width(width: usize, count: usize) -> DocumentData {
+    let inputs = (0..width)
         .map(|index| {
             let mut name = String::from("p");
             name.push_str(&index.to_string());
@@ -136,14 +142,14 @@ fn with_connections(count: usize) -> DocumentData {
             }
         })
         .collect();
-    let calls = count.div_ceil(MAX_PORTS) + 1;
+    let calls = count.div_ceil(width) + 1;
     let mut nodes = Vec::from([node(0, INTEGER), node(1, INTEGER)]);
     nodes.extend((0..calls).map(|index| node(index + 2, Kind::Call(FUNCTION))));
     let edges = (0..count)
         .map(|index| EdgeRecord {
             id: u64::try_from(index + 1).into_iter().sum(),
             from: (0, Pin::Value),
-            to: (index / MAX_PORTS + 2, parameter(index % MAX_PORTS)),
+            to: (index / width + 2, parameter(index % width)),
         })
         .collect();
     let mut data = DocumentData::new(
@@ -153,7 +159,7 @@ fn with_connections(count: usize) -> DocumentData {
             graph(BODY, "Wide", Vec::new(), Vec::new()),
         ]),
     );
-    data.next_symbol = 33;
+    data.next_symbol = u32::try_from(width + 1).into_iter().sum();
     data.symbols = Symbols {
         functions: Vec::from([Function {
             inputs,
@@ -162,6 +168,30 @@ fn with_connections(count: usize) -> DocumentData {
         ..Symbols::default()
     };
     data
+}
+
+#[test]
+fn a_function_of_the_document_takes_the_inputs_of_a_whole_calculation() -> Outcome {
+    let wide = with_width(MAX_PARAMETERS, MAX_PARAMETERS);
+    open(&wide)?;
+    let read = read(&written(&wide)?)?;
+    assert_eq!(links(&open(&read)?), MAX_PARAMETERS);
+    assert!(open(&with_width(MAX_PARAMETERS + 1, 1)).is_err());
+    // What a class declares is shown to the engine, and keeps the narrower side.
+    let mut owned = with_width(MAX_PORTS + 1, 1);
+    for function in &mut owned.symbols.functions {
+        function.owner = Some(SymbolId::new(40));
+    }
+    owned.next_symbol = 41;
+    let holder = Class::new(SymbolId::new(40), "Holder".into());
+    owned.symbols.classes.push(holder);
+    assert_eq!(
+        Authoring::restore(&owned)
+            .err()
+            .map(|error| error.message()),
+        Some(SymbolError::TooManyPorts.message())
+    );
+    Ok(())
 }
 
 #[test]

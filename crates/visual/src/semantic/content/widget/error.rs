@@ -41,6 +41,7 @@ pub enum WidgetError {
     Theme,
     Signal,
     Toggle,
+    Alignment,
     Texture,
     Values,
     Identity,
@@ -63,6 +64,7 @@ pub enum WidgetError {
     CurrentTab,
     /// An item grid as the root of a widget.
     Native,
+    Follow,
 }
 
 impl WidgetError {
@@ -90,8 +92,12 @@ impl WidgetError {
             Self::Tooltip => "A tooltip has at most 4096 characters.",
             Self::Theme => "A theme is a file of the project: res://…",
             Self::Signal => "The class of this control does not have that signal.",
+            Self::Follow => "Only the root of a widget follows an actor.",
             Self::Toggle => {
                 "Only a Button has a toggle mode; a CheckBox and a CheckButton always do."
+            }
+            Self::Alignment => {
+                "Only a Label, a RichText, a LineEdit, an Option and the buttons align their text, and only a Label and a RichText up and down."
             }
             Self::Texture => {
                 "Only a TextureRect or a NinePatchRect shows a texture, of a file of the project: res://…"

@@ -11,12 +11,12 @@ use super::names::Names;
 use super::ty;
 use super::writer::Writer;
 use crate::ir::{Class, Function, Program, Qual, Widget, WidgetCall};
+use properties::{edges, properties, side, single};
 use std::collections::BTreeSet;
-use visual::semantic::{
-    Edges, FocusMode, MouseFilter, PartId, SizeFlags, Sizing, TextureFile, ThemeFile, WidgetNode,
-    WidgetSide,
-};
+use visual::semantic::{Follow, PartId, TextureFile, ThemeFile, WidgetNode, WidgetSide};
 
+mod animations;
+mod properties;
 mod settings;
 
 /// The field that says the tree was made.
@@ -38,6 +38,63 @@ pub(super) fn call(names: &Names<'_>, class: &Class) -> String {
     [&names.widget(class.id), "(&this);"].concat()
 }
 
+/// Over which point the widget of `class` is drawn, if it follows an actor.
+fn follows(class: &Class) -> Option<Follow> {
+    class.widget.as_ref()?.nodes.first()?.follow
+}
+
+fn follower(names: &Names<'_>, class: &Class) -> String {
+    [names.widget(class.id).as_str(), "_follow"].concat()
+}
+
+/// The line that puts the widget of `class` where its actor is seen.
+pub(super) fn follow_call(names: &Names<'_>, class: &Class) -> Option<String> {
+    follows(class).map(|_| [&follower(names, class), "(&this);"].concat())
+}
+
+/// The function that draws the widget over the 3D actor it is a child of. What
+/// is behind the camera is culled, so that the game's own visibility is kept.
+fn follow(w: &mut Writer, names: &Names<'_>, class: &Class, held: Follow) {
+    let [x, y, z] = held.offset.map(|part| single(part.get()));
+    let [across, down] = held.pivot.map(|part| single(part.get()));
+    let head = [
+        "fn ",
+        &follower(names, class),
+        "(this: &Gd<",
+        &names.class(class.id),
+        ">) {",
+    ];
+    w.open(&head.concat());
+    w.line("let mut this = this.clone().upcast::<godot::classes::Control>();");
+    w.line("let actor = this.get_parent();");
+    w.line("let actor = actor.and_then(|held| held.try_cast::<godot::classes::Node3D>().ok());");
+    w.line("let camera = this.get_viewport().and_then(|held| held.get_camera_3d());");
+    w.open("let (Some(actor), Some(camera)) = (actor, camera) else {");
+    w.line("return;");
+    w.close("};");
+    let at = [&x, ", ", &y, ", ", &z].concat();
+    let at = [
+        "let at = actor.to_global(godot::builtin::Vector3::new(",
+        &at,
+        "));",
+    ];
+    w.line(&at.concat());
+    w.open("if camera.is_position_behind(at) {");
+    w.line("this.set_visibility_layer(0);");
+    w.line("return;");
+    w.close("}");
+    w.open("if this.get_visibility_layer() == 0 {");
+    w.line("this.set_visibility_layer(1);");
+    w.close("}");
+    let pivot = [&across, ", ", &down].concat();
+    let pivot = ["let pivot = godot::builtin::Vector2::new(", &pivot, ");"];
+    w.line(&pivot.concat());
+    w.line("let at = camera.unproject_position(at) - this.get_size() * pivot;");
+    w.line("this.set_global_position(at);");
+    w.close("}");
+    w.line("");
+}
+
 /// The `Construction` of a class whose author wrote none.
 pub(super) fn construction(w: &mut Writer, names: &Names<'_>, class: &Class) {
     w.block(
@@ -51,110 +108,6 @@ pub(super) fn construction(w: &mut Writer, names: &Names<'_>, class: &Class) {
     w.open("fn frameworks_construction(this: Gd<Self>) {");
     w.line(&call(names, class));
     w.close("}");
-}
-
-fn single(value: f64) -> String {
-    [ty::float(value).as_str(), " as f32"].concat()
-}
-
-fn side(side: WidgetSide) -> &'static str {
-    match side {
-        WidgetSide::Left => "godot::builtin::Side::LEFT",
-        WidgetSide::Top => "godot::builtin::Side::TOP",
-        WidgetSide::Right => "godot::builtin::Side::RIGHT",
-        WidgetSide::Bottom => "godot::builtin::Side::BOTTOM",
-    }
-}
-
-fn flags(held: SizeFlags) -> String {
-    const FLAGS: &str = "godot::classes::control::SizeFlags::";
-    let sizing = match held.sizing {
-        Sizing::ShrinkBegin => "SHRINK_BEGIN",
-        Sizing::Fill => "FILL",
-        Sizing::ShrinkCenter => "SHRINK_CENTER",
-        Sizing::ShrinkEnd => "SHRINK_END",
-    };
-    let mut out = [FLAGS, sizing].concat();
-    if held.expand {
-        out.extend([" | ", FLAGS, "EXPAND"]);
-    }
-    out
-}
-
-fn mouse(held: MouseFilter) -> String {
-    let filter = match held {
-        MouseFilter::Stop => "STOP",
-        MouseFilter::Pass => "PASS",
-        MouseFilter::Ignore => "IGNORE",
-    };
-    ["godot::classes::control::MouseFilter::", filter].concat()
-}
-
-fn focus_mode(held: FocusMode) -> String {
-    let mode = match held {
-        FocusMode::Never => "NONE",
-        FocusMode::Click => "CLICK",
-        FocusMode::All => "ALL",
-    };
-    ["godot::classes::control::FocusMode::", mode].concat()
-}
-
-fn edges(held: Edges) -> [(WidgetSide, f64); 4] {
-    [
-        (WidgetSide::Left, held.left.get()),
-        (WidgetSide::Top, held.top.get()),
-        (WidgetSide::Right, held.right.get()),
-        (WidgetSide::Bottom, held.bottom.get()),
-    ]
-}
-
-/// The calls that give a control what it does not start with.
-fn properties(node: &WidgetNode) -> Vec<String> {
-    let mut out = Vec::new();
-    settings::placement(node, &mut out);
-    let minimum = node.minimum;
-    if minimum != Default::default() {
-        let (width, height) = (minimum.width.get(), minimum.height.get());
-        let size = [&single(width), ", ", &single(height)].concat();
-        out.push(["set_custom_minimum_size(Vector2::new(", &size, "));"].concat());
-    }
-    let axes = [("h", node.horizontal), ("v", node.vertical)];
-    for (axis, held) in axes {
-        if held != SizeFlags::default() {
-            out.push(["set_", axis, "_size_flags(", &flags(held), ");"].concat());
-        }
-    }
-    settings::settings(node, &mut out);
-    if !node.text.is_empty() {
-        out.push(["set_text(", &ty::quoted(&node.text), ");"].concat());
-    }
-    if !node.visible {
-        out.push(String::from("set_visible(false);"));
-    }
-    if node.toggle {
-        out.push(String::from("set_toggle_mode(true);"));
-    }
-    if node.settings.pressed {
-        out.push(String::from("set_pressed_no_signal(true);"));
-    }
-    if node.clip {
-        out.push(String::from("set_clip_contents(true);"));
-    }
-    if !node.tooltip.is_empty() {
-        out.push(["set_tooltip_text(", &ty::quoted(&node.tooltip), ");"].concat());
-    }
-    if let Some(held) = node.mouse {
-        out.push(["set_mouse_filter(", &mouse(held), ");"].concat());
-    }
-    if let Some(held) = node.focus_mode {
-        out.push(["set_focus_mode(", &focus_mode(held), ");"].concat());
-    }
-    settings::values(node, &mut out);
-    if !node.variation.is_empty() {
-        let held = ty::quoted(&node.variation);
-        out.push(["set_theme_type_variation(", &held, ");"].concat());
-    }
-    out
 }
 
 /// A file of the project a control is given.
@@ -334,6 +287,9 @@ pub(super) fn write(w: &mut Writer, (program, names): (&Program, &Names<'_>), cl
         return;
     };
     w.require(Need::Godot);
+    if let Some(held) = follows(class) {
+        follow(w, names, class, held);
+    }
     let head = [
         "fn ",
         &names.widget(class.id),
@@ -399,6 +355,9 @@ pub(super) fn write(w: &mut Writer, (program, names): (&Program, &Names<'_>), cl
     let called = connected(program, class);
     for held in &widget.calls {
         connect(w, widget, &called, held);
+    }
+    for held in &widget.animations {
+        animations::write(w, &local(first.id), held);
     }
     w.close("}");
     w.line("");

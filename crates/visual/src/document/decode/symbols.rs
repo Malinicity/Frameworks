@@ -11,8 +11,8 @@ use crate::document::GraphId;
 use crate::graph::SymbolId;
 use crate::semantic::{
     Access, Carries, Case, Dispatch, Enumeration, Function, Import, MAX_CASES, MAX_DOMAIN,
-    MAX_FIELDS, MAX_PORTS, MAX_SYMBOLS, Macro, Port, Purity, Receiver, Scope, Signal, Source,
-    Structure, Symbols, Tunnel, Variable, Visibility,
+    MAX_FIELDS, MAX_PARAMETERS, MAX_PORTS, MAX_SYMBOLS, Macro, Port, Purity, Receiver, Scope,
+    Signal, Source, Structure, Symbols, Tunnel, Variable, Visibility,
 };
 
 const VERSION: &str = "version=";
@@ -179,7 +179,8 @@ fn function(
             }
             _ => return Err(line.fail(Problem::Malformed)),
         };
-        admit(&line, ports.len(), MAX_PORTS)?;
+        // Admission narrows the side of a function that a class declares.
+        admit(&line, ports.len(), MAX_PARAMETERS)?;
         reserve(ports, line.number())?;
         ports.push(port(line, dialect)?);
     }

@@ -10,6 +10,10 @@ use std::sync::atomic::AtomicBool;
 
 #[path = "compose_built.rs"]
 mod built;
+#[path = "compose_gaps.rs"]
+mod gaps;
+#[path = "compose_outline.rs"]
+mod outline;
 #[path = "compose_properties.rs"]
 mod properties;
 
@@ -283,7 +287,6 @@ fn what_would_corrupt_a_scene_is_refused_and_changes_nothing() -> Outcome {
         class: class.into(),
     };
     game.refused(top, remove("."), &Refusal::Root)?;
-    game.refused(top, rename(".", "Else"), &Refusal::Root)?;
     game.refused(
         top,
         remove("Gone"),

@@ -4,7 +4,7 @@
 //! carries it: a plain copy would only name the engine's cache.
 
 use super::super::act::{placeable, text};
-use super::super::local::{Carried, file_of, imported};
+use super::super::local::{Carried, file_of, imported, mend};
 use super::super::{Scene, Stop, refuse_property};
 use super::{give, named, nested};
 use godot::classes::Resource;
@@ -74,10 +74,13 @@ fn copy_of(scene: &mut Scene, held: &Gd<Resource>) -> Result<Gd<Resource>, Stop>
     let copy = if imported(&file) {
         Carried::keeping_files(&scene.path).taken(held)?
     } else {
-        held.duplicate_resource_ex()
+        let copy = held
+            .duplicate_resource_ex()
             .deep(DeepDuplicateMode::INTERNAL)
             .done_or_null()
-            .ok_or_else(|| failed(" cannot be copied"))?
+            .ok_or_else(|| failed(" cannot be copied"))?;
+        mend(&held.to_variant(), &copy.to_variant(), &mut Vec::new());
+        copy
     };
     if !file.is_empty() && reaches_into(&copy, &file) {
         return Err(failed(" holds something that cannot be copied out of it"));

@@ -65,6 +65,13 @@ fn state(documents: &[&Symbols], held: &mut TreeState) -> Result<(), &'static st
     for task in &mut held.tasks {
         match task {
             TreeTask::WaitFor(cell) => *task = TreeTask::Wait(seconds(documents, cell)?),
+            TreeTask::WaitAbout(wait, spread) => {
+                for held in [wait, spread] {
+                    if let Amount::Cell(cell) = held {
+                        *held = Amount::Fixed(seconds(documents, cell)?);
+                    }
+                }
+            }
             TreeTask::Game(game) => {
                 for value in &mut game.values {
                     read(documents, value)?;
@@ -115,6 +122,7 @@ pub(crate) fn waits(what: &Held) -> bool {
             let cell = |held: &Amount| matches!(held, Amount::Cell(_));
             state.tasks.iter().any(|task| match task {
                 TreeTask::WaitFor(_) => true,
+                TreeTask::WaitAbout(wait, spread) => cell(wait) || cell(spread),
                 TreeTask::Game(game) => game.values.iter().any(cell),
                 TreeTask::Watch(watch) => cell(&watch.every),
                 _ => false,

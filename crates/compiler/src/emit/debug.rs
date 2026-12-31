@@ -3,7 +3,7 @@
 use super::{SourceFile, file};
 
 /// `trace` is written for the program; the others are the same in every game.
-pub(super) fn files(trace: &str) -> [SourceFile; 3] {
+pub(super) fn files(trace: &str) -> [SourceFile; 4] {
     let drive = include_str!("templates/drive.rs.tmpl")
         .replace("__CLOCK_ARGUMENT__", crate::CLOCK_ARGUMENT)
         .replace("__CLOCK_LINE__", crate::CLOCK_LINE);
@@ -11,5 +11,9 @@ pub(super) fn files(trace: &str) -> [SourceFile; 3] {
         file("src/trace.rs", trace),
         file("src/shows.rs", include_str!("templates/shows.rs.tmpl")),
         file("src/drive.rs", &drive),
+        file(
+            "src/pictures.rs",
+            include_str!("templates/pictures.rs.tmpl"),
+        ),
     ]
 }

@@ -7,6 +7,7 @@ pub mod across;
 mod carried;
 mod pins;
 pub mod uses;
+pub(super) mod words;
 
 use super::bound_names::{self, Book};
 use super::plan::Draft;
@@ -188,6 +189,9 @@ impl Authoring {
         if let Some(table) = renaming.subject.rows_of() {
             self.follow_pins(draft, table, (renaming.old, renaming.new))?;
             self.follow_ports(&mut draft.symbols, table, renaming);
+            if table == words::WORDS {
+                self.follow_words(draft, (renaming.old, renaming.new))?;
+            }
         }
         Ok(())
     }

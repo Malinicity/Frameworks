@@ -235,6 +235,33 @@ fn a_divisor_that_is_zero_only_at_run_time_compiles_and_a_fallback_never_faults(
 }
 
 #[test]
+fn a_number_is_held_between_bounds_without_a_check() -> Outcome {
+    let mut body = Body::new()?;
+    let low = body.value(Literal::Float(Float::new(1.5).ok_or("finite")?))?;
+    let high = body.value(Literal::Float(Float::new(9.0).ok_or("finite")?))?;
+    let real = body.node(Kind::ToFloat)?;
+    let clamp = body.node(Kind::Clamp)?;
+    let least = body.node(Kind::Minimum)?;
+    let most = body.node(Kind::Maximum)?;
+    let whole = body.node(Kind::Truncate)?;
+    body.link((body.function.entry, body.number), (real, Pin::Value))?;
+    body.link((real, Pin::Result), (clamp, Pin::Value))?;
+    body.link((low, Pin::Value), (clamp, Pin::Minimum))?;
+    body.link((high, Pin::Value), (clamp, Pin::Maximum))?;
+    body.link((clamp, Pin::Result), (least, Pin::Left))?;
+    body.link((high, Pin::Value), (least, Pin::Right))?;
+    body.link((least, Pin::Result), (most, Pin::Left))?;
+    body.link((low, Pin::Value), (most, Pin::Right))?;
+    body.link((most, Pin::Result), (whole, Pin::Value))?;
+    body.returns(whole)?;
+    let generated = compiled(&body.fixture)?.map_err(|refusal| refusal.to_string())?;
+    let text = functions(&generated)?;
+    assert_eq!(text.matches("f64::max(").count(), 2, "{text}");
+    assert_eq!(text.matches("f64::min(").count(), 2, "{text}");
+    Ok(())
+}
+
+#[test]
 fn a_nonzero_constant_divisor_needs_no_check() -> Outcome {
     let mut body = Body::new()?;
     let two = body.value(Literal::Integer(2))?;

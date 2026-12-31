@@ -214,7 +214,7 @@ impl Batch<'_> {
         let value = match params.given("value")? {
             Json::Null => None,
             Json::Text(held) => Some(literal(&held)?),
-            _ => return Err(wrong("value", "text or null")),
+            _ => return Err(wrong("value", "text such as \"f64 10\", or null")),
         };
         params.end()?;
         let end = Endpoint { node, pin };

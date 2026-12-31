@@ -185,6 +185,7 @@ pub(super) fn asks(class: &str, method: &str) -> bool {
             "activation_number",
             "application_succeeded",
             "commit_succeeded",
+            "effect_name",
             "event_tag",
             "notice_kind",
             "was_cancelled",

@@ -41,6 +41,7 @@ impl Planned {
             rows: Vec::new(),
             reset: Vec::new(),
             copies: Vec::new(),
+            read: Default::default(),
         };
         prepare(&mut scene)?;
         Ok(Self {

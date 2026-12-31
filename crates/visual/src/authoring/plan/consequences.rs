@@ -63,7 +63,8 @@ impl Authoring {
         let mut impact = draft.impact;
         let mut cells = Vec::new();
         if !draft.adopted {
-            impact.values += conform_defaults(&mut draft.symbols, &self.symbols, &mut cells);
+            let lost = (&mut cells, &mut impact.emptied);
+            impact.values += conform_defaults(&mut draft.symbols, &self.symbols, lost);
             impact.values += conform_starts(&mut draft.symbols);
             conform_exports(&mut draft.symbols);
             conform_checks(&mut draft.symbols);
@@ -322,7 +323,11 @@ fn conform_starts(symbols: &mut Symbols) -> usize {
 }
 
 /// Add what the rows of `content` hold that the document no longer admits.
-fn lost_cells((before, after): (&Symbols, &Symbols), content: &Content, cells: &mut Vec<Cell>) {
+fn lost_cells(
+    (before, after): (&Symbols, &Symbols),
+    content: &Content,
+    (cells, emptied): (&mut Vec<Cell>, &mut usize),
+) {
     for row in content.table().into_iter().flat_map(|table| &table.rows) {
         let Literal::Record { of, fields } = &row.value else {
             continue;
@@ -330,6 +335,7 @@ fn lost_cells((before, after): (&Symbols, &Symbols), content: &Content, cells: &
         let Literal::Record { fields: kept, .. } = after.conform(&row.value) else {
             continue;
         };
+        *emptied += usize::from(!fields.is_empty() && kept.is_empty());
         for (id, value) in fields.iter().filter(|held| !kept.contains(*held)) {
             let owner = before.structure(*of);
             let field = owner.and_then(|held| held.fields.iter().find(|field| field.id == *id));
@@ -345,7 +351,11 @@ fn lost_cells((before, after): (&Symbols, &Symbols), content: &Content, cells: &
 
 /// Bring every default of `symbols` in line with the types it declares.
 /// Returns how many changed.
-fn conform_defaults(symbols: &mut Symbols, before: &Symbols, cells: &mut Vec<Cell>) -> usize {
+fn conform_defaults(
+    symbols: &mut Symbols,
+    before: &Symbols,
+    (cells, emptied): (&mut Vec<Cell>, &mut usize),
+) -> usize {
     let reference = symbols.clone();
     let mut changed = 0;
     let mut conform = |value: &mut Literal| {
@@ -373,7 +383,7 @@ fn conform_defaults(symbols: &mut Symbols, before: &Symbols, cells: &mut Vec<Cel
         fields.for_each(|field| conform(&mut field.default));
     }
     for content in &mut symbols.contents {
-        lost_cells((before, &reference), content, cells);
+        lost_cells((before, &reference), content, (&mut *cells, &mut *emptied));
         content.values_mut().for_each(&mut conform);
     }
     for signal in &mut symbols.signals {

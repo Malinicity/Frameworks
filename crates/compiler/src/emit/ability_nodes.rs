@@ -60,7 +60,15 @@ pub(super) fn serve(
             let brought = ["[", &brought(2), ", ", &brought(4), "]"].concat();
             ("apply", Vec::from([on, brought]))
         }
-        AbilityNode::Cue => ("cue", Vec::from([first(), read(1)])),
+        AbilityNode::Cue => {
+            // After the six pins: whether each of the optional ones was given.
+            // The value of one left alone is still read, or it would be unused.
+            let given =
+                |flag: usize, at: usize| [&read(flag), ".then_some(", &read(at), ")"].concat();
+            let [place, way, by] = [given(6, 2), given(7, 3), given(8, 5)];
+            let told = ["(", &[place, way, read(4), by].join(", "), ")"].concat();
+            ("cue", Vec::from([first(), read(1), told]))
+        }
         AbilityNode::AddCue => ("add_cue", Vec::from([first()])),
         AbilityNode::RemoveCue => ("remove_cue", Vec::from([first()])),
         AbilityNode::Send => {
@@ -69,12 +77,16 @@ pub(super) fn serve(
         }
         AbilityNode::Attribute => ("attribute", Vec::from([first(), read(1)])),
         AbilityNode::HasTag => ("has_tag", Vec::from([first(), read(1)])),
+        AbilityNode::OwnerRow => {
+            let own = String::from("own");
+            ("owner_row", Vec::from([own, read(0)]))
+        }
         _ => return,
     };
     // What names something of the rules can fault, and is told the instance.
     let named = !matches!(
         node,
-        AbilityNode::Commit | AbilityNode::End | AbilityNode::Level
+        AbilityNode::Commit | AbilityNode::End | AbilityNode::Level | AbilityNode::OwnerRow
     );
     let mut passed = Vec::from([String::from("cx")]);
     if named {

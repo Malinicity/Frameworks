@@ -106,7 +106,9 @@ impl Service {
             ],
             Self::Load => &[("Resource", Carried::Stored)],
             Self::Slide(Space::Plane) => &[("Velocity", VECTOR2)],
-            Self::Slide(Space::Solid) => &[("Velocity", VECTOR3)],
+            Self::Slide(Space::Solid) => {
+                &[("Velocity", VECTOR3), ("Max Step Height", Carried::Float)]
+            }
             Self::Ray(Space::Plane) => &RAY2,
             Self::Ray(Space::Solid) => &RAY3,
             Self::Overlap(Space::Plane) => &OVERLAP2,

@@ -52,10 +52,11 @@ pub use content::{
     RootMotion, TransitionDraft,
 };
 pub use content::{
-    Area, Areas, ClassSettings, Edges, Extent, Focus, FocusMode, Grip, MAX_GRID_COLUMNS,
+    Area, Areas, ClassSettings, Edges, Extent, Focus, FocusMode, Follow, Grip, MAX_GRID_COLUMNS,
     MAX_WIDGET_DEPTH, MAX_WIDGET_ITEMS, MAX_WIDGET_NODES, Margins, MouseFilter, ScrollBar,
-    SizeFlags, Sizing, TextureFile, ThemeFile, ValueRange, Widget, WidgetClass, WidgetEdit,
-    WidgetError, WidgetFault, WidgetGesture, WidgetNode, WidgetProperty, WidgetSide, WidgetSignal,
+    SizeFlags, Sizing, TextAlign, TextValign, TextureFile, ThemeFile, ValueRange, Widget,
+    WidgetClass, WidgetEdit, WidgetError, WidgetFault, WidgetGesture, WidgetNode, WidgetProperty,
+    WidgetSide, WidgetSignal,
 };
 pub use content::{BlendAxis, BlendSync, Comparison, StateAlias, transition_sources};
 pub use content::{
@@ -93,7 +94,7 @@ pub const MAX_SYMBOLS: usize = 4_096;
 /// are ready.
 pub const CONSTRUCTION: &str = "Construction";
 
-pub use crate::graph::MAX_PORTS;
+pub use crate::graph::{MAX_PARAMETERS, MAX_PORTS};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Access {

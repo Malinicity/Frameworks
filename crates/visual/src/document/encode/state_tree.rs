@@ -106,6 +106,11 @@ impl Writer {
                 match task {
                     TreeTask::Wait(seconds) => self.word("wait ").number(seconds.get()),
                     TreeTask::WaitFor(cell) => self.word("wait ").word(&cell.shown()),
+                    TreeTask::WaitAbout(seconds, deviation) => self
+                        .word("wait ")
+                        .amount(seconds)
+                        .word(" ")
+                        .amount(deviation),
                     TreeTask::Game(game) => {
                         self.word("game ").text(&game.name);
                         for value in &game.values {

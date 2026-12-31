@@ -11,6 +11,9 @@ use std::sync::Arc;
 /// Persistent identity of a declaration or of one of its ports.
 /// Parameters, and separately results, of one function.
 pub const MAX_PORTS: usize = 32;
+/// The most parameters or results of a function of the document itself, which
+/// no class shows to the engine: a damage calculation reads dozens of numbers.
+pub const MAX_PARAMETERS: usize = 64;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct SymbolId(u32);
@@ -48,6 +51,9 @@ pub enum Pin {
     Item,
     /// What a division gives when its divisor is zero.
     Fallback,
+    /// The bounds of a value held between two.
+    Minimum,
+    Maximum,
     First,
     Last,
     Step,
@@ -98,6 +104,8 @@ impl Pin {
             Self::Found => "Found",
             Self::Item => "Item",
             Self::Fallback => "Fallback",
+            Self::Minimum => "Min",
+            Self::Maximum => "Max",
             Self::First => "First",
             Self::Last => "Last",
             Self::Step => "Step",
@@ -311,6 +319,15 @@ impl Kind {
             }
             Self::DivideOr => {
                 contract!("Divide f64 or (Pure)", [Left: FLOAT, Right: FLOAT, Fallback: FLOAT], [Result: FLOAT])
+            }
+            Self::Minimum => {
+                contract!("Min f64 (Pure)", [Left: FLOAT, Right: FLOAT], [Result: FLOAT])
+            }
+            Self::Maximum => {
+                contract!("Max f64 (Pure)", [Left: FLOAT, Right: FLOAT], [Result: FLOAT])
+            }
+            Self::Clamp => {
+                contract!("Clamp f64 (Pure)", [Value: FLOAT, Minimum: FLOAT, Maximum: FLOAT], [Result: FLOAT])
             }
             Self::Truncate => {
                 contract!("To i64 · truncate (Pure)", [Value: FLOAT], [Result: INTEGER])

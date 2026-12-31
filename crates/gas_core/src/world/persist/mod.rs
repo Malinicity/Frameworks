@@ -26,9 +26,13 @@ use crate::tags::TagId;
 use snapshot::SnapshotError;
 
 const KIND: u32 = u32::from_le_bytes(*b"GAS1");
-const VERSION: u16 = 2;
+const VERSION: u16 = 4;
 /// The first version that holds cues and commands, after the abilities.
 const WITH_PENDING: u16 = 2;
+/// The first version that writes the name of an effect or ability beside its id.
+const WITH_NAMES: u16 = 3;
+/// The first version that writes the name of a granted ability beside its place.
+const WITH_GRANT_NAMES: u16 = 4;
 /// The most a record of one entity may weigh.
 pub const MAX_SNAPSHOT: usize = 1 << 20;
 const MAX_NAME: usize = 256;

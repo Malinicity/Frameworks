@@ -1,10 +1,11 @@
 //! What a cue puts into the game while it plays, and where.
 
 use super::args::CueArgs;
-use super::effects::{CueEffectSet, CuePlacement, PlacementMode};
+use super::effects::{CueAttenuation, CueEffectSet, CuePlacement, PlacementMode};
 use super::hooks::Names;
 use super::notify::CueNotify;
 use crate::report::report;
+use godot::classes::audio_stream_player_3d::AttenuationModel;
 use godot::classes::{
     AudioServer, AudioStream, AudioStreamPlayer, AudioStreamPlayer3D, Node3D, PackedScene,
     SceneTreeTimer,
@@ -107,6 +108,34 @@ fn reach_of(set: &CueEffectSet) -> Option<f32> {
     None
 }
 
+/// The gain and pitch `set` gives its sounds. A player keeps its own for one that
+/// is none.
+fn tone_of(set: &CueEffectSet) -> (Option<f32>, Option<f32>) {
+    if set.sounds.is_empty() {
+        return (None, None);
+    }
+    let gain = Some(set.volume_db).filter(|gain| gain.is_finite());
+    if gain.is_none() {
+        report(&["GAS_Core: the volume of a cue set is not a gain: its sounds keep their own."]);
+    }
+    let pitch = Some(set.pitch_scale).filter(|pitch| *pitch > 0.0 && pitch.is_finite());
+    if pitch.is_none() {
+        report(&[
+            "GAS_Core: the pitch scale of a cue set is not a pitch: its sounds keep their own.",
+        ]);
+    }
+    (gain, pitch)
+}
+
+fn model_of(set: &CueEffectSet) -> AttenuationModel {
+    match set.attenuation_model {
+        CueAttenuation::InverseDistance => AttenuationModel::INVERSE_DISTANCE,
+        CueAttenuation::InverseSquareDistance => AttenuationModel::INVERSE_SQUARE_DISTANCE,
+        CueAttenuation::Logarithmic => AttenuationModel::LOGARITHMIC,
+        CueAttenuation::Disabled => AttenuationModel::DISABLED,
+    }
+}
+
 impl CueNotify {
     pub(super) fn play_set(&mut self, set: Option<Gd<CueEffectSet>>, params: &Gd<CueArgs>) {
         let Some(set) = set else {
@@ -118,8 +147,9 @@ impl CueNotify {
         }
         let bus = bus_of(&held);
         let reach = reach_of(&held);
+        let tone = tone_of(&held);
         for stream in held.sounds.iter_shared() {
-            self.spawn_sound(stream, bus.as_ref(), reach, &held, params);
+            self.spawn_sound(stream, bus.as_ref(), reach, tone, &held, params);
         }
         for scene in held
             .particles
@@ -147,6 +177,7 @@ impl CueNotify {
         stream: Gd<AudioStream>,
         bus: Option<&StringName>,
         reach: Option<f32>,
+        (gain, pitch): (Option<f32>, Option<f32>),
         set: &CueEffectSet,
         params: &Gd<CueArgs>,
     ) {
@@ -155,6 +186,12 @@ impl CueNotify {
             flat.set_stream(&stream);
             if let Some(bus) = bus {
                 flat.set_bus(bus);
+            }
+            if let Some(gain) = gain {
+                flat.set_volume_db(gain);
+            }
+            if let Some(pitch) = pitch {
+                flat.set_pitch_scale(pitch);
             }
             self.adopt(flat.clone().upcast(), set, params);
             flat.play();
@@ -168,6 +205,13 @@ impl CueNotify {
         if let Some(reach) = reach {
             player.set_max_distance(reach);
         }
+        if let Some(gain) = gain {
+            player.set_volume_db(gain);
+        }
+        if let Some(pitch) = pitch {
+            player.set_pitch_scale(pitch);
+        }
+        player.set_attenuation_model(model_of(set));
         self.adopt(player.clone().upcast(), set, params);
         self.place(&player.clone().upcast(), set, params);
         player.play();
