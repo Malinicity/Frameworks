@@ -133,6 +133,7 @@ func	ItemBag	equip_item(index: i64, slots: PackedStringArray) -> bool	rpg_godot/
 func	ItemBag	unequip_slot(slot: StringName) -> bool	rpg_godot/src/gear.rs:27	pendiente	ejecutado	ejecutado	2	bag.rs::bag, audit.rs::wearing
 func	ItemBag	is_slot_worn(slot: StringName) -> bool	rpg_godot/src/gear.rs:36	pendiente	ejecutado	ejecutado	4	bag.rs::bag, audit.rs::wearing
 func	ItemBag	consume_item(index: i64) -> bool	rpg_godot/src/gear.rs:47	pendiente	ejecutado	ejecutado	1	bag.rs::bag
+func	ItemBag	consume_item_about(index: i64, event: StringName, target: Gd<AbilitySystemComponent>) -> bool	rpg_godot/src/gear.rs:81	pendiente	ejecutado	ejecutado	1	kit_consume.rs
 func	ItemBag	save_bytes() -> PackedByteArray	rpg_godot/src/gear.rs:56	pendiente	ejecutado	ejecutado	1	bag.rs::bag (bag_keeps_a_record)
 func	ItemBag	load_bytes(bytes: PackedByteArray) -> bool	rpg_godot/src/gear.rs:67	pendiente	ejecutado	ejecutado	2	bag.rs::bag (bag_restores_the_record, bag_refuses_a_foreign_record)
 signal	QuestJournal	quest_state_changed(quest: StringName, state: i64)	rpg_godot/src/journal.rs:43	pendiente	ejecutado	sin evidencia	journal.rs:92=8	listen.rs, audit.rs::journals

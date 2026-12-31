@@ -2,6 +2,8 @@
 
 use crate::bag::ItemBag;
 use crate::content::{current, fail, warn};
+use gas_core::signals::EventData;
+use gas_godot::AbilitySystemComponent;
 use godot::prelude::*;
 use inventory_core::{InventoryError, ItemProtoId, SlotSet};
 
@@ -67,6 +69,36 @@ impl ItemBag {
         let id = this.bind().id_of(index);
         Self::wear(&mut this, |gear, world, bag, content| {
             id.is_some_and(|id| gear.consume(world, bag, id, &content.kits).is_ok())
+        })
+    }
+
+    /// As `consume_item`, about another entity, such as a potion thrown at an enemy: the
+    /// item's effect is applied to it, and its ability is activated as if it heard `event`
+    /// about that target. False, with the item kept, when the world refuses.
+    #[func(gd_self)]
+    pub fn consume_item_about(
+        mut this: Gd<Self>,
+        index: i64,
+        event: StringName,
+        target: Gd<AbilitySystemComponent>,
+    ) -> bool {
+        let id = this.bind().id_of(index);
+        let Some(about) = target.bind().entity() else {
+            fail(&["RPG: the target component is not ready."]);
+            return false;
+        };
+        let event = event.to_string();
+        Self::wear(&mut this, |gear, world, bag, content| {
+            let Some(tag) = world.table().find(&event) else {
+                fail(&["RPG: \"", &event, "\" is not a tag of this game."]);
+                return false;
+            };
+            let mut data = EventData::new(tag);
+            data.target = Some(about);
+            id.is_some_and(|id| {
+                gear.consume_about(world, bag, id, &content.kits, data)
+                    .is_ok()
+            })
         })
     }
 

@@ -79,8 +79,8 @@ pub use settings::{LIBRARY, MAX_MARKS, Mark, Settings};
 pub use signals::{carried, signal_name};
 pub use source::Source;
 pub use types::{
-    Carries, Case, Class, Enumeration, Import, MAX_CASES, MAX_FIELDS, Macro, Signal, Structure,
-    Tunnel,
+    Carries, Case, Class, Enumeration, Import, MAX_CASES, MAX_FIELDS, Macro, RowLink, Signal,
+    Structure, Tunnel,
 };
 pub(crate) use unknown::share;
 pub use unknown::{Keeper, MAX_UNKNOWN, Unknown};

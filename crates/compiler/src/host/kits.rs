@@ -30,18 +30,13 @@ fn optional<'a>(held: &'a Rows<'_>, at: usize, name: &str) -> Result<&'a str, &'
     }
 }
 
-/// An item is consumed by the one who uses it, with no event to name a target: an
-/// ability that needs one would be refused every time. The item starts it, so it does not
-/// start by itself: it would pay and act once when granted and again when asked.
-fn on_its_user(abilities: Option<&Rows<'_>>, name: &str) -> Result<(), &'static str> {
+/// The item starts its ability, so it does not start by itself: it would pay and act once
+/// when granted and again when asked. One whose Target is 1 is used about another, by
+/// `consume_item_about`: used on its owner alone it is refused and the item stays.
+fn started_by_item(abilities: Option<&Rows<'_>>, name: &str) -> Result<(), &'static str> {
     let wrong = "A field of an ability has the wrong kind of value.";
     if let Some(held) = abilities {
         for row in held.rows.iter().filter(|row| *row.name == *name) {
-            if whole(held.structure, &row.value, "Target", wrong)? != 0 {
-                return Err(
-                    "An ability that a kit consumes acts on who uses the item: its Target is 0.",
-                );
-            }
             if has(held.structure, "Activation")
                 && whole(held.structure, &row.value, "Activation", wrong)? != 0
             {
@@ -108,7 +103,7 @@ fn consume(held: &Tables<'_>, drunk: &str, cast: &str) -> Result<String, &'stati
             "A kit consumes by Consume (an effect) or by ConsumeAbility (an ability), not both.",
         );
     }
-    on_its_user(held.abilities.as_ref(), cast)?;
+    started_by_item(held.abilities.as_ref(), cast)?;
     let how = if !drunk.is_empty() {
         ["Effect(", &effect(drunk), ")"].concat()
     } else if !cast.is_empty() {

@@ -205,7 +205,9 @@ impl Studio {
             let own = held.own(port.id).is_some();
             let value = held.cell(port);
             let id = port.id;
-            let control: Element<'a, Message> = match (value, self.named_in(of, &port.name)) {
+            let offered = self.named_in(of, &port.name);
+            let offered = offered.or_else(|| linked_rows(symbols, of, id));
+            let control: Element<'a, Message> = match (value, offered) {
                 (Literal::Text(said), Some(offered)) => name_cell(&port.name, id, said, offered),
                 (Literal::Boolean(is), _) => {
                     let toggle = move |is| say(RowMsg::Flag(id, is));
@@ -242,7 +244,23 @@ impl Studio {
     }
 }
 
-/// The choice of the graph a cell names. What the cell says stays offered when no
+/// The rows the linked field `field` of the structure `of` chooses among; none
+/// where it is not linked or its table has no rows here, and the cell is typed.
+fn linked_rows(
+    symbols: &Symbols,
+    of: &str,
+    field: SymbolId,
+) -> Option<(Vec<String>, &'static str)> {
+    let structure = symbols.structures.iter().find(|held| *held.name == *of)?;
+    let target = structure.linked(field)?;
+    let tables = symbols.contents.iter().filter_map(Content::table);
+    let rows = tables.filter(|table| table.of == target);
+    let names = rows.flat_map(|table| &table.rows);
+    let names: Vec<String> = names.map(|row| row.name.to_string()).collect();
+    (!names.is_empty()).then_some((names, "No row"))
+}
+
+/// The choice of a name a cell takes. What the cell says stays offered when no
 /// open document declares it.
 fn name_cell<'a>(
     name: &'a str,

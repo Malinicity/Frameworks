@@ -38,6 +38,10 @@ fn load(slot: &Gd<Object>, path: &str) -> Variant {
     ask(slot, "load", &[text(path)])
 }
 
+fn previous(slot: &Gd<Object>, path: &str) -> Variant {
+    ask(slot, "previous", &[text(path)])
+}
+
 fn delete(slot: &Gd<Object>, path: &str) -> Variant {
     ask(slot, "delete", &[text(path)])
 }
@@ -89,6 +93,21 @@ pub(super) fn first() -> Box<dyn Scenario> {
                 .to_string(),
         ),
     ]);
+    // A damaged save gives its replaced copy only when asked for it.
+    let current = bytes("user://saves/one");
+    put(
+        "user://saves/one",
+        &PackedByteArray::from("broken".as_bytes()),
+    );
+    say(&[
+        text("FALLBACK "),
+        load(&slot, "user://saves/one"),
+        text(" "),
+        previous(&slot, "user://saves/one"),
+        text(" "),
+        previous(&slot, "user://saves/never"),
+    ]);
+    put("user://saves/one", &current);
     let mut held = bytes("user://saves/one");
     let kept = held.len().saturating_sub(9);
     let torn = held.subarray(0..kept);
@@ -109,6 +128,9 @@ pub(super) fn first() -> Box<dyn Scenario> {
         replaced,
         text(" "),
         load(&slot, "user://saves/one"),
+        text(" "),
+        // Saving over a damaged file keeps the whole copy it had replaced.
+        previous(&slot, "user://saves/one"),
     ]);
     DirAccess::remove_absolute("user://saves/one");
     say(&[text("HALF "), load(&slot, "user://saves/one")]);

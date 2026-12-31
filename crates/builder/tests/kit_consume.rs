@@ -25,11 +25,12 @@ use support::Outcome;
 use tables::whole;
 use visual::semantic::Symbols;
 
-/// A scroll whose ability heals for five points of mana.
+/// A scroll whose ability heals for five points of mana, and a bolt whose ability strikes
+/// the one it is thrown at.
 fn declare(symbols: &mut Symbols) {
     tables::items(
         symbols,
-        &[("scroll", vec![])],
+        &[("scroll", vec![]), ("bolt", vec![])],
         &[
             "Item",
             "Source",
@@ -40,13 +41,19 @@ fn declare(symbols: &mut Symbols) {
             "Consume",
             "ConsumeAbility",
         ],
-        &[(
-            "recall",
-            vec![("Item", text("scroll")), ("ConsumeAbility", text("Recall"))],
-        )],
+        &[
+            (
+                "recall",
+                vec![("Item", text("scroll")), ("ConsumeAbility", text("Recall"))],
+            ),
+            (
+                "strikes",
+                vec![("Item", text("bolt")), ("ConsumeAbility", text("Strike"))],
+            ),
+        ],
     );
     tables::attributes(symbols, &[("Health", 10.0), ("Mana", 7.0)]);
-    tables::effects(symbols, &[("Heal", vec![])]);
+    tables::effects(symbols, &[("Heal", vec![]), ("Harm", vec![])]);
     add(
         symbols,
         90_600,
@@ -57,14 +64,24 @@ fn declare(symbols: &mut Symbols) {
             ("Operation", whole(0)),
             ("Amount", seconds(0.0)),
         ],
-        &[(
-            "heals",
-            vec![
-                ("Effect", text("Heal")),
-                ("Attribute", text("Health")),
-                ("Amount", seconds(5.0)),
-            ],
-        )],
+        &[
+            (
+                "heals",
+                vec![
+                    ("Effect", text("Heal")),
+                    ("Attribute", text("Health")),
+                    ("Amount", seconds(5.0)),
+                ],
+            ),
+            (
+                "harms",
+                vec![
+                    ("Effect", text("Harm")),
+                    ("Attribute", text("Health")),
+                    ("Amount", seconds(-3.0)),
+                ],
+            ),
+        ],
     );
     add(
         symbols,
@@ -79,14 +96,27 @@ fn declare(symbols: &mut Symbols) {
             ("CooldownTag", text("")),
             ("Cue", text("")),
         ],
-        &[(
-            "Recall",
-            vec![
-                ("Effect", text("Heal")),
-                ("Cost", text("Mana")),
-                ("CostAmount", seconds(5.0)),
-            ],
-        )],
+        &[
+            (
+                "Recall",
+                vec![
+                    ("Effect", text("Heal")),
+                    ("Cost", text("Mana")),
+                    ("CostAmount", seconds(5.0)),
+                ],
+            ),
+            (
+                "Strike",
+                vec![("Effect", text("Harm")), ("Target", whole(1))],
+            ),
+        ],
+    );
+    add(
+        symbols,
+        90_800,
+        "Tag",
+        &[("Note", text(""))],
+        &[("Event.Throw", vec![])],
     );
 }
 
@@ -118,6 +148,28 @@ fn body(author: &mut Author<'_>) -> Outcome {
             author.is(held, seconds(value), words)?;
         }
     }
+    // A bolt with no one to be thrown at stays in the bag; thrown, it strikes.
+    let foe = author.find("AbilitySystemComponent", "Foe/AbilitySystemComponent")?;
+    let added = [Arg::Name("bolt"), Arg::Count(2)];
+    author.run(("ItemBag", "add_item"), bag, &added)?;
+    let bolt = [Arg::Name("bolt")];
+    let index = author.ask(("ItemBag", "find_item"), bag, &bolt)?;
+    let done = author.ask(("ItemBag", "consume_item"), bag, &[Arg::Wire(index)])?;
+    author.falsehood(done, "kept")?;
+    let thrown = [Arg::Wire(index), Arg::Name("Event.Throw"), Arg::Wire(foe)];
+    let done = author.ask(("ItemBag", "consume_item_about"), bag, &thrown)?;
+    author.truth(done, "thrown")?;
+    let left = author.ask(("ItemBag", "count_of"), bag, &bolt)?;
+    author.is(left, whole(1), "one left")?;
+    for (target, value, words) in [(foe, 7.0, "struck"), (hero, 15.0, "spared")] {
+        let attribute = [Arg::Name("Health")];
+        let held = author.ask(
+            ("AbilitySystemComponent", "get_attribute"),
+            target,
+            &attribute,
+        )?;
+        author.is(held, seconds(value), words)?;
+    }
     author.says("DONE")
 }
 
@@ -137,6 +189,11 @@ fn an_item_is_consumed_by_its_ability_only_when_it_can_be_activated() -> Outcome
             "two left",
             "healed once",
             "paid once",
+            "kept",
+            "thrown",
+            "one left",
+            "struck",
+            "spared",
             "DONE",
         ],
     )

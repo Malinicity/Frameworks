@@ -44,7 +44,7 @@ const SORTS: Kind = Kind::OneOf(&[
 
 pub(super) type Edit = (&'static str, bool, &'static [Param]);
 
-pub(super) const EDITS: [Edit; 37] = [
+pub(super) const EDITS: [Edit; 38] = [
     ("create_graph", true, &[NAME]),
     ("rename_graph", false, &[IN, NAME]),
     ("delete_graph", false, &[IN]),
@@ -195,6 +195,15 @@ pub(super) const EDITS: [Edit; 37] = [
         "set_override",
         false,
         &[WHICH, needed("target", Kind::ReferenceOrNull)],
+    ),
+    (
+        "set_row_link",
+        false,
+        &[
+            WHICH,
+            needed("field", Kind::Reference),
+            needed("rows", Kind::ReferenceOrNull),
+        ],
     ),
     (
         "set_start",

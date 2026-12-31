@@ -3867,7 +3867,7 @@ cd Frameworks</code></pre>
 <tr><td>Enumeration literal</td><td>A fixed case.</td></tr>
 </tbody></table></div>
 <ul>
-<li>At most 64 cases. Each case keeps a permanent number that is never reused.</li>
+<li>At most 256 cases; more than 64 needs a document that older editors do not open. Each case keeps a permanent number that is never reused.</li>
 <li>A variable of an enumeration starts with no value: give it a default.</li>
 <li>If a value can match none of the cases and nothing is connected to <span class="ui">Default</span>, you get the warning <code>FW0038</code>: "Nothing follows a value that is none of the cases. Connect Default if something should."</li>
 <li>Enumerations and flags of the engine are listed with the engine members and cannot be edited.</li>
@@ -3970,7 +3970,7 @@ cd Frameworks</code></pre>
 
 <h2 id="p-structs-classes--limits">Limits<a class="anchor" href="#p-structs-classes--limits">¶</a></h2>
 <div class="admonition limit"><p class="title">Limits</p><ul>
-<li>At most 256 fields in a structure, which is also the most columns a table has; 64 cases in an enumeration. A table has at most 4096 rows. A structure's <em>Make</em> node shows one input for each field, and <em>Break</em> one output.</li>
+<li>At most 256 fields in a structure, which is also the most columns a table has; 256 cases in an enumeration. A table has at most 4096 rows. A structure's <em>Make</em> node shows one input for each field, and <em>Break</em> one output.</li>
 <li>At most 4096 declarations and 4096 graphs per document; 256 documents per program.</li>
 <li>Classes written in scripting languages, and engine classes that load or run scripts, cannot be used (<code>FC0022</code>).</li>
 </ul></div>
@@ -4139,7 +4139,7 @@ cd Frameworks</code></pre>
 <tr><td>The document exceeds 4096 declarations.</td><td></td></tr>
 <tr><td>A signature side holds at most 32 parameters.</td><td>Group related values in a structure.</td></tr>
 <tr><td>A structure holds at most 256 fields.</td><td>Split the row into several tables with the same row names.</td></tr>
-<tr><td>An enumeration holds at most 64 cases.</td><td></td></tr>
+<tr><td>An enumeration holds at most 256 cases.</td><td></td></tr>
 <tr><td>A class can only start a variable it inherits, with a value of its type.</td><td>See <a href="#p-structs-classes--inheritance">Inheritance</a>.</td></tr>
 </tbody></table></div>
 <div class="admonition seealso"><p class="title">See also</p><p><a href="#p-variables">Variables, constants and collections</a>, <a href="#p-functions">Functions, macros and signals</a>, <a href="#p-files">Documents and files</a>.</p></div>
@@ -4575,7 +4575,7 @@ cd Frameworks</code></pre>
 <p>You save a <em>structure</em> (your own type, see <a href="#p-structs-classes">Structures</a>). Every field, including those of nested structures, must have a starting value and hold no objects or functions (compile error <code>FC0026</code> otherwise).</p>
 <div class="table-wrap"><table><thead><tr><th>Node</th><th>Inputs</th><th>Outputs</th></tr></thead><tbody>
 <tr><td><span class="ui">Save · &lt;Structure&gt;</span></td><td>Value, File</td><td>Exec, Failed</td></tr>
-<tr><td><span class="ui">Load · &lt;Structure&gt;</span></td><td>File</td><td>Exec, Missing, Damaged, Other version, Value, Version</td></tr>
+<tr><td><span class="ui">Load · &lt;Structure&gt;</span></td><td>File, Previous</td><td>Exec, Missing, Damaged, Other version, Value, Version</td></tr>
 <tr><td><span class="ui">Delete Save</span></td><td>File</td><td>Exec, Failed, Existed</td></tr>
 </tbody></table></div>
 <ul>
@@ -4583,7 +4583,7 @@ cd Frameworks</code></pre>
 <li>Writing is safe: the new file replaces the old one in one step, and the previous one is kept in a private <code>.frameworks-save</code> folder. A file holding a different structure, or written by a later version, is not overwritten: <code>Failed</code> runs and a warning says the save did not complete.</li>
 <li><span class="ui">Delete Save</span> removes the save with every copy kept of it, whatever it holds. The next Load takes <span class="ui">Missing</span>, also after a crash in the middle. <span class="ui">Existed</span> is off when there was nothing to delete. Removing the file with <code>FileAccess</code> or <code>DirAccess</code> is not the same: the kept copy stays and Load gives it back.</li>
 <li>Files are limited to 64 MiB and 64 levels of nesting.</li>
-<li>Load changes nothing when the file is missing, damaged or from a later version; a damaged file does not fall back to the copy kept of the one it replaced. When reading an older version, fields are matched by identity (renaming a field keeps its data) and new fields get their starting values. <code>Version</code> says which version wrote the file.</li>
+<li>Load changes nothing when the file is missing, damaged or from a later version. A damaged file does not fall back by itself to the copy kept of the one it replaced: a Load with <span class="ui">Previous</span> on reads that copy (<span class="ui">Missing</span> when none is kept), and saving over a damaged file keeps it. When reading an older version, fields are matched by identity (renaming a field keeps its data) and new fields get their starting values. <code>Version</code> says which version wrote the file.</li>
 </ul>
 <p>Saving does not store pending waits or the scene tree; save the data you need and rebuild from it.</p>
 
@@ -7988,6 +7988,8 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <tr><td><code>CooldownTag</code></td><td>text</td><td>empty</td><td>Required when there is a cooldown.</td></tr>
 <tr><td><code>Cue</code></td><td>text</td><td>empty</td><td>Cue tag names separated by commas.</td></tr>
 <tr><td><code>Tags</code></td><td>text</td><td>empty</td><td>Tags of the ability, separated by commas, for <code>BlockAbilities</code> and <code>CancelAbilities</code>.</td></tr>
+<tr><td><code>ActivationRequired</code></td><td>text</td><td>empty</td><td>Tags, separated by commas, the owner must all have to activate.</td></tr>
+<tr><td><code>ActivationBlocked</code></td><td>text</td><td>empty</td><td>Tags, separated by commas, any of which on the owner refuses activation.</td></tr>
 <tr><td><code>Graph</code></td><td>text</td><td>empty</td><td>Ability graph class the row runs, instead of <code>Effect</code> and <code>Cue</code>.</td></tr>
 <tr><td><code>Triggers</code></td><td>text</td><td>empty</td><td>Tags separated by commas. A gameplay event with one of them activates the ability; <code>Activation</code> is then 0.</td></tr>
 <tr><td><code>Activation</code></td><td>whole number</td><td>0</td><td>0 on request, 1 when granted, 2 passive (needs a <code>Graph</code>). 1 and 2 take no <code>Target</code> and no <code>Triggers</code>.</td></tr>
@@ -8150,7 +8152,7 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 <tr><td><code>Ability</code></td><td>text</td><td>Ability granted while worn.</td></tr>
 <tr><td><code>Effect</code></td><td>text</td><td>Effect applied while worn.</td></tr>
 <tr><td><code>Consume</code></td><td>text</td><td>Effect applied when one unit is consumed.</td></tr>
-<tr><td><code>ConsumeAbility</code></td><td>text</td><td>Optional. An <code>Ability</code> row used when one unit is consumed, instead of <code>Consume</code> (never both). Its <code>Target</code> and its <code>Activation</code> are 0.</td></tr>
+<tr><td><code>ConsumeAbility</code></td><td>text</td><td>Optional. An <code>Ability</code> row used when one unit is consumed, instead of <code>Consume</code> (never both). Its <code>Activation</code> is 0; with <code>Target</code> 1 it acts on the actor given to <code>consume_item_about</code>.</td></tr>
 <tr><td><code>StateTags</code></td><td>text</td><td>Optional. Tags separated by commas that carry the item's state numbers to the worn effect. See <a href="#p-inventory--state">below</a>.</td></tr>
 </tbody></table></div>
 <h3 id="p-inventory--state">Worn items that read their state numbers<a class="anchor" href="#p-inventory--state">¶</a></h3>
@@ -8195,6 +8197,7 @@ Ability  Rally  ·  applies Poison to the target  ·  costs 10 Mana  ·  cooldow
 </ol>
 <h3 id="p-inventory--consume">Consume an item<a class="anchor" href="#p-inventory--consume">¶</a></h3>
 <p><code>consume_item(index)</code> applies the kit's <code>Consume</code> effect and takes one unit. The unit is taken only if the effect is accepted. With <code>ConsumeAbility</code> instead, the item grants the ability, activates it on the user, removes it when it ends and takes one unit; if the ability cannot be activated (cost, cooldown, a blocking tag) nothing is taken. What it does comes from its <code>Ability</code> row (effect, cost, cooldown, cues, tags). An item with neither cannot be consumed.</p>
+<p><code>consume_item_about(index, event, target)</code> consumes about another actor, such as a thrown potion: the ability is activated on your actor by that gameplay event about <code>target</code>, so an ability with <code>Target</code> 1 acts on it.</p>
 
 <h2 id="p-inventory--grid">Show the bag on screen<a class="anchor" href="#p-inventory--grid">¶</a></h2>
 <p>The widget class <code>ItemGrid</code> shows the items of one bag on its cells and lets the player move them. Add it in the <a href="#p-widgets">widget designer</a> and set <span class="ui">Cell size</span> (8 to 512 pixels, empty for 48). It needs the <code>Item</code> and <code>Bag</code> tables with rows, in the same document or in two, and cannot be the root of a widget. In the game, give it its bag with <code>set_bag</code>. The editor preview shows it as an empty control.</p>
@@ -9323,12 +9326,13 @@ impl Hand {
 <pre><code class="lang-rust">// The table Motions, with rows of the structure ActionMotion.
 use crate::data::{ActionMotion, motions};
 
-fn heavy() -&gt; Option&lt;ActionMotion&gt; {
+fn heavy() -&gt; Option&lt;&amp;'static ActionMotion&gt; {
     motions::row("Heavy")
 }
-// motions::names() gives the row names, in the order of the table.</code></pre>
+// motions::names() gives the row names, in the order of the table.
+// motions::Row is one value per row: motions::Row::Heavy.get().</code></pre>
 <ul>
-<li>A structure or enumeration is a type named in UpperCamelCase, and its fields are in snake_case. A table is a module named in snake_case, with <code>row(name)</code>, which answers an <code>Option</code>, and <code>names()</code>.</li>
+<li>A structure or enumeration is a type named in UpperCamelCase, and its fields are in snake_case. A table is a module named in snake_case, with <code>row(name)</code>, which answers an <code>Option</code> of a lent row, <code>names()</code> and an enumeration <code>Row</code> of its rows (<code>Row::ALL</code>, <code>name()</code>, <code>from_name</code>, <code>get()</code>). A row is made once; reading it again allocates nothing. A field linked to the rows of a table is that <code>Row</code>, optional for a text and in a <code>Vec</code> or <code>OrderedSet</code> for a list or a set. Two rows whose names convert to the same Rust name are refused.</li>
 <li>A name that is a word of Rust is written <code>r#type</code>. Where Rust takes no such form (<code>self</code>, <code>Self</code>, <code>super</code>, <code>crate</code>), or a type or table has a name the generated code itself reads (<code>String</code>, <code>Vec</code>, <code>Option</code>, <code>f64</code>, <code>godot</code> and the like), the name gets a trailing underscore: the case <code>Self</code> of an enumeration <code>Targeting</code> is <code>Targeting::Self_</code>. A build is refused only when two declarations convert to one name.</li>
 <li>These types are for reading. They are not the types the classes of your documents take, and engine enumerations in a field keep their generated name. The library of editor tools has no <code>crate::data</code>.</li>
 <li>A row that is not there is <code>None</code>: report it as an error instead of using a value of your own.</li>
@@ -9360,6 +9364,7 @@ mod tests {
 <tr><td><code>pointer(x, y)</code>, <code>click(x, y)</code>, <code>button("right", x, y, ms)</code></td><td>move the pointer, or press a mouse button there</td></tr>
 <tr><td><code>expect_control(path)</code>, <code>expect_hidden(path)</code></td><td>a control whose node path ends so is visible, or none is</td></tr>
 <tr><td><code>expect_clip(player, clip)</code>, <code>expect_state(tree, state)</code></td><td>what an animation player or tree plays</td></tr>
+<tr><td><code>expect_call(node, method, args, value)</code></td><td>the function of that node, called with <code>args</code> (the engine's text of an <code>Array</code>, such as <code>[6, 2]</code>), gives <code>value</code> as <code>var_to_str</code> writes it</td></tr>
 <tr><td><code>expect_log(text)</code></td><td>the game prints a line holding this, at any time</td></tr>
 <tr><td><code>scene("res://menu.tscn")</code>, <code>seconds(n)</code></td><td>the scene to start, and when to stop; without <code>seconds</code>, 3 s after the last step or wait</td></tr>
 </table>
@@ -9981,7 +9986,7 @@ echo $?</code></pre>
 <li><code>debug_game</code> (<code>breakpoints</code>, each <code>{ "path", "graph", "node" }</code>, and <code>seconds</code>; optional <code>steps</code>: <code>continue</code>, <code>over</code>, <code>into</code>, <code>out</code>; optional <code>locals</code>) is a debug build that answers each stop with its nodes, call stack and values. It takes <code>scene</code> and <code>input</code> as <code>run_game</code> does, so a breakpoint that needs play can be reached; the time the game is held at a stop counts neither in <code>seconds</code> nor in the times of the steps.</li>
 <li>With <code>headless</code> no window opens and nothing is drawn or played. A debug build then has the view size the project asks for (the log says <code>[view] no window: sized 1280x720</code>), so pointer input lands where it should; a release build keeps the engine's 64 × 64.</li>
 <li><code>run_game</code> also takes <code>images</code>, 1 to 64 times in milliseconds (<code>[500,1500]</code>), and writes a PNG of what the game draws at each, with no window anyone sees: the engine draws with the project's renderer into a window that is on no screen and in no taskbar. The answer's <code>images</code> holds each time with its file (<code>path</code>) or <code>why</code> there is none. The files are in the editor's folder, never in the project. It needs a debug build and Windows, and is refused with <code>headless</code>. With <code>scene</code>, one scene is looked at alone; a 3D scene needs a camera of its own. A game that captures the mouse is given it back at once, but may move it once.</li>
-<li><code>run_game</code> and <code>debug_game</code> (a debug build, headless or not) also take <code>watch</code>, at most 64 of <code>{"at":ms,"controls":true,"players":["Hero/AnimationPlayer","AnimationTree"]}</code> (either or both). The answer's <code>watched</code> holds one object a line, each with the game time <code>at</code>. For <code>controls</code>: every <code>Control</code> (<code>control</code> path, <code>class</code>, <code>rect</code> <code>[x,y,w,h]</code> in the coordinates of <code>input</code>, <code>visible</code>, <code>mouse_filter</code> <code>stop</code>, <code>pass</code> or <code>ignore</code>, <code>viewport</code> when it is in another view), then <code>{controls: count}</code>. For each player named by the end of its node path (a bare name matches every node of that name): an <code>AnimationPlayer</code>'s <code>clip</code>, <code>assigned</code>, <code>playing</code> and <code>position</code>, or an <code>AnimationTree</code>'s <code>active</code> and <code>states</code> (<code>of</code> the playback parameter, <code>state</code>, <code>position</code>); <code>found:false</code> when nothing matches. A player an <code>AnimationTree</code> drives is read through the tree. At most 2000 lines are kept, and <code>watched_omitted</code> counts the rest. To prove that no control blocks a click: no <code>visible</code> rectangle with <code>mouse_filter</code> <code>stop</code> may hold the point.</li>
+<li><code>run_game</code> and <code>debug_game</code> (a debug build, headless or not) also take <code>watch</code>, at most 64 of <code>{"at":ms,"controls":true,"players":["Hero/AnimationPlayer","AnimationTree"],"calls":[{"node":"Arena/Rules","method":"damage","args":"[6, 2]"}]}</code> (any of them). Each call asks the function of the named nodes with those arguments and answers <code>{call, method, args, value}</code> (<code>found:false</code> when none has it). The answer's <code>watched</code> holds one object a line, each with the game time <code>at</code>. For <code>controls</code>: every <code>Control</code> (<code>control</code> path, <code>class</code>, <code>rect</code> <code>[x,y,w,h]</code> in the coordinates of <code>input</code>, <code>visible</code>, <code>mouse_filter</code> <code>stop</code>, <code>pass</code> or <code>ignore</code>, <code>viewport</code> when it is in another view), then <code>{controls: count}</code>. For each player named by the end of its node path (a bare name matches every node of that name): an <code>AnimationPlayer</code>'s <code>clip</code>, <code>assigned</code>, <code>playing</code> and <code>position</code>, or an <code>AnimationTree</code>'s <code>active</code> and <code>states</code> (<code>of</code> the playback parameter, <code>state</code>, <code>position</code>); <code>found:false</code> when nothing matches. A player an <code>AnimationTree</code> drives is read through the tree. At most 2000 lines are kept, and <code>watched_omitted</code> counts the rest. To prove that no control blocks a click: no <code>visible</code> rectangle with <code>mouse_filter</code> <code>stop</code> may hold the point.</li>
 </ul>
 
 <h2 id="p-machine--files">Documents, files and projects<a class="anchor" href="#p-machine--files">¶</a></h2>
@@ -11804,7 +11809,7 @@ cargo build --locked -p editor</code></pre>
 <p>For each of your structures. A saved structure's fields (and those inside it) all need a starting value and cannot hold objects or functions.</p>
 <div class="table-wrap"><table><thead><tr><th>Node</th><th>Inputs</th><th>Outputs</th><th>What it does and limits</th></tr></thead><tbody>
 <tr><td><code>Save · St</code></td><td>Value: St; File: String</td><td>Exec, Failed</td><td>Writes the value to a file of <code>user://</code>; the replaced file is kept beside it, in the <code>.frameworks-save</code> folder. On Failed the previous file is intact.</td></tr>
-<tr><td><code>Load · St</code></td><td>File: String</td><td>Exec, Missing, Damaged, Other version; Value: St, Version: i64</td><td>Reads what Save wrote. Nothing changes when the file is missing, damaged or of a later version. Fields added since have their defaults; Version tells which version wrote it.</td></tr>
+<tr><td><code>Load · St</code></td><td>File: String, Previous: bool</td><td>Exec, Missing, Damaged, Other version; Value: St, Version: i64</td><td>Reads what Save wrote. Nothing changes when the file is missing, damaged or of a later version. Fields added since have their defaults; Version tells which version wrote it. With Previous on, it reads the copy the last Save replaced instead, for a file found damaged.</td></tr>
 <tr><td><code>Delete Save</code></td><td>File: String</td><td>Exec, Failed; Existed: bool</td><td>Deletes the save of a file of <code>user://</code> with every copy kept of it, whatever it holds. Existed is false when there was none. Failed when it could not be deleted.</td></tr>
 </tbody></table></div>
 
@@ -12185,6 +12190,7 @@ cargo build --locked -p editor</code></pre>
 <tr><td>bool</td><td><code>cancel_grant(grant: GasGrant) const</code></td></tr>
 <tr><td>int</td><td><code>get_random_state() const</code> Query</td></tr>
 <tr><td>bool</td><td><code>set_random_state(state: int) const</code></td></tr>
+<tr><td>int</td><td><code>randi_range(from: int, to: int) const</code></td></tr>
 <tr><td>bool</td><td><code>send_gameplay_event(tag: StringName, magnitude: float) const</code></td></tr>
 <tr><td>bool</td><td><code>send_gameplay_event_about(tag: StringName, magnitude: float, target: AbilitySystemComponent) const</code></td></tr>
 <tr><td>bool</td><td><code>execute_gameplay_cue(tag: StringName) const</code></td></tr>
@@ -12335,6 +12341,7 @@ cargo build --locked -p editor</code></pre>
 <h4 class="member"><code>bool cancel_grant(grant: GasGrant) const</code></h4><p>The same for the runs of this one grant, which stays granted.</p>
 <h4 class="member"><code>int get_random_state() const</code></h4><p>The one stream every roll of the world draws from, the same from every component. Keep it in the saved game. <code>0</code>, with an error printed, when there is no stream to read.</p>
 <h4 class="member"><code>bool set_random_state(state: int) const</code></h4><p>Seeds the stream, or puts back a state that was read: the same state gives the same rolls from there on.</p>
+<h4 class="member"><code>int randi_range(from: int, to: int) const</code></h4><p>A whole number from <code>from</code> to <code>to</code>, both ends, drawn from the same stream. <code>from</code>, with an error printed, when there is no stream.</p>
 <h4 class="member"><code>bool send_gameplay_event(tag: StringName, magnitude: float) const</code></h4><p>Tells the entity something happened and starts what listens for it.</p>
 <h4 class="member"><code>bool send_gameplay_event_about(tag: StringName, magnitude: float, target: AbilitySystemComponent) const</code></h4><p>The same, naming who the event is about: an ability waiting for it reads <code>target</code> as the target of the event, such as one that a search found.</p>
 <h4 class="member"><code>bool execute_gameplay_cue(tag: StringName) const</code></h4><p>Plays a cue on this entity.</p>
@@ -12738,6 +12745,7 @@ cargo build --locked -p editor</code></pre>
 <tr><td>bool</td><td><code>is_slot_worn(slot: StringName)</code></td></tr>
 <tr><td>StringName</td><td><code>worn_item_name(slot: StringName)</code></td></tr>
 <tr><td>bool</td><td><code>consume_item(index: int)</code></td></tr>
+<tr><td>bool</td><td><code>consume_item_about(index: int, event: StringName, target: AbilitySystemComponent)</code></td></tr>
 <tr><td>PackedByteArray</td><td><code>save_bytes()</code></td></tr>
 <tr><td>bool</td><td><code>load_bytes(bytes: PackedByteArray)</code></td></tr>
 </tbody></table></div>
@@ -12834,6 +12842,8 @@ cargo build --locked -p editor</code></pre>
 <p>The name of the item a slot wears; empty when it wears none.</p>
 <h4 class="member"><code>bool consume_item(index: int)</code></h4>
 <p>Applies the item's consume effect and takes one unit.</p>
+<h4 class="member"><code>bool consume_item_about(index: int, event: StringName, target: AbilitySystemComponent)</code></h4>
+<p>The same about another actor: the item's ability is activated by <code>event</code> about <code>target</code>.</p>
 <h4 class="member"><code>PackedByteArray save_bytes()</code></h4>
 <p>The bag and what is worn. Empty while the bag is at work or before it is ready.</p>
 <h4 class="member"><code>bool load_bytes(bytes: PackedByteArray)</code></h4>
@@ -13421,6 +13431,7 @@ cargo build --locked -p editor</code></pre>
 <tr><td><code>add_symbol</code></td><td><code>sort</code>, <code>name?</code>, <code>owner?</code>; <code>type</code> and <code>value?</code> for a variable</td><td>yes</td></tr>
 <tr><td><code>set_symbol</code></td><td><code>symbol</code>, at least one of <code>type</code>, <code>value</code>, <code>owner</code> (or <code>null</code>), <code>base</code> (or <code>null</code>), <code>visibility</code> (<code>public</code>, <code>protected</code>, <code>private</code>; class members only), <code>access</code> (<code>read_write</code>, <code>read_only</code>), <code>purity</code> (<code>impure</code>, <code>pure</code>, <code>waits</code>), <code>receiver</code> (<code>instance</code>, <code>static</code>), <code>abstract</code>, <code>deprecated</code> (text or <code>null</code>)</td><td></td></tr>
 <tr><td><code>set_signature</code></td><td><code>symbol</code>, <code>inputs?</code>, <code>outputs?</code></td><td></td></tr>
+<tr><td><code>set_row_link</code></td><td><code>symbol</code> (a structure), <code>field</code> (a text, or a list or set of texts), <code>rows</code> (the structure whose table's rows the field names, or <code>null</code>). The build refuses a name that is not a row, and renaming a row renames what names it.</td><td></td></tr>
 <tr><td><code>implement</code></td><td><code>symbol</code> (a class), <code>interface</code>, <code>has?</code> (<code>false</code> removes it)</td><td></td></tr>
 <tr><td><code>set_override</code></td><td><code>symbol</code> (a method of a class), <code>target</code> (or <code>null</code>)</td><td></td></tr>
 <tr><td><code>set_start</code></td><td><code>symbol</code> (a class), <code>member</code>, <code>value</code> (or <code>null</code>): the start value of an inherited variable</td><td></td></tr>
@@ -13446,7 +13457,7 @@ cargo build --locked -p editor</code></pre>
 </tbody></table></div>
 <p><strong>Sorts for <code>add_symbol</code>:</strong> <code>variable</code>, <code>function</code>, <code>signal</code>, <code>class</code>, <code>interface</code>, <code>structure</code>, <code>enumeration</code>, <code>macro</code>, <code>table</code>, <code>timeline</code>, <code>dialogue</code>, <code>state_tree</code>, <code>query</code>, <code>widget</code>, <code>animation</code>, <code>items</code>, <code>quests</code>, <code>rules</code>, <code>host</code>, <code>stated</code>, <code>construction</code>. A variable takes a class (member) or a function (local) as <code>owner</code>; without one it is a constant of the document. A function takes a class as optional owner. A signal takes a class as <code>owner</code> and is refused without one. A <code>table</code> takes its structure as <code>owner</code>. <code>timeline</code> (of a class that is a node, or of a <a href="#p-widgets--animations">widget</a>), <code>stated</code> and <code>construction</code> take a class, and <code>construction</code> takes no name. The others take no owner.</p>
 <h3 id="p-ref-machine--ports">Ports of set_signature<a class="anchor" href="#p-ref-machine--ports">¶</a></h3>
-<p><code>set_signature</code> replaces all ports of each side you give: parameters and results of a function, parameters of a signal, fields of a structure, cases of an enumeration and tunnels of a macro. A side is given whole: what it does not list goes. A port keeps its identity, and with it its links, default and stored values, when it gives the same <code>name</code> as a held one of that side; <code>symbol</code> (the number <code>describe_symbol</code> answers) keeps it under a new name, so a rename is <code>{"symbol": 12, "name": "Pace"}</code>. A structure is refused fields that would leave rows of its tables with no value while adding others. A side holds at most 32 ports (64 for a function of the document itself, not of a class), a structure 256 fields and an enumeration 64 cases. Each port takes <code>symbol</code>, <code>name</code> (required for a new port), <code>type</code>, <code>value</code> and <code>execution</code> (macro tunnels only; then no type and no value). A new port without a type is an <code>i64</code>. It also states the type of what the engine gives none, such as the <code>value</code> of <code>Object.set_meta</code> (a <code>String</code> until you say otherwise): give it for the <code>symbol</code> of that member, with every port of the side. One type per port serves every node of the document that calls it.</p>
+<p><code>set_signature</code> replaces all ports of each side you give: parameters and results of a function, parameters of a signal, fields of a structure, cases of an enumeration and tunnels of a macro. A side is given whole: what it does not list goes. A port keeps its identity, and with it its links, default and stored values, when it gives the same <code>name</code> as a held one of that side; <code>symbol</code> (the number <code>describe_symbol</code> answers) keeps it under a new name, so a rename is <code>{"symbol": 12, "name": "Pace"}</code>. A structure is refused fields that would leave rows of its tables with no value while adding others. A side holds at most 32 ports (64 for a function of the document itself, not of a class), a structure 256 fields and an enumeration 256 cases. Each port takes <code>symbol</code>, <code>name</code> (required for a new port), <code>type</code>, <code>value</code> and <code>execution</code> (macro tunnels only; then no type and no value). A new port without a type is an <code>i64</code>. It also states the type of what the engine gives none, such as the <code>value</code> of <code>Object.set_meta</code> (a <code>String</code> until you say otherwise): give it for the <code>symbol</code> of that member, with every port of the side. One type per port serves every node of the document that calls it.</p>
 
 <h2 id="p-ref-machine--words">Words for types, values and pins<a class="anchor" href="#p-ref-machine--words">¶</a></h2>
 <ul>

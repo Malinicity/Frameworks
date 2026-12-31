@@ -27,6 +27,7 @@ mod late;
 mod lend;
 mod lent;
 mod lifecycle;
+mod linked;
 mod listed;
 mod names;
 mod native;
@@ -68,8 +69,9 @@ use names::Names;
 use writer::Writer;
 
 /// The files every generated crate has.
-pub const SOURCES: [&str; 32] = [
+pub const SOURCES: [&str; 33] = [
     "Cargo.toml",
+    "src/calls.rs",
     "src/classes.rs",
     "src/collections.rs",
     "src/construct.rs",

@@ -69,6 +69,7 @@ fn a_row_that_lacks_a_value_is_named_with_its_field() -> Outcome {
                 port(96_401, "Effect", Literal::Text("".into())),
                 port(96_402, "Cost", Literal::Absent(DataType::Integer)),
             ],
+            row_links: Vec::new(),
             source: Source::Here,
         });
         let row = |name: &str, fields: Vec<(SymbolId, Literal)>| Row {

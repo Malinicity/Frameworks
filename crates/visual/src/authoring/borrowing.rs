@@ -11,8 +11,8 @@ use super::{Authoring, StructureError};
 use crate::document::{GraphId, NamedGraph};
 use crate::graph::{GraphData, GraphError, Literal, Pin, SymbolId};
 use crate::semantic::{
-    Carries, Case, Content, Enumeration, Held, Import, Macro, Origin, Port, Source, Structure,
-    Table, Tunnel,
+    Carries, Case, Content, Enumeration, Held, Import, Macro, Origin, Port, RowLink, Source,
+    Structure, Table, Tunnel,
 };
 use std::collections::BTreeMap;
 
@@ -218,7 +218,7 @@ impl Draft {
                     self.symbols.imports.push(import);
                 }
             }
-            Body::Structure(ports) => {
+            Body::Structure(ports, links) => {
                 let mut fields = Vec::new();
                 for port in ports {
                     let (id, origin) = taking.place(self, port.id)?;
@@ -229,12 +229,23 @@ impl Draft {
                         default: taking.value(&port.default)?,
                     });
                 }
+                // A link to a structure that names this one back is left to
+                // the build, which reads it where it is declared.
+                let here = links.iter().filter(|link| taking.knows(link.of));
+                let mut row_links: Vec<RowLink> = here
+                    .map(|link| RowLink {
+                        field: remap(&taking.renamed, link.field),
+                        of: remap(&taking.renamed, link.of),
+                    })
+                    .collect();
+                row_links.sort_unstable_by_key(|link| link.field);
                 let item = Structure {
                     id,
                     name,
                     // Only the document that declares it counts them.
                     version: 1,
                     fields,
+                    row_links,
                     source: Source::Elsewhere { origin, parts },
                 };
                 put(&mut self.symbols.structures, item, |held| held.id == id);

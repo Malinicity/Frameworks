@@ -7,7 +7,7 @@ mod said;
 
 use super::{
     ClassSort, ContentError, MAX_CASES, MAX_DOMAIN, MAX_FIELDS, MAX_MARKS, MAX_NATIVE_NAME,
-    MAX_PARAMETERS, MAX_PORTS, MAX_SYMBOLS, Macro, Symbols,
+    MAX_PARAMETERS, MAX_PORTS, MAX_SYMBOLS, Macro, Structure, Symbols,
 };
 use crate::document::{GraphId, valid_graph_name};
 use crate::graph::{DataType, LiteralError, SymbolId};
@@ -49,6 +49,8 @@ pub enum SymbolError {
     /// Something taken of another document does not say where each part of it
     /// comes from.
     MissingOrigin,
+    /// A field names rows and cannot, or names those of no structure.
+    RowLink,
     /// A value of the document is asked to be changed.
     ConstantValue,
     /// A signal is named otherwise than the engine can name it.
@@ -109,6 +111,9 @@ impl SymbolError {
             Self::MissingOrigin => {
                 "A declaration of another document does not say what each of its parts is there."
             }
+            Self::RowLink => {
+                "A field that names rows is a text, or a list or set of texts, and names the rows of a structure of the document."
+            }
             Self::ConstantValue => {
                 "A value of the document is a constant: no instance owns it, so nothing changes it. Use a class variable or a local instead."
             }
@@ -129,7 +134,7 @@ impl SymbolError {
                 "A signature side holds at most 32 parameters, 64 in a function of the document itself."
             }
             Self::TooManyFields => "A structure holds at most 256 fields.",
-            Self::TooManyCases => "An enumeration holds at most 64 cases.",
+            Self::TooManyCases => "An enumeration holds at most 256 cases.",
             Self::InvalidDefault(error) => error.message(),
             Self::Content(error) => error.message(),
         }
@@ -249,10 +254,30 @@ impl Symbols {
         if !structures || !enumerations || !macros {
             return Err(SymbolError::MissingOrigin);
         }
+        self.admit_row_links()?;
         let mut contents = self.contents.iter();
         contents.try_for_each(|held| held.admit().map_err(SymbolError::Content))?;
         self.admit_exports()?;
         self.admit_natives()
+    }
+
+    /// Each linked field is once, a text or a list or set of texts, and names a
+    /// structure the document holds.
+    fn admit_row_links(&self) -> Result<(), SymbolError> {
+        for item in &self.structures {
+            let links = &item.row_links;
+            if !links.is_sorted_by(|a, b| a.field < b.field) {
+                return Err(SymbolError::RowLink);
+            }
+            for link in links {
+                let field = item.fields.iter().find(|port| port.id == link.field);
+                let fits = field.is_some_and(|port| Structure::links(port.ty()));
+                if !fits || self.structure(link.of).is_none() {
+                    return Err(SymbolError::RowLink);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The names and sizes of what was taken of the engine.

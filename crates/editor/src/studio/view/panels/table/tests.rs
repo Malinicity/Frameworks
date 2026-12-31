@@ -50,7 +50,7 @@ fn an_enumeration_takes_all_the_cases_it_may_hold() -> Result<(), GraphError> {
     act(&mut studio, Act::Create(NewSymbol::Enumeration));
     let made = studio.declarations.selected();
     let made = made.ok_or(GraphError::Unresolved)?;
-    for _ in 0..70 {
+    for _ in 0..visual::semantic::MAX_CASES + 6 {
         act(&mut studio, Act::Port(false, PortEdit::Add));
     }
     act(&mut studio, Act::ApplySignature);

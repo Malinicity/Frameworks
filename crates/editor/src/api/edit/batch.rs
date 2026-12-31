@@ -167,6 +167,7 @@ impl<'a> Batch<'a> {
             "restore" => self.restore(params),
             "set_symbol" => self.set_symbol(params),
             "set_signature" => self.set_signature(params),
+            "set_row_link" => self.set_row_link(params),
             "implement" => self.implement(params),
             "set_override" => self.set_override(params),
             "set_start" => self.set_start(params),

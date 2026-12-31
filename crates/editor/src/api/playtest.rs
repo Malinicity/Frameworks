@@ -52,6 +52,14 @@ enum Expected {
         of: &'static str,
         wanted: String,
     },
+    /// The `value` a function of a node gives for `args`.
+    Call {
+        at: u64,
+        node: String,
+        method: String,
+        args: String,
+        value: String,
+    },
 }
 
 struct Playtest {
@@ -80,14 +88,26 @@ pub(super) fn declared(said: &str) -> Vec<Declared> {
 
 /// A step that expects something: what it expects and, when timed, when.
 fn expected(step: Json) -> Result<Expected, Refusal> {
-    const SHAPE: &str = "of expect_log, expect_control, expect_hidden, expect_clip or \
-        expect_state, beside those of run_game's input";
+    const SHAPE: &str = "of expect_log, expect_control, expect_hidden, expect_clip, \
+        expect_state or expect_call, beside those of run_game's input";
     let mut params = Params::within("steps", step)?;
     if let Some(printed) = params.optional_text("log")? {
         params.end()?;
         return Ok(Expected::Printed(printed));
     }
     let at = u64::from(params.number::<u32>("at")?);
+    if let Some(node) = params.optional_text("call")? {
+        let (method, args) = (params.text("method")?, params.text("args")?);
+        let value = params.text("value")?;
+        params.end()?;
+        return Ok(Expected::Call {
+            at,
+            node,
+            method,
+            args,
+            value,
+        });
+    }
     let control = params.optional_text("control")?;
     let player = params.optional_text("player")?;
     let visible = params.flag("visible")?;
@@ -117,7 +137,7 @@ fn watches(expected: &[(usize, Expected)]) -> Vec<Json> {
     let asked: BTreeSet<(u64, Option<&str>)> = expected
         .iter()
         .filter_map(|(_, held)| match held {
-            Expected::Printed(_) => None,
+            Expected::Printed(_) | Expected::Call { .. } => None,
             Expected::Control { at, .. } => Some((*at, None)),
             Expected::Plays { at, player, .. } => Some((*at, Some(player.as_str()))),
         })
@@ -129,7 +149,32 @@ fn watches(expected: &[(usize, Expected)]) -> Vec<Json> {
         };
         object([("at", number(at)), seen])
     };
-    asked.into_iter().map(watch).collect()
+    let called: BTreeSet<(u64, &str, &str, &str)> = expected
+        .iter()
+        .filter_map(|(_, held)| match held {
+            Expected::Call {
+                at,
+                node,
+                method,
+                args,
+                ..
+            } => Some((*at, node.as_str(), method.as_str(), args.as_str())),
+            _ => None,
+        })
+        .collect();
+    let call = |(at, node, method, args)| {
+        let asked = object([
+            ("node", text(node)),
+            ("method", text(method)),
+            ("args", text(args)),
+        ]);
+        object([
+            ("at", number(at)),
+            ("calls", Json::List(Vec::from([asked]))),
+        ])
+    };
+    let seen = asked.into_iter().map(watch);
+    seen.chain(called.into_iter().map(call)).collect()
 }
 
 fn parsed(held: Json) -> Result<Playtest, Refusal> {
@@ -240,6 +285,37 @@ fn met(expected: &Expected, watched: &[Json], log: &[&str]) -> Result<(), String
             let held = seen.first().and_then(|line| line.write());
             let held = held.ok_or_else(|| missed(*at))?;
             Err([player, " is not in ", of, " ", wanted, ": ", &held].concat())
+        }
+        Expected::Call {
+            at,
+            node,
+            method,
+            args,
+            value,
+        } => {
+            let this = |line: &Json| {
+                let held = line.get("call").and_then(Json::text);
+                held.is_some_and(|held| named(held, node))
+                    && is(line, "method", method)
+                    && is(line, "args", args)
+            };
+            let seen = frame(watched, *at, this);
+            if seen.iter().any(|line| is(line, "value", value)) {
+                return Ok(());
+            }
+            let held = seen.first().and_then(|line| line.write());
+            let held = held.ok_or_else(|| missed(*at))?;
+            Err([
+                node,
+                ".",
+                method,
+                args,
+                " did not give ",
+                value,
+                ": ",
+                &held,
+            ]
+            .concat())
         }
     }
 }
@@ -356,71 +432,4 @@ impl Outcome {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use builder::playtest::Playtest as Written;
-
-    fn read(written: &Written) -> Result<Playtest, String> {
-        let mut found = declared(&written.line("modules::door::tests::opens"));
-        let held = found.pop().and_then(|held| held.held).ok_or("not read")?;
-        parsed(held).map_err(|why| why.message)
-    }
-
-    #[test]
-    fn what_a_test_writes_is_read_as_the_steps_of_run_game_and_its_watch() -> Result<(), String> {
-        let written = Written::new()
-            .wait(500)
-            .action("ui_accept")
-            .wait(2000)
-            .expect_hidden("Menu/Start")
-            .expect_control("Hud")
-            .expect_log("\"begun\"\n\\");
-        let held = read(&written)?;
-        let argument = "--frameworks-input=500:press:ui_accept;600:release:ui_accept;2500:controls";
-        assert_eq!(held.input.as_deref(), Some(argument));
-        assert_eq!(held.seconds, 2 + AFTER);
-        let steps: Vec<usize> = held.expected.iter().map(|(step, _)| *step).collect();
-        assert_eq!(steps, [2, 3, 4]);
-        let said = held.expected.last().map(|(_, held)| held);
-        assert!(matches!(said, Some(Expected::Printed(text)) if text == "\"begun\"\n\\"));
-        // What is waited after the last step is run too.
-        let waited = read(&Written::new().scene("res://a.tscn").wait(9000))?;
-        assert_eq!((waited.seconds, waited.scene.is_some()), (9 + AFTER, true));
-        assert!(read(&Written::new().seconds(0)).is_err());
-        Ok(())
-    }
-
-    #[test]
-    fn what_is_expected_is_read_from_the_frame_of_its_time() -> Result<(), String> {
-        let watched: Vec<Json> = [
-            r#"{"at":410,"control":"/root/A/Go","visible":true}"#,
-            r#"{"at":910,"controls":0}"#,
-            r#"{"at":910,"player":"/root/A/Anim","clip":"walk"}"#,
-            r#"{"at":910,"player":"/root/A/Tree","states":[{"state":"run"}]}"#,
-        ]
-        .iter()
-        .filter_map(|line| parse_json(line))
-        .collect();
-        let written = Written::new()
-            .wait(400)
-            .expect_control("A/Go")
-            .expect_control("o")
-            .wait(500)
-            .expect_hidden("Go")
-            .expect_clip("Anim", "walk")
-            .expect_state("A/Tree", "run")
-            .expect_clip("Anim", "idle")
-            .wait(100)
-            .expect_control("A/Go")
-            .expect_log("pressed");
-        let held = read(&written)?;
-        let log = ["[input] 500 ms pressed"];
-        let met: Vec<bool> = held
-            .expected
-            .iter()
-            .map(|(_, expected)| met(expected, &watched, &log).is_ok())
-            .collect();
-        assert_eq!(met, [true, false, true, true, true, false, false, false]);
-        Ok(())
-    }
-}
+mod tests;

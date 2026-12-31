@@ -54,6 +54,7 @@ mod renames;
 mod replacing;
 mod retarget;
 mod rewiring;
+mod row_links;
 mod settings;
 mod signals;
 mod standing;

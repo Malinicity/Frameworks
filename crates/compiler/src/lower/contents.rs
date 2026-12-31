@@ -184,6 +184,7 @@ pub(super) fn declared(input: &Input<'_>, natives: &Natives, program: &mut Progr
                     name: String::from(&*content.name),
                     of: doc.qual(held.of),
                     rows,
+                    origin: Origin::declaration(doc.authoring.id(), content.id),
                 }),
                 Err(refusal) => {
                     let why = ["table '", &content.name, "': ", &refusal.to_string()].concat();

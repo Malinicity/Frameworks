@@ -35,6 +35,7 @@ pub fn add(
                 default: default.clone(),
             })
             .collect(),
+        row_links: Vec::new(),
         source: Source::Here,
     });
     let rows = rows

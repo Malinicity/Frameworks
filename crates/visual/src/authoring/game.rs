@@ -222,6 +222,8 @@ const HOST: [Shape; 9] = [
             ("CooldownTag", EMPTY),
             ("Cue", EMPTY),
             ("Tags", EMPTY),
+            ("ActivationRequired", EMPTY),
+            ("ActivationBlocked", EMPTY),
             ("Graph", EMPTY),
             ("Triggers", EMPTY),
             ("Activation", ZERO),
@@ -373,6 +375,7 @@ impl Authoring {
             name: shape.structure.into(),
             version: 1,
             fields: ports,
+            row_links: Vec::new(),
             source: Source::Here,
         });
         let id = draft.allocate()?;

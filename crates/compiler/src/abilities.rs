@@ -5,6 +5,7 @@
 //! runtime reads.
 
 use crate::emit::quoted;
+use crate::gas::{expression, query, tag_list};
 use crate::relations::named;
 use crate::rows::{has, table, text, whole};
 use visual::semantic::relations::Target;
@@ -63,6 +64,20 @@ impl gas_core::world::Ability for Applies {
 }
 
 ";
+
+/// The tags a column of the row lists; none where the structure has no column.
+fn listed<'a>(
+    structure: &'a Structure,
+    row: &'a Row,
+    column: &str,
+) -> Result<Vec<&'a str>, &'static str> {
+    let said = match has(structure, column) {
+        true => text(structure, &row.value, column, WRONG)?,
+        false => "",
+    };
+    let tags = said.split(',').map(str::trim);
+    Ok(tags.filter(|tag| !tag.is_empty()).collect())
+}
 
 /// The class of the graph a row runs, empty for one that applies an effect.
 fn graph_of<'a>(structure: &'a Structure, row: &'a Row) -> Result<&'a str, &'static str> {
@@ -193,22 +208,21 @@ pub(crate) fn abilities(
         .concat());
         let aimed = target == "true";
         out.push_str(&starts::starts(structure, row, !graph.is_empty(), aimed)?);
-        let tagged = if has(structure, "Tags") {
-            text(structure, &row.value, "Tags", WRONG)?
-        } else {
-            ""
-        };
-        let mut listed = Vec::new();
-        for tag in tagged
-            .split(',')
-            .map(str::trim)
-            .filter(|tag| !tag.is_empty())
-        {
-            listed.push(["table.find(", &quoted(tag), ")?"].concat());
+        let tagged = listed(structure, row, "Tags")?;
+        if !tagged.is_empty() {
+            let found = tag_list(&tagged);
+            out.push_str(&["        made.ability_tags = ", &found, ";\n"].concat());
         }
-        if !listed.is_empty() {
-            let listed = listed.join(", ");
-            out.push_str(&["        made.ability_tags = vec![", &listed, "];\n"].concat());
+        // Every required tag, and none of the blocking ones.
+        for (column, member, operator) in [
+            ("ActivationRequired", "activation_required", "AllOf"),
+            ("ActivationBlocked", "activation_blocked", "AnyOf"),
+        ] {
+            let tags = listed(structure, row, column)?;
+            if !tags.is_empty() {
+                let asked = query(&expression(operator, &tags, None));
+                out.push_str(&["        made.", member, " = ", &asked, ";\n"].concat());
+            }
         }
         price::cost(structure, row, &mut out)?;
         price::cooldown(structure, row, &mut out)?;

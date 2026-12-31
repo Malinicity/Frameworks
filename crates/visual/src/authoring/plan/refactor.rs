@@ -182,6 +182,13 @@ pub enum Refactor {
         id: SymbolId,
         fields: Vec<PortDraft>,
     },
+    /// Say that a field of texts names rows of the table of a structure, or
+    /// that it names none.
+    SetRowLink {
+        id: SymbolId,
+        field: SymbolId,
+        of: Option<SymbolId>,
+    },
     SetCases {
         id: SymbolId,
         cases: Vec<CaseDraft>,

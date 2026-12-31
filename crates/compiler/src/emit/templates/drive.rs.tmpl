@@ -17,7 +17,7 @@ const ARGUMENT: &str = "--frameworks-input=";
 
 /// The start of a line of what was watched, which the run answers apart from
 /// the log.
-const WATCHED: &str = "[watched] ";
+pub(crate) const WATCHED: &str = "[watched] ";
 
 enum Act {
     Action(StringName, bool),
@@ -25,6 +25,9 @@ enum Act {
     Button(MouseButton, bool, Vector2),
     Controls,
     Player(String),
+    /// A function asked of each node named: the node, the method and the
+    /// arguments.
+    Call(String, String, String),
     Image(u64),
 }
 
@@ -71,7 +74,8 @@ thread_local! {
 }
 
 /// `at:press:action`, `at:release:action`, `at:pointer:x:y`, `at:down:button:x:y`,
-/// `at:up:button:x:y`, `at:controls`, `at:player:path` or `at:image`.
+/// `at:up:button:x:y`, `at:controls`, `at:player:path`, `at:call:node:method:args`
+/// with `%`, `:` and `;` escaped, or `at:image`.
 fn step(said: &str) -> Option<(u64, Act)> {
     let mut parts = said.split(':');
     let at = parts.next()?.parse().ok()?;
@@ -90,6 +94,10 @@ fn step(said: &str) -> Option<(u64, Act)> {
         }
         "controls" => Act::Controls,
         "player" => Act::Player(parts.next()?.to_owned()),
+        "call" => {
+            let mut plain = || parts.next().map(crate::calls::unescaped);
+            Act::Call(plain()?, plain()?, plain()?)
+        }
         "image" => Act::Image(at),
         _ => return None,
     };
@@ -115,7 +123,7 @@ pub(crate) fn scene_tree() -> Option<Gd<SceneTree>> {
 }
 
 /// One line of what was watched at `at`, its values already JSON.
-fn watched(at: u64, fields: &[(&str, String)]) {
+pub(crate) fn watched(at: u64, fields: &[(&str, String)]) {
     let mut line = format!("{WATCHED}{{\"at\":{at}");
     for (name, value) in fields {
         line.push_str(&format!(",\"{name}\":{value}"));
@@ -124,7 +132,7 @@ fn watched(at: u64, fields: &[(&str, String)]) {
     say(&[&line]);
 }
 
-fn quoted(said: &str) -> String {
+pub(crate) fn quoted(said: &str) -> String {
     Json::stringify(&GString::from(said).to_variant()).to_string()
 }
 
@@ -136,7 +144,7 @@ fn under(from: Gd<Node>, found: &mut Vec<Gd<Node>>) {
     }
 }
 
-fn nodes() -> Vec<Gd<Node>> {
+pub(crate) fn nodes() -> Vec<Gd<Node>> {
     let mut found = Vec::new();
     if let Some(tree) = scene_tree() {
         under(tree.get_root().upcast(), &mut found);
@@ -194,7 +202,7 @@ fn controls(at: u64) {
 }
 
 /// Whether `asked` is the end of `path`, in whole names.
-fn named(path: &str, asked: &str) -> bool {
+pub(crate) fn named(path: &str, asked: &str) -> bool {
     let before = path.strip_suffix(asked);
     before.is_some_and(|before| before.is_empty() || before.ends_with('/'))
 }
@@ -263,7 +271,7 @@ fn players(at: u64, asked: &str) {
     }
 }
 
-fn fail(why: &str) {
+pub(crate) fn fail(why: &str) {
     godot::global::push_error(&[GString::from(why).to_variant()]);
 }
 
@@ -388,6 +396,9 @@ pub fn frame() {
             match act {
                 Act::Controls => controls(passed),
                 Act::Player(asked) => players(passed, &asked),
+                Act::Call(node, method, args) => {
+                    crate::calls::called(passed, &node, &method, &args);
+                }
                 Act::Image(at) => plan.due.push(at),
                 Act::Action(action, pressed) => {
                     let mut event = InputEventAction::new_gd();

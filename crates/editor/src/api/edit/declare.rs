@@ -9,7 +9,9 @@ use builder::Json;
 use visual::authoring::Refactor;
 use visual::document::{FormatError, read_content, read_structure};
 use visual::graph::SymbolId;
-use visual::semantic::{Access, Held, Purity, Receiver, StateTree, Timeline, Visibility};
+use visual::semantic::{
+    Access, Held, Purity, Receiver, StateTree, Structure, Timeline, Visibility,
+};
 
 fn refusal(message: &str) -> Refusal {
     Refusal::new(Code::EditRefused, message)
@@ -260,7 +262,9 @@ impl Batch<'_> {
             if stated.id != id || stated.name != current.name {
                 return Err(refusal(another));
             }
-            return self.set_fields(id, stated.fields);
+            let made = self.set_fields(id, stated.fields.clone())?;
+            self.link_fields(id, &stated)?;
+            return Ok(made);
         }
         let content = read_content(&lines.join("\n")).map_err(|error| unread(error, &lines))?;
         let current = self.held.symbols().content(id);
@@ -279,6 +283,36 @@ impl Batch<'_> {
         let what = Box::new(content.what);
         self.settle(&Refactor::SetContent { id, what })?;
         Ok(Made::default())
+    }
+
+    /// Which structure's table the field `field` names rows of; `null` for none.
+    pub(super) fn set_row_link(&mut self, mut params: Params) -> Result<Made, Refusal> {
+        let id = self.declared(&mut params)?;
+        let field = self.symbol_in("field", params.given("field")?)?;
+        let of = self.reference("rows", params.given("rows")?)?;
+        params.end()?;
+        self.settle(&Refactor::SetRowLink { id, field, of })?;
+        Ok(Made::default())
+    }
+
+    /// Give the fields of `id` the rows the records say they name, each field
+    /// found by its name.
+    fn link_fields(&mut self, id: SymbolId, stated: &Structure) -> Result<(), Refusal> {
+        let symbols = self.held.symbols();
+        let current = symbols.structure(id).ok_or_else(|| missing("structure"))?;
+        let fields = current.fields.iter();
+        let wanted: Vec<_> = fields
+            .filter_map(|held| {
+                let mut said = stated.fields.iter();
+                let said = said.find(|field| field.name == held.name)?;
+                let of = stated.linked(said.id);
+                (current.linked(held.id) != of).then_some((held.id, of))
+            })
+            .collect();
+        for (field, of) in wanted {
+            self.settle(&Refactor::SetRowLink { id, field, of })?;
+        }
+        Ok(())
     }
 
     /// Take a state of a tree away with what is under it, as the panel does: the states

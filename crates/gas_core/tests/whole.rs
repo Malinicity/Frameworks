@@ -100,12 +100,21 @@ fn base(world: &World, entity: EntityId, id: AttributeId) -> Option<(f64, f64)> 
 }
 
 #[test]
+fn an_ordinary_write_keeps_a_change_of_one_on_a_large_value() -> Result<(), &'static str> {
+    let body = || {
+        let (mut world, entity, heard) = purse()?;
+        world.set_base(entity, GOLD, 999_999.0).ok()?;
+        assert_eq!(base(&world, entity, GOLD)?, (999_999.0, 999_999.0));
+        assert_eq!(*heard.0.borrow(), [(GOLD, 1_000_000.0, 999_999.0)]);
+        Some(())
+    };
+    body().ok_or("a step found nothing")
+}
+
+#[test]
 fn one_coin_moves_on_a_large_balance_and_is_told_only_when_published() -> Result<(), &'static str> {
     let body = || {
         let (mut world, entity, heard) = purse()?;
-        // The ordinary write takes a change this small for none.
-        world.set_base(entity, GOLD, 999_999.0).ok()?;
-        assert_eq!(base(&world, entity, GOLD)?.0, 1_000_000.0);
         let staged = world.stage_whole(entity, GOLD, -1).ok()?;
         assert_eq!(base(&world, entity, GOLD)?, (1_000_000.0, 1_000_000.0));
         let written = world.commit_whole(staged).ok()?;

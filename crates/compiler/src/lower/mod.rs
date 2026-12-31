@@ -104,6 +104,7 @@ pub(crate) fn program_within(input: &Input<'_>, budget: &mut Budget) -> Result<P
                 id: port.id,
                 name: String::from(&*port.name),
                 ty: doc.ty(port.ty()),
+                rows: declared.linked(port.id).map(|of| doc.qual(of)),
             });
             program.structures.push(Structure {
                 id: doc.qual(declared.id),

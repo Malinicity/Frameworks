@@ -12,6 +12,17 @@ pub(super) const HIDDEN: [&str; 17] = [
     "f64", "godot", "i64", "std", "str", "u64",
 ];
 
+/// The constant of the row enum of `crate::data` that lists its variants, which
+/// no variant is called.
+pub(super) const ROWS: &str = "ALL";
+
+/// The variant of the row enum of a table that the row `name` is: the words of
+/// its name, which depend on no other row, so that a row added or moved renames
+/// none.
+pub(super) fn variant(name: &str) -> String {
+    apart(apart(camel(name), &PATHS), &[ROWS])
+}
+
 /// `name` with an underscore after it where it is one of `words`: what an author
 /// called something is never a reason not to build.
 pub(super) fn apart(mut name: String, words: &[&str]) -> String {

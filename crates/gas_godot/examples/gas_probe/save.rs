@@ -58,8 +58,15 @@ fn rolls(one: &Gd<AbilitySystemComponent>, other: &Gd<AbilitySystemComponent>) -
     let first = draw();
     let moved = other.bind().get_random_state() != read;
     let again = other.bind().set_random_state(read) && draw() == first;
+    // A whole number of a range is drawn on the same stream, from either component.
+    let held = other.bind().get_random_state();
+    let drawn = one.bind().randi_range(2, 5);
+    let ranged = (2..=5).contains(&drawn)
+        && one.bind().set_random_state(held)
+        && other.bind().randi_range(2, 5) == drawn
+        && other.bind().get_random_state() != held;
     check(
         "rolls_are_seeded_read_and_put_back",
-        seeded && read == -7 && matches!(first, Ok(Some(_))) && moved && again,
+        seeded && read == -7 && matches!(first, Ok(Some(_))) && moved && again && ranged,
     )
 }

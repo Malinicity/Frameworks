@@ -6,6 +6,7 @@ use crate::error::InventoryError;
 use crate::ids::{ItemId, SlotId, SlotSet};
 use crate::inventory::{Inventory, Item, Offer};
 use gas_core::identity::EntityId;
+use gas_core::signals::EventData;
 use gas_core::world::{
     ActivationContext, Derived, GrantOptions, GrantSource, RemovalPolicy, World,
 };
@@ -232,8 +233,8 @@ impl Equipment {
         Ok(())
     }
 
-    /// Uses an item: applies its effect or runs its ability, and takes one
-    /// unit only if the core accepted.
+    /// Uses an item on its owner: applies its effect or runs its ability, and
+    /// takes one unit only if the core accepted.
     pub fn consume(
         &mut self,
         world: &mut World,
@@ -241,14 +242,46 @@ impl Equipment {
         item: ItemId,
         kits: &Kits,
     ) -> Result<(), EquipError> {
+        self.use_up(world, inventory, item, kits, None)
+    }
+
+    /// As [`Self::consume`], about another entity: the item's effect is applied
+    /// to the target of `event`, and its ability is activated with that event.
+    /// Refused, with the item kept, when the event names no target that is there.
+    pub fn consume_about(
+        &mut self,
+        world: &mut World,
+        inventory: &mut Inventory,
+        item: ItemId,
+        kits: &Kits,
+        event: EventData,
+    ) -> Result<(), EquipError> {
+        self.use_up(world, inventory, item, kits, Some(event))
+    }
+
+    fn use_up(
+        &mut self,
+        world: &mut World,
+        inventory: &mut Inventory,
+        item: ItemId,
+        kits: &Kits,
+        event: Option<EventData>,
+    ) -> Result<(), EquipError> {
         let held = *inventory.get(item).ok_or(InventoryError::NoSuchItem)?;
         let kit = kits.get(held.proto).ok_or(EquipError::NotConsumable)?;
         let how = kit.consume.as_ref().ok_or(EquipError::NotConsumable)?;
         world.room(self.owner).ok_or(EquipError::NoOwner)?;
+        let on = match &event {
+            Some(event) => event
+                .target
+                .filter(|&target| world.contains(target))
+                .ok_or(EquipError::Refused)?,
+            None => self.owner,
+        };
         match how {
             Consume::Effect(definition) => {
                 let mut spec = world.make_spec(Some(self.owner), definition, 1.0);
-                if !world.apply_spec(self.owner, &mut spec).is_ok() {
+                if !world.apply_spec(on, &mut spec).is_ok() {
                     return Err(EquipError::Refused);
                 }
             }
@@ -260,10 +293,14 @@ impl Equipment {
                 let handle = world
                     .grant(self.owner, definition, options)
                     .map_err(|_| EquipError::Refused)?;
-                if world
-                    .try_activate(handle, ActivationContext::default())
-                    .is_err()
-                {
+                let context = match event {
+                    Some(mut event) => {
+                        event.instigator = event.instigator.or(Some(self.owner));
+                        world.context_from_event(event)
+                    }
+                    None => ActivationContext::default(),
+                };
+                if world.try_activate(handle, context).is_err() {
                     let _ = world.remove_ability(handle, RemovalPolicy::CancelImmediately);
                     return Err(EquipError::Refused);
                 }

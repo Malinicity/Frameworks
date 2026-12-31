@@ -1,7 +1,5 @@
-//! Whole-number balances, as money is: a base value moved by an exact amount.
-//!
-//! An ordinary write ignores a change that is small beside the value, as the engine
-//! compares floats, and would lose a price of one on a large balance.
+//! Whole-number balances, as money is: a base value moved by an exact amount,
+//! refused where the value would not hold it, and written before anyone hears.
 
 use super::{AttributeError, Attributes, BaseWrite, Mutation};
 use crate::identity::AttributeId;

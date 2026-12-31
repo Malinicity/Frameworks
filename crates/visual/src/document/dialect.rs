@@ -1,7 +1,7 @@
 //! Which schema a document needs, and what each schema may say.
 
 use super::{DocumentData, NamedGraph};
-use crate::graph::{AbilityNode, Kind, Service};
+use crate::graph::{AbilityNode, Kind, Pin, Service};
 use crate::semantic::{Content, Held};
 use std::sync::Arc;
 
@@ -39,9 +39,12 @@ mod talk;
 /// and conditions that compare two variables, and schema 25 variables that say
 /// how far a place is, and schema 26 where a control draws its text, and
 /// schema 27 optional states of a machine and blend points placed by parameters,
-/// and schema 28 widgets that follow an actor.
+/// and schema 28 widgets that follow an actor, and schema 29 structure fields
+/// that name the rows of a table, enumerations of more than 64 cases and the
+/// Previous input of Load.
 /// Content is written in the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = 28;
+pub const SCHEMA_VERSION: u32 = 29;
+pub(super) const LINKED_SCHEMA: u32 = 29;
 pub(super) const FOLLOWED_SCHEMA: u32 = 28;
 pub(super) const RUNTIME_SCHEMA: u32 = 27;
 pub(super) const ALIGNED_SCHEMA: u32 = 26;
@@ -52,6 +55,8 @@ pub(super) const ROOMY_SCHEMA: u32 = 22;
 pub(super) const CONDITIONS_SCHEMA: u32 = 21;
 /// How many graphs a document of a schema before [`ROOMY_SCHEMA`] holds.
 const EARLIER_GRAPHS: usize = 64;
+/// How many cases an enumeration of a schema before [`LINKED_SCHEMA`] holds.
+const EARLIER_CASES: usize = 64;
 pub(super) const CONTROLS_SCHEMA: u32 = 20;
 pub(super) const TUNING_SCHEMA: u32 = 19;
 pub(super) const RULES_SCHEMA: u32 = 18;
@@ -158,6 +163,11 @@ impl Dialect {
         self.0 >= NESTED_SCHEMA
     }
 
+    /// Whether a structure can say whose rows its fields name.
+    pub(super) const fn links_rows(self) -> bool {
+        self.0 >= LINKED_SCHEMA
+    }
+
     /// How many collections one type of this schema holds inside one another.
     pub(super) const fn collections(self) -> usize {
         if self.0 >= NESTED_SCHEMA {
@@ -177,7 +187,9 @@ impl DocumentData {
                 .iter()
                 .filter_map(|held| held.state_tree())
         };
-        if self.follows_actors() || self.reads_owner_rows() {
+        if self.needs_newest() {
+            LINKED_SCHEMA
+        } else if self.follows_actors() || self.reads_owner_rows() {
             FOLLOWED_SCHEMA
         } else if self.tunes_runtime() {
             RUNTIME_SCHEMA
@@ -238,6 +250,41 @@ impl DocumentData {
         } else {
             COUNTER_SCHEMA
         }
+    }
+
+    /// Whether it says something only [`LINKED_SCHEMA`] and later can hold.
+    fn needs_newest(&self) -> bool {
+        self.links_fields() || self.holds_many_cases() || self.reads_replaced_saves()
+    }
+
+    /// Whether a structure says whose rows a field names.
+    fn links_fields(&self) -> bool {
+        let mut structures = self.symbols.structures.iter();
+        structures.any(|item| !item.row_links.is_empty())
+    }
+
+    /// Whether an enumeration of the document holds more cases than an earlier
+    /// reader admits. One taken from the engine had room already.
+    fn holds_many_cases(&self) -> bool {
+        let mut enumerations = self.symbols.enumerations.iter();
+        enumerations.any(|item| !item.source.is_engine() && item.cases.len() > EARLIER_CASES)
+    }
+
+    /// Whether a Load node says which copy of its save it reads, by its second
+    /// input, which earlier readers do not have.
+    fn reads_replaced_saves(&self) -> bool {
+        let previous = Pin::Slot(1);
+        self.graphs.iter().any(|graph| {
+            graph.data.nodes.iter().any(|node| {
+                matches!(node.kind, Kind::Service(Service::Restore, _))
+                    && (node.given.get(previous).is_some()
+                        || graph
+                            .data
+                            .edges
+                            .iter()
+                            .any(|edge| edge.to == (node.id, previous)))
+            })
+        })
     }
 
     /// Whether a query or a tree reads a table cell or compares a value.
@@ -330,6 +377,7 @@ impl DocumentData {
     pub(super) fn outgrows(&self, schema: u32) -> bool {
         // A weak connection is refused where the connections are admitted.
         (schema < ROOMY_SCHEMA && self.graphs.len() > EARLIER_GRAPHS)
+            || (schema < LINKED_SCHEMA && self.needs_newest())
             || (schema < FOLLOWED_SCHEMA && (self.follows_actors() || self.reads_owner_rows()))
             || (schema < RUNTIME_SCHEMA && self.tunes_runtime())
             || (schema < ALIGNED_SCHEMA && self.aligns_text())

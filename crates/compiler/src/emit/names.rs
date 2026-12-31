@@ -6,8 +6,9 @@
 //! the document changes text but never meaning.
 
 use super::words::{HIDDEN, PATHS, apart, camel, raw, snake};
-use crate::ir::{Class, Function, LocalId, Program, Qual, Reach, Role, SignalId};
+use crate::ir::{Class, Declared, Function, LocalId, Program, Qual, Reach, Role, SignalId};
 use crate::native::ENGINE;
+use visual::graph::SymbolId;
 use visual::semantic::NativeSort;
 
 /// Words Rust reads as syntax in edition 2024, strict and reserved. A name the
@@ -137,6 +138,17 @@ impl<'p> Names<'p> {
             return apart(camel(text(name)), &HIDDEN);
         }
         self.camel_named(text(name), id)
+    }
+
+    /// The table whose rows the field `field` of the structure `of` names, where
+    /// they are written by their variants: in `crate::data`.
+    pub(super) fn rows_named(&self, of: Qual, field: SymbolId) -> Option<&'p Declared> {
+        if !self.is_authored(of) {
+            return None;
+        }
+        let structure = self.program.structure(of)?;
+        let held = structure.fields.iter().find(|held| held.id == field)?;
+        crate::links::target(self.program, held.rows?).ok()
     }
 
     /// The names by which another module reaches a declared type or class.

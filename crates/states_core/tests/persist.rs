@@ -3,8 +3,8 @@
 
 mod support;
 
-use snapshot::{Reader, SnapshotError, Writer};
-use states_core::{Instance, Persist, RestoreError, SaveError};
+// A game saves its own tree naming only this crate: its modules depend on no other.
+use states_core::{Instance, Persist, Reader, RestoreError, SaveError, SnapshotError, Writer};
 use std::error::Error;
 use support::{ATTACK, Event, Guard, IDLE, Memory, State, Step, World};
 

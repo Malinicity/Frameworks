@@ -347,6 +347,7 @@ fn a_refusal_of_a_row_names_its_table_and_row() -> Outcome {
         name: "Ability".into(),
         version: 0,
         fields: Vec::from([field(96_101, "Effect"), field(96_102, "Graph")]),
+        row_links: Vec::new(),
         source: Source::Here,
     });
     held.symbols.contents.push(Content {
@@ -370,6 +371,7 @@ fn a_refusal_of_a_row_names_its_table_and_row() -> Outcome {
         name: "Tag".into(),
         version: 0,
         fields: Vec::new(),
+        row_links: Vec::new(),
         source: Source::Here,
     });
     held.symbols.contents.push(Content {

@@ -127,7 +127,7 @@ pub(super) fn parts(symbols: &Symbols) -> Result<Parts<'_>, &'static str> {
     Ok(out)
 }
 
-fn tag_list(tags: &[&str]) -> String {
+pub(crate) fn tag_list(tags: &[&str]) -> String {
     let found: Vec<String> = tags
         .iter()
         .map(|tag| ["table.find(", &quoted(tag), ")?"].concat())
@@ -136,7 +136,7 @@ fn tag_list(tags: &[&str]) -> String {
 }
 
 /// A condition on tags, with the one condition that may be nested in it.
-fn expression(operator: &str, tags: &[&str], nested: Option<String>) -> String {
+pub(crate) fn expression(operator: &str, tags: &[&str], nested: Option<String>) -> String {
     let nested = nested.map_or_else(
         || "Vec::new()".to_owned(),
         |one| ["vec![", &one, "]"].concat(),
@@ -153,7 +153,7 @@ fn expression(operator: &str, tags: &[&str], nested: Option<String>) -> String {
     .concat()
 }
 
-fn query(expression: &str) -> String {
+pub(crate) fn query(expression: &str) -> String {
     ["gas_core::tags::TagQuery::new(", expression, ")"].concat()
 }
 

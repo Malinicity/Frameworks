@@ -2,6 +2,8 @@
 
 #![deny(unsafe_code)]
 
+#[cfg(debug_assertions)]
+mod calls;
 mod classes;
 pub mod collections;
 pub mod texts;

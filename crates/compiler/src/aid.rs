@@ -265,7 +265,8 @@ impl Aid {
                 [None].into_iter().chain(takes).collect()
             }
             Self::End => vec![Some(Ty::Text), Some(Ty::Int)],
-            Self::Warn | Self::Complain | Self::Restore | Self::Delete => vec![Some(Ty::Text)],
+            Self::Warn | Self::Complain | Self::Delete => vec![Some(Ty::Text)],
+            Self::Restore => vec![Some(Ty::Text), Some(Ty::Bool)],
             Self::Animate => vec![None, Some(Ty::Text), Some(Ty::Float), Some(Ty::Bool)],
             Self::Sound | Self::Head(_) | Self::ShowValue => vec![None, Some(Ty::Float)],
             Self::Change(moved) => {

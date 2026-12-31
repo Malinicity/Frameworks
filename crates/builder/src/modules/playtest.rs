@@ -137,6 +137,24 @@ impl Playtest {
         self.timed(&[r#""player":"#, &tree, r#","state":"#, &state])
     }
 
+    /// The function `method` of the node whose path ends in `node`, called with
+    /// `args`, the engine's text of an Array such as `[6, "Heavy"]`, gives
+    /// `value`, its text as `var_to_str` writes it. One call of a function with
+    /// the same arguments is made at one time.
+    pub fn expect_call(self, node: &str, method: &str, args: &str, value: &str) -> Self {
+        let [node, method, args, value] = [node, method, args, value].map(quoted);
+        self.timed(&[
+            r#""call":"#,
+            &node,
+            r#","method":"#,
+            &method,
+            r#","args":"#,
+            &args,
+            r#","value":"#,
+            &value,
+        ])
+    }
+
     fn timed(mut self, members: &[&str]) -> Self {
         let at = self.now.to_string();
         let step = [r#"{"at":"#, &at, ",", &members.concat(), "}"].concat();

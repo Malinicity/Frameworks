@@ -66,7 +66,7 @@ const ROW_EFFECT: Link = row(
 .needed();
 const MOVED: &str = "A moved row leads to a name that the content does not have.";
 
-pub const RELATIONS: [Relation; 50] = [
+pub const RELATIONS: [Relation; 52] = [
     one(
         "Quest",
         "Reward",
@@ -371,6 +371,22 @@ pub const RELATIONS: [Relation; 50] = [
         row(
             "Tag",
             "An ability has a tag that is not in the table of tags.",
+        ),
+    ),
+    several(
+        "Ability",
+        "ActivationRequired",
+        row(
+            "Tag",
+            "An ability requires a tag that is not in the table of tags.",
+        ),
+    ),
+    several(
+        "Ability",
+        "ActivationBlocked",
+        row(
+            "Tag",
+            "An ability is blocked by a tag that is not in the table of tags.",
         ),
     ),
     several(

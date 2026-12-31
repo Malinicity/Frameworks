@@ -190,6 +190,8 @@ fn the_tables_of_game_rules_come_with_their_structures_and_are_one_step() -> Out
                 "CooldownTag",
                 "Cue",
                 "Tags",
+                "ActivationRequired",
+                "ActivationBlocked",
                 "Graph",
                 "Triggers",
                 "Activation",

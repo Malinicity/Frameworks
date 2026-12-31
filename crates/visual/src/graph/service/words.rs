@@ -150,7 +150,7 @@ impl Service {
                 "Writes the value in a file of user://. The file it replaces is kept beside it, in the .frameworks-save folder. Failed runs when it could not be written, and then the previous one is intact."
             }
             Self::Restore => {
-                "Reads a value that Save wrote. Nothing changes when the file is missing, is damaged or is of a later version. Fields added since it was written have their defaults, and Version tells which version wrote it."
+                "Reads a value that Save wrote. Nothing changes when the file is missing, is damaged or is of a later version. Fields added since it was written have their defaults, and Version tells which version wrote it. With Previous on, it reads the copy the last Save replaced instead, for a file found damaged."
             }
             Self::Delete => {
                 "Deletes the save of a file of user://, with every copy kept of it, whatever it holds. Existed says whether there was one. Failed runs when it could not be deleted."

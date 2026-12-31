@@ -37,6 +37,9 @@ pub use instance::{
 pub use level::{Level, Status};
 pub use scope::{Scope, ScopeError, Unscoped};
 pub use select::{Selection, best, highest};
+/// What a [`Persist`] tree writes and reads its record with: a game names them
+/// here, as its modules depend on no other crate.
+pub use snapshot::{Reader, SnapshotError, Writer};
 pub use tree::{Move, Priority, Tree};
 
 /// Levels that can be active at once.

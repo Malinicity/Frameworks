@@ -209,6 +209,7 @@ impl Authoring {
             Refactor::Adopt(merged) => self.adopt(merged)?,
             Refactor::Rename { id, name } => self.rename_declaration(*id, name)?,
             Refactor::SetFields { id, fields } => self.set_fields(*id, fields)?,
+            Refactor::SetRowLink { id, field, of } => self.set_row_link(*id, *field, *of)?,
             Refactor::SetCases { id, cases } => self.set_cases(*id, cases)?,
             Refactor::SetParameters { id, parameters } => self.set_parameters(*id, parameters)?,
             Refactor::SetTunnels {

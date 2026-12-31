@@ -4,13 +4,13 @@
 use super::{Authoring, StructureError};
 use crate::document::GraphId;
 use crate::graph::{GraphData, GraphError, Kind, SymbolId};
-use crate::semantic::{Carries, Case, Enumeration, Native, Origin, Port, Tunnel};
+use crate::semantic::{Carries, Case, Enumeration, Native, Origin, Port, RowLink, Tunnel};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum Body {
     /// A class is only named: instances of it are references.
     Class,
-    Structure(Vec<Port>),
+    Structure(Vec<Port>, Vec<RowLink>),
     /// A table is only referred to: its rows stay with the lender.
     Table {
         of: SymbolId,
@@ -78,7 +78,12 @@ impl Gather<'_> {
         let symbols = &self.from.symbols;
         let (name, body) = if let Some(item) = symbols.structure(id) {
             self.values(item.fields.iter().map(|field| &field.default))?;
-            (item.name.clone(), Body::Structure(item.fields.clone()))
+            // The structures whose rows its fields name go before it.
+            for link in &item.row_links {
+                self.add(link.of)?;
+            }
+            let body = Body::Structure(item.fields.clone(), item.row_links.clone());
+            (item.name.clone(), body)
         } else if let Some((owner, _)) = symbols.field(id) {
             return self.add(owner.id);
         } else if let Some(item) = symbols.enumeration(id) {

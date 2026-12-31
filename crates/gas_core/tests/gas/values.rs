@@ -1,4 +1,23 @@
-use gas_core::values::{is_equal_approx, is_zero_approx, string_hash};
+use gas_core::values::{RandomStream, is_equal_approx, is_zero_approx, string_hash};
+
+/// A game keeps streams of its own, one for its map and another for its rewards, and
+/// draws whole numbers from them.
+#[test]
+fn a_whole_number_is_drawn_within_both_ends_and_repeats() {
+    let mut stream = RandomStream::new(7);
+    let draws: Vec<i64> = (0..600).map(|_| stream.randi_range(1, 6)).collect();
+    assert!(draws.iter().all(|drawn| (1..=6).contains(drawn)));
+    assert!((1..=6).all(|face| draws.contains(&face)));
+    let mut again = RandomStream::new(7);
+    assert!(draws.iter().all(|drawn| again.randi_range(1, 6) == *drawn));
+    assert_eq!(stream.randi_range(3, 3), 3);
+    // The ends in either order, as the engine's `randi_range` takes them.
+    assert!((2..=5).contains(&stream.randi_range(5, 2)));
+    let held = stream.state();
+    let whole = stream.randi_range(i64::MIN, i64::MAX);
+    stream.set_state(held);
+    assert_eq!(stream.randi_range(i64::MIN, i64::MAX), whole);
+}
 
 #[test]
 fn approx_comparisons_match_engine_table() {

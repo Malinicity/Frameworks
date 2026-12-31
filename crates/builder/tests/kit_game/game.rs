@@ -12,7 +12,8 @@ use std::sync::atomic::AtomicBool;
 use visual::authoring::Authoring;
 use visual::semantic::Symbols;
 
-/// The root of the scene, its hero with the component of these attribute sets and a bag.
+/// The root of the scene, its hero with the component of these attribute sets and a bag,
+/// and a foe with a component of the same sets.
 fn scene(sets: &str) -> String {
     [
         "[gd_scene format=3]\n\n\
@@ -22,7 +23,12 @@ fn scene(sets: &str) -> String {
 attribute_sets = Array[String]([\"",
         sets,
         "\"])\n\n\
-[node name=\"Bag\" type=\"ItemBag\" parent=\"Hero\"]\n",
+[node name=\"Bag\" type=\"ItemBag\" parent=\"Hero\"]\n\n\
+[node name=\"Foe\" type=\"Node\" parent=\".\"]\n\n\
+[node name=\"AbilitySystemComponent\" type=\"AbilitySystemComponent\" parent=\"Foe\"]\n\
+attribute_sets = Array[String]([\"",
+        sets,
+        "\"])\n",
     ]
     .concat()
 }

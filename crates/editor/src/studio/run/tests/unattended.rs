@@ -354,7 +354,10 @@ fn a_run_answers_what_it_is_asked_to_watch() -> Result<(), Box<dyn Error>> {
     let (_scratch, workspace, _) = made(&[PROJECT, VIEW].concat(), WATCHED)?;
     let params = concat!(
         r#"{"seconds":3,"headless":true,"watch":[{"at":1000,"controls":true,"#,
-        r#""players":["Walker","Seen/Machine","Nobody"]}]}"#,
+        r#""players":["Walker","Seen/Machine","Nobody"],"#,
+        r#""calls":[{"node":"Walker","method":"get_name"},"#,
+        r#"{"node":"Walker","method":"has_animation","args":"[\"walk\"]"},"#,
+        r#"{"node":"Walker","method":"nothing_of_the_kind"}]}]}"#,
     );
     let ran = asked(&workspace, "run_game", params)?;
     let said = ran.write().ok_or("not written")?;
@@ -379,6 +382,13 @@ fn a_run_answers_what_it_is_asked_to_watch() -> Result<(), Box<dyn Error>> {
     assert!(machine.contains(r#""state":"idle""#), "{machine}");
     let nobody = held("player", "Nobody")?;
     assert!(nobody.contains(r#""found":false"#), "{nobody}");
+    // What a function gave is the engine's own text of it.
+    let named = held("method", "get_name")?;
+    assert!(named.contains(r#""value":"&\"Walker\"""#), "{named}");
+    let has = held("method", "has_animation")?;
+    assert!(has.contains(r#""value":"true""#), "{has}");
+    let none = held("method", "nothing_of_the_kind")?;
+    assert!(none.contains(r#""found":false"#), "{none}");
     Ok(())
 }
 

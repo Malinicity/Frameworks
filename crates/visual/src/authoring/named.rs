@@ -92,6 +92,19 @@ pub(super) fn follow_cells(
                 };
                 changed.push((port.id, Literal::Text(now.into())));
             }
+            // The fields the author linked to the rows of the renamed table.
+            for link in &structure.row_links {
+                let of = symbols.structure(link.of);
+                let of = of.map(|of| &*of.name);
+                if of.is_none() || of != subject.rows_of() {
+                    continue;
+                }
+                let port = structure.fields.iter().find(|port| port.id == link.field);
+                let held = port.map(|port| port.in_row(&row.value));
+                if let Some(value) = held.and_then(|held| renamed_names(held, old, new)) {
+                    changed.push((link.field, value));
+                }
+            }
             for (field, value) in changed {
                 followed = true;
                 row.set(field, Some(value));
@@ -99,6 +112,44 @@ pub(super) fn follow_cells(
         }
     }
     followed
+}
+
+/// A text, or a list or set of them, with `old` said `new`; none where it does
+/// not say it.
+fn renamed_names(held: &Literal, old: &str, new: &str) -> Option<Literal> {
+    let is_old = |item: &Literal| matches!(item, Literal::Text(text) if **text == *old);
+    let swap = |item: &Literal| {
+        if is_old(item) {
+            Literal::Text(new.into())
+        } else {
+            item.clone()
+        }
+    };
+    match held {
+        item if is_old(item) => Some(swap(item)),
+        Literal::List { of, items } if items.iter().any(is_old) => Some(Literal::List {
+            of: *of,
+            items: items.iter().map(swap).collect(),
+        }),
+        Literal::Set { of, items } if items.iter().any(is_old) => {
+            // A set holds each once, in the order of its texts.
+            let mut items: Vec<Literal> = items.iter().map(swap).collect();
+            items.sort_by(|a, b| said(a).cmp(said(b)));
+            items.dedup();
+            Some(Literal::Set {
+                of: *of,
+                items: items.into(),
+            })
+        }
+        _ => None,
+    }
+}
+
+fn said(held: &Literal) -> &str {
+    match held {
+        Literal::Text(text) => text,
+        _ => "",
+    }
 }
 
 fn follow_port(ports: &mut [Port], was: &str, now: &str) {

@@ -3,17 +3,14 @@
 //! generated from the declarations, so nothing of them is written twice.
 
 use super::names::Names;
-use super::ty;
-use super::words::{HIDDEN, apart, raw, snake};
+use super::words::{HIDDEN, ROWS, apart, raw, snake, variant};
 use super::writer::Writer;
+use super::{linked, ty};
 use crate::ir::{Declared, Program};
 use crate::limits::OUTPUT;
+use crate::links;
 use crate::native::ENGINE;
 use std::collections::BTreeSet;
-
-/// How many rows one function makes: a function that made thousands would
-/// need room on the stack for all of them.
-const TOGETHER: usize = 32;
 
 /// The text of the module, or why a declaration cannot be in it.
 pub(super) fn write(program: &Program) -> Result<String, String> {
@@ -51,7 +48,15 @@ pub(super) fn write(program: &Program) -> Result<String, String> {
             let named = ["field '", &field.name, "' of ", &owner].concat();
             let name = names.field(item.id, field.id);
             admit(&mut fields, name.clone(), (&named, "two fields"))?;
-            let of = ty::declared(&names, &field.ty);
+            // A field that names rows is typed by the variants of their table.
+            let of = match field.rows {
+                None => ty::declared(&names, &field.ty),
+                Some(rows) => {
+                    let table = links::target(program, rows);
+                    let table = table.map_err(|why| [&named, ": ", why].concat())?;
+                    linked::ty(&field.ty, table)
+                }
+            };
             w.line(&["pub ", &name, ": ", &of, ","].concat());
         }
         w.close("}");
@@ -62,7 +67,8 @@ pub(super) fn write(program: &Program) -> Result<String, String> {
         let owner = ["table '", &table.name, "'"].concat();
         let module = apart(snake(&table.name), &HIDDEN);
         admit(&mut modules, module.clone(), (&owner, "two tables"))?;
-        rows(&mut w, &names, (&raw(module), table));
+        let variants = variants(&owner, table)?;
+        rows(&mut w, &names, (&raw(module), table), &variants);
     }
     w.head("The data of the documents, by the names their author gave.");
     w.check().map_err(|refusal| refusal.to_string())?;
@@ -82,33 +88,101 @@ fn admit(
     Ok(())
 }
 
-fn rows(w: &mut Writer, names: &Names<'_>, (module, table): (&str, &Declared)) {
+/// The variant of each row of `table`, which no two rows share.
+fn variants(owner: &str, table: &Declared) -> Result<Vec<String>, String> {
+    let mut taken = BTreeSet::new();
+    let mut variants = Vec::with_capacity(table.rows.len());
+    for (name, _) in &table.rows {
+        let variant = variant(name);
+        let named = ["row '", name, "' of ", owner].concat();
+        admit(&mut taken, variant.clone(), (&named, "two rows"))?;
+        variants.push(variant);
+    }
+    Ok(variants)
+}
+
+/// A table as a module: its rows are named by the variants of `Row`, and each is
+/// built the first time it is read and lent from then on.
+fn rows(
+    w: &mut Writer,
+    names: &Names<'_>,
+    (module, table): (&str, &Declared),
+    variants: &[String],
+) {
     let of = names.structure_path(table.of);
+    let lent = ["&'static ", &of].concat();
     let quoted: Vec<String> = table.rows.iter().map(|row| ty::quoted(&row.0)).collect();
+    let paths: Vec<String> = variants
+        .iter()
+        .map(|name| ["Self::", name].concat())
+        .collect();
     w.open(&["pub mod ", module, " {"].concat());
+    w.block("#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]");
+    w.open("pub enum Row {");
+    for variant in variants {
+        w.line(&[variant, ","].concat());
+    }
+    w.close("}");
+    w.line("");
+    w.open("impl Row {");
+    let count = variants.len().to_string();
+    let list = paths.join(", ");
+    w.line(
+        &[
+            "pub const ",
+            ROWS,
+            ": [Self; ",
+            &count,
+            "] = [",
+            &list,
+            "];",
+        ]
+        .concat(),
+    );
+    w.line("");
+    w.open("pub fn name(self) -> &'static str {");
+    w.open("match self {");
+    for (path, name) in paths.iter().zip(&quoted) {
+        w.line(&[path, " => ", name, ","].concat());
+    }
+    w.close("}");
+    w.close("}");
+    w.line("");
+    w.open("pub fn from_name(name: &str) -> Option<Self> {");
+    w.open("match name {");
+    for (path, name) in paths.iter().zip(&quoted) {
+        w.line(&[name, " => Some(", path, "),"].concat());
+    }
+    w.line("_ => None,");
+    w.close("}");
+    w.close("}");
+    w.line("");
+    w.open(&["pub fn get(self) -> ", &lent, " {"].concat());
+    w.open("match self {");
+    for (at, path) in paths.iter().enumerate() {
+        w.line(&[path, " => row_", &at.to_string(), "(),"].concat());
+    }
+    w.close("}");
+    w.close("}");
+    w.close("}");
+    w.line("");
     w.open("pub fn names() -> &'static [&'static str] {");
     w.line(&["&[", &quoted.join(", "), "]"].concat());
     w.close("}");
     w.line("");
-    let parts = 0..table.rows.len().div_ceil(TOGETHER);
-    let parts: Vec<String> = parts
-        .map(|at| ["part_", &at.to_string()].concat())
-        .collect();
-    w.open(&["pub fn row(name: &str) -> Option<", &of, "> {"].concat());
-    let kind = ["&[fn(&str) -> Option<", &of, ">]"].concat();
-    w.line(&["const PARTS: ", &kind, " = &[", &parts.join(", "), "];"].concat());
-    w.line("PARTS.iter().find_map(|part| part(name))");
+    w.open(&["pub fn row(name: &str) -> Option<", &lent, "> {"].concat());
+    w.line("Row::from_name(name).map(Row::get)");
     w.close("}");
-    for (part, held) in parts.iter().zip(table.rows.chunks(TOGETHER)) {
+    // One function for each row, so that none needs room on the stack for all of them.
+    for (at, (_, value)) in table.rows.iter().enumerate() {
+        let value = ty::constant(names, value);
         w.line("");
-        w.open(&["fn ", part, "(name: &str) -> Option<", &of, "> {"].concat());
-        w.open("Some(match name {");
-        for (name, value) in held {
-            let value = ty::constant(names, value);
-            w.line(&[&ty::quoted(name), " => ", &value, ","].concat());
-        }
-        w.line("_ => return None,");
-        w.close("})");
+        w.open(&["fn row_", &at.to_string(), "() -> ", &lent, " {"].concat());
+        w.open("std::thread_local! {");
+        let built = ["Box::leak(Box::new(", &value, "))"].concat();
+        w.line(&["static ROW: ", &lent, " = ", &built, ";"].concat());
+        w.close("}");
+        w.line("ROW.with(|row| *row)");
         w.close("}");
     }
     w.close("}");

@@ -2,7 +2,7 @@
 //! narrow as a node.
 
 use crate::support::{Fixture, Made, Outcome, field};
-use visual::authoring::{PortDraft, Refactor};
+use visual::authoring::{CaseDraft, PortDraft, Refactor};
 use visual::document::{decode, encode};
 use visual::graph::{DataType, Edit, Endpoint, Kind, Literal, Pin};
 use visual::semantic::MAX_FIELDS;
@@ -75,6 +75,35 @@ fn a_structure_past_256_fields_is_refused_and_says_so() -> Outcome {
     let said = ["at most ", &MAX_FIELDS.to_string(), " fields"].concat();
     assert_eq!(MAX_FIELDS, 256);
     assert!(message.contains(&said), "{message}");
+    Ok(())
+}
+
+/// A case for every value a byte can number, as a game's enemy moves or card keywords may
+/// need, and no more.
+#[test]
+fn an_enumeration_of_256_cases_is_switched_on_and_read_back() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let kind = fixture.declare(&Refactor::CreateEnumeration)?;
+    let cases = |count: usize| {
+        let named = |index: usize| CaseDraft {
+            id: None,
+            name: ["Case", &index.to_string()].concat(),
+        };
+        Refactor::SetCases {
+            id: kind,
+            cases: (0..count).map(named).collect(),
+        }
+    };
+    let over = refused(&fixture, &cases(257))?;
+    assert!(over.contains("at most 256 cases"), "{over}");
+    fixture.plan_commit(&cases(256))?;
+    fixture.place(Kind::Switch(kind))?;
+    let text = encode(&fixture.snapshot()?).map_err(|error| error.problem.message())?;
+    let data = decode(&text).map_err(|error| error.problem.message())?;
+    let again = encode(&data).map_err(|error| error.problem.message())?;
+    assert_eq!(again, text);
+    // More than 64 cases say so to a reader that cannot hold them.
+    assert_eq!(data.schema(), 29);
     Ok(())
 }
 

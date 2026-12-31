@@ -31,6 +31,7 @@ mod ir;
 mod items;
 mod limits;
 mod link;
+mod links;
 mod live;
 mod lower;
 mod native;
@@ -117,6 +118,7 @@ pub fn compile(input: &Input<'_>) -> Result<Generated, Refusals> {
                 ability_rules::check(input, &program, &mut found)?;
                 let named = ability_names::resolve(input, &program, &mut found);
                 program.calculations = calculations::resolve(input, &program, &mut found)?;
+                links::check(&program, &mut found);
                 found.finish()?;
                 verify::program(&program)?;
                 // What was verified names its rows; what is written counts them.

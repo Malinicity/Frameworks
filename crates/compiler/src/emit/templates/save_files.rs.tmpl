@@ -334,16 +334,34 @@ pub(super) fn restored(
     slot: Option<&Slot>,
     most: u64,
 ) -> io::Result<Option<(Vec<u8>, bool)>> {
-    let ours = |bytes| (bytes, false);
+    // A save that is there reads as ever, whatever else was written, unless its
+    // removal was begun.
+    if !removing(slot)?
+        && let Some(bytes) = bounded(target, most)?
+    {
+        return Ok(Some((bytes, false)));
+    }
+    replaced(target, slot, most)
+}
+
+/// A save whose removal was begun is not there, whatever is left of it.
+fn removing(slot: Option<&Slot>) -> io::Result<bool> {
     let begun = slot.map(save_intent::read).transpose()?.flatten();
-    // A save whose removal was begun is not there, whatever is left of it.
-    if begun == Some(Intent::Delete) {
+    Ok(begun == Some(Intent::Delete))
+}
+
+/// The copy the last save replaced, or the one a save was before it went: none
+/// where none is kept. Read without changing the player's files.
+pub(super) fn replaced(
+    target: &Path,
+    slot: Option<&Slot>,
+    most: u64,
+) -> io::Result<Option<(Vec<u8>, bool)>> {
+    let ours = |bytes| (bytes, false);
+    if removing(slot)? {
         return Ok(None);
     }
-    // A save that is there reads as ever, whatever else was written.
-    if let Some(bytes) = bounded(target, most)? {
-        return Ok(Some(ours(bytes)));
-    }
+    let begun = slot.map(save_intent::read).transpose()?.flatten();
     if let Some(slot) = slot {
         if begun == Some(Intent::Unknown) {
             return Err(save_intent::unknown());

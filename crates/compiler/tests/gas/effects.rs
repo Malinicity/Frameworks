@@ -16,6 +16,8 @@ struct Game<'a> {
     cues: &'a [(&'a str, &'a str)],
     /// The `Tags` of the ability `Jab`.
     jab: &'a str,
+    /// Its `ActivationRequired` and `ActivationBlocked`.
+    gates: (&'a str, &'a str),
 }
 
 /// Two rows may say the same thing, so each has a name of its own.
@@ -113,10 +115,17 @@ fn symbols(game: &Game<'_>) -> Symbols {
             ("CooldownTag", text("")),
             ("Cue", text("")),
             ("Tags", text("")),
+            ("ActivationRequired", text("")),
+            ("ActivationBlocked", text("")),
         ],
         &[(
             "Jab",
-            vec![("Effect", text("Hit")), ("Tags", text(game.jab))],
+            vec![
+                ("Effect", text("Hit")),
+                ("Tags", text(game.jab)),
+                ("ActivationRequired", text(game.gates.0)),
+                ("ActivationBlocked", text(game.gates.1)),
+            ],
         )],
     );
     let tags = game.tags.iter().map(|row| vec![row.0, row.1, row.2]);
@@ -493,4 +502,26 @@ fn an_ability_carries_the_tags_of_its_column() -> Result<(), Box<dyn std::error:
         },
         &["made.ability_tags = vec![table.find(\"State.Guard\")?];"],
     )
+}
+
+/// An ability activates only where its owner has every required tag and none of
+/// the blocking ones.
+#[test]
+fn an_ability_is_gated_by_the_tags_of_its_columns() -> Result<(), Box<dyn std::error::Error>> {
+    holds(
+        &Game {
+            gates: ("State.Guard", "State.Guard"),
+            ..Game::default()
+        },
+        &[
+            "made.activation_required = gas_core::tags::TagQuery::new(gas_core::tags::TagQueryExpression { operator: gas_core::tags::Operator::AllOf, tags: vec![table.find(\"State.Guard\")?], expressions: Vec::new() });",
+            "made.activation_blocked = gas_core::tags::TagQuery::new(gas_core::tags::TagQueryExpression { operator: gas_core::tags::Operator::AnyOf, tags: vec![table.find(\"State.Guard\")?], expressions: Vec::new() });",
+        ],
+    )?;
+    let got = compiler::content(&symbols(&Game {
+        gates: ("State.Nowhere", ""),
+        ..Game::default()
+    }));
+    assert!(matches!(got, Err(said) if said.contains("table of tags")));
+    Ok(())
 }

@@ -366,14 +366,17 @@ fn warn(parts: &[&str]) {
     godot::global::push_warning(&[GString::from(&text).to_variant()]);
 }
 
-/// The bytes a file is restored from. Nothing is written to find them.
-fn found(steps: &[&str], file: &str) -> io::Result<Option<Vec<u8>>> {
+/// The bytes a file is restored from, or with `previous` those the last save of it
+/// replaced. Nothing is written to find them.
+fn found(steps: &[&str], file: &str, previous: bool) -> io::Result<Option<Vec<u8>>> {
     let located = save_files::located(&root(), steps, false)?;
     let Some((parent, target)) = located else {
         return Ok(None);
     };
     let slot: Option<Slot> = save_files::slot(&parent, &target, false)?;
-    let found = save_files::restored(&target, slot.as_ref(), MOST)?;
+    use save_files::{replaced, restored};
+    let read = if previous { replaced } else { restored };
+    let found = read(&target, slot.as_ref(), MOST)?;
     if found.as_ref().is_some_and(|held| held.1) {
         warn(&[file, " is read from ", file, ".bak; save it again"]);
     }
@@ -424,9 +427,13 @@ fn understood<T: Record>(bytes: &[u8]) -> Read<(T, i64)> {
 /// Whether the value was read, whether there is no file, whether the file is
 /// damaged, the value and the version that wrote it. A file that went while it
 /// was replaced is the one it was before; one that cannot be read is damaged.
-pub fn restore<T: Record>(file: &str, site: u32) -> Outcome<(bool, bool, bool, T, i64)> {
+pub fn restore<T: Record>(
+    file: &str,
+    previous: &bool,
+    site: u32,
+) -> Outcome<(bool, bool, bool, T, i64)> {
     let steps = placed(file, site)?;
-    let read = match found(&steps, file) {
+    let read = match found(&steps, file, *previous) {
         Ok(None) => return Ok((false, true, false, T::start(), 0)),
         Ok(Some(bytes)) => understood::<T>(&bytes),
         Err(error) if error.kind() == io::ErrorKind::InvalidInput => return Err(outside(site)),

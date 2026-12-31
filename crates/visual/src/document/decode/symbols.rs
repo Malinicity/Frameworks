@@ -11,8 +11,8 @@ use crate::document::GraphId;
 use crate::graph::SymbolId;
 use crate::semantic::{
     Access, Carries, Case, Dispatch, Enumeration, Function, Import, MAX_CASES, MAX_DOMAIN,
-    MAX_FIELDS, MAX_PARAMETERS, MAX_PORTS, MAX_SYMBOLS, Macro, Port, Purity, Receiver, Scope,
-    Signal, Source, Structure, Symbols, Tunnel, Variable, Visibility,
+    MAX_FIELDS, MAX_PARAMETERS, MAX_PORTS, MAX_SYMBOLS, Macro, Port, Purity, Receiver, RowLink,
+    Scope, Signal, Source, Structure, Symbols, Tunnel, Variable, Visibility,
 };
 
 const VERSION: &str = "version=";
@@ -233,6 +233,7 @@ fn structure(
         name: head.text()?.into_boxed_str(),
         version: version(&mut head)?,
         fields: Vec::new(),
+        row_links: Vec::new(),
         source: source(&mut head, dialect)?,
     };
     head.finish()?;
@@ -244,6 +245,14 @@ fn structure(
                 reserve(&mut structure.fields, line.number())?;
                 let field = port_in(line, dialect, &mut structure.source)?;
                 structure.fields.push(field);
+            }
+            "rows" if dialect.links_rows() => {
+                admit(&line, structure.row_links.len(), MAX_FIELDS)?;
+                reserve(&mut structure.row_links, line.number())?;
+                let field = identity(&mut line)?;
+                let of = identity(&mut line)?;
+                line.finish()?;
+                structure.row_links.push(RowLink { field, of });
             }
             "end" => {
                 line.keyword("struct")?;

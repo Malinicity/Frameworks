@@ -155,7 +155,9 @@ A restore resolves and checks the whole record and builds what it needs before i
 ## Random stream
 
 `values::RandomStream` is a `RandomSource` whose whole position is one `u64` (SplitMix64, from
-`snapshot::splitmix`; draws from 0 up to 1): `new(seed)`, `state()`, `set_state(state)`. `World::random_stream()` gives the one
+`snapshot::splitmix`; draws from 0 up to 1): `new(seed)`, `state()`, `set_state(state)`, and
+`randi_range(from, to)` for a whole number with both ends, without bias. A game may hold several,
+one per sequence that must not move with another, and keeps their states. `World::random_stream()` gives the one
 the world rolls on, or `None` for a source that keeps no state (`RandomSource::stream`). It belongs
 to the world, not to an entity, so `World::save` leaves it out: a game keeps `state()` in its own
 save and sets it after the entities are restored. The same state and the same calls in the same
@@ -181,6 +183,7 @@ passes time and nonces.
 | `execute_gameplay_cue_with(tag, location, normal, instigator, magnitude)` | A one-shot cue told where, the way the surface faces, who caused it and how much (`CueArgs`). `location`, `normal` and `instigator` may be null. Peers need the same build. |
 | `save_state()` / `load_state(record)` | The record of "Save and load" as a `PackedByteArray`, from a graph or from code. An `ItemBag` on the same node is left out of it (`AbilitySystemComponent::brought_by`), so save `ItemBag.save_bytes()` beside it and load the state first. |
 | `get_random_state()` / `set_random_state(state)` | The state of the world's "Random stream", one for the whole game whichever component is asked. False, or 0, and reported when it cannot be reached. |
+| `randi_range(from, to)` | A whole number from `from` to `to`, both ends, drawn from that stream; `from`, and reported, when it cannot be reached. |
 | `bind_cue`, `bind_handler`, `CueNotify`, `CueEffectSet` | Cue presentation: scenes, sounds, camera shake and haptic requests, pooling. The `sounds` of a `CueEffectSet` play on the audio bus its `bus` property names; empty is `Master`. `volume_db`, `pitch_scale` and `attenuation_model` set how loud, how high and how they fade. Its `max_distance` limits how far they carry from a 3D target; 0 sets no limit. |
 | targeting, tasks, animation | `TargetingService`-style requests and reticles; `MoveTo`, `SpawnActor`, `PlayAnimation` and the other engine waits. |
 | `open_net`, `bind_net`, `with_net`, `recent_net_traffic` | A `SceneMultiplayer` carries one `Session`; `bind_net` makes a component a net entity. |

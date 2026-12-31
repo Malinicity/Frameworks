@@ -53,6 +53,25 @@ impl RandomStream {
     pub const fn set_state(&mut self, state: u64) {
         self.state = state;
     }
+
+    /// A whole number between `from` and `to`, both included and in either order,
+    /// every one equally likely; as the engine's `randi_range`.
+    pub fn randi_range(&mut self, from: i64, to: i64) -> i64 {
+        let (low, high) = (from.min(to), from.max(to));
+        // How many numbers that is; 0 when it is every one of them.
+        let span = high.wrapping_sub(low).cast_unsigned().wrapping_add(1);
+        if span == 0 {
+            return splitmix::next(&mut self.state).cast_signed();
+        }
+        // The first draws of the last round would favour the low numbers: drawn again.
+        let skipped = span.wrapping_neg() % span;
+        loop {
+            let drawn = splitmix::next(&mut self.state);
+            if drawn >= skipped {
+                return low.wrapping_add_unsigned(drawn % span);
+            }
+        }
+    }
 }
 
 impl RandomSource for RandomStream {

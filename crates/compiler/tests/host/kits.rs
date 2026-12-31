@@ -133,6 +133,20 @@ fn a_kit_consumes_by_an_ability() -> Outcome {
     Ok(())
 }
 
+/// One that acts on the target of its event is thrown by `consume_item_about`.
+#[test]
+fn a_kit_consumes_an_ability_that_acts_on_another() -> Outcome {
+    let source = written(&kitted(&[(
+        "a",
+        vec![("Item", text("potion")), ("ConsumeAbility", text("Strike"))],
+    )]))?;
+    assert!(
+        source.contains("library.find_ability(\"Strike\")"),
+        "{source}"
+    );
+    Ok(())
+}
+
 #[test]
 fn a_kit_that_cannot_consume_what_it_names_is_refused() {
     let both = vec![
@@ -141,8 +155,6 @@ fn a_kit_that_cannot_consume_what_it_names_is_refused() {
         ("ConsumeAbility", text("Recall")),
     ];
     refused(&[("a", both)], "not both");
-    let aimed = vec![("Item", text("potion")), ("ConsumeAbility", text("Strike"))];
-    refused(&[("a", aimed)], "Target is 0");
     // The grant would start it, and then the item would: paid twice, or refused with the
     // effect already applied.
     let eager = vec![("Item", text("potion")), ("ConsumeAbility", text("Aura"))];

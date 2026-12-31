@@ -140,6 +140,9 @@ and a later edit refers to that as "@name":
                               each {symbol to keep one, name, type, value,
                               execution}. Parameters, results, fields, cases
                               and tunnels
+  set_row_link                symbol (a structure), field (one of its texts, or
+                              lists or sets of texts), rows (the structure whose
+                              table's rows it names, or null)
   implement                   symbol, interface; has false takes it away
   set_override                symbol, target or null
   set_start                   symbol (a class), member, value or null

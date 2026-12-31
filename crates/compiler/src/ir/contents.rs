@@ -2,7 +2,7 @@
 //! machines of animations.
 
 use super::{Const, Qual, SignalId};
-use crate::origin::SiteId;
+use crate::origin::{Origin, SiteId};
 
 /// A table that some node reads.
 #[derive(Clone, Debug, PartialEq)]
@@ -22,6 +22,8 @@ pub struct Declared {
     pub name: String,
     pub of: Qual,
     pub rows: Vec<(String, Const)>,
+    /// Where the table is declared.
+    pub origin: Origin,
 }
 
 /// A timeline that each object of a class has.

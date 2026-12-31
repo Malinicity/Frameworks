@@ -2,7 +2,6 @@
 
 use super::{AttributeError, Attributes, WriteJournal};
 use crate::identity::AttributeId;
-use crate::values::is_equal_approx;
 
 /// A base value on its way in, tied to the value it was read from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -102,8 +101,9 @@ impl Attributes {
         }
         let mut made = Mutation::unchanged(write.id, slot.base, slot.current);
         made.requested_base = write.requested;
-        made.was_clamped = !is_equal_approx(write.committed, write.requested);
-        if !is_equal_approx(write.committed, slot.base) {
+        made.was_clamped = write.committed != write.requested;
+        // Exact: a change of one is a change however large the value.
+        if write.committed != slot.base {
             slot.write_base(write.committed);
             made.new_base = write.committed;
             made.base_changed = true;
@@ -169,7 +169,7 @@ impl Attributes {
         let slot = *self.slots.get(index).ok_or(AttributeError::NotFound)?;
         let value = self.evaluate_over(index, slot.base, &[], None)?.value;
         let mut made = Mutation::unchanged(slot.id, slot.base, slot.current);
-        if !slot.replicated && !is_equal_approx(value, slot.current) {
+        if !slot.replicated && value != slot.current {
             if let Some(held) = self.slots.get_mut(index) {
                 held.write_current(value);
             }
@@ -273,7 +273,7 @@ impl Attributes {
         }
         made.old_current = before;
         made.new_current = slot.current;
-        made.current_changed = !is_equal_approx(before, slot.current);
+        made.current_changed = before != slot.current;
         Ok(made)
     }
 

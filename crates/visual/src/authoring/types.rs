@@ -4,8 +4,8 @@ use super::plan::{CaseDraft, Draft, PortDraft};
 use super::{Authoring, Renaming, StructureError};
 use crate::graph::{GraphError, SymbolId};
 use crate::semantic::{
-    Enumeration, Port, Signal, Source, Structure, SymbolError, Visibility, carried, signal_name,
-    valid_identifier,
+    Enumeration, Port, RowLink, Signal, Source, Structure, SymbolError, Visibility, carried,
+    signal_name, valid_identifier,
 };
 
 /// The ports an editor proposes, keeping the identity of those it continues
@@ -59,6 +59,7 @@ impl Authoring {
             name: self.free_symbol_name("Structure"),
             version: 1,
             fields: Vec::new(),
+            row_links: Vec::new(),
             source: Source::Here,
         });
         draft.outcome.symbol = Some(id);
@@ -128,6 +129,49 @@ impl Authoring {
                     structure.version = next.ok_or(GraphError::Exhausted)?;
                 }
                 structure.fields = fields;
+                // A link goes with its field, and with the field's type.
+                let fields = &structure.fields;
+                structure.row_links.retain(|link| {
+                    let field = fields.iter().find(|port| port.id == link.field);
+                    field.is_some_and(|port| Structure::links(port.ty()))
+                });
+                break;
+            }
+        }
+        draft.outcome.symbol = Some(id);
+        Ok(draft)
+    }
+
+    /// Say whose rows the field `field` of the structure `id` names, or none.
+    pub(super) fn set_row_link(
+        &self,
+        id: SymbolId,
+        field: SymbolId,
+        of: Option<SymbolId>,
+    ) -> Result<Draft, StructureError> {
+        let current = self
+            .symbols
+            .structure(id)
+            .ok_or(StructureError::MissingSymbol)?;
+        self.own(id)?;
+        let port = current.fields.iter().find(|port| port.id == field);
+        let port = port.ok_or(StructureError::MissingSymbol)?;
+        if of.is_some() && !Structure::links(port.ty()) {
+            return Err(SymbolError::RowLink.into());
+        }
+        if of.is_some_and(|of| self.symbols.structure(of).is_none()) {
+            return Err(StructureError::MissingSymbol);
+        }
+        if current.linked(field) == of {
+            return Err(unchanged());
+        }
+        let mut draft = self.draft();
+        for structure in &mut draft.symbols.structures {
+            if structure.id == id {
+                structure.row_links.retain(|link| link.field != field);
+                let added = of.map(|of| RowLink { field, of });
+                structure.row_links.extend(added);
+                structure.row_links.sort_unstable_by_key(|link| link.field);
                 break;
             }
         }

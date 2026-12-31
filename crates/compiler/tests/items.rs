@@ -32,6 +32,7 @@ fn structure(name: &str) -> Structure {
             .zip(FIELDS)
             .map(|(at, name)| port(at, name))
             .collect(),
+        row_links: Vec::new(),
         source: Source::Here,
     }
 }

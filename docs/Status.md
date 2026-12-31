@@ -1,6 +1,6 @@
 # Status
 
-What Frameworks does today and what it does not do yet, as of 2026-12-31. Version 1.0.2. `cargo xtask installer` builds the Windows installer.
+What Frameworks does today and what it does not do yet, as of 2026-12-31. Version 1.0.3. `cargo xtask installer` builds the Windows installer.
 
 ## Platforms
 
@@ -51,10 +51,9 @@ These are limits of the product and its scope.
 - An ability graph reaches no engine object, signal, timeline or remote call: it sends a gameplay event for the actor's graph to answer, or the ability is written in Rust.
 - The engine carries at most 14 inputs into a function: one with more is called by graphs and Rust only.
 - The random numbers of graphs and of the engine (`randf`, `shuffle`, `RandomNumberGenerator`) are not part of the saved stream of the rules.
-- A damaged save answers `Damaged`; nothing falls back to the file it replaced.
-- Attribute writes other than `ItemBag.trade` compare as the engine compares floats, and drop a change of 1 on a base value of 100,000 or more.
+- A damaged save answers `Damaged`; the file it replaced is read only when a `Load` asks for it with `Previous`.
 - World and sound cores do not exist. Parity with a 3D game is not shown.
-- An authored state holds only effects that are infinite, have no period and change nothing. No exported game running a state tree, and no hand trial of saving and restoring one, is recorded.
+- An authored state holds only effects that are infinite, have no period and change nothing. An automated test (`builder`, `combined`) runs state trees, saving and restoring one, in an exported debug and release game; no hand trial is recorded.
 - Trials on screen are few: the debugger's views, the widget designer, the scene panel, state machines, editor tools (in their former window), a breakpoint condition and two games at once were each tried once, on one machine. Other behavior is covered by automated tests only.
 - `editor mcp` has been driven by hand over its protocol; no third-party MCP client has been connected to it.
 - A value cannot be changed from the debugger. Conditions read flags and numbers only. Allocations made by the engine are not measured, and a game on another machine cannot be followed. When execution arrives faster than the editor can be told, the panel says how many arrivals were not shown.

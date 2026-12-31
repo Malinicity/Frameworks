@@ -19,6 +19,7 @@ fn ranged(mut symbols: Symbols) -> Result<Symbols, &'static str> {
             name: "radius".into(),
             default: Literal::Float(radius),
         }],
+        row_links: Vec::new(),
         source: Source::Here,
     });
     symbols.contents.push(Content {

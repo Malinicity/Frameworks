@@ -103,7 +103,8 @@ pub(super) fn scene(project: &Path, asked: Option<String>) -> Result<Option<Stri
 /// Add to `steps` what `watch` asks to see, and when.
 fn watch(held: Vec<Json>, steps: &mut Vec<(u64, String)>) -> Result<(), Refusal> {
     const SHAPE: &str = "at most 64 of {at, controls?: true, players?: [node name or \
-        path]}, each with one of the two, at in milliseconds";
+        path], calls?: [{node, method, args?: the engine's text of an Array}]}, each \
+        with one of the three, at in milliseconds";
     if held.len() > STEPS {
         return Err(wrong("watch", SHAPE));
     }
@@ -111,14 +112,15 @@ fn watch(held: Vec<Json>, steps: &mut Vec<(u64, String)>) -> Result<(), Refusal>
         let mut params = Params::within("watch", entry)?;
         let at: u32 = params.number("at")?;
         let controls = params.flag("controls")? == Some(true);
-        let players = match params.take("players") {
-            None => Vec::new(),
-            Some(Json::List(held)) => held,
-            Some(_) => return Err(wrong("watch", SHAPE)),
+        let mut list = |name: &str| match params.take(name) {
+            None => Ok(Vec::new()),
+            Some(Json::List(held)) => Ok(held),
+            Some(_) => Err(wrong("watch", SHAPE)),
         };
+        let (players, calls) = (list("players")?, list("calls")?);
         params.end()?;
-        let nothing = !controls && players.is_empty();
-        if at > 600_000 || nothing || players.len() > STEPS {
+        let nothing = !controls && players.is_empty() && calls.is_empty();
+        if at > 600_000 || nothing || players.len() > STEPS || calls.len() > STEPS {
             return Err(wrong("watch", SHAPE));
         }
         let at = u64::from(at);
@@ -133,8 +135,30 @@ fn watch(held: Vec<Json>, steps: &mut Vec<(u64, String)>) -> Result<(), Refusal>
             let named = named.ok_or_else(|| wrong("watch", SHAPE))?;
             steps.push((at, ["player:", named].concat()));
         }
+        for call in calls {
+            let mut params = Params::within("calls", call)?;
+            let (node, method) = (params.text("node")?, params.text("method")?);
+            let args = match params.optional_text("args")? {
+                Some(held) => held,
+                None => String::from("[]"),
+            };
+            params.end()?;
+            if node.is_empty() || method.is_empty() {
+                return Err(wrong("watch", SHAPE));
+            }
+            let [node, method, args] = [node, method, args].map(|held| escaped(&held));
+            steps.push((at, ["call:", &node, ":", &method, ":", &args].concat()));
+        }
     }
     Ok(())
+}
+
+/// Both marks part the steps of the argument, so they and `%` are written as
+/// the game reads them back.
+fn escaped(said: &str) -> String {
+    said.replace('%', "%25")
+        .replace(':', "%3A")
+        .replace(';', "%3B")
 }
 
 /// The argument that says `input`, `watch` and `images`, or none without steps.

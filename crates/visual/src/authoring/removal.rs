@@ -63,6 +63,10 @@ impl Authoring {
         let symbols = &self.symbols;
         if symbols.structure(id).is_some() {
             draft.symbols.structures.retain(|item| item.id != id);
+            // A field names the rows of a structure only while it is there.
+            for item in &mut draft.symbols.structures {
+                item.row_links.retain(|link| link.of != id);
+            }
         } else if symbols.enumeration(id).is_some() {
             draft.symbols.enumerations.retain(|item| item.id != id);
         } else if symbols.signal(id).is_some() {
@@ -163,6 +167,11 @@ impl Authoring {
             for field in &mut copy.fields {
                 field.default = field.default.renamed(&|symbol| remap(&renamed, symbol));
             }
+            for link in &mut copy.row_links {
+                link.field = remap(&renamed, link.field);
+                link.of = remap(&renamed, link.of);
+            }
+            copy.row_links.sort_unstable_by_key(|link| link.field);
             let new = copy.id;
             draft.symbols.structures.push(copy);
             new

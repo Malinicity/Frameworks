@@ -3,7 +3,6 @@
 
 use super::{AttributeError, Attributes, BaseWrite, Mutation};
 use crate::identity::AttributeId;
-use crate::values::is_equal_approx;
 
 /// One attribute of the plan.
 #[derive(Clone, Copy, Debug)]
@@ -20,7 +19,7 @@ pub(super) struct Row {
 
 impl Row {
     fn base_moved(&self) -> bool {
-        !is_equal_approx(self.base, self.old_base)
+        self.base != self.old_base
     }
 
     fn requested(&self) -> f64 {
@@ -161,7 +160,7 @@ impl Attributes {
             };
             if slot.replicated {
                 row.current = row.old_current;
-            } else if !is_equal_approx(row.old_current, row.current) {
+            } else if row.old_current != row.current {
                 slot.write_current(row.current);
             }
         }
@@ -170,7 +169,7 @@ impl Attributes {
                 continue;
             };
             let base_changed = !provisional && row.base_moved();
-            let current_changed = !is_equal_approx(row.old_current, row.current);
+            let current_changed = row.old_current != row.current;
             if !base_changed && !current_changed {
                 continue;
             }
@@ -180,7 +179,7 @@ impl Attributes {
             made.new_current = row.current;
             made.base_changed = base_changed;
             made.current_changed = current_changed;
-            made.was_clamped = !is_equal_approx(made.requested_base, row.base);
+            made.was_clamped = made.requested_base != row.base;
             report(id, Ok(made));
         }
         Ok(())

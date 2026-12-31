@@ -246,6 +246,40 @@ fn one_control_is_added_changed_moved_and_removed_by_its_path_and_taken_back() -
 }
 
 #[test]
+fn a_field_names_the_rows_of_a_table_and_its_records_keep_it() -> Outcome {
+    let (desk, role, _) = roles()?;
+    let made = desk.edited(
+        r#"{"op":"add_symbol","sort":"structure","name":"Squad","as":"squad"},
+        {"op":"set_signature","symbol":"@squad","inputs":[{"name":"Lead","type":"string"}]}"#,
+    )?;
+    let squad = created(&made, "squad")?;
+    let lead = (squad.parse::<u32>()? + 1).to_string();
+    let link = [r#""field":"#, &lead, r#","rows":"#, &role].concat();
+    // A link is a record of a newer format.
+    let link = edit("set_row_link", &squad, &link);
+    let answer = desk.said(r#","upgrade":true"#, &link)?;
+    assert!(answer.get("refusal").is_none(), "{:?}", answer.write());
+    let record = ["rows ", &lead, " ", &role].concat();
+    let linked = desk.records(&squad)?;
+    assert!(linked.lines().any(|line| line == record), "{linked}");
+    // Records state the links: without the record the field names nothing.
+    let put = |records: &str| -> Outcome {
+        let lines = records.lines().map(|line| Json::Text(line.into()));
+        let lines = Json::List(lines.collect()).write().ok_or("not written")?;
+        let more = [r#""records":"#, &lines].concat();
+        let answer = desk.said(r#","upgrade":true"#, &edit("set_content", &squad, &more))?;
+        assert!(answer.get("refusal").is_none(), "{:?}", answer.write());
+        Ok(())
+    };
+    let free: Vec<&str> = linked.lines().filter(|line| *line != record).collect();
+    put(&free.join("\n"))?;
+    assert_eq!(desk.records(&squad)?, free.join("\n"));
+    put(&linked)?;
+    assert_eq!(desk.records(&squad)?, linked);
+    Ok(())
+}
+
+#[test]
 fn a_field_named_again_keeps_what_the_rows_hold_of_it() -> Outcome {
     let (desk, role, roles) = roles()?;
     let kept = |desk: &Desk| -> Outcome {

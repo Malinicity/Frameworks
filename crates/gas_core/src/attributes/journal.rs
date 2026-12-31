@@ -2,7 +2,6 @@
 
 use super::{AttributeError, Attributes, BaseWrite, Mutation};
 use crate::identity::AttributeId;
-use crate::values::is_equal_approx;
 
 /// An attribute as it was before a write.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,8 +57,7 @@ impl Attributes {
     fn restored(&self, receipt: &Receipt) -> bool {
         self.holds(receipt)
             && self.slot(receipt.id).is_some_and(|slot| {
-                is_equal_approx(slot.base, receipt.base_before)
-                    && is_equal_approx(slot.current, receipt.current_before)
+                slot.base == receipt.base_before && slot.current == receipt.current_before
             })
     }
 
@@ -70,10 +68,8 @@ impl Attributes {
         expected: f64,
         report: impl FnMut(AttributeId, Result<Mutation, AttributeError>),
     ) -> bool {
-        let as_expected = self.holds(receipt)
-            && self
-                .base(receipt.id)
-                .is_some_and(|base| is_equal_approx(base, expected));
+        let as_expected =
+            self.holds(receipt) && self.base(receipt.id).is_some_and(|base| base == expected);
         if !as_expected {
             return false;
         }
@@ -222,7 +218,7 @@ impl WriteJournal {
                     owns(entry, held)
                         && held
                             .base(entry.before.id)
-                            .is_some_and(|base| is_equal_approx(base, entry.before.base_before))
+                            .is_some_and(|base| base == entry.before.base_before)
                 })
     }
 

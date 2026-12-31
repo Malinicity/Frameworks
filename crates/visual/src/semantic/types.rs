@@ -2,10 +2,10 @@
 
 use super::{ClassSort, Origin, Port, Source, Taken, Visibility};
 use crate::document::{DocumentId, GraphId};
-use crate::graph::{Literal, SymbolId};
+use crate::graph::{DataType, Element, Key, Literal, SymbolId};
 
 /// Cases one enumeration may declare.
-pub const MAX_CASES: usize = 64;
+pub const MAX_CASES: usize = 256;
 
 /// Fields one structure may declare, and so the columns of a table. It is not
 /// the limit of a signature ([`crate::graph::MAX_PORTS`]): a signature is read
@@ -23,7 +23,34 @@ pub struct Structure {
     /// version is told from another.
     pub version: u32,
     pub fields: Vec<Port>,
+    /// The fields that name a row of the table of another structure, in the order
+    /// of their identities.
+    pub row_links: Vec<RowLink>,
     pub source: Source,
+}
+
+/// A field of texts, or of one, whose values name rows of the table of the
+/// structure `of`. An empty text names none.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RowLink {
+    pub field: SymbolId,
+    pub of: SymbolId,
+}
+
+impl Structure {
+    /// The structure whose rows the field `field` names.
+    pub fn linked(&self, field: SymbolId) -> Option<SymbolId> {
+        let found = self.row_links.iter().find(|link| link.field == field);
+        found.map(|link| link.of)
+    }
+
+    /// Whether a field of this type can name rows.
+    pub const fn links(ty: DataType) -> bool {
+        matches!(
+            ty,
+            DataType::Text | DataType::List(Element::Text) | DataType::Set(Key::Text)
+        )
+    }
 }
 
 /// One case of an enumeration. The discriminant is assigned once and never

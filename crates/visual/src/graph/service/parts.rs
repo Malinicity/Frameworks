@@ -130,7 +130,8 @@ impl Service {
             Self::ShowValue => &[("Control", Carried::Object), ("Value", Carried::Float)],
             Self::ShowText => &[("Control", Carried::Object), ("Text", Carried::Text)],
             Self::Save => &[("Value", Carried::Record), ("File", Carried::Text)],
-            Self::Restore | Self::Delete => &[("File", Carried::Text)],
+            Self::Restore => &[("File", Carried::Text), ("Previous", Carried::Boolean)],
+            Self::Delete => &[("File", Carried::Text)],
             Self::Host(Link::Direct) => {
                 &[("Port", Carried::Integer), ("Players", Carried::Integer)]
             }

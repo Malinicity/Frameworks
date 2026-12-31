@@ -1,0 +1,50 @@
+//! What an unattended run calls in the game, in a Debug build only: a function
+//! of the nodes a watch or a playtest names, and what it gave.
+
+use crate::drive::{fail, named, nodes, quoted, watched};
+use godot::global::{str_to_var, var_to_str};
+use godot::prelude::*;
+
+/// A part of a step as it was before its marks were escaped.
+pub(crate) fn unescaped(said: &str) -> String {
+    said.replace("%3A", ":")
+        .replace("%3B", ";")
+        .replace("%25", "%")
+}
+
+/// What `method` of each node `asked` names gives for `args`, the engine's text
+/// of an Array, written as the engine writes a value.
+pub(crate) fn called(at: u64, asked: &str, method: &str, args: &str) {
+    let Ok(given) = str_to_var(args).try_to::<VarArray>() else {
+        fail(&["[input] the arguments of ", method, " are not an Array: ", args].concat());
+        return;
+    };
+    let given: Vec<Variant> = given.iter_shared().collect();
+    let line = |path: &str, last: (&'static str, String)| {
+        let fields = [
+            ("call", quoted(path)),
+            ("method", quoted(method)),
+            ("args", quoted(args)),
+            last,
+        ];
+        watched(at, &fields);
+    };
+    let mut found = false;
+    for mut node in nodes() {
+        let path = node.get_path().to_string();
+        if !named(&path, asked) || !node.has_method(method) {
+            continue;
+        }
+        found = true;
+        match node.try_call(method, &given) {
+            Ok(value) => line(&path, ("value", quoted(&var_to_str(&value).to_string()))),
+            Err(error) => {
+                let why = [&path, " did not run ", method, ": ", &error.to_string()].concat();
+                fail(&["[input] ", &why].concat());
+            }
+        }
+    }
+    if !found {
+        line(asked, ("found", "false".into()));
+    }
+}

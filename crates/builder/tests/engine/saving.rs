@@ -180,20 +180,22 @@ fn slots(later: bool) -> Made<Desk> {
 
     let way = || port("way", text("none"));
     let gold = || port("gold", Literal::Integer(0));
-    reads(
-        &mut desk,
-        class,
-        "load",
-        (game, bring),
-        vec![way(), gold(), port("name", text(""))],
-        &[0, 1],
-    )?;
+    for (name, previous) in [("load", false), ("previous", true)] {
+        reads(
+            &mut desk,
+            class,
+            name,
+            (game, bring, previous),
+            vec![way(), gold(), port("name", text(""))],
+            &[0, 1],
+        )?;
+    }
     if later {
         reads(
             &mut desk,
             class,
             "added",
-            (game, bring),
+            (game, bring, false),
             vec![way(), gold()],
             &[7],
         )?;
@@ -206,7 +208,7 @@ fn reads(
     desk: &mut Desk,
     class: SymbolId,
     name: &str,
-    (game, bring): (SymbolId, Kind),
+    (game, bring, previous): (SymbolId, Kind, bool),
     gives: Vec<PortDraft>,
     wanted: &[usize],
 ) -> Outcome {
@@ -216,6 +218,9 @@ fn reads(
     let load = desk.put(graph, bring)?;
     let path = desk.pin(graph, body.entry, true, 0)?;
     desk.give(graph, path, load, 0)?;
+    if previous {
+        desk.fixed(graph, Literal::Boolean(true), load, 1)?;
+    }
     desk.chain(graph, &[body.entry, load])?;
     let held = desk.pin(graph, load, true, 0)?;
     let parts = desk.put(graph, Kind::Break(game))?;
@@ -241,6 +246,10 @@ fn reads(
 #[test]
 fn a_saved_game_is_read_whole_or_not_at_all() -> Outcome {
     let first = slots(false)?;
+    // A Load node that says which copy it reads is written as the newest schema.
+    let written = first.fixture.authoring.snapshot();
+    let written = written.map_err(visual::graph::GraphError::message)?;
+    assert_eq!(written.schema(), visual::document::SCHEMA_VERSION);
     let printed = first.play(NAME, "saves_first", &[])?;
     expect(
         &printed,
@@ -249,10 +258,11 @@ fn a_saved_game_is_read_whole_or_not_at_all() -> Outcome {
             "SAVED true [\"loaded\", 12, \"Ana\"]",
             "COPY true true",
             "AGAIN [\"loaded\", 30, \"Bea\"] mine temp",
+            "FALLBACK [\"damaged\", 5, \"\"] [\"loaded\", 12, \"Ana\"] [\"missing\", 5, \"\"]",
             "TORN [\"damaged\", 5, \"\"]",
             "BAD [\"damaged\", 5, \"\"]",
             "EMPTY [\"damaged\", 5, \"\"]",
-            "REPLACED true [\"loaded\", 40, \"Cal\"]",
+            "REPLACED true [\"loaded\", 40, \"Cal\"] [\"loaded\", 12, \"Ana\"]",
             "HALF [\"loaded\", 12, \"Ana\"]",
             "LEGACY [\"loaded\", 12, \"Ana\"] false",
             "REFUSED false",

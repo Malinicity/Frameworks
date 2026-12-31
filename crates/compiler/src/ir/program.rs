@@ -26,6 +26,8 @@ pub struct Field {
     pub id: SymbolId,
     pub name: String,
     pub ty: Ty,
+    /// The structure whose table holds the rows its values name.
+    pub rows: Option<Qual>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

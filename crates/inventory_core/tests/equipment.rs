@@ -7,6 +7,7 @@ use gas_core::attributes::{
 use gas_core::effects::{DurationPolicy, EffectDefinition, Modifier};
 use gas_core::identity::{AttributeId, EntityId};
 use gas_core::magnitudes::{Magnitude, Scalable, SetByCaller};
+use gas_core::signals::EventData;
 use gas_core::tags::{Operator, TagDeclarations, TagId, TagQuery, TagQueryExpression, TagTable};
 use gas_core::values::RandomSource;
 use gas_core::world::{
@@ -457,6 +458,68 @@ fn consume_takes_only_on_acceptance() {
         } = &mut scene;
         assert!(gear.consume(world, inventory, potion, kits).is_err());
         assert_eq!(scene.inventory.count_of(POTION), 2);
+        Some(())
+    });
+}
+
+/// An item thrown at another: its effect lands there, and it stays in the bag when the
+/// target is gone.
+#[test]
+fn an_item_used_about_another_acts_on_it() {
+    check(|| {
+        let mut scene = scene(512)?;
+        let offer = scene.inventory.offer(POTION, 2)?;
+        scene.inventory.add_units(offer).ok()?;
+        let potion = scene.inventory.iter().next()?.0;
+        let flat = Magnitude::Scalable(Scalable::flat(7.0));
+        let consume = Consume::Effect(bonus(STRENGTH, flat));
+        let thrown = Kit {
+            consume: Some(consume),
+            ..scene.kits.get(POTION)?.clone()
+        };
+        scene.kits.set(POTION, thrown);
+        let set = SetDefinition {
+            name: SetId::new(0),
+            attributes: vec![AttributeDeclaration {
+                id: STRENGTH,
+                base: 3.0,
+                meta: false,
+            }],
+            rules: Rc::new(Plain),
+        };
+        let foe = EntitySetup {
+            sets: vec![set.into()],
+            ..EntitySetup::default()
+        };
+        let foe = scene.world.spawn(&foe).ok()?;
+        let mut event = EventData::new(scene.shiny);
+        event.target = Some(foe);
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        gear.consume_about(world, inventory, potion, kits, event.clone())
+            .ok()?;
+        assert_eq!(world.attributes(foe)?.current(STRENGTH), Some(10.0));
+        let owner = scene.owner;
+        assert_eq!(scene.world.attributes(owner)?.current(STRENGTH), Some(10.0));
+        assert_eq!(scene.inventory.count_of(POTION), 1);
+        scene.world.dispose(foe).ok()?;
+        let Scene {
+            world,
+            inventory,
+            kits,
+            gear,
+            ..
+        } = &mut scene;
+        assert!(
+            gear.consume_about(world, inventory, potion, kits, event)
+                .is_err()
+        );
+        assert_eq!(scene.inventory.count_of(POTION), 1);
         Some(())
     });
 }

@@ -158,6 +158,11 @@ fn declarations(
             field.id = symbol(field.id);
             value(&mut field.default);
         }
+        for link in &mut item.row_links {
+            link.field = symbol(link.field);
+            link.of = symbol(link.of);
+        }
+        item.row_links.sort_unstable_by_key(|link| link.field);
     }
     for item in &mut symbols.enumerations {
         item.id = symbol(item.id);

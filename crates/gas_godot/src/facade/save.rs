@@ -96,6 +96,16 @@ impl AbilitySystemComponent {
         on_stream(|stream| stream.set_state(state.cast_unsigned()))
     }
 
+    /// A whole number between `from` and `to`, both included and in either order, drawn on the
+    /// stream of the world's rolls: unlike the engine's `randi_range`, the same state gives it
+    /// again. `from` when the world has no stream to draw on, which is reported.
+    #[func]
+    pub fn randi_range(&self, from: i64, to: i64) -> i64 {
+        let mut drawn = from;
+        on_stream(|stream| drawn = stream.randi_range(from, to));
+        drawn
+    }
+
     /// Puts a record of `save_state` on this entity, in place of all it holds; load its bag
     /// after. False, with the entity as it was, when the record is refused.
     #[func]

@@ -118,7 +118,10 @@ pub(super) fn constant(names: &Names<'_>, value: &Const) -> String {
             for (field, held) in declared.iter().zip(fields) {
                 out.push_str(&names.field(*of, *field));
                 out.push_str(": ");
-                out.push_str(&constant(names, held));
+                match names.rows_named(*of, *field) {
+                    Some(table) => out.push_str(&super::linked::value(names, held, table)),
+                    None => out.push_str(&constant(names, held)),
+                }
                 out.push_str(", ");
             }
             out.push('}');

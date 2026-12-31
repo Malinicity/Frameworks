@@ -13,6 +13,8 @@ mod effect;
 mod parts;
 mod stacking;
 
+pub(crate) use parts::{expression, query, tag_list};
+
 use crate::attributes::attribute_set;
 use crate::dialogue::words::upper;
 use crate::emit::quoted;
