@@ -128,6 +128,7 @@ pub(super) fn read(root: &Path, class: Option<&str>) -> Result<Arc<Found>, Strin
     let scenes = Scenes::read(root, &cancel).map_err(said)?;
     let mut assets = scenes.assets();
     assets.extend(builder::imported(root, &cancel).map_err(said)?);
+    assets.extend(builder::videos(root, &cancel).map_err(said)?);
     assets.sort_by(|first, second| first.path.cmp(&second.path));
     Ok(Arc::new(Found {
         assets,

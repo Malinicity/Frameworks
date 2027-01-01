@@ -94,8 +94,15 @@ impl DialogueRunner {
     /// A call that comes back in from a notification of those actions is refused: the session
     /// waits for them. What is announced after them may call the runner again.
     fn feed(&mut self, input: Input) -> bool {
-        if current(&self.content).is_none() || self.owner.is_none() {
+        if current(&self.content).is_none() {
             fail(&["RPG: the runner is not ready, or no content is installed."]);
+            return false;
+        }
+        if self.owner.is_none() {
+            fail(&[
+                "RPG: the runner found no AbilitySystemComponent on itself, its \
+                    children or its ancestors when it became ready.",
+            ]);
             return false;
         }
         // A conversation that ended takes nothing more, and its end was already told.

@@ -13,6 +13,8 @@ pub enum FileCommand {
     OpenProject,
     OpenFolder,
     ImportProject,
+    /// A media file of the disk, into the open project.
+    ImportFile,
     CloseProject,
     /// Open one document.
     Open,
@@ -104,6 +106,7 @@ impl Studio {
             FileCommand::OpenProject => self.browse(Purpose::Manifest),
             FileCommand::OpenFolder => self.browse(Purpose::Folder),
             FileCommand::ImportProject => self.browse(Purpose::Import),
+            FileCommand::ImportFile => self.choose_import(),
             FileCommand::CloseProject => self.close_project(),
             FileCommand::Open => self.browse(Purpose::Open),
             FileCommand::Save => self.save(active, After::Stay),

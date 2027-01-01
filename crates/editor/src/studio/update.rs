@@ -74,6 +74,7 @@ impl Studio {
             Message::Assets(msg) => return self.assets_message(msg),
             Message::ResourceTools(msg) => return self.resource_tools_message(msg),
             Message::ImportOptions(msg) => return self.import_options_message(msg),
+            Message::ImportFile(msg) => return self.import_file_message(msg),
             Message::Designer(msg) => return self.designer_message(msg),
             Message::Run(event) if unprompted => return self.run_message(event),
             Message::Run(stop @ super::run::Msg::Stop) => return self.run_message(stop),
@@ -247,6 +248,7 @@ impl Studio {
             | Message::Assets(_)
             | Message::ResourceTools(_)
             | Message::ImportOptions(_)
+            | Message::ImportFile(_)
             | Message::Designer(_)
             | Message::DismissPopup
             | Message::Escape => {}

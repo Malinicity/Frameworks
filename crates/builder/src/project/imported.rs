@@ -1,7 +1,9 @@
 //! Files Godot imports, such as a picture, a sound or a model: what each is
-//! for the engine, from the record it keeps beside them.
+//! for the engine, from the record it keeps beside them. And the videos, which
+//! it plays as they are.
 
 use super::files::{place, project_files};
+use super::ingest::VIDEO;
 use super::scenes::{Asset, Held, Origin, SceneNode};
 use super::text::{Text, unquoted};
 use crate::paths;
@@ -59,6 +61,27 @@ pub fn imported(root: &Path, cancel: &AtomicBool) -> io::Result<Vec<Asset>> {
         if let Some(source) = paths::read(&record, LARGEST)? {
             found.extend(asset(file, source));
         }
+    }
+    Ok(found)
+}
+
+/// The videos of the project in `root`. The engine keeps no record of one: the
+/// identity it gave it is in the `.uid` file beside it, and there is none until
+/// the engine has written that file.
+pub fn videos(root: &Path, cancel: &AtomicBool) -> io::Result<Vec<Asset>> {
+    let mut found = Vec::new();
+    for file in project_files(root, &[VIDEO], cancel)? {
+        let mut beside = file.clone().into_os_string();
+        beside.push(".uid");
+        let said = paths::read(Path::new(&beside), LARGEST)?;
+        let said = said.and_then(|held| String::from_utf8(held).ok());
+        let uid = said.filter(|held| held.starts_with("uid://"));
+        found.push(Asset {
+            path: place(root, &file),
+            uid: uid.map_or_else(String::new, |held| held.trim_end().to_owned()),
+            class: String::from("VideoStreamTheora"),
+            nodes: Vec::new(),
+        });
     }
     Ok(found)
 }

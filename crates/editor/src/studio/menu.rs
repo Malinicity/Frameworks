@@ -74,6 +74,7 @@ fn entries(menu: Menu) -> &'static [Entry] {
             A("Open Project…", Some(C::File(F::OpenProject))),
             A("Open Folder…", Some(C::File(F::OpenFolder))),
             A("Import Godot Project…", Some(C::File(F::ImportProject))),
+            A("Import File…", Some(C::File(F::ImportFile))),
             A("Open Document…", Some(C::File(F::Open))),
             A("Open Recent…", Some(C::File(F::Recent))),
             A("Recover Unsaved Work…", Some(C::File(F::Recover))),

@@ -3,11 +3,12 @@
 //! the engine's own input events, what it asks to see of its controls and
 //! animations, and when it asks for a picture.
 
+use crate::mouse::Mouse;
 use godot::classes::control::MouseFilter;
 use godot::classes::{
     AnimationNodeStateMachinePlayback, AnimationPlayer, AnimationTree, Control, DisplayServer,
-    Engine, Input, InputEventAction, InputEventMouseButton, InputEventMouseMotion, InputMap, Json,
-    Node, Os, ProjectSettings, SceneTree, Time, Window,
+    Engine, Input, InputEventAction, InputMap, Json, Node, Os, ProjectSettings, SceneTree, Time,
+    Window,
 };
 use godot::global::MouseButton;
 use godot::prelude::*;
@@ -22,7 +23,8 @@ pub(crate) const WATCHED: &str = "[watched] ";
 enum Act {
     Action(StringName, bool),
     Pointer(Vector2),
-    Button(MouseButton, bool, Vector2),
+    /// Pressed at a position, or released where the pointer is by then.
+    Button(MouseButton, Option<Vector2>),
     Controls,
     Player(String),
     /// A function asked of each node named: the node, the method and the
@@ -42,6 +44,7 @@ struct Plan {
     /// Pictures whose time has come: each is taken once the game has drawn a
     /// frame with what was given at that time.
     due: Vec<u64>,
+    mouse: Mouse,
 }
 
 /// The most one frame adds to the time of the run: what the engine itself would
@@ -74,7 +77,7 @@ thread_local! {
 }
 
 /// `at:press:action`, `at:release:action`, `at:pointer:x:y`, `at:down:button:x:y`,
-/// `at:up:button:x:y`, `at:controls`, `at:player:path`, `at:call:node:method:args`
+/// `at:up:button`, `at:controls`, `at:player:path`, `at:call:node:method:args`
 /// with `%`, `:` and `;` escaped, or `at:image`.
 fn step(said: &str) -> Option<(u64, Act)> {
     let mut parts = said.split(':');
@@ -90,7 +93,11 @@ fn step(said: &str) -> Option<(u64, Act)> {
                 "middle" => MouseButton::MIDDLE,
                 _ => return None,
             };
-            Act::Button(button, way == "down", point(parts)?)
+            let pressed_at = match way == "down" {
+                true => Some(point(parts)?),
+                false => None,
+            };
+            Act::Button(button, pressed_at)
         }
         "controls" => Act::Controls,
         "player" => Act::Player(parts.next()?.to_owned()),
@@ -107,14 +114,6 @@ fn step(said: &str) -> Option<(u64, Act)> {
 fn point<'a>(mut parts: impl Iterator<Item = &'a str>) -> Option<Vector2> {
     let x = parts.next()?.parse().ok()?;
     Some(Vector2::new(x, parts.next()?.parse().ok()?))
-}
-
-/// Say to the game that the pointer is at `position`.
-fn moved(position: Vector2) {
-    let mut event = InputEventMouseMotion::new_gd();
-    event.set_position(position);
-    event.set_global_position(position);
-    Input::singleton().parse_input_event(&event);
 }
 
 pub(crate) fn scene_tree() -> Option<Gd<SceneTree>> {
@@ -367,6 +366,7 @@ fn read() -> Plan {
         counted: Time::singleton().get_ticks_msec(),
         pictures: crate::pictures::folder(),
         due: Vec::new(),
+        mouse: Mouse::default(),
     }
 }
 
@@ -415,18 +415,16 @@ pub fn frame() {
                     ]);
                 }
                 Act::Pointer(position) => {
-                    moved(position);
+                    plan.mouse.moved(position);
                     say(&["[input] ", &passed.to_string(), " ms pointer ", &position.to_string()]);
                 }
-                Act::Button(button, pressed, position) => {
+                Act::Button(button, pressed_at) => {
                     // A mouse is where it clicks: what is under it learns it first.
-                    moved(position);
-                    let mut event = InputEventMouseButton::new_gd();
-                    event.set_button_index(button);
-                    event.set_pressed(pressed);
-                    event.set_position(position);
-                    event.set_global_position(position);
-                    Input::singleton().parse_input_event(&event);
+                    if let Some(position) = pressed_at {
+                        plan.mouse.moved(position);
+                    }
+                    let pressed = pressed_at.is_some();
+                    let position = plan.mouse.button(button, pressed);
                     say(&[
                         "[input] ",
                         &passed.to_string(),

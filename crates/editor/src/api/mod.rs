@@ -124,6 +124,7 @@ fn done(workspace: &Workspace, request: &Request) -> Result<Receipt, Refusal> {
         Verb::ComposeScene => return scene::compose(workspace, params).map(Receipt::Compiled),
         Verb::CreateScene => return scene_create::create(workspace, params).map(Receipt::Compiled),
         Verb::UndoScene => return scene::undo(workspace, params).map(Receipt::Compiled),
+        Verb::ImportFile => return importing::bring(workspace, params).map(Receipt::Compiled),
         Verb::ReadImportOptions => {
             return importing::read(workspace, params).map(Receipt::Compiled);
         }

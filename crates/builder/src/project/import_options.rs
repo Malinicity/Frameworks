@@ -224,7 +224,7 @@ pub fn reimport(
     Ok(())
 }
 
-fn forget(root: &Path, record: &[u8]) -> io::Result<()> {
+pub(super) fn forget(root: &Path, record: &[u8]) -> io::Result<()> {
     for file in made(record) {
         let relative = file.trim_start_matches("res://");
         let path = paths::contained(root, relative)?;

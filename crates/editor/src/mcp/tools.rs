@@ -17,6 +17,7 @@ const DRY_RUN: Param = optional("dry_run", Kind::Flag);
 const CONFIRM: Param = optional("confirm", Kind::Flag);
 const UNDO: Param = optional("undo", Kind::Flag);
 const FOLLOWS: Param = optional("follows", Kind::Follows);
+const SOURCE: Param = needed("source", Kind::Text);
 
 pub(super) const fn params(verb: Verb) -> &'static [Param] {
     match verb {
@@ -207,7 +208,8 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
                     optional("actions", Kind::Actions),
                     optional("limits", Kind::Capacities),
                     optional("layers", Kind::LayerNames),
-                    optional("display", Kind::Display),
+                    optional("display", Kind::Settings),
+                    optional("application", Kind::Settings),
                     DRY_RUN,
                 ]
             }
@@ -247,6 +249,7 @@ pub(super) const fn params(verb: Verb) -> &'static [Param] {
             }
         }
         Verb::UndoScene => &const { [optional("redo", Kind::Flag)] },
+        Verb::ImportFile => &[SOURCE, PATH, REVISION, DRY_RUN, CONFIRM],
         Verb::ReadImportOptions => &[PATH],
         Verb::ChangeImportOptions => {
             &const { [PATH, needed("options", Kind::Options), REVISION, DRY_RUN] }
@@ -359,15 +362,15 @@ const fn about(verb: Verb) -> &'static str {
             "Write a handwritten .rs file under rust_modules/. Replacing one takes the revision it was read at and confirm. Nothing is compiled or run."
         }
         Verb::ReadSettings => {
-            "The name, main scene, input actions, display settings, world capacity and layer names of project.godot, with their revision."
+            "The name, main scene, input actions, display settings, icon and boot splash, world capacity and layer names of project.godot, with their revision."
         }
         Verb::ChangeSettings => {
-            "Change the name, main scene, input actions, display settings (display: {\"window/size/viewport_width\": 1920, \"window/stretch/mode\": \"canvas_items\"}; null for the default), world capacity (limits: a number, or null for the default) or layer names (layers: {\"3d_physics\": {\"1\": \"world\", \"2\": null}}; also 2d_physics, 2d_render, 3d_render, 2d_navigation, 3d_navigation, avoidance), as Project Settings does, from the revision they were read at. What is not listed stays; new events take --allow-execute and --godot."
+            "Change the name, main scene, input actions, display settings (display: {\"window/size/viewport_width\": 1920, \"window/stretch/mode\": \"canvas_items\"}; null for the default), icon and boot splash (application: {\"config/icon\": \"res://art/icon.png\"}; null for the engine's), world capacity (limits: a number, or null for the default) or layer names (layers: {\"3d_physics\": {\"1\": \"world\", \"2\": null}}; also 2d_physics, 2d_render, 3d_render, 2d_navigation, 3d_navigation, avoidance), as Project Settings does, from the revision they were read at. What is not listed stays; new events take --allow-execute and --godot."
         }
         Verb::CreateProject => {
             "Write a new project in a new folder beside this one. Nothing is opened, run or trusted."
         }
-        Verb::ListAssets => "The scenes, resources and imported files of the project.",
+        Verb::ListAssets => "The scenes, resources, imported files and videos of the project.",
         Verb::ListUnusedAssets => {
             "The asset files no scene, resource, import record, setting, preset, document or module names, by path or unique id. A path a program puts together as it runs is not seen. unread lists files that cannot be looked into."
         }
@@ -382,6 +385,9 @@ const fn about(verb: Verb) -> &'static str {
         }
         Verb::UndoScene => {
             "Take back the scene edits this session applied last, or with redo make them again. A scene that changed since is left as it is."
+        }
+        Verb::ImportFile => {
+            "Put a picture, sound, font, .glb or .ogv video from anywhere on the disk (source, a whole path) into the project at path (res://, same ending) and import it with the engine, which takes --allow-execute, --godot and the trust of the project. A video is only copied in: the engine plays its file. Replacing a file takes the revision a dry_run answers and confirm. What the engine cannot import is not left there."
         }
         Verb::ReadImportOptions => {
             "How the engine imports one file (the params of its .import record), with their revision and the pictures extracted from it."

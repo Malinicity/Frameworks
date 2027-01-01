@@ -1,0 +1,58 @@
+//! The mouse of an unattended run, in a Debug build only: where it is and what
+//! it holds down, so that each event says what that of a real mouse does. A
+//! `Control` starts a drag only from motion that says how far the pointer went
+//! with the left button down.
+
+use godot::classes::{Input, InputEventMouseButton, InputEventMouseMotion};
+use godot::global::{MouseButton, MouseButtonMask};
+use godot::prelude::*;
+
+#[derive(Default)]
+pub(crate) struct Mouse {
+    /// Where the pointer was last said to be; nowhere before the first step.
+    at: Option<Vector2>,
+    held: Vec<MouseButton>,
+}
+
+impl Mouse {
+    /// Say to the game that the pointer is at `position`.
+    pub(crate) fn moved(&mut self, position: Vector2) {
+        let relative = self.at.map_or(Vector2::ZERO, |from| position - from);
+        self.at = Some(position);
+        let mut event = InputEventMouseMotion::new_gd();
+        event.set_position(position);
+        event.set_global_position(position);
+        event.set_relative(relative);
+        event.set_screen_relative(relative);
+        event.set_button_mask(self.mask());
+        Input::singleton().parse_input_event(&event);
+    }
+
+    /// Press or release `button` where the pointer is, which is answered.
+    pub(crate) fn button(&mut self, button: MouseButton, pressed: bool) -> Vector2 {
+        self.held.retain(|held| *held != button);
+        if pressed {
+            self.held.push(button);
+        }
+        let position = self.at.unwrap_or_default();
+        let mut event = InputEventMouseButton::new_gd();
+        event.set_button_index(button);
+        event.set_pressed(pressed);
+        event.set_position(position);
+        event.set_global_position(position);
+        event.set_button_mask(self.mask());
+        Input::singleton().parse_input_event(&event);
+        position
+    }
+
+    /// The buttons held down, as an event says them.
+    fn mask(&self) -> MouseButtonMask {
+        let mask = |button: &MouseButton| match *button {
+            MouseButton::LEFT => MouseButtonMask::LEFT,
+            MouseButton::RIGHT => MouseButtonMask::RIGHT,
+            _ => MouseButtonMask::MIDDLE,
+        };
+        let none = MouseButtonMask::default();
+        self.held.iter().map(mask).fold(none, |all, one| all | one)
+    }
+}

@@ -10,7 +10,7 @@ your graphs  →  Rust source  →  native library  →  your Godot game
 
 At its heart are two things that work on their own or together: **visual programming** and **GAS_Core**, a gameplay ability system written in Rust. Items, quests, dialogues, state trees and spatial queries join in when a game needs them.
 
-> **Version 1.0.** Native on Windows x86_64 and on Linux x86_64 (the `Frameworks-Linux` branch). [What works today, and what does not](docs/Status.md).
+> **Version 1.0.4.** Native on Windows x86_64 and on Linux x86_64 (the `Frameworks-Linux` branch). [What works today, and what does not](docs/Status.md).
 
 ## See it in a game
 
@@ -46,6 +46,8 @@ Frameworks provides complete, playable reference projects designed to teach deve
 
 **Animate and build menus.** Animation state machines and a widget designer with a preview, both compiled into your game.
 
+**Bring in your media.** *File › Import File…* takes a picture, sound, model, font or `.ogv` video from anywhere on your disk into the project. Pictures and sounds can then live inside the scenes that use them; a video stays a file of the project.
+
 **Make your own editor tools.** A graph can change scenes and resources; you see what it would change before anything is written, and you can undo it.
 
 **Write Rust where a graph is not enough.** Modules in your project's `rust_modules/` folder are compiled into the same library, and their classes are offered to your graphs.
@@ -75,7 +77,7 @@ The editor opens on a welcome screen. Choose **New Project**, pick 2D or 3D, and
 
 ## Connect an AI agent
 
-Frameworks has an MCP server built in: an AI agent can read, edit, compile, run, test and debug your project, and compose its scenes. There is nothing else to install, your client starts it. With Claude Code on Windows, after installing Frameworks:
+Frameworks has an MCP server built in: an AI agent can read, edit, compile, run, test and debug your project, bring media into it and compose its scenes. There is nothing else to install, your client starts it. With Claude Code on Windows, after installing Frameworks:
 
 ```powershell
 claude mcp add frameworks -- "$env:LOCALAPPDATA\Programs\Frameworks\editor.exe" mcp --project "C:\Games\Garden" --allow-all --godot "C:\Godot\Godot_v4.8-stable_win64.exe"

@@ -1,6 +1,6 @@
 //! `project.godot` as Project Settings reads it and as it writes it.
 
-use super::{Choice, Held, limits, main_scene, quoted, text};
+use super::{Choice, Held, images, limits, main_scene, quoted, text};
 use crate::storage::{self, Base, Disk, Expect, Fs as _, StoreError, Warning, manifest};
 use crate::studio::assets::resource_path;
 use builder::{InputAction, LayerChange, Writer};
@@ -67,11 +67,13 @@ pub(super) fn read(root: &Path) -> Result<Held, String> {
     let scenes = paths.into_iter().map(Choice::Scene);
     let actions = builder::input_actions(&text).map_err(|error| unread(&error.to_string()))?;
     let limits = limits::texts(&text);
+    let images = images::texts(&text);
     let layers = builder::layer_names(&text);
     Ok(Held {
         base,
         text,
         limits,
+        images,
         layers,
         name: name.into_iter().collect(),
         scene,
@@ -140,6 +142,23 @@ pub(super) fn displayed(
     }
     let text = made.as_deref().map_or(held.text.as_str(), |made| made);
     let written = builder::with_display(text, changes)
+        .map_err(|error| ["Cannot save project.godot: ", &error.to_string()].concat())?;
+    Ok((written != held.text).then_some(written))
+}
+
+/// `made`, or else what was read, with the images of `changes`, each a file of
+/// the project in `root`.
+pub(super) fn imaged(
+    root: &Path,
+    held: &Held,
+    made: Option<String>,
+    changes: &[(String, builder::Json)],
+) -> Result<Option<String>, String> {
+    if changes.is_empty() {
+        return Ok(made);
+    }
+    let text = made.as_deref().map_or(held.text.as_str(), |made| made);
+    let written = builder::with_application_images(root, text, changes)
         .map_err(|error| ["Cannot save project.godot: ", &error.to_string()].concat())?;
     Ok((written != held.text).then_some(written))
 }

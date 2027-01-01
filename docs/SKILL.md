@@ -23,7 +23,8 @@ They hold for every change, temporary ones included.
 ### Resources live in scenes
 
 - **One scene uses it**: keep it in that scene, with `new`, or with `resource` and then `make_unique`. An imported picture or sound (`.png`, `.wav`, `.ogg`) is embedded the same way, and so is a list of them (`resources` and then `make_unique`, as for `burst:sounds`). A player takes a bus the game adds with a `bus` value.
-- **A picture or a font from the disk**: name its whole disk path as the `resource`; the scene holds it and no file of the project is made. Do not copy it into the project, import it and delete it by hand. Sounds and models go through the project's import.
+- **A picture or a font from the disk**: name its whole disk path as the `resource`; the scene holds it and no file of the project is made. Do not copy it into the project, import it and delete it by hand. Sounds, models and videos go through the project's import: bring one in from the disk with `import_file`, never with a shell copy.
+- **A video** (`.ogv`) is the one medium a scene cannot carry: the engine plays it from its file. It stays a file of the project, as a movie in Unreal's `Content/Movies`, and one scene names it (a `VideoStreamPlayer` whose `stream` is the `resource` `res://…ogv`); what shows the video instances that scene. Do not delete the file: the scene plays it.
 - **Several scenes use it**: give it a small scene of its own and instance that scene.
   - Animations: a scene whose only node is an `AnimationPlayer` that holds the library. The others instance it as their player and set `autoplay` on the instance. Put the instance under the node its tracks start from, so the default `root_node` (its parent) reaches them: an edit that would make a player lose a target is refused.
   - Tiles: a scene whose only node is a `TileMapLayer` with its `TileSet`. A level instances it for each layer and paints it with `set_cells`; `copy_property` moves the cells (`tile_map_data`) of a layer that is being replaced.
@@ -58,7 +59,7 @@ With the Windows installer `editor` is `%LOCALAPPDATA%\Programs\Frameworks\edito
 | `--allow-create` | creating a project beside this one |
 | `--allow-all` | every `--allow-` flag; it is not `--trust` |
 
-- `--godot EXE` names the Godot 4.8 executable. `build`, `publish`, `export`, `run_game`, `debug_game`, `run_tool`, `run_tests` and `sync_catalog` need it, and so do `compose_scene` and a `change_import_options` that imports.
+- `--godot EXE` names the Godot 4.8 executable. `build`, `publish`, `export`, `run_game`, `debug_game`, `run_tool`, `run_tests` and `sync_catalog` need it, and so do `compose_scene`, and a `change_import_options` or `import_file` that imports.
 - Running code of the project also needs its trust: the person allows the project in the editor, or you pass `--trust`, only for a project whose source the person knows.
 - Grant only what the task needs. The tool list shows only what the flags allow: a tool that is missing needs a flag.
 
@@ -89,8 +90,8 @@ With the Windows installer `editor` is `%LOCALAPPDATA%\Programs\Frameworks\edito
 | `validate` | `path`, `revision?` | whether one document compiles |
 | `diff` | `path`, `against`, `revision?` | what differs from an older copy |
 | `read_source` | `path?` | the handwritten modules, or one module's text; the generated Rust of a document also needs `--allow-compile` |
-| `read_settings` | none | name, main scene, scenes, input actions, display settings, chosen world capacities and layer names |
-| `list_assets` | none | scenes, resources and imported files |
+| `read_settings` | none | name, main scene, scenes, input actions, display settings, images of the game (`application`), chosen world capacities and layer names |
+| `list_assets` | none | scenes, resources, imported files and videos |
 | `list_unused_assets` | `offset?`, `limit?` | asset files nothing names, and those that cannot be looked into |
 | `read_drafts` | none | what open editors have not saved |
 | `read_import_options` | none | `path`: how the engine imports a file, and the pictures extracted from it |
@@ -104,7 +105,7 @@ With the Windows installer `editor` is `%LOCALAPPDATA%\Programs\Frameworks\edito
 | `edit_document` | `path`, `revision`, `edits`, `dry_run?`, `confirm?`, `upgrade?`, `follows?`, `undo?` | a batch of edits, all or nothing |
 | `edit_documents` | `documents` (each `path`, `revision`, `edits`), `dry_run?`, `confirm?`, `upgrade?`, `follows?`, `undo?` | several documents as one save |
 | `write_source` | `path`, `text`; to replace a file also `revision`, `confirm`; `dry_run?` | a module under `rust_modules/` |
-| `change_settings` | `revision`, `name?`, `main_scene?`, `actions?`, `display?`, `limits?`, `layers?`, `dry_run?` | input map, window and stretch settings and the rest of what it names in `project.godot`; never edit that file by hand |
+| `change_settings` | `revision`, `name?`, `main_scene?`, `actions?`, `display?`, `application?` (icon and boot splash), `limits?`, `layers?`, `dry_run?` | input map, window and stretch settings and the rest of what it names in `project.godot`; never edit that file by hand |
 | `recover` | `dry_run?`, `confirm?` | settles saves that were cut off |
 
 ### Scenes
@@ -135,10 +136,11 @@ Each needs every flag named.
 | `build` | `--allow-compile`, `--allow-execute` | `profile` (`debug`, `release`) | builds the game library |
 | `run_tests` | as `build` | `profile`, `filter?`, `accept_changes?` | builds, then runs the tests of `rust_modules/` whose names hold `filter`; a debug run also plays the playtests those tests declare (needs `--allow-artifact-write`); a run that selects none is `not_found` |
 | `change_import_options` | `--allow-edit`; importing also `--allow-execute`, `--godot` and trust | `path`, `options`, `revision?`, `dry_run?` | sets import options and imports the file again |
+| `import_file` | `--allow-edit` and `--allow-execute`; importing also `--godot` and trust | `source` (a whole disk path), `path`, `revision?`, `confirm?`, `dry_run?` | puts a picture, sound, font, `.glb` or `.ogv` video from the disk in the project and imports it (a video is only copied in); one the engine cannot import is not left there; replacing takes the `replaces` of a `dry_run` and `confirm` |
 | `run_tool` | as `build`; `apply` also `--allow-edit` | `class`, `function`, `arguments?`, `scene?`, `nodes?`, `profile?`, `apply?`, `proposal?` | what a tool would change; with `apply`, changes it |
 | `sync_catalog` | `--allow-compile`, `--allow-execute` | `engine_only?` | reads the engine's interface again |
 | `publish` | those of `build`, `--allow-artifact-write` | `profile`, `accept_changes?` | writes the library into the project |
-| `run_game` | those of `publish` | `seconds`, `profile?`, `scene?`, `input?`, `watch?`, `images?`, `headless?`, `log_lines?`, `accept_changes?` | runs the game, from `scene` and with timed `input` (actions, pointer, mouse clicks) when given, and gives its log: the last lines, the first ones and how many were left out; `watch` reports the controls and clips at chosen times; `images` (times in ms) writes PNG files of what the game draws then, without a window (Windows, debug) |
+| `run_game` | those of `publish` | `seconds`, `profile?`, `scene?`, `input?`, `watch?`, `images?`, `headless?`, `log_lines?`, `accept_changes?` | runs the game, from `scene` and with timed `input` (actions, pointer, mouse clicks and drags) when given, and gives its log: the last lines, the first ones and how many were left out; `watch` reports the controls and clips at chosen times; `images` (times in ms) writes PNG files of what the game draws then, without a window (Windows, debug) |
 | `debug_game` | those of `publish` | `breakpoints` (each `path`, `graph`, `node`), `seconds`, `scene?`, `input?`, `watch?`, `steps?`, `locals?`, `headless?`, `log_lines?`, `accept_changes?` | runs to breakpoints, started and driven as `run_game`, and gives the values; time held at a stop is none of the game's |
 | `export` | those of `publish`, `--allow-export` | `profile`, `preset`, `output?`, `replace?`, `dry_run?`, `content_hash?`, `accept_changes?` | packages the game inside the project |
 
@@ -157,7 +159,7 @@ The `op` of each entry of `edits`; their members are in [llms.md](llms.md#edits)
 
 For AI sight, give a state tree query task `every <seconds|@cell> [seen <v>] [distance <v>] [unseen <v>]` and compare in conditions with `needs <v> le variable <v>`; do not keep a look timer in the game (format 24). The tree task `aim` activates an ability and lasts as long as that run: it succeeds when the ability ends, fails when it is cancelled or refused, and leaving the state cancels it, so keep no "casting" state in the game; ability graphs wait with *Await Timer* and *Wait Tag Added*, and a `Sequence` output that waits does not hold back the outputs after it. How far the actor is from a place is a `distance <place variable>` variable of the tree (format 25), and a spatial query without a state tree runs on a `QueryRunner` node: keep no distance check or query of your own. A number of a query or of a state tree may be a table cell, `@Table.Row.column`, instead of a literal, and a game task takes up to 4 of them; renaming a table, row or column that a cell reads to a name with a space, a dot, a quote or `@` is refused, as is removing it; see [llms.md](llms.md#game-content-across-documents-and-ability-graphs).
 
-Use what Frameworks and the engine give before writing it in the game: a widget over an actor is `follow` on its root, and a widget animation a timeline with `Control__property` tracks ([llms.md](llms.md#widgets-game-tables-and-cooldowns)); an ability reads its owner's table row with *Owner Row Name*, and a `Calculation` reads the attribute a cell names with `SourceCell_` inputs; a cue is told its place, cause and size with `execute_gameplay_cue_with`, and how loud it is belongs in its `CueEffectSet`; a tick is told apart with `GasNotice.effect_name()`; a wait that varies is `wait <seconds> <deviation>`, and a state only some actors have clips for is `optional`; stairs are `Max Step Height` of *Move and Slide 3D*, a highlight is Godot's stencil outline, a ragdoll `create_ragdoll` and collision from a mesh `create_collision`.
+Use what Frameworks and the engine give before writing it in the game: a widget over an actor is `follow` on its root, and a widget animation a timeline with `Control__property` tracks ([llms.md](llms.md#widgets-game-tables-and-cooldowns)); an ability reads its owner's table row with *Owner Row Name*, and a `Calculation` reads the attribute a cell names with `SourceCell_` inputs; a cue is told its place, cause and size with `execute_gameplay_cue_with`, and how loud it is belongs in its `CueEffectSet`; a tick is told apart with `GasNotice.effect_name()`; a wait that varies is `wait <seconds> <deviation>`, and a state only some actors have clips for is `optional`; stairs are `Max Step Height` of *Move and Slide 3D*, a table row names its scene, picture or sound with a `stored=N` column ([llms.md](llms.md#words-for-types-values-and-pins)), never a path written as text, a highlight is Godot's stencil outline, a ragdoll `create_ragdoll` and collision from a mesh `create_collision`.
 
 Game content may be in several documents: each game table has its rows in one of them, and a row renamed with `set_content` is followed into the others, which the request states in `follows` as a dry run lists them. The nodes of an ability graph are offered only in a class marked as one: `set_symbol` with `ability: true`, or the class Inspector in the editor. See [llms.md](llms.md#game-content-across-documents-and-ability-graphs).
 

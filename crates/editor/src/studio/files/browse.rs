@@ -220,6 +220,7 @@ impl Studio {
             | Purpose::Manifest
             | Purpose::Folder
             | Purpose::Import
+            | Purpose::ImportFile
             | Purpose::Locate
             | Purpose::Rows { .. } => (self.files.folder.clone(), String::new()),
             Purpose::Parent => {

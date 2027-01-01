@@ -5,7 +5,7 @@ use crate::support::{Fixture, Made, Outcome, field};
 use visual::authoring::{CaseDraft, PortDraft, Refactor};
 use visual::document::{decode, encode};
 use visual::graph::{DataType, Edit, Endpoint, Kind, Literal, Pin};
-use visual::semantic::MAX_FIELDS;
+use visual::semantic::{Held, MAX_FIELDS, MAX_ROWS, Row, Source, Table};
 
 fn columns(count: usize) -> Vec<PortDraft> {
     let named = |index: usize| {
@@ -104,6 +104,38 @@ fn an_enumeration_of_256_cases_is_switched_on_and_read_back() -> Outcome {
     assert_eq!(again, text);
     // More than 64 cases say so to a reader that cannot hold them.
     assert_eq!(data.schema(), 29);
+    Ok(())
+}
+
+#[test]
+fn a_table_of_4096_rows_is_read_back_and_one_more_is_refused() -> Outcome {
+    let mut fixture = Fixture::new()?;
+    let of = fixture.declare(&Refactor::CreateStructure)?;
+    let table = fixture.declare(&Refactor::CreateTable(of))?;
+    let rows = |count: usize| {
+        let row = |index: usize| Row {
+            name: ["row", &index.to_string()].concat().into(),
+            value: Literal::Record {
+                of,
+                fields: Box::default(),
+            },
+        };
+        let what = Box::new(Held::Table(Table {
+            of,
+            rows: (0..count).map(row).collect(),
+            source: Source::Here,
+        }));
+        Refactor::SetContent { id: table, what }
+    };
+    assert_eq!(MAX_ROWS, 4096);
+    let over = refused(&fixture, &rows(4097))?;
+    assert!(over.contains("at most 4096 rows"), "{over}");
+    for count in [4095, 4096] {
+        fixture.plan_commit(&rows(count))?;
+        let text = encode(&fixture.snapshot()?).map_err(|error| error.problem.message())?;
+        let data = decode(&text).map_err(|error| error.problem.message())?;
+        assert_eq!(data, fixture.snapshot()?);
+    }
     Ok(())
 }
 

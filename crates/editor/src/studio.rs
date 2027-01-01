@@ -18,6 +18,7 @@ mod files;
 mod frames;
 mod given;
 mod help;
+mod import_file;
 mod import_options;
 mod keys;
 mod menu;
@@ -45,6 +46,7 @@ mod workspace;
 
 pub(crate) use assets::{delete_assets, listed_assets};
 pub(crate) use authoring::requirements;
+pub(crate) use build::missing;
 pub(crate) use build::project::{Folder, class_name};
 #[cfg(test)]
 pub(crate) use build::tests::gates::generation as written_generation;
@@ -136,6 +138,7 @@ pub enum Message {
     Assets(assets::Msg),
     ResourceTools(resource_tools::Msg),
     ImportOptions(import_options::Msg),
+    ImportFile(import_file::Msg),
     Authoring(authoring::Msg),
     Build(build::Msg),
     Resize(resize::Msg),

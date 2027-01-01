@@ -2,12 +2,14 @@
 //! read as data and changed only where a name of the library changed.
 
 mod adopt;
+mod application;
 mod display;
 mod files;
 mod import;
 mod import_defaults;
 mod import_options;
 mod imported;
+mod ingest;
 mod input;
 mod layers;
 mod limits;
@@ -24,6 +26,9 @@ mod write;
 pub use adopt::{
     AdoptError, AdoptionReport, Autoload, DeclaredVersion, Layer, Problem, ScriptLink, ScriptUse,
 };
+pub use application::{
+    APPLICATION_IMAGES, BOOT_IMAGE, ICON_IMAGE, application_images, with_application_images,
+};
 pub use display::{display_settings, with_display};
 pub use files::{IGNORED, is_skipped, project_files};
 pub(crate) use import::unimported;
@@ -32,7 +37,8 @@ pub(crate) use import_defaults::embed_by_default;
 pub use import_options::{
     ImportOption, ImportRecord, import_record, record_options, reimport, with_import_options,
 };
-pub use imported::imported;
+pub use imported::{imported, videos};
+pub use ingest::{Arrival, LARGEST_MEDIA, MEDIA, arrival, bring};
 pub use input::{
     Binding, DEADZONE, InputAction, InputEvent, Modifiers, Writer, action_name, input_actions,
     joy_axes, joy_buttons, key_code, key_name, mouse_buttons, with_input,

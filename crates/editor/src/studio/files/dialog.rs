@@ -83,6 +83,8 @@ pub enum Dialog {
     ResourceTools(Box<crate::studio::resource_tools::Form>),
     /// How one file of the project is imported.
     ImportOptions(Box<crate::studio::import_options::Form>),
+    /// Where in the project a file of the disk is brought.
+    ImportFile(Box<crate::studio::import_file::Form>),
     DeleteGraph {
         tab: GraphTab,
     },

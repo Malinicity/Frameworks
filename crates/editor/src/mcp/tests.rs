@@ -41,7 +41,7 @@ fn sample(kind: Kind) -> Option<Json> {
         Kind::Actions => r#"[{"name":"a"}]"#,
         Kind::Capacities => r#"{"entities":512}"#,
         Kind::LayerNames => r#"{"3d_physics":{"1":"a"}}"#,
-        Kind::Display => r#"{"window/size/resizable":null}"#,
+        Kind::Settings => r#"{"window/size/resizable":null}"#,
         Kind::Options => r#"{"a":true}"#,
         Kind::Events => r#"[{"type":"key","key":"A"}]"#,
         Kind::Inputs => r#"[{"at":0,"action":"a"}]"#,

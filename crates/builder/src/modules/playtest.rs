@@ -90,7 +90,9 @@ impl Playtest {
         self.button("left", x, y, HELD)
     }
 
-    /// Hold the `left`, `right` or `middle` button there for this long.
+    /// Hold the `left`, `right` or `middle` button there for this long. It is
+    /// released where the pointer is by then: a `pointer` step while it is
+    /// held drags.
     pub fn button(self, button: &str, x: i32, y: i32, milliseconds: u32) -> Self {
         let (x, y) = (x.to_string(), y.to_string());
         let (button, held) = (quoted(button), milliseconds.to_string());

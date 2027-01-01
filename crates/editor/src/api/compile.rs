@@ -5,7 +5,7 @@
 
 use super::access::Workspace;
 use super::catalog;
-use super::check::{located, place, refusals_of};
+use super::check::{located, place, refusals_of, said};
 use super::contract::{Code, Refusal, Revision, Verb, hex, identity, number, object, text};
 use super::making::{admitted, consent, stopped};
 use super::manifests::manifests;
@@ -14,7 +14,7 @@ use super::project::{going_on, whole};
 use super::query::{count, graph_json, symbol_json};
 use crate::storage::Base;
 use crate::studio::offers::Offers;
-use crate::studio::{Folder, Making, Target};
+use crate::studio::{Folder, Making, Target, missing};
 use builder::{Json, Level, Profile};
 use compiler::{Generated, Input, compile as compiled};
 use std::sync::Arc;
@@ -83,10 +83,22 @@ pub(super) fn program(
     going_on(workspace)?;
     let found = |id: DocumentId| held.iter().find(|one| one.id() == id);
     let most = workspace.limits().items;
-    let (refusals, warnings) = match &made {
+    let (refusals, mut warnings) = match &made {
         Ok(generated) => located((&[], &generated.warnings), most, &found),
         Err(refused) => refusals_of(refused, most, &found),
     };
+    // What the build of the window warns of beside the compiler.
+    let project = workspace
+        .project()
+        .is_ok()
+        .then(|| workspace.folder().path());
+    if !tools && let Some(folder) = project.and_then(Folder::of) {
+        let cancel = &workspace.toolchain().cancel;
+        let told = missing(&folder, held.iter(), cancel).into_iter();
+        let told =
+            told.map(|(origin, why)| said("missing_in_project", &why, origin.as_ref(), &found));
+        warnings.extend(told.take(most.saturating_sub(warnings.len())));
+    }
     Ok(Program {
         generated: made.ok(),
         refusals,

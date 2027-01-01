@@ -115,6 +115,27 @@ fn a_file_is_chosen_and_deleted_only_when_nothing_names_it() -> Outcome {
 }
 
 #[test]
+fn a_video_of_the_project_is_listed_among_its_resources() -> Outcome {
+    let mut desk = Desk::new()?;
+    fs::create_dir(desk.scratch.file("video"))?;
+    fs::write(desk.scratch.file("video/bare.ogv"), "")?;
+    fs::write(desk.scratch.file("video/clip.ogv"), "")?;
+    // What the engine writes beside a video once it has seen it.
+    fs::write(desk.scratch.file("video/clip.ogv.uid"), "uid://b1clip\n")?;
+    let form = desk.ask(Msg::Pick(Sort::Resources))?;
+    let rows = form.rows();
+    let said = |path: &str| {
+        let held = rows.iter().find(|(_, held)| held.path == path);
+        held.map(|(_, held)| (held.class.as_str(), held.uid.as_str()))
+    };
+    // The engine plays its file and keeps no import record of it.
+    let class = "VideoStreamTheora";
+    assert_eq!(said("res://video/bare.ogv"), Some((class, "")));
+    assert_eq!(said("res://video/clip.ogv"), Some((class, "uid://b1clip")));
+    Ok(())
+}
+
+#[test]
 fn a_delete_answered_after_its_dialog_left_is_still_told() -> Outcome {
     let mut desk = Desk::new()?;
     fs::write(desk.scratch.file("loose.txt"), "l")?;

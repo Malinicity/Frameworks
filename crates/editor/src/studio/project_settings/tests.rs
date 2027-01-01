@@ -203,6 +203,32 @@ fn a_file_changed_since_it_was_read_is_left_alone() -> Outcome {
 }
 
 #[test]
+fn an_image_of_the_game_is_saved_and_only_a_file_of_the_project() -> Outcome {
+    let (mut studio, dir) = opened("images", SETTINGS)?;
+    fs::write(dir.join("mark.webp"), "RIFF")?;
+    say(
+        &mut studio,
+        Msg::Image(builder::ICON_IMAGE, String::from("res://gone.png")),
+    );
+    send(&mut studio, Action::Submit);
+    assert!(form(&studio)?.error().is_some());
+    assert_eq!(held(&dir)?, SETTINGS);
+    say(
+        &mut studio,
+        Msg::Image(builder::ICON_IMAGE, String::from(" res://mark.webp ")),
+    );
+    send(&mut studio, Action::Submit);
+    assert!(studio.files.dialog.is_none());
+    assert!(held(&dir)?.contains("config/icon=\"res://mark.webp\""));
+    send(&mut studio, Action::Command(FileCommand::ProjectSettings));
+    assert_eq!(form(&studio)?.image(builder::ICON_IMAGE), "res://mark.webp");
+    say(&mut studio, Msg::Image(builder::ICON_IMAGE, String::new()));
+    send(&mut studio, Action::Submit);
+    assert!(!held(&dir)?.contains("config/icon"));
+    Ok(())
+}
+
+#[test]
 fn escape_cancels_without_writing() -> Outcome {
     let (mut studio, dir) = opened("cancel", SETTINGS)?;
     say(&mut studio, Msg::Name(String::from("Other")));

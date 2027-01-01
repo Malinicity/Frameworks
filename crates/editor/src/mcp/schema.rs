@@ -54,8 +54,8 @@ pub(super) enum Kind {
     Capacities,
     /// The names of the layers, by set and number.
     LayerNames,
-    /// Display settings by the engine's key: a value, or null for the default.
-    Display,
+    /// Settings by the engine's key: a value, or null for the default.
+    Settings,
     /// Values of import options, by name: true or false, a number or a text.
     Options,
     /// The events of one of them.
@@ -341,7 +341,7 @@ fn schema(kind: Kind, most: usize) -> Json {
         Kind::Events => list(shape(&EVENT, most)),
         Kind::Capacities => shape(&CAPACITIES, most),
         Kind::LayerNames => shape(&LAYER_SETS, most),
-        Kind::Display => object([
+        Kind::Settings => object([
             ("type", text("object")),
             (
                 "additionalProperties",

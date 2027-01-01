@@ -1,6 +1,6 @@
 //! Project Settings as the machine interface reads and changes them.
 
-use super::{Choice, UNNAMED, changed, composed, displayed, layered, limited, read, write};
+use super::{Choice, UNNAMED, changed, composed, displayed, imaged, layered, limited, read, write};
 use crate::storage::Base;
 use builder::{InputAction, Json, LayerChange, LayerNames, Writer};
 use compiler::WorldLimit;
@@ -19,6 +19,8 @@ pub(crate) struct Shown {
     pub(crate) layers: LayerNames,
     /// The display settings the file writes, by the engine's key.
     pub(crate) display: Vec<(String, Json)>,
+    /// The images of the game the file names, by the engine's key.
+    pub(crate) application: Vec<(String, Json)>,
 }
 
 pub(crate) fn shown_settings(root: &Path) -> Result<Shown, String> {
@@ -36,6 +38,7 @@ pub(crate) fn shown_settings(root: &Path) -> Result<Shown, String> {
         limits: held.limits.into_iter().collect(),
         layers: held.layers,
         display: builder::display_settings(&held.text),
+        application: builder::application_images(&held.text),
     })
 }
 
@@ -57,6 +60,8 @@ pub(crate) struct Asked<'a> {
     pub(crate) layers: Vec<LayerChange>,
     /// The display settings to write; one not listed stays.
     pub(crate) display: Vec<(String, Json)>,
+    /// The images to name or, with null, to leave to the engine.
+    pub(crate) application: Vec<(String, Json)>,
 }
 
 /// What the dialog writes, from the file at `expected`. Whether anything
@@ -95,6 +100,7 @@ pub(crate) fn change_settings(
     let made = limited(&held, made, limits).map_err(Kept::Refused)?;
     let made = layered(&held, made, &asked.layers).map_err(Kept::Refused)?;
     let made = displayed(&held, made, &asked.display).map_err(Kept::Refused)?;
+    let made = imaged(root, &held, made, &asked.application).map_err(Kept::Refused)?;
     let input = (actions != held.actions).then_some(actions.as_slice());
     if made.is_none() && input.is_none() {
         return Ok(false);

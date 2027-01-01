@@ -40,6 +40,7 @@ pub(in crate::studio) use compile::Documents;
 pub use export::{Event, Form};
 pub use filter::Group;
 pub(in crate::studio) use filter::{Filter, listed};
+pub(crate) use notes::missing;
 pub(in crate::studio) use place::{node as node_place, part_named};
 pub use publish::{Library, Outcome};
 pub(crate) use release::{Consent, Made, Making, listed as listed_changes, told};

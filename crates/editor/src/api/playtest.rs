@@ -149,30 +149,37 @@ fn watches(expected: &[(usize, Expected)]) -> Vec<Json> {
         };
         object([("at", number(at)), seen])
     };
-    let called: BTreeSet<(u64, &str, &str, &str)> = expected
-        .iter()
-        .filter_map(|(_, held)| match held {
-            Expected::Call {
-                at,
-                node,
-                method,
-                args,
-                ..
-            } => Some((*at, node.as_str(), method.as_str(), args.as_str())),
-            _ => None,
-        })
-        .collect();
-    let call = |(at, node, method, args)| {
+    // A call may change what the next one finds, so they keep the order they were
+    // written in. Those of one time share an entry, as many as an entry holds.
+    let mut once = BTreeSet::new();
+    let mut called: Vec<(u64, Vec<Json>)> = Vec::new();
+    for (_, held) in expected {
+        let Expected::Call {
+            at,
+            node,
+            method,
+            args,
+            ..
+        } = held
+        else {
+            continue;
+        };
+        if !once.insert((*at, node.as_str(), method.as_str(), args.as_str())) {
+            continue;
+        }
         let asked = object([
             ("node", text(node)),
             ("method", text(method)),
             ("args", text(args)),
         ]);
-        object([
-            ("at", number(at)),
-            ("calls", Json::List(Vec::from([asked]))),
-        ])
-    };
+        match called.last_mut() {
+            Some((time, calls)) if time == at && calls.len() < driven::STEPS => {
+                calls.push(asked);
+            }
+            _ => called.push((*at, Vec::from([asked]))),
+        }
+    }
+    let call = |(at, calls)| object([("at", number(at)), ("calls", Json::List(calls))]);
     let seen = asked.into_iter().map(watch);
     seen.chain(called.into_iter().map(call)).collect()
 }

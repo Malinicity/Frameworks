@@ -52,7 +52,8 @@ impl Dialog {
             | Self::Export(_)
             | Self::Assets(_)
             | Self::ResourceTools(_)
-            | Self::ImportOptions(_) => Vec::new(),
+            | Self::ImportOptions(_)
+            | Self::ImportFile(_) => Vec::new(),
             Self::Confirm { .. }
             | Self::Startup(_)
             | Self::DeleteGraph { .. }

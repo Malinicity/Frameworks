@@ -210,10 +210,11 @@ impl Batch<'_> {
             ("query", None) => Refactor::CreateQuery,
             ("widget", None) => Refactor::CreateWidget,
             ("animation", None) => Refactor::CreateAnimation,
-            ("items", None) => Refactor::CreateItems,
-            ("quests", None) => Refactor::CreateQuests,
-            ("rules", None) => Refactor::CreateRules,
-            ("host", None) => Refactor::CreateHost,
+            // These make several tables at once: a name would take only one of them.
+            ("items", None) if name.is_none() => Refactor::CreateItems,
+            ("quests", None) if name.is_none() => Refactor::CreateQuests,
+            ("rules", None) if name.is_none() => Refactor::CreateRules,
+            ("host", None) if name.is_none() => Refactor::CreateHost,
             _ => {
                 let why = "a sort of declaration, with the `owner` and `name` it takes";
                 return Err(wrong("sort", why));

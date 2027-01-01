@@ -54,13 +54,17 @@ pub use legacy::{Leftover, Legacy, admit, find, remove, scan};
 pub use modules::{MODULES, RustModule, playtest, rust_modules};
 pub use paths::{contained, identity as file_identity};
 pub use project::{
+    APPLICATION_IMAGES, BOOT_IMAGE, ICON_IMAGE, application_images, with_application_images,
+};
+pub use project::{
     AdoptError, AdoptionReport, Asset, Autoload, Binding, DEADZONE, DeclaredVersion, Edit, Held,
     IGNORED, InputAction, InputEvent, Layer, Migration, Modifiers, Origin, Preset, Problem,
     SceneNode, Scenes, ScriptLink, ScriptUse, Setting, Use, Writer, action_name, actions, import,
     import_due, import_mark, imported, input_actions, is_scene, is_skipped, joy_axes, joy_buttons,
     key_code, key_name, migration, mouse_buttons, never_imported, presets, project_files, quoted,
-    retire_dialogue_lines, setting, summary, with_input, write_settings,
+    retire_dialogue_lines, setting, summary, videos, with_input, write_settings,
 };
+pub use project::{Arrival, LARGEST_MEDIA, MEDIA, arrival, bring};
 pub use project::{DIALOGUE_LINES, LARGEST_SCENE};
 pub use project::{ImportOption, ImportRecord, import_record, reimport, with_import_options};
 pub use project::{LayerChange, LayerKind, LayerNames, layer_names, with_layer_names};

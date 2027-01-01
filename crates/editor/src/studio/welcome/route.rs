@@ -18,6 +18,8 @@ const fn leads(command: FileCommand) -> bool {
             | FileCommand::OpenProject
             | FileCommand::OpenFolder
             | FileCommand::ImportProject
+            // A project without visual documents has files all the same.
+            | FileCommand::ImportFile
             | FileCommand::CloseProject
             | FileCommand::Open
             | FileCommand::Recent
@@ -59,6 +61,7 @@ impl Studio {
             | Message::Resize(_)
             | Message::Authoring(_)
             | Message::ResourceTools(_)
+            | Message::ImportFile(_)
             | Message::Contrast
             // What it stands for is asked for again.
             | Message::Shortcut(_)

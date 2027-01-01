@@ -29,6 +29,8 @@ pub enum Purpose {
     Folder,
     /// The engine project to bring in.
     Import,
+    /// A media file of the disk to bring into the project.
+    ImportFile,
     /// Where a new project is made.
     Parent,
     /// The project file that stands for one that was not found.
@@ -70,6 +72,7 @@ impl Purpose {
             Self::Folder | Self::Import | Self::Parent | Self::Source { .. } => &[],
             Self::Manifest | Self::Locate => &[PROJECT_EXTENSION],
             Self::Rows { .. } => &SHEETS,
+            Self::ImportFile => &builder::MEDIA,
             Self::Content { .. } => &["rs"],
             Self::Profile => &["csv"],
             Self::Report => &["md"],

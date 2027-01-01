@@ -280,6 +280,22 @@ fn a_field_names_the_rows_of_a_table_and_its_records_keep_it() -> Outcome {
 }
 
 #[test]
+fn a_sort_that_makes_several_tables_takes_no_name() -> Outcome {
+    let desk = desk()?;
+    for sort in ["items", "quests", "rules", "host"] {
+        let edit = [
+            r#"{"op":"add_symbol","sort":""#,
+            sort,
+            r#"","name":"Mine"}"#,
+        ];
+        let why = desk.refused_with(&edit.concat())?;
+        assert!(why.contains("name"), "{sort}: {why}");
+    }
+    desk.edited(r#"{"op":"add_symbol","sort":"host"}"#)?;
+    Ok(())
+}
+
+#[test]
 fn a_field_named_again_keeps_what_the_rows_hold_of_it() -> Outcome {
     let (desk, role, roles) = roles()?;
     let kept = |desk: &Desk| -> Outcome {

@@ -9,7 +9,7 @@ use builder::{Json, Profile};
 use std::path::Path;
 
 /// The most steps of one request.
-const STEPS: usize = 64;
+pub(super) const STEPS: usize = 64;
 
 /// The times `images` asks a picture at, in milliseconds, in their order and
 /// each once. A picture needs a debug build, a run that draws, and Windows,
@@ -201,9 +201,10 @@ pub(super) fn input(
             }
             (None, Some(x), Some(y), Some(button @ ("left" | "right" | "middle"))) => {
                 let lasts = lasts.map_or(Ok(100), millis)?;
-                let there = there(x, y);
-                steps.push((at, ["down:", button, ":", &there].concat()));
-                steps.push((at + lasts, ["up:", button, ":", &there].concat()));
+                steps.push((at, ["down:", button, ":", &there(x, y)].concat()));
+                // Released where the pointer is by then: a `pointer` step of
+                // the time the button is held drags.
+                steps.push((at + lasts, ["up:", button].concat()));
             }
             _ => return Err(wrong("input", SHAPE)),
         }
@@ -231,7 +232,16 @@ mod tests {
         let argument = input(steps, Vec::new(), &[]).map_err(|held| held.message)?;
         assert_eq!(
             argument.as_deref(),
-            Some("--frameworks-input=500:down:left:100:50;600:up:left:100:50")
+            Some("--frameworks-input=500:down:left:100:50;600:up:left")
+        );
+        let dragged = vec![
+            said(r#"{"at":0,"x":10,"y":10,"button":"left","for":600}"#)?,
+            said(r#"{"at":300,"x":200,"y":10}"#)?,
+        ];
+        let argument = input(dragged, Vec::new(), &[]).map_err(|held| held.message)?;
+        assert_eq!(
+            argument.as_deref(),
+            Some("--frameworks-input=0:down:left:10:10;300:pointer:200:10;600:up:left")
         );
         let refused = |step| input(vec![step], Vec::new(), &[]).is_err();
         assert!(refused(said(r#"{"at":1,"x":1,"y":1,"button":"thumb"}"#)?));

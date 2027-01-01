@@ -118,6 +118,10 @@ impl Studio {
             }
             Purpose::Folder => self.ask_hub(Request::OpenFolder(path)),
             Purpose::Import => self.ask_hub(Request::ImportFolder(path)),
+            Purpose::ImportFile => {
+                self.import_chosen(&path);
+                Task::none()
+            }
             Purpose::Parent => {
                 self.files.dialog = None;
                 self.hub.choose_parent(path);

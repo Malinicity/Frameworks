@@ -3,6 +3,7 @@
 
 pub(in crate::studio) mod capture;
 mod file;
+pub(in crate::studio) mod images;
 pub(in crate::studio) mod input;
 pub(in crate::studio) mod layers;
 mod limits;
@@ -16,7 +17,7 @@ pub(in crate::studio) use capture::Capture;
 pub(crate) use machine::{Asked, Kept, change_settings, shown_settings};
 pub(in crate::studio) use text::main_scene;
 
-use file::{changed, composed, displayed, layered, limited, read, unread, unsaved, write};
+use file::{changed, composed, displayed, imaged, layered, limited, read, unread, unsaved, write};
 
 use super::assets::NO_PROJECT;
 use super::files::{Action, Dialog};
@@ -62,6 +63,7 @@ pub struct Held {
     choices: Vec<Choice>,
     actions: Vec<InputAction>,
     limits: limits::Texts,
+    images: images::Texts,
     layers: LayerNames,
 }
 
@@ -74,6 +76,7 @@ pub struct Form {
     scene: Choice,
     input: input::Panel,
     limits: limits::Texts,
+    images: images::Texts,
     layers: layers::Panel,
     error: Option<String>,
     saving: bool,
@@ -105,6 +108,11 @@ impl Form {
         limits::summary(&self.limits)
     }
 
+    /// The path typed for an image of the game; empty leaves it to the engine.
+    pub fn image(&self, key: &str) -> &str {
+        images::typed(&self.images, key)
+    }
+
     pub fn choices(&self) -> &[Choice] {
         self.held.as_ref().map_or(&[], |held| &held.choices)
     }
@@ -129,6 +137,7 @@ pub enum Msg {
     Scene(Choice),
     Input(input::Msg),
     Limit(WorldLimit, String),
+    Image(&'static str, String),
     Layers(layers::Msg),
     Read(u64, Result<Held, String>),
     Saved(u64, Result<Written, String>),
@@ -174,6 +183,7 @@ impl Studio {
             scene: Choice::Unset,
             input: input::Panel::default(),
             limits: limits::Texts::default(),
+            images: images::Texts::default(),
             layers: layers::Panel::default(),
             error: None,
             saving: false,
@@ -204,6 +214,7 @@ impl Studio {
                             form.scene = held.scene.clone();
                             form.input = input::Panel::of(&held.actions);
                             form.limits.clone_from(&held.limits);
+                            form.images.clone_from(&held.images);
                             form.layers = layers::Panel::of(&held.layers);
                             form.held = Some(held);
                             return operation::focus(NAME_FIELD);
@@ -216,6 +227,13 @@ impl Studio {
                 let ready = |form: &&mut Form| form.ready() && !form.saving;
                 if let Some(form) = self.project_form(None).filter(ready) {
                     form.limits.insert(limit, typed);
+                    form.error = None;
+                }
+            }
+            Msg::Image(key, typed) => {
+                let ready = |form: &&mut Form| form.ready() && !form.saving;
+                if let Some(form) = self.project_form(None).filter(ready) {
+                    form.images.insert(key, typed);
                     form.error = None;
                 }
             }
@@ -258,6 +276,8 @@ impl Studio {
             let made = changed(held, &form.name, &form.scene)?;
             let asked = limits::changes(&held.limits, &form.limits)?;
             let made = limited(held, made, &asked)?;
+            let named = images::changes(&held.images, &form.images);
+            let made = imaged(&form.root, held, made, &named)?;
             let made = layered(held, made, &form.layers.changes(&held.layers))?;
             Ok((made, (actions != held.actions).then_some(actions)))
         });

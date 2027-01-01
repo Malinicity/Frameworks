@@ -83,7 +83,12 @@ pub(super) fn place<'a>(
     ]
 }
 
-fn said<'a>(code: &str, message: &str, origin: Option<&Origin>, documents: &Documents<'a>) -> Json {
+pub(super) fn said<'a>(
+    code: &str,
+    message: &str,
+    origin: Option<&Origin>,
+    documents: &Documents<'a>,
+) -> Json {
     let [document, graph, node, pin, symbol] = place(origin, documents);
     object([
         ("code", text(code)),

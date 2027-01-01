@@ -242,8 +242,8 @@ These do what the dialogs of the editor do:
   change_settings             revision; optional name, main_scene (a scene or
                               null), actions (each {name, optional remove,
                               deadzone, events}; an action not listed stays),
-                              display ({key: value or null}: window/size/*,
-                              window/stretch/*, window/vsync/vsync_mode),
+                              display and application ({key: value or null}:
+                              window/*, config/icon, boot_splash/image),
                               limits ({name: number or null}), layers
                               ({3d_physics: {"1": name or null}}; also
                               2d_physics, 2d_render, 3d_render, 2d_navigation,
@@ -257,6 +257,10 @@ These do what the dialogs of the editor do:
   list_assets                 optional offset, limit
   list_unused_assets          optional offset, limit: asset files no file of
                               the project names
+  import_file                 source (disk path of a picture, sound, font, .glb
+                              or .ogv video), path (res://); dry_run, revision,
+                              confirm.
+                              --allow-edit, --allow-execute, --godot, trust
   read_import_options         path of a file the engine imports: its options
   change_import_options       path, options {name: value}; optional revision,
                               dry_run. Imports again: takes --allow-edit, and

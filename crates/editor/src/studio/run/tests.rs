@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 mod debugged;
+mod dragged;
 mod imports;
 mod playtests;
 mod recorded;

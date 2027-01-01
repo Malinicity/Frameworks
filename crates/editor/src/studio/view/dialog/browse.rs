@@ -17,6 +17,7 @@ pub(super) fn browse(browser: &Browser) -> Element<'_, Message> {
         Purpose::Manifest => ("Open project", "Open", "Project file"),
         Purpose::Folder => ("Open folder", "Open folder", FOLDER_NAME),
         Purpose::Import => ("Import Godot project", "Import", FOLDER_NAME),
+        Purpose::ImportFile => ("Import file", "Choose", "File name"),
         Purpose::Parent => ("Location of the new project", "Use folder", FOLDER_NAME),
         Purpose::Locate => ("Locate project", "Open", "Project file"),
         Purpose::Rows { .. } => ("Import rows", "Read", "File name"),

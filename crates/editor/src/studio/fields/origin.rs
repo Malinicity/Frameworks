@@ -34,6 +34,7 @@ pub(in crate::studio) const fn origin(message: &Message) -> Origin {
         | Message::Authoring(_)
         | Message::ResourceTools(_)
         | Message::ImportOptions(_)
+        | Message::ImportFile(_)
         | Message::DismissPopup
         | Message::DockScroll(..) => Origin::Beside,
         Message::Menu(_)

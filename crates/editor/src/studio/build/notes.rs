@@ -66,14 +66,6 @@ fn at_node(authoring: &Authoring, (graph, node): (GraphId, NodeId)) -> Origin {
     Origin::node(authoring.id(), graph, node, &[])
 }
 
-fn warning(origin: Origin, text: String) -> Line {
-    Line {
-        level: Level::Warning,
-        text,
-        target: target_of(&origin),
-    }
-}
-
 /// A reference to a file: where it is written, what names the place inside of
 /// a declaration, and the file by its identity and its path.
 struct Named<'a> {
@@ -161,17 +153,33 @@ fn stored(authoring: &Authoring) -> impl Iterator<Item = Named<'_>> {
     })
 }
 
-/// What to warn of. A project that cannot be read is told once, as a warning.
+/// The lines of the log that warn of what [`missing`] finds.
 pub(super) fn notes<'a>(
     folder: &Folder,
     documents: impl Iterator<Item = &'a Authoring> + Clone,
     cancel: &AtomicBool,
 ) -> Vec<Line> {
+    let found = missing(folder, documents, cancel).into_iter();
+    found
+        .map(|(origin, text)| Line {
+            level: Level::Warning,
+            text,
+            target: origin.as_ref().and_then(target_of),
+        })
+        .collect()
+}
+
+/// What the documents name and the project does not have, with where each is
+/// named. A project that cannot be read is told once.
+pub(crate) fn missing<'a>(
+    folder: &Folder,
+    documents: impl Iterator<Item = &'a Authoring> + Clone,
+    cancel: &AtomicBool,
+) -> Vec<(Option<Origin>, String)> {
     let mut lines = Vec::new();
-    let unread = |error: std::io::Error| Line {
-        level: Level::Warning,
-        text: ["The project could not be read: ", &error.to_string()].concat(),
-        target: None,
+    let unread = |error: std::io::Error| {
+        let why = ["The project could not be read: ", &error.to_string()].concat();
+        (None, why)
     };
     let mut asked = documents
         .clone()
@@ -184,7 +192,7 @@ pub(super) fn notes<'a>(
                 let missing = asked.filter(|(_, (_, name))| !known.iter().any(|held| held == name));
                 lines.extend(missing.map(|(held, (at, name))| {
                     let text = ["The project has no input action called ", name].concat();
-                    warning(at_node(held, at), text)
+                    (Some(at_node(held, at)), text)
                 }));
             }
             Err(error) => lines.push(unread(error)),
@@ -197,7 +205,7 @@ pub(super) fn notes<'a>(
         match Places::read(folder, cancel) {
             Ok(places) => lines.extend(references.filter_map(|held| {
                 let trouble = places.trouble(folder, held.uid, held.path)?;
-                Some(warning(held.origin, [held.inside, trouble].concat()))
+                Some((Some(held.origin), [held.inside, trouble].concat()))
             })),
             Err(error) => lines.push(unread(error)),
         }

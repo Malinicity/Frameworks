@@ -37,6 +37,23 @@ fn what_a_test_writes_is_read_as_the_steps_of_run_game_and_its_watch() -> Result
         read(&called)?.input.as_deref(),
         Some("--frameworks-input=100:call:A/Rules:hit:[\"a%3Ab%3Bc%25\"]")
     );
+    // A call may change what the next one finds: those of one time keep their order.
+    let ordered = Written::new()
+        .wait(100)
+        .expect_call("A/Rules", "start", "[]", "true")
+        .expect_call("A/Rules", "count", "[]", "1");
+    assert_eq!(
+        read(&ordered)?.input.as_deref(),
+        Some("--frameworks-input=100:call:A/Rules:start:[];100:call:A/Rules:count:[]")
+    );
+    // More calls than a `watch` holds entries, made at one time, are one entry.
+    let mut many = Written::new().wait(100);
+    for at in 0..70 {
+        let asked = ["[", &at.to_string(), "]"].concat();
+        many = many.expect_call("A/Rules", "count", &asked, "1");
+    }
+    let long = read(&many)?.input.ok_or("no argument")?;
+    assert_eq!(long.matches("100:call:").count(), 70);
     Ok(())
 }
 

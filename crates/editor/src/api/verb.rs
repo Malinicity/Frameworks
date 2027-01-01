@@ -83,10 +83,12 @@ pub(crate) enum Verb {
     ListUnusedAssets,
     /// Asset files taken away, each with its sidecars.
     DeleteAssets,
+    /// A media file from anywhere on the disk, put in the project and imported.
+    ImportFile,
 }
 
 impl Verb {
-    pub(crate) const ALL: [Self; 49] = [
+    pub(crate) const ALL: [Self; 50] = [
         Self::DescribeProject,
         Self::ListGraphs,
         Self::ListSymbols,
@@ -136,6 +138,7 @@ impl Verb {
         Self::RunTests,
         Self::ListUnusedAssets,
         Self::DeleteAssets,
+        Self::ImportFile,
     ];
 
     pub(crate) const fn name(self) -> &'static str {
@@ -189,6 +192,7 @@ impl Verb {
             Self::RunTests => "run_tests",
             Self::ListUnusedAssets => "list_unused_assets",
             Self::DeleteAssets => "delete_assets",
+            Self::ImportFile => "import_file",
         }
     }
 
@@ -224,6 +228,8 @@ impl Verb {
             | Self::InspectScene => &[Permission::Read],
             // Applying also takes Edit, asked then.
             Self::ComposeScene => &[Permission::Execute],
+            // It reads a file from anywhere and has the engine import it.
+            Self::ImportFile => &[Permission::Edit, Permission::Execute],
             Self::CreateDocument
             | Self::CreateScene
             | Self::EditDocument

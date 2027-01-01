@@ -43,6 +43,10 @@ pub(super) fn settings(workspace: &Workspace, params: Params) -> Result<Compiled
         ("limits", chosen(&held.limits)),
         ("layers", layers(&held.layers)),
         ("display", Json::Object(held.display.into_iter().collect())),
+        (
+            "application",
+            Json::Object(held.application.into_iter().collect()),
+        ),
     ]);
     Ok(Compiled::of(Verb::ReadSettings, false, result))
 }
@@ -145,6 +149,11 @@ pub(super) fn change(workspace: &Workspace, mut params: Params) -> Result<Compil
         Some(Json::Object(held)) => held.into_iter().collect(),
         Some(_) => return Err(wrong("display", "an object of display settings")),
     };
+    let application = match params.take("application") {
+        None => Vec::new(),
+        Some(Json::Object(held)) => held.into_iter().collect(),
+        Some(_) => return Err(wrong("application", "an object of images")),
+    };
     let dry_run = params.flag("dry_run")? == Some(true);
     params.end()?;
     let path = workspace.locate_for_writing("project.godot")?;
@@ -174,6 +183,7 @@ pub(super) fn change(workspace: &Workspace, mut params: Params) -> Result<Compil
         input: actions,
         layers,
         display,
+        application,
     };
     let root = workspace.folder().path();
     let done = studio::change_settings(root, expected.0, asked, &limits, &writer, dry_run);
@@ -211,7 +221,7 @@ fn mapped(
     input::changed(&held.actions, asked)
 }
 
-/// `list_assets`: the scenes, resources and imported files of the project.
+/// `list_assets`: the scenes, resources, imported files and videos of the project.
 pub(super) fn assets(workspace: &Workspace, mut params: Params) -> Result<Compiled, Refusal> {
     let window = params.window(workspace.limits().items)?;
     params.end()?;

@@ -11,6 +11,7 @@ mod documents;
 mod export;
 mod formula;
 mod graphs;
+mod import_file;
 mod import_options;
 mod merge;
 mod migrate;
@@ -158,6 +159,7 @@ impl Studio {
             Dialog::Replace(delivery) => documents::replace(delivery, buttons),
             Dialog::Assets(form) => assets::assets(form),
             Dialog::ImportOptions(form) => import_options::options(form, buttons),
+            Dialog::ImportFile(form) => import_file::import(form, buttons),
             Dialog::ResourceTools(form) => {
                 let blocked = self.tools_blocked(form);
                 let catalog = self.reference.held().map(|held| &held.catalog);

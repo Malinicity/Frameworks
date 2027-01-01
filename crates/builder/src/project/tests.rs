@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 mod imports;
+mod ingest;
 
 /// A folder of its own for one test, empty when it begins.
 fn folder(name: &str) -> std::io::Result<PathBuf> {

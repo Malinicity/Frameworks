@@ -81,6 +81,7 @@ pub(in crate::studio) const ROWS: &[Row] = &[
     free("File.OpenProject", C::File(F::OpenProject)),
     free("File.OpenFolder", C::File(F::OpenFolder)),
     free("File.ImportProject", C::File(F::ImportProject)),
+    free("File.ImportFile", C::File(F::ImportFile)),
     one("File.OpenDocument", C::File(F::Open), ctrl('o')),
     free("File.OpenRecent", C::File(F::Recent)),
     free("File.RecoverWork", C::File(F::Recover)),

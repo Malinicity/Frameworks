@@ -7,6 +7,7 @@ use super::{WIDE, answers, card, category, closes, field, file, primary, seconda
 use crate::dropdown::pick_list;
 use crate::studio::Message;
 use crate::studio::files::Action;
+use crate::studio::project_settings::images::SHOWN;
 use crate::studio::project_settings::input::{Msg as Input, Row};
 use crate::studio::project_settings::{Capture, Form, Msg, NAME_FIELD};
 use crate::theme;
@@ -198,6 +199,21 @@ fn capacity(form: &Form) -> Element<'_, Message> {
     .into()
 }
 
+/// The images of the game: the `res://` path of a file, empty for the engine's.
+fn images(form: &Form) -> Element<'_, Message> {
+    let mut body = column![category("Images")].spacing(8);
+    for (key, name) in SHOWN {
+        let typed = move |held| say(Msg::Image(key, held));
+        let path = text_input("res:// path of an image of the project", form.image(key))
+            .size(13)
+            .padding(6)
+            .on_input(typed)
+            .on_submit(file(Action::Submit));
+        body = body.push(field(name, crate::access::field(name, path)));
+    }
+    body.into()
+}
+
 pub(super) fn project(form: &Form) -> Element<'_, Message> {
     let ready = form.ready();
     let typed = |name| say(Msg::Name(name));
@@ -225,6 +241,7 @@ pub(super) fn project(form: &Form) -> Element<'_, Message> {
     .spacing(12);
     if ready {
         body = body
+            .push(images(form))
             .push(input_map(form))
             .push(layers::layer_names(form))
             .push(capacity(form));
